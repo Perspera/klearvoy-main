@@ -10,7 +10,7 @@ export interface Product {
   descriptionZh?: string;
   features: string[];
   featuresZh?: string[];
-  image: { asset: { url: string } };
+  image?: { asset?: { url?: string } };
   gallery?: { asset: { url: string } }[];
   price?: string;
   isCustomizable: boolean;
@@ -33,7 +33,7 @@ export interface CaseStudy {
   category?: string;
   description: string;
   descriptionZh?: string;
-  image: { asset: { url: string } };
+  image?: { asset?: { url?: string } };
   gallery?: { asset: { url: string } }[];
   date?: string;
   location?: string;
