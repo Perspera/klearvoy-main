@@ -79,9 +79,9 @@ export default function ProductsClient({ products }: { products: Product[] }) {
                 className="group block"
               >
                 <div className="relative h-80 overflow-hidden mb-6 bg-card-bg rounded-lg">
-                  {product.image?.asset?.url ? (
+                  {product.imageUrl ? (
                     <Image
-                      src={product.image.asset.url}
+                      src={product.imageUrl}
                       alt={isZh ? (product.nameZh || product.name) : product.name}
                       fill
                       className="object-cover group-hover:scale-105 transition-smooth duration-500"
