@@ -25,9 +25,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
       {/* Hero Banner */}
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
-          {product.image?.asset?.url ? (
+          {product.imageUrl ? (
             <Image
-              src={product.image.asset.url}
+              src={product.imageUrl}
               alt={isZh ? (product.nameZh || product.name) : product.name}
               fill
               className="object-cover"
@@ -54,9 +54,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
             {/* Product Image */}
             <div className="relative h-[500px] bg-card-bg">
-              {product.image?.asset?.url ? (
+              {product.imageUrl ? (
                 <Image
-                  src={product.image.asset.url}
+                  src={product.imageUrl}
                   alt={isZh ? (product.nameZh || product.name) : product.name}
                   fill
                   className="object-cover"
@@ -179,9 +179,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   className="group block"
                 >
                   <div className="relative h-64 overflow-hidden mb-4 bg-white">
-                    {relatedProduct.image?.asset?.url ? (
+                    {relatedProduct.imageUrl ? (
                       <Image
-                        src={relatedProduct.image.asset.url}
+                        src={relatedProduct.imageUrl}
                         alt={isZh ? (relatedProduct.nameZh || relatedProduct.name) : relatedProduct.name}
                         fill
                         className="object-cover group-hover:scale-105 transition-smooth duration-500"

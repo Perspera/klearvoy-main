@@ -10,7 +10,7 @@ export interface Product {
   descriptionZh?: string;
   features?: string[];
   featuresZh?: string[];
-  image?: { asset?: { url?: string } };
+  imageUrl?: string;
   gallery?: { asset: { url: string } }[];
   price?: string;
   isCustomizable: boolean;
@@ -85,7 +85,7 @@ export async function getProducts(): Promise<Product[]> {
       descriptionZh,
       features,
       featuresZh,
-      image,
+      "imageUrl": image.asset->url,
       gallery,
       price,
       isCustomizable,
@@ -107,7 +107,7 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
       descriptionZh,
       features,
       featuresZh,
-      image,
+      "imageUrl": image.asset->url,
       gallery,
       price,
       isCustomizable,
@@ -129,7 +129,7 @@ export async function getProductsByCategory(category: string): Promise<Product[]
       descriptionZh,
       features,
       featuresZh,
-      image,
+      "imageUrl": image.asset->url,
       gallery,
       price,
       isCustomizable,
