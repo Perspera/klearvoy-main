@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 
 const ContactPage: React.FC = () => {
   const { t } = useTranslation();
+  
   const [formData, setFormData] = useState<ContactFormData>({
     name: '',
     email: '',
@@ -15,10 +16,33 @@ const ContactPage: React.FC = () => {
     subject: '',
     message: '',
   });
+  
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
+  const [isCustomizeRequest, setIsCustomizeRequest] = useState(false);
+
+  // 从URL参数中读取并填充表单
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const subject = urlParams.get('subject');
+      const message = urlParams.get('message');
+      
+      if (subject || message) {
+        setFormData(prev => ({
+          ...prev,
+          subject: subject || prev.subject,
+          message: message || prev.message,
+        }));
+        
+        if (subject?.includes('定制') || subject?.includes('Customize')) {
+          setIsCustomizeRequest(true);
+        }
+      }
+    }
+  }, []);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
@@ -154,6 +178,15 @@ const ContactPage: React.FC = () => {
               {submitStatus === 'error' && (
                 <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-800 rounded">
                   {statusMessage || t('contact.errorMessage')}
+                </div>
+              )}
+
+              {/* 定制提示 */}
+              {isCustomizeRequest && (
+                <div className="mb-6 p-4 bg-accent/10 border border-accent/30 text-accent-dark rounded">
+                  <p className="font-medium">
+                    {t('contact.customizeRequest') || '产品定制请求'}
+                  </p>
                 </div>
               )}
 
