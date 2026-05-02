@@ -88,7 +88,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <div className="mb-8">
                 <h3 className="text-lg font-heading text-primary mb-4">{t('product.features')}</h3>
                 <ul className="space-y-2">
-                  {(isZh ? (product.featuresZh || product.features) : product.features).map((feature: string, index: number) => (
+                  {(isZh ? (product.featuresZh || product.features || []) : product.features || []).map((feature: string, index: number) => (
                     <li key={index} className="flex items-center gap-3">
                       <span className="text-accent-dark font-medium">•</span>
                       <span className="text-secondary">{feature}</span>

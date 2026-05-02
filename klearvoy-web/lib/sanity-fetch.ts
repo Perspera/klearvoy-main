@@ -8,7 +8,7 @@ export interface Product {
   category: string;
   description: string;
   descriptionZh?: string;
-  features: string[];
+  features?: string[];
   featuresZh?: string[];
   image?: { asset?: { url?: string } };
   gallery?: { asset: { url: string } }[];
