@@ -6,9 +6,10 @@ import { notFound } from 'next/navigation';
 import 'server-only';
 
 // Server Component to fetch data
-async function ProductDetailServer({ params }: { params: { id: string } }) {
+async function ProductDetailServer({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const [product, allProducts] = await Promise.all([
-    getProductBySlug(params.id),
+    getProductBySlug(id),
     getProducts()
   ]);
   
@@ -46,13 +47,17 @@ function ProductDetailClient({ product, relatedProducts }: { product: Product; r
       {/* Hero Banner */}
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
-          <Image
-            src={product.image.asset.url}
-            alt={isZh ? (product.nameZh || product.name) : product.name}
-            fill
-            className="object-cover"
-            priority
-          />
+          {product.image?.asset?.url ? (
+            <Image
+              src={product.image.asset.url}
+              alt={isZh ? (product.nameZh || product.name) : product.name}
+              fill
+              className="object-cover"
+              priority
+            />
+          ) : (
+            <div className="absolute inset-0 bg-gray-400" />
+          )}
           <div className="absolute inset-0 bg-black/50"></div>
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
@@ -71,12 +76,18 @@ function ProductDetailClient({ product, relatedProducts }: { product: Product; r
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
             {/* Product Image */}
             <div className="relative h-[500px] bg-card-bg">
-              <Image
-                src={product.image.asset.url}
-                alt={isZh ? (product.nameZh || product.name) : product.name}
-                fill
-                className="object-cover"
-              />
+              {product.image?.asset?.url ? (
+                <Image
+                  src={product.image.asset.url}
+                  alt={isZh ? (product.nameZh || product.name) : product.name}
+                  fill
+                  className="object-cover"
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center bg-gray-200">
+                  <span className="text-gray-400">No Image</span>
+                </div>
+              )}
             </div>
 
             {/* Product Info */}
@@ -190,12 +201,18 @@ function ProductDetailClient({ product, relatedProducts }: { product: Product; r
                   className="group block"
                 >
                   <div className="relative h-64 overflow-hidden mb-4 bg-white">
-                    <Image
-                      src={relatedProduct.image.asset.url}
-                      alt={isZh ? (relatedProduct.nameZh || relatedProduct.name) : relatedProduct.name}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-smooth duration-500"
-                    />
+                    {relatedProduct.image?.asset?.url ? (
+                      <Image
+                        src={relatedProduct.image.asset.url}
+                        alt={isZh ? (relatedProduct.nameZh || relatedProduct.name) : relatedProduct.name}
+                        fill
+                        className="object-cover group-hover:scale-105 transition-smooth duration-500"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center bg-gray-200">
+                        <span className="text-gray-400 text-sm">No Image</span>
+                      </div>
+                    )}
                   </div>
                   <h3 className="text-xl font-heading text-primary mb-2">
                     {isZh ? (relatedProduct.nameZh || relatedProduct.name) : relatedProduct.name}
