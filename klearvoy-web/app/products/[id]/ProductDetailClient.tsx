@@ -20,6 +20,17 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
   const categoryName = categoryNames[product.category] || { en: product.category, zh: product.category };
 
+  // 处理定制按钮点击
+  const handleCustomize = () => {
+    const productName = isZh ? (product.nameZh || product.name) : product.name;
+    const subject = `${isZh ? '定制' : 'Customize'} - ${productName}`;
+    const message = isZh
+      ? `我想定制产品：${productName}\n\n请告诉我更多细节...`
+      : `I'd like to customize: ${productName}\n\nPlease tell me more details...`;
+    const url = `/contact?subject=${encodeURIComponent(subject)}&message=${encodeURIComponent(message)}`;
+    window.location.href = url;
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Hero Banner */}
@@ -79,14 +90,14 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               
               {product.price && (
                 <div className="mb-8">
-                  <h3 className="text-lg font-heading text-primary mb-2">{t('product.price')}</h3>
+                  <h3 className="text-lg font-heading text-primary mb-2">{t('products.price')}</h3>
                   <p className="text-xl font-medium text-accent-dark">{product.price}</p>
                 </div>
               )}
 
               {/* Features */}
               <div className="mb-8">
-                <h3 className="text-lg font-heading text-primary mb-4">{t('product.features')}</h3>
+                <h3 className="text-lg font-heading text-primary mb-4">{t('products.features')}</h3>
                 <ul className="space-y-2">
                   {(isZh ? (product.featuresZh || product.features || []) : product.features || []).map((feature: string, index: number) => (
                     <li key={index} className="flex items-center gap-3">
@@ -100,35 +111,35 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               {/* Technical Specs */}
               {product.technicalSpecs && (
                 <div className="mb-8">
-                  <h3 className="text-lg font-heading text-primary mb-4">{t('product.specs')}</h3>
+                  <h3 className="text-lg font-heading text-primary mb-4">{t('products.technicalSpecs')}</h3>
                   <div className="space-y-2">
                     {product.technicalSpecs.material && (
                       <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('product.material')}:</span>
+                        <span className="text-secondary font-medium">{t('products.material')}:</span>
                         <span className="text-primary">{product.technicalSpecs.material}</span>
                       </div>
                     )}
                     {product.technicalSpecs.finish && (
                       <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('product.finish')}:</span>
+                        <span className="text-secondary font-medium">{t('products.finish')}:</span>
                         <span className="text-primary">{product.technicalSpecs.finish}</span>
                       </div>
                     )}
                     {product.technicalSpecs.weightCapacity && (
                       <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('product.weightCapacity')}:</span>
+                        <span className="text-secondary font-medium">{t('products.weightCapacity')}:</span>
                         <span className="text-primary">{product.technicalSpecs.weightCapacity}</span>
                       </div>
                     )}
                     {product.technicalSpecs.warranty && (
                       <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('product.warranty')}:</span>
+                        <span className="text-secondary font-medium">{t('products.warranty')}:</span>
                         <span className="text-primary">{product.technicalSpecs.warranty}</span>
                       </div>
                     )}
                     {product.technicalSpecs.dimensions && (
                       <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('product.dimensions')}:</span>
+                        <span className="text-secondary font-medium">{t('products.dimensions')}:</span>
                         <span className="text-primary">{product.technicalSpecs.dimensions}</span>
                       </div>
                     )}
@@ -140,8 +151,8 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               {product.isCustomizable && (
                 <div className="mb-8">
                   <div className="bg-accent/10 p-6 rounded">
-                    <h3 className="text-lg font-heading text-primary mb-2">{t('product.customization')}</h3>
-                    <p className="text-secondary">{t('product.customizationDesc')}</p>
+                    <h3 className="text-lg font-heading text-primary mb-2">{t('products.customizeAvailable')}</h3>
+                    <p className="text-secondary">{isZh ? '此产品支持定制服务' : 'Customization available for this product'}</p>
                   </div>
                 </div>
               )}
@@ -152,13 +163,21 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   href="/contact"
                   className="bg-primary text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center"
                 >
-                  {t('product.getQuote')}
+                  {t('products.getQuote')}
                 </Link>
+                {product.isCustomizable && (
+                  <button
+                    onClick={handleCustomize}
+                    className="bg-accent-dark text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer"
+                  >
+                    {t('products.customize')}
+                  </button>
+                )}
                 <Link
                   href="/products"
                   className="border border-primary text-primary px-8 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-smooth cursor-pointer text-center"
                 >
-                  {t('product.backToProducts')}
+                  {t('products.backToProducts')}
                 </Link>
               </div>
             </div>
@@ -170,7 +189,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
       {relatedProducts.length > 0 && (
         <section className="py-24 bg-card-bg">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <h2 className="text-3xl font-heading text-primary mb-12 text-center">{t('product.related')}</h2>
+            <h2 className="text-3xl font-heading text-primary mb-12 text-center">{t('products.relatedProducts')}</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {relatedProducts.map((relatedProduct: Product) => (
                 <Link
@@ -191,8 +210,15 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         <span className="text-gray-400 text-sm">No Image</span>
                       </div>
                     )}
+                    {relatedProduct.isCustomizable && (
+                      <div className="absolute top-3 right-3">
+                        <span className="bg-accent-dark text-white px-2 py-1 text-xs font-medium tracking-wider rounded">
+                          {t('products.customizeAvailable')}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <h3 className="text-xl font-heading text-primary mb-2">
+                  <h3 className="text-xl font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors">
                     {isZh ? (relatedProduct.nameZh || relatedProduct.name) : relatedProduct.name}
                   </h3>
                   <p className="text-secondary line-clamp-2">
