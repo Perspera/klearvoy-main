@@ -79,15 +79,21 @@ export default function ProductsClient({ products }: { products: Product[] }) {
                 className="group block"
               >
                 <div className="relative h-80 overflow-hidden mb-6 bg-card-bg rounded-lg">
-                  <Image
-                    src={product.image.asset.url}
-                    alt={isZh ? (product.nameZh || product.name) : product.name}
-                    fill
-                    className="object-cover group-hover:scale-105 transition-smooth duration-500"
-                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                    quality={85}
-                    loading="lazy"
-                  />
+                  {product.image?.asset?.url ? (
+                    <Image
+                      src={product.image.asset.url}
+                      alt={isZh ? (product.nameZh || product.name) : product.name}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-smooth duration-500"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      quality={85}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center bg-gray-200">
+                      <span className="text-gray-400 text-sm">No Image</span>
+                    </div>
+                  )}
                 </div>
                 <h3 className="text-xl font-heading text-primary mb-2">
                   {isZh ? (product.nameZh || product.name) : product.name}
