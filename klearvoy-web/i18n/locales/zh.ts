@@ -181,36 +181,4 @@ export default {
     hinge: '铰链',
     slide: '滑轨',
   },
-  productCategories: {
-    wardrobe: {
-      title: '衣柜五金',
-      subtitle: '稳定优质的配件',
-      description: '完整的衣柜五金解决方案，包括拉手、铰链、滑轨，确保衣柜系统的稳定性和美观性。',
-    },
-    board: {
-      title: '板材',
-      subtitle: '多种场景可定制',
-      description: '高品质板材，适用于各种家具制造场景，提供多种规格和材质选择。',
-    },
-    engineering: {
-      title: '工程解决方案',
-      subtitle: '定制家具项目解决方案',
-      description: '大型家具项目的定制五金解决方案，满足不同工程需求。',
-    },
-    handle: {
-      title: '拉手和旋钮',
-      subtitle: '精美优雅的家具拉手',
-      description: '设计精美、触感舒适的拉手和旋钮，为家具增添美学价值。',
-    },
-    hinge: {
-      title: '铰链',
-      subtitle: '高品质家具铰链',
-      description: '精密制造的铰链，确保家具门平稳开合。',
-    },
-    slide: {
-      title: '滑轨',
-      subtitle: '顺滑静音抽屉滑轨',
-      description: '高品质滑轨系统，提供顺滑、静音的抽屉操作体验。',
-    },
-  },
 };
