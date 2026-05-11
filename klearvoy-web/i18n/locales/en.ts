@@ -181,36 +181,4 @@ export default {
     hinge: 'Hinges',
     slide: 'Slides & Rails',
   },
-  productCategories: {
-    wardrobe: {
-      title: 'Wardrobe Hardware',
-      subtitle: 'Stable and High-Quality Accessories',
-      description: 'Complete wardrobe hardware solutions including handles, hinges, slides, ensuring stability and aesthetics for your wardrobe systems.',
-    },
-    board: {
-      title: 'Board Materials',
-      subtitle: 'Customizable for Various Scenarios',
-      description: 'High-quality board materials suitable for various furniture manufacturing scenarios, offering multiple specifications and material options.',
-    },
-    engineering: {
-      title: 'Engineering Solutions',
-      subtitle: 'Custom Furniture Project Solutions',
-      description: 'Customized hardware solutions for large furniture projects, meeting different engineering requirements.',
-    },
-    handle: {
-      title: 'Handles & Knobs',
-      subtitle: 'Elegant and Beautiful Furniture Handles',
-      description: 'Exquisitely designed, comfortable-to-touch handles and knobs that add aesthetic value to furniture.',
-    },
-    hinge: {
-      title: 'Hinges',
-      subtitle: 'High-Quality Furniture Hinges',
-      description: 'Precision-manufactured hinges that ensure smooth opening and closing of furniture doors.',
-    },
-    slide: {
-      title: 'Slides',
-      subtitle: 'Smooth and Silent Drawer Slides',
-      description: 'High-quality slide systems that provide smooth, silent drawer operation experience.',
-    },
-  },
 };
