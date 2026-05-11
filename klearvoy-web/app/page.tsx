@@ -9,31 +9,49 @@ import LazyLoad from '../components/LazyLoad';
 const productCategories = [
   {
     id: 'wardrobe',
+    title: 'Wardrobe Hardware',
+    subtitle: 'Stable and High-Quality Accessories',
+    description: 'Complete wardrobe hardware solutions including handles, hinges, slides, ensuring stability and aesthetics for your wardrobe systems.',
     image: '/assets/images/products/wardrobe-handle-butterfly.png',
     category: 'wardrobe',
   },
   {
     id: 'board',
+    title: 'Board Materials',
+    subtitle: 'Customizable for Various Scenarios',
+    description: 'High-quality board materials suitable for various furniture manufacturing scenarios, offering multiple specifications and material options.',
     image: '/assets/images/products/premium-board-materials.png',
     category: 'board',
   },
   {
     id: 'engineering',
+    title: 'Engineering Solutions',
+    subtitle: 'Custom Furniture Project Solutions',
+    description: 'Customized hardware solutions for large furniture projects, meeting different engineering requirements.',
     image: '/assets/images/products/engineering-solution-scene.png',
     category: 'engineering',
   },
   {
     id: 'handle',
+    title: 'Handles & Knobs',
+    subtitle: 'Elegant and Beautiful Furniture Handles',
+    description: 'Exquisitely designed, comfortable-to-touch handles and knobs that add aesthetic value to furniture.',
     image: '/assets/images/products/wardrobe-handle-butterfly.png',
     category: 'handle',
   },
   {
     id: 'hinge',
+    title: 'Hinges',
+    subtitle: 'High-Quality Furniture Hinges',
+    description: 'Precision-manufactured hinges that ensure smooth opening and closing of furniture doors.',
     image: '/assets/images/products/premium-board-materials.png',
     category: 'hinge',
   },
   {
     id: 'slide',
+    title: 'Slides',
+    subtitle: 'Smooth and Silent Drawer Slides',
+    description: 'High-quality slide systems that provide smooth, silent drawer operation experience.',
     image: '/assets/images/products/engineering-solution-scene.png',
     category: 'slide',
   },
@@ -141,7 +159,7 @@ const HomePage: React.FC = () => {
                   <div className="relative h-64 overflow-hidden">
                     <Image
                       src={product.image}
-                      alt={t(`productCategories.${product.id}.title`)}
+                      alt={product.title}
                       fill
                       className="object-cover group-hover:scale-105 transition-smooth duration-500"
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -150,9 +168,9 @@ const HomePage: React.FC = () => {
                     />
                   </div>
                   <div className="p-6">
-                    <h3 className="text-xl font-heading text-primary mb-2">{t(`productCategories.${product.id}.title`)}</h3>
-                    <p className="text-accent-dark text-sm font-medium mb-3">{t(`productCategories.${product.id}.subtitle`)}</p>
-                    <p className="text-secondary text-sm mb-4 leading-relaxed">{t(`productCategories.${product.id}.description`)}</p>
+                    <h3 className="text-xl font-heading text-primary mb-2">{product.title}</h3>
+                    <p className="text-accent-dark text-sm font-medium mb-3">{product.subtitle}</p>
+                    <p className="text-secondary text-sm mb-4 leading-relaxed">{product.description}</p>
                     <Link
                       href={`/products?category=${product.category}`}
                       className="inline-flex items-center text-sm font-medium text-primary hover:text-accent-dark transition-smooth group-hover:translate-x-1"
