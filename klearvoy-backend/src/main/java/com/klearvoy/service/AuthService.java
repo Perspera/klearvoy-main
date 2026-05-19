@@ -1,0 +1,94 @@
+
+package com.klearvoy.service;
+
+import com.klearvoy.dto.request.LoginRequest;
+import com.klearvoy.dto.request.RegisterRequest;
+import com.klearvoy.dto.response.LoginResponse;
+import com.klearvoy.dto.response.UserResponse;
+import com.klearvoy.entity.User;
+import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.UserRepository;
+import com.klearvoy.util.JwtUtils;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+@Service
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtils jwtUtils;
+    private final AuthenticationManager authenticationManager;
+
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, 
+                      JwtUtils jwtUtils, AuthenticationManager authenticationManager) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtils = jwtUtils;
+        this.authenticationManager = authenticationManager;
+    }
+
+    public UserResponse register(RegisterRequest request) {
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new BusinessException("该邮箱已被注册");
+        }
+
+        User user = new User();
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setName(request.getName());
+        user.setPhone(request.getPhone());
+        user.setCompany(request.getCompany());
+        user.setRole("USER");
+        user.setEnabled(true);
+
+        User savedUser = userRepository.save(user);
+        return convertToUserResponse(savedUser);
+    }
+
+    public LoginResponse login(LoginRequest request) {
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+        );
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        User user = (User) authentication.getPrincipal();
+        
+        String jwt = jwtUtils.generateTokenWithRole(user, user.getRole());
+        
+        return new LoginResponse(jwt, convertToUserResponse(user));
+    }
+
+    public UserResponse getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new ResourceNotFoundException("用户未登录");
+        }
+        
+        User user = (User) authentication.getPrincipal();
+        return convertToUserResponse(user);
+    }
+
+    public UserResponse getUserById(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+        return convertToUserResponse(user);
+    }
+
+    private UserResponse convertToUserResponse(User user) {
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getName(),
+                user.getPhone(),
+                user.getCompany(),
+                user.getRole(),
+                user.getCreatedAt()
+        );
+    }
+}

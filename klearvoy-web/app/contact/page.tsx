@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
+import { apiClient } from '@/lib/api';
 
 const ContactPage: React.FC = () => {
   const { t } = useTranslation();
@@ -68,19 +69,11 @@ const ContactPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch('/api/contact', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
-      });
+      const result = await apiClient.sendContactForm(formData);
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         setSubmitStatus('success');
-        setStatusMessage(result.message);
+        setStatusMessage(result.message || t('contact.successMessage'));
         setFormData({
           name: '',
           email: '',
@@ -92,10 +85,7 @@ const ContactPage: React.FC = () => {
         setErrors({});
       } else {
         setSubmitStatus('error');
-        setStatusMessage(result.message || 'Failed to send message');
-        if (result.errors) {
-          setErrors(result.errors);
-        }
+        setStatusMessage(result.message || t('contact.errorMessage'));
       }
     } catch (error) {
       setSubmitStatus('error');
