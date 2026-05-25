@@ -66,20 +66,12 @@ const Navbar: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-4">
-                <Link
-                  href="/login"
-                  className="text-sm font-medium text-secondary hover:text-primary transition-smooth cursor-pointer"
-                >
-                  {t('nav.login')}
-                </Link>
-                <Link
-                  href="/register"
-                  className="bg-primary text-white px-8 py-3 text-sm font-medium tracking-wide hover:bg-secondary transition-smooth cursor-pointer rounded-sm"
-                >
-                  {t('nav.register')}
-                </Link>
-              </div>
+              <Link
+                href="/login"
+                className="bg-primary text-white px-8 py-3 text-sm font-medium tracking-wide hover:bg-secondary transition-smooth cursor-pointer rounded-sm"
+              >
+                {t('nav.login')}
+              </Link>
             )}
           </div>
 
@@ -130,22 +122,13 @@ const Navbar: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div className="flex gap-3">
-                  <Link
-                    href="/login"
-                    className="flex-1 text-center bg-gray-100 text-secondary px-6 py-3 text-sm font-medium transition-smooth cursor-pointer"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    {t('nav.login')}
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="flex-1 text-center bg-primary text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    {t('nav.register')}
-                  </Link>
-                </div>
+                <Link
+                  href="/login"
+                  className="w-full text-center bg-primary text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  {t('nav.login')}
+                </Link>
               )}
             </div>
           </div>

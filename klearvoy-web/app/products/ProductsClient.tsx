@@ -2,9 +2,9 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Product } from '@/lib/sanity-fetch';
+import type { Product } from './data';
 
 export default function ProductsClient({ products }: { products: Product[] }) {
   const { t, i18n } = useTranslation();
@@ -20,20 +20,17 @@ export default function ProductsClient({ products }: { products: Product[] }) {
     { key: 'slide', label: isZh ? '滑轨' : 'Slides' },
   ];
 
-  // 过滤产品
   const filteredProducts = activeCategory
     ? products.filter(product => product.category === activeCategory)
     : products;
 
-  // 处理定制按钮点击
   const handleCustomize = (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
     e.stopPropagation();
-    const productName = isZh ? (product.nameZh || product.name) : product.name;
-    const subject = `${isZh ? '定制' : 'Customize'} - ${productName}`;
+    const subject = `${isZh ? '定制' : 'Customize'} - ${product.name}`;
     const message = isZh
-      ? `我想定制产品：${productName}\n\n请告诉我更多细节...`
-      : `I'd like to customize: ${productName}\n\nPlease tell me more details...`;
+      ? `我想定制产品：${product.name}\n\n请告诉我更多细节...`
+      : `I'd like to customize: ${product.name}\n\nPlease tell me more details...`;
     const url = `/contact?subject=${encodeURIComponent(subject)}&message=${encodeURIComponent(message)}`;
     window.location.href = url;
   };
@@ -97,28 +94,22 @@ export default function ProductsClient({ products }: { products: Product[] }) {
 
           {filteredProducts.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {filteredProducts.map((product, index) => (
+              {filteredProducts.map((product) => (
                 <Link
-                  key={product._id}
-                  href={`/products/${product.slug.current}`}
+                  key={product.id}
+                  href={`/products/${product.id}`}
                   className="group block"
                 >
                   <div className="relative h-80 overflow-hidden mb-6 bg-card-bg rounded-lg transition-all duration-500">
-                    {product.imageUrl ? (
-                      <Image
-                        src={product.imageUrl}
-                        alt={isZh ? (product.nameZh || product.name) : product.name}
-                        fill
-                        className="object-cover group-hover:scale-105 transition-transform duration-700"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                        quality={85}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="absolute inset-0 flex items-center justify-center bg-gray-200">
-                        <span className="text-gray-400 text-sm">No Image</span>
-                      </div>
-                    )}
+                    <Image
+                      src={product.image}
+                      alt={product.name}
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-700"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                      quality={85}
+                      loading="lazy"
+                    />
                     {product.isCustomizable && (
                       <div className="absolute top-4 right-4">
                         <span className="bg-accent-dark text-white px-3 py-1 text-xs font-medium tracking-wider rounded-sm shadow-lg">
@@ -128,10 +119,10 @@ export default function ProductsClient({ products }: { products: Product[] }) {
                     )}
                   </div>
                   <h3 className="text-xl font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors">
-                    {isZh ? (product.nameZh || product.name) : product.name}
+                    {product.name}
                   </h3>
                   <p className="text-secondary leading-relaxed mb-4 line-clamp-2">
-                    {isZh ? (product.descriptionZh || product.description) : product.description}
+                    {product.description}
                   </p>
                   <div className="flex gap-3">
                     <span className="flex-1 text-sm text-accent-dark tracking-wider group-hover:text-primary transition-colors">

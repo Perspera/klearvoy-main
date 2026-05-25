@@ -25,6 +25,8 @@ const RegisterPage: React.FC = () => {
     name?: string;
     email?: string;
     password?: string;
+    phone?: string;
+    company?: string;
     general?: string;
   }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,6 +53,12 @@ const RegisterPage: React.FC = () => {
     }
     if (!formData.password || formData.password.length < 6) {
       newErrors.password = t('auth.passwordTooShort');
+    }
+    if (!formData.phone) {
+      newErrors.phone = t('auth.phoneRequired');
+    }
+    if (!formData.company) {
+      newErrors.company = t('auth.companyRequired');
     }
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -159,7 +167,7 @@ const RegisterPage: React.FC = () => {
 
             <div>
               <label htmlFor="phone" className="block text-sm font-medium text-primary mb-2">
-                {t('auth.phone')}
+                {t('auth.phone')} <span className="text-red-500">*</span>
               </label>
               <input
                 type="tel"
@@ -167,14 +175,17 @@ const RegisterPage: React.FC = () => {
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-white border border-border focus:border-accent-dark focus:outline-none transition-smooth"
+                className={`w-full px-4 py-3 bg-white border ${
+                  errors.phone ? 'border-red-500' : 'border-border'
+                } focus:border-accent-dark focus:outline-none transition-smooth`}
                 placeholder={t('auth.phonePlaceholder')}
               />
+              {errors.phone && <p className="mt-1 text-sm text-red-500">{errors.phone}</p>}
             </div>
 
             <div>
               <label htmlFor="company" className="block text-sm font-medium text-primary mb-2">
-                {t('auth.company')}
+                {t('auth.company')} <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -182,9 +193,12 @@ const RegisterPage: React.FC = () => {
                 name="company"
                 value={formData.company}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-white border border-border focus:border-accent-dark focus:outline-none transition-smooth"
+                className={`w-full px-4 py-3 bg-white border ${
+                  errors.company ? 'border-red-500' : 'border-border'
+                } focus:border-accent-dark focus:outline-none transition-smooth`}
                 placeholder={t('auth.companyPlaceholder')}
               />
+              {errors.company && <p className="mt-1 text-sm text-red-500">{errors.company}</p>}
             </div>
 
             <button

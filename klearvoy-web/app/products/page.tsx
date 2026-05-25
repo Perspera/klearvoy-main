@@ -1,9 +1,7 @@
-import { getProducts } from '@/lib/sanity-fetch';
 import ProductsClient from './ProductsClient';
-import 'server-only';
+import { products } from './data';
 
 async function ProductsServer() {
-  const products = await getProducts();
   return <ProductsClient products={products} />;
 }
 
