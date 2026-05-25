@@ -1,21 +1,17 @@
-import { getProductBySlug, getProducts } from '@/lib/sanity-fetch';
 import ProductDetailClient from './ProductDetailClient';
+import { products } from '../data';
 import { notFound } from 'next/navigation';
-import 'server-only';
 
 async function ProductDetailServer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [product, allProducts] = await Promise.all([
-    getProductBySlug(id),
-    getProducts()
-  ]);
+  const product = products.find(p => p.id === id);
   
   if (!product) {
     notFound();
   }
 
-  const relatedProducts = allProducts
-    .filter(p => p._id !== product._id && p.category === product.category)
+  const relatedProducts = products
+    .filter(p => p.id !== product.id && p.category === product.category)
     .slice(0, 3);
 
   return <ProductDetailClient product={product} relatedProducts={relatedProducts} />;
