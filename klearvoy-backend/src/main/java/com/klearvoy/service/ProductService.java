@@ -19,19 +19,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ProductService {
-    
+
     private final ProductRepository productRepository;
     private final SeriesRepository seriesRepository;
-    
+
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request) {
         if (productRepository.existsByCompanyCode(request.getCompanyCode())) {
             throw new BusinessException("产品编码已存在");
         }
-        
+
         Series series = seriesRepository.findById(request.getSeriesId())
-                .orElseThrow(() -> new ResourceNotFoundException("系列", request.getSeriesId()));
-        
+                .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
+
         Product product = new Product();
         product.setCompanyCode(request.getCompanyCode());
         product.setNameCn(request.getNameCn());
@@ -44,33 +44,33 @@ public class ProductService {
         product.setCreator(request.getCreator());
         product.setRemark(request.getRemark());
         product.setImagePath(request.getImagePath());
-        
+
         Product savedProduct = productRepository.save(product);
         return ProductResponse.fromEntity(savedProduct);
     }
-    
+
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
         return productRepository.findAll(pageable)
                 .map(ProductResponse::fromEntity);
     }
-    
+
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("产品", id));
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
         return ProductResponse.fromEntity(product);
     }
-    
+
     public ProductResponse getProductByCompanyCode(String companyCode) {
         Product product = productRepository.findByCompanyCode(companyCode)
-                .orElseThrow(() -> new ResourceNotFoundException("产品", companyCode));
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "companyCode", companyCode));
         return ProductResponse.fromEntity(product);
     }
-    
+
     @Transactional
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request) {
         Product product = productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("产品", id));
-        
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+
         if (request.getNameCn() != null) {
             product.setNameCn(request.getNameCn());
         }
@@ -85,7 +85,7 @@ public class ProductService {
         }
         if (request.getSeriesId() != null) {
             Series series = seriesRepository.findById(request.getSeriesId())
-                    .orElseThrow(() -> new ResourceNotFoundException("系列", request.getSeriesId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
             product.setSeries(series);
         }
         if (request.getSubtype() != null) {
@@ -103,29 +103,29 @@ public class ProductService {
         if (request.getImagePath() != null) {
             product.setImagePath(request.getImagePath());
         }
-        
+
         Product updatedProduct = productRepository.save(product);
         return ProductResponse.fromEntity(updatedProduct);
     }
-    
+
     @Transactional
     public void deleteProduct(Long id) {
         if (!productRepository.existsById(id)) {
-            throw new ResourceNotFoundException("产品", id);
+            throw new ResourceNotFoundException("产品", "id", id);
         }
         productRepository.deleteById(id);
     }
-    
+
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
         return productRepository.searchByKeyword(keyword, pageable)
                 .map(ProductResponse::fromEntity);
     }
-    
+
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
         return productRepository.findByMaterial(material, pageable)
                 .map(ProductResponse::fromEntity);
     }
-    
+
     public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
         return productRepository.findByStatus(status, pageable)
                 .map(ProductResponse::fromEntity);
