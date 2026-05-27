@@ -186,7 +186,6 @@ export default {
   download: {
     title: 'Download Center',
     productCatalogs: 'Product Catalogs',
-    technicalDocuments: 'Technical Documents',
     format: 'PDF',
     type: {
       catalog: 'Catalog',
@@ -197,12 +196,6 @@ export default {
     },
     catalog2: {
       name: 'Closet Accessories Catalog',
-    },
-    specs: {
-      name: 'Product Specifications',
-    },
-    guide: {
-      name: 'Installation Guide',
     },
   },
   footer: {
