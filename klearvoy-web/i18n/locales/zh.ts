@@ -186,7 +186,6 @@ export default {
   download: {
     title: '资料下载',
     productCatalogs: '产品目录',
-    technicalDocuments: '技术文档',
     format: 'PDF',
     type: {
       catalog: '目录',
@@ -197,12 +196,6 @@ export default {
     },
     catalog2: {
       name: '衣柜配件目录',
-    },
-    specs: {
-      name: '产品规格',
-    },
-    guide: {
-      name: '安装指南',
     },
   },
   footer: {
