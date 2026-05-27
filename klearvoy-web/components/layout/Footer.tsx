@@ -33,7 +33,7 @@ const Footer: React.FC = () => {
             <ul className="space-y-3 text-sm text-gray-400">
               <li>Block B, No.168, Yihe Industrial Zone</li>
               <li>Lishui Town, Nanhai District, Foshan</li>
-              <li className="text-white">+86 156 9241 5580</li>
+              <li className="text-white">+86 198 7859 9413</li>
               <li>info@klearvoy.com</li>
             </ul>
           </div>
