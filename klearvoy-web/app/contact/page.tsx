@@ -131,20 +131,19 @@ const ContactPage: React.FC = () => {
 
                 <div>
                   <h3 className="text-lg font-heading text-primary mb-3">{t('contact.phone')}</h3>
-                  <p className="text-secondary">+86 156 9241 5580</p>
+                  <p className="text-secondary">+86 198 7859 9413</p>
                 </div>
 
                 <div>
                   <h3 className="text-lg font-heading text-primary mb-3">{t('contact.email')}</h3>
                   <p className="text-secondary">info@klearvoy.com</p>
-                  <p className="text-secondary">hudson.zheng@klearvoy.com</p>
                 </div>
 
                 <div>
                   <h3 className="text-lg font-heading text-primary mb-3">{t('contact.whatsapp')}</h3>
                   <div className="mt-3">
                     <Image
-                      src="/assets/images/contact/whatsapp-qr-code.jpg"
+                      src="/assets/images/contact/connie.jpg"
                       alt="WhatsApp QR Code"
                       width={120}
                       height={120}
