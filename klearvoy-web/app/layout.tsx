@@ -1,10 +1,8 @@
 import React from 'react';
 import type { Metadata } from 'next';
-import { usePathname } from 'next/navigation';
 import './globals.css';
 import { Providers } from '../components/Providers';
-import Navbar from '../components/layout/Navbar';
-import Footer from '../components/layout/Footer';
+import ClientLayout from '../components/ClientLayout';
 
 export const metadata: Metadata = {
   title: 'Klearvoy | Professional Hardware Furniture Solutions',
@@ -14,25 +12,12 @@ export const metadata: Metadata = {
   viewport: 'width=device-width, initial-scale=1',
 };
 
-function LayoutContent({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const isAdminPage = pathname?.startsWith('/admin');
-
-  return (
-    <>
-      {!isAdminPage && <Navbar />}
-      <main>{children}</main>
-      {!isAdminPage && <Footer />}
-    </>
-  );
-}
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
         <Providers>
-          <LayoutContent>{children}</LayoutContent>
+          <ClientLayout>{children}</ClientLayout>
         </Providers>
       </body>
     </html>
