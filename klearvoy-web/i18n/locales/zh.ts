@@ -11,6 +11,7 @@ export default {
     login: '登录',
     register: '注册',
     logout: '退出',
+    admin: '进入后台',
     welcome: '欢迎, {{name}}',
   },
   auth: {
