@@ -48,6 +48,17 @@ interface ProductResponse {
   updatedAt: string;
 }
 
+interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
 interface ProductCreateRequest {
   companyCode: string;
   nameCn: string;
@@ -136,12 +147,12 @@ class ApiClient {
     return this.handleResponse<any>(response);
   }
 
-  async getProducts(): Promise<ApiResponse<ProductResponse[]>> {
-    const response = await fetch(`${API_BASE_URL}/api/products`, {
+  async getProducts(page: number = 0, size: number = 100): Promise<ApiResponse<PageResponse<ProductResponse>>> {
+    const response = await fetch(`${API_BASE_URL}/api/products?page=${page}&size=${size}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
-    return this.handleResponse<ProductResponse[]>(response);
+    return this.handleResponse<PageResponse<ProductResponse>>(response);
   }
 
   async getProductById(id: number): Promise<ApiResponse<ProductResponse>> {
