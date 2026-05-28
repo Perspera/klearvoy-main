@@ -51,7 +51,8 @@ const LoginPage: React.FC = () => {
       
       if (response.success && response.data) {
         login(response.data.accessToken, response.data.user);
-        router.push('/');
+        const redirectPath = response.data.user.role === 'ADMIN' ? '/admin' : '/';
+        router.push(redirectPath);
       }
     } catch (error) {
       setErrors({ general: error instanceof Error ? error.message : t('auth.loginFailed') });
