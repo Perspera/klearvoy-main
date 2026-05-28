@@ -179,30 +179,6 @@ const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Stats Section - Simple & Bold */}
-      <section className="py-20 bg-primary text-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <div>
-              <p className="text-4xl md:text-5xl font-heading mb-2">{t('home.statistics.yearsValue')}</p>
-              <p className="text-sm tracking-wider text-gray-400">{t('home.statistics.years').toUpperCase()}</p>
-            </div>
-            <div>
-              <p className="text-4xl md:text-5xl font-heading mb-2">{t('home.statistics.countriesValue')}</p>
-              <p className="text-sm tracking-wider text-gray-400">{t('home.statistics.countries').toUpperCase()}</p>
-            </div>
-            <div>
-              <p className="text-4xl md:text-5xl font-heading mb-2">{t('home.statistics.productsValue')}</p>
-              <p className="text-sm tracking-wider text-gray-400">{t('home.statistics.products').toUpperCase()}</p>
-            </div>
-            <div>
-              <p className="text-4xl md:text-5xl font-heading mb-2">{t('home.statistics.clientsValue')}</p>
-              <p className="text-sm tracking-wider text-gray-400">{t('home.statistics.clients').toUpperCase()}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* CTA Section */}
       <section className="py-24 bg-white">
         <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
