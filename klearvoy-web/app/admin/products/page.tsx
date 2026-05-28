@@ -20,9 +20,21 @@ export default function AdminProducts() {
     setLoading(true);
     setError('');
     try {
-      const response = await apiClient.getProducts();
+      const response = await apiClient.getProducts(0, 100);
       if (response.success && response.data) {
-        setProducts(response.data);
+        // 后端返回的是 Page 对象，content 字段包含实际的产品数组
+        const pageData = response.data as any;
+        if (pageData.content && Array.isArray(pageData.content)) {
+          setProducts(pageData.content);
+        } else if (Array.isArray(pageData)) {
+          // 兼容直接返回数组的情况
+          setProducts(pageData);
+        } else {
+          console.error('Unexpected response format:', pageData);
+          setProducts([]);
+        }
+      } else {
+        setProducts([]);
       }
     } catch (err) {
       setError('获取产品列表失败');
