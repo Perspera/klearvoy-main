@@ -30,6 +30,51 @@ interface UserResponse {
   createdAt: string;
 }
 
+interface ProductResponse {
+  id: number;
+  companyCode: string;
+  nameCn: string;
+  nameEn: string;
+  installationMethod: string;
+  material: string;
+  seriesId: number;
+  seriesName: string;
+  subtype: string;
+  status: string;
+  creator: string;
+  remark: string;
+  imagePath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ProductCreateRequest {
+  companyCode: string;
+  nameCn: string;
+  nameEn: string;
+  installationMethod: string;
+  material: string;
+  seriesId: number;
+  subtype: string;
+  status?: string;
+  creator?: string;
+  remark?: string;
+  imagePath?: string;
+}
+
+interface ProductUpdateRequest {
+  companyCode?: string;
+  nameCn?: string;
+  nameEn?: string;
+  installationMethod?: string;
+  material?: string;
+  seriesId?: number;
+  subtype?: string;
+  status?: string;
+  remark?: string;
+  imagePath?: string;
+}
+
 interface LoginResponse {
   accessToken: string;
   tokenType: string;
@@ -90,7 +135,49 @@ class ApiClient {
     });
     return this.handleResponse<any>(response);
   }
+
+  async getProducts(): Promise<ApiResponse<ProductResponse[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/products`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductResponse[]>(response);
+  }
+
+  async getProductById(id: number): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async createProduct(request: ProductCreateRequest): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async updateProduct(id: number, request: ProductUpdateRequest): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async deleteProduct(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest };
