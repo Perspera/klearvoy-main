@@ -27,7 +27,7 @@ const AboutPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Company Story */}
+      {/* Company Story with Team Members */}
       <section className="py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
@@ -39,16 +39,22 @@ const AboutPage: React.FC = () => {
               <p className="text-secondary leading-relaxed mb-6">
                 {t('about.storyDescription1')}
               </p>
-              <p className="text-secondary leading-relaxed">
+              <p className="text-secondary leading-relaxed mb-6">
                 {t('about.storyDescription2')}
               </p>
+              <p className="text-secondary leading-relaxed">
+                {t('about.storyDescription3') || 'With state-of-the-art production facilities and a strict quality control system, we ensure every product meets international standards for stability, corrosion resistance, and environmental safety.'}
+              </p>
             </div>
-            <div className="relative h-[450px]">
+            
+            {/* Global Sales Team Image */}
+            <div className="relative h-[600px] rounded-2xl overflow-hidden bg-gray-50">
               <Image
                 src="/assets/images/team/global-sales-team.png"
-                alt="Klearvoy Team"
+                alt="Klearvoy Global Sales Team"
                 fill
-                className="object-cover"
+                className="object-contain"
+                quality={90}
               />
             </div>
           </div>
