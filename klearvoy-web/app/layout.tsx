@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { usePathname } from 'next/navigation';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import Navbar from '../components/layout/Navbar';
@@ -13,14 +14,25 @@ export const metadata: Metadata = {
   viewport: 'width=device-width, initial-scale=1',
 };
 
+function LayoutContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isAdminPage = pathname?.startsWith('/admin');
+
+  return (
+    <>
+      {!isAdminPage && <Navbar />}
+      <main>{children}</main>
+      {!isAdminPage && <Footer />}
+    </>
+  );
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
         <Providers>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
+          <LayoutContent>{children}</LayoutContent>
         </Providers>
       </body>
     </html>
