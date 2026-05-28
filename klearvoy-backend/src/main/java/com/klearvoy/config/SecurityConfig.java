@@ -38,6 +38,7 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                .requestMatchers("/api/contacts").permitAll()  // 允许公开提交联系表单
                 .anyRequest().authenticated()
             )
             .authenticationProvider(authenticationProvider())

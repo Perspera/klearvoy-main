@@ -86,6 +86,34 @@ interface ProductUpdateRequest {
   imagePath?: string;
 }
 
+interface ContactResponse {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  subject?: string;
+  message: string;
+  status: string;
+  adminReply?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ContactCreateRequest {
+  name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  subject?: string;
+  message: string;
+}
+
+interface ContactReplyRequest {
+  adminReply?: string;
+  status?: string;
+}
+
 interface LoginResponse {
   accessToken: string;
   tokenType: string;
@@ -188,7 +216,50 @@ class ApiClient {
     });
     return this.handleResponse<void>(response);
   }
+
+  // Contact Form APIs
+  async getContacts(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<ContactResponse>>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<PageResponse<ContactResponse>>(response);
+  }
+
+  async getContactById(id: number): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
+
+  async updateContact(id: number, data: ContactReplyRequest): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify(data),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
+
+  async deleteContact(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
+  async submitContact(formData: ContactCreateRequest): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(formData),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse };
