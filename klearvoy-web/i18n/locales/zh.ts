@@ -88,6 +88,7 @@ export default {
     storyTitle: '始于2010年的品质追求',
     storyDescription1: 'Klearvoy 是领先的高端五金家具制造商，集研发、设计、生产和全球销售于一体。我们专注于为办公室、酒店、学校、医院和住宅环境提供耐用、符合人体工程学且性价比高的解决方案。',
     storyDescription2: '凭借先进的生产设施和严格的质量控制系统，我们确保每件产品都符合国际标准的稳定性、耐腐蚀性和环境安全性。',
+    storyDescription3: '我们拥有专业的研发团队和完善的售后服务体系，为客户提供全方位的支持和保障。',
     ourStrengths: '我们的优势',
     strength1: {
       title: '品质保证',
