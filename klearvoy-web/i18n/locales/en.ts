@@ -11,6 +11,7 @@ export default {
     login: 'Login',
     register: 'Register',
     logout: 'Logout',
+    admin: 'Admin',
     welcome: 'Welcome, {{name}}',
   },
   auth: {

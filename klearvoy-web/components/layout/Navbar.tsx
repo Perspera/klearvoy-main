@@ -12,7 +12,7 @@ const Navbar: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
   const { t } = useTranslation();
   const router = useRouter();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -77,6 +77,14 @@ const Navbar: React.FC = () => {
                 <span className={`text-sm ${scrolled ? 'text-gray-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
                 </span>
+                {isAdmin && (
+                  <Link
+                    href="/admin"
+                    className="bg-accent text-white px-4 py-2 text-sm font-medium tracking-wide hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
+                  >
+                    {t('nav.admin')}
+                  </Link>
+                )}
                 <button
                   onClick={handleLogout}
                   className="text-sm font-medium text-accent hover:text-white transition-smooth cursor-pointer"
@@ -133,6 +141,15 @@ const Navbar: React.FC = () => {
                   <p className="text-sm text-gray-400 px-4">
                     {t('nav.welcome', { name: user?.name })}
                   </p>
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-accent-dark"
+                      onClick={() => setIsMenuOpen(false)}
+                    >
+                      {t('nav.admin')}
+                    </Link>
+                  )}
                   <button
                     onClick={handleLogout}
                     className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-white/20"
