@@ -39,13 +39,20 @@ const productCategories = [
   },
 ];
 
+const stats = [
+  { value: '25+', label: 'Years Experience', suffix: '' },
+  { value: '500+', label: 'Clients Worldwide', suffix: '' },
+  { value: '100K+', label: 'Products Sold', suffix: '' },
+  { value: '98%', label: 'Customer Satisfaction', suffix: '' },
+];
+
 const HomePage: React.FC = () => {
   const { t } = useTranslation();
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Hero Section - Clean and Bold */}
-      <section className="relative h-[85vh] flex items-center">
+      {/* Hero Section - Modern Hero with Dynamic Effects */}
+      <section className="relative min-h-screen flex items-center overflow-hidden">
         <div className="absolute inset-0">
           <Image
             src="/assets/images/hero/home-banner-bg.png"
@@ -56,61 +63,76 @@ const HomePage: React.FC = () => {
             sizes="100vw"
             quality={90}
           />
-          <div className="absolute inset-0 bg-black/40"></div>
+          <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/50 to-black/30"></div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent"></div>
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
-          <div className="max-w-2xl">
-            <h1 className="text-5xl md:text-6xl lg:text-7xl font-heading text-white mb-6 leading-tight">
+        
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-accent/10 rounded-full blur-3xl animate-pulse"></div>
+        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-accent/5 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
+
+        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full pt-24">
+          <div className="max-w-3xl">
+            <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-full px-4 py-2 mb-8">
+              <span className="w-2 h-2 bg-accent rounded-full animate-pulse"></span>
+              <span className="text-sm text-white/90 tracking-wider">Professional Hardware Solutions</span>
+            </div>
+            
+            <h1 className="text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-heading font-bold text-white mb-6 leading-tight">
               {t('home.heroTitle')}
             </h1>
-            <p className="text-lg md:text-xl text-gray-200 mb-10 leading-relaxed max-w-lg">
+            <p className="text-lg md:text-xl text-gray-200 mb-12 leading-relaxed max-w-xl">
               {t('home.heroSubtitle')}
             </p>
+            
             <div className="flex flex-col sm:flex-row gap-4">
               <Link
                 href="/products"
-                className="bg-white text-primary px-8 py-4 text-sm font-medium tracking-wider hover:bg-accent hover:text-white transition-smooth cursor-pointer text-center"
+                className="group relative bg-accent text-white px-10 py-4 text-sm font-semibold tracking-wider hover:bg-accent-dark transition-all duration-300 cursor-pointer text-center rounded-full overflow-hidden"
               >
-                {t('home.exploreProducts')}
+                <span className="relative z-10">{t('home.exploreProducts')}</span>
+                <div className="absolute inset-0 bg-gradient-to-r from-accent-dark to-accent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
               </Link>
               <Link
                 href="/contact"
-                className="border border-white text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-white hover:text-primary transition-smooth cursor-pointer text-center"
+                className="group border-2 border-white/30 text-white px-10 py-4 text-sm font-semibold tracking-wider hover:bg-white/10 hover:border-white/50 transition-all duration-300 cursor-pointer text-center rounded-full backdrop-blur-sm"
               >
                 {t('home.contactUs')}
               </Link>
+            </div>
+
+            <div className="absolute bottom-10 left-1/2 -translate-x-1/2 animate-bounce">
+              <svg className="w-6 h-6 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
             </div>
           </div>
         </div>
       </section>
 
-      {/* About Section - Clean Split Layout */}
-      <section className="py-24 bg-white">
+      {/* Stats Section - Company Strength */}
+      <section className="py-20 bg-primary">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
+            {stats.map((stat, index) => (
+              <div key={index} className="text-center group">
+                <div className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white mb-2 group-hover:text-accent transition-colors duration-300">
+                  {stat.value}
+                  <span className="text-accent">{stat.suffix}</span>
+                </div>
+                <p className="text-gray-400 text-sm tracking-wider">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* About Section - Modern Split Layout */}
+      <section className="py-28 bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-            <div>
-              <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('nav.about').toUpperCase()}</p>
-              <h2 className="text-4xl md:text-5xl font-heading text-primary mb-8 leading-tight">
-                {t('home.aboutTitle')}
-              </h2>
-              <p className="text-secondary leading-relaxed mb-6">
-                {t('home.aboutDescription1')}
-              </p>
-              <p className="text-secondary leading-relaxed mb-8">
-                {t('home.aboutDescription2')}
-              </p>
-              <Link
-                href="/about"
-                className="inline-flex items-center text-sm font-medium tracking-wider text-primary hover:text-accent-dark transition-smooth cursor-pointer group"
-              >
-                {t('home.learnMore')}
-                <svg className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                </svg>
-              </Link>
-            </div>
-            <LazyLoad>
-              <div className="relative h-[500px]">
+            <div className="relative">
+              <div className="absolute -top-6 -left-6 w-full h-full bg-accent/10 rounded-2xl"></div>
+              <div className="relative h-[500px] rounded-2xl overflow-hidden shadow-2xl">
                 <Image
                   src="/assets/images/hero/home-banner-bg.png"
                   alt="Klearvoy Production"
@@ -120,48 +142,97 @@ const HomePage: React.FC = () => {
                   quality={85}
                   loading="lazy"
                 />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent"></div>
               </div>
-            </LazyLoad>
+            </div>
+            <div className="lg:pl-8">
+              <span className="inline-block text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('nav.about').toUpperCase()}</span>
+              <h2 className="text-4xl md:text-5xl font-heading font-bold text-primary mb-8 leading-tight">
+                {t('home.aboutTitle')}
+              </h2>
+              <p className="text-secondary text-lg leading-relaxed mb-6">
+                {t('home.aboutDescription1')}
+              </p>
+              <p className="text-secondary text-lg leading-relaxed mb-10">
+                {t('home.aboutDescription2')}
+              </p>
+              <div className="flex flex-wrap gap-6 mb-10">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center">
+                    <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-primary">Quality</p>
+                    <p className="text-sm text-secondary">ISO Certified</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center">
+                    <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-primary">Innovation</p>
+                    <p className="text-sm text-secondary">R&D Focused</p>
+                  </div>
+                </div>
+              </div>
+              <Link
+                href="/about"
+                className="inline-flex items-center text-sm font-semibold tracking-wider text-primary hover:text-accent-dark transition-all duration-300 cursor-pointer group"
+              >
+                {t('home.learnMore')}
+                <svg className="ml-2 w-5 h-5 group-hover:translate-x-2 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                </svg>
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Products Section - Modern Grid Showcase */}
-      <section className="py-24 bg-card-bg">
+      <section className="py-28 bg-gradient-to-b from-gray-50 to-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="text-center mb-16">
-            <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('nav.products').toUpperCase()}</p>
-            <h2 className="text-4xl md:text-5xl font-heading text-primary">{t('home.featuredProducts')}</h2>
+            <span className="inline-block text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('nav.products').toUpperCase()}</span>
+            <h2 className="text-4xl md:text-5xl font-heading font-bold text-primary mb-4">{t('home.featuredProducts')}</h2>
+            <p className="text-secondary text-lg max-w-2xl mx-auto">Explore our comprehensive range of premium hardware solutions designed for modern furniture.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {productCategories.map((product) => (
               <LazyLoad key={product.id}>
-                <div className="group cursor-pointer bg-white rounded-lg overflow-hidden shadow-sm hover:shadow-lg transition-smooth duration-300">
-                  <div className="relative h-64 overflow-hidden">
+                <div className="group cursor-pointer bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
+                  <div className="relative h-72 overflow-hidden">
                     <Image
                       src={product.image}
                       alt={t(`productCategories.${product.id}.title`)}
                       fill
-                      className="object-cover group-hover:scale-105 transition-smooth duration-500"
+                      className="object-cover group-hover:scale-110 transition-transform duration-700"
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       quality={85}
                       loading="lazy"
                     />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                    <div className="absolute bottom-4 left-4 right-4 opacity-0 group-hover:opacity-100 transform translate-y-4 group-hover:translate-y-0 transition-all duration-300">
+                      <span className="inline-block bg-white/90 backdrop-blur-sm text-primary text-xs font-semibold px-3 py-1 rounded-full">
+                        View Details
+                      </span>
+                    </div>
                   </div>
                   <div className="p-6">
-                    <h3 className="text-xl font-heading text-primary mb-2">{t(`productCategories.${product.id}.title`)}</h3>
-                    <p className="text-accent-dark text-sm font-medium mb-3">{t(`productCategories.${product.id}.subtitle`)}</p>
-                    <p className="text-secondary text-sm mb-4 leading-relaxed">{t(`productCategories.${product.id}.description`)}</p>
-                    <Link
-                      href={`/products?category=${product.category}`}
-                      className="inline-flex items-center text-sm font-medium text-primary hover:text-accent-dark transition-smooth group-hover:translate-x-1"
-                    >
-                      {t('home.viewDetails')}
-                      <svg className="ml-2 w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="flex items-start justify-between mb-3">
+                      <h3 className="text-xl font-heading font-semibold text-primary">{t(`productCategories.${product.id}.title`)}</h3>
+                      <svg className="w-5 h-5 text-accent group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
                       </svg>
-                    </Link>
+                    </div>
+                    <p className="text-accent-dark text-sm font-medium mb-3">{t(`productCategories.${product.id}.subtitle`)}</p>
+                    <p className="text-secondary text-sm leading-relaxed">{t(`productCategories.${product.id}.description`)}</p>
                   </div>
                 </div>
               </LazyLoad>
@@ -171,29 +242,103 @@ const HomePage: React.FC = () => {
           <div className="text-center mt-16">
             <Link
               href="/products"
-              className="inline-block bg-primary text-white px-12 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer rounded-sm"
+              className="inline-flex items-center bg-primary text-white px-12 py-4 text-sm font-semibold tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-primary/25 group"
             >
               {t('home.viewAll')}
+              <svg className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+              </svg>
             </Link>
           </div>
         </div>
       </section>
 
+      {/* Video Showcase Section */}
+      <section className="py-28 bg-primary relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-full">
+          <div className="absolute top-1/4 right-0 w-[600px] h-[600px] bg-accent/10 rounded-full blur-3xl"></div>
+          <div className="absolute bottom-0 left-1/4 w-[400px] h-[400px] bg-accent/5 rounded-full blur-3xl"></div>
+        </div>
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+            <div>
+              <span className="inline-block text-sm tracking-widest text-accent mb-4 uppercase">Our Factory</span>
+              <h2 className="text-4xl md:text-5xl font-heading font-bold text-white mb-6">
+                State-of-the-Art Manufacturing
+              </h2>
+              <p className="text-gray-300 text-lg leading-relaxed mb-8">
+                Experience our cutting-edge production facility where precision meets innovation. Our advanced manufacturing processes ensure the highest quality standards for every product we create.
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2">
+                  <svg className="w-4 h-4 text-accent" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-white text-sm font-medium">Watch Video</span>
+                </div>
+                <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2">
+                  <svg className="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  <span className="text-white text-sm font-medium">360° Tour</span>
+                </div>
+              </div>
+            </div>
+            <div className="relative group">
+              <div className="absolute -inset-4 bg-gradient-to-r from-accent/20 to-transparent rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+              <div className="relative aspect-video rounded-2xl overflow-hidden shadow-2xl">
+                <Image
+                  src="/assets/images/company/production-equipment-reference.png"
+                  alt="Klearvoy Production Facility"
+                  fill
+                  className="object-cover"
+                  quality={90}
+                />
+                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                  <button className="w-20 h-20 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center hover:bg-white transition-colors duration-300 hover:scale-110 transform cursor-pointer shadow-lg">
+                    <svg className="w-8 h-8 text-primary ml-1" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* CTA Section */}
-      <section className="py-24 bg-white">
-        <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
-          <h2 className="text-4xl md:text-5xl font-heading text-primary mb-6">
+      <section className="py-28 bg-gradient-to-b from-white to-gray-50">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
+          <div className="inline-flex items-center gap-2 bg-accent/10 rounded-full px-4 py-2 mb-8">
+            <svg className="w-5 h-5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+            </svg>
+            <span className="text-accent-dark text-sm font-medium">Get In Touch</span>
+          </div>
+          <h2 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-primary mb-6">
             {t('home.contactCTA.title')}
           </h2>
-          <p className="text-secondary text-lg mb-10 max-w-2xl mx-auto">
+          <p className="text-secondary text-lg max-w-2xl mx-auto mb-12">
             {t('home.contactCTA.subtitle')}
           </p>
-          <Link
-            href="/contact"
-            className="inline-block bg-primary text-white px-10 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer"
-          >
-            {t('home.contactCTA.button')}
-          </Link>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link
+              href="/contact"
+              className="inline-flex items-center bg-primary text-white px-10 py-4 text-sm font-semibold tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-primary/25 group"
+            >
+              {t('home.contactCTA.button')}
+              <svg className="ml-2 w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+              </svg>
+            </Link>
+            <Link
+              href="/download"
+              className="inline-flex items-center border-2 border-primary text-primary px-10 py-4 text-sm font-semibold tracking-wider hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer rounded-full"
+            >
+              Download Catalog
+            </Link>
+          </div>
         </div>
       </section>
     </div>
