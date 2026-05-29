@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -43,6 +44,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/series").permitAll()  // 允许系列接口公开访问
                 .requestMatchers("/api/materials").permitAll()  // 允许材质接口公开访问
                 .requestMatchers("/api/installation-methods").permitAll()  // 允许安装方式接口公开访问
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
                 .anyRequest().authenticated()
             )
             .authenticationProvider(authenticationProvider())
