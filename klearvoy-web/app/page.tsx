@@ -43,6 +43,11 @@ const productCategories = [
 
 const HomePage: React.FC = () => {
   const { t } = useTranslation();
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+
+  const handleWatchVideo = () => {
+    videoRef.current?.play();
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -248,36 +253,42 @@ const HomePage: React.FC = () => {
                 Experience our cutting-edge production facility where precision meets innovation. Our advanced manufacturing processes ensure the highest quality standards for every product we create.
               </p>
               <div className="flex flex-wrap gap-4">
-                <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2">
-                  <svg className="w-4 h-4 text-accent" fill="currentColor" viewBox="0 0 20 20">
+                <button
+                  onClick={handleWatchVideo}
+                  className="flex items-center gap-2 bg-accent hover:bg-accent-dark backdrop-blur-sm rounded-full px-6 py-3 transition-colors duration-300 cursor-pointer"
+                >
+                  <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
                   </svg>
                   <span className="text-white text-sm font-medium">Watch Video</span>
-                </div>
-                <div className="flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-2">
+                </button>
+                <button className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-full px-6 py-3 transition-colors duration-300 cursor-pointer">
                   <svg className="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
                   <span className="text-white text-sm font-medium">360° Tour</span>
-                </div>
+                </button>
               </div>
             </div>
             <div className="relative group">
               <div className="absolute -inset-4 bg-gradient-to-r from-accent/20 to-transparent rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
               <div className="relative aspect-video rounded-2xl overflow-hidden shadow-2xl">
-                <Image
-                  src="/assets/images/company/production-equipment-reference.png"
-                  alt="Klearvoy Production Facility"
-                  fill
-                  className="object-cover"
-                  quality={90}
-                />
-                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                  <button className="w-20 h-20 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center hover:bg-white transition-colors duration-300 hover:scale-110 transform cursor-pointer shadow-lg">
-                    <svg className="w-8 h-8 text-primary ml-1" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                    </svg>
-                  </button>
+                <video
+                  ref={videoRef}
+                  id="factory-video"
+                  className="w-full h-full object-cover"
+                  poster="/assets/images/company/production-equipment-reference.png"
+                  controls
+                  preload="metadata"
+                  playsInline
+                  disablePictureInPicture
+                >
+                  <source src="/assets/videos/factory-overview.mp4" type="video/mp4" />
+                  Your browser does not support the video tag.
+                </video>
+                <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-white/80 text-sm">
+                  <span>Factory Overview</span>
+                  <span>HD 1080p</span>
                 </div>
               </div>
             </div>
