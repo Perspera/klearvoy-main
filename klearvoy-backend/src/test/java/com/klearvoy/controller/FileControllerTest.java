@@ -44,7 +44,7 @@ public class FileControllerTest {
         testFileResponse.setId(1L);
         testFileResponse.setOriginalName("test-image.jpg");
         testFileResponse.setFileName("abc123.jpg");
-        testFileResponse.setFileUrl("https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg");
+        testFileResponse.setFileUrl("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         testFileResponse.setFilePath("images/products/abc123.jpg");
         testFileResponse.setFileType("image/jpeg");
         testFileResponse.setBusinessType("products");
@@ -56,8 +56,8 @@ public class FileControllerTest {
         testFileResponse.setCreatedAt(LocalDateTime.now());
 
         testPresignedUrlResponse = new PresignedUrlResponse(
-                "https://bucket.oss-cn-shanghai.aliyuncs.com?signature=xxx",
-                "https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg",
+                "https://bucket. oss-cn-guangzhou.aliyuncs.com?signature=xxx",
+                "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg",
                 "images/products/abc123.jpg",
                 "abc123.jpg",
                 3600L
@@ -163,7 +163,7 @@ public class FileControllerTest {
                 .thenReturn(testFileResponse);
 
         mockMvc.perform(post("/api/files/confirm")
-                        .param("fileUrl", "https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg")
+                        .param("fileUrl", "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg")
                         .param("filePath", "images/products/abc123.jpg")
                         .param("originalName", "test.jpg")
                         .param("businessType", "products")

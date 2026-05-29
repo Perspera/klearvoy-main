@@ -53,7 +53,7 @@ public class FileServiceTest {
         testFileEntity.setId(1L);
         testFileEntity.setOriginalName("test-image.jpg");
         testFileEntity.setFileName("abc123.jpg");
-        testFileEntity.setFileUrl("https://bucket.oss-cn-shanghai.aliyuncs.com/images/abc123.jpg");
+        testFileEntity.setFileUrl("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/abc123.jpg");
         testFileEntity.setFilePath("images/abc123.jpg");
         testFileEntity.setFileType("image/jpeg");
         testFileEntity.setBusinessType("products");
@@ -70,7 +70,7 @@ public class FileServiceTest {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products")))
-                .thenReturn("https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg");
+                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         when(fileRepository.save(any(File.class))).thenReturn(testFileEntity);
 
         FileResponse response = fileService.uploadFile(
@@ -84,7 +84,7 @@ public class FileServiceTest {
         assertNotNull(response);
         assertEquals(1L, response.getId());
         assertEquals("test-image.jpg", response.getOriginalName());
-        assertEquals("https://bucket.oss-cn-shanghai.aliyuncs.com/images/abc123.jpg", response.getFileUrl());
+        assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/abc123.jpg", response.getFileUrl());
         assertEquals("products", response.getBusinessType());
 
         verify(aliOssUtil, times(1)).upload(any(), eq("products"));
@@ -151,7 +151,7 @@ public class FileServiceTest {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products")))
-                .thenReturn("https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg");
+                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         when(fileRepository.save(any(File.class))).thenReturn(testFileEntity);
 
         BatchUploadResponse response = fileService.batchUpload(
@@ -172,8 +172,8 @@ public class FileServiceTest {
     @DisplayName("测试获取预签名URL成功")
     void testGetPresignedUrl_Success() {
         Map<String, String> mockResult = new HashMap<>();
-        mockResult.put("uploadUrl", "https://bucket.oss-cn-shanghai.aliyuncs.com?signature=xxx");
-        mockResult.put("fileUrl", "https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg");
+        mockResult.put("uploadUrl", "https://bucket. oss-cn-guangzhou.aliyuncs.com?signature=xxx");
+        mockResult.put("fileUrl", "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         mockResult.put("filePath", "images/products/abc123.jpg");
         mockResult.put("fileName", "abc123.jpg");
         mockResult.put("expirationSeconds", "3600");
@@ -184,8 +184,8 @@ public class FileServiceTest {
         PresignedUrlResponse response = fileService.getPresignedUrl("products", "test.jpg");
 
         assertNotNull(response);
-        assertEquals("https://bucket.oss-cn-shanghai.aliyuncs.com?signature=xxx", response.getUploadUrl());
-        assertEquals("https://bucket.oss-cn-shanghai.aliyuncs.com/images/products/abc123.jpg", response.getFileUrl());
+        assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com?signature=xxx", response.getUploadUrl());
+        assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg", response.getFileUrl());
         assertEquals("images/products/abc123.jpg", response.getFilePath());
         assertEquals(3600L, response.getExpirationSeconds());
     }
