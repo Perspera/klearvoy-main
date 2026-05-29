@@ -335,13 +335,14 @@ class ApiClient {
   }
 
   async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void): Promise<FileResponse> {
-    const { data: presignedData } = await this.getPresignedUrl(businessType, file.name);
-    
-    if (!presignedData) {
-      throw new Error('Failed to get presigned URL');
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('businessType', businessType);
+    if (businessId) {
+      formData.append('businessId', businessId);
     }
 
-    await new Promise<void>((resolve, reject) => {
+    const { data: fileData } = await new Promise<ApiResponse<FileResponse>>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       
       xhr.upload.onprogress = (event) => {
@@ -352,31 +353,30 @@ class ApiClient {
       };
 
       xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve();
-        } else {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(response);
+          } else {
+            reject(new Error(response.message || `Upload failed with status ${xhr.status}`));
+          }
+        } catch (e) {
           reject(new Error(`Upload failed with status ${xhr.status}`));
         }
       };
 
       xhr.onerror = () => reject(new Error('Network error'));
 
-      xhr.open('PUT', presignedData.uploadUrl);
-      xhr.setRequestHeader('Content-Type', file.type);
-      xhr.send(file);
-    });
-
-    const { data: fileData } = await this.confirmFileUpload({
-      fileUrl: presignedData.fileUrl,
-      filePath: presignedData.filePath,
-      originalName: file.name,
-      businessType,
-      businessId,
-      fileSize: file.size,
+      xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
+      xhr.send(formData);
     });
 
     if (!fileData) {
-      throw new Error('Failed to confirm file upload');
+      throw new Error('Failed to upload file');
     }
 
     return fileData;
