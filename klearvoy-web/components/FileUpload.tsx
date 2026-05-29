@@ -126,7 +126,7 @@ const FileUpload: React.FC<FileUploadProps> = ({
         fileItem.file,
         businessType,
         businessId,
-        (progress) => {
+        (progress: number) => {
           setFiles(prev => prev.map(f =>
             f.fileName === fileItem.fileName ? { ...f, progress } : f
           ));
