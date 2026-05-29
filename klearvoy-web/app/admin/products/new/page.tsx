@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import FileUpload from '@/components/FileUpload';
 
 export default function AdminAddProduct() {
   const router = useRouter();
@@ -21,6 +22,7 @@ export default function AdminAddProduct() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -31,6 +33,21 @@ export default function AdminAddProduct() {
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
+  };
+
+  const handleUploadSuccess = (files: any[]) => {
+    if (files.length > 0) {
+      const fileUrl = files[0].fileUrl || files[0].url;
+      setUploadedImageUrl(fileUrl);
+      setFormData(prev => ({
+        ...prev,
+        imagePath: fileUrl,
+      }));
+    }
+  };
+
+  const handleUploadError = (error: string) => {
+    setErrors(prev => ({ ...prev, image: error }));
   };
 
   const validateForm = () => {
@@ -89,6 +106,35 @@ export default function AdminAddProduct() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                产品图片
+              </label>
+              <FileUpload
+                businessType="products"
+                businessId={`temp_${Date.now()}`}
+                accept="image/*"
+                maxSize={10 * 1024 * 1024}
+                maxFiles={5}
+                onUploadSuccess={handleUploadSuccess}
+                onUploadError={handleUploadError}
+              />
+              {errors.image && <p className="mt-1 text-sm text-red-500">{errors.image}</p>}
+              {uploadedImageUrl && (
+                <div className="mt-4">
+                  <p className="text-sm text-gray-600 mb-2">已上传的图片：</p>
+                  <div className="flex items-center gap-4">
+                    <img
+                      src={uploadedImageUrl}
+                      alt="产品图片预览"
+                      className="w-24 h-24 object-cover rounded-lg border border-gray-200"
+                    />
+                    <span className="text-sm text-gray-600">点击上传区域可继续添加</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 产品编码 <span className="text-red-500">*</span>
