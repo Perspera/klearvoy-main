@@ -1,10 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import FileUpload from '@/components/FileUpload';
+
+interface SeriesOption {
+  id: number;
+  name: string;
+}
 
 export default function AdminAddProduct() {
   const router = useRouter();
@@ -23,6 +28,51 @@ export default function AdminAddProduct() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
+  const [seriesOptions, setSeriesOptions] = useState<SeriesOption[]>([]);
+  const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
+  const [installationMethods, setInstallationMethods] = useState<{ code: string; name: string }[]>([]);
+
+  useEffect(() => {
+    fetchSeries();
+    fetchMaterials();
+    fetchInstallationMethods();
+  }, []);
+
+  const fetchSeries = async () => {
+    try {
+      const response = await apiClient.getSeries();
+      if (response.success && response.data) {
+        setSeriesOptions(response.data as SeriesOption[]);
+        if (response.data.length > 0) {
+          setFormData(prev => ({ ...prev, seriesId: response.data[0].id }));
+        }
+      }
+    } catch (error) {
+      console.error('获取系列列表失败:', error);
+    }
+  };
+
+  const fetchMaterials = async () => {
+    try {
+      const response = await apiClient.getMaterials();
+      if (response.success && response.data) {
+        setMaterials(response.data as { code: string; name: string }[]);
+      }
+    } catch (error) {
+      console.error('获取材质列表失败:', error);
+    }
+  };
+
+  const fetchInstallationMethods = async () => {
+    try {
+      const response = await apiClient.getInstallationMethods();
+      if (response.success && response.data) {
+        setInstallationMethods(response.data as { code: string; name: string }[]);
+      }
+    } catch (error) {
+      console.error('获取安装方式列表失败:', error);
+    }
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -190,16 +240,21 @@ export default function AdminAddProduct() {
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 安装方式 <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text"
+              <select
                 name="installationMethod"
                 value={formData.installationMethod}
                 onChange={handleChange}
                 className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
                   errors.installationMethod ? 'border-red-500' : 'border-gray-200'
                 }`}
-                placeholder="请输入安装方式"
-              />
+              >
+                <option value="">请选择安装方式</option>
+                {installationMethods.map((method) => (
+                  <option key={method.code} value={method.code}>
+                    {method.name} ({method.code})
+                  </option>
+                ))}
+              </select>
               {errors.installationMethod && <p className="mt-1 text-sm text-red-500">{errors.installationMethod}</p>}
             </div>
 
@@ -207,31 +262,41 @@ export default function AdminAddProduct() {
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 材质 <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text"
+              <select
                 name="material"
                 value={formData.material}
                 onChange={handleChange}
                 className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
                   errors.material ? 'border-red-500' : 'border-gray-200'
                 }`}
-                placeholder="请输入材质"
-              />
+              >
+                <option value="">请选择材质</option>
+                {materials.map((material) => (
+                  <option key={material.code} value={material.code}>
+                    {material.name} ({material.code})
+                  </option>
+                ))}
+              </select>
               {errors.material && <p className="mt-1 text-sm text-red-500">{errors.material}</p>}
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                系列 ID
+                产品系列 <span className="text-red-500">*</span>
               </label>
-              <input
-                type="number"
+              <select
                 name="seriesId"
                 value={formData.seriesId}
                 onChange={handleChange}
                 className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
-                placeholder="请输入系列ID"
-              />
+              >
+                <option value="">请选择产品系列</option>
+                {seriesOptions.map((series) => (
+                  <option key={series.id} value={series.id}>
+                    {series.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
