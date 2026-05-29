@@ -117,22 +117,26 @@ const FileUpload: React.FC<FileUploadProps> = ({
   const uploadFile = async (fileItem: FileItem) => {
     if (!fileItem.file) return;
 
+    console.log('开始上传文件:', fileItem.file.name);
     setFiles(prev => prev.map(f => 
       f.fileName === fileItem.fileName ? { ...f, status: 'uploading' as const } : f
     ));
 
     try {
+      console.log('获取预签名URL...');
       const result = await apiClient.uploadFile(
         fileItem.file,
         businessType,
         businessId,
         (progress: number) => {
+          console.log('上传进度:', progress + '%');
           setFiles(prev => prev.map(f =>
             f.fileName === fileItem.fileName ? { ...f, progress } : f
           ));
         }
       );
 
+      console.log('文件上传成功:', result);
       setFiles(prev => prev.map(f =>
         f.fileName === fileItem.fileName
           ? { ...f, status: 'success' as const, url: result.fileUrl, id: result.id }
@@ -146,12 +150,14 @@ const FileUpload: React.FC<FileUploadProps> = ({
       onUploadSuccess?.(successfulFiles);
 
     } catch (error: any) {
+      console.error('文件上传失败:', error);
+      const errorMessage = error.message || '上传失败，请检查网络连接';
       setFiles(prev => prev.map(f =>
         f.fileName === fileItem.fileName
-          ? { ...f, status: 'error' as const, error: error.message }
+          ? { ...f, status: 'error' as const, error: errorMessage }
           : f
       ));
-      onUploadError?.(error.message);
+      onUploadError?.(errorMessage);
     }
   };
 
