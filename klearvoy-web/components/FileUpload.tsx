@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import Image from 'next/image';
+import { apiClient } from '@/lib/api';
 
 interface FileItem {
   id?: number;
@@ -36,7 +37,6 @@ const FileUpload: React.FC<FileUploadProps> = ({
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { apiClient } = require('@/lib/api');
 
   const validateFile = (file: File): string | null => {
     const acceptedTypes = accept.split(',').map(t => t.trim());
