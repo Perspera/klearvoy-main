@@ -1,4 +1,3 @@
-
 package com.klearvoy.dto.response;
 
 import lombok.AllArgsConstructor;
@@ -14,6 +13,6 @@ public class BatchUploadResponse {
 
     private Integer successCount;
     private Integer failCount;
-    private List&lt;FileResponse&gt; successFiles;
-    private List&lt;String&gt; failFiles;
+    private List<FileResponse> successFiles;
+    private List<String> failFiles;
 }

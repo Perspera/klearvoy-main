@@ -1,4 +1,3 @@
-
 package com.klearvoy.repository;
 
 import com.klearvoy.entity.File;
@@ -10,14 +9,14 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface FileRepository extends JpaRepository&lt;File, Long&gt; {
+public interface FileRepository extends JpaRepository<File, Long> {
 
-    List&lt;File&gt; findByBusinessType(String businessType);
+    List<File> findByBusinessType(String businessType);
 
-    List&lt;File&gt; findByBusinessTypeAndBusinessId(String businessType, String businessId);
+    List<File> findByBusinessTypeAndBusinessId(String businessType, String businessId);
 
-    Optional&lt;File&gt; findByFilePath(String filePath);
+    Optional<File> findByFilePath(String filePath);
 
     @Query("SELECT f FROM File f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")
-    List&lt;File&gt; findByUploaderId(Long uploaderId);
+    List<File> findByUploaderId(Long uploaderId);
 }

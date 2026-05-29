@@ -33,7 +33,7 @@ public class AliOssUtil {
     /**
      * 业务类型到存储路径的映射
      */
-    private static final Map&lt;String, String&gt; BUSINESS_PATH_MAP = new HashMap&lt;&gt;();
+    private static final Map<String, String> BUSINESS_PATH_MAP = new HashMap<>();
 
     static {
         BUSINESS_PATH_MAP.put("avatar", "images/avatar/");
@@ -54,7 +54,7 @@ public class AliOssUtil {
      */
     public String generateFileName(String originalName) {
         String suffix = "";
-        if (originalName != null &amp;&amp; originalName.contains(".")) {
+        if (originalName != null && originalName.contains(".")) {
             suffix = originalName.substring(originalName.lastIndexOf("."));
         }
         return UUID.randomUUID().toString().replace("-", "") + suffix;
@@ -100,7 +100,7 @@ public class AliOssUtil {
      * @param expirationSeconds 有效期（秒）
      * @return 预签名URL和相关信息
      */
-    public Map&lt;String, String&gt; generatePresignedUrl(String businessType, String fileName, long expirationSeconds) {
+    public Map<String, String> generatePresignedUrl(String businessType, String fileName, long expirationSeconds) {
         String storageFileName = generateFileName(fileName);
         String objectName = getBasePath(businessType) + storageFileName;
 
@@ -111,7 +111,7 @@ public class AliOssUtil {
             URL url = ossClient.generatePresignedUrl(bucketName, objectName, expiration);
             String fileUrl = "https://" + bucketName + "." + endpoint + "/" + objectName;
 
-            Map&lt;String, String&gt; result = new HashMap&lt;&gt;();
+            Map<String, String> result = new HashMap<>();
             result.put("uploadUrl", url.toString());
             result.put("fileUrl", fileUrl);
             result.put("filePath", objectName);
