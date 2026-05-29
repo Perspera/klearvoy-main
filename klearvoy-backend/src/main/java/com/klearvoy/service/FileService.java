@@ -1,4 +1,3 @@
-
 package com.klearvoy.service;
 
 import com.klearvoy.dto.response.BatchUploadResponse;
@@ -24,9 +23,9 @@ public class FileService {
     private final FileRepository fileRepository;
     private final AliOssUtil aliOssUtil;
 
-    private static final Set&lt;String&gt; ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
-    private static final Set&lt;String&gt; ALLOWED_VIDEO_TYPES = Set.of("mp4", "avi", "mov", "wmv", "flv");
-    private static final Set&lt;String&gt; ALLOWED_DOC_TYPES = Set.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt");
+    private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
+    private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of("mp4", "avi", "mov", "wmv", "flv");
+    private static final Set<String> ALLOWED_DOC_TYPES = Set.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt");
     private static final long MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
     private static final long MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
     private static final long MAX_DOC_SIZE = 50 * 1024 * 1024; // 50MB
@@ -64,9 +63,9 @@ public class FileService {
     }
 
     @Transactional
-    public BatchUploadResponse batchUpload(List&lt;MultipartFile&gt; files, String businessType, String businessId, Long uploaderId, String uploaderName) {
-        List&lt;FileResponse&gt; successFiles = new ArrayList&lt;&gt;();
-        List&lt;String&gt; failFiles = new ArrayList&lt;&gt;();
+    public BatchUploadResponse batchUpload(List<MultipartFile> files, String businessType, String businessId, Long uploaderId, String uploaderName) {
+        List<FileResponse> successFiles = new ArrayList<>();
+        List<String> failFiles = new ArrayList<>();
 
         for (MultipartFile file : files) {
             try {
@@ -82,7 +81,7 @@ public class FileService {
 
     public PresignedUrlResponse getPresignedUrl(String businessType, String fileName) {
         long expirationSeconds = 3600; // 默认1小时
-        Map&lt;String, String&gt; result = aliOssUtil.generatePresignedUrl(businessType, fileName, expirationSeconds);
+        Map<String, String> result = aliOssUtil.generatePresignedUrl(businessType, fileName, expirationSeconds);
 
         return new PresignedUrlResponse(
                 result.get("uploadUrl"),
@@ -115,13 +114,13 @@ public class FileService {
         return FileResponse.fromEntity(savedFile);
     }
 
-    public List&lt;FileResponse&gt; getFilesByBusinessType(String businessType) {
+    public List<FileResponse> getFilesByBusinessType(String businessType) {
         return fileRepository.findByBusinessType(businessType).stream()
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
-    public List&lt;FileResponse&gt; getFilesByBusinessTypeAndId(String businessType, String businessId) {
+    public List<FileResponse> getFilesByBusinessTypeAndId(String businessType, String businessId) {
         return fileRepository.findByBusinessTypeAndBusinessId(businessType, businessId).stream()
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
@@ -129,14 +128,14 @@ public class FileService {
 
     public FileResponse getFileById(Long id) {
         File file = fileRepository.findById(id)
-                .orElseThrow(() -&gt; new ResourceNotFoundException("文件", id));
+                .orElseThrow(() -> new ResourceNotFoundException("文件", id));
         return FileResponse.fromEntity(file);
     }
 
     @Transactional
     public void deleteFile(Long id) {
         File file = fileRepository.findById(id)
-                .orElseThrow(() -&gt; new ResourceNotFoundException("文件", id));
+                .orElseThrow(() -> new ResourceNotFoundException("文件", id));
 
         try {
             aliOssUtil.delete(file.getFilePath());
@@ -158,7 +157,7 @@ public class FileService {
 
         String suffix = getFileSuffix(originalName).toLowerCase();
 
-        Set&lt;String&gt; allowedTypes;
+        Set<String> allowedTypes;
         long maxSize;
 
         switch (businessType) {
@@ -176,7 +175,7 @@ public class FileService {
                 maxSize = MAX_DOC_SIZE;
                 break;
             default:
-                Set&lt;String&gt; allTypes = new HashSet&lt;&gt;();
+                Set<String> allTypes = new HashSet<>();
                 allTypes.addAll(ALLOWED_IMAGE_TYPES);
                 allTypes.addAll(ALLOWED_VIDEO_TYPES);
                 allTypes.addAll(ALLOWED_DOC_TYPES);
@@ -188,7 +187,7 @@ public class FileService {
             throw new BusinessException("不支持的文件类型: " + suffix + "，支持类型: " + String.join(", ", allowedTypes));
         }
 
-        if (file.getSize() &gt; maxSize) {
+        if (file.getSize() > maxSize) {
             throw new BusinessException("文件大小超过限制: " + file.getSize() / 1024 / 1024 + "MB，最大允许: " + maxSize / 1024 / 1024 + "MB");
         }
     }
@@ -202,7 +201,7 @@ public class FileService {
 
     private String getContentType(String fileName) {
         String suffix = getFileSuffix(fileName);
-        Map&lt;String, String&gt; contentTypes = new HashMap&lt;&gt;();
+        Map<String, String> contentTypes = new HashMap<>();
         contentTypes.put("jpg", "image/jpeg");
         contentTypes.put("jpeg", "image/jpeg");
         contentTypes.put("png", "image/png");
