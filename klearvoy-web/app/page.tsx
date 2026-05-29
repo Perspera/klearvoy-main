@@ -39,12 +39,7 @@ const productCategories = [
   },
 ];
 
-const stats = [
-  { value: '25+', label: 'Years Experience', suffix: '' },
-  { value: '500+', label: 'Clients Worldwide', suffix: '' },
-  { value: '100K+', label: 'Products Sold', suffix: '' },
-  { value: '98%', label: 'Customer Satisfaction', suffix: '' },
-];
+
 
 const HomePage: React.FC = () => {
   const { t } = useTranslation();
@@ -105,23 +100,6 @@ const HomePage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
               </svg>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Stats Section - Company Strength */}
-      <section className="py-20 bg-primary">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
-            {stats.map((stat, index) => (
-              <div key={index} className="text-center group">
-                <div className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white mb-2 group-hover:text-accent transition-colors duration-300">
-                  {stat.value}
-                  <span className="text-accent">{stat.suffix}</span>
-                </div>
-                <p className="text-gray-400 text-sm tracking-wider">{stat.label}</p>
-              </div>
-            ))}
           </div>
         </div>
       </section>
