@@ -206,7 +206,12 @@ public class FileServiceTest {
     @Test
     @DisplayName("测试按业务ID获取文件列表成功")
     void testGetFilesByBusinessTypeAndId_Success() {
-        List<File> files = Arrays.asList(testFileEntity);
+        File fileWithBusinessId = new File();
+        fileWithBusinessId.setId(1L);
+        fileWithBusinessId.setBusinessId("123");
+        fileWithBusinessId.setBusinessType("products");
+
+        List<File> files = Arrays.asList(fileWithBusinessId);
         when(fileRepository.findByBusinessTypeAndBusinessId("products", "123")).thenReturn(files);
 
         List<FileResponse> response = fileService.getFilesByBusinessTypeAndId("products", "123");
