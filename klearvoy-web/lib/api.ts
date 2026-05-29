@@ -401,6 +401,30 @@ class ApiClient {
     });
     return this.handleResponse<void>(response);
   }
+
+  async getSeries(): Promise<ApiResponse<{ id: number; name: string; description?: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/series`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ id: number; name: string; description?: string }[]>(response);
+  }
+
+  async getMaterials(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/materials`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ code: string; name: string }[]>(response);
+  }
+
+  async getInstallationMethods(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/installation-methods`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ code: string; name: string }[]>(response);
+  }
 }
 
 export const apiClient = new ApiClient();
