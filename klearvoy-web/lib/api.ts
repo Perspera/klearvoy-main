@@ -114,6 +114,38 @@ interface ContactReplyRequest {
   status?: string;
 }
 
+interface FileResponse {
+  id: number;
+  originalName: string;
+  fileName: string;
+  fileUrl: string;
+  filePath: string;
+  fileType: string;
+  businessType: string;
+  businessId?: string;
+  fileSize: number;
+  suffix: string;
+  uploaderId?: number;
+  uploaderName?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+interface PresignedUrlResponse {
+  uploadUrl: string;
+  fileUrl: string;
+  filePath: string;
+  fileName: string;
+  expirationSeconds: number;
+}
+
+interface BatchUploadResponse {
+  successCount: number;
+  failCount: number;
+  successFiles: FileResponse[];
+  failFiles: string[];
+}
+
 interface LoginResponse {
   accessToken: string;
   tokenType: string;
@@ -259,7 +291,117 @@ class ApiClient {
     });
     return this.handleResponse<ContactResponse>(response);
   }
+
+  // File Upload APIs (Presigned URL)
+  async getPresignedUrl(businessType: string, fileName: string): Promise<ApiResponse<PresignedUrlResponse>> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/files/presigned-url?businessType=${encodeURIComponent(businessType)}&fileName=${encodeURIComponent(fileName)}`,
+      {
+        method: 'GET',
+        headers: this.getHeaders(),
+      }
+    );
+    return this.handleResponse<PresignedUrlResponse>(response);
+  }
+
+  async confirmFileUpload(params: {
+    fileUrl: string;
+    filePath: string;
+    originalName: string;
+    businessType: string;
+    businessId?: string;
+    uploaderId?: number;
+    uploaderName?: string;
+    fileSize: number;
+  }): Promise<ApiResponse<FileResponse>> {
+    const formData = new URLSearchParams();
+    formData.append('fileUrl', params.fileUrl);
+    formData.append('filePath', params.filePath);
+    formData.append('originalName', params.originalName);
+    formData.append('businessType', params.businessType);
+    if (params.businessId) formData.append('businessId', params.businessId);
+    if (params.uploaderId) formData.append('uploaderId', params.uploaderId.toString());
+    if (params.uploaderName) formData.append('uploaderName', params.uploaderName);
+    formData.append('fileSize', params.fileSize.toString());
+
+    const response = await fetch(`${API_BASE_URL}/api/files/confirm`, {
+      method: 'POST',
+      headers: {
+        'Authorization': this.getHeaders()['Authorization'] || '',
+      },
+      body: formData,
+    });
+    return this.handleResponse<FileResponse>(response);
+  }
+
+  async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void): Promise<FileResponse> {
+    const { data: presignedData } = await this.getPresignedUrl(businessType, file.name);
+    
+    if (!presignedData) {
+      throw new Error('Failed to get presigned URL');
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          const progress = Math.round((event.loaded / event.total) * 100);
+          onProgress(progress);
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error'));
+
+      xhr.open('PUT', presignedData.uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type);
+      xhr.send(file);
+    });
+
+    const { data: fileData } = await this.confirmFileUpload({
+      fileUrl: presignedData.fileUrl,
+      filePath: presignedData.filePath,
+      originalName: file.name,
+      businessType,
+      businessId,
+      fileSize: file.size,
+    });
+
+    if (!fileData) {
+      throw new Error('Failed to confirm file upload');
+    }
+
+    return fileData;
+  }
+
+  async getFilesByBusinessType(businessType: string, businessId?: string): Promise<ApiResponse<FileResponse[]>> {
+    let url = `${API_BASE_URL}/api/files?businessType=${encodeURIComponent(businessType)}`;
+    if (businessId) {
+      url += `&businessId=${encodeURIComponent(businessId)}`;
+    }
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<FileResponse[]>(response);
+  }
+
+  async deleteFile(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/files/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, PresignedUrlResponse, BatchUploadResponse };
