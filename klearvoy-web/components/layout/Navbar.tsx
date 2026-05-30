@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
@@ -9,9 +9,18 @@ import { useAuth } from '@/lib/auth';
 
 const Navbar: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { t } = useTranslation();
   const router = useRouter();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 50);
+    };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const navLinks = [
     { name: t('nav.home'), href: '/' },
@@ -30,22 +39,32 @@ const Navbar: React.FC = () => {
   };
 
   return (
-    <nav className="bg-white sticky top-0 z-50 shadow-sm">
+    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
+      scrolled 
+        ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3' 
+        : 'bg-transparent py-5'
+    }`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="flex justify-between items-center h-20">
-          <Link href="/" className="text-2xl font-heading font-semibold tracking-wider text-primary">
+        <div className="flex justify-between items-center h-14">
+          <Link href="/" className={`text-xl font-heading font-bold tracking-widest transition-colors duration-300 ${
+            scrolled ? 'text-white' : 'text-white'
+          }`}>
             KLEARVOY
           </Link>
 
-          <div className="hidden md:flex items-center space-x-12">
+          <div className="hidden md:flex items-center space-x-8">
             {navLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
-                className="text-sm font-medium text-secondary hover:text-primary transition-smooth cursor-pointer tracking-wide relative group"
+                className={`text-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
+                  scrolled ? 'text-gray-300 hover:text-white' : 'text-white/90 hover:text-white'
+                }`}
               >
                 {link.name}
-                <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-primary transition-all duration-300 group-hover:w-full"></span>
+                <span className={`absolute -bottom-1 left-0 w-0 h-0.5 transition-all duration-300 group-hover:w-full ${
+                  scrolled ? 'bg-accent' : 'bg-accent'
+                }`}></span>
               </Link>
             ))}
           </div>
@@ -55,12 +74,20 @@ const Navbar: React.FC = () => {
             
             {isAuthenticated ? (
               <div className="flex items-center gap-4">
-                <span className="text-sm text-secondary">
+                <span className={`text-sm ${scrolled ? 'text-gray-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
                 </span>
+                {isAdmin && (
+                  <Link
+                    href="/admin"
+                    className="bg-accent text-white px-4 py-2 text-sm font-medium tracking-wide hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
+                  >
+                    {t('nav.admin')}
+                  </Link>
+                )}
                 <button
                   onClick={handleLogout}
-                  className="text-sm font-medium text-accent-dark hover:underline cursor-pointer"
+                  className="text-sm font-medium text-accent hover:text-white transition-smooth cursor-pointer"
                 >
                   {t('nav.logout')}
                 </button>
@@ -68,7 +95,7 @@ const Navbar: React.FC = () => {
             ) : (
               <Link
                 href="/login"
-                className="bg-primary text-white px-8 py-3 text-sm font-medium tracking-wide hover:bg-secondary transition-smooth cursor-pointer rounded-sm"
+                className="bg-accent text-white px-6 py-2.5 text-sm font-medium tracking-wide hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
               >
                 {t('nav.login')}
               </Link>
@@ -77,7 +104,7 @@ const Navbar: React.FC = () => {
 
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden text-primary focus:outline-none cursor-pointer"
+            className="md:hidden text-white focus:outline-none cursor-pointer p-2"
             aria-label="Toggle menu"
           >
             <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -92,31 +119,40 @@ const Navbar: React.FC = () => {
       </div>
 
       {isMenuOpen && (
-        <div className="md:hidden bg-white border-t border-border">
-          <div className="px-4 py-6 space-y-4">
+        <div className="md:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
+          <div className="px-4 py-6 space-y-1">
             {navLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
-                className="block text-base font-medium text-secondary hover:text-primary transition-smooth cursor-pointer py-2"
+                className="block text-base font-medium text-gray-300 hover:text-white transition-smooth cursor-pointer py-3 px-4 rounded-lg hover:bg-white/10"
                 onClick={() => setIsMenuOpen(false)}
               >
                 {link.name}
               </Link>
             ))}
-            <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-border">
+            <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
               <div className="flex items-center gap-4">
                 <LanguageSwitcher />
               </div>
               
               {isAuthenticated ? (
                 <div className="space-y-3">
-                  <p className="text-sm text-secondary">
+                  <p className="text-sm text-gray-400 px-4">
                     {t('nav.welcome', { name: user?.name })}
                   </p>
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-accent-dark"
+                      onClick={() => setIsMenuOpen(false)}
+                    >
+                      {t('nav.admin')}
+                    </Link>
+                  )}
                   <button
                     onClick={handleLogout}
-                    className="w-full text-center bg-gray-100 text-secondary px-6 py-3 text-sm font-medium transition-smooth cursor-pointer"
+                    className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-white/20"
                   >
                     {t('nav.logout')}
                   </button>
@@ -124,7 +160,7 @@ const Navbar: React.FC = () => {
               ) : (
                 <Link
                   href="/login"
-                  className="w-full text-center bg-primary text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer"
+                  className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-accent-dark"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {t('nav.login')}
