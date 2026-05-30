@@ -11,6 +11,7 @@ export default {
     login: 'Login',
     register: 'Register',
     logout: 'Logout',
+    admin: 'Admin',
     welcome: 'Welcome, {{name}}',
   },
   auth: {
@@ -88,6 +89,7 @@ export default {
     storyTitle: 'Building Excellence Since 2010',
     storyDescription1: 'Klearvoy is a leading manufacturer of high-quality hardware furniture, integrating R&D, design, production, and global sales. We specialize in durable, ergonomic, and cost-effective solutions for offices, hotels, schools, hospitals, and residential environments.',
     storyDescription2: 'With state-of-the-art production facilities and a strict quality control system, we ensure every product meets international standards for stability, corrosion resistance, and environmental safety.',
+    storyDescription3: 'We have a professional R&D team and comprehensive after-sales service system, providing customers with comprehensive support and assurance.',
     ourStrengths: 'Our Strengths',
     strength1: {
       title: 'Quality Assurance',
@@ -186,7 +188,6 @@ export default {
   download: {
     title: 'Download Center',
     productCatalogs: 'Product Catalogs',
-    technicalDocuments: 'Technical Documents',
     format: 'PDF',
     type: {
       catalog: 'Catalog',
@@ -197,12 +198,6 @@ export default {
     },
     catalog2: {
       name: 'Closet Accessories Catalog',
-    },
-    specs: {
-      name: 'Product Specifications',
-    },
-    guide: {
-      name: 'Installation Guide',
     },
   },
   footer: {
