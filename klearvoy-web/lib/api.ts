@@ -30,6 +30,122 @@ interface UserResponse {
   createdAt: string;
 }
 
+interface ProductResponse {
+  id: number;
+  companyCode: string;
+  nameCn: string;
+  nameEn: string;
+  installationMethod: string;
+  material: string;
+  seriesId: number;
+  seriesName: string;
+  subtype: string;
+  status: string;
+  creator: string;
+  remark: string;
+  imagePath: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface PageResponse<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+  first: boolean;
+  last: boolean;
+  empty: boolean;
+}
+
+interface ProductCreateRequest {
+  companyCode: string;
+  nameCn: string;
+  nameEn: string;
+  installationMethod: string;
+  material: string;
+  seriesId: number;
+  subtype: string;
+  status?: string;
+  creator?: string;
+  remark?: string;
+  imagePath?: string;
+}
+
+interface ProductUpdateRequest {
+  companyCode?: string;
+  nameCn?: string;
+  nameEn?: string;
+  installationMethod?: string;
+  material?: string;
+  seriesId?: number;
+  subtype?: string;
+  status?: string;
+  remark?: string;
+  imagePath?: string;
+}
+
+interface ContactResponse {
+  id: number;
+  name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  subject?: string;
+  message: string;
+  status: string;
+  adminReply?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ContactCreateRequest {
+  name: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  subject?: string;
+  message: string;
+}
+
+interface ContactReplyRequest {
+  adminReply?: string;
+  status?: string;
+}
+
+interface FileResponse {
+  id: number;
+  originalName: string;
+  fileName: string;
+  fileUrl: string;
+  filePath: string;
+  fileType: string;
+  businessType: string;
+  businessId?: string;
+  fileSize: number;
+  suffix: string;
+  uploaderId?: number;
+  uploaderName?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+interface PresignedUrlResponse {
+  uploadUrl: string;
+  fileUrl: string;
+  filePath: string;
+  fileName: string;
+  expirationSeconds: number;
+}
+
+interface BatchUploadResponse {
+  successCount: number;
+  failCount: number;
+  successFiles: FileResponse[];
+  failFiles: string[];
+}
+
 interface LoginResponse {
   accessToken: string;
   tokenType: string;
@@ -90,7 +206,226 @@ class ApiClient {
     });
     return this.handleResponse<any>(response);
   }
+
+  async getProducts(page: number = 0, size: number = 100): Promise<ApiResponse<PageResponse<ProductResponse>>> {
+    const response = await fetch(`${API_BASE_URL}/api/products?page=${page}&size=${size}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<PageResponse<ProductResponse>>(response);
+  }
+
+  async getProductById(id: number): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async createProduct(request: ProductCreateRequest): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async updateProduct(id: number, request: ProductUpdateRequest): Promise<ApiResponse<ProductResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify(request),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  async deleteProduct(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
+  // Contact Form APIs
+  async getContacts(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<ContactResponse>>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<PageResponse<ContactResponse>>(response);
+  }
+
+  async getContactById(id: number): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
+
+  async updateContact(id: number, data: ContactReplyRequest): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify(data),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
+
+  async deleteContact(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
+  async submitContact(formData: ContactCreateRequest): Promise<ApiResponse<ContactResponse>> {
+    const response = await fetch(`${API_BASE_URL}/api/contacts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(formData),
+    });
+    return this.handleResponse<ContactResponse>(response);
+  }
+
+  // File Upload APIs (Presigned URL)
+  async getPresignedUrl(businessType: string, fileName: string): Promise<ApiResponse<PresignedUrlResponse>> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/files/presigned-url?businessType=${encodeURIComponent(businessType)}&fileName=${encodeURIComponent(fileName)}`,
+      {
+        method: 'GET',
+        headers: this.getHeaders(),
+      }
+    );
+    return this.handleResponse<PresignedUrlResponse>(response);
+  }
+
+  async confirmFileUpload(params: {
+    fileUrl: string;
+    filePath: string;
+    originalName: string;
+    businessType: string;
+    businessId?: string;
+    uploaderId?: number;
+    uploaderName?: string;
+    fileSize: number;
+  }): Promise<ApiResponse<FileResponse>> {
+    const formData = new URLSearchParams();
+    formData.append('fileUrl', params.fileUrl);
+    formData.append('filePath', params.filePath);
+    formData.append('originalName', params.originalName);
+    formData.append('businessType', params.businessType);
+    if (params.businessId) formData.append('businessId', params.businessId);
+    if (params.uploaderId) formData.append('uploaderId', params.uploaderId.toString());
+    if (params.uploaderName) formData.append('uploaderName', params.uploaderName);
+    formData.append('fileSize', params.fileSize.toString());
+
+    const response = await fetch(`${API_BASE_URL}/api/files/confirm`, {
+      method: 'POST',
+      headers: {
+        'Authorization': this.getHeaders()['Authorization'] || '',
+      },
+      body: formData,
+    });
+    return this.handleResponse<FileResponse>(response);
+  }
+
+  async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void): Promise<FileResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('businessType', businessType);
+    if (businessId) {
+      formData.append('businessId', businessId);
+    }
+
+    const { data: fileData } = await new Promise<ApiResponse<FileResponse>>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          const progress = Math.round((event.loaded / event.total) * 100);
+          onProgress(progress);
+        }
+      };
+
+      xhr.onload = () => {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(response);
+          } else {
+            reject(new Error(response.message || `Upload failed with status ${xhr.status}`));
+          }
+        } catch (e) {
+          reject(new Error(`Upload failed with status ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error('Network error'));
+
+      xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      if (token) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
+      xhr.send(formData);
+    });
+
+    if (!fileData) {
+      throw new Error('Failed to upload file');
+    }
+
+    return fileData;
+  }
+
+  async getFilesByBusinessType(businessType: string, businessId?: string): Promise<ApiResponse<FileResponse[]>> {
+    let url = `${API_BASE_URL}/api/files?businessType=${encodeURIComponent(businessType)}`;
+    if (businessId) {
+      url += `&businessId=${encodeURIComponent(businessId)}`;
+    }
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<FileResponse[]>(response);
+  }
+
+  async deleteFile(id: number): Promise<ApiResponse<void>> {
+    const response = await fetch(`${API_BASE_URL}/api/files/${id}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
+  async getSeries(): Promise<ApiResponse<{ id: number; name: string; description?: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/series`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ id: number; name: string; description?: string }[]>(response);
+  }
+
+  async getMaterials(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/materials`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ code: string; name: string }[]>(response);
+  }
+
+  async getInstallationMethods(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+    const response = await fetch(`${API_BASE_URL}/api/installation-methods`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<{ code: string; name: string }[]>(response);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, PresignedUrlResponse, BatchUploadResponse };

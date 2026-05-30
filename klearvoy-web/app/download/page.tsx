@@ -40,34 +40,6 @@ const DownloadPage: React.FC = () => {
               </a>
             </div>
           </div>
-          
-          <h3 className="text-2xl font-heading text-primary mt-10 mb-6">{t('download.technicalDocuments')}</h3>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 border border-border rounded-md hover:bg-card-bg transition-smooth">
-              <div>
-                <h4 className="font-medium text-primary">{t('download.specs.name')}</h4>
-                <p className="text-sm text-secondary">{t('download.format')}, 1.2MB</p>
-              </div>
-              <a 
-                href="#" 
-                className="bg-primary text-white py-2 px-6 rounded-md hover:bg-secondary transition-smooth"
-              >
-                {t('download.download')}
-              </a>
-            </div>
-            <div className="flex items-center justify-between p-4 border border-border rounded-md hover:bg-card-bg transition-smooth">
-              <div>
-                <h4 className="font-medium text-primary">{t('download.guide.name')}</h4>
-                <p className="text-sm text-secondary">{t('download.format')}, 850KB</p>
-              </div>
-              <a 
-                href="#" 
-                className="bg-primary text-white py-2 px-6 rounded-md hover:bg-secondary transition-smooth"
-              >
-                {t('download.download')}
-              </a>
-            </div>
-          </div>
         </div>
       </div>
     </div>

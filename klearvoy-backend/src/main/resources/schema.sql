@@ -90,3 +90,37 @@ CREATE INDEX idx_products_status ON products(status) COMMENT '状态索引';
 
 DROP INDEX IF EXISTS idx_products_series_id ON products;
 CREATE INDEX idx_products_series_id ON products(series_id) COMMENT '系列ID索引';
+
+
+-- ==============================================
+-- 文件表 (files)
+-- 存储上传到OSS的文件元数据
+-- ==============================================
+CREATE TABLE IF NOT EXISTS files (
+                                     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID，自增',
+                                     original_name VARCHAR(500) NOT NULL COMMENT '原始文件名',
+                                     file_name VARCHAR(500) NOT NULL COMMENT '存储文件名（UUID+后缀）',
+                                     file_url VARCHAR(500) NOT NULL COMMENT 'OSS访问URL',
+                                     file_path VARCHAR(500) NOT NULL COMMENT 'OSS存储路径（不含bucket）',
+                                     file_type VARCHAR(100) NOT NULL COMMENT '文件类型（MIME）',
+                                     business_type VARCHAR(50) NOT NULL COMMENT '业务类型（avatar/products/videos/document）',
+                                     business_id VARCHAR(100) COMMENT '关联业务ID',
+                                     file_size BIGINT NOT NULL COMMENT '文件大小（字节）',
+                                     suffix VARCHAR(20) COMMENT '文件后缀（.jpg/.mp4等）',
+                                     uploader_id BIGINT COMMENT '上传者用户ID',
+                                     uploader_name VARCHAR(100) COMMENT '上传者姓名',
+                                     created_at DATETIME NOT NULL COMMENT '上传时间',
+                                     updated_at DATETIME COMMENT '更新时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文件元数据表';
+
+-- ==============================================
+-- 文件表索引
+-- ==============================================
+DROP INDEX IF EXISTS idx_files_business_type ON files;
+CREATE INDEX idx_files_business_type ON files(business_type) COMMENT '业务类型索引';
+
+DROP INDEX IF EXISTS idx_files_business_id ON files;
+CREATE INDEX idx_files_business_id ON files(business_id) COMMENT '业务ID索引';
+
+DROP INDEX IF EXISTS idx_files_uploader_id ON files;
+CREATE INDEX idx_files_uploader_id ON files(uploader_id) COMMENT '上传者ID索引';
