@@ -130,4 +130,8 @@ public class ProductService {
         return productRepository.findByStatus(status, pageable)
                 .map(ProductResponse::fromEntity);
     }
+    
+    public boolean checkCompanyCodeExists(String companyCode) {
+        return productRepository.existsByCompanyCode(companyCode);
+    }
 }

@@ -419,12 +419,20 @@ class ApiClient {
   }
 
   async getInstallationMethods(): Promise<ApiResponse<{ code: string; name: string }[]>> {
-    const response = await fetch(`${API_BASE_URL}/api/installation-methods`, {
-      method: 'GET',
-      headers: this.getHeaders(),
-    });
-    return this.handleResponse<{ code: string; name: string }[]>(response);
-  }
+        const response = await fetch(`${API_BASE_URL}/api/installation-methods`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<{ code: string; name: string }[]>(response);
+    }
+    
+    async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
+        const response = await fetch(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<boolean>(response);
+    }
 }
 
 export const apiClient = new ApiClient();

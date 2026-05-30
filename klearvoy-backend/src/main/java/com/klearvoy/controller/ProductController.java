@@ -104,4 +104,10 @@ public class ProductController {
         Page<ProductResponse> response = productService.getProductsByStatus(status, pageable);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
+    
+    @GetMapping("/check-code/{companyCode}")
+    public ResponseEntity<ApiResponse<Boolean>> checkCompanyCodeExists(@PathVariable String companyCode) {
+        boolean exists = productService.checkCompanyCodeExists(companyCode);
+        return ResponseEntity.ok(ApiResponse.success("查询成功", exists));
+    }
 }
