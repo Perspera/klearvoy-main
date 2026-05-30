@@ -31,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const initAuth = async () => {
+    const initAuth = () => {
       const savedToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
       const savedUser = typeof window !== 'undefined' ? localStorage.getItem('authUser') : null;
       
@@ -41,15 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (isValidUser(parsedUser)) {
             setToken(savedToken);
             setUser(parsedUser);
-            
-            // 立即验证 token 是否仍然有效
-            await checkAuthInternal(savedToken);
           } else {
-            // 用户数据无效，清除
             clearAuth();
           }
         } catch {
-          // 解析错误，清除
           clearAuth();
         }
       }
