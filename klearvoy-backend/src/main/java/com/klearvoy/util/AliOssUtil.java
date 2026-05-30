@@ -3,6 +3,7 @@ package com.klearvoy.util;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
 import com.aliyun.oss.model.OSSObject;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,6 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Component
 public class AliOssUtil {
 
@@ -29,6 +31,13 @@ public class AliOssUtil {
 
     @Value("${aliyun.oss.access-key-secret}")
     private String accessKeySecret;
+
+    private boolean isConfigured() {
+        return accessKeyId != null && !accessKeyId.isEmpty() && 
+               !accessKeyId.equals("your-access-key-id") &&
+               accessKeySecret != null && !accessKeySecret.isEmpty() &&
+               !accessKeySecret.equals("your-access-key-secret");
+    }
 
     /**
      * 业务类型到存储路径的映射
@@ -68,6 +77,11 @@ public class AliOssUtil {
         String fileName = generateFileName(originalName);
         String objectName = getBasePath(businessType) + fileName;
 
+        if (!isConfigured()) {
+            log.warn("OSS not configured, returning mock URL for development");
+            return "https://mock-oss.example.com/" + bucketName + "/" + objectName;
+        }
+
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
             ossClient.putObject(bucketName, objectName, file.getInputStream());
@@ -82,6 +96,11 @@ public class AliOssUtil {
      */
     public String upload(InputStream inputStream, String businessType, String fileName) {
         String objectName = getBasePath(businessType) + fileName;
+
+        if (!isConfigured()) {
+            log.warn("OSS not configured, returning mock URL for development");
+            return "https://mock-oss.example.com/" + bucketName + "/" + objectName;
+        }
 
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
@@ -103,13 +122,24 @@ public class AliOssUtil {
     public Map<String, String> generatePresignedUrl(String businessType, String fileName, long expirationSeconds) {
         String storageFileName = generateFileName(fileName);
         String objectName = getBasePath(businessType) + storageFileName;
+        String fileUrl = "https://" + bucketName + "." + endpoint + "/" + objectName;
+
+        if (!isConfigured()) {
+            log.warn("OSS not configured, returning mock URL for development");
+            Map<String, String> result = new HashMap<>();
+            result.put("uploadUrl", "https://mock-oss.example.com/upload/" + objectName);
+            result.put("fileUrl", fileUrl);
+            result.put("filePath", objectName);
+            result.put("fileName", storageFileName);
+            result.put("expirationSeconds", String.valueOf(expirationSeconds));
+            return result;
+        }
 
         Date expiration = new Date(System.currentTimeMillis() + expirationSeconds * 1000);
 
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
             URL url = ossClient.generatePresignedUrl(bucketName, objectName, expiration);
-            String fileUrl = "https://" + bucketName + "." + endpoint + "/" + objectName;
 
             Map<String, String> result = new HashMap<>();
             result.put("uploadUrl", url.toString());
@@ -127,6 +157,11 @@ public class AliOssUtil {
      * 删除OSS文件
      */
     public void delete(String filePath) {
+        if (!isConfigured()) {
+            log.warn("OSS not configured, skipping delete for development");
+            return;
+        }
+
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
             ossClient.deleteObject(bucketName, filePath);
@@ -139,6 +174,11 @@ public class AliOssUtil {
      * 检查文件是否存在
      */
     public boolean exists(String filePath) {
+        if (!isConfigured()) {
+            log.warn("OSS not configured, returning false for development");
+            return false;
+        }
+
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
             return ossClient.doesObjectExist(bucketName, filePath);
@@ -151,6 +191,11 @@ public class AliOssUtil {
      * 获取文件大小
      */
     public Long getFileSize(String filePath) {
+        if (!isConfigured()) {
+            log.warn("OSS not configured, returning 0 for development");
+            return 0L;
+        }
+
         OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
         try {
             OSSObject ossObject = ossClient.getObject(bucketName, filePath);
