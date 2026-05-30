@@ -37,8 +37,7 @@ export default function AdminAddProduct() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
   const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
-  const [isCheckingCode, setIsCheckingCode] = useState(false);
-  const [codeCheckDebounce, setCodeCheckDebounce] = useState<NodeJS.Timeout | null>(null);
+
   const [seriesOptions, setSeriesOptions] = useState<SeriesOption[]>([]);
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
   const [installationMethods, setInstallationMethods] = useState<{ code: string; name: string }[]>([]);
@@ -47,14 +46,7 @@ export default function AdminAddProduct() {
     fetchSeries();
     fetchMaterials();
     fetchInstallationMethods();
-    
-    // 组件卸载时清除 timeout
-    return () => {
-      if (codeCheckDebounce) {
-        clearTimeout(codeCheckDebounce);
-      }
-    };
-  }, [codeCheckDebounce]);
+  }, []);
 
   const fetchSeries = async () => {
     try {
@@ -92,30 +84,6 @@ export default function AdminAddProduct() {
     }
   };
 
-  const checkCompanyCode = async (code: string) => {
-    if (!code.trim()) {
-      return;
-    }
-
-    setIsCheckingCode(true);
-    try {
-      const response = await apiClient.checkCompanyCodeExists(code);
-      if (response.success && response.data) {
-        setErrors(prev => ({ ...prev, companyCode: '产品编码已存在' }));
-      } else {
-        setErrors(prev => {
-          const newErrors = { ...prev };
-          delete newErrors.companyCode;
-          return newErrors;
-        });
-      }
-    } catch (error) {
-      console.error('检查产品编码失败:', error);
-    } finally {
-      setIsCheckingCode(false);
-    }
-  };
-
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     
@@ -130,19 +98,6 @@ export default function AdminAddProduct() {
         delete newErrors[name];
         return newErrors;
       });
-    }
-
-    // 产品编码改变时进行验证
-    if (name === 'companyCode') {
-      if (codeCheckDebounce) {
-        clearTimeout(codeCheckDebounce);
-      }
-      if (value.trim()) {
-        const timeout = setTimeout(() => {
-          checkCompanyCode(value);
-        }, 500);
-        setCodeCheckDebounce(timeout);
-      }
     }
   };
 
@@ -192,23 +147,6 @@ export default function AdminAddProduct() {
     e.preventDefault();
     if (!validateForm()) return;
 
-    // 再次验证产品编码
-    if (formData.companyCode.trim()) {
-      setIsCheckingCode(true);
-      try {
-        const response = await apiClient.checkCompanyCodeExists(formData.companyCode);
-        if (response.success && response.data) {
-          setErrors(prev => ({ ...prev, companyCode: '产品编码已存在' }));
-          setIsCheckingCode(false);
-          return;
-        }
-      } catch (error) {
-        console.error('检查产品编码失败:', error);
-      } finally {
-        setIsCheckingCode(false);
-      }
-    }
-
     setIsSubmitting(true);
     try {
       let finalFormData = { ...formData };
@@ -230,10 +168,10 @@ export default function AdminAddProduct() {
       if (response.success) {
         router.push('/admin/products');
       }
-    } catch (error) {
+    } catch (error: any) {
       // 产品创建失败时，清理已上传的文件
       await cleanUpUploadedFiles();
-      setErrors({ general: error instanceof Error ? error.message : '添加产品失败' });
+      setErrors({ general: error.message || '添加产品失败' });
     } finally {
       setIsSubmitting(false);
     }
@@ -301,24 +239,17 @@ export default function AdminAddProduct() {
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 产品编码 <span className="text-red-500">*</span>
               </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  name="companyCode"
-                  value={formData.companyCode}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                    errors.companyCode ? 'border-red-500' : 'border-gray-200'
-                  }`}
-                  placeholder="请输入产品编码"
-                  disabled={isSubmitting}
-                />
-                {isCheckingCode && (
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                    <div className="w-5 h-5 border-2 border-gray-300 border-t-accent rounded-full animate-spin"></div>
-                  </div>
-                )}
-              </div>
+              <input
+                type="text"
+                name="companyCode"
+                value={formData.companyCode}
+                onChange={handleChange}
+                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
+                  errors.companyCode ? 'border-red-500' : 'border-gray-200'
+                }`}
+                placeholder="请输入产品编码"
+                disabled={isSubmitting}
+              />
               {errors.companyCode && <p className="mt-1 text-sm text-red-500">{errors.companyCode}</p>}
             </div>
 
