@@ -24,8 +24,15 @@ export default function AdminAddProduct() {
     seriesId: 1,
     subtype: '',
     status: 'ACTIVE',
-    creator: user?.name || '',
+    creator: '',
   });
+
+  // 设置创建者名称
+  useEffect(() => {
+    if (user?.name) {
+      setFormData(prev => ({ ...prev, creator: user.name }));
+    }
+  }, [user?.name]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
@@ -40,7 +47,14 @@ export default function AdminAddProduct() {
     fetchSeries();
     fetchMaterials();
     fetchInstallationMethods();
-  }, []);
+    
+    // 组件卸载时清除 timeout
+    return () => {
+      if (codeCheckDebounce) {
+        clearTimeout(codeCheckDebounce);
+      }
+    };
+  }, [codeCheckDebounce]);
 
   const fetchSeries = async () => {
     try {
@@ -80,7 +94,6 @@ export default function AdminAddProduct() {
 
   const checkCompanyCode = async (code: string) => {
     if (!code.trim()) {
-      setErrors(prev => ({ ...prev, companyCode: '请输入产品编码' }));
       return;
     }
 
@@ -104,10 +117,11 @@ export default function AdminAddProduct() {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value } = e;
+    const { name, value } = e.target;
+    
     setFormData(prev => ({
       ...prev,
-      [name]: name === 'seriesId' ? parseInt(value) : value,
+      [name]: name === 'seriesId' ? (value ? parseInt(value) : 1) : value,
     }));
     
     if (errors[name]) {
@@ -123,10 +137,12 @@ export default function AdminAddProduct() {
       if (codeCheckDebounce) {
         clearTimeout(codeCheckDebounce);
       }
-      const timeout = setTimeout(() => {
-        checkCompanyCode(value);
-      }, 500);
-      setCodeCheckDebounce(timeout);
+      if (value.trim()) {
+        const timeout = setTimeout(() => {
+          checkCompanyCode(value);
+        }, 500);
+        setCodeCheckDebounce(timeout);
+      }
     }
   };
 
