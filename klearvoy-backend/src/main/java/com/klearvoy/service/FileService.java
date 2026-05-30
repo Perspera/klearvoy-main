@@ -128,14 +128,14 @@ public class FileService {
 
     public FileResponse getFileById(Long id) {
         File file = fileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("文件", id));
+                .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
         return FileResponse.fromEntity(file);
     }
 
     @Transactional
     public void deleteFile(Long id) {
         File file = fileRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("文件", id));
+                .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
 
         try {
             aliOssUtil.delete(file.getFilePath());
