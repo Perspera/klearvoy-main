@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import Image from 'next/image';
 import { apiClient } from '@/lib/api';
 
@@ -21,22 +21,44 @@ interface FileUploadProps {
   accept?: string;
   maxSize?: number;
   maxFiles?: number;
+  autoUpload?: boolean;
   onUploadSuccess?: (files: any[]) => void;
   onUploadError?: (error: string) => void;
 }
 
-const FileUpload: React.FC<FileUploadProps> = ({
+export interface FileUploadRef {
+  uploadFiles: () => Promise<any[]>;
+}
+
+const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   businessType,
   businessId,
   accept = 'image/*,video/*,.pdf,.doc,.docx',
   maxSize = 10 * 1024 * 1024,
   maxFiles = 10,
+  autoUpload = true,
   onUploadSuccess,
   onUploadError,
-}) => {
+}, ref) => {
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    uploadFiles: async () => {
+      const pendingFiles = files.filter(f => f.status === 'pending' && f.file);
+      const results: any[] = [];
+      
+      for (const fileItem of pendingFiles) {
+        const result = await uploadFile(fileItem);
+        if (result) {
+          results.push(result);
+        }
+      }
+      
+      return results;
+    }
+  }));
 
   const validateFile = (file: File): string | null => {
     const acceptedTypes = accept.split(',').map(t => t.trim());
@@ -109,13 +131,15 @@ const FileUpload: React.FC<FileUploadProps> = ({
 
     setFiles(prev => [...prev, ...newFiles]);
 
-    for (const fileItem of newFiles) {
-      await uploadFile(fileItem);
+    if (autoUpload) {
+      for (const fileItem of newFiles) {
+        await uploadFile(fileItem);
+      }
     }
-  }, [files.length, maxFiles, onUploadError]);
+  }, [files.length, maxFiles, autoUpload, onUploadError]);
 
   const uploadFile = async (fileItem: FileItem) => {
-    if (!fileItem.file) return;
+    if (!fileItem.file) return null;
 
     console.log('开始上传文件:', fileItem.file.name);
     setFiles(prev => prev.map(f => 
@@ -123,7 +147,6 @@ const FileUpload: React.FC<FileUploadProps> = ({
     ));
 
     try {
-      console.log('获取预签名URL...');
       const result = await apiClient.uploadFile(
         fileItem.file,
         businessType,
@@ -149,6 +172,8 @@ const FileUpload: React.FC<FileUploadProps> = ({
       successfulFiles.push({ url: result.fileUrl, id: result.id });
       onUploadSuccess?.(successfulFiles);
 
+      return result;
+
     } catch (error: any) {
       console.error('文件上传失败:', error);
       const errorMessage = error.message || '上传失败，请检查网络连接';
@@ -158,6 +183,7 @@ const FileUpload: React.FC<FileUploadProps> = ({
           : f
       ));
       onUploadError?.(errorMessage);
+      return null;
     }
   };
 
@@ -325,6 +351,9 @@ const FileUpload: React.FC<FileUploadProps> = ({
                 <p className="text-xs text-gray-600 truncate" title={file.fileName}>
                   {file.fileName}
                 </p>
+                {file.status === 'pending' && (
+                  <p className="text-xs text-blue-600 mt-1">已选择</p>
+                )}
                 {file.status === 'success' && (
                   <p className="text-xs text-green-600 mt-1">上传成功</p>
                 )}
@@ -374,6 +403,8 @@ const FileUpload: React.FC<FileUploadProps> = ({
       )}
     </div>
   );
-};
+});
+
+FileUpload.displayName = 'FileUpload';
 
 export default FileUpload;
