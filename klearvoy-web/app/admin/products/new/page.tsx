@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import FileUpload from '@/components/FileUpload';
+import FileUpload, { FileUploadRef } from '@/components/FileUpload';
 
 interface SeriesOption {
   id: number;
@@ -14,6 +14,7 @@ interface SeriesOption {
 export default function AdminAddProduct() {
   const router = useRouter();
   const { user } = useAuth();
+  const fileUploadRef = useRef<FileUploadRef>(null);
   const [formData, setFormData] = useState<ProductCreateRequest>({
     companyCode: '',
     nameCn: '',
@@ -118,7 +119,19 @@ export default function AdminAddProduct() {
 
     setIsSubmitting(true);
     try {
-      const response = await apiClient.createProduct(formData);
+      let finalFormData = { ...formData };
+
+      // 如果有 FileUpload 组件，先上传文件
+      if (fileUploadRef.current) {
+        const uploadedFiles = await fileUploadRef.current.uploadFiles();
+        if (uploadedFiles.length > 0) {
+          const fileUrl = uploadedFiles[0].fileUrl || uploadedFiles[0].url;
+          setUploadedImageUrl(fileUrl);
+          finalFormData.imagePath = fileUrl;
+        }
+      }
+
+      const response = await apiClient.createProduct(finalFormData);
       if (response.success) {
         router.push('/admin/products');
       }
@@ -161,11 +174,13 @@ export default function AdminAddProduct() {
                 产品图片
               </label>
               <FileUpload
+                ref={fileUploadRef}
                 businessType="products"
                 businessId={`temp_${Date.now()}`}
                 accept="image/*"
                 maxSize={10 * 1024 * 1024}
                 maxFiles={5}
+                autoUpload={false}
                 onUploadSuccess={handleUploadSuccess}
                 onUploadError={handleUploadError}
               />
