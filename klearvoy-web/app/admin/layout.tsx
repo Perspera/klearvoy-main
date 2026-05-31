@@ -12,7 +12,7 @@ export default function AdminLayout({
     <AdminRoute>
       <div className="min-h-screen bg-gray-100 flex">
         <AdminSidebar />
-        <main className="flex-1 ml-64 p-8">
+        <main className="flex-1 ml-60 p-8">
           {children}
         </main>
       </div>
