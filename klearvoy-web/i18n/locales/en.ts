@@ -170,6 +170,30 @@ export default {
       description: 'Bespoke furniture solutions for a 5-star hotel chain.',
       client: 'Luxury Hotel Group',
     },
+    'office-tower': {
+      title: 'Multinational Corp Headquarters',
+      description: 'Supplied over 2,000 premium handles, hinges, and sliding systems for a 40-story headquarters tower. Custom finish matched the architectural vision while meeting strict fire safety and durability standards.',
+    },
+    'luxury-hotel': {
+      title: 'Five-Star Hotel Renovation',
+      description: 'Delivered bespoke wardrobe hardware and bathroom fittings for 350 guest rooms across a luxury hotel chain. Coordinated with international design team to achieve a cohesive, elegant aesthetic throughout.',
+    },
+    'hospital-wing': {
+      title: 'Hospital New Wing Fit-Out',
+      description: 'Provided anti-bacterial coated handles and heavy-duty hinge systems for a new 500-bed hospital wing. All products met healthcare-grade hygiene certifications and operational durability requirements.',
+    },
+    'university-dorm': {
+      title: 'University Dormitory Complex',
+      description: 'Outfitted 1,200 student accommodation units with durable, cost-effective furniture hardware. Solution balanced budget constraints with long-term maintenance considerations for high-traffic use.',
+    },
+    'villa-compound': {
+      title: 'Luxury Villa Community',
+      description: 'Custom-designed exclusive hardware collection for 80 high-end villas. Each piece was individually crafted with premium materials including brass, stainless steel, and hand-finished surfaces.',
+    },
+    'retail-chain': {
+      title: 'National Retail Chain Rollout',
+      description: 'Rapid deployment of standardized hardware kits across 150+ retail store locations nationwide. Established a streamlined supply chain and quality assurance process for ongoing store expansion.',
+    },
   },
   news: {
     title: 'Latest News',
@@ -183,6 +207,46 @@ export default {
     news2: {
       title: 'Expansion of Production Facilities',
       description: 'Klearvoy has completed the expansion of its production facilities, doubling capacity to meet growing global demand.',
+    },
+    'new-product-line-2026': {
+      title: 'Klearvoy Launches 2026 Premium Hardware Collection',
+      description: 'Introducing our latest collection featuring 50+ new handle, hinge, and sliding system designs crafted with advanced manufacturing techniques and premium materials.',
+      content: 'We are thrilled to announce the launch of our 2026 Premium Hardware Collection, the most comprehensive product release in Klearvoy history.\n\nThis new collection features over 50 innovative designs across our product categories, including wardrobe handles, concealed hinges, soft-close drawer slides, and custom engineering solutions. Each product has been meticulously designed with modern furniture trends in mind, offering a perfect balance of aesthetics, durability, and functionality.\n\nKey highlights of the new collection include:\n\n• Nordic-inspired minimalist handles in brushed brass and matte black finishes\n• Next-generation soft-close hinge systems with 110° opening angle\n• Heavy-duty ball bearing slides rated for up to 75kg\n• Anti-bacterial surface treatment options for healthcare and hospitality applications\n• Extended customization capabilities with over 20 finish options\n\n"Our R&D team has spent the past 18 months developing this collection, incorporating feedback from furniture manufacturers across 50+ countries," said the Klearvoy product development team. "We believe these new products will set a new standard for quality and design in the hardware industry."\n\nThe full catalog is now available for download in our Download Center. For inquiries, please contact our sales team.',
+    },
+    'canton-fair-2026': {
+      title: 'Klearvoy at the 139th Canton Fair',
+      description: 'Visit our booth at the Canton Fair to experience our latest hardware innovations firsthand and meet our international sales team.',
+      content: 'Klearvoy will be exhibiting at the 139th Canton Fair in Guangzhou, showcasing our complete range of hardware furniture solutions to global buyers.\n\nEvent Details:\n• Date: April 15-19, 2026\n• Location: China Import and Export Fair Complex, Guangzhou\n• Booth: Hall 16.2, Booth G32-33\n\nAt this year\'s fair, we will feature:\n\n• Live demonstrations of our new 2026 product collection\n• Interactive product testing stations for hands-on experience\n• One-on-one consultations with our product engineers\n• Exclusive fair-only pricing and sample programs\n• Virtual factory tour experience via VR technology\n\n"Our participation in the Canton Fair reflects our commitment to connecting with international partners and showcasing the quality of Chinese manufacturing," said the Klearvoy international sales team. "We look forward to welcoming both existing clients and new partners to our booth."\n\nInterested buyers can schedule a dedicated meeting slot in advance through our contact page.',
+    },
+    'factory-expansion': {
+      title: 'Production Capacity Doubled with New Factory Expansion',
+      description: 'Klearvoy completes a major expansion of its manufacturing facility, doubling production capacity to meet the growing global demand for premium hardware solutions.',
+      content: 'Klearvoy is proud to announce the completion of a significant expansion to our manufacturing facility in Foshan, Guangdong. This expansion doubles our production capacity and positions us to better serve our growing international client base.\n\nThe expansion includes:\n\n• 15,000 sqm of additional production floor space\n• Installation of 3 new automated CNC machining lines\n• Upgraded electroplating and surface treatment facility\n• Expanded quality control laboratory with advanced testing equipment\n• New automated packaging and logistics center\n• Enhanced R&D prototyping workshop\n\nEnvironmental sustainability was a key consideration throughout the expansion. We have installed solar panels covering 40% of the new roof area, implemented a closed-loop water recycling system for surface treatment processes, and achieved ISO 14001 environmental management certification for the expanded facility.\n\n"With this expansion, we can now fulfill larger orders with shorter lead times while maintaining the quality standards our clients expect," the operations team shared. "Our monthly production capacity has increased from 500,000 to over 1,000,000 units."\n\nThe expanded facility has created over 100 new jobs in the local community and includes upgraded employee amenities and training facilities.',
+    },
+    'smart-hardware-trend': {
+      title: 'Industry Trends 2026: The Rise of Smart Furniture Hardware',
+      description: 'Exploring the growing demand for integrated smart hardware solutions in modern furniture design — from sensor-equipped hinges to app-controlled sliding systems.',
+      content: 'The furniture hardware industry is undergoing a significant transformation as smart technology becomes increasingly integrated into everyday household items. Klearvoy\'s market research team has identified several key trends shaping the industry in 2026.\n\nTrend 1: Soft-Close Technology as Standard\nOnce considered a premium feature, soft-close mechanisms are now becoming the standard expectation across all furniture categories. Our research indicates that over 75% of new furniture designs in 2026 specify soft-close hardware.\n\nTrend 2: Antimicrobial Surfaces\nPost-pandemic awareness continues to drive demand for hardware with antimicrobial properties. Copper alloy and specially treated surfaces are seeing 40% year-over-year growth in the hospitality and healthcare sectors.\n\nTrend 3: Minimalist Integration\nArchitects and interior designers increasingly demand hardware that "disappears" — concealed hinges, recessed handles, and integrated sliding systems that maintain clean visual lines.\n\nTrend 4: Sustainable Materials\nEco-conscious consumers and regulations are pushing manufacturers toward recycled metals, low-emission surface treatments, and fully recyclable packaging.\n\nTrend 5: Customization at Scale\nAdvances in CNC machining and flexible manufacturing are making mass customization economically viable. Clients increasingly expect the ability to specify exact finishes, dimensions, and designs.\n\n"Klearvoy is actively investing in all five of these trends," said our R&D director. "We believe that anticipating market shifts is essential to maintaining our competitive edge."',
+    },
+    'sustainability-initiative': {
+      title: 'Klearvoy Announces Green Manufacturing Initiative',
+      description: 'A comprehensive sustainability program targeting carbon-neutral manufacturing by 2030, including solar energy, recycled materials, and eco-friendly packaging.',
+      content: 'Klearvoy is proud to announce our "Green Hardware 2030" initiative — a comprehensive sustainability program that establishes ambitious environmental targets for the coming decade.\n\nThe initiative centers on four key pillars:\n\n1. Carbon-Neutral Manufacturing by 2030\nWe are investing in solar energy infrastructure, energy-efficient equipment, and carbon offset programs to achieve carbon-neutral operations. Our newly expanded facility already generates 30% of its electricity from rooftop solar panels.\n\n2. Circular Materials Program\nStarting Q2 2026, all Klearvoy products will incorporate a minimum of 30% recycled metal content. We are also launching a take-back program for end-of-life hardware from major commercial clients.\n\n3. Eco-Friendly Packaging\nWe have eliminated single-use plastics from our packaging, transitioning to recycled cardboard and biodegradable protective materials. This change alone reduces our plastic waste by an estimated 12 tons annually.\n\n4. Supply Chain Responsibility\nWe are working with our raw material suppliers to ensure responsible sourcing practices and are requiring environmental certifications from all tier-1 suppliers by 2027.\n\n"Sustainability is not just a corporate responsibility — it is increasingly a competitive requirement in the global market," said the Klearvoy leadership team. "Our clients, particularly in Europe and North America, are demanding environmentally responsible supply chains, and we are committed to leading the industry in this transition."\n\nProgress toward these goals will be reported annually in our sustainability report.',
+    },
+    'european-market-entry': {
+      title: 'Klearvoy Establishes European Distribution Center',
+      description: 'Strategic expansion into the European market with a new distribution center in Germany, enabling faster delivery and localized support for EU clients.',
+      content: 'Klearvoy announces the establishment of our first European distribution center, located in Frankfurt, Germany. This strategic investment marks a significant milestone in our global expansion strategy.\n\nThe new 5,000 sqm facility will serve as our European logistics hub, offering:\n\n• Inventory of 2,000+ SKUs for immediate dispatch\n• Typical delivery times of 3-5 business days within the EU\n• Multilingual customer support in English, German, and French\n• Local quality inspection and customization services\n• CE certification compliance management\n\n"The European market represents a significant growth opportunity for Klearvoy," said the international business development team. "Having a physical presence in Europe allows us to serve our EU clients more effectively, reduce shipping times from weeks to days, and demonstrate our long-term commitment to the region."\n\nThe Frankfurt facility will initially employ 25 staff members and is expected to process over 200 orders per day by Q3 2026. This expansion follows the successful establishment of our Southeast Asian distribution hub in 2024.',
+    },
+    'hotel-partnership': {
+      title: 'Klearvoy Selected as Exclusive Hardware Supplier for Major Hotel Chain',
+      description: 'A landmark partnership with an international hotel group to supply custom-designed hardware for 50+ new properties across Asia Pacific.',
+      content: 'Klearvoy has been selected as the exclusive hardware supplier for a major international hotel chain\'s Asia Pacific expansion, covering over 50 new properties scheduled to open between 2026 and 2028.\n\nThe partnership, secured through a competitive tender process, encompasses:\n\n• Custom-designed door handles and locksets for 15,000+ guest rooms\n• Bathroom hardware suites including towel bars, robe hooks, and tissue holders\n• Wardrobe sliding systems with integrated soft-close mechanisms\n• Public area hardware including ballroom door systems and lobby furniture fittings\n• Ongoing maintenance and replacement supply program\n\n"We are honored to have been selected from a competitive field of international suppliers," said the Klearvoy project team. "This partnership validates our ability to deliver consistent quality at scale while meeting the exacting standards of the international hospitality industry."\n\nAll products for this project will feature a custom brushed nickel finish exclusively developed for the hotel chain, with anti-corrosion treatment optimized for the humid climates of Southeast Asian locations. Production is scheduled to begin in June 2026.',
+    },
+    'design-award-2025': {
+      title: 'Klearvoy Wins International Design Excellence Award',
+      description: 'Our Gola C-Series handle collection received top honors at the International Hardware Design Awards for its innovative profile and ergonomic design.',
+      content: 'Klearvoy is proud to announce that our Gola C-Series handle collection has been awarded the prestigious International Hardware Design Award (IHDA) for 2025 in the "Furniture Hardware Innovation" category.\n\nThe award, presented at the annual Global Hardware Expo in Milan, recognizes outstanding achievements in hardware design, functionality, and manufacturing quality. The Gola C-Series was selected from over 200 entries across 30 countries.\n\nWhat impressed the judges:\n\n• The innovative C-shaped profile that provides superior grip comfort while maintaining a sleek, minimalist appearance\n• The patent-pending installation system that reduces fitting time by 40% compared to traditional methods\n• The collection\'s versatility — available in 8 finishes and suitable for applications ranging from kitchen cabinetry to office furniture\n• Exceptional durability testing results, exceeding industry standards by 200% in cycle testing\n\n"This award is a testament to our design philosophy — that hardware should be both beautiful and functional," said the product design team. "The Gola C-Series represents years of research into ergonomics, materials science, and manufacturing processes, and we are thrilled to see it recognized on the international stage."\n\nThe award-winning Gola C-Series is available now through our global distribution network.',
     },
   },
   download: {
