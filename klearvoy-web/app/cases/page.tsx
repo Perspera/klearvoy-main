@@ -134,27 +134,6 @@ export default function CasesPage() {
         </div>
       </section>
 
-      {/* Stats Bar */}
-      <section className="bg-primary py-12">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            {[
-              { value: '200+', label: isZh ? '完成项目' : 'Projects Done' },
-              { value: '50+', label: isZh ? '服务国家' : 'Countries' },
-              { value: '98%', label: isZh ? '客户满意度' : 'Satisfaction' },
-              { value: '15+', label: isZh ? '年行业经验' : 'Years Exp.' },
-            ].map((stat, i) => (
-              <div key={i}>
-                <p className="text-3xl md:text-4xl font-bold text-accent mb-2">
-                  {stat.value}
-                </p>
-                <p className="text-gray-400 text-sm tracking-wide">{stat.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Filter Bar */}
       <section className="py-10 bg-card-bg sticky top-20 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
@@ -334,6 +313,9 @@ export default function CasesPage() {
       {selectedCase && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={getCaseName(selectedCase.id)}
           onClick={() => setSelectedCase(null)}
         >
           <div
@@ -350,6 +332,7 @@ export default function CasesPage() {
               />
               <button
                 onClick={() => setSelectedCase(null)}
+                aria-label="Close dialog"
                 className="absolute top-4 right-4 w-10 h-10 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
