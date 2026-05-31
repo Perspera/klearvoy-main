@@ -42,13 +42,28 @@ const productCategories = [
 
 
 
+const videoList = [
+  { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4' },
+  { key: 'productionLine', src: '/assets/videos/factory-production-line.mp4' },
+  { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4' },
+];
+
 const HomePage: React.FC = () => {
   const { t } = useTranslation();
   const videoRef = React.useRef<HTMLVideoElement>(null);
+  const [activeVideo, setActiveVideo] = React.useState(0);
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [currentTime, setCurrentTime] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
   const [progress, setProgress] = React.useState(0);
+
+  const switchVideo = (index: number) => {
+    setActiveVideo(index);
+    setIsPlaying(false);
+    if (videoRef.current) {
+      videoRef.current.load();
+    }
+  };
 
   const handlePlayPause = () => {
     if (videoRef.current) {
@@ -97,7 +112,7 @@ const HomePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-background">
       {/* Hero Section - Modern Hero with Dynamic Effects */}
-      <section className="relative min-h-screen flex items-center overflow-hidden">
+      <section className="relative min-h-[85vh] flex items-center overflow-hidden">
         <div className="absolute inset-0">
           <Image
             src="/assets/images/hero/home-banner-bg.png"
@@ -184,30 +199,6 @@ const HomePage: React.FC = () => {
               <p className="text-secondary text-lg leading-relaxed mb-10">
                 {t('home.aboutDescription2')}
               </p>
-              <div className="flex flex-wrap gap-6 mb-10">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center">
-                    <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-primary">Quality</p>
-                    <p className="text-sm text-secondary">ISO Certified</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center">
-                    <svg className="w-6 h-6 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-primary">Innovation</p>
-                    <p className="text-sm text-secondary">R&D Focused</p>
-                  </div>
-                </div>
-              </div>
               <Link
                 href="/about"
                 className="inline-flex items-center text-sm font-semibold tracking-wider text-primary hover:text-accent-dark transition-all duration-300 cursor-pointer group"
@@ -228,7 +219,7 @@ const HomePage: React.FC = () => {
           <div className="text-center mb-16">
             <span className="inline-block text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('nav.products').toUpperCase()}</span>
             <h2 className="text-4xl md:text-5xl font-heading font-bold text-primary mb-4">{t('home.featuredProducts')}</h2>
-            <p className="text-secondary text-lg max-w-2xl mx-auto">Explore our comprehensive range of premium hardware solutions designed for modern furniture.</p>
+            <p className="text-secondary text-lg max-w-2xl mx-auto">{t('home.featuredProductsDesc')}</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -298,31 +289,61 @@ const HomePage: React.FC = () => {
               <p className="text-gray-300 text-lg leading-relaxed mb-8">
                 {t('home.factoryVideo.description')}
               </p>
-              <div className="flex flex-wrap gap-4">
-                <button
-                  onClick={handlePlayPause}
-                  className="flex items-center gap-2 bg-accent hover:bg-accent-dark backdrop-blur-sm rounded-full px-6 py-3 transition-colors duration-300 cursor-pointer"
-                >
-                  {isPlaying ? (
-                    <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
-                    </svg>
-                  ) : (
-                    <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
-                    </svg>
-                  )}
-                  <span className="text-white text-sm font-medium">
-                    {isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')}
-                  </span>
-                </button>
-                <button className="flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-full px-6 py-3 transition-colors duration-300 cursor-pointer">
-                  <svg className="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                  </svg>
-                  <span className="text-white text-sm font-medium">{t('home.factoryVideo.tour360')}</span>
-                </button>
+
+              {/* Video playlist */}
+              <div className="space-y-3 mb-6">
+                {videoList.map((video, i) => (
+                  <button
+                    key={video.key}
+                    onClick={() => switchVideo(i)}
+                    className={`w-full flex items-center gap-3 text-left px-4 py-3 rounded-xl transition-colors cursor-pointer ${
+                      activeVideo === i
+                        ? 'bg-accent/20 border border-accent/40'
+                        : 'bg-white/5 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      activeVideo === i ? 'bg-accent text-white' : 'bg-white/10 text-white/60'
+                    }`}>
+                      {activeVideo === i && isPlaying ? (
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                        </svg>
+                      ) : (
+                        <svg className="w-3 h-3 ml-0.5" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                        </svg>
+                      )}
+                    </span>
+                    <div>
+                      <p className={`text-sm font-medium ${activeVideo === i ? 'text-white' : 'text-white/70'}`}>
+                        {t(`download.videos.${video.key}`)}
+                      </p>
+                      <p className="text-xs text-gray-400 line-clamp-1">
+                        {t(`download.videos.${video.key}Desc`)}
+                      </p>
+                    </div>
+                  </button>
+                ))}
               </div>
+
+              <button
+                onClick={handlePlayPause}
+                className="flex items-center gap-2 bg-accent hover:bg-accent-dark backdrop-blur-sm rounded-full px-6 py-3 transition-colors duration-300 cursor-pointer"
+              >
+                {isPlaying ? (
+                  <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                  </svg>
+                )}
+                <span className="text-white text-sm font-medium">
+                  {isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')}
+                </span>
+              </button>
             </div>
             <div className="relative group">
               <div className="absolute -inset-4 bg-gradient-to-r from-accent/20 to-transparent rounded-3xl blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
@@ -339,7 +360,7 @@ const HomePage: React.FC = () => {
                   onEnded={handleVideoEnded}
                   onClick={handlePlayPause}
                 >
-                  <source src="/assets/videos/factory-overview.mp4" type="video/mp4" />
+                  <source src={videoList[activeVideo].src} type="video/mp4" />
                   {t('home.factoryVideo.browserFallback')}
                 </video>
                 
@@ -390,7 +411,7 @@ const HomePage: React.FC = () => {
             <svg className="w-5 h-5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
-            <span className="text-accent-dark text-sm font-medium">Get In Touch</span>
+            <span className="text-accent-dark text-sm font-medium">{t('home.contactCTA.tagline')}</span>
           </div>
           <h2 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-primary mb-6">
             {t('home.contactCTA.title')}
@@ -412,7 +433,7 @@ const HomePage: React.FC = () => {
               href="/download"
               className="inline-flex items-center border-2 border-primary text-primary px-10 py-4 text-sm font-semibold tracking-wider hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer rounded-full"
             >
-              Download Catalog
+              {t('home.downloadCatalog')}
             </Link>
           </div>
         </div>
