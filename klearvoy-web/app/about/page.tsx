@@ -6,64 +6,118 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 
 const AboutPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = i18n.language === 'zh';
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Hero Banner */}
-      <section className="relative h-[50vh] flex items-center">
+      {/* A: Immersive Hero */}
+      <section className="relative min-h-[70vh] flex items-center overflow-hidden">
         <div className="absolute inset-0">
           <Image
             src="/assets/images/company/production-equipment-reference.png"
-            alt={t('about.title')}
+            alt=""
             fill
             className="object-cover"
             priority
           />
-          <div className="absolute inset-0 bg-black/50"></div>
+          <div className="absolute inset-0 bg-black/55" />
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
-          <h1 className="text-5xl md:text-6xl font-heading text-white">{t('about.title')}</h1>
+
+        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-20">
+          {/* F: Breadcrumb */}
+          <nav className="text-sm text-white/50 mb-12">
+            <Link href="/" className="hover:text-white transition-colors">
+              {isZh ? '首页' : 'Home'}
+            </Link>
+            <span className="mx-2">/</span>
+            <span className="text-white/80">{t('about.title')}</span>
+          </nav>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+            <div>
+              <p className="text-sm tracking-widest text-accent mb-4 uppercase">
+                {t('about.ourStory').toUpperCase()}
+              </p>
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white mb-6 leading-tight">
+                {t('about.storyTitle')}
+              </h1>
+              <p className="text-gray-300 text-lg leading-relaxed">
+                {t('about.heroSubtitle')}
+              </p>
+            </div>
+            <div className="hidden lg:block" />
+          </div>
         </div>
       </section>
 
-      {/* Company Story with Team Members */}
+      {/* C: Factory + Story */}
       <section className="py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+            <div className="space-y-5">
+              <div className="relative h-72 lg:h-80 rounded-2xl overflow-hidden">
+                <Image
+                  src="/assets/images/products/engineering-solution-scene.png"
+                  alt={isZh ? '品控检测' : 'Quality Control'}
+                  fill
+                  className="object-cover"
+                  loading="lazy"
+                />
+              </div>
+              <div className="relative h-56 lg:h-64 rounded-2xl overflow-hidden">
+                <Image
+                  src="/assets/images/hero/home-banner-bg.png"
+                  alt={isZh ? '工厂车间' : 'Factory Workshop'}
+                  fill
+                  className="object-cover"
+                  loading="lazy"
+                />
+              </div>
+            </div>
             <div>
-              <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('about.ourStory').toUpperCase()}</p>
-              <h2 className="text-4xl font-heading text-primary mb-8 leading-tight">
-                {t('about.storyTitle')}
+              <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">
+                {t('about.factoryTitle').toUpperCase()}
+              </p>
+              <h2 className="text-3xl font-heading font-bold text-primary mb-6">
+                {t('about.factoryDescription')}
               </h2>
-              <p className="text-secondary leading-relaxed mb-6">
+              <p className="text-secondary leading-relaxed mb-4">
                 {t('about.storyDescription1')}
               </p>
-              <p className="text-secondary leading-relaxed mb-6">
+              <p className="text-secondary leading-relaxed">
                 {t('about.storyDescription2')}
               </p>
-              <p className="text-secondary leading-relaxed">
-                {t('about.storyDescription3') || 'With state-of-the-art production facilities and a strict quality control system, we ensure every product meets international standards for stability, corrosion resistance, and environmental safety.'}
-              </p>
-            </div>
-            
-            {/* Global Sales Team Image */}
-            <div className="relative h-[600px] rounded-2xl overflow-hidden bg-gray-50">
-              <Image
-                src="/assets/images/team/global-sales-team.png"
-                alt="Klearvoy Global Sales Team"
-                fill
-                className="object-contain"
-                quality={90}
-                loading="lazy"
-              />
             </div>
           </div>
         </div>
       </section>
 
-      {/* Our Strengths */}
+      {/* Team Section - standalone full-width photo */}
       <section className="py-24 bg-card-bg">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <div className="text-center mb-12">
+            <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">
+              {isZh ? '我们的团队' : 'Our Team'}
+            </p>
+            <h2 className="text-4xl font-heading font-bold text-primary">
+              {isZh ? '全球销售与服务团队' : 'Global Sales & Service Team'}
+            </h2>
+          </div>
+          <div className="relative h-[400px] lg:h-[560px] rounded-2xl overflow-hidden max-w-5xl mx-auto">
+            <Image
+              src="/assets/images/team/global-sales-team.png"
+              alt={isZh ? 'Klearvoy 全球销售团队' : 'Klearvoy Global Sales Team'}
+              fill
+              className="object-contain"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Our Strengths */}
+      <section className="py-24 bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="text-center mb-16">
             <p className="text-sm tracking-widest text-accent-dark mb-4 uppercase">{t('home.whyChooseUs').toUpperCase()}</p>
@@ -122,21 +176,6 @@ const AboutPage: React.FC = () => {
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="py-24 bg-white">
-        <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
-          <h2 className="text-4xl font-heading text-primary mb-6">{t('home.contactCTA.title')}</h2>
-          <p className="text-secondary text-lg mb-10 max-w-2xl mx-auto">
-            {t('home.contactCTA.subtitle')}
-          </p>
-          <Link
-            href="/contact"
-            className="inline-block bg-primary text-white px-10 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer"
-          >
-            {t('home.contactCTA.button')}
-          </Link>
-        </div>
-      </section>
     </div>
   );
 };
