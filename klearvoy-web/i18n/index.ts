@@ -12,7 +12,7 @@ i18n
       en: { translation: en },
       zh: { translation: zh },
     },
-    lng: 'en',
+    lng: typeof window !== 'undefined' ? localStorage.getItem('language') || 'en' : 'en',
     fallbackLng: 'en',
     interpolation: {
       escapeValue: false,
