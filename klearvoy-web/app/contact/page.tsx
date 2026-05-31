@@ -32,6 +32,7 @@ const ContactPage: React.FC = () => {
       const message = urlParams.get('message');
       
       if (subject || message) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setFormData(prev => ({
           ...prev,
           subject: subject || prev.subject,
@@ -87,7 +88,7 @@ const ContactPage: React.FC = () => {
         setSubmitStatus('error');
         setStatusMessage(result.message || t('contact.errorMessage'));
       }
-    } catch (error) {
+    } catch {
       setSubmitStatus('error');
       setStatusMessage(t('contact.errorMessage'));
     } finally {
@@ -101,7 +102,7 @@ const ContactPage: React.FC = () => {
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
           <Image
-            src="/assets/images/hero/home-banner-bg.png"
+            src="/assets/images/company/production-equipment-reference.png"
             alt={t('contact.title')}
             fill
             className="object-cover"
