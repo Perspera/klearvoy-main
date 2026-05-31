@@ -432,6 +432,9 @@ export default function NewsPage() {
       {selectedArticle && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-start justify-center z-50 p-4 pt-20 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label={getArticleTitle(selectedArticle.id)}
           onClick={() => setSelectedArticle(null)}
         >
           <div
@@ -448,6 +451,7 @@ export default function NewsPage() {
               />
               <button
                 onClick={() => setSelectedArticle(null)}
+                aria-label="Close dialog"
                 className="absolute top-4 right-4 w-10 h-10 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"
               >
                 <svg

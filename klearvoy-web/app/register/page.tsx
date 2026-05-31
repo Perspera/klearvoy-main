@@ -255,7 +255,7 @@ const RegisterPage: React.FC = () => {
                 </datalist>
               </div>
               <div>
-                <label className="block text-xs font-medium text-primary mb-1">{t('auth.phoneLabel')}</label>
+                <label className="block text-xs font-medium text-primary mb-1">{t('contact.phoneLabel')}</label>
                 <input type="tel" name="phone" value={formData.phone} onChange={handleChange} onBlur={handleBlur}
                   className={`w-full px-3.5 py-2.5 bg-white border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent transition-smooth ${errors.phone ? 'border-red-400' : 'border-border'}`}
                   placeholder="+86 138 0000 0000" />

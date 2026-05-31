@@ -431,6 +431,9 @@ export default function DownloadPage() {
       {previewVideo && (
         <div
           className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Video preview"
           onClick={() => setPreviewVideo(null)}
         >
           <div className="relative max-w-4xl w-full bg-black rounded-2xl overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
