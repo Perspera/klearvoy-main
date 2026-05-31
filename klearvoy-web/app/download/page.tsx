@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { apiClient } from '@/lib/api';
+import EmailCaptureModal from '@/components/EmailCaptureModal';
 
 type ResourceCategory = 'catalog' | 'specsheet' | 'guide' | 'brochure' | 'video';
 
@@ -115,6 +117,40 @@ export default function DownloadPage() {
   const [activeCategory, setActiveCategory] = useState<ResourceCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewVideo, setPreviewVideo] = useState<string | null>(null);
+
+  // Email capture modal
+  const [emailCapture, setEmailCapture] = useState<{ name: string; url: string } | null>(null);
+
+  // Product linkage - fetch series from API
+  const [productSeries, setProductSeries] = useState<{ id: number; name: string }[]>([]);
+  const [productCount, setProductCount] = useState(0);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [seriesRes, productsRes] = await Promise.all([
+          apiClient.getSeries(),
+          apiClient.getProducts(0, 1),
+        ]);
+        if (seriesRes.success && seriesRes.data) {
+          setProductSeries(seriesRes.data as unknown as { id: number; name: string }[]);
+        }
+        if (productsRes.success && productsRes.data) {
+          const pageData = productsRes.data as { totalElements?: number };
+          setProductCount(pageData.totalElements || 0);
+        }
+      } catch {
+        // 静默处理，产品链接非核心功能
+      }
+    };
+    fetchData();
+  }, []);
+
+  const handleDownload = useCallback((item: DownloadItem) => {
+    if (item.isVideo || !item.fileUrl) return;
+    // PDF 下载时显示留资弹窗
+    setEmailCapture({ name: t(item.titleKey), url: item.fileUrl });
+  }, [t]);
 
   const filters: { key: ResourceCategory | 'all'; label: string; icon?: React.ReactNode }[] = [
     { key: 'all', label: t('download.categories.all') },
@@ -290,16 +326,15 @@ export default function DownloadPage() {
                           {t('download.preview')}
                         </button>
                       ) : (
-                        <a
-                          href={item.fileUrl}
-                          download
+                        <button
+                          onClick={() => handleDownload(item)}
                           className="flex-1 inline-flex items-center justify-center gap-2 bg-primary text-white py-2.5 text-sm font-medium tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                           </svg>
                           {t('download.download')}
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -323,6 +358,44 @@ export default function DownloadPage() {
         </div>
       </section>
 
+      {/* Product Quick Links */}
+      {productSeries.length > 0 && (
+        <section className="py-16 bg-white border-t border-gray-100">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8">
+            <div className="text-center mb-10">
+              <p className="text-sm tracking-widest text-accent-dark mb-2 uppercase">
+                {isZh ? '产品资料' : 'Product Resources'}
+              </p>
+              <h2 className="text-3xl font-heading font-bold text-primary">
+                {isZh
+                  ? `浏览 ${productCount} 款产品详情与下载`
+                  : `Browse ${productCount} Product Details & Downloads`}
+              </h2>
+            </div>
+            <div className="flex flex-wrap justify-center gap-3">
+              <Link
+                href="/products"
+                className="inline-flex items-center gap-2 bg-primary text-white px-6 py-3 text-sm font-medium tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                </svg>
+                {isZh ? '查看全部产品' : 'View All Products'}
+              </Link>
+              {productSeries.map((series) => (
+                <Link
+                  key={series.id}
+                  href={`/products`}
+                  className="inline-flex items-center gap-2 bg-white border border-gray-200 text-primary px-5 py-3 text-sm font-medium tracking-wider hover:border-primary hover:bg-gray-50 transition-all duration-300 cursor-pointer rounded-full"
+                >
+                  {series.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* CTA */}
       <section className="py-20 bg-gradient-to-b from-gray-50 to-white">
         <div className="max-w-4xl mx-auto px-6 lg:px-8 text-center">
@@ -345,6 +418,14 @@ export default function DownloadPage() {
           </Link>
         </div>
       </section>
+
+      {/* Email Capture Modal */}
+      <EmailCaptureModal
+        isOpen={emailCapture !== null}
+        resourceName={emailCapture?.name || ''}
+        downloadUrl={emailCapture?.url || ''}
+        onClose={() => setEmailCapture(null)}
+      />
 
       {/* Video Preview Modal */}
       {previewVideo && (
