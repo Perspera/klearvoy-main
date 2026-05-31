@@ -180,6 +180,7 @@ export default function NewsPage() {
                     fill
                     className="object-cover group-hover:scale-105 transition-transform duration-700"
                     sizes="(max-width: 1024px) 100vw, 50vw"
+                    loading="lazy"
                   />
                   <div className="absolute top-4 left-4">
                     <span className="bg-accent text-white px-3 py-1 text-xs font-semibold tracking-wider rounded-full">
@@ -275,7 +276,7 @@ export default function NewsPage() {
                         className="object-cover group-hover:scale-110 transition-transform duration-700"
                         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                         quality={85}
-                        loading={index >= 3 ? 'lazy' : undefined}
+                        loading={index >= 1 ? 'lazy' : undefined}
                       />
                       <div className="absolute top-4 left-4 flex gap-2">
                         <span

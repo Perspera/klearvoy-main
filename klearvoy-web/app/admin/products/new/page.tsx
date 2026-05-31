@@ -229,6 +229,7 @@ export default function AdminAddProduct() {
                       src={uploadedImageUrl}
                       alt="产品图片预览"
                       className="w-24 h-24 object-cover rounded-lg border border-gray-200"
+                      loading="lazy"
                     />
                     <span className="text-sm text-gray-600">点击上传区域可继续添加</span>
                   </div>

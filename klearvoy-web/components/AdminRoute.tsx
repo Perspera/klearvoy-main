@@ -39,7 +39,7 @@ export default function AdminRoute({ children }: AdminRouteProps) {
           <p className="text-secondary mb-6">您没有权限访问此页面</p>
           <button
             onClick={logout}
-            className="bg-primary text-white px-6 py-3 rounded-lg hover:bg-secondary transition-smooth"
+            className="bg-primary text-white px-6 py-3 rounded-full hover:bg-secondary transition-smooth"
           >
             退出登录
           </button>
