@@ -196,15 +196,15 @@ export default function ProductsClient({
                 <Link
                   key={product.id}
                   href={`/products/${product.id}`}
-                  className="group block"
+                  className="group block bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100"
                 >
-                  <div className="relative h-80 overflow-hidden mb-6 bg-card-bg rounded-lg transition-all duration-500">
+                  <div className="relative h-72 overflow-hidden bg-card-bg">
                     {product.imagePath ? (
                       <Image
                         src={product.imagePath}
                         alt={getProductName(product)}
                         fill
-                        className="object-cover group-hover:scale-105 transition-transform duration-700"
+                        className="object-cover group-hover:scale-105 transition-transform duration-500"
                         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                         quality={85}
                         loading="lazy"
@@ -230,45 +230,47 @@ export default function ProductsClient({
                     {/* Status Badge */}
                     {product.status && product.status !== '正常' && (
                       <div className="absolute top-4 right-4">
-                        <span className="bg-accent-dark text-white px-3 py-1 text-xs font-medium tracking-wider rounded-sm shadow-lg">
+                        <span className="bg-accent-dark text-white px-3 py-1 text-xs font-medium tracking-wider rounded-full shadow-lg">
                           {product.status}
                         </span>
                       </div>
                     )}
                   </div>
 
-                  <h3 className="text-xl font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors line-clamp-2">
-                    {getProductName(product)}
-                  </h3>
+                  <div className="p-5">
+                    <h3 className="text-lg font-heading font-semibold text-primary mb-2 line-clamp-2">
+                      {getProductName(product)}
+                    </h3>
 
-                  {/* Series & Material Info */}
-                  <div className="flex items-center gap-2 mb-2">
-                    {product.seriesName && (
-                      <span className="text-xs font-medium text-accent-dark bg-accent/10 px-2 py-0.5 rounded">
-                        {product.seriesName}
+                    {/* Series & Material Info */}
+                    <div className="flex items-center gap-2 mb-3">
+                      {product.seriesName && (
+                        <span className="text-xs font-medium text-accent-dark bg-accent/10 px-2 py-0.5 rounded">
+                          {product.seriesName}
+                        </span>
+                      )}
+                      {product.material && (
+                        <span className="text-xs text-gray-500">
+                          {product.material}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-secondary leading-relaxed mb-5 line-clamp-2 text-sm">
+                      {getProductDescription(product)}
+                    </p>
+
+                    <div className="flex items-center gap-3">
+                      <span className="flex-1 inline-flex items-center justify-center gap-1 border border-primary text-primary text-sm font-medium tracking-wider py-2.5 group-hover:bg-primary group-hover:text-white transition-all duration-300 rounded-full">
+                        {t('products.viewDetails')}
                       </span>
-                    )}
-                    {product.material && (
-                      <span className="text-xs text-gray-500">
-                        {product.material}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-secondary leading-relaxed mb-4 line-clamp-2 text-sm">
-                    {getProductDescription(product)}
-                  </p>
-
-                  <div className="flex gap-3">
-                    <span className="flex-1 text-sm text-accent-dark tracking-wider group-hover:text-primary transition-colors">
-                      {t('products.viewDetails')} →
-                    </span>
-                    <button
-                      onClick={(e) => handleCustomize(e, product)}
-                      className="px-4 py-2 text-xs font-medium tracking-wider bg-primary text-white rounded-full hover:bg-secondary transition-colors cursor-pointer"
-                    >
-                      {t('products.customize')}
-                    </button>
+                      <button
+                        onClick={(e) => handleCustomize(e, product)}
+                        className="px-4 py-2.5 text-xs font-medium tracking-wider bg-primary text-white rounded-full hover:bg-secondary transition-colors cursor-pointer"
+                      >
+                        {t('products.customize')}
+                      </button>
+                    </div>
                   </div>
                 </Link>
               ))}
