@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS users (
 DROP INDEX idx_users_email ON users;
 CREATE INDEX idx_users_email ON users(email) COMMENT '邮箱索引，加速登录查询';
 
+-- 采购商画像字段（B2B 外贸）
+ALTER TABLE users ADD COLUMN IF NOT EXISTS country VARCHAR(100) COMMENT '国家/地区';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS position VARCHAR(100) COMMENT '职位';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS source_channel VARCHAR(100) COMMENT '了解渠道';
+
+
 
 -- ==============================================
 -- 系列表 (series)

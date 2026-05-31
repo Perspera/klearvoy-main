@@ -28,4 +28,10 @@ public class RegisterRequest {
     private String phone;
 
     private String company;
+
+    private String country;
+
+    private String position;
+
+    private String source;
 }

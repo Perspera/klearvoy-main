@@ -39,6 +39,15 @@ public class User implements UserDetails {
     @Column(length = 255)
     private String company;
 
+    @Column(length = 100)
+    private String country;
+
+    @Column(length = 100)
+    private String position;
+
+    @Column(name = "source_channel", length = 100)
+    private String sourceChannel;
+
     @Column(length = 50)
     private String role = "USER";
 
