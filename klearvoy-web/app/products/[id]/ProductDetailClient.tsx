@@ -18,9 +18,6 @@ export default function ProductDetailClient({
   const isZh = i18n.language === 'zh';
 
   const productName = isZh ? product.nameCn : product.nameEn;
-  const productDescription = isZh
-    ? `${product.seriesName || ''} - ${product.material || ''} ${product.subtype || ''}`.trim()
-    : `${product.seriesName || ''} - ${product.material || ''} ${product.subtype || ''}`.trim();
 
   const handleCustomize = () => {
     const subject = `${isZh ? '定制' : 'Customize'} - ${productName}`;
@@ -36,47 +33,33 @@ export default function ProductDetailClient({
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Hero Banner */}
-      <section className="relative h-[50vh] flex items-center">
-        <div className="absolute inset-0">
-          {product.imagePath ? (
-            <Image
-              src={product.imagePath}
-              alt={productName}
-              fill
-              className="object-cover"
-              priority
-              unoptimized={product.imagePath.startsWith('http')}
-            />
-          ) : (
-            <div className="w-full h-full bg-gray-200" />
-          )}
-          <div className="absolute inset-0 bg-black/50"></div>
-        </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
-          <h1 className="text-5xl md:text-6xl font-heading text-white">
-            {productName}
-          </h1>
-          <p className="text-white/80 mt-4 text-lg">
-            {product.seriesName}
-          </p>
-        </div>
-      </section>
-
-      {/* Product Details */}
-      <section className="py-24 bg-white">
+      {/* Breadcrumb + Product Showcase */}
+      <section className="bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
+          {/* Breadcrumb */}
+          <nav className="py-6 text-sm text-gray-400">
+            <Link href="/" className="hover:text-accent transition-colors">
+              {isZh ? '首页' : 'Home'}
+            </Link>
+            <span className="mx-2">/</span>
+            <Link href="/products" className="hover:text-accent transition-colors">
+              {t('nav.products')}
+            </Link>
+            <span className="mx-2">/</span>
+            <span className="text-primary">{productName}</span>
+          </nav>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 pb-16">
             {/* Product Image */}
-            <div className="relative h-[500px] bg-card-bg rounded-lg overflow-hidden">
+            <div className="relative aspect-square lg:aspect-auto lg:h-[520px] bg-card-bg rounded-2xl overflow-hidden border border-gray-100">
               {product.imagePath ? (
                 <Image
                   src={product.imagePath}
                   alt={productName}
                   fill
-                  className="object-contain"
+                  className="object-contain p-4"
+                  priority
                   unoptimized={product.imagePath.startsWith('http')}
-                  loading="lazy"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gray-100">
@@ -98,86 +81,52 @@ export default function ProductDetailClient({
             </div>
 
             {/* Product Info */}
-            <div>
-              <h2 className="text-3xl font-heading text-primary mb-2">
-                {productName}
-              </h2>
-              {productDescription && (
-                <p className="text-secondary leading-relaxed mb-2">
-                  {productDescription}
-                </p>
+            <div className="flex flex-col">
+              {/* Series Badge */}
+              {product.seriesName && (
+                <span className="inline-block self-start bg-accent/10 text-accent-dark text-xs font-semibold px-3 py-1 rounded-full mb-4 tracking-wider">
+                  {product.seriesName}
+                </span>
               )}
+
+              <h1 className="text-3xl md:text-4xl font-heading font-bold text-primary mb-3">
+                {productName}
+              </h1>
+
               <p className="text-sm text-gray-400 mb-8">
                 {isZh ? '编码' : 'Code'}: {product.companyCode}
               </p>
 
-              {/* Key Specs */}
-              <div className="mb-8 space-y-3">
-                <h3 className="text-lg font-heading text-primary mb-4">
-                  {t('products.technicalSpecs')}
-                </h3>
-
-                {product.seriesName && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {isZh ? '产品系列' : 'Series'}
-                    </span>
-                    <span className="text-primary">{product.seriesName}</span>
-                  </div>
-                )}
-
+              {/* Spec Cards Grid */}
+              <div className="grid grid-cols-2 gap-3 mb-8">
                 {product.material && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {t('products.material')}
-                    </span>
-                    <span className="text-primary">{product.material}</span>
+                  <div className="bg-card-bg rounded-xl p-4">
+                    <p className="text-xs text-gray-400 mb-1">{t('products.material')}</p>
+                    <p className="font-semibold text-primary text-sm">{product.material}</p>
                   </div>
                 )}
-
                 {product.installationMethod && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {isZh ? '安装方式' : 'Installation'}
-                    </span>
-                    <span className="text-primary">
-                      {product.installationMethod}
-                    </span>
+                  <div className="bg-card-bg rounded-xl p-4">
+                    <p className="text-xs text-gray-400 mb-1">{isZh ? '安装方式' : 'Installation'}</p>
+                    <p className="font-semibold text-primary text-sm">{product.installationMethod}</p>
                   </div>
                 )}
-
                 {product.subtype && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {isZh ? '子类型' : 'Subtype'}
-                    </span>
-                    <span className="text-primary">{product.subtype}</span>
+                  <div className="bg-card-bg rounded-xl p-4">
+                    <p className="text-xs text-gray-400 mb-1">{isZh ? '子类型' : 'Subtype'}</p>
+                    <p className="font-semibold text-primary text-sm">{product.subtype}</p>
                   </div>
                 )}
-
                 {product.status && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {isZh ? '状态' : 'Status'}
-                    </span>
-                    <span
-                      className={`font-medium ${
-                        product.status === '正常' || product.status === 'ACTIVE'
-                          ? 'text-green-600'
-                          : 'text-gray-500'
-                      }`}
-                    >
+                  <div className="bg-card-bg rounded-xl p-4">
+                    <p className="text-xs text-gray-400 mb-1">{isZh ? '状态' : 'Status'}</p>
+                    <p className={`font-semibold text-sm ${
+                      product.status === '正常' || product.status === 'ACTIVE'
+                        ? 'text-green-600'
+                        : 'text-gray-500'
+                    }`}>
                       {product.status}
-                    </span>
-                  </div>
-                )}
-
-                {product.creator && (
-                  <div className="flex justify-between py-2 border-b border-gray-100">
-                    <span className="text-secondary font-medium">
-                      {isZh ? '创建人' : 'Created By'}
-                    </span>
-                    <span className="text-primary">{product.creator}</span>
+                    </p>
                   </div>
                 )}
               </div>
@@ -185,57 +134,57 @@ export default function ProductDetailClient({
               {/* Remark */}
               {product.remark && (
                 <div className="mb-8">
-                  <h3 className="text-lg font-heading text-primary mb-2">
+                  <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-2">
                     {isZh ? '备注' : 'Notes'}
                   </h3>
-                  <p className="text-secondary leading-relaxed bg-card-bg p-4 rounded-lg">
+                  <p className="text-secondary leading-relaxed text-sm">
                     {product.remark}
                   </p>
                 </div>
               )}
 
               {/* Customization Banner */}
-              <div className="mb-8">
-                <div className="bg-accent/10 p-6 rounded-lg">
-                  <h3 className="text-lg font-heading text-primary mb-2">
-                    {t('products.customizeAvailable')}
-                  </h3>
-                  <p className="text-secondary">
-                    {isZh
-                      ? '此产品支持定制服务，联系我们获取更多信息。'
-                      : 'Customization available for this product. Contact us for more details.'}
-                  </p>
+              <div className="bg-accent/5 border border-accent/20 rounded-xl p-5 mb-8">
+                <div className="flex items-start gap-3">
+                  <svg className="w-5 h-5 text-accent mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
+                  </svg>
+                  <div>
+                    <p className="text-sm font-semibold text-primary mb-1">
+                      {isZh ? '支持定制' : 'Customization Available'}
+                    </p>
+                    <p className="text-xs text-secondary">
+                      {isZh
+                        ? '支持尺寸、材质、表面处理等定制需求，联系我们的销售团队获取专属方案。'
+                        : 'We support custom dimensions, materials, and finishes. Contact our sales team for a tailored solution.'}
+                    </p>
+                  </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex flex-col sm:flex-row gap-3 mt-auto">
                 <Link
                   href="/contact"
-                  className="flex-1 bg-primary text-white px-6 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center rounded-full"
+                  className="flex-1 bg-primary text-white px-6 py-3.5 text-sm font-semibold tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center rounded-full"
                 >
                   {t('products.getQuote')}
                 </Link>
                 <button
                   onClick={handleCustomize}
-                  className="flex-1 bg-accent-dark text-white px-6 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer rounded-full"
+                  className="flex-1 bg-accent text-white px-6 py-3.5 text-sm font-semibold tracking-wider hover:bg-accent-dark transition-smooth cursor-pointer rounded-full"
                 >
                   {t('products.customize')}
                 </button>
                 <Link
                   href="/download"
-                  className="flex-1 inline-flex items-center justify-center gap-2 border-2 border-primary text-primary px-6 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer rounded-full"
+                  className="flex-1 inline-flex items-center justify-center gap-2 border-2 border-gray-200 text-primary px-6 py-3.5 text-sm font-semibold tracking-wider hover:border-primary transition-smooth cursor-pointer rounded-full"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                   </svg>
                   {isZh ? '下载资料' : 'Downloads'}
-                </Link>
-                <Link
-                  href="/products"
-                  className="border border-gray-300 text-gray-500 px-6 py-4 text-sm font-medium tracking-wider hover:border-primary hover:text-primary transition-smooth cursor-pointer text-center rounded-full"
-                >
-                  {t('products.backToProducts')}
                 </Link>
               </div>
             </div>
