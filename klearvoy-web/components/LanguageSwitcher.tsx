@@ -45,10 +45,16 @@ const languages: LanguageOption[] = [
   { code: 'en', label: 'English', flag: <FlagGB /> },
 ];
 
-const LanguageSwitcher: React.FC = () => {
+interface LanguageSwitcherProps {
+  variant?: 'dark' | 'light';
+}
+
+const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' }) => {
   const { i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const isDark = variant === 'dark';
 
   const currentLanguage = languages.find((l) => l.code === i18n.language) || languages[1];
 
@@ -74,7 +80,11 @@ const LanguageSwitcher: React.FC = () => {
       {/* 触发按钮 */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium text-white/90 hover:text-white transition-colors cursor-pointer rounded-lg hover:bg-white/10"
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium transition-colors cursor-pointer rounded-lg ${
+          isDark
+            ? 'text-white/90 hover:text-white hover:bg-white/10'
+            : 'text-gray-600 hover:text-primary hover:bg-gray-100'
+        }`}
         aria-label="Switch language"
         aria-expanded={isOpen}
       >
