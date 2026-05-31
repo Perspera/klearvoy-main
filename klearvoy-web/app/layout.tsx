@@ -6,6 +6,7 @@ import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
+const GA_ID = process.env.NEXT_PUBLIC_GA_ID || '';
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -138,6 +139,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
+        {GA_ID && (
+          <>
+            <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');`,
+              }}
+            />
+          </>
+        )}
         <script
           dangerouslySetInnerHTML={{
             __html: `window.__NEXT_LANGUAGE__ = "${lang}";`,

@@ -122,9 +122,9 @@ const Footer: React.FC = () => {
             <Link href="/contact" className="text-sm text-gray-400 hover:text-accent transition-colors duration-300 cursor-pointer">
               {t('footer.contact')}
             </Link>
-            <Link href="#" className="text-sm text-gray-400 hover:text-accent transition-colors duration-300 cursor-pointer">
+            <span className="text-sm text-gray-500">
               {t('footer.privacyPolicy')}
-            </Link>
+            </span>
           </div>
         </div>
       </div>

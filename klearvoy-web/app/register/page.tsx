@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { trackEvent } from '@/lib/analytics';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 
 interface FormData {
@@ -113,7 +114,10 @@ const RegisterPage: React.FC = () => {
         position: formData.position.trim() || undefined,
         source: formData.source || undefined,
       });
-      if (resp.success) setIsSuccess(true);
+      if (resp.success) {
+        setIsSuccess(true);
+        trackEvent({ action: 'registration_complete', category: 'conversion' });
+      }
       else setErrors({ general: resp.message || t('auth.registerFailed') });
     } catch (error) {
       setErrors({ general: error instanceof Error ? error.message : t('auth.registerFailed') });
