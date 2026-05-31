@@ -211,19 +211,28 @@ export default function ProductDetailClient({
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
                   href="/contact"
-                  className="bg-primary text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center rounded-sm"
+                  className="flex-1 bg-primary text-white px-6 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center rounded-full"
                 >
                   {t('products.getQuote')}
                 </Link>
                 <button
                   onClick={handleCustomize}
-                  className="bg-accent-dark text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer rounded-sm"
+                  className="flex-1 bg-accent-dark text-white px-6 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer rounded-full"
                 >
                   {t('products.customize')}
                 </button>
                 <Link
+                  href="/download"
+                  className="flex-1 inline-flex items-center justify-center gap-2 border-2 border-primary text-primary px-6 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer rounded-full"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  {isZh ? '下载资料' : 'Downloads'}
+                </Link>
+                <Link
                   href="/products"
-                  className="border border-primary text-primary px-8 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-smooth cursor-pointer text-center rounded-sm"
+                  className="border border-gray-300 text-gray-500 px-6 py-4 text-sm font-medium tracking-wider hover:border-primary hover:text-primary transition-smooth cursor-pointer text-center rounded-full"
                 >
                   {t('products.backToProducts')}
                 </Link>
