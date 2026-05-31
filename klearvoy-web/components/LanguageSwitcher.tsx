@@ -7,12 +7,42 @@ import '../i18n';
 interface LanguageOption {
   code: string;
   label: string;
-  flag: string;
+  flag: React.ReactNode;
 }
 
+/** 中国国旗 SVG - 红色底 + 黄色五角星 */
+const FlagCN = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#DE2910" />
+    <path
+      d="M5 3l.8 2.5H8.5L6.3 7l.8 2.5L5 8l-2.1 1.5.8-2.5L1.5 5.5h2.7L5 3z"
+      fill="#FFDE00"
+    />
+    <path d="M11 1l.3.7h.7l-.5.4.2.7-.5-.4-.5.4.2-.7-.5-.4h.7L11 1z" fill="#FFDE00" />
+    <path d="M13 3l.3.7h.7l-.5.4.2.7-.5-.4-.5.4.2-.7-.5-.4h.7L13 3z" fill="#FFDE00" />
+    <path d="M12 5l.3.7h.7l-.5.4.2.7-.5-.4-.5.4.2-.7-.5-.4h.7L12 5z" fill="#FFDE00" />
+    <path d="M13 7l.3.7h.7l-.5.4.2.7-.5-.4-.5.4.2-.7-.5-.4h.7L13 7z" fill="#FFDE00" />
+  </svg>
+);
+
+/** 英国国旗 SVG - 米字旗 */
+const FlagGB = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#012169" />
+    {/* White diagonals */}
+    <path d="M0 0l30 20M30 0L0 20" stroke="#fff" strokeWidth="4" />
+    {/* Red diagonals */}
+    <path d="M0 0l30 20M30 0L0 20" stroke="#C8102E" strokeWidth="2" />
+    {/* White cross */}
+    <path d="M15 0v20M0 10h30" stroke="#fff" strokeWidth="6" />
+    {/* Red cross */}
+    <path d="M15 0v20M0 10h30" stroke="#C8102E" strokeWidth="3" />
+  </svg>
+);
+
 const languages: LanguageOption[] = [
-  { code: 'zh', label: '中文', flag: '🇨🇳' },
-  { code: 'en', label: 'English', flag: '🇬🇧' },
+  { code: 'zh', label: '中文', flag: <FlagCN /> },
+  { code: 'en', label: 'English', flag: <FlagGB /> },
 ];
 
 const LanguageSwitcher: React.FC = () => {
@@ -48,8 +78,8 @@ const LanguageSwitcher: React.FC = () => {
         aria-label="Switch language"
         aria-expanded={isOpen}
       >
-        <span className="text-base leading-none">{currentLanguage.flag}</span>
-        <span className="uppercase tracking-wider text-xs">
+        {currentLanguage.flag}
+        <span className="uppercase tracking-wider text-xs leading-none">
           {currentLanguage.code}
         </span>
         <svg
@@ -64,7 +94,7 @@ const LanguageSwitcher: React.FC = () => {
 
       {/* 下拉菜单 */}
       {isOpen && (
-        <div className="absolute top-full right-0 mt-2 w-40 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute top-full right-0 mt-2 w-44 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50 animate-in fade-in duration-150">
           {languages.map((lang) => (
             <button
               key={lang.code}
@@ -75,11 +105,11 @@ const LanguageSwitcher: React.FC = () => {
                   : 'text-gray-700 hover:bg-gray-50'
               }`}
             >
-              <span className="text-lg leading-none">{lang.flag}</span>
+              <span className="flex-shrink-0">{lang.flag}</span>
               <span>{lang.label}</span>
               {lang.code === i18n.language && (
                 <svg
-                  className="w-4 h-4 ml-auto text-accent-dark"
+                  className="w-4 h-4 ml-auto text-accent-dark flex-shrink-0"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
