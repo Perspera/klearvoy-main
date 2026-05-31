@@ -15,7 +15,7 @@ const caseProjects: CaseProject[] = [
   {
     id: 'office-tower',
     sector: 'office',
-    image: '/assets/images/hero/home-banner-bg.png',
+    image: '/assets/images/products/engineering-solution-scene.png',
   },
   {
     id: 'luxury-hotel',
@@ -105,7 +105,7 @@ export default function CasesPage() {
       <section className="relative h-[55vh] flex items-center">
         <div className="absolute inset-0">
           <Image
-            src="/assets/images/hero/home-banner-bg.png"
+            src="/assets/images/team/global-sales-team.png"
             alt={isZh ? '案例展示' : 'Success Cases'}
             fill
             className="object-cover"

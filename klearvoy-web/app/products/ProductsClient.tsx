@@ -61,7 +61,7 @@ export default function ProductsClient({
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
           <Image
-            src="/assets/images/hero/home-banner-bg.png"
+            src="/assets/images/products/engineering-solution-scene.png"
             alt={t('products.title')}
             fill
             className="object-cover"
