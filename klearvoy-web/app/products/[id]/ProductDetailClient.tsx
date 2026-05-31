@@ -255,9 +255,9 @@ export default function ProductDetailClient({
                 <Link
                   key={relatedProduct.id}
                   href={`/products/${relatedProduct.id}`}
-                  className="group block"
+                  className="group block bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100"
                 >
-                  <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-lg">
+                  <div className="relative h-64 overflow-hidden bg-gray-50">
                     {relatedProduct.imagePath ? (
                       <Image
                         src={relatedProduct.imagePath}
@@ -287,13 +287,18 @@ export default function ProductDetailClient({
                       </div>
                     )}
                   </div>
-                  <h3 className="text-lg font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors">
-                    {getRelatedProductName(relatedProduct)}
-                  </h3>
-                  <p className="text-sm text-secondary line-clamp-2">
-                    {relatedProduct.seriesName}
-                    {relatedProduct.material ? ` · ${relatedProduct.material}` : ''}
-                  </p>
+                  <div className="p-4">
+                    <h3 className="text-lg font-heading font-semibold text-primary mb-2 line-clamp-2">
+                      {getRelatedProductName(relatedProduct)}
+                    </h3>
+                    <p className="text-sm text-secondary mb-4 line-clamp-1">
+                      {relatedProduct.seriesName}
+                      {relatedProduct.material ? ` · ${relatedProduct.material}` : ''}
+                    </p>
+                    <span className="inline-flex items-center text-sm font-medium text-accent-dark group-hover:text-accent transition-colors">
+                      {t('products.viewDetails')} →
+                    </span>
+                  </div>
                 </Link>
               ))}
             </div>
