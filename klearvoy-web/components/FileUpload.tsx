@@ -305,6 +305,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                     alt={file.fileName || 'Preview'}
                     fill
                     className="object-cover"
+                    loading="lazy"
                   />
                   {file.status === 'uploading' && (
                     <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">

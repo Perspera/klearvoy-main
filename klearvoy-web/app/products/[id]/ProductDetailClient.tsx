@@ -76,6 +76,7 @@ export default function ProductDetailClient({
                   fill
                   className="object-contain"
                   unoptimized={product.imagePath.startsWith('http')}
+                  loading="lazy"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gray-100">
