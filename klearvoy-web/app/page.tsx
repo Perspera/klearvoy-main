@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import LazyLoad from '../components/LazyLoad';
 
+// TODO: 替换为 OSS 产品分类图片
 const productCategories = [
   {
     id: 'wardrobe',
