@@ -72,6 +72,8 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
   const handleSelect = (code: string) => {
     i18n.changeLanguage(code);
     localStorage.setItem('language', code);
+    // 同步设置 cookie，确保 SSR 能读取到正确语言
+    document.cookie = `language=${code};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
     setIsOpen(false);
   };
 

@@ -1,17 +1,20 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../i18n';
 import { AuthProvider } from '../lib/auth';
 
-export const Providers: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  useEffect(() => {
-    const savedLang = typeof window !== 'undefined' ? localStorage.getItem('language') : null;
-    if (savedLang && (savedLang === 'en' || savedLang === 'zh')) {
-      i18n.changeLanguage(savedLang);
-    }
-  }, []);
+interface ProvidersProps {
+  children: React.ReactNode;
+  initialLang: string;
+}
+
+export const Providers: React.FC<ProvidersProps> = ({ children, initialLang }) => {
+  // 同步设置语言，确保 SSR 和客户端 hydration 使用相同语言，避免 hydration mismatch
+  if (i18n.language !== initialLang) {
+    i18n.changeLanguage(initialLang);
+  }
 
   return (
     <AuthProvider>
