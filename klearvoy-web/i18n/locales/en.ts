@@ -353,6 +353,7 @@ export default {
     copyright: '© 2026 Klearvoy. All rights reserved.',
     downloads: 'Downloads',
     contact: 'Contact',
+    privacyPolicy: 'Privacy Policy',
   },
   categories: {
     all: 'All Products',
