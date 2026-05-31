@@ -44,28 +44,35 @@ export default function AdminSidebar() {
   };
 
   return (
-    <aside className="w-64 bg-primary text-white flex flex-col h-screen fixed left-0 top-0">
-      <div className="p-6 border-b border-white/10">
-        <h1 className="text-2xl font-heading font-bold tracking-wider">KLEARVOY</h1>
-        <p className="text-sm text-gray-400 mt-1">管理系统</p>
+    <aside className="w-60 bg-white border-r border-gray-200 flex flex-col h-screen fixed left-0 top-0">
+      {/* Logo */}
+      <div className="px-5 py-5">
+        <Link href="/admin" className="flex items-center gap-2">
+          <span className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white text-xs font-bold">K</span>
+          <div>
+            <p className="text-sm font-bold text-primary leading-tight">Klearvoy</p>
+            <p className="text-[10px] text-gray-400">后台管理</p>
+          </div>
+        </Link>
       </div>
 
-      <nav className="flex-1 py-6">
-        <ul className="space-y-1 px-4">
+      {/* Navigation */}
+      <nav className="flex-1 px-3 py-2">
+        <ul className="space-y-0.5">
           {menuItems.map((item) => {
             const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
+                  className={`flex items-center gap-3 px-3 py-2.5 text-sm rounded-lg transition-colors ${
                     isActive
-                      ? 'bg-accent text-white'
-                      : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                      ? 'bg-accent/10 text-accent-dark font-medium border-l-[3px] border-accent -ml-[3px]'
+                      : 'text-gray-600 hover:bg-gray-50 hover:text-primary border-l-[3px] border-transparent -ml-[3px]'
                   }`}
                 >
                   {item.icon}
-                  <span className="font-medium">{item.label}</span>
+                  <span>{item.label}</span>
                 </Link>
               </li>
             );
@@ -73,29 +80,30 @@ export default function AdminSidebar() {
         </ul>
       </nav>
 
-      <div className="p-4 border-t border-white/10">
-        <div className="mb-4 px-4">
-          <p className="text-sm font-medium truncate">{user?.name || '管理员'}</p>
+      {/* User */}
+      <div className="p-3 border-t border-gray-100">
+        <div className="px-3 py-2 mb-1">
+          <p className="text-sm font-medium text-primary truncate">{user?.name || '管理员'}</p>
           <p className="text-xs text-gray-400 truncate">{user?.email}</p>
         </div>
-        <div className="space-y-2 px-4">
+        <div className="flex gap-1 px-2">
           <Link
             href="/"
-            className="flex items-center gap-3 px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-500 hover:text-primary hover:bg-gray-50 rounded-lg transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 17l-5-5m0 0l5-5m-5 5h12" />
             </svg>
-            返回官网
+            返回
           </Link>
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
             </svg>
-            退出登录
+            退出
           </button>
         </div>
       </div>
