@@ -18,7 +18,7 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
   return (
     <>
       {!isStandalone && <Navbar />}
-      <main>{children}</main>
+      <main id="main-content">{children}</main>
       {!isStandalone && <Footer />}
     </>
   );
