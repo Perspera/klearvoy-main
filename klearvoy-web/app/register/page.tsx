@@ -109,6 +109,9 @@ const RegisterPage: React.FC = () => {
         password: formData.password,
         phone: formData.phone.trim() || undefined,
         company: formData.company.trim(),
+        country: formData.country.trim() || undefined,
+        position: formData.position.trim() || undefined,
+        source: formData.source || undefined,
       });
       if (resp.success) setIsSuccess(true);
       else setErrors({ general: resp.message || t('auth.registerFailed') });

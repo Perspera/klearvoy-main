@@ -18,6 +18,9 @@ interface RegisterRequest {
   name: string;
   phone?: string;
   company?: string;
+  country?: string;
+  position?: string;
+  source?: string;
 }
 
 interface UserResponse {
