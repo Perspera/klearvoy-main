@@ -44,6 +44,9 @@ public class AuthService {
         user.setName(request.getName());
         user.setPhone(request.getPhone());
         user.setCompany(request.getCompany());
+        user.setCountry(request.getCountry());
+        user.setPosition(request.getPosition());
+        user.setSourceChannel(request.getSource());
         user.setRole("USER");
         user.setEnabled(true);
 
@@ -81,14 +84,17 @@ public class AuthService {
     }
 
     private UserResponse convertToUserResponse(User user) {
-        return new UserResponse(
-                user.getId(),
-                user.getEmail(),
-                user.getName(),
-                user.getPhone(),
-                user.getCompany(),
-                user.getRole(),
-                user.getCreatedAt()
-        );
+        UserResponse resp = new UserResponse();
+        resp.setId(user.getId());
+        resp.setEmail(user.getEmail());
+        resp.setName(user.getName());
+        resp.setPhone(user.getPhone());
+        resp.setCompany(user.getCompany());
+        resp.setCountry(user.getCountry());
+        resp.setPosition(user.getPosition());
+        resp.setSourceChannel(user.getSourceChannel());
+        resp.setRole(user.getRole());
+        resp.setCreatedAt(user.getCreatedAt());
+        return resp;
     }
 }

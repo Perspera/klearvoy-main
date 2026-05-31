@@ -17,6 +17,9 @@ public class UserResponse {
     private String name;
     private String phone;
     private String company;
+    private String country;
+    private String position;
+    private String sourceChannel;
     private String role;
     private LocalDateTime createdAt;
 }
