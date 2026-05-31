@@ -2,53 +2,63 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import type { Product } from '../data';
+import type { ProductResponse } from '@/lib/api';
 
-export default function ProductDetailClient({ product, relatedProducts }: { product: Product; relatedProducts: Product[] }) {
+export default function ProductDetailClient({
+  product,
+  relatedProducts,
+}: {
+  product: ProductResponse;
+  relatedProducts: ProductResponse[];
+}) {
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const isZh = i18n.language === 'zh';
 
-  const categoryNames: Record<string, { en: string; zh: string }> = {
-    wardrobe: { en: 'Wardrobe Hardware', zh: '衣柜五金' },
-    board: { en: 'Board Materials', zh: '板材' },
-    engineering: { en: 'Engineering Solutions', zh: '工程解决方案' },
-    handle: { en: 'Handles & Knobs', zh: '拉手旋钮' },
-    hinge: { en: 'Hinges', zh: '铰链' },
-    slide: { en: 'Slides', zh: '滑轨' },
-  };
-
-  const categoryName = categoryNames[product.category] || { en: product.category, zh: product.category };
+  const productName = isZh ? product.nameCn : product.nameEn;
+  const productDescription = isZh
+    ? `${product.seriesName || ''} - ${product.material || ''} ${product.subtype || ''}`.trim()
+    : `${product.seriesName || ''} - ${product.material || ''} ${product.subtype || ''}`.trim();
 
   const handleCustomize = () => {
-    const subject = `${isZh ? '定制' : 'Customize'} - ${product.name}`;
+    const subject = `${isZh ? '定制' : 'Customize'} - ${productName}`;
     const message = isZh
-      ? `我想定制产品：${product.name}\n\n请告诉我更多细节...`
-      : `I'd like to customize: ${product.name}\n\nPlease tell me more details...`;
+      ? `我想定制产品：${productName}\n编码：${product.companyCode}\n\n请告诉我更多细节...`
+      : `I'd like to customize: ${productName}\nCode: ${product.companyCode}\n\nPlease tell me more details...`;
     const url = `/contact?subject=${encodeURIComponent(subject)}&message=${encodeURIComponent(message)}`;
-    window.location.href = url;
+    router.push(url);
   };
+
+  const getRelatedProductName = (p: ProductResponse) =>
+    isZh ? p.nameCn : p.nameEn;
 
   return (
     <div className="min-h-screen bg-background">
       {/* Hero Banner */}
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
-          <Image
-            src={product.image}
-            alt={product.name}
-            fill
-            className="object-cover"
-            priority
-          />
+          {product.imagePath ? (
+            <Image
+              src={product.imagePath}
+              alt={productName}
+              fill
+              className="object-cover"
+              priority
+              unoptimized={product.imagePath.startsWith('http')}
+            />
+          ) : (
+            <div className="w-full h-full bg-gray-200" />
+          )}
           <div className="absolute inset-0 bg-black/50"></div>
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
           <h1 className="text-5xl md:text-6xl font-heading text-white">
-            {product.name}
+            {productName}
           </h1>
           <p className="text-white/80 mt-4 text-lg">
-            {isZh ? categoryName.zh : categoryName.en}
+            {product.seriesName}
           </p>
         </div>
       </section>
@@ -58,112 +68,162 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
             {/* Product Image */}
-            <div className="relative h-[500px] bg-card-bg">
-              <Image
-                src={product.image}
-                alt={product.name}
-                fill
-                className="object-cover"
-              />
+            <div className="relative h-[500px] bg-card-bg rounded-lg overflow-hidden">
+              {product.imagePath ? (
+                <Image
+                  src={product.imagePath}
+                  alt={productName}
+                  fill
+                  className="object-contain"
+                  unoptimized={product.imagePath.startsWith('http')}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-gray-100">
+                  <svg
+                    className="w-24 h-24 text-gray-300"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.5}
+                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                    />
+                  </svg>
+                </div>
+              )}
             </div>
 
             {/* Product Info */}
             <div>
-              <h2 className="text-3xl font-heading text-primary mb-6">
-                {product.name}
+              <h2 className="text-3xl font-heading text-primary mb-2">
+                {productName}
               </h2>
-              <p className="text-secondary leading-relaxed mb-8">
-                {product.description}
-              </p>
-              
-              {product.price && (
-                <div className="mb-8">
-                  <h3 className="text-lg font-heading text-primary mb-2">{t('products.price')}</h3>
-                  <p className="text-xl font-medium text-accent-dark">{product.price}</p>
-                </div>
+              {productDescription && (
+                <p className="text-secondary leading-relaxed mb-2">
+                  {productDescription}
+                </p>
               )}
+              <p className="text-sm text-gray-400 mb-8">
+                {isZh ? '编码' : 'Code'}: {product.companyCode}
+              </p>
 
-              {/* Features */}
-              <div className="mb-8">
-                <h3 className="text-lg font-heading text-primary mb-4">{t('products.features')}</h3>
-                <ul className="space-y-2">
-                  {product.features.map((feature: string, index: number) => (
-                    <li key={index} className="flex items-center gap-3">
-                      <span className="text-accent-dark font-medium">•</span>
-                      <span className="text-secondary">{feature}</span>
-                    </li>
-                  ))}
-                </ul>
+              {/* Key Specs */}
+              <div className="mb-8 space-y-3">
+                <h3 className="text-lg font-heading text-primary mb-4">
+                  {t('products.technicalSpecs')}
+                </h3>
+
+                {product.seriesName && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {isZh ? '产品系列' : 'Series'}
+                    </span>
+                    <span className="text-primary">{product.seriesName}</span>
+                  </div>
+                )}
+
+                {product.material && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {t('products.material')}
+                    </span>
+                    <span className="text-primary">{product.material}</span>
+                  </div>
+                )}
+
+                {product.installationMethod && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {isZh ? '安装方式' : 'Installation'}
+                    </span>
+                    <span className="text-primary">
+                      {product.installationMethod}
+                    </span>
+                  </div>
+                )}
+
+                {product.subtype && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {isZh ? '子类型' : 'Subtype'}
+                    </span>
+                    <span className="text-primary">{product.subtype}</span>
+                  </div>
+                )}
+
+                {product.status && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {isZh ? '状态' : 'Status'}
+                    </span>
+                    <span
+                      className={`font-medium ${
+                        product.status === '正常' || product.status === 'ACTIVE'
+                          ? 'text-green-600'
+                          : 'text-gray-500'
+                      }`}
+                    >
+                      {product.status}
+                    </span>
+                  </div>
+                )}
+
+                {product.creator && (
+                  <div className="flex justify-between py-2 border-b border-gray-100">
+                    <span className="text-secondary font-medium">
+                      {isZh ? '创建人' : 'Created By'}
+                    </span>
+                    <span className="text-primary">{product.creator}</span>
+                  </div>
+                )}
               </div>
 
-              {/* Technical Specs */}
-              {product.technicalSpecs && (
+              {/* Remark */}
+              {product.remark && (
                 <div className="mb-8">
-                  <h3 className="text-lg font-heading text-primary mb-4">{t('products.technicalSpecs')}</h3>
-                  <div className="space-y-2">
-                    {product.technicalSpecs['Material'] && (
-                      <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('products.material')}:</span>
-                        <span className="text-primary">{product.technicalSpecs['Material']}</span>
-                      </div>
-                    )}
-                    {product.technicalSpecs['Finish'] && (
-                      <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('products.finish')}:</span>
-                        <span className="text-primary">{product.technicalSpecs['Finish']}</span>
-                      </div>
-                    )}
-                    {product.technicalSpecs['Weight Capacity'] && (
-                      <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('products.weightCapacity')}:</span>
-                        <span className="text-primary">{product.technicalSpecs['Weight Capacity']}</span>
-                      </div>
-                    )}
-                    {product.technicalSpecs['Warranty'] && (
-                      <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('products.warranty')}:</span>
-                        <span className="text-primary">{product.technicalSpecs['Warranty']}</span>
-                      </div>
-                    )}
-                    {product.technicalSpecs['Dimensions'] && (
-                      <div className="flex justify-between">
-                        <span className="text-secondary font-medium">{t('products.dimensions')}:</span>
-                        <span className="text-primary">{product.technicalSpecs['Dimensions']}</span>
-                      </div>
-                    )}
-                  </div>
+                  <h3 className="text-lg font-heading text-primary mb-2">
+                    {isZh ? '备注' : 'Notes'}
+                  </h3>
+                  <p className="text-secondary leading-relaxed bg-card-bg p-4 rounded-lg">
+                    {product.remark}
+                  </p>
                 </div>
               )}
 
-              {/* Customization */}
-              {product.isCustomizable && (
-                <div className="mb-8">
-                  <div className="bg-accent/10 p-6 rounded">
-                    <h3 className="text-lg font-heading text-primary mb-2">{t('products.customizeAvailable')}</h3>
-                    <p className="text-secondary">{isZh ? '此产品支持定制服务' : 'Customization available for this product'}</p>
-                  </div>
+              {/* Customization Banner */}
+              <div className="mb-8">
+                <div className="bg-accent/10 p-6 rounded-lg">
+                  <h3 className="text-lg font-heading text-primary mb-2">
+                    {t('products.customizeAvailable')}
+                  </h3>
+                  <p className="text-secondary">
+                    {isZh
+                      ? '此产品支持定制服务，联系我们获取更多信息。'
+                      : 'Customization available for this product. Contact us for more details.'}
+                  </p>
                 </div>
-              )}
+              </div>
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
                   href="/contact"
-                  className="bg-primary text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center"
+                  className="bg-primary text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-smooth cursor-pointer text-center rounded-sm"
                 >
                   {t('products.getQuote')}
                 </Link>
-                {product.isCustomizable && (
-                  <button
-                    onClick={handleCustomize}
-                    className="bg-accent-dark text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer"
-                  >
-                    {t('products.customize')}
-                  </button>
-                )}
+                <button
+                  onClick={handleCustomize}
+                  className="bg-accent-dark text-white px-8 py-4 text-sm font-medium tracking-wider hover:bg-accent transition-smooth cursor-pointer rounded-sm"
+                >
+                  {t('products.customize')}
+                </button>
                 <Link
                   href="/products"
-                  className="border border-primary text-primary px-8 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-smooth cursor-pointer text-center"
+                  className="border border-primary text-primary px-8 py-4 text-sm font-medium tracking-wider hover:bg-primary hover:text-white transition-smooth cursor-pointer text-center rounded-sm"
                 >
                   {t('products.backToProducts')}
                 </Link>
@@ -177,34 +237,52 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
       {relatedProducts.length > 0 && (
         <section className="py-24 bg-card-bg">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <h2 className="text-3xl font-heading text-primary mb-12 text-center">{t('products.relatedProducts')}</h2>
+            <h2 className="text-3xl font-heading text-primary mb-12 text-center">
+              {t('products.relatedProducts')}
+            </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {relatedProducts.map((relatedProduct: Product) => (
+              {relatedProducts.map((relatedProduct) => (
                 <Link
                   key={relatedProduct.id}
                   href={`/products/${relatedProduct.id}`}
                   className="group block"
                 >
-                  <div className="relative h-64 overflow-hidden mb-4 bg-white">
-                    <Image
-                      src={relatedProduct.image}
-                      alt={relatedProduct.name}
-                      fill
-                      className="object-cover group-hover:scale-105 transition-smooth duration-500"
-                    />
-                    {relatedProduct.isCustomizable && (
-                      <div className="absolute top-3 right-3">
-                        <span className="bg-accent-dark text-white px-2 py-1 text-xs font-medium tracking-wider rounded">
-                          {t('products.customizeAvailable')}
-                        </span>
+                  <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-lg">
+                    {relatedProduct.imagePath ? (
+                      <Image
+                        src={relatedProduct.imagePath}
+                        alt={getRelatedProductName(relatedProduct)}
+                        fill
+                        className="object-cover group-hover:scale-105 transition-transform duration-500"
+                        sizes="(max-width: 768px) 100vw, 33vw"
+                        quality={85}
+                        loading="lazy"
+                        unoptimized={relatedProduct.imagePath.startsWith('http')}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gray-100">
+                        <svg
+                          className="w-12 h-12 text-gray-300"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1.5}
+                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                          />
+                        </svg>
                       </div>
                     )}
                   </div>
-                  <h3 className="text-xl font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors">
-                    {relatedProduct.name}
+                  <h3 className="text-lg font-heading text-primary mb-2 group-hover:text-accent-dark transition-colors">
+                    {getRelatedProductName(relatedProduct)}
                   </h3>
-                  <p className="text-secondary line-clamp-2">
-                    {relatedProduct.description}
+                  <p className="text-sm text-secondary line-clamp-2">
+                    {relatedProduct.seriesName}
+                    {relatedProduct.material ? ` · ${relatedProduct.material}` : ''}
                   </p>
                 </Link>
               ))}
