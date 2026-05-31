@@ -121,6 +121,16 @@ export default {
       subtitle: 'We provide customized products to meet your specific project requirements',
       button: 'CONTACT US',
     },
+    factoryVideo: {
+      label: 'Our Factory',
+      title: 'State-of-the-Art Manufacturing',
+      description: 'Experience our cutting-edge production facility where precision meets innovation. Our advanced manufacturing processes ensure the highest quality standards for every product we create.',
+      watchVideo: 'Watch Video',
+      pauseVideo: 'Pause Video',
+      tour360: '360° Tour',
+      overview: 'Factory Overview',
+      browserFallback: 'Your browser does not support the video tag.',
+    },
   },
   about: {
     title: 'About Us',

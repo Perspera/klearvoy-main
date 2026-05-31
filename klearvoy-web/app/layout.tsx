@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
@@ -128,10 +129,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const cookieStore = await cookies();
+  const langCookie = cookieStore.get('language')?.value;
+  const lang = langCookie === 'zh' ? 'zh' : 'en';
+
   return (
-    <html lang="en">
+    <html lang={lang} suppressHydrationWarning>
       <head>
+        <meta name="google" content="notranslate" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__NEXT_LANGUAGE__ = "${lang}";`,
+          }}
+        />
         {/* DNS 预取 & 预连接（性能优化也利于 SEO） */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -234,7 +245,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body>
-        <Providers>
+        <Providers initialLang={lang}>
           <ClientLayout>{children}</ClientLayout>
         </Providers>
       </body>
