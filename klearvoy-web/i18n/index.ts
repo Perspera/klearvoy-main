@@ -12,7 +12,12 @@ i18n
       en: { translation: en },
       zh: { translation: zh },
     },
-    lng: typeof window !== 'undefined' ? localStorage.getItem('language') || 'en' : 'en',
+    lng: typeof window !== 'undefined'
+      ? (() => {
+          const cookieMatch = document.cookie.match(/(?:^|;\s*)language=([^;]*)/);
+          return cookieMatch ? cookieMatch[1] : localStorage.getItem('language') || 'en';
+        })()
+      : 'en',
     fallbackLng: 'en',
     interpolation: {
       escapeValue: false,

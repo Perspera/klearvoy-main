@@ -121,6 +121,16 @@ export default {
       subtitle: '我们提供定制化产品以满足您的特定项目需求',
       button: '联系我们',
     },
+    factoryVideo: {
+      label: '我们的工厂',
+      title: '先进制造工艺',
+      description: '走进我们的现代化生产基地，技术与创新在这里交汇。先进的制造流程确保每一件产品都达到最高质量标准。',
+      watchVideo: '播放视频',
+      pauseVideo: '暂停视频',
+      tour360: '360° 全景',
+      overview: '工厂展示',
+      browserFallback: '您的浏览器不支持视频播放。',
+    },
   },
   about: {
     title: '关于我们',
