@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { trackEvent } from '@/lib/analytics';
 
 interface EmailCaptureModalProps {
   isOpen: boolean;
@@ -62,6 +63,7 @@ export default function EmailCaptureModal({
         message: `用户下载了 ${resourceName}，邮箱: ${email.trim()}${company ? `，公司: ${company.trim()}` : ''}`,
       });
       setSubmitted(true);
+      trackEvent({ action: 'email_capture', category: 'lead_gen', label: resourceName });
     } catch {
       // 即使提交失败也不阻塞下载
       setSubmitted(true);
@@ -75,6 +77,7 @@ export default function EmailCaptureModal({
   };
 
   const triggerDownload = () => {
+    trackEvent({ action: 'download', category: 'engagement', label: resourceName });
     const a = document.createElement('a');
     a.href = downloadUrl;
     a.download = resourceName;

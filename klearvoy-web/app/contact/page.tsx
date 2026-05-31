@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 import { apiClient } from '@/lib/api';
+import { trackEvent } from '@/lib/analytics';
 
 type SubjectKey = 'inquiry' | 'custom' | 'order' | 'partnership' | 'other';
 
@@ -146,6 +147,11 @@ const ContactPage: React.FC = () => {
       if (result.success) {
         setSubmitStatus('success');
         setStatusMessage(result.message || t('contact.successMessage'));
+        trackEvent({
+          action: 'contact_form_submit',
+          category: 'conversion',
+          label: formData.subject || 'inquiry',
+        });
       } else {
         setSubmitStatus('error');
         setStatusMessage(result.message || t('contact.errorMessage'));
