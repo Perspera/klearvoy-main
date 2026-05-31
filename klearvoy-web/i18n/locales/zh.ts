@@ -353,6 +353,7 @@ export default {
     copyright: '© 2026 Klearvoy. 保留所有权利。',
     downloads: '资料下载',
     contact: '联系我们',
+    privacyPolicy: '隐私政策',
   },
   categories: {
     all: '全部产品',

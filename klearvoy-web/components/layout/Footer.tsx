@@ -17,12 +17,12 @@ const Footer: React.FC = () => {
   ];
 
   const productLinks = [
-    { name: 'Wardrobe Hardware', href: '/products?category=wardrobe' },
-    { name: 'Board Materials', href: '/products?category=board' },
-    { name: 'Engineering Solutions', href: '/products?category=engineering' },
-    { name: 'Handles & Knobs', href: '/products?category=handle' },
-    { name: 'Hinges', href: '/products?category=hinge' },
-    { name: 'Slides', href: '/products?category=slide' },
+    { name: t('categories.wardrobe'), href: '/products?category=wardrobe' },
+    { name: t('categories.board'), href: '/products?category=board' },
+    { name: t('categories.engineering'), href: '/products?category=engineering' },
+    { name: t('categories.handle'), href: '/products?category=handle' },
+    { name: t('categories.hinge'), href: '/products?category=hinge' },
+    { name: t('categories.slide'), href: '/products?category=slide' },
   ];
 
   return (
@@ -56,7 +56,7 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h4 className="font-heading text-sm font-semibold tracking-wider mb-6 text-gray-400 uppercase">Quick Links</h4>
+            <h4 className="font-heading text-sm font-semibold tracking-wider mb-6 text-gray-400 uppercase">{t('footer.quickLinks')}</h4>
             <ul className="space-y-3">
               {quickLinks.map((link) => (
                 <li key={link.name}>
@@ -72,7 +72,7 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h4 className="font-heading text-sm font-semibold tracking-wider mb-6 text-gray-400 uppercase">Products</h4>
+            <h4 className="font-heading text-sm font-semibold tracking-wider mb-6 text-gray-400 uppercase">{t('nav.products')}</h4>
             <ul className="space-y-3">
               {productLinks.map((link) => (
                 <li key={link.name}>
@@ -123,7 +123,7 @@ const Footer: React.FC = () => {
               {t('footer.contact')}
             </Link>
             <Link href="#" className="text-sm text-gray-400 hover:text-accent transition-colors duration-300 cursor-pointer">
-              Privacy Policy
+              {t('footer.privacyPolicy')}
             </Link>
           </div>
         </div>
