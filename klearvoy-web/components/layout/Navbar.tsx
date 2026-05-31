@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from '../LanguageSwitcher';
 import { useAuth } from '@/lib/auth';
@@ -12,7 +12,13 @@ const Navbar: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
   const { t } = useTranslation();
   const router = useRouter();
+  const pathname = usePathname();
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
+
+  const isActive = (href: string) => {
+    if (href === '/') return pathname === '/';
+    return pathname.startsWith(href);
+  };
 
   useEffect(() => {
     const handleScroll = () => {
@@ -58,12 +64,16 @@ const Navbar: React.FC = () => {
                 key={link.name}
                 href={link.href}
                 className={`text-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
-                  scrolled ? 'text-gray-300 hover:text-white' : 'text-white/90 hover:text-white'
+                  isActive(link.href)
+                    ? 'text-white'
+                    : scrolled
+                      ? 'text-gray-300 hover:text-white'
+                      : 'text-white/90 hover:text-white'
                 }`}
               >
                 {link.name}
-                <span className={`absolute -bottom-1 left-0 w-0 h-0.5 transition-all duration-300 group-hover:w-full ${
-                  scrolled ? 'bg-accent' : 'bg-accent'
+                <span className={`absolute -bottom-1 left-0 h-0.5 transition-all duration-300 bg-accent ${
+                  isActive(link.href) ? 'w-full' : 'w-0 group-hover:w-full'
                 }`}></span>
               </Link>
             ))}
@@ -125,7 +135,11 @@ const Navbar: React.FC = () => {
               <Link
                 key={link.name}
                 href={link.href}
-                className="block text-base font-medium text-gray-300 hover:text-white transition-smooth cursor-pointer py-3 px-4 rounded-lg hover:bg-white/10"
+                className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-lg ${
+                  isActive(link.href)
+                    ? 'text-white bg-white/10 border-l-2 border-accent'
+                    : 'text-gray-300 hover:text-white hover:bg-white/10'
+                }`}
                 onClick={() => setIsMenuOpen(false)}
               >
                 {link.name}
