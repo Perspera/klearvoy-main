@@ -55,6 +55,7 @@ const AboutPage: React.FC = () => {
                 fill
                 className="object-contain"
                 quality={90}
+                loading="lazy"
               />
             </div>
           </div>

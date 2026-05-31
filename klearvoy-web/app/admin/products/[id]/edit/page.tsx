@@ -222,7 +222,7 @@ export default function AdminEditProduct() {
         <p className="text-gray-500 mb-6">该产品可能已被删除或链接无效</p>
         <button
           onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 bg-accent text-white px-6 py-3 rounded-lg hover:bg-accent-dark transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 bg-accent text-white px-6 py-3 rounded-full hover:bg-accent-dark transition-colors cursor-pointer"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -297,6 +297,7 @@ export default function AdminEditProduct() {
                         fill
                         className="object-cover"
                         unoptimized={uploadedImageUrl.startsWith('http')}
+                        loading="lazy"
                       />
                     </div>
                     <span className="text-sm text-gray-400">

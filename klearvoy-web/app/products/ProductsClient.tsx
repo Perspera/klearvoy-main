@@ -85,7 +85,7 @@ export default function ProductsClient({
             <div className="flex flex-wrap justify-center gap-3">
               <button
                 onClick={() => setActiveSeries(null)}
-                className={`px-8 py-3 text-sm font-medium tracking-wider transition-all duration-300 cursor-pointer rounded-sm ${
+                className={`px-8 py-3 text-sm font-medium tracking-wider transition-all duration-300 cursor-pointer rounded-full ${
                   activeSeries === null
                     ? 'bg-primary text-white shadow-lg scale-105'
                     : 'bg-white text-primary border border-gray-300 hover:border-primary hover:bg-gray-50'
@@ -97,7 +97,7 @@ export default function ProductsClient({
                 <button
                   key={series}
                   onClick={() => setActiveSeries(series)}
-                  className={`px-8 py-3 text-sm font-medium tracking-wider transition-all duration-300 cursor-pointer rounded-sm ${
+                  className={`px-8 py-3 text-sm font-medium tracking-wider transition-all duration-300 cursor-pointer rounded-full ${
                     activeSeries === series
                       ? 'bg-primary text-white shadow-lg scale-105'
                       : 'bg-white text-primary border border-gray-300 hover:border-primary hover:bg-gray-50'
@@ -149,7 +149,7 @@ export default function ProductsClient({
               </p>
               <Link
                 href="/contact"
-                className="inline-block bg-primary text-white px-8 py-3 text-sm font-medium tracking-wider hover:bg-secondary transition-colors rounded-sm"
+                className="inline-block bg-primary text-white px-8 py-3 text-sm font-medium tracking-wider hover:bg-secondary transition-colors rounded-full"
               >
                 {t('home.contactCTA.button')}
               </Link>
@@ -182,7 +182,7 @@ export default function ProductsClient({
               </p>
               <Link
                 href="/contact"
-                className="inline-block bg-primary text-white px-8 py-3 text-sm font-medium tracking-wider hover:bg-secondary transition-colors rounded-sm"
+                className="inline-block bg-primary text-white px-8 py-3 text-sm font-medium tracking-wider hover:bg-secondary transition-colors rounded-full"
               >
                 {t('home.contactCTA.button')}
               </Link>
@@ -265,7 +265,7 @@ export default function ProductsClient({
                     </span>
                     <button
                       onClick={(e) => handleCustomize(e, product)}
-                      className="px-4 py-2 text-xs font-medium tracking-wider bg-primary text-white rounded-sm hover:bg-secondary transition-colors cursor-pointer"
+                      className="px-4 py-2 text-xs font-medium tracking-wider bg-primary text-white rounded-full hover:bg-secondary transition-colors cursor-pointer"
                     >
                       {t('products.customize')}
                     </button>
@@ -288,7 +288,7 @@ export default function ProductsClient({
           </p>
           <Link
             href="/contact"
-            className="inline-block bg-primary text-white px-10 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer hover:shadow-lg"
+            className="inline-block bg-primary text-white px-10 py-4 text-sm font-medium tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg"
           >
             {t('home.contactCTA.button')}
           </Link>

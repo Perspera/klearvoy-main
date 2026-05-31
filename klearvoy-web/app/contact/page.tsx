@@ -325,6 +325,7 @@ const ContactPage: React.FC = () => {
                         width={110}
                         height={110}
                         className="rounded-lg border border-gray-200"
+                        loading="lazy"
                       />
                       <div className="text-sm text-secondary space-y-1">
                         <p>{isZh ? '扫码添加微信/WhatsApp' : 'Scan to add on WhatsApp'}</p>

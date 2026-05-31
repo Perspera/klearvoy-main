@@ -159,7 +159,7 @@ const Navbar: React.FC = () => {
                   {isAdmin && (
                     <Link
                       href="/admin"
-                      className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-accent-dark"
+                      className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-accent-dark"
                       onClick={() => setIsMenuOpen(false)}
                     >
                       {t('nav.admin')}
@@ -167,7 +167,7 @@ const Navbar: React.FC = () => {
                   )}
                   <button
                     onClick={handleLogout}
-                    className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-white/20"
+                    className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-white/20"
                   >
                     {t('nav.logout')}
                   </button>
@@ -175,7 +175,7 @@ const Navbar: React.FC = () => {
               ) : (
                 <Link
                   href="/login"
-                  className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-lg hover:bg-accent-dark"
+                  className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-accent-dark"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   {t('nav.login')}
