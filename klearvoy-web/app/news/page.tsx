@@ -56,7 +56,7 @@ const newsArticles: NewsArticle[] = [
     date: '2025-12-05',
     category: 'company',
     featured: false,
-    image: '/assets/images/hero/home-banner-bg.png',
+    image: '/assets/images/team/global-sales-team.png',
   },
   {
     id: 'hotel-partnership',
@@ -136,7 +136,7 @@ export default function NewsPage() {
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
           <Image
-            src="/assets/images/hero/home-banner-bg.png"
+            src="/assets/images/company/production-equipment-reference.png"
             alt={isZh ? '新闻动态' : 'News'}
             fill
             className="object-cover"

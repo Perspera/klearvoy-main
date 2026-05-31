@@ -161,7 +161,7 @@ const HomePage: React.FC = () => {
               <div className="absolute -top-6 -left-6 w-full h-full bg-accent/10 rounded-2xl"></div>
               <div className="relative h-[500px] rounded-2xl overflow-hidden shadow-2xl">
                 <Image
-                  src="/assets/images/hero/home-banner-bg.png"
+                  src="/assets/images/company/production-equipment-reference.png"
                   alt="Klearvoy Production"
                   fill
                   className="object-cover"

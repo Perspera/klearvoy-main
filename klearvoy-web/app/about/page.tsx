@@ -14,7 +14,7 @@ const AboutPage: React.FC = () => {
       <section className="relative h-[50vh] flex items-center">
         <div className="absolute inset-0">
           <Image
-            src="/assets/images/hero/home-banner-bg.png"
+            src="/assets/images/company/production-equipment-reference.png"
             alt={t('about.title')}
             fill
             className="object-cover"
