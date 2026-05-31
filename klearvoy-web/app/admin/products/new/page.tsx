@@ -52,9 +52,10 @@ export default function AdminAddProduct() {
     try {
       const response = await apiClient.getSeries();
       if (response.success && response.data) {
-        setSeriesOptions(response.data as SeriesOption[]);
-        if (response.data.length > 0) {
-          setFormData(prev => ({ ...prev, seriesId: response.data[0].id }));
+        const data = response.data as SeriesOption[];
+        setSeriesOptions(data);
+        if (data.length > 0) {
+          setFormData(prev => ({ ...prev, seriesId: data[0].id }));
         }
       }
     } catch (error) {
