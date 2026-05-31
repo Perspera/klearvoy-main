@@ -233,35 +233,36 @@ const HomePage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {productCategories.map((product) => (
               <LazyLoad key={product.id}>
-                <div className="group cursor-pointer bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
-                  <div className="relative h-72 overflow-hidden">
+                <Link
+                  href={`/products?category=${product.category}`}
+                  className="group block bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100"
+                >
+                  <div className="relative h-64 overflow-hidden bg-gray-50">
                     <Image
                       src={product.image}
                       alt={t(`productCategories.${product.id}.title`)}
                       fill
-                      className="object-cover group-hover:scale-110 transition-transform duration-700"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       quality={85}
                       loading="lazy"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                    <div className="absolute bottom-4 left-4 right-4 opacity-0 group-hover:opacity-100 transform translate-y-4 group-hover:translate-y-0 transition-all duration-300">
-                      <span className="inline-block bg-white/90 backdrop-blur-sm text-primary text-xs font-semibold px-3 py-1 rounded-full">
-                        View Details
-                      </span>
-                    </div>
                   </div>
                   <div className="p-6">
-                    <div className="flex items-start justify-between mb-3">
-                      <h3 className="text-xl font-heading font-semibold text-primary">{t(`productCategories.${product.id}.title`)}</h3>
-                      <svg className="w-5 h-5 text-accent group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                      </svg>
-                    </div>
-                    <p className="text-accent-dark text-sm font-medium mb-3">{t(`productCategories.${product.id}.subtitle`)}</p>
-                    <p className="text-secondary text-sm leading-relaxed">{t(`productCategories.${product.id}.description`)}</p>
+                    <h3 className="text-xl font-heading font-semibold text-primary mb-2">
+                      {t(`productCategories.${product.id}.title`)}
+                    </h3>
+                    <p className="text-accent-dark text-sm font-medium mb-3">
+                      {t(`productCategories.${product.id}.subtitle`)}
+                    </p>
+                    <p className="text-secondary text-sm leading-relaxed mb-5 line-clamp-3">
+                      {t(`productCategories.${product.id}.description`)}
+                    </p>
+                    <span className="inline-flex items-center text-sm font-medium text-accent-dark group-hover:text-accent transition-colors">
+                      {t('home.viewDetails')} →
+                    </span>
                   </div>
-                </div>
+                </Link>
               </LazyLoad>
             ))}
           </div>
