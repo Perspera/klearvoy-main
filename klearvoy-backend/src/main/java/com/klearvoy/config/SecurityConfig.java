@@ -39,6 +39,7 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers("/api/contacts").permitAll()  // 允许公开提交联系表单
                 .requestMatchers("/api/files/**").permitAll()  // 允许文件上传相关接口公开访问
                 .requestMatchers("/api/series").permitAll()  // 允许系列接口公开访问
