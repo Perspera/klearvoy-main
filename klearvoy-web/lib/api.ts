@@ -210,8 +210,16 @@ class ApiClient {
     return this.handleResponse<any>(response);
   }
 
-  async getProducts(page: number = 0, size: number = 100): Promise<ApiResponse<PageResponse<ProductResponse>>> {
-    const response = await fetch(`${API_BASE_URL}/api/products?page=${page}&size=${size}`, {
+  async getProducts(
+    page: number = 0,
+    size: number = 20,
+    search?: string,
+    category?: string,
+  ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    if (category && category !== 'all') params.append('category', category);
+    const response = await fetch(`${API_BASE_URL}/api/products?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
