@@ -2,6 +2,26 @@
 # IDE files
 .vscode/
 .idea/
+.trae/
+*.iml
+
+# Archive files (don't package binary archives)
+*.zip
+*.tar.gz
+*.tar
+*.rar
+*.7z
+*.war
+*.jar
+
+# Binary documents (keep in separate storage if needed)
+*.docx
+*.pptx
+*.xlsx
+*.pdf
+# But allow website public assets (catalogs, downloads)
+!public/assets/**/*.pdf
+!public/**/*.pdf
 
 # Build outputs
 klearvoy-backend/target/
@@ -14,10 +34,12 @@ __pycache__/
 
 # Logs
 *.log
+logs/
 
 # OS files
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Environment
 .env
@@ -26,11 +48,37 @@ Thumbs.db
 
 # Node
 node_modules/
+.npm
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
 # Build directories
 .next/
 out/
 build/
+dist/
 
-klearvoy-backend/.idea/misc.xml
-klearvoy-backend/.idea/misc.xml
+# Test coverage
+coverage/
+.nyc_output/
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+
+# Cache
+*.cache
+.cache/
+.eslintcache
+
+# Temp files
+*.tmp
+*.swp
+*.swo
+*~
+~*
