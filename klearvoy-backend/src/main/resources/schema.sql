@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
                                      created_at DATETIME NOT NULL COMMENT '创建时间',
                                      updated_at DATETIME COMMENT '更新时间'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户信息表';
-DROP INDEX idx_users_email ON users;
+-- 删除旧索引（MySQL 8.0.29+ 支持 IF EXISTS，老版本用 ALTER TABLE 更安全）
+-- DROP INDEX IF EXISTS idx_users_email ON users;
 CREATE INDEX idx_users_email ON users(email) COMMENT '邮箱索引，加速登录查询';
 
 -- 采购商画像字段（B2B 外贸）
@@ -82,19 +83,18 @@ CREATE TABLE IF NOT EXISTS products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品主数据表';
 
 -- ==============================================
--- 产品表索引
+-- 产品表索引（先删后建，使用 ALTER TABLE 兼容所有 MySQL 8.0 版本）
 -- ==============================================
--- 方式一：先删后建（MySQL 8.0+）
-DROP INDEX IF EXISTS idx_products_company_code ON products;
+ALTER TABLE products DROP INDEX IF EXISTS idx_products_company_code;
 CREATE INDEX idx_products_company_code ON products(company_code) COMMENT '我司编码索引';
 
-DROP INDEX IF EXISTS idx_products_material ON products;
+ALTER TABLE products DROP INDEX IF EXISTS idx_products_material;
 CREATE INDEX idx_products_material ON products(material) COMMENT '材质索引';
 
-DROP INDEX IF EXISTS idx_products_status ON products;
+ALTER TABLE products DROP INDEX IF EXISTS idx_products_status;
 CREATE INDEX idx_products_status ON products(status) COMMENT '状态索引';
 
-DROP INDEX IF EXISTS idx_products_series_id ON products;
+ALTER TABLE products DROP INDEX IF EXISTS idx_products_series_id;
 CREATE INDEX idx_products_series_id ON products(series_id) COMMENT '系列ID索引';
 
 
@@ -120,13 +120,13 @@ CREATE TABLE IF NOT EXISTS files (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文件元数据表';
 
 -- ==============================================
--- 文件表索引
+-- 文件表索引（先删后建）
 -- ==============================================
-DROP INDEX IF EXISTS idx_files_business_type ON files;
+ALTER TABLE files DROP INDEX IF EXISTS idx_files_business_type;
 CREATE INDEX idx_files_business_type ON files(business_type) COMMENT '业务类型索引';
 
-DROP INDEX IF EXISTS idx_files_business_id ON files;
+ALTER TABLE files DROP INDEX IF EXISTS idx_files_business_id;
 CREATE INDEX idx_files_business_id ON files(business_id) COMMENT '业务ID索引';
 
-DROP INDEX IF EXISTS idx_files_uploader_id ON files;
+ALTER TABLE files DROP INDEX IF EXISTS idx_files_uploader_id;
 CREATE INDEX idx_files_uploader_id ON files(uploader_id) COMMENT '上传者ID索引';
