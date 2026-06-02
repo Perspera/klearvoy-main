@@ -33,19 +33,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<ApiResponse<Object>> handleBadCredentialsException(BadCredentialsException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("邮箱或密码错误"));
+                .body(ApiResponse.error("INVALID_CREDENTIALS"));
     }
 
     @ExceptionHandler(ExpiredJwtException.class)
     public ResponseEntity<ApiResponse<Object>> handleExpiredJwtException(ExpiredJwtException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("登录已过期，请重新登录"));
+                .body(ApiResponse.error("TOKEN_EXPIRED"));
     }
 
     @ExceptionHandler(JwtException.class)
     public ResponseEntity<ApiResponse<Object>> handleJwtException(JwtException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("无效的身份认证，请重新登录"));
+                .body(ApiResponse.error("INVALID_TOKEN"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -59,7 +59,7 @@ public class GlobalExceptionHandler {
         });
         ApiResponse<Map<String, String>> response = new ApiResponse<>();
         response.setSuccess(false);
-        response.setMessage("参数校验失败");
+        response.setMessage("VALIDATION_ERROR");
         response.setData(errors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
@@ -67,6 +67,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error("服务器内部错误"));
+                .body(ApiResponse.error("INTERNAL_ERROR"));
     }
 }

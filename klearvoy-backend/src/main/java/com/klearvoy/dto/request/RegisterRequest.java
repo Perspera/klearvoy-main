@@ -13,16 +13,16 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class RegisterRequest {
 
-    @NotBlank(message = "邮箱不能为空")
-    @Email(message = "邮箱格式不正确")
+    @NotBlank(message = "EMAIL_REQUIRED")
+    @Email(message = "EMAIL_INVALID")
     private String email;
 
-    @NotBlank(message = "密码不能为空")
-    @Size(min = 6, message = "密码长度至少为6位")
+    @NotBlank(message = "PASSWORD_REQUIRED")
+    @Size(min = 6, message = "PASSWORD_TOO_SHORT")
     private String password;
 
-    @NotBlank(message = "姓名不能为空")
-    @Size(max = 100, message = "姓名长度不能超过100位")
+    @NotBlank(message = "NAME_REQUIRED")
+    @Size(max = 100, message = "NAME_TOO_LONG")
     private String name;
 
     private String phone;
