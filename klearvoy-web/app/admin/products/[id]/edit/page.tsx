@@ -41,6 +41,10 @@ export default function AdminEditProduct() {
   const [materials, setMaterials] = useState<DictOption[]>([]);
   const [installationMethods, setInstallationMethods] = useState<DictOption[]>([]);
 
+  const textStyle = { color: 'var(--admin-text)' };
+  const textSecondary = { color: 'var(--admin-text-secondary)' };
+  const textMuted = { color: 'var(--admin-text-muted)' };
+
   const fetchDropdownOptions = useCallback(async () => {
     try {
       const [seriesRes, materialsRes, installRes] = await Promise.all([
@@ -194,8 +198,11 @@ export default function AdminEditProduct() {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4" />
-          <p className="text-secondary">加载产品信息...</p>
+          <div
+            className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4"
+            style={{ borderColor: 'var(--admin-cyan)', borderBottomColor: 'transparent' }}
+          />
+          <p style={textSecondary}>加载产品信息...</p>
         </div>
       </div>
     );
@@ -206,7 +213,8 @@ export default function AdminEditProduct() {
     return (
       <div className="text-center py-20">
         <svg
-          className="w-16 h-16 text-gray-300 mx-auto mb-4"
+          className="w-16 h-16 mx-auto mb-4"
+          style={textMuted}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -218,11 +226,14 @@ export default function AdminEditProduct() {
             d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
           />
         </svg>
-        <h3 className="text-lg font-medium text-gray-700 mb-2">产品不存在</h3>
-        <p className="text-gray-500 mb-6">该产品可能已被删除或链接无效</p>
+        <h3 className="text-lg font-medium mb-2" style={textSecondary}>产品不存在</h3>
+        <p className="mb-6" style={textMuted}>该产品可能已被删除或链接无效</p>
         <button
           onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 bg-accent text-white px-6 py-3 rounded-full hover:bg-accent-dark transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
+          style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}
+          onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 20px rgba(6,214,240,0.3)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -239,14 +250,17 @@ export default function AdminEditProduct() {
       {/* 页头 */}
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-primary">编辑产品</h1>
-          <p className="text-secondary mt-1">
+          <h1 className="text-2xl font-bold" style={textStyle}>编辑产品</h1>
+          <p className="text-sm mt-0.5" style={textMuted}>
             修改产品信息 · 编码: {product.companyCode}
           </p>
         </div>
         <button
           onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 transition-colors cursor-pointer"
+          style={{ color: 'var(--admin-text-muted)' }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = '#f1f1f3'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--admin-text-muted)'; }}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -256,9 +270,13 @@ export default function AdminEditProduct() {
       </div>
 
       {/* 表单 */}
-      <div className="bg-white rounded-xl p-6 shadow-sm">
+      <div className="admin-card p-6">
         {errors.general && (
-          <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-lg mb-6">
+          <div className="p-4 rounded-xl text-sm flex items-center gap-2 mb-6"
+            style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}>
+            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
             {errors.general}
           </div>
         )}
@@ -267,7 +285,7 @@ export default function AdminEditProduct() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* 产品图片 */}
             <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
                 产品图片
               </label>
               <FileUpload
@@ -282,15 +300,18 @@ export default function AdminEditProduct() {
                 onUploadError={handleUploadError}
               />
               {errors.image && (
-                <p className="mt-1 text-sm text-red-500">{errors.image}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.image}</p>
               )}
               {uploadedImageUrl && (
                 <div className="mt-4">
-                  <p className="text-sm text-gray-600 mb-2">
+                  <p className="text-sm mb-2" style={textSecondary}>
                     当前图片{uploadedImageUrl !== product.imagePath ? '（新上传）' : ''}：
                   </p>
                   <div className="flex items-center gap-4">
-                    <div className="relative w-24 h-24 rounded-lg border border-gray-200 overflow-hidden">
+                    <div
+                      className="relative w-24 h-24 rounded-lg overflow-hidden"
+                      style={{ border: '1px solid var(--admin-border)' }}
+                    >
                       <Image
                         src={uploadedImageUrl}
                         alt="产品图片预览"
@@ -300,7 +321,7 @@ export default function AdminEditProduct() {
                         loading="lazy"
                       />
                     </div>
-                    <span className="text-sm text-gray-400">
+                    <span className="text-sm" style={textMuted}>
                       点击上传区域可替换为新图片
                     </span>
                   </div>
@@ -310,8 +331,8 @@ export default function AdminEditProduct() {
 
             {/* 产品编码 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                产品编码 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                产品编码 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <input
                 type="text"
@@ -319,20 +340,25 @@ export default function AdminEditProduct() {
                 value={formData.companyCode || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.companyCode ? 'border-red-500' : 'border-gray-200'
-                } ${isSubmitting ? 'bg-gray-50 text-gray-500' : ''}`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
                 placeholder="请输入产品编码"
               />
               {errors.companyCode && (
-                <p className="mt-1 text-sm text-red-500">{errors.companyCode}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.companyCode}</p>
               )}
             </div>
 
             {/* 中文名称 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                中文名称 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                中文名称 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <input
                 type="text"
@@ -340,20 +366,25 @@ export default function AdminEditProduct() {
                 value={formData.nameCn || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.nameCn ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.nameCn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.nameCn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
                 placeholder="请输入中文名称"
               />
               {errors.nameCn && (
-                <p className="mt-1 text-sm text-red-500">{errors.nameCn}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameCn}</p>
               )}
             </div>
 
             {/* 英文名称 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                英文名称 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                英文名称 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <input
                 type="text"
@@ -361,98 +392,118 @@ export default function AdminEditProduct() {
                 value={formData.nameEn || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.nameEn ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.nameEn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.nameEn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
                 placeholder="请输入英文名称"
               />
               {errors.nameEn && (
-                <p className="mt-1 text-sm text-red-500">{errors.nameEn}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameEn}</p>
               )}
             </div>
 
             {/* 安装方式 - 下拉选择 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                安装方式 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                安装方式 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <select
                 name="installationMethod"
                 value={formData.installationMethod || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.installationMethod ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
               >
-                <option value="">请选择安装方式</option>
+                <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择安装方式</option>
                 {installationMethods.map((method) => (
-                  <option key={method.code} value={method.code}>
+                  <option key={method.code} value={method.code} style={{ background: '#111118', color: '#f1f1f3' }}>
                     {method.name} ({method.code})
                   </option>
                 ))}
               </select>
               {errors.installationMethod && (
-                <p className="mt-1 text-sm text-red-500">{errors.installationMethod}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.installationMethod}</p>
               )}
             </div>
 
             {/* 材质 - 下拉选择 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                材质 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                材质 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <select
                 name="material"
                 value={formData.material || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.material ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.material ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.material ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
               >
-                <option value="">请选择材质</option>
+                <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择材质</option>
                 {materials.map((mat) => (
-                  <option key={mat.code} value={mat.code}>
+                  <option key={mat.code} value={mat.code} style={{ background: '#111118', color: '#f1f1f3' }}>
                     {mat.name} ({mat.code})
                   </option>
                 ))}
               </select>
               {errors.material && (
-                <p className="mt-1 text-sm text-red-500">{errors.material}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.material}</p>
               )}
             </div>
 
             {/* 产品系列 - 下拉选择 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                产品系列 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                产品系列 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <select
                 name="seriesId"
                 value={formData.seriesId || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.seriesId ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
               >
-                <option value="">请选择产品系列</option>
+                <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择产品系列</option>
                 {seriesOptions.map((series) => (
-                  <option key={series.id} value={series.id}>
+                  <option key={series.id} value={series.id} style={{ background: '#111118', color: '#f1f1f3' }}>
                     {series.name}
                   </option>
                 ))}
               </select>
               {errors.seriesId && (
-                <p className="mt-1 text-sm text-red-500">{errors.seriesId}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.seriesId}</p>
               )}
             </div>
 
             {/* 子类型 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                子类型 <span className="text-red-500">*</span>
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
+                子类型 <span style={{ color: '#f87171' }}>*</span>
               </label>
               <input
                 type="text"
@@ -460,19 +511,24 @@ export default function AdminEditProduct() {
                 value={formData.subtype || ''}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent ${
-                  errors.subtype ? 'border-red-500' : 'border-gray-200'
-                }`}
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: `1px solid ${errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
                 placeholder="如：1条形、2条形、Gola C型"
               />
               {errors.subtype && (
-                <p className="mt-1 text-sm text-red-500">{errors.subtype}</p>
+                <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.subtype}</p>
               )}
             </div>
 
             {/* 状态 */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label className="text-sm font-medium mb-2" style={textSecondary}>
                 状态
               </label>
               <select
@@ -480,18 +536,25 @@ export default function AdminEditProduct() {
                 value={formData.status || '正常'}
                 onChange={handleChange}
                 disabled={isSubmitting}
-                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
+                className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
+                style={{
+                  background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                  border: '1px solid var(--admin-border)',
+                  color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+                }}
+                onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}
               >
-                <option value="正常">正常</option>
-                <option value="测试中">测试中</option>
-                <option value="停产">停产</option>
+                <option value="正常" style={{ background: '#111118', color: '#f1f1f3' }}>正常</option>
+                <option value="测试中" style={{ background: '#111118', color: '#f1f1f3' }}>测试中</option>
+                <option value="停产" style={{ background: '#111118', color: '#f1f1f3' }}>停产</option>
               </select>
             </div>
           </div>
 
           {/* 备注 */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="text-sm font-medium mb-2" style={textSecondary}>
               备注
             </label>
             <textarea
@@ -500,33 +563,47 @@ export default function AdminEditProduct() {
               onChange={handleChange}
               rows={4}
               disabled={isSubmitting}
-              className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent"
+              className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300 resize-none"
+              style={{
+                background: isSubmitting ? 'rgba(255,255,255,0.02)' : 'var(--admin-bg-hover)',
+                border: '1px solid var(--admin-border)',
+                color: isSubmitting ? 'var(--admin-text-muted)' : 'var(--admin-text)',
+              }}
+              onFocus={(e) => { if (!isSubmitting) e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
+              onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}
               placeholder="如：工厂推荐新品、样品测试中、客户定制款"
             />
           </div>
 
           {/* 操作按钮 */}
-          <div className="flex justify-end gap-4 pt-4 border-t border-gray-100">
+          <div className="flex justify-end gap-4 pt-4" style={{ borderTop: '1px solid var(--admin-border)' }}>
             <button
               type="button"
               onClick={() => router.push('/admin/products')}
               disabled={isSubmitting}
-              className="px-6 py-3 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              className="px-6 py-3 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}
             >
               取消
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className={`px-8 py-3 rounded-lg font-medium transition-colors cursor-pointer ${
-                isSubmitting
-                  ? 'bg-gray-400 text-white cursor-not-allowed'
-                  : 'bg-accent text-white hover:bg-accent-dark'
-              }`}
+              className="px-8 py-3 rounded-lg font-medium transition-all duration-300 cursor-pointer"
+              style={isSubmitting
+                ? { background: 'rgba(255,255,255,0.04)', color: 'var(--admin-text-muted)', cursor: 'not-allowed' }
+                : { background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }
+              }
+              onMouseEnter={(e) => {
+                if (!isSubmitting) e.currentTarget.style.boxShadow = '0 0 20px rgba(6,214,240,0.3)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.boxShadow = 'none';
+              }}
             >
               {isSubmitting ? (
                 <span className="flex items-center gap-2">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2" style={{ borderColor: 'var(--admin-text-muted)', borderBottomColor: 'transparent' }} />
                   更新中...
                 </span>
               ) : (
