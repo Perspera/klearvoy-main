@@ -134,4 +134,51 @@ public class ProductService {
     public boolean checkCompanyCodeExists(String companyCode) {
         return productRepository.existsByCompanyCode(companyCode);
     }
+
+    @Transactional
+    public void batchDeleteProducts(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new BusinessException("请选择要删除的产品");
+        }
+        productRepository.deleteAllById(ids);
+    }
+
+    public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
+        List<Product> products;
+        if (search != null && !search.isEmpty()) {
+            products = productRepository.searchByKeyword(search, Pageable.unpaged()).getContent();
+        } else if (category != null && !category.isEmpty() && !category.equals("all")) {
+            products = productRepository.findByMaterial(category, Pageable.unpaged()).getContent();
+        } else {
+            products = productRepository.findAll();
+        }
+
+        java.io.PrintWriter writer = new java.io.PrintWriter(new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
+
+        // CSV header
+        writer.println("编码,中文名称,英文名称,材质,安装方式,产品系列,子类型,状态,创建时间");
+
+        for (Product p : products) {
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
+                    csvEscape(p.getCompanyCode()),
+                    csvEscape(p.getNameCn()),
+                    csvEscape(p.getNameEn()),
+                    csvEscape(p.getMaterial()),
+                    csvEscape(p.getInstallationMethod()),
+                    csvEscape(p.getSeries() != null ? p.getSeries().getName() : ""),
+                    csvEscape(p.getSubtype()),
+                    csvEscape(p.getStatus()),
+                    p.getCreatedAt() != null ? p.getCreatedAt().toString() : ""
+            );
+        }
+        writer.flush();
+    }
+
+    private String csvEscape(String value) {
+        if (value == null) return "";
+        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
+    }
 }

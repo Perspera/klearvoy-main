@@ -6,15 +6,21 @@ import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.service.ProductService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/products")
@@ -118,5 +124,29 @@ public class ProductController {
     public ResponseEntity<ApiResponse<Boolean>> checkCompanyCodeExists(@PathVariable String companyCode) {
         boolean exists = productService.checkCompanyCodeExists(companyCode);
         return ResponseEntity.ok(ApiResponse.success("查询成功", exists));
+    }
+
+    @DeleteMapping("/batch")
+    public ResponseEntity<ApiResponse<Void>> batchDeleteProducts(@RequestBody Map<String, List<Long>> body) {
+        List<Long> ids = body.get("ids");
+        productService.batchDeleteProducts(ids);
+        return ResponseEntity.ok(ApiResponse.success("批量删除成功", null));
+    }
+
+    @GetMapping("/export")
+    public void exportProducts(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            HttpServletResponse response) throws IOException {
+
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=products.csv");
+        // BOM for Excel to correctly recognize UTF-8
+        response.getOutputStream().write(0xEF);
+        response.getOutputStream().write(0xBB);
+        response.getOutputStream().write(0xBF);
+
+        productService.exportProductsCsv(response.getOutputStream(), search, category);
     }
 }
