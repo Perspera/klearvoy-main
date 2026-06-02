@@ -69,14 +69,14 @@ const RegisterPage: React.FC = () => {
       case 'name': if (!value.trim()) msg = t('auth.nameRequired'); break;
       case 'email':
         if (!value.trim()) msg = t('auth.emailRequired');
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) msg = t('auth.emailInvalid') || '';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) msg = t('auth.emailInvalid');
         break;
       case 'company': if (!value.trim()) msg = t('auth.companyRequired'); break;
       case 'password':
         if (!value) msg = t('auth.passwordRequired');
         else if (value.length < 6) msg = t('auth.passwordTooShort'); break;
       case 'confirmPassword':
-        if (value !== formData.password) msg = t('auth.passwordMismatch') || ''; break;
+        if (value !== formData.password) msg = t('auth.passwordMismatch'); break;
       case 'phone':
         if (value.trim() && !/^[\d\s\-+()]{7,}$/.test(value.trim())) msg = t('auth.phoneInvalid') || ''; break;
     }
@@ -93,11 +93,11 @@ const RegisterPage: React.FC = () => {
     const newErrors: FormErrors = {};
     if (!formData.name.trim()) newErrors.name = t('auth.nameRequired');
     if (!formData.email.trim()) newErrors.email = t('auth.emailRequired');
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = t('auth.emailInvalid') || '';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) newErrors.email = t('auth.emailInvalid');
     if (!formData.password) newErrors.password = t('auth.passwordRequired');
     else if (formData.password.length < 6) newErrors.password = t('auth.passwordTooShort');
-    if (!formData.confirmPassword) newErrors.confirmPassword = t('auth.confirmPasswordRequired') || '';
-    else if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = t('auth.passwordMismatch') || '';
+    if (!formData.confirmPassword) newErrors.confirmPassword = t('auth.confirmPasswordRequired');
+    else if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = t('auth.passwordMismatch');
     if (!formData.company.trim()) newErrors.company = t('auth.companyRequired');
     if (formData.phone && !/^[\d\s\-+()]{7,}$/.test(formData.phone.trim())) newErrors.phone = t('auth.phoneInvalid') || '';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
