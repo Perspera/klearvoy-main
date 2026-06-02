@@ -7,8 +7,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 @Entity
 @Table(name = "products")
@@ -55,8 +53,8 @@ public class Product {
     @Column(name = "image_path", length = 500)
     private String imagePath;
 
-    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<ProductImage> images = new ArrayList<>();
+    @Column(name = "image_paths", columnDefinition = "JSON")
+    private String imagePaths;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
