@@ -23,7 +23,7 @@ export default function AdminAddProduct() {
     material: '',
     seriesId: 1,
     subtype: '',
-    status: 'ACTIVE',
+    status: '正常',
     creator: '',
   });
 
@@ -136,6 +136,25 @@ export default function AdminAddProduct() {
     setErrors(prev => ({ ...prev, image: error }));
   };
 
+  const handleCompanyCodeBlur = async () => {
+    const code = formData.companyCode.trim();
+    if (!code) return;
+    try {
+      const res = await apiClient.checkCompanyCodeExists(code);
+      if (res.success && res.data) {
+        setErrors(prev => ({ ...prev, companyCode: '该产品编码已存在' }));
+      } else {
+        setErrors(prev => {
+          const next = { ...prev };
+          if (next.companyCode === '该产品编码已存在') delete next.companyCode;
+          return next;
+        });
+      }
+    } catch {
+      // 校验接口失败不阻塞操作
+    }
+  };
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.companyCode.trim()) newErrors.companyCode = '请输入产品编码';
@@ -143,6 +162,7 @@ export default function AdminAddProduct() {
     if (!formData.nameEn.trim()) newErrors.nameEn = '请输入英文名称';
     if (!formData.installationMethod.trim()) newErrors.installationMethod = '请选择安装方式';
     if (!formData.material.trim()) newErrors.material = '请选择材质';
+    if (!formData.seriesId) newErrors.seriesId = '请选择产品系列';
     if (!formData.subtype.trim()) newErrors.subtype = '请输入子类型';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -151,6 +171,11 @@ export default function AdminAddProduct() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
+
+    // 确保 creator 有值
+    if (!formData.creator && user?.name) {
+      formData.creator = user.name;
+    }
 
     setIsSubmitting(true);
     try {
@@ -171,7 +196,8 @@ export default function AdminAddProduct() {
       // 然后创建产品
       const response = await apiClient.createProduct(finalFormData);
       if (response.success) {
-        router.push('/admin/products');
+        // 通过 URL 参数传递成功信息
+        router.push('/admin/products?created=1');
       }
     } catch (error: any) {
       // 产品创建失败时，清理已上传的文件
@@ -258,14 +284,13 @@ export default function AdminAddProduct() {
                 name="companyCode"
                 value={formData.companyCode}
                 onChange={handleChange}
+                onBlur={handleCompanyCodeBlur}
                 className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
                 style={{
                   background: 'var(--admin-bg-hover)',
                   border: `1px solid ${errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
                   color: 'var(--admin-text)',
                 }}
-                onFocus={(e) => { e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
-                onBlur={(e) => { e.currentTarget.style.borderColor = errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
                 placeholder="请输入产品编码"
                 disabled={isSubmitting}
               />
@@ -381,11 +406,11 @@ export default function AdminAddProduct() {
                 className="w-full px-4 py-3 rounded-lg text-sm focus:outline-none focus:ring-2 transition-all duration-300"
                 style={{
                   background: 'var(--admin-bg-hover)',
-                  border: '1px solid var(--admin-border)',
+                  border: `1px solid ${errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`,
                   color: 'var(--admin-text)',
                 }}
                 onFocus={(e) => { e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
-                onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }}
               >
                 <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择产品系列</option>
                 {seriesOptions.map((series) => (
@@ -394,6 +419,7 @@ export default function AdminAddProduct() {
                   </option>
                 ))}
               </select>
+              {errors.seriesId && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.seriesId}</p>}
             </div>
 
             <div>
@@ -435,8 +461,8 @@ export default function AdminAddProduct() {
                 onFocus={(e) => { e.currentTarget.style.borderColor = 'rgba(6,214,240,0.4)'; }}
                 onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}
               >
-                <option value="ACTIVE" style={{ background: '#111118', color: '#f1f1f3' }}>正常</option>
-                <option value="INACTIVE" style={{ background: '#111118', color: '#f1f1f3' }}>停用</option>
+                <option value="正常" style={{ background: '#111118', color: '#f1f1f3' }}>正常</option>
+                <option value="停用" style={{ background: '#111118', color: '#f1f1f3' }}>停用</option>
               </select>
             </div>
           </div>
