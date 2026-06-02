@@ -32,7 +32,19 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final SeriesRepository seriesRepository;
+    private final MaterialRepository materialRepository;
+    private final InstallationMethodRepository installationMethodRepository;
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    private Map<String, String> getMaterialNameMap() {
+        return materialRepository.findAll().stream()
+                .collect(Collectors.toMap(Material::getCode, Material::getName));
+    }
+
+    private Map<String, String> getInstallationMethodNameMap() {
+        return installationMethodRepository.findAll().stream()
+                .collect(Collectors.toMap(InstallationMethod::getCode, InstallationMethod::getName));
+    }
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request) {
@@ -64,7 +76,8 @@ public class ProductService {
         }
 
         Product savedProduct = productRepository.save(product);
-        return ProductResponse.fromEntity(savedProduct);
+        return ProductResponse.fromEntity(savedProduct,
+                getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
     private String toJson(List<String> paths) {
@@ -76,20 +89,24 @@ public class ProductService {
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
+        var materialMap = getMaterialNameMap();
+        var installMap = getInstallationMethodNameMap();
         return productRepository.findAll(pageable)
-                .map(ProductResponse::fromEntity);
+                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
     }
 
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
-        return ProductResponse.fromEntity(product);
+        return ProductResponse.fromEntity(product,
+                getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
     public ProductResponse getProductByCompanyCode(String companyCode) {
         Product product = productRepository.findByCompanyCode(companyCode)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "companyCode", companyCode));
-        return ProductResponse.fromEntity(product);
+        return ProductResponse.fromEntity(product,
+                getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
     @Transactional
@@ -137,7 +154,8 @@ public class ProductService {
         }
 
         Product updatedProduct = productRepository.save(product);
-        return ProductResponse.fromEntity(updatedProduct);
+        return ProductResponse.fromEntity(updatedProduct,
+                getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
     @Transactional
@@ -149,18 +167,24 @@ public class ProductService {
     }
 
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
+        var materialMap = getMaterialNameMap();
+        var installMap = getInstallationMethodNameMap();
         return productRepository.searchByKeyword(keyword, pageable)
-                .map(ProductResponse::fromEntity);
+                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
     }
 
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
+        var materialMap = getMaterialNameMap();
+        var installMap = getInstallationMethodNameMap();
         return productRepository.findByMaterial(material, pageable)
-                .map(ProductResponse::fromEntity);
+                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
     }
 
     public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
+        var materialMap = getMaterialNameMap();
+        var installMap = getInstallationMethodNameMap();
         return productRepository.findByStatus(status, pageable)
-                .map(ProductResponse::fromEntity);
+                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
     }
     
     public boolean checkCompanyCodeExists(String companyCode) {

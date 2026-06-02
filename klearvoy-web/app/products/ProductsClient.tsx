@@ -45,7 +45,7 @@ export default function ProductsClient({
 
   const getProductDescription = (product: ProductResponse) => {
     const parts: string[] = [];
-    if (product.material) parts.push(product.material);
+    if (product.materialName || product.material) parts.push(product.materialName || product.material);
     if (product.subtype) parts.push(product.subtype);
     if (product.remark) parts.push(product.remark);
     return parts.length > 0
@@ -249,9 +249,9 @@ export default function ProductsClient({
                           {product.seriesName}
                         </span>
                       )}
-                      {product.material && (
+                      {(product.materialName || product.material) && (
                         <span className="text-xs text-gray-500">
-                          {product.material}
+                          {product.materialName || product.material}
                         </span>
                       )}
                     </div>
