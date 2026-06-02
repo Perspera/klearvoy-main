@@ -74,6 +74,13 @@ export default function AdminProducts() {
     fetchProducts(0, searchTerm, category);
   };
 
+  const handleReset = () => {
+    setSearchTerm('');
+    setSearchInput('');
+    setSelectedCategory('all');
+    fetchProducts(0, '', 'all');
+  };
+
   const handlePageChange = (page: number) => {
     fetchProducts(page, searchTerm, selectedCategory);
   };
@@ -210,6 +217,16 @@ export default function AdminProducts() {
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.15)'; }}
           >
             搜索
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-5 py-2.5 text-sm font-medium rounded-lg transition-all duration-300 cursor-pointer"
+            style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)', border: '1px solid var(--admin-border)' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#f1f1f3'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text-secondary)'; }}
+          >
+            重置
           </button>
         </form>
       </div>
