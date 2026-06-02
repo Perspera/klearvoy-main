@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
+import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, useEffect } from 'react';
 import Image from 'next/image';
 import { apiClient } from '@/lib/api';
 
@@ -48,17 +48,29 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     uploadFiles: async () => {
       const pendingFiles = files.filter(f => f.status === 'pending' && f.file);
       const results: any[] = [];
-      
+
       for (const fileItem of pendingFiles) {
         const result = await uploadFile(fileItem);
         if (result) {
           results.push(result);
         }
       }
-      
+
       return results;
     }
   }));
+
+  // 组件卸载时清理所有 Blob URL，防止内存泄漏
+  useEffect(() => {
+    return () => {
+      setFiles(prev => {
+        prev.forEach(f => {
+          if (f.preview) URL.revokeObjectURL(f.preview);
+        });
+        return prev;
+      });
+    };
+  }, []);
 
   const validateFile = (file: File): string | null => {
     const acceptedTypes = accept.split(',').map(t => t.trim());

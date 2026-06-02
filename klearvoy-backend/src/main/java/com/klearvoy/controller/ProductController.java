@@ -35,14 +35,23 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir) {
-        
-        Sort sort = sortDir.equalsIgnoreCase("asc") 
-                ? Sort.by(sortBy).ascending() 
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category) {
+
+        Sort sort = sortDir.equalsIgnoreCase("asc")
+                ? Sort.by(sortBy).ascending()
                 : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
-        
-        Page<ProductResponse> response = productService.getAllProducts(pageable);
+
+        Page<ProductResponse> response;
+        if (search != null && !search.isEmpty()) {
+            response = productService.searchProducts(search, pageable);
+        } else if (category != null && !category.isEmpty() && !category.equals("all")) {
+            response = productService.getProductsByMaterial(category, pageable);
+        } else {
+            response = productService.getAllProducts(pageable);
+        }
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
     

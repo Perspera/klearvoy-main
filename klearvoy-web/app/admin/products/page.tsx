@@ -1,22 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient, type ProductResponse, type PageResponse } from '@/lib/api';
 
 const PAGE_SIZE = 10;
 
-const categories = [
-  { value: 'all', label: '全部分类' },
-  { value: 'wardrobe', label: '衣柜五金' },
-  { value: 'board', label: '板材' },
-  { value: 'engineering', label: '工程解决方案' },
-  { value: 'handle', label: '拉手旋钮' },
-  { value: 'hinge', label: '铰链' },
-  { value: 'slide', label: '滑轨' },
-];
-
 export default function AdminProducts() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -26,7 +19,9 @@ export default function AdminProducts() {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
 
   const fetchProducts = useCallback(async (page: number, search: string, category: string) => {
     setLoading(true);
@@ -54,6 +49,18 @@ export default function AdminProducts() {
 
   useEffect(() => {
     fetchProducts(0, '', 'all');
+    // 获取材质列表用于筛选
+    apiClient.getMaterials().then((res) => {
+      if (res.success && res.data) {
+        setMaterials(res.data as { code: string; name: string }[]);
+      }
+    }).catch(() => {});
+    // 检测来自创建/编辑页面的成功跳转
+    if (searchParams.get('created') === '1') {
+      showSuccess('产品创建成功');
+    } else if (searchParams.get('updated') === '1') {
+      showSuccess('产品更新成功');
+    }
   }, [fetchProducts]);
 
   const handleSearch = (e: React.FormEvent) => {
@@ -71,18 +78,24 @@ export default function AdminProducts() {
     fetchProducts(page, searchTerm, selectedCategory);
   };
 
+  const showSuccess = (msg: string) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(''), 2000);
+  };
+
   const handleDelete = async (id: number) => {
     try {
       const response = await apiClient.deleteProduct(id);
       if (response.success) {
+        setShowDeleteConfirm(null);
         const newPage = products.length === 1 && currentPage > 0 ? currentPage - 1 : currentPage;
         fetchProducts(newPage, searchTerm, selectedCategory);
+        showSuccess('产品删除成功');
       }
     } catch (err) {
       setError('删除产品失败');
       console.error(err);
-    } finally {
-      setShowDeleteConfirm(null);
+      // 不关闭弹窗，让用户重试
     }
   };
 
@@ -142,6 +155,16 @@ export default function AdminProducts() {
         </div>
       )}
 
+      {successMsg && (
+        <div className="p-4 rounded-xl text-sm flex items-center gap-2"
+          style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', color: '#6ee7b7' }}>
+          <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          {successMsg}
+        </div>
+      )}
+
       {/* Search + Filter */}
       <div className="admin-card p-5">
         <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-3">
@@ -174,8 +197,9 @@ export default function AdminProducts() {
               color: 'var(--admin-text)',
             }}
           >
-            {categories.map((cat) => (
-              <option key={cat.value} value={cat.value} style={{ background: '#111118', color: '#f1f1f3' }}>{cat.label}</option>
+            <option value="all" style={{ background: '#111118', color: '#f1f1f3' }}>全部分类</option>
+            {materials.map((mat) => (
+              <option key={mat.code} value={mat.code} style={{ background: '#111118', color: '#f1f1f3' }}>{mat.name}</option>
             ))}
           </select>
           <button
@@ -277,11 +301,11 @@ export default function AdminProducts() {
                       <td className="py-3 px-4 text-sm" style={textSecondary}>{product.material || '-'}</td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
-                          style={product.status === 'ACTIVE'
+                          style={product.status === '正常'
                             ? { background: 'rgba(16,185,129,0.1)', color: 'var(--admin-emerald)', border: '1px solid rgba(16,185,129,0.2)' }
                             : { background: 'rgba(255,255,255,0.04)', color: 'var(--admin-text-muted)', border: '1px solid rgba(255,255,255,0.06)' }
                           }>
-                          {product.status === 'ACTIVE' ? '正常' : '停用'}
+                          {product.status === '正常' ? '正常' : '停用'}
                         </span>
                       </td>
                       <td className="py-3 px-4">

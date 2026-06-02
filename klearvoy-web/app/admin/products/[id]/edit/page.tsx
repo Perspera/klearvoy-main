@@ -26,6 +26,7 @@ export default function AdminEditProduct() {
   const router = useRouter();
   const params = useParams();
   const productId = params.id as string;
+  const numericId = parseInt(productId);
   const fileUploadRef = useRef<FileUploadRef>(null);
 
   const [product, setProduct] = useState<ProductResponse | null>(null);
@@ -69,7 +70,7 @@ export default function AdminEditProduct() {
   const fetchProduct = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await apiClient.getProductById(parseInt(productId));
+      const response = await apiClient.getProductById(numericId);
       if (response.success && response.data) {
         setProduct(response.data);
         setFormData({
@@ -180,9 +181,9 @@ export default function AdminEditProduct() {
         }
       }
 
-      const response = await apiClient.updateProduct(parseInt(productId), finalFormData);
+      const response = await apiClient.updateProduct(numericId, finalFormData);
       if (response.success) {
-        router.push('/admin/products');
+        router.push('/admin/products?updated=1');
       }
     } catch (err) {
       // 更新失败时清理已上传的文件
@@ -192,6 +193,28 @@ export default function AdminEditProduct() {
       setIsSubmitting(false);
     }
   };
+
+  // ====== 无效 ID ======
+  if (isNaN(numericId)) {
+    return (
+      <div className="text-center py-20">
+        <svg className="w-16 h-16 mx-auto mb-4" style={textMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <h3 className="text-lg font-medium mb-2" style={textSecondary}>无效的产品 ID</h3>
+        <p className="mb-6" style={textMuted}>请通过产品列表访问编辑页面</p>
+        <button
+          onClick={() => router.push('/admin/products')}
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
+          style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}
+          onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 20px rgba(6,214,240,0.3)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+        >
+          返回产品列表
+        </button>
+      </div>
+    );
+  }
 
   // ====== 加载状态 ======
   if (loading) {
