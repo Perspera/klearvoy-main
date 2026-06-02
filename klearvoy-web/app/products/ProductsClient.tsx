@@ -199,18 +199,29 @@ export default function ProductsClient({
                   className="group block bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300 border border-gray-100"
                 >
                   <div className="relative h-72 overflow-hidden bg-card-bg">
-                    {product.imagePath ? (
-                      <Image
-                        src={product.imagePath}
-                        alt={getProductName(product)}
-                        fill
-                        className="object-cover group-hover:scale-105 transition-transform duration-500"
-                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                        quality={85}
-                        loading="lazy"
-                        unoptimized={product.imagePath.startsWith('http')}
-                      />
-                    ) : (
+                    {(() => {
+                      const cardImages = product.images && product.images.length > 0
+                        ? product.images
+                        : (product.imagePath ? [product.imagePath] : []);
+                      return cardImages.length > 0 ? (
+                        <>
+                          <Image
+                            src={cardImages[0]}
+                            alt={getProductName(product)}
+                            fill
+                            className="object-cover group-hover:scale-105 transition-transform duration-500"
+                            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                            quality={85}
+                            loading="lazy"
+                            unoptimized={cardImages[0].startsWith('http')}
+                          />
+                          {cardImages.length > 1 && (
+                            <span className="absolute bottom-3 right-3 bg-black/60 text-white text-xs px-2 py-0.5 rounded-full backdrop-blur-sm">
+                              +{cardImages.length - 1}
+                            </span>
+                          )}
+                        </>
+                      ) : (
                       <div className="w-full h-full flex items-center justify-center bg-gray-100">
                         <svg
                           className="w-16 h-16 text-gray-300"
@@ -226,8 +237,7 @@ export default function ProductsClient({
                           />
                         </svg>
                       </div>
-                    )}
-                    {/* Status Badge */}
+                    );})()}
                     {product.status && product.status !== '正常' && (
                       <div className="absolute top-4 right-4">
                         <span className="bg-accent-dark text-white px-3 py-1 text-xs font-medium tracking-wider rounded-full shadow-lg">
