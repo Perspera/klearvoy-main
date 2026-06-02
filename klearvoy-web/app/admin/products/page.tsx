@@ -25,12 +25,14 @@ export default function AdminProducts() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
+  const [sortBy, setSortBy] = useState('createdAt');
+  const [sortDir, setSortDir] = useState('desc');
 
-  const fetchProducts = useCallback(async (page: number, search: string, category: string) => {
+  const fetchProducts = useCallback(async (page: number, search: string, category: string, sb?: string, sd?: string) => {
     setLoading(true);
     setError('');
     try {
-      const response = await apiClient.getProducts(page, PAGE_SIZE, search || undefined, category);
+      const response = await apiClient.getProducts(page, PAGE_SIZE, search || undefined, category, sb, sd);
       if (response.success && response.data) {
         const pageData = response.data as unknown as PageResponse<ProductResponse>;
         setProducts(pageData.content ?? []);
@@ -51,7 +53,7 @@ export default function AdminProducts() {
   }, []);
 
   useEffect(() => {
-    fetchProducts(0, '', 'all');
+    fetchProducts(0, '', 'all', sortBy, sortDir);
     // 获取材质列表用于筛选
     apiClient.getMaterials().then((res) => {
       if (res.success && res.data) {
@@ -66,26 +68,39 @@ export default function AdminProducts() {
     }
   }, [fetchProducts]);
 
+  const handleSort = (field: string) => {
+    if (sortBy === field) {
+      setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+      fetchProducts(0, searchTerm, selectedCategory, field, sortDir === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortBy(field);
+      setSortDir('asc');
+      fetchProducts(0, searchTerm, selectedCategory, field, 'asc');
+    }
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    fetchProducts(0, searchInput, selectedCategory);
+    fetchProducts(0, searchInput, selectedCategory, sortBy, sortDir);
     setSearchTerm(searchInput);
   };
 
   const handleCategoryChange = (category: string) => {
     setSelectedCategory(category);
-    fetchProducts(0, searchTerm, category);
+    fetchProducts(0, searchTerm, category, sortBy, sortDir);
   };
 
   const handleReset = () => {
     setSearchTerm('');
     setSearchInput('');
     setSelectedCategory('all');
-    fetchProducts(0, '', 'all');
+    setSortBy('createdAt');
+    setSortDir('desc');
+    fetchProducts(0, '', 'all', 'createdAt', 'desc');
   };
 
   const handlePageChange = (page: number) => {
-    fetchProducts(page, searchTerm, selectedCategory);
+    fetchProducts(page, searchTerm, selectedCategory, sortBy, sortDir);
   };
 
   const showSuccess = (msg: string) => {
@@ -116,7 +131,7 @@ export default function AdminProducts() {
       const response = await apiClient.batchDeleteProducts(ids);
       if (response.success) {
         setSelectedIds(new Set());
-        fetchProducts(0, searchTerm, selectedCategory);
+        fetchProducts(0, searchTerm, selectedCategory, sortBy, sortDir);
         showSuccess(`成功删除 ${ids.length} 个产品`);
       }
     } catch (err) {
@@ -138,7 +153,7 @@ export default function AdminProducts() {
       if (response.success) {
         setShowDeleteConfirm(null);
         const newPage = products.length === 1 && currentPage > 0 ? currentPage - 1 : currentPage;
-        fetchProducts(newPage, searchTerm, selectedCategory);
+        fetchProducts(newPage, searchTerm, selectedCategory, sortBy, sortDir);
         showSuccess('产品删除成功');
       }
     } catch (err) {
@@ -328,7 +343,7 @@ export default function AdminProducts() {
                   setSearchTerm('');
                   setSearchInput('');
                   setSelectedCategory('all');
-                  fetchProducts(0, '', 'all');
+                  fetchProducts(0, '', 'all', sortBy, sortDir);
                 }}
                 className="text-sm transition-colors hover:underline"
                 style={{ color: 'var(--admin-cyan)' }}
@@ -357,11 +372,21 @@ export default function AdminProducts() {
                       />
                     </th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>图片</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>编码</th>
-                    <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>名称</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider cursor-pointer select-none" style={textMuted}
+                      onClick={() => handleSort('companyCode')}>
+                      编码 {sortBy === 'companyCode' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                    </th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider cursor-pointer select-none" style={textMuted}
+                      onClick={() => handleSort('nameCn')}>
+                      名称 {sortBy === 'nameCn' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                    </th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>系列</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>材质</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>状态</th>
+                    <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider cursor-pointer select-none" style={textMuted}
+                      onClick={() => handleSort('createdAt')}>
+                      创建时间 {sortBy === 'createdAt' ? (sortDir === 'asc' ? '↑' : '↓') : '↓'}
+                    </th>
                     <th className="text-right py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>操作</th>
                   </tr>
                 </thead>
