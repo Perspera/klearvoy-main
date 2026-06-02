@@ -22,10 +22,13 @@ export default function AdminRoute({ children }: AdminRouteProps) {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-secondary">正在验证权限...</p>
+          <div
+            className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4"
+            style={{ borderColor: 'var(--admin-cyan)', borderBottomColor: 'transparent' }}
+          />
+          <p style={{ color: 'var(--admin-text-secondary)' }}>正在验证权限...</p>
         </div>
       </div>
     );
@@ -33,13 +36,16 @@ export default function AdminRoute({ children }: AdminRouteProps) {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
         <div className="text-center">
-          <h2 className="text-2xl font-heading text-primary mb-4">权限不足</h2>
-          <p className="text-secondary mb-6">您没有权限访问此页面</p>
+          <h2 className="text-2xl font-heading font-bold mb-4" style={{ color: 'var(--admin-text)' }}>权限不足</h2>
+          <p className="mb-6" style={{ color: 'var(--admin-text-secondary)' }}>您没有权限访问此页面</p>
           <button
             onClick={logout}
-            className="bg-primary text-white px-6 py-3 rounded-full hover:bg-secondary transition-smooth"
+            className="px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
+            style={{ background: 'rgba(239,68,68,0.8)', color: '#fff' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,1)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.8)'; }}
           >
             退出登录
           </button>

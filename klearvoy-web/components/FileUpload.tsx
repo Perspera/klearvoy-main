@@ -239,13 +239,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   return (
     <div className="w-full">
       <div
-        className={`
-          border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all
-          ${isDragging 
-            ? 'border-blue-500 bg-blue-50' 
-            : 'border-gray-300 hover:border-blue-400 hover:bg-gray-50'
-          }
-        `}
+        className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all"
+        style={{
+          borderColor: isDragging ? 'rgba(6,214,240,0.5)' : 'var(--admin-border)',
+          background: isDragging ? 'rgba(6,214,240,0.05)' : 'transparent',
+        }}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -261,12 +259,13 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         />
         
         <div className="flex flex-col items-center gap-3">
-          <div className={`
-            w-12 h-12 rounded-full flex items-center justify-center
-            ${isDragging ? 'bg-blue-500' : 'bg-gray-200'}
-          `}>
-            <svg 
-              className={`w-6 h-6 ${isDragging ? 'text-white' : 'text-gray-600'}`}
+          <div
+            className="w-12 h-12 rounded-full flex items-center justify-center"
+            style={{ background: isDragging ? 'rgba(6,214,240,0.15)' : 'var(--admin-bg-hover)' }}
+          >
+            <svg
+              className="w-6 h-6"
+              style={{ color: isDragging ? 'var(--admin-cyan)' : 'var(--admin-text-muted)' }}
               fill="none" 
               stroke="currentColor" 
               viewBox="0 0 24 24"
@@ -281,10 +280,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           </div>
           
           <div>
-            <p className="text-base font-medium text-gray-700">
-              拖拽文件到此处，或 <span className="text-blue-600">点击上传</span>
+            <p className="text-base font-medium" style={{ color: 'var(--admin-text-secondary)' }}>
+              拖拽文件到此处，或 <span style={{ color: 'var(--admin-cyan)' }}>点击上传</span>
             </p>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="text-sm mt-1" style={{ color: 'var(--admin-text-muted)' }}>
               支持图片、视频、PDF、Word文档，单个文件最大 {maxSize / 1024 / 1024}MB
             </p>
           </div>
@@ -296,7 +295,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           {files.map((file, index) => (
             <div
               key={file.fileName || index}
-              className="relative group bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+              className="relative group rounded-lg overflow-hidden transition-shadow"
+              style={{
+                background: 'var(--admin-bg-card)',
+                border: '1px solid var(--admin-border)',
+              }}
             >
               {file.preview ? (
                 <div className="aspect-square relative">
@@ -319,7 +322,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                               stroke="currentColor"
                               strokeWidth="4"
                               fill="none"
-                              className="text-gray-600"
+                              style={{ color: 'var(--admin-text-muted)' }}
                             />
                             <circle
                               cx="24"
@@ -328,7 +331,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                               stroke="currentColor"
                               strokeWidth="4"
                               fill="none"
-                              className="text-blue-500"
+                              style={{ color: 'var(--admin-cyan)' }}
                               strokeDasharray={`${file.progress * 1.26} 126`}
                             />
                           </svg>
@@ -341,25 +344,28 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   )}
                 </div>
               ) : (
-                <div className="aspect-square bg-gray-100 flex items-center justify-center">
-                  <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div
+                  className="aspect-square flex items-center justify-center"
+                  style={{ background: 'var(--admin-bg-hover)' }}
+                >
+                  <svg className="w-12 h-12" style={{ color: 'var(--admin-text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
               )}
 
               <div className="p-2">
-                <p className="text-xs text-gray-600 truncate" title={file.fileName}>
+                <p className="text-xs truncate" style={{ color: 'var(--admin-text-secondary)' }} title={file.fileName}>
                   {file.fileName}
                 </p>
                 {file.status === 'pending' && (
-                  <p className="text-xs text-blue-600 mt-1">已选择</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--admin-cyan)' }}>已选择</p>
                 )}
                 {file.status === 'success' && (
-                  <p className="text-xs text-green-600 mt-1">上传成功</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--admin-emerald)' }}>上传成功</p>
                 )}
                 {file.status === 'error' && (
-                  <p className="text-xs text-red-600 mt-1" title={file.error}>
+                  <p className="text-xs mt-1" style={{ color: '#fca5a5' }} title={file.error}>
                     {file.error || '上传失败'}
                   </p>
                 )}
@@ -369,7 +375,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 {file.status === 'error' && (
                   <button
                     onClick={() => handleRetry(file)}
-                    className="p-1 bg-blue-500 text-white rounded-full hover:bg-blue-600 transition-colors"
+                    className="p-1 text-white rounded-full transition-colors"
+                    style={{ background: 'rgba(6,214,240,0.8)' }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
                     title="重试"
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -393,7 +402,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   href={file.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-2 left-2 right-2 py-1 bg-blue-500 text-white text-xs text-center rounded hover:bg-blue-600 transition-colors"
+                  className="absolute bottom-2 left-2 right-2 py-1 text-white text-xs text-center rounded transition-colors"
+                  style={{ background: 'rgba(6,214,240,0.8)' }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
                 >
                   查看文件
                 </a>
