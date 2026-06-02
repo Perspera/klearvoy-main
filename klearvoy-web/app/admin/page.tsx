@@ -248,7 +248,7 @@ export default function AdminDashboard() {
         {/* Contacts Card */}
         <div
           className="admin-card p-6 admin-glow-emerald relative overflow-hidden"
-          style={{ animation: animatedStats ? 'slideUp 0.5s ease both' : 'none', animationDelay: '0.3s' }}
+          style={animatedStats ? { animationName: 'slideUp', animationDuration: '0.5s', animationTimingFunction: 'ease', animationFillMode: 'both', animationDelay: '0.3s' } : {}}
         >
           <div className="absolute top-0 left-0 right-0 h-px"
             style={{ background: 'linear-gradient(90deg, transparent 0%, rgba(16,185,129,0.5) 50%, transparent 100%)' }} />
@@ -380,7 +380,7 @@ export default function AdminDashboard() {
                   key={i}
                   href={item.href || '#'}
                   className="flex items-center justify-between py-3 px-3 rounded-xl transition-all duration-200 group"
-                  style={{ animation: `slideUp 0.4s ease both`, animationDelay: `${i * 0.05}s` }}
+                  style={{ animationName: 'slideUp', animationDuration: '0.4s', animationTimingFunction: 'ease', animationFillMode: 'both', animationDelay: `${i * 0.05}s` }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.background = 'var(--admin-bg-hover)';
                   }}
@@ -429,7 +429,7 @@ export default function AdminDashboard() {
                 <div
                   key={i}
                   className="flex items-center justify-between py-3 px-3 rounded-xl transition-all duration-200 group"
-                  style={{ animation: `slideUp 0.4s ease both`, animationDelay: `${i * 0.05}s` }}
+                  style={{ animationName: 'slideUp', animationDuration: '0.4s', animationTimingFunction: 'ease', animationFillMode: 'both', animationDelay: `${i * 0.05}s` }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.background = 'var(--admin-bg-hover)';
                   }}
