@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
@@ -167,10 +168,29 @@ class ApiClient {
     return headers;
   }
 
+  private translateErrorCode(code: string): string {
+    // Try to translate the error code using i18n auth.errors namespace
+    const translated = i18n.t(`auth.errors.${code}`);
+    // If the translation key doesn't exist, i18next returns the key itself
+    if (translated.startsWith('auth.errors.')) {
+      return code;
+    }
+    return translated;
+  }
+
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
     const data = await response.json();
     if (!response.ok) {
-      throw new Error(data.message || 'Request failed');
+      const message = this.translateErrorCode(data.message) || data.message || 'Request failed';
+      // Translate field-level validation errors if present
+      if (data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+        const translatedData: Record<string, string> = {};
+        for (const [field, errorCode] of Object.entries(data.data)) {
+          translatedData[field] = this.translateErrorCode(errorCode as string);
+        }
+        data.data = translatedData;
+      }
+      throw new Error(message);
     }
     return data;
   }
@@ -355,7 +375,7 @@ class ApiClient {
 
     const { data: fileData } = await new Promise<ApiResponse<FileResponse>>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      
+
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && onProgress) {
           const progress = Math.round((event.loaded / event.total) * 100);
@@ -436,7 +456,7 @@ class ApiClient {
         });
         return this.handleResponse<{ code: string; name: string }[]>(response);
     }
-    
+
     async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
         const response = await fetch(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
             method: 'GET',

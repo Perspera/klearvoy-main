@@ -35,7 +35,7 @@ public class AuthService {
 
     public UserResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new BusinessException("该邮箱已被注册");
+            throw new BusinessException("EMAIL_ALREADY_EXISTS");
         }
 
         User user = new User();
