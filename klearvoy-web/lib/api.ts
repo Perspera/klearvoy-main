@@ -240,10 +240,14 @@ class ApiClient {
     size: number = 20,
     search?: string,
     category?: string,
+    sortBy?: string,
+    sortDir?: string,
   ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
+    if (sortBy) params.append('sortBy', sortBy);
+    if (sortDir) params.append('sortDir', sortDir);
     const response = await fetch(`${API_BASE_URL}/api/products?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
@@ -484,6 +488,47 @@ class ApiClient {
         if (search) params.append('search', search);
         if (category && category !== 'all') params.append('category', category);
         return `${API_BASE_URL}/api/products/export?${params.toString()}`;
+    }
+
+    // ====== 字典管理 ======
+
+    async createSeries(data: { name: string; description?: string }): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async updateSeries(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async deleteSeries(id: number): Promise<ApiResponse<void>> {
+        const r = await fetch(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    async createMaterial(data: { code: string; name: string }): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async updateMaterial(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async deleteMaterial(id: number): Promise<ApiResponse<void>> {
+        const r = await fetch(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    async createInstallMethod(data: { code: string; name: string }): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async updateInstallMethod(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+        const r = await fetch(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse(r);
+    }
+    async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
+        const r = await fetch(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
     }
 }
 
