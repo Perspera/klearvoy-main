@@ -8,6 +8,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -50,4 +52,14 @@ public class ProductCreateRequest {
     
     @Size(max = 500, message = "图片路径长度不能超过500")
     private String imagePath;
+
+    private List<String> imagePaths;
+
+    public List<String> getImagePaths() {
+        // 兼容旧前端只传 imagePath
+        if ((imagePaths == null || imagePaths.isEmpty()) && imagePath != null && !imagePath.isEmpty()) {
+            return java.util.Collections.singletonList(imagePath);
+        }
+        return imagePaths != null ? imagePaths : java.util.Collections.emptyList();
+    }
 }

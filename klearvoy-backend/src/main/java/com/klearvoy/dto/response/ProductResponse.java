@@ -2,11 +2,14 @@
 package com.klearvoy.dto.response;
 
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductImage;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Data
 @NoArgsConstructor
@@ -26,9 +29,10 @@ public class ProductResponse {
     private String creator;
     private String remark;
     private String imagePath;
+    private List<String> images;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-    
+
     public static ProductResponse fromEntity(Product product) {
         ProductResponse response = new ProductResponse();
         response.setId(product.getId());
@@ -44,6 +48,12 @@ public class ProductResponse {
         response.setCreator(product.getCreator());
         response.setRemark(product.getRemark());
         response.setImagePath(product.getImagePath());
+        // 提取多图URL列表
+        if (product.getImages() != null && !product.getImages().isEmpty()) {
+            response.setImages(product.getImages().stream()
+                    .map(ProductImage::getImagePath)
+                    .collect(Collectors.toList()));
+        }
         response.setCreatedAt(product.getCreatedAt());
         response.setUpdatedAt(product.getUpdatedAt());
         return response;

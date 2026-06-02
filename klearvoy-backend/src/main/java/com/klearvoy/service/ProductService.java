@@ -8,6 +8,8 @@ import com.klearvoy.entity.Product;
 import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.entity.ProductImage;
+import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,12 +18,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class ProductService {
 
     private final ProductRepository productRepository;
     private final SeriesRepository seriesRepository;
+    private final ProductImageRepository productImageRepository;
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request) {
@@ -45,8 +50,29 @@ public class ProductService {
         product.setRemark(request.getRemark());
         product.setImagePath(request.getImagePath());
 
+        // 保存封面图（取第一张）
+        List<String> imagePaths = request.getImagePaths();
+        if (!imagePaths.isEmpty()) {
+            product.setImagePath(imagePaths.get(0));
+        }
+
         Product savedProduct = productRepository.save(product);
+
+        // 保存多图到 product_images 表
+        saveProductImages(savedProduct, imagePaths);
+
         return ProductResponse.fromEntity(savedProduct);
+    }
+
+    private void saveProductImages(Product product, List<String> imagePaths) {
+        if (imagePaths == null || imagePaths.isEmpty()) return;
+        for (int i = 0; i < imagePaths.size(); i++) {
+            ProductImage img = new ProductImage();
+            img.setProduct(product);
+            img.setImagePath(imagePaths.get(i));
+            img.setSortOrder(i);
+            productImageRepository.save(img);
+        }
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
@@ -104,6 +130,13 @@ public class ProductService {
             product.setImagePath(request.getImagePath());
         }
 
+        // 处理多图：如果传了 imagePaths，先删旧图再插新图
+        if (request.getImagePaths() != null && !request.getImagePaths().isEmpty()) {
+            productImageRepository.deleteByProductId(id);
+            saveProductImages(product, request.getImagePaths());
+            product.setImagePath(request.getImagePaths().get(0));
+        }
+
         Product updatedProduct = productRepository.save(product);
         return ProductResponse.fromEntity(updatedProduct);
     }
@@ -143,6 +176,7 @@ public class ProductService {
         productRepository.deleteAllById(ids);
     }
 
+    @Transactional(readOnly = true)
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
         List<Product> products;
         if (search != null && !search.isEmpty()) {
