@@ -8,8 +8,12 @@ import com.klearvoy.entity.Product;
 import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
-import com.klearvoy.entity.ProductImage;
-import com.klearvoy.repository.ProductImageRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.entity.Material;
+import com.klearvoy.entity.InstallationMethod;
+import com.klearvoy.repository.InstallationMethodRepository;
+import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,7 +32,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final SeriesRepository seriesRepository;
-    private final ProductImageRepository productImageRepository;
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request) {
@@ -50,28 +56,22 @@ public class ProductService {
         product.setRemark(request.getRemark());
         product.setImagePath(request.getImagePath());
 
-        // 保存封面图（取第一张）
+        // 保存图片（封面 + JSON多图）
         List<String> imagePaths = request.getImagePaths();
         if (!imagePaths.isEmpty()) {
             product.setImagePath(imagePaths.get(0));
+            product.setImagePaths(toJson(imagePaths));
         }
 
         Product savedProduct = productRepository.save(product);
-
-        // 保存多图到 product_images 表
-        saveProductImages(savedProduct, imagePaths);
-
         return ProductResponse.fromEntity(savedProduct);
     }
 
-    private void saveProductImages(Product product, List<String> imagePaths) {
-        if (imagePaths == null || imagePaths.isEmpty()) return;
-        for (int i = 0; i < imagePaths.size(); i++) {
-            ProductImage img = new ProductImage();
-            img.setProduct(product);
-            img.setImagePath(imagePaths.get(i));
-            img.setSortOrder(i);
-            productImageRepository.save(img);
+    private String toJson(List<String> paths) {
+        try {
+            return objectMapper.writeValueAsString(paths);
+        } catch (JsonProcessingException e) {
+            return "[]";
         }
     }
 
@@ -130,11 +130,10 @@ public class ProductService {
             product.setImagePath(request.getImagePath());
         }
 
-        // 处理多图：如果传了 imagePaths，先删旧图再插新图
+        // 处理多图：直接更新 JSON 列
         if (request.getImagePaths() != null && !request.getImagePaths().isEmpty()) {
-            productImageRepository.deleteByProductId(id);
-            saveProductImages(product, request.getImagePaths());
             product.setImagePath(request.getImagePaths().get(0));
+            product.setImagePaths(toJson(request.getImagePaths()));
         }
 
         Product updatedProduct = productRepository.save(product);
