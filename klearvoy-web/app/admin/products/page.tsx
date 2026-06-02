@@ -22,6 +22,9 @@ export default function AdminProducts() {
   const [successMsg, setSuccessMsg] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchDeleting, setBatchDeleting] = useState(false);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
 
   const fetchProducts = useCallback(async (page: number, search: string, category: string) => {
     setLoading(true);
@@ -90,6 +93,45 @@ export default function AdminProducts() {
     setTimeout(() => setSuccessMsg(''), 2000);
   };
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(new Set(products.map(p => p.id!)));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleSelectOne = (id: number, checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (checked) next.add(id); else next.delete(id);
+      return next;
+    });
+  };
+
+  const handleBatchDelete = async () => {
+    setBatchDeleting(true);
+    try {
+      const ids = Array.from(selectedIds);
+      const response = await apiClient.batchDeleteProducts(ids);
+      if (response.success) {
+        setSelectedIds(new Set());
+        fetchProducts(0, searchTerm, selectedCategory);
+        showSuccess(`成功删除 ${ids.length} 个产品`);
+      }
+    } catch (err) {
+      setError('批量删除失败');
+      console.error(err);
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
+  const handleExportCSV = () => {
+    const url = apiClient.getExportUrl(searchTerm, selectedCategory);
+    window.open(url, '_blank');
+  };
+
   const handleDelete = async (id: number) => {
     try {
       const response = await apiClient.deleteProduct(id);
@@ -138,19 +180,53 @@ export default function AdminProducts() {
             {totalElements > 0 ? `共 ${totalElements} 条` : ''}
           </p>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-full transition-all duration-300"
-          style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}
-          onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 20px rgba(6,214,240,0.3)'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" />
-          </svg>
-          添加产品
-        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all duration-300 cursor-pointer"
+            style={{ background: 'rgba(16,185,129,0.1)', color: 'var(--admin-emerald)', border: '1px solid rgba(16,185,129,0.2)' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(16,185,129,0.2)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(16,185,129,0.1)'; }}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            导出CSV
+          </button>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-full transition-all duration-300"
+            style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}
+            onMouseEnter={(e) => { e.currentTarget.style.boxShadow = '0 0 20px rgba(6,214,240,0.3)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.boxShadow = 'none'; }}
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14m-7-7h14" />
+            </svg>
+            添加产品
+          </Link>
+        </div>
       </div>
+
+      {/* Batch Delete Bar */}
+      {selectedIds.size > 0 && (
+        <div className="p-3 rounded-xl flex items-center justify-between"
+          style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
+          <span className="text-sm" style={{ color: '#fca5a5' }}>
+            已选 <strong>{selectedIds.size}</strong> 项
+          </span>
+          <button
+            onClick={handleBatchDelete}
+            disabled={batchDeleting}
+            className="px-4 py-2 text-sm font-medium rounded-lg transition-all duration-300 cursor-pointer"
+            style={{ background: 'rgba(239,68,68,0.8)', color: '#fff' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,1)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.8)'; }}
+          >
+            {batchDeleting ? '删除中...' : '批量删除'}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-xl text-sm flex items-center gap-2"
@@ -272,6 +348,14 @@ export default function AdminProducts() {
               <table className="w-full">
                 <thead>
                   <tr style={{ borderBottom: '1px solid var(--admin-border)', background: 'rgba(255,255,255,0.02)' }}>
+                    <th className="py-3 px-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size === products.length && products.length > 0}
+                        onChange={(e) => handleSelectAll(e.target.checked)}
+                        className="w-4 h-4 rounded accent-cyan-400 cursor-pointer"
+                      />
+                    </th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>图片</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>编码</th>
                     <th className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={textMuted}>名称</th>
@@ -289,14 +373,23 @@ export default function AdminProducts() {
                       onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
                       onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                     >
+                      <td className="py-3 px-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(product.id!)}
+                          onChange={(e) => handleSelectOne(product.id!, e.target.checked)}
+                          className="w-4 h-4 rounded accent-cyan-400 cursor-pointer"
+                        />
+                      </td>
                       <td className="py-3 px-4">
                         {product.imagePath ? (
                           <img
                             src={product.imagePath}
                             alt={product.nameCn}
-                            className="w-12 h-12 object-cover rounded-lg"
+                            className="w-12 h-12 object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
                             style={{ border: '1px solid var(--admin-border)' }}
                             loading="lazy"
+                            onClick={() => setImagePreview(product.imagePath!)}
                           />
                         ) : (
                           <div className="w-12 h-12 rounded-lg flex items-center justify-center"
@@ -439,6 +532,33 @@ export default function AdminProducts() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Image Preview Modal */}
+      {imagePreview && (
+        <div
+          className="fixed inset-0 flex items-center justify-center z-50 p-8"
+          style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)' }}
+          onClick={() => setImagePreview(null)}
+        >
+          <button
+            onClick={() => setImagePreview(null)}
+            className="absolute top-6 right-6 p-2 rounded-full transition-colors cursor-pointer"
+            style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.2)'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.1)'; }}
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+          <img
+            src={imagePreview}
+            alt="预览"
+            className="max-w-full max-h-full object-contain rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>
