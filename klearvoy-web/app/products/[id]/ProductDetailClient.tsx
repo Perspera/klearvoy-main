@@ -1,5 +1,6 @@
 'use client';
 
+import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,8 +17,12 @@ export default function ProductDetailClient({
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const isZh = i18n.language === 'zh';
+  const [activeImage, setActiveImage] = React.useState(0);
 
   const productName = isZh ? product.nameCn : product.nameEn;
+  const allImages = product.images && product.images.length > 0
+    ? product.images
+    : (product.imagePath ? [product.imagePath] : []);
 
   const handleCustomize = () => {
     const subject = `${isZh ? '定制' : 'Customize'} - ${productName}`;
@@ -50,32 +55,89 @@ export default function ProductDetailClient({
           </nav>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 pb-16">
-            {/* Product Image */}
-            <div className="relative aspect-square lg:aspect-auto lg:h-[520px] bg-card-bg rounded-2xl overflow-hidden border border-gray-100">
-              {product.imagePath ? (
-                <Image
-                  src={product.imagePath}
-                  alt={productName}
-                  fill
-                  className="object-contain p-4"
-                  priority
-                  unoptimized={product.imagePath.startsWith('http')}
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                  <svg
-                    className="w-24 h-24 text-gray-300"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.5}
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+            {/* Product Image Gallery */}
+            <div className="lg:sticky lg:top-24 lg:self-start">
+              {/* Main Image */}
+              <div className="relative aspect-square bg-card-bg rounded-2xl overflow-hidden border border-gray-100 mb-4 group">
+                {allImages.length > 0 ? (
+                  <>
+                    <Image
+                      src={allImages[activeImage]}
+                      alt={`${productName} ${activeImage + 1}`}
+                      fill
+                      className="object-contain p-4 cursor-pointer"
+                      priority
+                      unoptimized={allImages[activeImage].startsWith('http')}
+                      onClick={() => setActiveImage((activeImage + 1) % allImages.length)}
                     />
-                  </svg>
+
+                    {/* Prev/Next Arrows */}
+                    {allImages.length > 1 && (
+                      <>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveImage(activeImage === 0 ? allImages.length - 1 : activeImage - 1);
+                          }}
+                          className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/80 hover:bg-white shadow-lg"
+                        >
+                          <svg className="w-5 h-5 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                          </svg>
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveImage((activeImage + 1) % allImages.length);
+                          }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/80 hover:bg-white shadow-lg"
+                        >
+                          <svg className="w-5 h-5 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                          </svg>
+                        </button>
+                      </>
+                    )}
+
+                    {/* Counter */}
+                    {allImages.length > 1 && (
+                      <span className="absolute bottom-4 right-4 text-xs px-2.5 py-1 rounded-full bg-black/50 text-white backdrop-blur-sm">
+                        {activeImage + 1} / {allImages.length}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center bg-gray-100">
+                    <svg className="w-24 h-24 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                  </div>
+                )}
+              </div>
+
+              {/* Thumbnails */}
+              {allImages.length > 1 && (
+                <div className="flex gap-3 overflow-x-auto pb-2 px-1">
+                  {allImages.map((url, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setActiveImage(i)}
+                      className={`relative w-[72px] h-[72px] flex-shrink-0 rounded-lg overflow-hidden transition-all duration-200 ${
+                        i === activeImage
+                          ? 'ring-2 ring-accent ring-offset-2 scale-105'
+                          : 'opacity-50 hover:opacity-90 hover:scale-105'
+                      }`}
+                    >
+                      <Image
+                        src={url}
+                        alt={`缩略图 ${i + 1}`}
+                        fill
+                        className="object-cover"
+                        sizes="72px"
+                        unoptimized={url.startsWith('http')}
+                      />
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
