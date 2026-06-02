@@ -464,6 +464,22 @@ class ApiClient {
         });
         return this.handleResponse<boolean>(response);
     }
+
+    async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
+        const response = await fetch(`${API_BASE_URL}/api/products/batch`, {
+            method: 'DELETE',
+            headers: this.getHeaders(),
+            body: JSON.stringify({ ids }),
+        });
+        return this.handleResponse<void>(response);
+    }
+
+    getExportUrl(search?: string, category?: string): string {
+        const params = new URLSearchParams();
+        if (search) params.append('search', search);
+        if (category && category !== 'all') params.append('category', category);
+        return `${API_BASE_URL}/api/products/export?${params.toString()}`;
+    }
 }
 
 export const apiClient = new ApiClient();
