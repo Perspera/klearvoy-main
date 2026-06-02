@@ -40,7 +40,9 @@ interface ProductResponse {
   nameCn: string;
   nameEn: string;
   installationMethod: string;
+  installationMethodName?: string;
   material: string;
+  materialName?: string;
   seriesId: number;
   seriesName: string;
   subtype: string;
