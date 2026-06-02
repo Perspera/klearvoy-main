@@ -422,7 +422,7 @@ export default function AdminProducts() {
                         <p className="text-xs" style={textMuted}>{product.nameEn}</p>
                       </td>
                       <td className="py-3 px-4 text-sm" style={textSecondary}>{product.seriesName || '-'}</td>
-                      <td className="py-3 px-4 text-sm" style={textSecondary}>{product.material || '-'}</td>
+                      <td className="py-3 px-4 text-sm" style={textSecondary}>{product.materialName || product.material || '-'}</td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
                           style={product.status === '正常'

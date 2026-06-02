@@ -99,16 +99,16 @@ export default function ProductDetailClient({
 
               {/* Spec Cards Grid */}
               <div className="grid grid-cols-2 gap-3 mb-8">
-                {product.material && (
+                {(product.materialName || product.material) && (
                   <div className="bg-card-bg rounded-xl p-4">
                     <p className="text-xs text-gray-400 mb-1">{t('products.material')}</p>
-                    <p className="font-semibold text-primary text-sm">{product.material}</p>
+                    <p className="font-semibold text-primary text-sm">{product.materialName || product.material}</p>
                   </div>
                 )}
-                {product.installationMethod && (
+                {(product.installationMethodName || product.installationMethod) && (
                   <div className="bg-card-bg rounded-xl p-4">
                     <p className="text-xs text-gray-400 mb-1">{isZh ? '安装方式' : 'Installation'}</p>
-                    <p className="font-semibold text-primary text-sm">{product.installationMethod}</p>
+                    <p className="font-semibold text-primary text-sm">{product.installationMethodName || product.installationMethod}</p>
                   </div>
                 )}
                 {product.subtype && (
@@ -242,7 +242,7 @@ export default function ProductDetailClient({
                     </h3>
                     <p className="text-sm text-secondary mb-4 line-clamp-1">
                       {relatedProduct.seriesName}
-                      {relatedProduct.material ? ` · ${relatedProduct.material}` : ''}
+                      {(relatedProduct.materialName || relatedProduct.material) ? ` · ${relatedProduct.materialName || relatedProduct.material}` : ''}
                     </p>
                     <span className="inline-flex items-center text-sm font-medium text-accent-dark group-hover:text-accent transition-colors">
                       {t('products.viewDetails')} →
