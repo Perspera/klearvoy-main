@@ -24,7 +24,7 @@ export default function AdminProducts() {
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
 
   const fetchProducts = useCallback(async (page: number, search: string, category: string) => {
     setLoading(true);
@@ -382,23 +382,37 @@ export default function AdminProducts() {
                         />
                       </td>
                       <td className="py-3 px-4">
-                        {product.imagePath ? (
-                          <img
-                            src={product.imagePath}
-                            alt={product.nameCn}
-                            className="w-12 h-12 object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
-                            style={{ border: '1px solid var(--admin-border)' }}
-                            loading="lazy"
-                            onClick={() => setImagePreview(product.imagePath!)}
-                          />
-                        ) : (
-                          <div className="w-12 h-12 rounded-lg flex items-center justify-center"
+                        {(() => {
+                          const allImages = product.images && product.images.length > 0
+                            ? product.images
+                            : (product.imagePath ? [product.imagePath] : []);
+                          const thumbUrl = allImages[0];
+                          return thumbUrl ? (
+                            <div className="relative">
+                              <img
+                                src={thumbUrl}
+                                alt={product.nameCn}
+                                className="w-12 h-12 object-cover rounded-lg cursor-pointer hover:opacity-80 transition-opacity"
+                                style={{ border: '1px solid var(--admin-border)' }}
+                                loading="lazy"
+                                onClick={() => setImagePreview({ urls: allImages, index: 0 })}
+                              />
+                              {allImages.length > 1 && (
+                                <span className="absolute -bottom-1 -right-1 text-[10px] font-bold px-1 rounded"
+                                  style={{ background: 'var(--admin-cyan)', color: '#000' }}>
+                                  {allImages.length}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                        <div className="w-12 h-12 rounded-lg flex items-center justify-center"
                             style={{ background: 'var(--admin-bg-hover)' }}>
                             <svg className="w-5 h-5" style={textMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
                           </div>
-                        )}
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4">
                         <span className="text-sm font-mono" style={textStyle}>{product.companyCode}</span>
@@ -544,7 +558,7 @@ export default function AdminProducts() {
         >
           <button
             onClick={() => setImagePreview(null)}
-            className="absolute top-6 right-6 p-2 rounded-full transition-colors cursor-pointer"
+            className="absolute top-6 right-6 p-2 rounded-full transition-colors cursor-pointer z-10"
             style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}
             onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.2)'; }}
             onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.1)'; }}
@@ -553,12 +567,56 @@ export default function AdminProducts() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
-          <img
-            src={imagePreview}
-            alt="预览"
-            className="max-w-full max-h-full object-contain rounded-lg"
-            onClick={(e) => e.stopPropagation()}
-          />
+          {imagePreview.urls.length > 1 && (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setImagePreview(prev => prev ? {
+                    ...prev,
+                    index: prev.index > 0 ? prev.index - 1 : prev.urls.length - 1
+                  } : null);
+                }}
+                className="absolute left-6 top-1/2 -translate-y-1/2 p-3 rounded-full transition-colors cursor-pointer z-10"
+                style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.25)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.1)'; }}
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setImagePreview(prev => prev ? {
+                    ...prev,
+                    index: prev.index < prev.urls.length - 1 ? prev.index + 1 : 0
+                  } : null);
+                }}
+                className="absolute right-6 top-1/2 -translate-y-1/2 p-3 rounded-full transition-colors cursor-pointer z-10"
+                style={{ background: 'rgba(255,255,255,0.1)', color: '#fff' }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.25)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.1)'; }}
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </button>
+            </>
+          )}
+          <div className="text-center" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={imagePreview.urls[imagePreview.index]}
+              alt="预览"
+              className="max-w-full max-h-[80vh] object-contain rounded-lg"
+            />
+            {imagePreview.urls.length > 1 && (
+              <p className="text-sm mt-3" style={{ color: 'rgba(255,255,255,0.5)' }}>
+                {imagePreview.index + 1} / {imagePreview.urls.length}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </div>
