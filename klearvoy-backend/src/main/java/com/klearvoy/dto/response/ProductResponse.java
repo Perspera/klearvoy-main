@@ -1,15 +1,17 @@
 
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.entity.Product;
-import com.klearvoy.entity.ProductImage;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 @Data
 @NoArgsConstructor
@@ -21,7 +23,9 @@ public class ProductResponse {
     private String nameCn;
     private String nameEn;
     private String installationMethod;
+    private String installationMethodName;
     private String material;
+    private String materialName;
     private Long seriesId;
     private String seriesName;
     private String subtype;
@@ -33,14 +37,26 @@ public class ProductResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+
     public static ProductResponse fromEntity(Product product) {
+        return fromEntity(product, Collections.emptyMap(), Collections.emptyMap());
+    }
+
+    public static ProductResponse fromEntity(Product product,
+            Map<String, String> materialNameMap,
+            Map<String, String> installMethodNameMap) {
         ProductResponse response = new ProductResponse();
         response.setId(product.getId());
         response.setCompanyCode(product.getCompanyCode());
         response.setNameCn(product.getNameCn());
         response.setNameEn(product.getNameEn());
         response.setInstallationMethod(product.getInstallationMethod());
+        response.setInstallationMethodName(installMethodNameMap.getOrDefault(
+                product.getInstallationMethod(), product.getInstallationMethod()));
         response.setMaterial(product.getMaterial());
+        response.setMaterialName(materialNameMap.getOrDefault(
+                product.getMaterial(), product.getMaterial()));
         response.setSeriesId(product.getSeries().getId());
         response.setSeriesName(product.getSeries().getName());
         response.setSubtype(product.getSubtype());
@@ -48,14 +64,18 @@ public class ProductResponse {
         response.setCreator(product.getCreator());
         response.setRemark(product.getRemark());
         response.setImagePath(product.getImagePath());
-        // 提取多图URL列表
-        if (product.getImages() != null && !product.getImages().isEmpty()) {
-            response.setImages(product.getImages().stream()
-                    .map(ProductImage::getImagePath)
-                    .collect(Collectors.toList()));
-        }
+        response.setImages(parseImagePaths(product.getImagePaths()));
         response.setCreatedAt(product.getCreatedAt());
         response.setUpdatedAt(product.getUpdatedAt());
         return response;
+    }
+
+    private static List<String> parseImagePaths(String json) {
+        if (json == null || json.isBlank()) return Collections.emptyList();
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return Collections.emptyList();
+        }
     }
 }

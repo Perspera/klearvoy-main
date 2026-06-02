@@ -70,27 +70,14 @@ CREATE TABLE IF NOT EXISTS products (
     status VARCHAR(20) NOT NULL DEFAULT '正常' COMMENT '产品状态：正常/测试中/停产',
     creator VARCHAR(50) NOT NULL COMMENT '创建人姓名',
     remark TEXT COMMENT '备注说明（如：工厂推荐新品、样品测试中）',
-    image_path VARCHAR(500) COMMENT '产品图片路径',
+    image_path VARCHAR(500) COMMENT '产品封面图片路径',
+    image_paths JSON COMMENT '产品多图路径 (JSON数组)',
     created_at DATETIME NOT NULL COMMENT '创建日期',
     updated_at DATETIME COMMENT '更新日期',
     FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE,
     INDEX idx_products_material (material) COMMENT '材质索引，加速按材质筛选',
     INDEX idx_products_status (status) COMMENT '状态索引，加速按状态筛选'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品主数据表';
-
--- ==============================================
--- 产品图片表 (product_images)
--- 支持一个产品关联多张图片
--- ==============================================
-CREATE TABLE IF NOT EXISTS product_images (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID，自增',
-    product_id BIGINT NOT NULL COMMENT '关联产品ID',
-    image_path VARCHAR(500) NOT NULL COMMENT '图片URL/路径',
-    sort_order INT DEFAULT 0 COMMENT '排序顺序，数值越小越靠前',
-    created_at DATETIME NOT NULL COMMENT '创建时间',
-    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-    INDEX idx_product_images_product (product_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品图片表';
 
 -- ==============================================
 -- 文件表 (files)
