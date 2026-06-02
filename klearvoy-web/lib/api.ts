@@ -48,6 +48,7 @@ interface ProductResponse {
   creator: string;
   remark: string;
   imagePath: string;
+  images?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -75,6 +76,7 @@ interface ProductCreateRequest {
   creator?: string;
   remark?: string;
   imagePath?: string;
+  imagePaths?: string[];
 }
 
 interface ProductUpdateRequest {
@@ -88,6 +90,7 @@ interface ProductUpdateRequest {
   status?: string;
   remark?: string;
   imagePath?: string;
+  imagePaths?: string[];
 }
 
 interface ContactResponse {

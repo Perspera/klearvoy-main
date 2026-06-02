@@ -79,6 +79,20 @@ CREATE TABLE IF NOT EXISTS products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品主数据表';
 
 -- ==============================================
+-- 产品图片表 (product_images)
+-- 支持一个产品关联多张图片
+-- ==============================================
+CREATE TABLE IF NOT EXISTS product_images (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID，自增',
+    product_id BIGINT NOT NULL COMMENT '关联产品ID',
+    image_path VARCHAR(500) NOT NULL COMMENT '图片URL/路径',
+    sort_order INT DEFAULT 0 COMMENT '排序顺序，数值越小越靠前',
+    created_at DATETIME NOT NULL COMMENT '创建时间',
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    INDEX idx_product_images_product (product_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='产品图片表';
+
+-- ==============================================
 -- 文件表 (files)
 -- 存储上传到OSS的文件元数据
 -- ==============================================

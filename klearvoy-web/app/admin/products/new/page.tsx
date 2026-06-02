@@ -35,7 +35,7 @@ export default function AdminAddProduct() {
   }, [user?.name]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadedImageUrl, setUploadedImageUrl] = useState<string>('');
+  const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>([]);
   const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
 
   const [seriesOptions, setSeriesOptions] = useState<SeriesOption[]>([]);
@@ -108,14 +108,23 @@ export default function AdminAddProduct() {
 
   const handleUploadSuccess = (files: any[]) => {
     if (files.length > 0) {
-      const fileUrl = files[0].fileUrl || files[0].url;
-      setUploadedImageUrl(fileUrl);
-      setUploadedFiles(files);
-      setFormData(prev => ({
-        ...prev,
-        imagePath: fileUrl,
-      }));
+      const newUrls = files.map((f: any) => f.fileUrl || f.url).filter(Boolean);
+      setUploadedImageUrls(prev => [...prev, ...newUrls]);
+      setUploadedFiles(prev => [...prev, ...files]);
     }
+  };
+
+  const removeUploadedImage = async (index: number) => {
+    const file = uploadedFiles[index];
+    if (file?.id) {
+      try {
+        await apiClient.deleteFile(file.id);
+      } catch (error) {
+        console.error('删除文件失败:', error);
+      }
+    }
+    setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
+    setUploadedFiles(prev => prev.filter((_, i) => i !== index));
   };
 
   const cleanUpUploadedFiles = async () => {
@@ -129,7 +138,7 @@ export default function AdminAddProduct() {
       }
     }
     setUploadedFiles([]);
-    setUploadedImageUrl('');
+    setUploadedImageUrls([]);
   };
 
   const handleUploadError = (error: string) => {
@@ -186,11 +195,15 @@ export default function AdminAddProduct() {
       if (fileUploadRef.current) {
         currentUploadedFiles = await fileUploadRef.current.uploadFiles();
         if (currentUploadedFiles.length > 0) {
-          const fileUrl = currentUploadedFiles[0].fileUrl || currentUploadedFiles[0].url;
-          setUploadedImageUrl(fileUrl);
-          setUploadedFiles(currentUploadedFiles);
-          finalFormData.imagePath = fileUrl;
+          const newUrls = currentUploadedFiles.map((f: any) => f.fileUrl || f.url).filter(Boolean);
+          setUploadedImageUrls(prev => [...prev, ...newUrls]);
+          setUploadedFiles(prev => [...prev, ...currentUploadedFiles]);
+          finalFormData.imagePaths = [...uploadedImageUrls, ...newUrls];
+        } else {
+          finalFormData.imagePaths = uploadedImageUrls;
         }
+      } else {
+        finalFormData.imagePaths = uploadedImageUrls;
       }
 
       // 然后创建产品
@@ -258,19 +271,36 @@ export default function AdminAddProduct() {
                 onUploadError={handleUploadError}
               />
               {errors.image && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.image}</p>}
-              {uploadedImageUrl && (
+              {uploadedImageUrls.length > 0 && (
                 <div className="mt-4">
-                  <p className="text-sm mb-2" style={textSecondary}>已上传的图片：</p>
-                  <div className="flex items-center gap-4">
-                    <img
-                      src={uploadedImageUrl}
-                      alt="产品图片预览"
-                      className="w-24 h-24 object-cover rounded-lg"
-                      style={{ border: '1px solid var(--admin-border)' }}
-                      loading="lazy"
-                    />
-                    <span className="text-sm" style={textMuted}>点击上传区域可继续添加</span>
+                  <p className="text-sm mb-2" style={textSecondary}>
+                    已上传 {uploadedImageUrls.length} 张图片：
+                  </p>
+                  <div className="flex flex-wrap gap-3">
+                    {uploadedImageUrls.map((url, i) => (
+                      <div key={i} className="relative group">
+                        <img
+                          src={url}
+                          alt={`预览图 ${i + 1}`}
+                          className="w-24 h-24 object-cover rounded-lg"
+                          style={{ border: '1px solid var(--admin-border)' }}
+                          loading="lazy"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeUploadedImage(i)}
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+                          style={{ background: 'rgba(239,68,68,0.9)', color: '#fff' }}
+                          title="移除"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
                   </div>
+                  <p className="text-sm mt-2" style={textMuted}>点击上传区域可继续添加</p>
                 </div>
               )}
             </div>
