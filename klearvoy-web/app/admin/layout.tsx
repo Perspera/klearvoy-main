@@ -10,9 +10,9 @@ export default function AdminLayout({
 }) {
   return (
     <AdminRoute>
-      <div className="min-h-screen bg-gray-100 flex">
+      <div className="admin-dark min-h-screen flex">
         <AdminSidebar />
-        <main className="flex-1 ml-60 p-8">
+        <main className="flex-1 ml-60 p-8 animate-pageEnter">
           {children}
         </main>
       </div>
