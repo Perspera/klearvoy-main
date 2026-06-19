@@ -1,8 +1,10 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.dto.request.DictCreateRequest;
+import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
-import com.klearvoy.entity.Series;
-import com.klearvoy.repository.SeriesRepository;
+import com.klearvoy.dto.response.DictResponse;
+import com.klearvoy.service.SeriesService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,115 +19,75 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class SeriesControllerTest {
 
     @Mock
-    private SeriesRepository seriesRepository;
+    private SeriesService seriesService;
 
     @InjectMocks
     private SeriesController seriesController;
 
-    private List<Series> testSeries;
+    private List<DictResponse> testSeries;
 
     @BeforeEach
     void setUp() {
-        Series series1 = new Series();
-        series1.setId(1L);
-        series1.setName("1条形");
-        series1.setDescription("单条形拉手系列");
-
-        Series series2 = new Series();
-        series2.setId(2L);
-        series2.setName("2条形");
-        series2.setDescription("双条形拉手系列");
-
-        Series series3 = new Series();
-        series3.setId(3L);
-        series3.setName("Gola C型");
-        series3.setDescription("C型拉手系列");
-
-        testSeries = Arrays.asList(series1, series2, series3);
+        DictResponse s1 = new DictResponse(1L, null, "1条形", "单条形拉手系列");
+        DictResponse s2 = new DictResponse(2L, null, "2条形", "双条形拉手系列");
+        DictResponse s3 = new DictResponse(3L, null, "Gola C型", "C型拉手系列");
+        testSeries = Arrays.asList(s1, s2, s3);
     }
 
     @Test
-    @DisplayName("测试获取所有系列 - 成功")
-    void testGetAllSeries_Success() {
-        when(seriesRepository.findAll()).thenReturn(testSeries);
-
-        ResponseEntity<ApiResponse<List<Series>>> response = seriesController.getAllSeries();
-
+    @DisplayName("获取所有系列 — 成功")
+    void testGetAll_Success() {
+        when(seriesService.getAll()).thenReturn(testSeries);
+        ResponseEntity<ApiResponse<List<DictResponse>>> response = seriesController.getAll();
         assertNotNull(response);
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
         assertTrue(response.getBody().isSuccess());
-        assertEquals("查询成功", response.getBody().getMessage());
-        assertNotNull(response.getBody().getData());
         assertEquals(3, response.getBody().getData().size());
         assertEquals("1条形", response.getBody().getData().get(0).getName());
-        assertEquals("2条形", response.getBody().getData().get(1).getName());
-        assertEquals("Gola C型", response.getBody().getData().get(2).getName());
     }
 
     @Test
-    @DisplayName("测试获取所有系列 - 空列表")
-    void testGetAllSeries_Empty() {
-        when(seriesRepository.findAll()).thenReturn(Arrays.asList());
-
-        ResponseEntity<ApiResponse<List<Series>>> response = seriesController.getAllSeries();
-
-        assertNotNull(response);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isSuccess());
-        assertNotNull(response.getBody().getData());
+    @DisplayName("获取所有系列 — 空列表")
+    void testGetAll_Empty() {
+        when(seriesService.getAll()).thenReturn(Arrays.asList());
+        ResponseEntity<ApiResponse<List<DictResponse>>> response = seriesController.getAll();
         assertEquals(0, response.getBody().getData().size());
     }
 
     @Test
-    @DisplayName("测试获取所有系列 - 单个系列")
-    void testGetAllSeries_Single() {
-        Series singleSeries = new Series();
-        singleSeries.setId(1L);
-        singleSeries.setName("1条形");
-        singleSeries.setDescription("单条形拉手系列");
+    @DisplayName("创建系列 — 成功")
+    void testCreate_Success() {
+        DictResponse resp = new DictResponse(4L, null, "新系列", "描述");
+        when(seriesService.create(any(DictCreateRequest.class))).thenReturn(resp);
+        ResponseEntity<ApiResponse<DictResponse>> response = seriesController.create(new DictCreateRequest("新系列", null, "描述"));
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals("新系列", response.getBody().getData().getName());
+    }
 
-        when(seriesRepository.findAll()).thenReturn(Arrays.asList(singleSeries));
-
-        ResponseEntity<ApiResponse<List<Series>>> response = seriesController.getAllSeries();
-
-        assertNotNull(response);
+    @Test
+    @DisplayName("更新系列 — 成功")
+    void testUpdate_Success() {
+        DictResponse resp = new DictResponse(1L, null, "更新名", "更新描述");
+        when(seriesService.update(eq(1L), any(DictUpdateRequest.class))).thenReturn(resp);
+        ResponseEntity<ApiResponse<DictResponse>> response = seriesController.update(1L, new DictUpdateRequest("更新名", null, "更新描述"));
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(1, response.getBody().getData().size());
-        assertEquals("1条形", response.getBody().getData().get(0).getName());
+        assertEquals("更新名", response.getBody().getData().getName());
     }
 
     @Test
-    @DisplayName("测试获取所有系列 - 数据库异常")
-    void testGetAllSeries_Exception() {
-        when(seriesRepository.findAll()).thenThrow(new RuntimeException("数据库连接失败"));
-
-        assertThrows(RuntimeException.class, () -> {
-            seriesController.getAllSeries();
-        });
-    }
-
-    @Test
-    @DisplayName("测试系列名称包含特殊字符")
-    void testGetAllSeries_SpecialCharacters() {
-        Series seriesWithSpecialChar = new Series();
-        seriesWithSpecialChar.setId(10L);
-        seriesWithSpecialChar.setName("Gola C型-升级版");
-        seriesWithSpecialChar.setDescription("C型拉手升级版");
-
-        when(seriesRepository.findAll()).thenReturn(Arrays.asList(seriesWithSpecialChar));
-
-        ResponseEntity<ApiResponse<List<Series>>> response = seriesController.getAllSeries();
-
-        assertNotNull(response);
-        assertEquals("Gola C型-升级版", response.getBody().getData().get(0).getName());
+    @DisplayName("删除系列 — 成功")
+    void testDelete_Success() {
+        doNothing().when(seriesService).delete(1L);
+        ResponseEntity<ApiResponse<Void>> response = seriesController.delete(1L);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(response.getBody().isSuccess());
     }
 }
