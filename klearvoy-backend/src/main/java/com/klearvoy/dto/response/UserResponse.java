@@ -21,5 +21,6 @@ public class UserResponse {
     private String position;
     private String sourceChannel;
     private String role;
+    private Boolean enabled;
     private LocalDateTime createdAt;
 }

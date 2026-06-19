@@ -17,6 +17,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class AuthService {
 
@@ -83,6 +85,26 @@ public class AuthService {
         return convertToUserResponse(user);
     }
 
+    public List<UserResponse> getAllUsers() {
+        return userRepository.findAll().stream()
+                .map(this::convertToUserResponse)
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    public UserResponse updateUserStatus(Long id, Boolean enabled) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+        user.setEnabled(enabled);
+        return convertToUserResponse(userRepository.save(user));
+    }
+
+    public UserResponse updateUserRole(Long id, String role) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+        user.setRole(role);
+        return convertToUserResponse(userRepository.save(user));
+    }
+
     private UserResponse convertToUserResponse(User user) {
         UserResponse resp = new UserResponse();
         resp.setId(user.getId());
@@ -94,6 +116,7 @@ public class AuthService {
         resp.setPosition(user.getPosition());
         resp.setSourceChannel(user.getSourceChannel());
         resp.setRole(user.getRole());
+        resp.setEnabled(user.getEnabled());
         resp.setCreatedAt(user.getCreatedAt());
         return resp;
     }
