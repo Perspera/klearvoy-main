@@ -19,8 +19,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ContactService {
-    
+
     private final ContactRepository contactRepository;
+    private final OperationLogService logService;
     
     @Transactional
     public ContactResponse createContact(ContactCreateRequest request) {
@@ -62,15 +63,18 @@ public class ContactService {
         }
         
         Contact updated = contactRepository.save(contact);
+        logService.log("UPDATE", "CONTACT", updated.getId(), updated.getName(),
+                "处理联系表单：" + updated.getName() + " → " + (request.getStatus() != null ? request.getStatus() : updated.getStatus()));
         return ContactResponse.fromEntity(updated);
     }
-    
+
     @Transactional
     public void deleteContact(Long id) {
         if (!contactRepository.existsById(id)) {
             throw new ResourceNotFoundException("联系表单不存在");
         }
         contactRepository.deleteById(id);
+        logService.log("DELETE", "CONTACT", id, null, "删除联系表单 (ID: " + id + ")");
     }
     
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {

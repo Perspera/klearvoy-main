@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 public class InstallationMethodService {
 
     private final InstallationMethodRepository repository;
+    private final OperationLogService logService;
 
-    public InstallationMethodService(InstallationMethodRepository repository) {
+    public InstallationMethodService(InstallationMethodRepository repository, OperationLogService logService) {
         this.repository = repository;
+        this.logService = logService;
     }
 
     public List<DictResponse> getAll() {
@@ -46,7 +48,9 @@ public class InstallationMethodService {
         InstallationMethod entity = new InstallationMethod();
         entity.setCode(request.getCode());
         entity.setName(request.getName());
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("CREATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "创建安装方式：" + saved.getName());
+        return saved;
     }
 
     public DictResponse update(Long id, DictUpdateRequest request) {
@@ -54,7 +58,9 @@ public class InstallationMethodService {
                 .orElseThrow(() -> new ResourceNotFoundException("安装方式", "id", id));
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("UPDATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "更新安装方式：" + saved.getName());
+        return saved;
     }
 
     public void delete(Long id) {
@@ -62,6 +68,7 @@ public class InstallationMethodService {
             throw new ResourceNotFoundException("安装方式", "id", id);
         }
         repository.deleteById(id);
+        logService.log("DELETE", "INSTALL_METHOD", id, null, "删除安装方式 (ID: " + id + ")");
     }
 
     private DictResponse toResponse(InstallationMethod entity) {

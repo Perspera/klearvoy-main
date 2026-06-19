@@ -6,7 +6,9 @@ import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.service.FileService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -86,5 +88,19 @@ public class FileController {
     public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable Long id) {
         fileService.deleteFile(id);
         return ResponseEntity.ok(ApiResponse.success("文件删除成功", null));
+    }
+
+    /**
+     * 管理端 - 所有文件列表（分页+搜索）
+     */
+    @GetMapping("/admin/list")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Page<FileResponse>>> listAllFiles(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String type) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功",
+                fileService.listAllFiles(page, size, search, type)));
     }
 }

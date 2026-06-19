@@ -9,6 +9,10 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
 import com.klearvoy.util.AliOssUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -143,6 +147,31 @@ public class FileService {
         } catch (Exception e) {
             throw new BusinessException("文件删除失败: " + e.getMessage());
         }
+    }
+
+    public Page<FileResponse> listAllFiles(int page, int size, String search, String type) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Page<FileRecord> result;
+
+        if (type != null && !type.isBlank() && !type.equals("all")) {
+            result = fileRepository.findByBusinessType(type, pageable);
+        } else {
+            result = fileRepository.findAll(pageable);
+        }
+
+        Page<FileResponse> pageResult = result.map(FileResponse::fromEntity);
+
+        // 前端搜索（文件名/原始名称模糊匹配）
+        if (search != null && !search.isBlank()) {
+            String kw = search.toLowerCase();
+            List<FileResponse> filtered = pageResult.getContent().stream()
+                    .filter(f -> (f.getOriginalName() != null && f.getOriginalName().toLowerCase().contains(kw))
+                            || (f.getFileName() != null && f.getFileName().toLowerCase().contains(kw)))
+                    .collect(Collectors.toList());
+            return new org.springframework.data.domain.PageImpl<>(filtered, pageable, filtered.size());
+        }
+
+        return pageResult;
     }
 
     private void validateFile(MultipartFile file, String businessType) {

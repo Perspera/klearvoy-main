@@ -596,6 +596,70 @@ class ApiClient {
     const r = await fetch(`${API_BASE_URL}/api/public/settings`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
+
+  // ====== 操作日志 ======
+
+  async getOperationLogs(page: number = 0, size: number = 20, action?: string, targetType?: string): Promise<ApiResponse<PageResponse<any>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (action) params.append('action', action);
+    if (targetType) params.append('targetType', targetType);
+    const r = await fetch(`${API_BASE_URL}/api/admin/logs?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+
+  // ====== 案例/新闻 CMS ======
+
+  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async getPublicCases(): Promise<ApiResponse<any[]>> {
+    const r = await fetch(`${API_BASE_URL}/api/public/cases`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async createCase(data: any): Promise<ApiResponse<any>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse(r);
+  }
+  async updateCase(id: number, data: any): Promise<ApiResponse<any>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse(r);
+  }
+  async deleteCase(id: number): Promise<ApiResponse<void>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+
+  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async getPublicNews(): Promise<ApiResponse<any[]>> {
+    const r = await fetch(`${API_BASE_URL}/api/public/news`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async createNews(data: any): Promise<ApiResponse<any>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/news`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse(r);
+  }
+  async updateNews(id: number, data: any): Promise<ApiResponse<any>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse(r);
+  }
+  async deleteNews(id: number): Promise<ApiResponse<void>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+
+  // ====== 文件库 ======
+
+  async getAllFiles(page: number = 0, size: number = 20, search?: string, type?: string): Promise<ApiResponse<PageResponse<FileResponse>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    if (type) params.append('type', type);
+    const r = await fetch(`${API_BASE_URL}/api/files/admin/list?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 }
 
 export const apiClient = new ApiClient();

@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 public class SeriesService {
 
     private final SeriesRepository repository;
+    private final OperationLogService logService;
 
-    public SeriesService(SeriesRepository repository) {
+    public SeriesService(SeriesRepository repository, OperationLogService logService) {
         this.repository = repository;
+        this.logService = logService;
     }
 
     public List<DictResponse> getAll() {
@@ -43,7 +45,9 @@ public class SeriesService {
         Series entity = new Series();
         entity.setName(request.getName());
         entity.setDescription(request.getDescription() != null ? request.getDescription() : "");
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("CREATE", "SERIES", saved.getId(), saved.getName(), "创建系列：" + saved.getName());
+        return saved;
     }
 
     public DictResponse update(Long id, DictUpdateRequest request) {
@@ -51,7 +55,9 @@ public class SeriesService {
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", id));
         if (request.getName() != null) entity.setName(request.getName());
         if (request.getDescription() != null) entity.setDescription(request.getDescription());
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("UPDATE", "SERIES", saved.getId(), saved.getName(), "更新系列：" + saved.getName());
+        return saved;
     }
 
     public void delete(Long id) {
@@ -59,6 +65,7 @@ public class SeriesService {
             throw new ResourceNotFoundException("系列", "id", id);
         }
         repository.deleteById(id);
+        logService.log("DELETE", "SERIES", id, null, "删除系列 (ID: " + id + ")");
     }
 
     private DictResponse toResponse(Series entity) {

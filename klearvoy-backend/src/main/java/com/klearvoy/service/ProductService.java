@@ -34,6 +34,7 @@ public class ProductService {
     private final SeriesRepository seriesRepository;
     private final MaterialRepository materialRepository;
     private final InstallationMethodRepository installationMethodRepository;
+    private final OperationLogService logService;
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private Map<String, String> getMaterialNameMap() {
@@ -76,6 +77,8 @@ public class ProductService {
         }
 
         Product savedProduct = productRepository.save(product);
+        logService.log("CREATE", "PRODUCT", savedProduct.getId(), savedProduct.getNameCn(),
+                "创建产品：" + savedProduct.getNameCn() + " (" + savedProduct.getCompanyCode() + ")");
         return ProductResponse.fromEntity(savedProduct,
                 getMaterialNameMap(), getInstallationMethodNameMap());
     }
@@ -108,6 +111,8 @@ public class ProductService {
         copy.setImagePaths(source.getImagePaths());
 
         Product saved = productRepository.save(copy);
+        logService.log("CREATE", "PRODUCT", saved.getId(), saved.getNameCn(),
+                "复制产品：" + source.getNameCn() + " → " + saved.getNameCn() + " (" + saved.getCompanyCode() + ")");
         return ProductResponse.fromEntity(saved, getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
@@ -185,6 +190,8 @@ public class ProductService {
         }
 
         Product updatedProduct = productRepository.save(product);
+        logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), updatedProduct.getNameCn(),
+                "更新产品：" + updatedProduct.getNameCn());
         return ProductResponse.fromEntity(updatedProduct,
                 getMaterialNameMap(), getInstallationMethodNameMap());
     }
@@ -195,6 +202,7 @@ public class ProductService {
             throw new ResourceNotFoundException("产品", "id", id);
         }
         productRepository.deleteById(id);
+        logService.log("DELETE", "PRODUCT", id, null, "删除产品 (ID: " + id + ")");
     }
 
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
@@ -228,6 +236,7 @@ public class ProductService {
             throw new BusinessException("请选择要删除的产品");
         }
         productRepository.deleteAllById(ids);
+        logService.log("DELETE", "PRODUCT", null, null, "批量删除产品 (" + ids.size() + " 个)");
     }
 
     @Transactional(readOnly = true)
