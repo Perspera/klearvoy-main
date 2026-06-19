@@ -14,6 +14,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class ContactService {
@@ -75,5 +77,11 @@ public class ContactService {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         Page<Contact> contacts = contactRepository.findByStatus(status, pageable);
         return contacts.map(ContactResponse::fromEntity);
+    }
+
+    public List<ContactResponse> getAllContactsForExport() {
+        return contactRepository.findAll(Sort.by("createdAt").descending()).stream()
+                .map(ContactResponse::fromEntity)
+                .collect(java.util.stream.Collectors.toList());
     }
 }

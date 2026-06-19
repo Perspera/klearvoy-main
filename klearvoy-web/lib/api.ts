@@ -158,6 +158,20 @@ interface BatchUploadResponse {
   failFiles: string[];
 }
 
+interface SettingsResponse {
+  groups: Record<string, SettingItem[]>;
+}
+
+interface SettingItem {
+  key: string;
+  value: string;
+  type: string;
+  group: string;
+  label: string;
+  description: string;
+  updatedAt: string;
+}
+
 interface LoginResponse {
   accessToken: string;
   tokenType: string;
@@ -564,7 +578,25 @@ class ApiClient {
         const r = await fetch(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ role }) });
         return this.handleResponse(r);
     }
+
+  // ====== 系统设置 ======
+
+  async getSettings(group?: string): Promise<ApiResponse<SettingsResponse>> {
+    const params = group ? `?group=${encodeURIComponent(group)}` : '';
+    const r = await fetch(`${API_BASE_URL}/api/admin/settings${params}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+
+  async updateSettings(settings: Record<string, string>): Promise<ApiResponse<SettingsResponse>> {
+    const r = await fetch(`${API_BASE_URL}/api/admin/settings`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ settings }) });
+    return this.handleResponse(r);
+  }
+
+  async getPublicSettings(): Promise<ApiResponse<SettingsResponse>> {
+    const r = await fetch(`${API_BASE_URL}/api/public/settings`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, PresignedUrlResponse, BatchUploadResponse };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, PresignedUrlResponse, BatchUploadResponse, SettingsResponse, SettingItem };
