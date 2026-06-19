@@ -43,6 +43,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
                 .requestMatchers("/api/files/**").permitAll()  // 允许文件上传相关接口公开访问
                 .requestMatchers("/api/public/settings").permitAll()  // 允许公开读取网站设置
+                .requestMatchers("/api/public/cases").permitAll()  // 允许公开读取案例
+                .requestMatchers("/api/public/news").permitAll()  // 允许公开读取新闻
                 .requestMatchers("/api/series").permitAll()  // 允许系列接口公开访问
                 .requestMatchers("/api/materials").permitAll()  // 允许材质接口公开访问
                 .requestMatchers("/api/installation-methods").permitAll()  // 允许安装方式接口公开访问

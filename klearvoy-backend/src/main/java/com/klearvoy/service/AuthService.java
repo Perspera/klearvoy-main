@@ -26,13 +26,16 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final AuthenticationManager authenticationManager;
+    private final OperationLogService logService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, 
-                      JwtUtils jwtUtils, AuthenticationManager authenticationManager) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                      JwtUtils jwtUtils, AuthenticationManager authenticationManager,
+                      OperationLogService logService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.authenticationManager = authenticationManager;
+        this.logService = logService;
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -53,6 +56,8 @@ public class AuthService {
         user.setEnabled(false);
 
         User savedUser = userRepository.save(user);
+        logService.log("REGISTER", "USER", savedUser.getId(), savedUser.getName(),
+                "新用户注册：" + savedUser.getEmail());
         return convertToUserResponse(savedUser);
     }
 
@@ -63,9 +68,11 @@ public class AuthService {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
         User user = (User) authentication.getPrincipal();
-        
+
         String jwt = jwtUtils.generateTokenWithRole(user, user.getRole());
-        
+
+        logService.log("LOGIN", "USER", user.getId(), user.getName(),
+                "用户登录：" + user.getEmail());
         return new LoginResponse(jwt, convertToUserResponse(user));
     }
 
@@ -95,14 +102,20 @@ public class AuthService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
         user.setEnabled(enabled);
-        return convertToUserResponse(userRepository.save(user));
+        User saved = userRepository.save(user);
+        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+                (enabled ? "启用" : "禁用") + "用户：" + saved.getName() + " (" + saved.getEmail() + ")");
+        return convertToUserResponse(saved);
     }
 
     public UserResponse updateUserRole(Long id, String role) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
         user.setRole(role);
-        return convertToUserResponse(userRepository.save(user));
+        User saved = userRepository.save(user);
+        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+                "变更用户角色：" + saved.getName() + " → " + role);
+        return convertToUserResponse(saved);
     }
 
     private UserResponse convertToUserResponse(User user) {

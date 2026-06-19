@@ -16,9 +16,11 @@ import java.util.stream.Collectors;
 public class MaterialService {
 
     private final MaterialRepository repository;
+    private final OperationLogService logService;
 
-    public MaterialService(MaterialRepository repository) {
+    public MaterialService(MaterialRepository repository, OperationLogService logService) {
         this.repository = repository;
+        this.logService = logService;
     }
 
     public List<DictResponse> getAll() {
@@ -46,7 +48,9 @@ public class MaterialService {
         Material entity = new Material();
         entity.setCode(request.getCode());
         entity.setName(request.getName());
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("CREATE", "MATERIAL", saved.getId(), saved.getName(), "创建材质：" + saved.getName());
+        return saved;
     }
 
     public DictResponse update(Long id, DictUpdateRequest request) {
@@ -54,7 +58,9 @@ public class MaterialService {
                 .orElseThrow(() -> new ResourceNotFoundException("材质", "id", id));
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
-        return toResponse(repository.save(entity));
+        DictResponse saved = toResponse(repository.save(entity));
+        logService.log("UPDATE", "MATERIAL", saved.getId(), saved.getName(), "更新材质：" + saved.getName());
+        return saved;
     }
 
     public void delete(Long id) {
@@ -62,6 +68,7 @@ public class MaterialService {
             throw new ResourceNotFoundException("材质", "id", id);
         }
         repository.deleteById(id);
+        logService.log("DELETE", "MATERIAL", id, null, "删除材质 (ID: " + id + ")");
     }
 
     private DictResponse toResponse(Material entity) {

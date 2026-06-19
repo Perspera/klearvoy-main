@@ -1,0 +1,175 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import { apiClient, type FileResponse } from '@/lib/api';
+import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+
+const FILE_TYPE_GROUPS: Record<string, string> = {
+  image: '图片', video: '视频', document: '文档',
+};
+
+function getTypeGroup(mime: string): string {
+  if (!mime) return 'other';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  return 'document';
+}
+
+function formatSize(bytes: number): string {
+  if (!bytes) return '-';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+const TYPE_ICONS: Record<string, string> = {
+  image: '🖼️', video: '🎬', document: '📄',
+};
+
+export default function AdminFiles() {
+  const [files, setFiles] = useState<FileResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  const fetchFiles = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const r = await apiClient.getAllFiles(page, 20, search || undefined, typeFilter || undefined);
+      if (r.success && r.data) {
+        setFiles(r.data.content || []);
+        setTotalPages(r.data.totalPages || 0);
+      }
+    } catch { setError('获取文件列表失败'); }
+    finally { setLoading(false); }
+  }, [page, search, typeFilter]);
+
+  useEffect(() => { fetchFiles(); }, [fetchFiles]);
+
+  const handleDelete = async (f: FileResponse) => {
+    if (!confirm(`确定删除 ${f.originalName}？`)) return;
+    try {
+      await apiClient.deleteFile(f.id);
+      setSuccessMsg('文件已删除');
+      setTimeout(() => setSuccessMsg(''), 2000);
+      fetchFiles();
+    } catch { setError('删除失败'); }
+  };
+
+  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold" style={adminText}>文件库</h1>
+        <p className="text-sm mt-0.5" style={adminTextMuted}>浏览和管理所有上传的文件</p>
+      </div>
+
+      {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
+      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button></div>}
+
+      {/* Filters */}
+      <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+        </div>
+        <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
+          className="px-3 py-2.5 rounded-xl text-sm outline-none cursor-pointer"
+          style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+          <option value="">全部类型</option>
+          {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid var(--admin-border)' }}>
+          <button onClick={() => setViewMode('grid')} className="px-3 py-2 cursor-pointer" style={{ background: viewMode === 'grid' ? 'var(--admin-bg-hover)' : 'transparent', color: 'var(--admin-text-secondary)' }}>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+          </button>
+          <button onClick={() => setViewMode('list')} className="px-3 py-2 cursor-pointer" style={{ background: viewMode === 'list' ? 'var(--admin-bg-hover)' : 'transparent', color: 'var(--admin-text-secondary)' }}>
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>
+          </button>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="admin-card overflow-hidden">
+        {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
+         files.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{search || typeFilter ? '没有匹配的文件' : '暂无文件'}</p> :
+        viewMode === 'grid' ? (
+          /* Grid view */
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 p-4">
+            {files.map(f => {
+              const tg = getTypeGroup(f.fileType);
+              const isImage = tg === 'image';
+              return (
+                <div key={f.id} className="group rounded-xl overflow-hidden transition-all duration-200" style={{ border: '1px solid var(--admin-border)' }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--admin-text-muted)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}>
+                  <div className="relative aspect-square flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}>
+                    {isImage && f.fileUrl ? (
+                      <img src={f.fileUrl} alt={f.originalName} className="w-full h-full object-cover" loading="lazy" />
+                    ) : (
+                      <span className="text-3xl">{TYPE_ICONS[tg] || '📁'}</span>
+                    )}
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
+                      {f.fileUrl && <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-100 transition-colors" title="下载"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg></a>}
+                      <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                    </div>
+                  </div>
+                  <div className="p-2.5">
+                    <p className="text-xs font-medium truncate mb-1" style={s} title={f.originalName}>{f.originalName}</p>
+                    <p className="text-[10px]" style={sm}>{formatSize(f.fileSize)}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          /* List view */
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
+            {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+          </tr></thead>
+          <tbody>{files.map(f => {
+            const tg = getTypeGroup(f.fileType);
+            const isImage = tg === 'image';
+            return (
+            <tr key={f.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+              <td className="py-2 px-3">
+                {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
+              </td>
+              <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>{f.originalName}</td>
+              <td className="py-2 px-3 text-xs"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{f.suffix?.toUpperCase() || '-'}</span></td>
+              <td className="py-2 px-3 text-xs" style={ss}>{formatSize(f.fileSize)}</td>
+              <td className="py-2 px-3 text-xs" style={ss}>{f.businessType || '-'}</td>
+              <td className="py-2 px-3 text-xs" style={ss}>{f.uploaderName || '-'}</td>
+              <td className="py-2 px-3 text-xs whitespace-nowrap" style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
+              <td className="py-2 px-3"><div className="flex gap-1">
+                {f.fileUrl && <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" className="px-2 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>下载</a>}
+                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button>
+              </div></td>
+            </tr>
+          );})}</tbody></table></div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex justify-between items-center px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
+            <span className="text-xs" style={adminTextMuted}>第 {page + 1} / {totalPages} 页</span>
+            <div className="flex gap-1">
+              <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0}
+                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+              <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
+                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
