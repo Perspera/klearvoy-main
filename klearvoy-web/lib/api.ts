@@ -30,7 +30,10 @@ interface UserResponse {
   name: string;
   phone?: string;
   company?: string;
+  country?: string;
+  position?: string;
   role: string;
+  enabled?: boolean;
   createdAt: string;
 }
 
@@ -539,6 +542,21 @@ class ApiClient {
     }
     async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
         const r = await fetch(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    // ====== 用户管理 ======
+
+    async getUsers(): Promise<ApiResponse<UserResponse[]>> {
+        const r = await fetch(`${API_BASE_URL}/api/admin/users`, { method: 'GET', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+    async updateUserStatus(id: number, enabled: boolean): Promise<ApiResponse<UserResponse>> {
+        const r = await fetch(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ enabled }) });
+        return this.handleResponse(r);
+    }
+    async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
+        const r = await fetch(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ role }) });
         return this.handleResponse(r);
     }
 }
