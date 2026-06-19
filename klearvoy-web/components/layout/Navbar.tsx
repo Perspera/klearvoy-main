@@ -83,7 +83,7 @@ const Navbar: React.FC = () => {
           <div className="hidden md:flex items-center gap-6">
             <LanguageSwitcher />
             
-            {isAuthenticated ? (
+            {isAuthenticated && (
               <div className="flex items-center gap-4">
                 <span className={`text-sm ${scrolled ? 'text-gray-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
@@ -103,13 +103,6 @@ const Navbar: React.FC = () => {
                   {t('nav.logout')}
                 </button>
               </div>
-            ) : (
-              <Link
-                href="/login"
-                className="bg-accent text-white px-6 py-2.5 text-sm font-medium tracking-wide hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
-              >
-                {t('nav.login')}
-              </Link>
             )}
           </div>
 
@@ -151,7 +144,7 @@ const Navbar: React.FC = () => {
                 <LanguageSwitcher />
               </div>
               
-              {isAuthenticated ? (
+              {isAuthenticated && (
                 <div className="space-y-3">
                   <p className="text-sm text-gray-400 px-4">
                     {t('nav.welcome', { name: user?.name })}
@@ -172,14 +165,6 @@ const Navbar: React.FC = () => {
                     {t('nav.logout')}
                   </button>
                 </div>
-              ) : (
-                <Link
-                  href="/login"
-                  className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-accent-dark"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  {t('nav.login')}
-                </Link>
               )}
             </div>
           </div>

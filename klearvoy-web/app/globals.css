@@ -21,31 +21,31 @@
   --gray-800: #1F2937;
   --gray-900: #111827;
 
-  /* Admin Warm Light Theme */
-  --admin-bg: #faf8f5;
+  /* Admin — Bento 2.0 Palette (taste-skill) */
+  --admin-bg: #f9fafb;
   --admin-bg-card: #ffffff;
-  --admin-bg-hover: #f5f1ed;
+  --admin-bg-hover: #f4f6f8;
   --admin-glass: rgba(0,0,0,0.02);
-  --admin-text: #1e1b18;
-  --admin-text-secondary: #6b6560;
-  --admin-text-muted: #9c9690;
-  --admin-border: #ece8e3;
-  --admin-blue: #3b82f6;
-  --admin-blue-bg: rgba(59,130,246,0.08);
-  --admin-green: #10b981;
-  --admin-green-bg: rgba(16,185,129,0.08);
-  --admin-amber: #f59e0b;
-  --admin-amber-bg: rgba(245,158,11,0.08);
-  --admin-purple: #8b5cf6;
-  --admin-purple-bg: rgba(139,92,246,0.08);
+  --admin-text: #18181b;
+  --admin-text-secondary: #52525b;
+  --admin-text-muted: #a1a1aa;
+  --admin-border: #e4e4e7;
+  --admin-blue: #2563eb;
+  --admin-blue-bg: rgba(37,99,235,0.06);
+  --admin-green: #059669;
+  --admin-green-bg: rgba(5,150,105,0.06);
+  --admin-amber: #d97706;
+  --admin-amber-bg: rgba(217,119,6,0.06);
+  --admin-purple: #7c3aed;
+  --admin-purple-bg: rgba(124,58,237,0.06);
 
-  /* Alias old names for backward compat */
-  --admin-cyan: #3b82f6;
-  --admin-cyan-glow: rgba(59,130,246,0.1);
-  --admin-emerald: #10b981;
-  --admin-emerald-glow: rgba(16,185,129,0.1);
-  --admin-purple: #8b5cf6;
-  --admin-purple-glow: rgba(139,92,246,0.1);
+  /* Alias old names */
+  --admin-cyan: #2563eb;
+  --admin-cyan-glow: rgba(37,99,235,0.08);
+  --admin-emerald: #059669;
+  --admin-emerald-glow: rgba(5,150,105,0.08);
+  --admin-purple: #7c3aed;
+  --admin-purple-glow: rgba(124,58,237,0.08);
 }
 
 @theme inline {
@@ -219,13 +219,14 @@
 
 .admin-card {
   background: var(--admin-bg-card);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 8px rgba(0,0,0,0.04);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid var(--admin-border);
+  border-radius: 20px;
+  box-shadow: 0 2px 8px -2px rgba(0,0,0,0.04), 0 12px 24px -8px rgba(0,0,0,0.04);
+  transition: box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .admin-card:hover {
-  box-shadow: 0 2px 4px rgba(0,0,0,0.06), 0 8px 16px rgba(0,0,0,0.08);
+  box-shadow: 0 4px 16px -4px rgba(0,0,0,0.06), 0 20px 40px -15px rgba(0,0,0,0.08);
 }
 
 /* Drawer overlay */
