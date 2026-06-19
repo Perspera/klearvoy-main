@@ -14,9 +14,11 @@ import java.util.stream.Collectors;
 public class SystemSettingService {
 
     private final SystemSettingRepository repository;
+    private final OperationLogService logService;
 
-    public SystemSettingService(SystemSettingRepository repository) {
+    public SystemSettingService(SystemSettingRepository repository, OperationLogService logService) {
         this.repository = repository;
+        this.logService = logService;
     }
 
     @PostConstruct
@@ -81,6 +83,7 @@ public class SystemSettingService {
                 repository.save(setting);
             });
         }
+        logService.log("UPDATE", "SETTING", null, null, "更新系统设置 (" + updates.size() + " 项)");
         return getAll(null);
     }
 
