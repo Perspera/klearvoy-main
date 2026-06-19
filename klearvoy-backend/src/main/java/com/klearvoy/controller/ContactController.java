@@ -5,12 +5,18 @@ import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ContactResponse;
 import com.klearvoy.service.ContactService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/contacts")
@@ -61,5 +67,38 @@ public class ContactController {
             @RequestParam(defaultValue = "10") int size) {
         Page<ContactResponse> contacts = contactService.getContactsByStatus(status, page, size);
         return ResponseEntity.ok(ApiResponse.success("查询成功", contacts));
+    }
+
+    @GetMapping("/export")
+    public void exportContacts(HttpServletResponse response) throws IOException {
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");
+        // BOM for Excel UTF-8 compatibility
+        response.getOutputStream().write(0xef);
+        response.getOutputStream().write(0xbb);
+        response.getOutputStream().write(0xbf);
+
+        PrintWriter writer = response.getWriter();
+        writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");
+        List<ContactResponse> list = contactService.getAllContactsForExport();
+        for (ContactResponse c : list) {
+            writer.printf("%s,%s,%s,%s,%s,\"%s\",%s,%s%n",
+                    csvEscape(c.getName()),
+                    csvEscape(c.getEmail()),
+                    csvEscape(c.getPhone() != null ? c.getPhone() : ""),
+                    csvEscape(c.getCompany() != null ? c.getCompany() : ""),
+                    csvEscape(c.getSubject() != null ? c.getSubject() : ""),
+                    (c.getMessage() != null ? c.getMessage().replace("\"", "\"\"") : ""),
+                    csvEscape(c.getStatus()),
+                    c.getCreatedAt() != null ? c.getCreatedAt().toString() : "");
+        }
+        writer.flush();
+    }
+
+    private String csvEscape(String val) {
+        if (val == null || val.isEmpty()) return "";
+        if (val.contains(",") || val.contains("\"")) return "\"" + val.replace("\"", "\"\"") + "\"";
+        return val;
     }
 }
