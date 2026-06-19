@@ -186,7 +186,12 @@ class ApiClient {
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
     const data = await response.json();
     if (!response.ok) {
-      const message = this.translateErrorCode(data.message) || data.message || 'Request failed';
+      // Try i18n translation first, then backend description, then raw code
+      const translated = this.translateErrorCode(data.message);
+      const isUntranslated = translated === data.message || translated.startsWith('auth.errors.');
+      const message = !isUntranslated
+        ? translated
+        : (data.description || data.message || 'Request failed');
       // Translate field-level validation errors if present
       if (data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
         const translatedData: Record<string, string> = {};
