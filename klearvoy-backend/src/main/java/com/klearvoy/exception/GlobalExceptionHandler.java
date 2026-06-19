@@ -1,18 +1,22 @@
-
 package com.klearvoy.exception;
 
+import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -21,56 +25,122 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    // ==================== 4xx — Client Errors ====================
+
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ApiResponse<Object>> handleResourceNotFoundException(ResourceNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(ApiResponse.error(ex.getMessage()));
+    public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(
+            ResourceNotFoundException ex, HttpServletRequest request) {
+        log.warn("Resource not found: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, ex.getMessage(), request);
     }
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Object>> handleBusinessException(BusinessException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(ex.getMessage()));
+    public ResponseEntity<ApiResponse<Object>> handleBusiness(
+            BusinessException ex, HttpServletRequest request) {
+        log.warn("Business error: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, ex.getMessage(), request);
     }
 
     @ExceptionHandler(BadCredentialsException.class)
-    public ResponseEntity<ApiResponse<Object>> handleBadCredentialsException(BadCredentialsException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("INVALID_CREDENTIALS"));
+    public ResponseEntity<ApiResponse<Object>> handleBadCredentials(
+            BadCredentialsException ex, HttpServletRequest request) {
+        log.warn("Bad credentials [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED, request);
     }
 
-    @ExceptionHandler(ExpiredJwtException.class)
-    public ResponseEntity<ApiResponse<Object>> handleExpiredJwtException(ExpiredJwtException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("TOKEN_EXPIRED"));
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleAccessDenied(
+            AccessDeniedException ex, HttpServletRequest request) {
+        log.warn("Access denied [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.ACCESS_DENIED, HttpStatus.FORBIDDEN, request);
     }
 
-    @ExceptionHandler(JwtException.class)
-    public ResponseEntity<ApiResponse<Object>> handleJwtException(JwtException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("INVALID_TOKEN"));
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpServletRequest request) {
+        log.warn("Malformed request body [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, request);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMissingParam(
+            MissingServletRequestParameterException ex, HttpServletRequest request) {
+        log.warn("Missing param '{}' [{} {}]", ex.getParameterName(), request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, request);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        log.warn("Method {} not allowed [{} {}]", ex.getMethod(), request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.METHOD_NOT_ALLOWED, HttpStatus.METHOD_NOT_ALLOWED, request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationExceptions(
-            MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidation(
+            MethodArgumentNotValidException ex, HttpServletRequest request) {
         Map<String, String> errors = new HashMap<>();
-        ex.getBindingResult().getAllErrors().forEach((error) -> {
-            String fieldName = ((FieldError) error).getField();
-            String errorMessage = error.getDefaultMessage();
-            errors.put(fieldName, errorMessage);
-        });
-        ApiResponse<Map<String, String>> response = new ApiResponse<>();
-        response.setSuccess(false);
-        response.setMessage("VALIDATION_ERROR");
-        response.setData(errors);
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        for (var error : ex.getBindingResult().getAllErrors()) {
+            String field = ((FieldError) error).getField();
+            errors.put(field, error.getDefaultMessage());
+        }
+        log.warn("Validation failed [{} {}]: {}", request.getMethod(), request.getRequestURI(), errors);
+        ApiResponse<Map<String, String>> resp = new ApiResponse<>();
+        resp.setSuccess(false);
+        resp.setMessage(ErrorCode.VALIDATION_ERROR.getCode());
+        resp.setDescription(ErrorCode.VALIDATION_ERROR.getZh());
+        resp.setData(errors);
+        resp.setTimestamp(java.time.Instant.now().toString());
+        resp.setPath(request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(resp);
     }
 
+    // ==================== JWT Errors ====================
+
+    @ExceptionHandler(ExpiredJwtException.class)
+    public ResponseEntity<ApiResponse<Object>> handleExpiredJwt(
+            ExpiredJwtException ex, HttpServletRequest request) {
+        log.warn("Expired JWT [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.TOKEN_EXPIRED, HttpStatus.UNAUTHORIZED, request);
+    }
+
+    @ExceptionHandler(JwtException.class)
+    public ResponseEntity<ApiResponse<Object>> handleJwt(
+            JwtException ex, HttpServletRequest request) {
+        log.warn("Invalid JWT [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return build(ErrorCode.INVALID_TOKEN, HttpStatus.UNAUTHORIZED, request);
+    }
+
+    // ==================== 5xx ====================
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Object>> handleGenericException(Exception ex) {
-        log.error("Unhandled exception", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error("INTERNAL_ERROR"));
+    public ResponseEntity<ApiResponse<Object>> handleGeneric(
+            Exception ex, HttpServletRequest request) {
+        log.error("Unhandled exception [{} {}]", request.getMethod(), request.getRequestURI(), ex);
+        return build(ErrorCode.INTERNAL_ERROR, HttpStatus.INTERNAL_SERVER_ERROR, request);
+    }
+
+    // ==================== Helper ====================
+
+    /** Standard build: uses ErrorCode's code as message, zh as description. */
+    private ResponseEntity<ApiResponse<Object>> build(ErrorCode code, HttpStatus status, HttpServletRequest request) {
+        ApiResponse<Object> body = new ApiResponse<>();
+        body.setSuccess(false);
+        body.setMessage(code.getCode());
+        body.setDescription(code.getZh());
+        body.setTimestamp(java.time.Instant.now().toString());
+        body.setPath(request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
+    /** Build with a custom message (overrides ErrorCode default). */
+    private ResponseEntity<ApiResponse<Object>> build(ErrorCode code, HttpStatus status, String customMessage, HttpServletRequest request) {
+        ApiResponse<Object> body = new ApiResponse<>();
+        body.setSuccess(false);
+        body.setMessage(customMessage);
+        body.setDescription(code.getZh());
+        body.setTimestamp(java.time.Instant.now().toString());
+        body.setPath(request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
     }
 }
