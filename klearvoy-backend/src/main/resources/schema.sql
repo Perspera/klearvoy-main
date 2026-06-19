@@ -104,6 +104,21 @@ CREATE TABLE IF NOT EXISTS files (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='文件元数据表';
 
 -- ==============================================
+-- 系统设置表 (system_settings)
+-- 存储系统配置项（key-value模式），支持分组管理
+-- ==============================================
+CREATE TABLE IF NOT EXISTS system_settings (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID，自增',
+    setting_key VARCHAR(100) NOT NULL UNIQUE COMMENT '设置键名（如：site_name, contact_email）',
+    setting_value TEXT COMMENT '设置值',
+    setting_type VARCHAR(20) NOT NULL DEFAULT 'STRING' COMMENT '值类型：STRING/NUMBER/BOOLEAN',
+    setting_group VARCHAR(50) NOT NULL DEFAULT 'SITE' COMMENT '分组：SITE/UPLOAD/SECURITY',
+    label VARCHAR(255) COMMENT '中文标签（如：网站名称）',
+    description VARCHAR(500) COMMENT '字段说明',
+    updated_at DATETIME COMMENT '最后修改时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统设置表';
+
+-- ==============================================
 -- 联系表单表 (contacts)
 -- 存储网站联系表单提交数据
 -- ==============================================
