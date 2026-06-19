@@ -23,6 +23,10 @@ public class JwtUtils {
     @Value("${jwt.expiration}")
     private Long jwtExpiration;
 
+    public Long getJwtExpiration() {
+        return jwtExpiration;
+    }
+
     private SecretKey getSigningKey() {
         byte[] keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
         return Keys.hmacShaKeyFor(keyBytes);

@@ -55,9 +55,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 );
                 authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                // Sliding expiration: if token is more than half-expired, issue a new one
+                long remaining = jwtUtils.extractExpiration(jwt).getTime() - System.currentTimeMillis();
+                long halfLife = jwtUtils.getJwtExpiration() / 2;
+                if (remaining < halfLife) {
+                    String role = userDetails.getAuthorities().stream()
+                            .findFirst()
+                            .map(a -> a.getAuthority().replace("ROLE_", ""))
+                            .orElse("USER");
+                    String newToken = jwtUtils.generateTokenWithRole(userDetails, role);
+                    response.setHeader("X-New-Token", newToken);
+                }
             }
         }
-        
+
         filterChain.doFilter(request, response);
     }
 }

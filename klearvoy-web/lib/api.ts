@@ -184,6 +184,12 @@ class ApiClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
+    // Sliding token refresh: if backend issued a new token, store it
+    const newToken = response.headers.get('X-New-Token');
+    if (newToken && typeof window !== 'undefined') {
+      localStorage.setItem('authToken', newToken);
+    }
+
     const data = await response.json();
     if (!response.ok) {
       // Try i18n translation first, then backend description, then raw code
