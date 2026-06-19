@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
@@ -10,7 +10,7 @@ const menuItems = [
     icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> },
   { label: '产品管理', href: '/admin/products',
     icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg> },
-  { label: '联系表单', href: '/admin/contacts',
+  { label: '联系表单', href: '/admin/contacts', hasBadge: true,
     icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg> },
   { label: '用户管理', href: '/admin/users',
     icon: <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg> },
@@ -27,6 +27,28 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
   const pathname = usePathname();
   const { user } = useAuth();
   const [hovering, setHovering] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    const fetchCount = async () => {
+      try {
+        const { apiClient } = await import('@/lib/api');
+        const res = await apiClient.getContacts(0, 1);
+        if (res.success && res.data) {
+          const d = res.data as any;
+          const total = d.totalElements ?? 0;
+          if (total > 0) {
+            const r2 = await apiClient.getContacts(0, Math.min(total, 200));
+            if (r2.success && r2.data) {
+              const content = (r2.data as any).content ?? [];
+              setPendingCount(content.filter((c: any) => c.status === 'PENDING').length);
+            }
+          }
+        }
+      } catch {}
+    };
+    fetchCount();
+  }, []);
 
   const expanded = isOpen || hovering;
 
@@ -72,6 +94,12 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
                     : { color: 'var(--admin-text-secondary)' }}>
                   <span>{item.icon}</span>
                   {expanded && <span>{item.label}</span>}
+                  {expanded && (item as any).hasBadge && pendingCount > 0 && (
+                    <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full" style={{ background: '#ef4444', color: '#fff' }}>{pendingCount}</span>
+                  )}
+                  {!expanded && (item as any).hasBadge && pendingCount > 0 && (
+                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full" style={{ background: '#ef4444' }} />
+                  )}
                   {isActive && !expanded && <span className="absolute w-1 h-1 rounded-full" style={{ background: 'var(--admin-blue)' }} />}
                 </Link>
               </li>
