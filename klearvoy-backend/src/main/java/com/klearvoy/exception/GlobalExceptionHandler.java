@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -46,6 +47,13 @@ public class GlobalExceptionHandler {
             BadCredentialsException ex, HttpServletRequest request) {
         log.warn("Bad credentials [{} {}]", request.getMethod(), request.getRequestURI());
         return build(ErrorCode.INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED, request);
+    }
+
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDisabled(
+            DisabledException ex, HttpServletRequest request) {
+        log.warn("Disabled account login attempt [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.ACCOUNT_DISABLED, HttpStatus.FORBIDDEN, request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

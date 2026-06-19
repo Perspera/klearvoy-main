@@ -233,10 +233,7 @@ const ContactPage: React.FC = () => {
                       dangerouslySetInnerHTML={{ __html: t('contact.address') }}
                     />
                     <a
-                      href={isZh
-                        ? 'https://j.map.baidu.com/example'
-                        : 'https://maps.google.com/?q=Block+B+No.168+Yihe+Industrial+Zone+Lishui+Town+Nanhai+Foshan'
-                      }
+                      href="https://maps.google.com/?q=Block+B+No.168+Yihe+Industrial+Zone+Lishui+Town+Nanhai+Foshan"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-sm text-accent-dark hover:text-accent transition-colors mt-2"
