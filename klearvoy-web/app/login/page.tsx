@@ -1,56 +1,38 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
 import { apiClient } from '@/lib/api';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import { Lock, Envelope } from '@phosphor-icons/react';
 
-interface FormErrors {
-  email?: string;
-  password?: string;
-  general?: string;
-}
+interface FormErrors { email?: string; password?: string; general?: string; [key: string]: string | undefined; }
 
 const LoginPage: React.FC = () => {
   const { t } = useTranslation();
   const router = useRouter();
   const { login } = useAuth();
-
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [focused, setFocused] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (errors[name as keyof FormErrors]) setErrors((prev) => ({ ...prev, [name]: undefined }));
-  };
-
-  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    let msg: string | undefined;
-    if (name === 'email' && !value.trim()) msg = t('auth.emailRequired');
-    if (name === 'password' && !value) msg = t('auth.passwordRequired');
-    setErrors((prev) => {
-      const next = { ...prev };
-      if (msg) next[name as keyof FormErrors] = msg;
-      else delete next[name as keyof FormErrors];
-      return next;
-    });
+    setFormData(prev => ({ ...prev, [name]: value }));
+    if (errors[name]) setErrors(prev => { const n = { ...prev }; delete n[name]; return n; });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newErrors: FormErrors = {};
-    if (!formData.email) newErrors.email = t('auth.emailRequired');
-    if (!formData.password) newErrors.password = t('auth.passwordRequired');
-    if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
-
+    const ne: FormErrors = {};
+    if (!formData.email) ne.email = t('auth.emailRequired');
+    if (!formData.password) ne.password = t('auth.passwordRequired');
+    if (Object.keys(ne).length > 0) { setErrors(ne); return; }
     setIsSubmitting(true);
     setErrors({});
     try {
@@ -64,110 +46,80 @@ const LoginPage: React.FC = () => {
     } finally { setIsSubmitting(false); }
   };
 
+  const inputClass = (name: string) => `w-full pl-10 pr-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none
+    ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : focused === name ? 'border-zinc-300 ring-2 ring-zinc-50' : 'border-zinc-200'}
+    ${isSubmitting ? 'opacity-50' : ''}`;
+
   return (
-    <div className="min-h-screen bg-background flex">
-      {/* 左侧表单 */}
+    <div className="min-h-[100dvh] flex bg-[#f9fafb]">
+      {/* Left — form */}
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
         <div className="w-full max-w-md">
-          <div className="flex justify-end mb-4">
+          <div className="flex justify-end mb-6">
             <LanguageSwitcher variant="light" />
           </div>
-          <div className="mb-8">
-            <h2 className="text-3xl font-heading font-bold text-primary mb-1">{t('auth.loginTitle')}</h2>
-            <p className="text-secondary text-sm">{t('auth.loginDescription')}</p>
+
+          <div className="mb-10">
+            <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{t('auth.loginTitle')}</h1>
+            <p className="text-sm text-zinc-500 mt-2">{t('auth.loginDescription')}</p>
           </div>
 
           {errors.general && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl text-sm">{errors.general}</div>
+            <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{errors.general}</div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-primary mb-1.5">
-                {t('auth.email')} <span className="text-red-500">*</span>
-              </label>
+              <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.email')}</label>
               <div className="relative">
-                <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
+                <Envelope className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
                 <input type="email" id="email" name="email" value={formData.email}
-                  onChange={handleChange} onBlur={handleBlur} autoComplete="email"
-                  className={`w-full pl-10 pr-4 py-3 bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent transition-smooth ${errors.email ? 'border-red-400' : 'border-border'}`}
-                  placeholder={t('auth.emailPlaceholder')} />
+                  onChange={handleChange} autoComplete="email" disabled={isSubmitting}
+                  onFocus={() => setFocused('email')} onBlur={() => setFocused(null)}
+                  className={inputClass('email')} placeholder={t('auth.emailPlaceholder')} />
               </div>
-              {errors.email && <p className="mt-1 text-sm text-red-500">{errors.email}</p>}
+              {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email}</p>}
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-primary mb-1.5">
-                {t('auth.password')} <span className="text-red-500">*</span>
-              </label>
+              <label htmlFor="password" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.password')}</label>
               <div className="relative">
-                <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
                 <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password}
-                  onChange={handleChange} onBlur={handleBlur} autoComplete="current-password"
-                  className={`w-full pl-10 pr-12 py-3 bg-white border rounded-lg focus:outline-none focus:ring-2 focus:ring-accent transition-smooth ${errors.password ? 'border-red-400' : 'border-border'}`}
-                  placeholder={t('auth.passwordPlaceholder')} />
+                  onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
+                  onFocus={() => setFocused('password')} onBlur={() => setFocused(null)}
+                  className={inputClass('password')} placeholder={t('auth.passwordPlaceholder')} />
                 <button type="button" onClick={() => setShowPassword(!showPassword)} tabIndex={-1}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer p-1">
-                  {showPassword ? (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" /></svg>
-                  ) : (
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                  )}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer">
+                  <span className="text-xs font-medium">{showPassword ? '隐藏' : '显示'}</span>
                 </button>
               </div>
-              {errors.password && <p className="mt-1 text-sm text-red-500">{errors.password}</p>}
+              {errors.password && <p className="mt-1.5 text-xs text-red-500">{errors.password}</p>}
             </div>
 
             <button type="submit" disabled={isSubmitting}
-              className={`w-full py-4 text-sm font-semibold tracking-wider transition-all duration-300 cursor-pointer rounded-full ${
-                isSubmitting ? 'bg-gray-400 text-white cursor-not-allowed' : 'bg-primary text-white hover:bg-secondary hover:shadow-lg hover:shadow-primary/25'
-              }`}>
-              {isSubmitting ? (
-                <span className="inline-flex items-center gap-2"><div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />{t('auth.loggingIn')}</span>
-              ) : t('auth.loginButton')}
+              className="w-full py-3.5 text-sm font-semibold tracking-wide rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer mt-2"
+              style={{ background: isSubmitting ? '#a1a1aa' : '#18181b', color: '#fff' }}>
+              {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
             </button>
           </form>
 
-          <div className="mt-6 text-center">
-            <p className="text-secondary text-sm">
-              {t('auth.noAccount')}{' '}
-              <Link href="/register" className="text-accent-dark hover:underline font-medium">{t('auth.registerNow')}</Link>
+          <div className="mt-8 text-center">
+            <p className="text-sm text-zinc-500">{t('auth.noAccount')}{' '}
+              <Link href="/register" className="text-zinc-900 font-medium hover:underline">{t('auth.registerNow')}</Link>
             </p>
           </div>
         </div>
       </div>
 
-      {/* 右侧品牌区 */}
-      <div className="hidden lg:flex lg:w-1/2 relative">
-        <Image src="/assets/images/hero/home-banner-bg.png" alt="Login" fill className="object-cover" priority sizes="50vw" />
-        <div className="absolute inset-0 bg-primary/85 flex items-center justify-center p-12">
-          <div className="text-white max-w-sm">
-            <h1 className="text-5xl font-heading font-bold mb-3 tracking-widest">KLEARVOY</h1>
-            <p className="text-lg opacity-90 mb-10">{t('auth.loginSubtitle')}</p>
-
-            {/* 价值点 */}
-            <div className="space-y-5 mb-10">
-              {[
-                { icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', text: t('auth.benefit1') },
-                { icon: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4', text: t('auth.benefit2') },
-                { icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', text: t('auth.benefit3') },
-              ].map((item, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <div className="w-6 h-6 bg-accent/20 rounded-full flex items-center justify-center flex-shrink-0">
-                    <svg className="w-3.5 h-3.5 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} />
-                    </svg>
-                  </div>
-                  <span className="text-white/85 text-sm">{item.text}</span>
-                </div>
-              ))}
-            </div>
-
-          </div>
+      {/* Right — brand panel (50% on desktop) */}
+      <div className="hidden lg:flex lg:w-5/12 relative overflow-hidden" style={{ background: '#18181b' }}>
+        <div className="absolute inset-0 opacity-30"
+          style={{ backgroundImage: 'radial-gradient(circle at 30% 40%, rgba(255,255,255,0.08) 0%, transparent 60%), radial-gradient(circle at 70% 60%, rgba(255,255,255,0.05) 0%, transparent 50%)' }} />
+        <div className="relative flex flex-col justify-center p-16 text-white">
+          <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-400 mb-8">Admin Console</p>
+          <h2 className="text-4xl font-semibold tracking-tight leading-tight mb-4">KLEARVOY</h2>
+          <p className="text-zinc-400 text-sm leading-relaxed max-w-xs">{t('auth.loginSubtitle')}</p>
         </div>
       </div>
     </div>
