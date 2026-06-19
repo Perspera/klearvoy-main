@@ -1,4 +1,3 @@
-
 package com.klearvoy.entity;
 
 import jakarta.persistence.*;
@@ -13,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class File {
+public class FileRecord {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
