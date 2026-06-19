@@ -9,6 +9,7 @@ public enum ErrorCode {
 
     // ── Authentication ──
     INVALID_CREDENTIALS  ("邮箱或密码错误",          "Invalid email or password"),
+    ACCOUNT_DISABLED     ("账户审核中，请等待管理员审核", "Account pending review, please wait for approval"),
     TOKEN_EXPIRED        ("登录已过期，请重新登录",    "Session expired, please log in again"),
     INVALID_TOKEN        ("无效的身份认证",           "Invalid authentication"),
     ACCESS_DENIED        ("权限不足",                "Access denied"),

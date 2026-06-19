@@ -48,7 +48,7 @@ public class AuthService {
         user.setPosition(request.getPosition());
         user.setSourceChannel(request.getSource());
         user.setRole("USER");
-        user.setEnabled(true);
+        user.setEnabled(false);
 
         User savedUser = userRepository.save(user);
         return convertToUserResponse(savedUser);

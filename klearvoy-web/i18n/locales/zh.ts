@@ -89,6 +89,7 @@ export default {
     registerFailed: '注册失败，请重试。',
     errors: {
       EMAIL_ALREADY_EXISTS: '该邮箱已被注册',
+      ACCOUNT_DISABLED: '账户审核中，请等待管理员审核通过',
       INVALID_CREDENTIALS: '邮箱或密码错误',
       TOKEN_EXPIRED: '登录已过期，请重新登录',
       INVALID_TOKEN: '无效的身份认证，请重新登录',
