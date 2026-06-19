@@ -22,7 +22,7 @@ export default function AdminContacts() {
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  const openDetail = (c: ContactResponse) => { setSelected(c); setReplyText(c.adminReply || ''); setShowModal(true); };
+  const openDetail = async (c: ContactResponse) => { setSelected(c); setReplyText(c.adminReply || ''); setShowModal(true); if (c.status === 'PENDING') { try { await apiClient.updateContact(c.id, { status: 'PROCESSING' }); fetchContacts(); } catch {} } };
   const handleUpdate = async (status: string) => {
     if (!selected) return;
     try { await apiClient.updateContact(selected.id, { status, adminReply: replyText }); fetchContacts(); setShowModal(false); showMsg('更新成功'); } catch { setError('更新失败'); }
@@ -49,7 +49,7 @@ export default function AdminContacts() {
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无联系记录</p> :
           <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={sm}>{h}</th>)}</tr></thead>
             <tbody>{filtered.map(c => { const sc = stColor(c.status); return (
-              <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }} onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+              <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)', background: c.status === 'PENDING' ? 'rgba(234,179,8,0.04)' : 'transparent' }} onMouseEnter={e => { e.currentTarget.style.background = c.status === 'PENDING' ? 'rgba(234,179,8,0.08)' : 'var(--admin-bg-hover)'; }} onMouseLeave={e => { e.currentTarget.style.background = c.status === 'PENDING' ? 'rgba(234,179,8,0.04)' : 'transparent'; }}>
                 <td className="py-2.5 px-3 text-sm font-medium" style={s}>{c.name}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.email}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.company || '-'}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.subject || '-'}</td>
                 <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={sc}>{stLabel(c.status)}</span></td>
                 <td className="py-2.5 px-3 text-xs" style={sm}>{new Date(c.createdAt).toLocaleDateString('zh-CN')}</td>
