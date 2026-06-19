@@ -80,6 +80,37 @@ public class ProductService {
                 getMaterialNameMap(), getInstallationMethodNameMap());
     }
 
+    @Transactional
+    public ProductResponse copyProduct(Long id) {
+        Product source = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+
+        // Generate unique copy code
+        String baseCode = source.getCompanyCode() + "-副本";
+        String newCode = baseCode;
+        int suffix = 1;
+        while (productRepository.existsByCompanyCode(newCode)) {
+            newCode = baseCode + (++suffix);
+        }
+
+        Product copy = new Product();
+        copy.setCompanyCode(newCode);
+        copy.setNameCn(source.getNameCn());
+        copy.setNameEn(source.getNameEn());
+        copy.setInstallationMethod(source.getInstallationMethod());
+        copy.setMaterial(source.getMaterial());
+        copy.setSeries(source.getSeries());
+        copy.setSubtype(source.getSubtype());
+        copy.setStatus("正常");
+        copy.setCreator(source.getCreator());
+        copy.setRemark(source.getRemark());
+        copy.setImagePath(source.getImagePath());
+        copy.setImagePaths(source.getImagePaths());
+
+        Product saved = productRepository.save(copy);
+        return ProductResponse.fromEntity(saved, getMaterialNameMap(), getInstallationMethodNameMap());
+    }
+
     private String toJson(List<String> paths) {
         try {
             return objectMapper.writeValueAsString(paths);

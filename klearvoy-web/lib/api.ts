@@ -545,7 +545,12 @@ class ApiClient {
         return this.handleResponse(r);
     }
 
-    // ====== 用户管理 ======
+    async copyProduct(id: number): Promise<ApiResponse<ProductResponse>> {
+    const r = await fetch(`${API_BASE_URL}/api/products/${id}/copy`, { method: 'POST', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+
+  // ====== 用户管理 ======
 
     async getUsers(): Promise<ApiResponse<UserResponse[]>> {
         const r = await fetch(`${API_BASE_URL}/api/admin/users`, { method: 'GET', headers: this.getHeaders() });

@@ -66,6 +66,13 @@ public class ProductController {
         ProductResponse response = productService.getProductById(id);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
+
+    @PostMapping("/{id}/copy")
+    public ResponseEntity<ApiResponse<ProductResponse>> copyProduct(@PathVariable Long id) {
+        ProductResponse response = productService.copyProduct(id);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("复制成功", response));
+    }
     
     @GetMapping("/code/{companyCode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCompanyCode(@PathVariable String companyCode) {
