@@ -8,12 +8,11 @@ import { useAuth } from '@/lib/auth';
 import { apiClient, type PageResponse, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
 
 interface DashboardStats {
-  products: { total: number; monthly: number };
-  series: number;
-  contacts: { total: number; monthly: number };
-  users: { total: number; monthly: number };
+  products: { total: number; monthly: number }; series: number;
+  contacts: { total: number; monthly: number }; users: { total: number; monthly: number };
 }
 interface RecentItem { label: string; detail: string; time: string; href?: string; }
+type TrendData = { month: string; products: number; contacts: number; users: number }[];
 
 const statDefs = [
   { key: 'products' as const, label: '产品总数', color: '#2563eb', bg: 'rgba(37,99,235,0.06)' },
@@ -104,25 +103,29 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<DashboardStats>({ products: { total: 0, monthly: 0 }, series: 0, contacts: { total: 0, monthly: 0 }, users: { total: 0, monthly: 0 } });
   const [recentProducts, setRecentProducts] = useState<RecentItem[]>([]);
   const [recentContacts, setRecentContacts] = useState<RecentItem[]>([]);
+  const [trend, setTrend] = useState<TrendData>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchDashboardData = useCallback(async () => {
     try {
       const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
-        apiClient.getProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 5), apiClient.getUsers(),
+        apiClient.getProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(),
       ]);
       const now = new Date();
       const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       let pt = 0, pm = 0;
+      let allProducts: ProductResponse[] = [];
+      let allContacts: ContactResponse[] = [];
+      let allUsers: UserResponse[] = [];
       if (productsRes.success && productsRes.data) {
         const pd = productsRes.data as unknown as PageResponse<ProductResponse>;
         pt = pd.totalElements ?? 0;
         if (pt > 0) {
           const ar = await apiClient.getProducts(0, Math.min(pt, 500));
           if (ar.success && ar.data) {
-            const all = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
-            pm = all.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
-            setRecentProducts(all.slice(0, 5).map(p => ({
+            allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
+            pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
+            setRecentProducts(allProducts.slice(0, 5).map(p => ({
               label: p.nameCn || p.nameEn || p.companyCode || '未命名',
               detail: `${p.seriesName || ''}  ${p.material || ''}`,
               time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
@@ -135,20 +138,34 @@ export default function AdminDashboard() {
       if (seriesRes.success && seriesRes.data) sc = (seriesRes.data as unknown as Array<{id:number}>).length;
       let ct = 0, cm = 0;
       if (contactsRes.success && contactsRes.data) {
-        const c = (contactsRes.data as unknown as PageResponse<ContactResponse>).content ?? [];
-        ct = (contactsRes.data as unknown as PageResponse<ContactResponse>).totalElements ?? c.length;
-        cm = c.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
-        setRecentContacts(c.slice(0, 5).map(x => ({
+        allContacts = (contactsRes.data as unknown as PageResponse<ContactResponse>).content ?? [];
+        ct = (contactsRes.data as unknown as PageResponse<ContactResponse>).totalElements ?? allContacts.length;
+        cm = allContacts.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
+        setRecentContacts(allContacts.slice(0, 5).map(x => ({
           label: x.name || x.email || '-', detail: `${x.company || ''}  ${x.subject || ''}`,
           time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
         })));
       }
       let ut = 0, um = 0;
       if (usersRes.success && usersRes.data) {
-        const u = usersRes.data as UserResponse[];
-        ut = u.length; um = u.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
+        allUsers = usersRes.data as UserResponse[];
+        ut = allUsers.length; um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
       }
       setStats({ products: { total: pt, monthly: pm }, series: sc, contacts: { total: ct, monthly: cm }, users: { total: ut, monthly: um } });
+
+      // Build 6-month trend
+      const months: { label: string; start: Date; end: Date }[] = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push({ label: `${d.getMonth() + 1}月`, start: d, end: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59) });
+      }
+      const trendData: TrendData = months.map(m => {
+        const pCount = (allProducts ?? []).filter(p => p.createdAt && new Date(p.createdAt) >= m.start && new Date(p.createdAt) <= m.end).length;
+        const cCount = (allContacts ?? []).filter(c => c.createdAt && new Date(c.createdAt) >= m.start && new Date(c.createdAt) <= m.end).length;
+        const uCount = (allUsers ?? []).filter(u => u.createdAt && new Date(u.createdAt) >= m.start && new Date(u.createdAt) <= m.end).length;
+        return { month: m.label, products: pCount, contacts: cCount, users: uCount };
+      });
+      setTrend(trendData);
     } catch (err) { console.error('Dashboard error:', err); }
     finally { setLoading(false); }
   }, []);
@@ -167,6 +184,9 @@ export default function AdminDashboard() {
   }
 
   const sv = [stats.products, stats.contacts, stats.users, { total: stats.series, monthly: null as number | null }];
+
+  // Trend chart — find max value for scaling
+  const trendMax = Math.max(1, ...trend.flatMap(t => [t.products, t.contacts, t.users]));
 
   return (
     <div className="space-y-6">
@@ -189,6 +209,30 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]} idx={i} />)}
       </div>
+
+      {/* Trend Chart */}
+      {trend.length > 0 && (
+        <div className="admin-card p-6">
+          <h2 className="text-sm font-semibold tracking-tight mb-4" style={{ color: 'var(--admin-text)' }}>近 6 个月趋势</h2>
+          <div className="flex items-end gap-1 h-32" style={{ borderBottom: '1px solid var(--admin-border)' }}>
+            {trend.map((t, i) => (
+              <div key={i} className="flex-1 flex items-end justify-center gap-[2px] h-full pb-0.5">
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.products / trendMax) * 100}%`, background: '#2563eb', minHeight: t.products > 0 ? 2 : 0 }} title={`产品: ${t.products}`} />
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.contacts / trendMax) * 100}%`, background: '#059669', minHeight: t.contacts > 0 ? 2 : 0 }} title={`联系: ${t.contacts}`} />
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.users / trendMax) * 100}%`, background: '#d97706', minHeight: t.users > 0 ? 2 : 0 }} title={`用户: ${t.users}`} />
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-1 mt-2">
+            {trend.map((t, i) => <div key={i} className="flex-1 text-center"><span className="text-[10px]" style={{ color: 'var(--admin-text-muted)' }}>{t.month}</span></div>)}
+          </div>
+          <div className="flex items-center justify-center gap-6 mt-4">
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#2563eb' }} /> 产品</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#059669' }} /> 联系</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#d97706' }} /> 用户</span>
+          </div>
+        </div>
+      )}
 
       {/* Content Grid — 3:2 ratio on desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
