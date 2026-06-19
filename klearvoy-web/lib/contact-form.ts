@@ -11,6 +11,7 @@ export interface FormErrors {
   name?: string;
   email?: string;
   message?: string;
+  [key: string]: string | undefined;
 }
 
 export const validateForm = (data: ContactFormData): FormErrors => {
