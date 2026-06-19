@@ -3,7 +3,7 @@ package com.klearvoy.service;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
-import com.klearvoy.entity.File;
+import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
@@ -38,7 +38,7 @@ public class FileServiceTest {
     private FileService fileService;
 
     private MockMultipartFile testFile;
-    private File testFileEntity;
+    private FileRecord testFileEntity;
 
     @BeforeEach
     void setUp() {
@@ -49,7 +49,7 @@ public class FileServiceTest {
                 "test image content".getBytes()
         );
 
-        testFileEntity = new File();
+        testFileEntity = new FileRecord();
         testFileEntity.setId(1L);
         testFileEntity.setOriginalName("test-image.jpg");
         testFileEntity.setFileName("abc123.jpg");
@@ -71,7 +71,7 @@ public class FileServiceTest {
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products")))
                 .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
-        when(fileRepository.save(any(File.class))).thenReturn(testFileEntity);
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         FileResponse response = fileService.uploadFile(
                 testFile,
@@ -88,7 +88,7 @@ public class FileServiceTest {
         assertEquals("products", response.getBusinessType());
 
         verify(aliOssUtil, times(1)).upload(any(), eq("products"));
-        verify(fileRepository, times(1)).save(any(File.class));
+        verify(fileRepository, times(1)).save(any(FileRecord.class));
     }
 
     @Test
@@ -152,7 +152,7 @@ public class FileServiceTest {
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products")))
                 .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
-        when(fileRepository.save(any(File.class))).thenReturn(testFileEntity);
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         BatchUploadResponse response = fileService.batchUpload(
                 files,
@@ -193,7 +193,7 @@ public class FileServiceTest {
     @Test
     @DisplayName("测试获取文件列表成功")
     void testGetFilesByBusinessType_Success() {
-        List<File> files = Arrays.asList(testFileEntity);
+        List<FileRecord> files = Arrays.asList(testFileEntity);
         when(fileRepository.findByBusinessType("products")).thenReturn(files);
 
         List<FileResponse> response = fileService.getFilesByBusinessType("products");
@@ -206,12 +206,12 @@ public class FileServiceTest {
     @Test
     @DisplayName("测试按业务ID获取文件列表成功")
     void testGetFilesByBusinessTypeAndId_Success() {
-        File fileWithBusinessId = new File();
+        FileRecord fileWithBusinessId = new FileRecord();
         fileWithBusinessId.setId(1L);
         fileWithBusinessId.setBusinessId("123");
         fileWithBusinessId.setBusinessType("products");
 
-        List<File> files = Arrays.asList(fileWithBusinessId);
+        List<FileRecord> files = Arrays.asList(fileWithBusinessId);
         when(fileRepository.findByBusinessTypeAndBusinessId("products", "123")).thenReturn(files);
 
         List<FileResponse> response = fileService.getFilesByBusinessTypeAndId("products", "123");
