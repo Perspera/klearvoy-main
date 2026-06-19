@@ -1,8 +1,9 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.dto.request.DictCreateRequest;
 import com.klearvoy.dto.response.ApiResponse;
-import com.klearvoy.entity.Material;
-import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.dto.response.DictResponse;
+import com.klearvoy.service.MaterialService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,122 +18,70 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class MaterialControllerTest {
 
     @Mock
-    private MaterialRepository materialRepository;
+    private MaterialService service;
 
     @InjectMocks
-    private MaterialController materialController;
+    private MaterialController controller;
 
-    private List<Material> testMaterials;
+    private List<DictResponse> testData;
 
     @BeforeEach
     void setUp() {
-        Material material1 = new Material();
-        material1.setCode("ZA");
-        material1.setName("锌合金");
-
-        Material material2 = new Material();
-        material2.setCode("SS");
-        material2.setName("不锈钢");
-
-        Material material3 = new Material();
-        material3.setCode("AL");
-        material3.setName("铝合金");
-
-        Material material4 = new Material();
-        material4.setCode("BR");
-        material4.setName("黄铜");
-
-        testMaterials = Arrays.asList(material1, material2, material3, material4);
-    }
-
-    @Test
-    @DisplayName("测试获取所有材质 - 成功")
-    void testGetAllMaterials_Success() {
-        when(materialRepository.findAll()).thenReturn(testMaterials);
-
-        ResponseEntity<ApiResponse<List<Material>>> response = materialController.getAllMaterials();
-
-        assertNotNull(response);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isSuccess());
-        assertEquals("查询成功", response.getBody().getMessage());
-        assertNotNull(response.getBody().getData());
-        assertEquals(4, response.getBody().getData().size());
-        assertEquals("ZA", response.getBody().getData().get(0).getCode());
-        assertEquals("锌合金", response.getBody().getData().get(0).getName());
-    }
-
-    @Test
-    @DisplayName("测试获取所有材质 - 空列表")
-    void testGetAllMaterials_Empty() {
-        when(materialRepository.findAll()).thenReturn(Arrays.asList());
-
-        ResponseEntity<ApiResponse<List<Material>>> response = materialController.getAllMaterials();
-
-        assertNotNull(response);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().isSuccess());
-        assertNotNull(response.getBody().getData());
-        assertEquals(0, response.getBody().getData().size());
-    }
-
-    @Test
-    @DisplayName("测试获取所有材质 - 单个材质")
-    void testGetAllMaterials_Single() {
-        Material singleMaterial = new Material();
-        singleMaterial.setCode("ZA");
-        singleMaterial.setName("锌合金");
-
-        when(materialRepository.findAll()).thenReturn(Arrays.asList(singleMaterial));
-
-        ResponseEntity<ApiResponse<List<Material>>> response = materialController.getAllMaterials();
-
-        assertNotNull(response);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(1, response.getBody().getData().size());
-        assertEquals("ZA", response.getBody().getData().get(0).getCode());
-    }
-
-    @Test
-    @DisplayName("测试获取所有材质 - 数据库异常")
-    void testGetAllMaterials_Exception() {
-        when(materialRepository.findAll()).thenThrow(new RuntimeException("数据库连接失败"));
-
-        assertThrows(RuntimeException.class, () -> {
-            materialController.getAllMaterials();
-        });
-    }
-
-    @Test
-    @DisplayName("测试获取所有材质 - 所有预置材质")
-    void testGetAllMaterials_AllPreset() {
-        Material material5 = new Material();
-        material5.setCode("PL");
-        material5.setName("塑料");
-
-        Material material6 = new Material();
-        material6.setCode("WO");
-        material6.setName("实木");
-
-        List<Material> allMaterials = Arrays.asList(
-                testMaterials.get(0), testMaterials.get(1), 
-                testMaterials.get(2), testMaterials.get(3), 
-                material5, material6
+        testData = Arrays.asList(
+            new DictResponse(1L, "ZA", "锌合金", null),
+            new DictResponse(2L, "SS", "不锈钢", null),
+            new DictResponse(3L, "AL", "铝合金", null)
         );
-        when(materialRepository.findAll()).thenReturn(allMaterials);
+    }
 
-        ResponseEntity<ApiResponse<List<Material>>> response = materialController.getAllMaterials();
+    @Test
+    @DisplayName("获取所有 — 成功")
+    void testGetAll_Success() {
+        when(service.getAll()).thenReturn(testData);
+        var response = controller.getAll();
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(3, response.getBody().getData().size());
+        assertEquals("ZA", response.getBody().getData().get(0).getCode());
+    }
 
-        assertNotNull(response);
-        assertEquals(6, response.getBody().getData().size());
+    @Test
+    @DisplayName("获取所有 — 空列表")
+    void testGetAll_Empty() {
+        when(service.getAll()).thenReturn(Arrays.asList());
+        assertEquals(0, controller.getAll().getBody().getData().size());
+    }
+
+    @Test
+    @DisplayName("创建 — 成功")
+    void testCreate_Success() {
+        DictResponse resp = new DictResponse(4L, "BR", "黄铜", null);
+        when(service.create(any(DictCreateRequest.class))).thenReturn(resp);
+        var response = controller.create(new DictCreateRequest("黄铜", "BR", null));
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertEquals("BR", response.getBody().getData().getCode());
+    }
+
+    @Test
+    @DisplayName("删除 — 成功")
+    void testDelete_Success() {
+        doNothing().when(service).delete(1L);
+        var response = controller.delete(1L);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(response.getBody().isSuccess());
+    }
+
+    @Test
+    @DisplayName("删除 — 不存在")
+    void testDelete_NotFound() {
+        doThrow(new com.klearvoy.exception.ResourceNotFoundException("材质", "id", 999L))
+            .when(service).delete(999L);
+        assertThrows(com.klearvoy.exception.ResourceNotFoundException.class, () -> controller.delete(999L));
     }
 }

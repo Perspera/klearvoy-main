@@ -143,6 +143,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <>
             <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
             <script
+              suppressHydrationWarning
               dangerouslySetInnerHTML={{
                 __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');`,
               }}
@@ -150,6 +151,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </>
         )}
         <script
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `window.__NEXT_LANGUAGE__ = "${lang}";`,
           }}
