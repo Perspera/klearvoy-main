@@ -3,7 +3,7 @@ package com.klearvoy.service;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
-import com.klearvoy.entity.File;
+import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
@@ -42,7 +42,7 @@ public class FileService {
         try {
             String fileUrl = aliOssUtil.upload(file, businessType);
 
-            File fileEntity = new File();
+            FileRecord fileEntity = new FileRecord();
             fileEntity.setOriginalName(originalName);
             fileEntity.setFileName(fileName);
             fileEntity.setFileUrl(fileUrl);
@@ -55,7 +55,7 @@ public class FileService {
             fileEntity.setUploaderId(uploaderId);
             fileEntity.setUploaderName(uploaderName);
 
-            File savedFile = fileRepository.save(fileEntity);
+            FileRecord savedFile = fileRepository.save(fileEntity);
             return FileResponse.fromEntity(savedFile);
         } catch (Exception e) {
             throw new BusinessException("文件上传失败: " + e.getMessage());
@@ -97,7 +97,7 @@ public class FileService {
         String suffix = getFileSuffix(originalName);
         String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
 
-        File fileEntity = new File();
+        FileRecord fileEntity = new FileRecord();
         fileEntity.setOriginalName(originalName);
         fileEntity.setFileName(fileName);
         fileEntity.setFileUrl(fileUrl);
@@ -110,7 +110,7 @@ public class FileService {
         fileEntity.setUploaderId(uploaderId);
         fileEntity.setUploaderName(uploaderName);
 
-        File savedFile = fileRepository.save(fileEntity);
+        FileRecord savedFile = fileRepository.save(fileEntity);
         return FileResponse.fromEntity(savedFile);
     }
 
@@ -127,14 +127,14 @@ public class FileService {
     }
 
     public FileResponse getFileById(Long id) {
-        File file = fileRepository.findById(id)
+        FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
         return FileResponse.fromEntity(file);
     }
 
     @Transactional
     public void deleteFile(Long id) {
-        File file = fileRepository.findById(id)
+        FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
 
         try {

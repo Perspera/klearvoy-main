@@ -1,7 +1,7 @@
 
 package com.klearvoy.dto.response;
 
-import com.klearvoy.entity.File;
+import com.klearvoy.entity.FileRecord;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -28,7 +28,7 @@ public class FileResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
-    public static FileResponse fromEntity(File file) {
+    public static FileResponse fromEntity(FileRecord file) {
         FileResponse response = new FileResponse();
         response.setId(file.getId());
         response.setOriginalName(file.getOriginalName());
