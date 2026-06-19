@@ -21,21 +21,31 @@
   --gray-800: #1F2937;
   --gray-900: #111827;
 
-  /* Admin Dark Theme */
-  --admin-bg: #0a0a0f;
-  --admin-bg-card: #111118;
-  --admin-bg-hover: #1a1a24;
-  --admin-glass: rgba(255,255,255,0.03);
-  --admin-text: #f1f1f3;
-  --admin-text-secondary: #8b8b96;
-  --admin-text-muted: #5c5c6a;
-  --admin-border: rgba(255,255,255,0.06);
-  --admin-cyan: #06d6f0;
-  --admin-cyan-glow: rgba(6,214,240,0.15);
+  /* Admin Warm Light Theme */
+  --admin-bg: #faf8f5;
+  --admin-bg-card: #ffffff;
+  --admin-bg-hover: #f5f1ed;
+  --admin-glass: rgba(0,0,0,0.02);
+  --admin-text: #1e1b18;
+  --admin-text-secondary: #6b6560;
+  --admin-text-muted: #9c9690;
+  --admin-border: #ece8e3;
+  --admin-blue: #3b82f6;
+  --admin-blue-bg: rgba(59,130,246,0.08);
+  --admin-green: #10b981;
+  --admin-green-bg: rgba(16,185,129,0.08);
+  --admin-amber: #f59e0b;
+  --admin-amber-bg: rgba(245,158,11,0.08);
+  --admin-purple: #8b5cf6;
+  --admin-purple-bg: rgba(139,92,246,0.08);
+
+  /* Alias old names for backward compat */
+  --admin-cyan: #3b82f6;
+  --admin-cyan-glow: rgba(59,130,246,0.1);
   --admin-emerald: #10b981;
-  --admin-emerald-glow: rgba(16,185,129,0.15);
-  --admin-purple: #a855f7;
-  --admin-purple-glow: rgba(168,85,247,0.15);
+  --admin-emerald-glow: rgba(16,185,129,0.1);
+  --admin-purple: #8b5cf6;
+  --admin-purple-glow: rgba(139,92,246,0.1);
 }
 
 @theme inline {
@@ -185,6 +195,21 @@
   100% { transform: translateY(400%); }
 }
 
+@keyframes drawer-in {
+  from { transform: translateX(-100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes drawer-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(-100%); opacity: 0; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* ========== Admin Dark Theme Utility Classes ========== */
 
 .admin-dark {
@@ -194,14 +219,32 @@
 
 .admin-card {
   background: var(--admin-bg-card);
-  border: 1px solid var(--admin-border);
-  border-radius: 16px;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 8px rgba(0,0,0,0.04);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .admin-card:hover {
-  border-color: rgba(255,255,255,0.1);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  box-shadow: 0 2px 4px rgba(0,0,0,0.06), 0 8px 16px rgba(0,0,0,0.08);
+}
+
+/* Drawer overlay */
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(2px);
+  z-index: 45;
+  animation: fade-in 0.2s ease;
+}
+
+.drawer-open {
+  animation: drawer-in 0.3s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.drawer-closed {
+  animation: drawer-out 0.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+  pointer-events: none;
 }
 
 .admin-glass-card {
@@ -212,45 +255,32 @@
 }
 
 .admin-glow-cyan {
-  box-shadow: 0 0 20px var(--admin-cyan-glow), inset 0 1px 0 rgba(255,255,255,0.05);
+  box-shadow: 0 0 0 1px rgba(59,130,246,0.1), 0 4px 12px rgba(59,130,246,0.08);
 }
 
 .admin-glow-emerald {
-  box-shadow: 0 0 20px var(--admin-emerald-glow), inset 0 1px 0 rgba(255,255,255,0.05);
+  box-shadow: 0 0 0 1px rgba(16,185,129,0.1), 0 4px 12px rgba(16,185,129,0.08);
 }
 
 .admin-glow-purple {
-  box-shadow: 0 0 20px var(--admin-purple-glow), inset 0 1px 0 rgba(255,255,255,0.05);
+  box-shadow: 0 0 0 1px rgba(139,92,246,0.1), 0 4px 12px rgba(139,92,246,0.08);
 }
 
 .admin-text-gradient-cyan {
-  background: linear-gradient(135deg, #06d6f0 0%, #a855f7 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--admin-blue);
 }
 
 .admin-text-gradient-warm {
-  background: linear-gradient(135deg, #10b981 0%, #06d6f0 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--admin-green);
 }
 
-/* Sidebar scan line effect */
+/* Sidebar — warm light */
 .sidebar-glow {
   position: relative;
 }
 
 .sidebar-glow::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 80px;
-  background: linear-gradient(180deg, rgba(6,214,240,0.05) 0%, transparent 100%);
-  pointer-events: none;
+  display: none;
 }
 
 /* Stat icon ring */
@@ -259,16 +289,7 @@
 }
 
 .stat-icon-ring::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  padding: 2px;
-  background: linear-gradient(135deg, rgba(6,214,240,0.4), transparent);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  display: none;
 }
 
 /* Glow dot pulse */
@@ -276,37 +297,37 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--admin-emerald);
+  background: var(--admin-green);
   animation: breathe 2s ease-in-out infinite;
 }
 
 /* Chart bar */
 .chart-bar-cyan {
-  background: linear-gradient(180deg, var(--admin-cyan) 0%, rgba(6,214,240,0.2) 100%);
+  background: var(--admin-blue);
   border-radius: 4px 4px 0 0;
   min-height: 4px;
   transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .chart-bar-emerald {
-  background: linear-gradient(180deg, var(--admin-emerald) 0%, rgba(16,185,129,0.2) 100%);
+  background: var(--admin-green);
   border-radius: 4px 4px 0 0;
   min-height: 4px;
   transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .chart-bar-purple {
-  background: linear-gradient(180deg, var(--admin-purple) 0%, rgba(168,85,247,0.2) 100%);
+  background: var(--admin-purple);
   border-radius: 4px 4px 0 0;
   min-height: 4px;
   transition: height 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Nav item glow indicator */
+/* Nav item indicator — simplified for light */
 .nav-indicator {
   width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, var(--admin-cyan), var(--admin-purple));
+  border-radius: 0 6px 6px 0;
+  background: var(--admin-blue);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
@@ -325,7 +346,6 @@
   border-radius: 999px;
   font-size: 11px;
   font-weight: 500;
-  background: var(--admin-emerald-glow);
-  color: var(--admin-emerald);
-  border: 1px solid rgba(16,185,129,0.2);
+  background: var(--admin-green-bg);
+  color: var(--admin-green);
 }
