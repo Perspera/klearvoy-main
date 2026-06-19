@@ -89,6 +89,7 @@ export default {
     registerFailed: 'Registration failed. Please try again.',
     errors: {
       EMAIL_ALREADY_EXISTS: 'This email is already registered',
+      ACCOUNT_DISABLED: 'Account pending review, please wait for admin approval',
       INVALID_CREDENTIALS: 'Invalid email or password',
       TOKEN_EXPIRED: 'Session expired, please log in again',
       INVALID_TOKEN: 'Invalid authentication, please log in again',
