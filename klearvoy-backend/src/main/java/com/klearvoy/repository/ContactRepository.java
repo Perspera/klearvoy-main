@@ -10,6 +10,4 @@ import org.springframework.stereotype.Repository;
 public interface ContactRepository extends JpaRepository<Contact, Long> {
     
     Page<Contact> findByStatus(String status, Pageable pageable);
-    
-    Page<Contact> findAllByOrderByCreatedAtDesc(Pageable pageable);
 }

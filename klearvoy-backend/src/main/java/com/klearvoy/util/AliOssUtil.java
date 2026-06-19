@@ -3,6 +3,8 @@ package com.klearvoy.util;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
 import com.aliyun.oss.model.OSSObject;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -32,11 +34,37 @@ public class AliOssUtil {
     @Value("${aliyun.oss.access-key-secret}")
     private String accessKeySecret;
 
+    private OSS ossClient;
+
+    @PostConstruct
+    public void init() {
+        if (isConfigured()) {
+            this.ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
+            log.info("OSS client initialized for bucket: {}", bucketName);
+        } else {
+            log.warn("OSS not configured — running in development mode with mock URLs");
+        }
+    }
+
+    @PreDestroy
+    public void destroy() {
+        if (ossClient != null) {
+            ossClient.shutdown();
+        }
+    }
+
     private boolean isConfigured() {
-        return accessKeyId != null && !accessKeyId.isEmpty() && 
-               !accessKeyId.equals("your-access-key-id") &&
-               accessKeySecret != null && !accessKeySecret.isEmpty() &&
-               !accessKeySecret.equals("your-access-key-secret");
+        return accessKeyId != null && !accessKeyId.isEmpty()
+            && !accessKeyId.startsWith("${")
+            && accessKeySecret != null && !accessKeySecret.isEmpty()
+            && !accessKeySecret.startsWith("${");
+    }
+
+    private OSS getClient() {
+        if (ossClient == null) {
+            throw new IllegalStateException("OSS client is not configured");
+        }
+        return ossClient;
     }
 
     /**
@@ -82,13 +110,8 @@ public class AliOssUtil {
             return "https://mock-oss.example.com/" + bucketName + "/" + objectName;
         }
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            ossClient.putObject(bucketName, objectName, file.getInputStream());
-            return "https://" + bucketName + "." + endpoint + "/" + objectName;
-        } finally {
-            ossClient.shutdown();
-        }
+        getClient().putObject(bucketName, objectName, file.getInputStream());
+        return "https://" + bucketName + "." + endpoint + "/" + objectName;
     }
 
     /**
@@ -102,13 +125,8 @@ public class AliOssUtil {
             return "https://mock-oss.example.com/" + bucketName + "/" + objectName;
         }
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            ossClient.putObject(bucketName, objectName, inputStream);
-            return "https://" + bucketName + "." + endpoint + "/" + objectName;
-        } finally {
-            ossClient.shutdown();
-        }
+        getClient().putObject(bucketName, objectName, inputStream);
+        return "https://" + bucketName + "." + endpoint + "/" + objectName;
     }
 
     /**
@@ -136,21 +154,15 @@ public class AliOssUtil {
         }
 
         Date expiration = new Date(System.currentTimeMillis() + expirationSeconds * 1000);
+        URL url = getClient().generatePresignedUrl(bucketName, objectName, expiration);
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            URL url = ossClient.generatePresignedUrl(bucketName, objectName, expiration);
-
-            Map<String, String> result = new HashMap<>();
-            result.put("uploadUrl", url.toString());
-            result.put("fileUrl", fileUrl);
-            result.put("filePath", objectName);
-            result.put("fileName", storageFileName);
-            result.put("expirationSeconds", String.valueOf(expirationSeconds));
-            return result;
-        } finally {
-            ossClient.shutdown();
-        }
+        Map<String, String> result = new HashMap<>();
+        result.put("uploadUrl", url.toString());
+        result.put("fileUrl", fileUrl);
+        result.put("filePath", objectName);
+        result.put("fileName", storageFileName);
+        result.put("expirationSeconds", String.valueOf(expirationSeconds));
+        return result;
     }
 
     /**
@@ -162,12 +174,7 @@ public class AliOssUtil {
             return;
         }
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            ossClient.deleteObject(bucketName, filePath);
-        } finally {
-            ossClient.shutdown();
-        }
+        getClient().deleteObject(bucketName, filePath);
     }
 
     /**
@@ -179,12 +186,7 @@ public class AliOssUtil {
             return false;
         }
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            return ossClient.doesObjectExist(bucketName, filePath);
-        } finally {
-            ossClient.shutdown();
-        }
+        return getClient().doesObjectExist(bucketName, filePath);
     }
 
     /**
@@ -196,12 +198,7 @@ public class AliOssUtil {
             return 0L;
         }
 
-        OSS ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-        try {
-            OSSObject ossObject = ossClient.getObject(bucketName, filePath);
-            return ossObject.getObjectMetadata().getContentLength();
-        } finally {
-            ossClient.shutdown();
-        }
+        OSSObject ossObject = getClient().getObject(bucketName, filePath);
+        return ossObject.getObjectMetadata().getContentLength();
     }
 }
