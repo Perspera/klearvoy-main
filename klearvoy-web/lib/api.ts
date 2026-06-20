@@ -255,7 +255,7 @@ class ApiClient {
   }
 
   async sendContactForm(formData: any): Promise<ApiResponse<any>> {
-    const response = await fetch(`${API_BASE_URL}/api/contact`, {
+    const response = await fetch(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(formData),
