@@ -29,28 +29,93 @@ const FlagCN = () => (
 const FlagGB = () => (
   <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#012169" />
-    {/* White diagonals */}
     <path d="M0 0l30 20M30 0L0 20" stroke="#fff" strokeWidth="4" />
-    {/* Red diagonals */}
     <path d="M0 0l30 20M30 0L0 20" stroke="#C8102E" strokeWidth="2" />
-    {/* White cross */}
     <path d="M15 0v20M0 10h30" stroke="#fff" strokeWidth="6" />
-    {/* Red cross */}
     <path d="M15 0v20M0 10h30" stroke="#C8102E" strokeWidth="3" />
+  </svg>
+);
+
+/** 俄罗斯国旗 — 白蓝红三色 */
+const FlagRU = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect y="0" width="30" height="6.67" fill="#fff" />
+    <rect y="6.67" width="30" height="6.67" fill="#0039A6" />
+    <rect y="13.33" width="30" height="6.67" fill="#D52B1E" />
+  </svg>
+);
+
+/** 西班牙国旗 — 红黄红 */
+const FlagES = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#C60B1E" />
+    <rect y="5" width="30" height="10" fill="#FFC400" />
+  </svg>
+);
+
+/** 巴西国旗 — 绿底黄菱形蓝球 */
+const FlagBR = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#009B3A" />
+    <polygon points="15,2 25,10 15,18 5,10" fill="#FEDF00" />
+    <circle cx="15" cy="10" r="5" fill="#002776" />
+  </svg>
+);
+
+/** 沙特阿拉伯国旗 — 绿底白字 */
+const FlagSA = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#006C35" />
+    <text x="15" y="14" textAnchor="middle" fontSize="8" fill="#fff" fontWeight="bold">الله</text>
+  </svg>
+);
+
+/** 以色列国旗 — 白底蓝条+大卫星 */
+const FlagIL = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect width="30" height="20" fill="#fff" />
+    <rect y="0" width="30" height="3.5" fill="#0038B8" />
+    <rect y="16.5" width="30" height="3.5" fill="#0038B8" />
+    <polygon points="15,4 17,9 22,9 18,12 19.5,17 15,14 10.5,17 12,12 8,9 13,9" fill="none" stroke="#0038B8" strokeWidth="0.8" />
+  </svg>
+);
+
+/** 波兰国旗 — 白红双色 */
+const FlagPL = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect y="0" width="30" height="10" fill="#fff" />
+    <rect y="10" width="30" height="10" fill="#DC143C" />
+  </svg>
+);
+
+/** 塞尔维亚国旗 — 红蓝白三色 */
+const FlagRS = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect y="0" width="30" height="6.67" fill="#C6363C" />
+    <rect y="6.67" width="30" height="6.67" fill="#0C4076" />
+    <rect y="13.33" width="30" height="6.67" fill="#fff" />
+  </svg>
+);
+
+/** 乌克兰国旗 — 蓝黄双色 */
+const FlagUA = () => (
+  <svg viewBox="0 0 30 20" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+    <rect y="0" width="30" height="10" fill="#0057B7" />
+    <rect y="10" width="30" height="10" fill="#FFD700" />
   </svg>
 );
 
 const languages: LanguageOption[] = [
   { code: 'zh', label: '中文', flag: <FlagCN /> },
   { code: 'en', label: 'English', flag: <FlagGB /> },
-  { code: 'ru', label: 'Русский', flag: <span className="text-lg leading-none">🇷🇺</span> },
-  { code: 'es', label: 'Español', flag: <span className="text-lg leading-none">🇪🇸</span> },
-  { code: 'pt', label: 'Português', flag: <span className="text-lg leading-none">🇧🇷</span> },
-  { code: 'ar', label: 'العربية', flag: <span className="text-lg leading-none">🇸🇦</span> },
-  { code: 'he', label: 'עברית', flag: <span className="text-lg leading-none">🇮🇱</span> },
-  { code: 'pl', label: 'Polski', flag: <span className="text-lg leading-none">🇵🇱</span> },
-  { code: 'sr', label: 'Srpski', flag: <span className="text-lg leading-none">🇷🇸</span> },
-  { code: 'uk', label: 'Українська', flag: <span className="text-lg leading-none">🇺🇦</span> },
+  { code: 'ru', label: 'Русский', flag: <FlagRU /> },
+  { code: 'es', label: 'Español', flag: <FlagES /> },
+  { code: 'pt', label: 'Português', flag: <FlagBR /> },
+  { code: 'ar', label: 'العربية', flag: <FlagSA /> },
+  { code: 'he', label: 'עברית', flag: <FlagIL /> },
+  { code: 'pl', label: 'Polski', flag: <FlagPL /> },
+  { code: 'sr', label: 'Srpski', flag: <FlagRS /> },
+  { code: 'uk', label: 'Українська', flag: <FlagUA /> },
 ];
 
 interface LanguageSwitcherProps {

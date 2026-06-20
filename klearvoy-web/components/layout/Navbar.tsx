@@ -83,7 +83,7 @@ const Navbar: React.FC = () => {
           <div className="hidden md:flex items-center gap-6">
             <LanguageSwitcher />
 
-            {isAuthenticated ? (
+            {isAuthenticated && (
               <div className="flex items-center gap-4">
                 <span className={`text-sm ${scrolled ? 'text-gray-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
@@ -102,15 +102,6 @@ const Navbar: React.FC = () => {
                 >
                   {t('nav.logout')}
                 </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-3">
-                <Link href="/login" className={`text-sm font-medium ${scrolled ? 'text-gray-400' : 'text-white/80'} hover:text-white transition-colors`}>
-                  {t('nav.login')}
-                </Link>
-                <Link href="/register" className="bg-accent text-white px-4 py-2 text-sm font-medium rounded-full hover:bg-accent-dark transition-all">
-                  {t('nav.register')}
-                </Link>
               </div>
             )}
           </div>
@@ -153,7 +144,7 @@ const Navbar: React.FC = () => {
                 <LanguageSwitcher />
               </div>
 
-              {isAuthenticated ? (
+              {isAuthenticated && (
                 <div className="space-y-3">
                   <p className="text-sm text-gray-400 px-4">
                     {t('nav.welcome', { name: user?.name })}
@@ -173,17 +164,6 @@ const Navbar: React.FC = () => {
                   >
                     {t('nav.logout')}
                   </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <Link href="/login" onClick={() => setIsMenuOpen(false)}
-                    className="block w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium rounded-full hover:bg-white/20 transition-colors">
-                    {t('nav.login')}
-                  </Link>
-                  <Link href="/register" onClick={() => setIsMenuOpen(false)}
-                    className="block w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium rounded-full hover:bg-accent-dark transition-colors">
-                    {t('nav.register')}
-                  </Link>
                 </div>
               )}
             </div>
