@@ -119,6 +119,23 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.INVALID_TOKEN, HttpStatus.UNAUTHORIZED, request);
     }
 
+    // ==================== Rate Limit ====================
+
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<ApiResponse<Object>> handleRateLimit(
+            RateLimitException ex, HttpServletRequest request) {
+        log.warn("Rate limit exceeded [{} {}]: {}s remaining", request.getMethod(), request.getRequestURI(), ex.getRetryAfterSeconds());
+        ApiResponse<Object> body = new ApiResponse<>();
+        body.setSuccess(false);
+        body.setMessage("RATE_LIMITED");
+        body.setDescription("请求过于频繁，请 " + ex.getRetryAfterSeconds() + " 秒后重试");
+        body.setTimestamp(java.time.Instant.now().toString());
+        body.setPath(request.getRequestURI());
+        return ResponseEntity.status(429)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body);
+    }
+
     // ==================== 5xx ====================
 
     @ExceptionHandler(Exception.class)
