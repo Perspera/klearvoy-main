@@ -3,6 +3,7 @@ package com.klearvoy.config;
 
 import com.klearvoy.service.CustomUserDetailsService;
 import com.klearvoy.util.JwtUtils;
+import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -70,9 +71,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     }
                 }
             }
-        } catch (Exception e) {
-            // Invalid/expired token — clear cookie and continue without auth
+        } catch (ExpiredJwtException e) {
             clearJwtCookie(response);
+            response.setHeader("X-Auth-Error", "TOKEN_EXPIRED");
+        } catch (Exception e) {
+            clearJwtCookie(response);
+            response.setHeader("X-Auth-Error", "INVALID_TOKEN");
         }
 
         filterChain.doFilter(request, response);

@@ -46,6 +46,9 @@ Desktop.ini
 .env.local
 .env.*.local
 
+# Secrets — contains real credentials, use the .example.yml as template
+**/application-dev.yml
+
 # Node
 node_modules/
 .npm
