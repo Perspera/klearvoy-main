@@ -32,11 +32,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const initAuth = () => {
+      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
       const savedUser = typeof window !== 'undefined' ? localStorage.getItem('authUser') : null;
-      if (savedUser) {
+      if (savedToken && savedUser) {
         try {
           const parsedUser = JSON.parse(savedUser);
           if (isValidUser(parsedUser)) {
+            setToken(savedToken);
             setUser(parsedUser);
           } else {
             clearAuth();
@@ -55,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     if (typeof window !== 'undefined') {
+      localStorage.removeItem('authToken');
       localStorage.removeItem('authUser');
     }
   };
@@ -63,7 +66,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(newToken);
     setUser(newUser);
     if (typeof window !== 'undefined') {
-      // Store only user info in localStorage (non-sensitive). JWT is in httpOnly cookie.
+      // Cookie handles auth on same-origin (production via Nginx).
+      // localStorage fallback for cross-port local dev (localhost:3000 → :8080).
+      localStorage.setItem('authToken', newToken);
       localStorage.setItem('authUser', JSON.stringify(newUser));
     }
   };
