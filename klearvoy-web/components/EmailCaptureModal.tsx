@@ -18,8 +18,7 @@ export default function EmailCaptureModal({
   downloadUrl,
   onClose,
 }: EmailCaptureModalProps) {
-  const { i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [error, setError] = useState('');
@@ -43,11 +42,11 @@ export default function EmailCaptureModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) {
-      setError(isZh ? '请输入邮箱地址' : 'Please enter your email');
+      setError(t('emailCapture.emailRequired'));
       return;
     }
     if (!validateEmail(email.trim())) {
-      setError(isZh ? '请输入有效的邮箱地址' : 'Please enter a valid email');
+      setError(t('emailCapture.emailInvalid'));
       return;
     }
 
@@ -100,7 +99,7 @@ export default function EmailCaptureModal({
             </svg>
           </div>
           <h3 className="text-lg font-heading font-bold">
-            {isZh ? '开始下载' : 'Start Download'}
+            {t('emailCapture.startDownload')}
           </h3>
           <p className="text-sm text-white/70 mt-1 truncate">{resourceName}</p>
         </div>
@@ -115,27 +114,23 @@ export default function EmailCaptureModal({
                 </svg>
               </div>
               <p className="text-primary font-medium mb-4">
-                {isZh ? '下载即将开始...' : 'Download starting...'}
+                {t('emailCapture.downloadStarting')}
               </p>
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-4" />
               <button
                 onClick={triggerDownload}
                 className="text-accent-dark text-sm font-medium hover:underline cursor-pointer"
               >
-                {isZh ? '如未开始下载，点击此处' : 'Click here if download does not start'}
+                {t('emailCapture.downloadNotStart')}
               </button>
               <p className="text-xs text-gray-400 mt-4">
-                {isZh
-                  ? '感谢您的关注，我们的销售团队稍后会与您联系。'
-                  : 'Thanks for your interest. Our sales team will reach out soon.'}
+                {t('emailCapture.thankYouMessage')}
               </p>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <p className="text-sm text-secondary text-center">
-                {isZh
-                  ? '请输入您的邮箱以获取下载链接（可跳过）'
-                  : 'Enter your email to get the download link (optional)'}
+                {t('emailCapture.enterEmailPrompt')}
               </p>
 
               {error && (
@@ -146,7 +141,7 @@ export default function EmailCaptureModal({
 
               <div>
                 <label className="block text-sm font-medium text-primary mb-1.5">
-                  {isZh ? '邮箱' : 'Email'}
+                  {t('emailCapture.email')}
                 </label>
                 <input
                   type="email"
@@ -160,14 +155,14 @@ export default function EmailCaptureModal({
 
               <div>
                 <label className="block text-sm font-medium text-primary mb-1.5">
-                  {isZh ? '公司（选填）' : 'Company (optional)'}
+                  {t('emailCapture.companyOptional')}
                 </label>
                 <input
                   type="text"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                   className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-smooth"
-                  placeholder={isZh ? '您的公司名称' : 'Your company name'}
+                  placeholder={t('emailCapture.companyPlaceholder')}
                 />
               </div>
 
@@ -180,10 +175,10 @@ export default function EmailCaptureModal({
                   {isSubmitting ? (
                     <span className="inline-flex items-center gap-2">
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
-                      {isZh ? '提交中...' : 'Submitting...'}
+                      {t('emailCapture.submitting')}
                     </span>
                   ) : (
-                    isZh ? '提交并下载' : 'Submit & Download'
+                    t('emailCapture.submitAndDownload')
                   )}
                 </button>
                 <button
@@ -191,7 +186,7 @@ export default function EmailCaptureModal({
                   onClick={handleSkip}
                   className="text-sm text-gray-400 hover:text-gray-600 transition-colors cursor-pointer py-1"
                 >
-                  {isZh ? '跳过，直接下载 →' : 'Skip & Download →'}
+                  {t('emailCapture.skipAndDownload')}
                 </button>
               </div>
             </form>

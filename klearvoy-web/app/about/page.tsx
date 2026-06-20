@@ -16,8 +16,7 @@ const strengths = [
 ];
 
 const AboutPage: React.FC = () => {
-  const { t, i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const { t } = useTranslation();
 
   return (
     <div className="min-h-screen bg-white">
@@ -30,7 +29,7 @@ const AboutPage: React.FC = () => {
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <nav className="text-sm text-zinc-500 mb-16">
             <Link href="/" className="hover:text-white transition-colors">
-              {isZh ? '首页' : 'Home'}
+              {t('nav.home')}
             </Link>
             <span className="mx-2 text-zinc-600">/</span>
             <span className="text-zinc-300">{t('about.title')}</span>
@@ -69,11 +68,11 @@ const AboutPage: React.FC = () => {
       <section className="py-28 bg-zinc-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="mb-12">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{isZh ? '我们的团队' : 'Our Team'}</p>
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{isZh ? '全球销售与服务团队' : 'Global Sales & Service Team'}</h2>
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{t('about.ourTeam')}</p>
+            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('about.teamTitle')}</h2>
           </div>
           <div className="relative h-[400px] lg:h-[560px] rounded-2xl overflow-hidden">
-            <Image src="/assets/images/team/global-sales-team.png" alt={isZh ? 'Klearvoy 全球销售团队' : 'Klearvoy Global Sales Team'} fill className="object-contain" loading="lazy" />
+            <Image src="/assets/images/team/global-sales-team.png" alt={t('about.teamImageAlt')} fill className="object-contain" loading="lazy" />
           </div>
         </div>
       </section>

@@ -17,7 +17,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const allImages = product.images && product.images.length > 0 ? product.images : (product.imagePath ? [product.imagePath] : []);
 
   const handleCustomize = () => {
-    router.push(`/contact?subject=${encodeURIComponent(`${isZh ? '定制' : 'Customize'} - ${productName}`)}&message=${encodeURIComponent(isZh ? `我想定制产品：${productName}\n编码：${product.companyCode}\n\n请告诉我更多细节...` : `I'd like to customize: ${productName}\nCode: ${product.companyCode}\n\nPlease tell me more details...`)}`);
+    router.push(`/contact?subject=${encodeURIComponent(`${t('productDetail.customize')} - ${productName}`)}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
   };
 
   return (
@@ -26,7 +26,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           {/* Breadcrumb */}
           <nav className="py-6 text-sm text-zinc-400">
-            <Link href="/" className="hover:text-zinc-900 transition-colors">{isZh ? '首页' : 'Home'}</Link>
+            <Link href="/" className="hover:text-zinc-900 transition-colors">{t('productDetail.home')}</Link>
             <span className="mx-2 text-zinc-300">/</span>
             <Link href="/products" className="hover:text-zinc-900 transition-colors">{t('nav.products')}</Link>
             <span className="mx-2 text-zinc-300">/</span>
@@ -74,19 +74,19 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             <div className="lg:col-span-2 flex flex-col">
               {product.seriesName && <span className="inline-block self-start bg-zinc-50 text-zinc-600 text-xs font-medium px-3 py-1.5 rounded-lg mb-4">{product.seriesName}</span>}
               <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-zinc-900 mb-2">{productName}</h1>
-              <p className="text-sm text-zinc-400 mb-8">{isZh ? '编码' : 'Code'}: {product.companyCode}</p>
+              <p className="text-sm text-zinc-400 mb-8">{t('productDetail.code')}: {product.companyCode}</p>
 
               {/* Specs */}
               <div className="grid grid-cols-2 gap-3 mb-8">
                 {(product.materialName || product.material) && <Spec label={t('products.material')} value={product.materialName || product.material} />}
-                {(product.installationMethodName || product.installationMethod) && <Spec label={isZh ? '安装方式' : 'Installation'} value={product.installationMethodName || product.installationMethod} />}
-                {product.subtype && <Spec label={isZh ? '子类型' : 'Subtype'} value={product.subtype} />}
-                {product.status && <Spec label={isZh ? '状态' : 'Status'} value={product.status} highlight={product.status === '正常' || product.status === 'ACTIVE'} />}
+                {(product.installationMethodName || product.installationMethod) && <Spec label={t('productDetail.installation')} value={product.installationMethodName || product.installationMethod} />}
+                {product.subtype && <Spec label={t('productDetail.subtype')} value={product.subtype} />}
+                {product.status && <Spec label={t('productDetail.status')} value={product.status} highlight={product.status === '正常' || product.status === 'ACTIVE'} />}
               </div>
 
               {product.remark && (
                 <div className="mb-8">
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400 mb-2">{isZh ? '备注' : 'Notes'}</h3>
+                  <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400 mb-2">{t('productDetail.notes')}</h3>
                   <p className="text-zinc-500 text-sm leading-relaxed">{product.remark}</p>
                 </div>
               )}
@@ -96,8 +96,8 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 <div className="flex items-start gap-3">
                   <svg className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" /></svg>
                   <div>
-                    <p className="text-sm font-semibold text-zinc-900 mb-1">{isZh ? '支持定制' : 'Customization Available'}</p>
-                    <p className="text-xs text-zinc-500">{isZh ? '支持尺寸、材质、表面处理等定制需求，联系我们的销售团队获取专属方案。' : 'We support custom dimensions, materials, and finishes. Contact our sales team for a tailored solution.'}</p>
+                    <p className="text-sm font-semibold text-zinc-900 mb-1">{t('productDetail.customizationAvailable')}</p>
+                    <p className="text-xs text-zinc-500">{t('productDetail.customizationDescription')}</p>
                   </div>
                 </div>
               </div>
@@ -108,7 +108,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 <button onClick={handleCustomize} className="flex-1 bg-white border border-zinc-200 text-zinc-900 px-6 py-3.5 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all cursor-pointer">{t('products.customize')}</button>
                 <Link href="/download" className="flex-1 inline-flex items-center justify-center gap-2 border border-zinc-200 text-zinc-900 px-6 py-3.5 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                  {isZh ? '下载资料' : 'Downloads'}
+                  {t('productDetail.downloads')}
                 </Link>
               </div>
             </div>
