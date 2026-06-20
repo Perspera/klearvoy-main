@@ -1,38 +1,37 @@
-import Link from 'next/link';
-import type { Metadata } from 'next';
+'use client';
 
-export const metadata: Metadata = {
-  title: 'Page Not Found',
-  robots: { index: false, follow: false },
-};
+import Link from 'next/link';
+import { useTranslation } from 'react-i18next';
 
 export default function NotFound() {
+  const { t, i18n } = useTranslation();
+  const isZh = i18n.language === 'zh';
+
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="min-h-screen bg-[#f9fafb] flex items-center justify-center">
       <div className="text-center px-6">
-        <h1 className="text-8xl md:text-9xl font-heading font-bold text-primary/10 select-none">
+        <h1 className="text-8xl md:text-9xl font-semibold text-zinc-200 select-none">
           404
         </h1>
         <div className="-mt-12 mb-8">
-          <h2 className="text-2xl md:text-3xl font-heading font-bold text-primary mb-4">
-            Page Not Found
+          <h2 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-4">
+            {isZh ? '页面未找到' : 'Page Not Found'}
           </h2>
-          <p className="text-secondary max-w-md mx-auto mb-8">
-            The page you are looking for doesn&apos;t exist or has been moved.
-            Let&apos;s get you back on track.
+          <p className="text-zinc-500 max-w-md mx-auto mb-8">
+            {isZh ? '您访问的页面不存在或已被移动。' : "The page you are looking for doesn't exist or has been moved."}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link
               href="/"
-              className="inline-flex items-center bg-primary text-white px-8 py-3 text-sm font-semibold tracking-wider hover:bg-secondary transition-all duration-300 cursor-pointer rounded-full"
+              className="inline-flex items-center bg-zinc-900 text-white px-8 py-3 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98]"
             >
-              Back to Home
+              {isZh ? '返回首页' : 'Back to Home'}
             </Link>
             <Link
               href="/products"
-              className="inline-flex items-center border-2 border-primary text-primary px-8 py-3 text-sm font-semibold tracking-wider hover:bg-primary hover:text-white transition-all duration-300 cursor-pointer rounded-full"
+              className="inline-flex items-center border border-zinc-200 text-zinc-900 px-8 py-3 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all"
             >
-              Browse Products
+              {isZh ? '浏览产品' : 'Browse Products'}
             </Link>
           </div>
         </div>
