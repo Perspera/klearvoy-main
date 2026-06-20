@@ -55,8 +55,8 @@ export default function CasesPage() {
   const filteredCases = activeFilter ? cases.filter(c => c.sector === activeFilter) : cases;
 
   const filters = [
-    { key: null, label: isZh ? '全部案例' : 'All Cases' },
-    ...Object.entries(sectorLabels).map(([k, v]) => ({ key: k, label: isZh ? v.zh : v.en })),
+    { key: null, label: t('cases.allCases') },
+    ...Object.entries(sectorLabels).map(([k]) => ({ key: k, label: t(`cases.sectors.${k}`) })),
   ];
 
   return (
@@ -64,12 +64,12 @@ export default function CasesPage() {
       {/* Hero */}
       <section className="relative min-h-[50vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
-          <Image src="/assets/images/team/global-sales-team.png" alt={isZh ? '案例展示' : 'Success Cases'} fill className="object-cover opacity-50" priority sizes="100vw" quality={90} />
+          <Image src="/assets/images/team/global-sales-team.png" alt={t('cases.heroAlt')} fill className="object-cover opacity-50" priority sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <h1 className="text-4xl md:text-5xl font-semibold text-white tracking-tight mb-4">{t('cases.title')}</h1>
-          <p className="text-zinc-400 text-lg max-w-xl">{isZh ? '探索我们在各行业中的专业五金解决方案与项目成果' : 'Explore our professional hardware solutions and project achievements across industries'}</p>
+          <p className="text-zinc-400 text-lg max-w-xl">{t('cases.heroSubtitle')}</p>
         </div>
       </section>
 
@@ -104,7 +104,7 @@ export default function CasesPage() {
                 const name = getName(c);
                 const desc = getDesc(c);
                 const sl = sectorLabels[c.sector];
-                const sLabel = sl ? (isZh ? sl.zh : sl.en) : c.sector;
+                const sLabel = sl ? t(`cases.sectors.${c.sector}`) : c.sector;
                 return (
                   <div key={c.id}
                     className="group cursor-pointer bg-white rounded-2xl border border-zinc-100 overflow-hidden hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300"
@@ -126,7 +126,7 @@ export default function CasesPage() {
                         <h3 className="text-lg font-semibold text-zinc-900 mb-2">{name}</h3>
                         <p className="text-sm text-zinc-500 leading-relaxed line-clamp-3 mb-4">{desc}</p>
                         <span className="inline-flex items-center text-sm font-medium text-zinc-600 group-hover:text-zinc-900 transition-colors gap-1">
-                          {isZh ? '查看详情' : 'View Details'}
+                          {t('cases.viewDetails')}
                           <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                         </span>
                       </div>
@@ -138,8 +138,8 @@ export default function CasesPage() {
           ) : (
             <div className="text-center py-20">
               <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-              <h3 className="text-lg font-medium text-zinc-700 mb-2">{isZh ? '该分类暂无案例' : 'No cases in this category'}</h3>
-              <button onClick={() => setActiveFilter(null)} className="text-zinc-900 font-medium hover:underline cursor-pointer">{isZh ? '查看全部案例' : 'View all cases'}</button>
+              <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('cases.noCasesInCategory')}</h3>
+              <button onClick={() => setActiveFilter(null)} className="text-zinc-900 font-medium hover:underline cursor-pointer">{t('cases.viewAllCases')}</button>
             </div>
           )}
         </div>
@@ -148,11 +148,11 @@ export default function CasesPage() {
       {/* CTA */}
       <section className="py-24 bg-zinc-50">
         <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 mb-4">{isZh ? '准备好开始您的项目了吗？' : 'Ready to Start Your Project?'}</h2>
-          <p className="text-zinc-500 mb-8">{isZh ? '无论是商业空间还是住宅项目，我们的专业团队都能为您提供定制化的五金解决方案。' : 'From commercial spaces to residential projects, our expert team provides tailored hardware solutions for your needs.'}</p>
+          <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 mb-4">{t('cases.ctaTitle')}</h2>
+          <p className="text-zinc-500 mb-8">{t('cases.ctaDescription')}</p>
           <div className="flex gap-4 justify-center">
-            <Link href="/contact" className="bg-zinc-900 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] inline-flex items-center gap-2">{isZh ? '联系我们' : 'Contact Us'} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
-            <Link href="/products" className="border border-zinc-200 text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all">{isZh ? '浏览产品' : 'Browse Products'}</Link>
+            <Link href="/contact" className="bg-zinc-900 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] inline-flex items-center gap-2">{t('cases.contactUs')} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+            <Link href="/products" className="border border-zinc-200 text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all">{t('cases.browseProducts')}</Link>
           </div>
         </div>
       </section>
@@ -174,7 +174,7 @@ export default function CasesPage() {
               </button>
               <div className="absolute bottom-4 left-4">
                 <span className={`inline-block px-3 py-1 text-xs font-medium rounded-lg ${sectorBg[selectedCase.sector]}`}>
-                  {(() => { const sl = sectorLabels[selectedCase.sector]; return sl ? (isZh ? sl.zh : sl.en) : selectedCase.sector; })()}
+                  {t(`cases.sectors.${selectedCase.sector}`)}
                 </span>
               </div>
             </div>
@@ -182,9 +182,9 @@ export default function CasesPage() {
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-4">{getName(selectedCase)}</h2>
               <p className="text-zinc-500 leading-relaxed mb-6">{getDesc(selectedCase)}</p>
               <div className="flex justify-end gap-3">
-                <Link href={`/contact?subject=${encodeURIComponent(`${isZh ? '项目咨询' : 'Project Inquiry'} - ${getName(selectedCase)}`)}`}
-                  className="bg-zinc-900 text-white py-3 px-6 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors text-center">{isZh ? '咨询类似项目' : 'Inquire About Similar Project'}</Link>
-                <button onClick={() => setSelectedCase(null)} className="px-6 py-3 text-sm font-medium text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer">{isZh ? '关闭' : 'Close'}</button>
+                <Link href={`/contact?subject=${encodeURIComponent(`${t('cases.projectInquiry')} - ${getName(selectedCase)}`)}`}
+                  className="bg-zinc-900 text-white py-3 px-6 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors text-center">{t('cases.inquireSimilarProject')}</Link>
+                <button onClick={() => setSelectedCase(null)} className="px-6 py-3 text-sm font-medium text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer">{t('cases.close')}</button>
               </div>
             </div>
           </div>

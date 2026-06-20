@@ -21,8 +21,7 @@ const resources: DownloadItem[] = [
 const videoFiles: Record<string, string> = { 'factory-overview': '/assets/videos/factory-overview.mp4', 'production-line': '/assets/videos/factory-production-line.mp4', 'factory-showcase': '/assets/videos/factory-showcase-20260422.mp4' };
 
 export default function DownloadPage() {
-  const { t, i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const { t } = useTranslation();
   const [activeCategory, setActiveCategory] = useState<ResourceCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewVideo, setPreviewVideo] = useState<string | null>(null);
@@ -140,7 +139,7 @@ export default function DownloadPage() {
             <div className="text-center py-20">
               <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
               <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('download.noResults')}</h3>
-              <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="text-zinc-900 font-medium hover:underline cursor-pointer">{isZh ? '查看全部资料' : 'View all resources'}</button>
+              <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="text-zinc-900 font-medium hover:underline cursor-pointer">{t('download.viewAllResources')}</button>
             </div>
           )}
         </div>
@@ -151,11 +150,11 @@ export default function DownloadPage() {
         <section className="py-16 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="mb-8">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-2">{isZh ? '产品资料' : 'Product Resources'}</p>
-              <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{isZh ? `浏览 ${productCount} 款产品详情与下载` : `Browse ${productCount} Product Details & Downloads`}</h2>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-2">{t('download.productResources')}</p>
+              <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href="/products" className="inline-flex items-center gap-2 bg-zinc-900 text-white px-5 py-2.5 text-sm font-medium rounded-xl hover:bg-zinc-800 transition-colors">{isZh ? '查看全部产品' : 'View All Products'}</Link>
+              <Link href="/products" className="inline-flex items-center gap-2 bg-zinc-900 text-white px-5 py-2.5 text-sm font-medium rounded-xl hover:bg-zinc-800 transition-colors">{t('download.viewAllProducts')}</Link>
               {productSeries.map(s => <Link key={s.id} href="/products" className="inline-flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 text-sm font-medium rounded-xl hover:bg-zinc-50 transition-colors">{s.name}</Link>)}
             </div>
           </div>
@@ -166,7 +165,7 @@ export default function DownloadPage() {
       <section className="py-24 bg-white">
         <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
           <h3 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t('download.contactForMore')}</h3>
-          <p className="text-zinc-500 mb-8">{isZh ? '告诉我们您需要的资料类型，我们将尽快为您准备。' : 'Tell us what materials you need, and we will prepare them for you.'}</p>
+          <p className="text-zinc-500 mb-8">{t('download.contactCTA')}</p>
           <Link href="/contact?subject=定制资料请求" className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] gap-2">{t('download.requestCustom')} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
         </div>
       </section>
