@@ -5,13 +5,16 @@ import com.klearvoy.dto.response.ApiResponse;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -134,6 +137,36 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(429)
                 .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
                 .body(body);
+    }
+
+    // ==================== Data Integrity ====================
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleDataIntegrity(
+            DataIntegrityViolationException ex, HttpServletRequest request) {
+        log.warn("Data integrity violation [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, "数据冲突，可能存在关联数据无法删除", request);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleConstraintViolation(
+            ConstraintViolationException ex, HttpServletRequest request) {
+        log.warn("Constraint violation [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, request);
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMediaTypeNotSupported(
+            org.springframework.web.HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        log.warn("Media type not supported [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.UNSUPPORTED_MEDIA_TYPE, request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Object>> handleAuth(
+            AuthenticationException ex, HttpServletRequest request) {
+        log.warn("Authentication failed [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED, request);
     }
 
     // ==================== 5xx ====================

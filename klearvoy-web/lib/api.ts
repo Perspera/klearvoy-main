@@ -194,7 +194,12 @@ class ApiClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
-    const data = await response.json();
+    let data: any;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('服务器返回了无效的响应，请稍后重试');
+    }
     if (!response.ok) {
       // Try i18n translation first, then backend description, then raw code
       const translated = this.translateErrorCode(data.message);
