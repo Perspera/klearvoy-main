@@ -32,14 +32,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const initAuth = () => {
-      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
       const savedUser = typeof window !== 'undefined' ? localStorage.getItem('authUser') : null;
-      
-      if (savedToken && savedUser) {
+      if (savedUser) {
         try {
           const parsedUser = JSON.parse(savedUser);
           if (isValidUser(parsedUser)) {
-            setToken(savedToken);
             setUser(parsedUser);
           } else {
             clearAuth();
@@ -58,7 +55,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setUser(null);
     if (typeof window !== 'undefined') {
-      localStorage.removeItem('authToken');
       localStorage.removeItem('authUser');
     }
   };
@@ -67,12 +63,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(newToken);
     setUser(newUser);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('authToken', newToken);
+      // Store only user info in localStorage (non-sensitive). JWT is in httpOnly cookie.
       localStorage.setItem('authUser', JSON.stringify(newUser));
     }
   };
 
-  const logout = clearAuth;
+  const logout = async () => {
+    // Call backend to clear httpOnly cookie
+    try {
+      await apiClient.logout();
+    } catch {}
+    clearAuth();
+  };
 
   const checkAuthInternal = async (currentToken: string) => {
     try {
