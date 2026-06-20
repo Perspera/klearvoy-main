@@ -100,6 +100,7 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
 export default function AdminDashboard() {
   const { user } = useAuth();
   const router = useRouter();
+  const [error, setError] = useState('');
   const [stats, setStats] = useState<DashboardStats>({ products: { total: 0, monthly: 0 }, series: 0, contacts: { total: 0, monthly: 0 }, users: { total: 0, monthly: 0 } });
   const [recentProducts, setRecentProducts] = useState<RecentItem[]>([]);
   const [recentContacts, setRecentContacts] = useState<RecentItem[]>([]);
@@ -166,7 +167,7 @@ export default function AdminDashboard() {
         return { month: m.label, products: pCount, contacts: cCount, users: uCount };
       });
       setTrend(trendData);
-    } catch (err) { console.error('Dashboard error:', err); }
+    } catch (err) { setError('加载仪表盘数据失败，请刷新重试'); console.error('Dashboard error:', err); }
     finally { setLoading(false); }
   }, []);
 
@@ -190,6 +191,13 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div className="p-4 rounded-xl text-sm flex items-center gap-2"
+          style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
+          {error}
+          <button onClick={() => { setError(''); fetchDashboardData(); }} className="ml-auto text-xs underline cursor-pointer">重试</button>
+        </div>
+      )}
       {/* Header — left-aligned, asymmetric */}
       <div className="flex items-end justify-between">
         <div>

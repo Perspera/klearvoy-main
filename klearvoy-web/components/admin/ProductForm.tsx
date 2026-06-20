@@ -20,7 +20,7 @@ interface Props {
 
 export default function ProductForm({ initialData, existingImages = [], onSubmit, isSubmitting = false, submitLabel = '保存' }: Props) {
   const fileUploadRef = useRef<FileUploadRef>(null);
-  const [formData, setFormData] = useState<ProductFormData>(initialData || { companyCode: '', nameCn: '', nameEn: '', installationMethod: '', material: '', seriesId: 1, subtype: '', status: '正常', remark: '' });
+  const [formData, setFormData] = useState<ProductFormData>(initialData || { companyCode: '', nameCn: '', nameEn: '', installationMethod: '', material: '', seriesId: 0, subtype: '', status: '正常', remark: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
@@ -32,14 +32,14 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
   useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); initRef.current = true; } }, []);
 
   useEffect(() => {
-    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data as { id: number; name: string }[]; setSeriesOptions(list); if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0].id })); } }).catch(() => {});
-    apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterialOptions(res.data as { code: string; name: string }[]); }).catch(() => {});
-    apiClient.getInstallationMethods().then(res => { if (res.success && res.data) setInstallOptions(res.data as { code: string; name: string }[]); }).catch(() => {});
+    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data as { id: number; name: string }[]; setSeriesOptions(list); if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0].id })); } }).catch(err => console.error('Failed to load series:', err));
+    apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterialOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load materials:', err));
+    apiClient.getInstallationMethods().then(res => { if (res.success && res.data) setInstallOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load install methods:', err));
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: name === 'seriesId' ? (value ? parseInt(value) : 1) : value }));
+    setFormData(prev => ({ ...prev, [name]: name === 'seriesId' ? (value ? parseInt(value) : 0) : value }));
     if (errors[name]) setErrors(prev => { const n = { ...prev }; delete n[name]; return n; });
   };
 
@@ -58,7 +58,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
     const targetUrl = uploadedImageUrls[index];
     if (!existingImages.includes(targetUrl)) {
       const file = uploadedFiles.find((f: any) => (f.fileUrl || f.url) === targetUrl);
-      if (file?.id) { try { await apiClient.deleteFile(file.id); } catch {} }
+      if (file?.id) { try { await apiClient.deleteFile(file.id); } catch { console.error('Failed to delete file:', file.id); } }
     }
     setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
     setUploadedFiles(prev => prev.filter((f: any) => (f.fileUrl || f.url) !== targetUrl));
