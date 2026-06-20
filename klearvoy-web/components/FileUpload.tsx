@@ -4,7 +4,11 @@ import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, 
 import Image from 'next/image';
 import { apiClient } from '@/lib/api';
 
+let _uidCounter = 0;
+function nextUid() { return 'f' + (++_uidCounter); }
+
 interface FileItem {
+  uid: string;
   id?: number;
   file?: File;
   preview?: string;
@@ -131,6 +135,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       }
 
       const fileItem: FileItem = {
+        uid: nextUid(),
         file,
         preview: createPreview(file),
         progress: 0,
@@ -153,9 +158,8 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   const uploadFile = async (fileItem: FileItem) => {
     if (!fileItem.file) return null;
 
-    console.log('开始上传文件:', fileItem.file.name);
-    setFiles(prev => prev.map(f => 
-      f.fileName === fileItem.fileName ? { ...f, status: 'uploading' as const } : f
+    setFiles(prev => prev.map(f =>
+      f.uid === fileItem.uid ? { ...f, status: 'uploading' as const } : f
     ));
 
     try {
@@ -164,16 +168,16 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         businessType,
         businessId,
         (progress: number) => {
-          console.log('上传进度:', progress + '%');
+          // progress tracked via onProgress callback
           setFiles(prev => prev.map(f =>
-            f.fileName === fileItem.fileName ? { ...f, progress } : f
+            f.uid === fileItem.uid ? { ...f, progress } : f
           ));
         }
       );
 
-      console.log('文件上传成功:', result);
+      // upload success
       setFiles(prev => prev.map(f =>
-        f.fileName === fileItem.fileName
+        f.uid === fileItem.uid
           ? { ...f, status: 'success' as const, url: result.fileUrl, id: result.id }
           : f
       ));
@@ -190,7 +194,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       console.error('文件上传失败:', error);
       const errorMessage = error.message || '上传失败，请检查网络连接';
       setFiles(prev => prev.map(f =>
-        f.fileName === fileItem.fileName
+        f.uid === fileItem.uid
           ? { ...f, status: 'error' as const, error: errorMessage }
           : f
       ));
@@ -226,7 +230,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     }
   };
 
-  const handleRemove = async (fileName: string, fileId?: number) => {
+  const handleRemove = async (uid: string, fileId?: number) => {
     if (fileId) {
       try {
         await apiClient.deleteFile(fileId);
@@ -236,11 +240,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     }
 
     setFiles(prev => {
-      const removed = prev.find(f => f.fileName === fileName);
+      const removed = prev.find(f => f.uid === uid);
       if (removed?.preview) {
         URL.revokeObjectURL(removed.preview);
       }
-      return prev.filter(f => f.fileName !== fileName);
+      return prev.filter(f => f.uid !== uid);
     });
   };
 
@@ -306,7 +310,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         <div className="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {files.map((file, index) => (
             <div
-              key={file.fileName || index}
+              key={file.uid}
               className="relative group rounded-lg overflow-hidden transition-shadow"
               style={{
                 background: 'var(--admin-bg-card)',
@@ -399,7 +403,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   </button>
                 )}
                 <button
-                  onClick={() => handleRemove(file.fileName!, file.id)}
+                  onClick={() => handleRemove(file.uid, file.id)}
                   className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
                   title="删除"
                 >

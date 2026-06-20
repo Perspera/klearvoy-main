@@ -22,7 +22,7 @@ export default function AdminContacts() {
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  const openDetail = async (c: ContactResponse) => { setSelected(c); setReplyText(c.adminReply || ''); setShowModal(true); if (c.status === 'PENDING') { try { await apiClient.updateContact(c.id, { status: 'PROCESSING' }); fetchContacts(); } catch {} } };
+  const openDetail = async (c: ContactResponse) => { setSelected(c); setReplyText(c.adminReply || ''); setShowModal(true); if (c.status === 'PENDING') { try { await apiClient.updateContact(c.id, { status: 'PROCESSING' }); fetchContacts(); } catch { console.error('Failed to auto-update contact status:', c.id); } } };
   const handleUpdate = async (status: string) => {
     if (!selected) return;
     try { await apiClient.updateContact(selected.id, { status, adminReply: replyText }); fetchContacts(); setShowModal(false); showMsg('更新成功'); } catch { setError('更新失败'); }
