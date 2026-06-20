@@ -1,12 +1,14 @@
 
 package com.klearvoy.controller;
 
+import com.klearvoy.config.JwtAuthenticationFilter;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.LoginResponse;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.service.AuthService;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,9 +32,18 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
-        LoginResponse response = authService.login(request);
-        return ResponseEntity.ok(ApiResponse.success("登录成功", response));
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                            HttpServletResponse response) {
+        LoginResponse loginResp = authService.login(request);
+        // Set httpOnly cookie to prevent XSS token theft
+        JwtAuthenticationFilter.setJwtCookie(response, loginResp.getAccessToken());
+        return ResponseEntity.ok(ApiResponse.success("登录成功", loginResp));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(HttpServletResponse response) {
+        JwtAuthenticationFilter.clearJwtCookie(response);
+        return ResponseEntity.ok(ApiResponse.success("已退出登录", null));
     }
 
     @GetMapping("/me")

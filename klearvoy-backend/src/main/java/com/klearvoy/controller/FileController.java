@@ -22,6 +22,7 @@ public class FileController {
     private final FileService fileService;
 
     @PostMapping("/upload")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<FileResponse>> uploadFile(
             @RequestParam("file") MultipartFile file,
             @RequestParam("businessType") String businessType,
@@ -33,6 +34,7 @@ public class FileController {
     }
 
     @PostMapping("/batch-upload")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<BatchUploadResponse>> batchUpload(
             @RequestParam("files") List<MultipartFile> files,
             @RequestParam("businessType") String businessType,
@@ -85,6 +87,7 @@ public class FileController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteFile(@PathVariable Long id) {
         fileService.deleteFile(id);
         return ResponseEntity.ok(ApiResponse.success("文件删除成功", null));
@@ -94,7 +97,6 @@ public class FileController {
      * 管理端 - 所有文件列表（分页+搜索）
      */
     @GetMapping("/admin/list")
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<FileResponse>>> listAllFiles(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,

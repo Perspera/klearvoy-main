@@ -12,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -33,6 +34,7 @@ public class ContactController {
     }
     
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getAllContacts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
@@ -41,12 +43,14 @@ public class ContactController {
     }
     
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ContactResponse>> getContactById(@PathVariable Long id) {
         ContactResponse response = contactService.getContactById(id);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
     
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ContactResponse>> updateContact(
             @PathVariable Long id,
             @RequestBody ContactReplyRequest request) {
@@ -55,12 +59,14 @@ public class ContactController {
     }
     
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteContact(@PathVariable Long id) {
         contactService.deleteContact(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
     }
     
     @GetMapping("/status/{status}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getContactsByStatus(
             @PathVariable String status,
             @RequestParam(defaultValue = "0") int page,
@@ -70,6 +76,7 @@ public class ContactController {
     }
 
     @GetMapping("/export")
+    @PreAuthorize("hasRole('ADMIN')")
     public void exportContacts(HttpServletResponse response) throws IOException {
         response.setContentType("text/csv;charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,

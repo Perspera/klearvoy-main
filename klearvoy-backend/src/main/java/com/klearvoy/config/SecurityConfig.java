@@ -38,16 +38,17 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
-                .requestMatchers("/api/files/**").permitAll()  // 允许文件上传相关接口公开访问
-                .requestMatchers("/api/public/settings").permitAll()  // 允许公开读取网站设置
-                .requestMatchers("/api/public/cases").permitAll()  // 允许公开读取案例
-                .requestMatchers("/api/public/news").permitAll()  // 允许公开读取新闻
-                .requestMatchers("/api/series").permitAll()  // 允许系列接口公开访问
-                .requestMatchers("/api/materials").permitAll()  // 允许材质接口公开访问
-                .requestMatchers("/api/installation-methods").permitAll()  // 允许安装方式接口公开访问
+                .requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()  // 文件查询需登录
+                .requestMatchers("/api/files/admin/**").hasRole("ADMIN")  // 文件管理需ADMIN
+                .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()  // 允许公开读取网站设置
+                .requestMatchers(HttpMethod.GET, "/api/public/cases").permitAll()  // 允许公开读取案例
+                .requestMatchers(HttpMethod.GET, "/api/public/news").permitAll()  // 允许公开读取新闻
+                .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
+                .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
+                .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
                 .anyRequest().authenticated()
             )
