@@ -80,7 +80,7 @@ public class FileControllerTest {
 
     @Test
     @DisplayName("单文件上传")
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void testUploadFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
         when(fileService.uploadFile(any(), eq("products"), eq("123"), eq(1L), eq("Admin"))).thenReturn(testFileResponse);
@@ -96,7 +96,7 @@ public class FileControllerTest {
 
     @Test
     @DisplayName("批量上传")
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void testBatchUpload() throws Exception {
         MockMultipartFile f1 = new MockMultipartFile("files", "a.jpg", MediaType.IMAGE_JPEG_VALUE, "a".getBytes());
         MockMultipartFile f2 = new MockMultipartFile("files", "b.jpg", MediaType.IMAGE_JPEG_VALUE, "b".getBytes());
@@ -170,7 +170,7 @@ public class FileControllerTest {
 
     @Test
     @DisplayName("删除文件")
-    @WithMockUser
+    @WithMockUser(roles = "ADMIN")
     void testDeleteFile() throws Exception {
         mockMvc.perform(delete("/api/files/1").with(csrf()))
                 .andExpect(status().isOk())

@@ -180,14 +180,7 @@ interface LoginResponse {
 
 class ApiClient {
   private getHeaders(): Record<string, string> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
+    return { 'Content-Type': 'application/json' };
   }
 
   private translateErrorCode(code: string): string {
@@ -201,12 +194,6 @@ class ApiClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
-    // Sliding token refresh: if backend issued a new token, store it
-    const newToken = response.headers.get('X-New-Token');
-    if (newToken && typeof window !== 'undefined') {
-      localStorage.setItem('authToken', newToken);
-    }
-
     const data = await response.json();
     if (!response.ok) {
       // Try i18n translation first, then backend description, then raw code
@@ -244,6 +231,13 @@ class ApiClient {
       body: JSON.stringify(request),
     });
     return this.handleResponse<LoginResponse>(response);
+  }
+
+  async logout(): Promise<void> {
+    await fetch(`${API_BASE_URL}/api/auth/logout`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
   }
 
   async getCurrentUser(): Promise<ApiResponse<UserResponse>> {
@@ -394,9 +388,6 @@ class ApiClient {
 
     const response = await fetch(`${API_BASE_URL}/api/files/confirm`, {
       method: 'POST',
-      headers: {
-        'Authorization': this.getHeaders()['Authorization'] || '',
-      },
       body: formData,
     });
     return this.handleResponse<FileResponse>(response);
@@ -436,10 +427,7 @@ class ApiClient {
       xhr.onerror = () => reject(new Error('Network error'));
 
       xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-      if (token) {
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      }
+      // JWT is in httpOnly cookie, browser sends it automatically
       xhr.send(formData);
     });
 
