@@ -180,7 +180,12 @@ interface LoginResponse {
 
 class ApiClient {
   private getHeaders(): Record<string, string> {
-    return { 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    // Authorization header for local dev (cross-port: :3000 → :8080).
+    // In production (same-origin via Nginx), the httpOnly cookie handles auth.
+    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
   }
 
   /** Fetch with credentials so httpOnly cookies (JWT) are sent cross-origin */
@@ -199,6 +204,10 @@ class ApiClient {
   }
 
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
+    const newToken = response.headers.get('X-New-Token');
+    if (newToken && typeof window !== 'undefined') {
+      localStorage.setItem('authToken', newToken);
+    }
     let data: any;
     try {
       data = await response.json();
@@ -437,7 +446,8 @@ class ApiClient {
       xhr.onerror = () => reject(new Error('Network error'));
 
       xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
-      // JWT is in httpOnly cookie, browser sends it automatically
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       xhr.send(formData);
     });
 
