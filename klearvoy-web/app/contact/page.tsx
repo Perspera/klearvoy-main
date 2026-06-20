@@ -9,11 +9,9 @@ import { trackEvent } from '@/lib/analytics';
 
 type SubjectKey = 'inquiry' | 'custom' | 'order' | 'partnership' | 'other';
 const subjectKeys: SubjectKey[] = ['inquiry', 'custom', 'order', 'partnership', 'other'];
-const submitSubjectMap: Record<SubjectKey, string> = { inquiry: 'Product Inquiry', custom: 'Customization Request', order: 'Order Quote', partnership: 'Partnership', other: 'Other' };
 
 const ContactPage: React.FC = () => {
-  const { t, i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
+  const { t } = useTranslation();
 
   const [formData, setFormData] = useState<ContactFormData>({ name: '', email: '', phone: '', company: '', subject: '', message: '' });
   const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>('');
@@ -48,7 +46,7 @@ const ContactPage: React.FC = () => {
 
   const handleSubjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const key = e.target.value as SubjectKey | ''; setSubjectKey(key);
-    if (key) setFormData(prev => ({ ...prev, subject: isZh ? ({ inquiry: '产品咨询', custom: '定制需求', order: '订单询价', partnership: '商务合作', other: '其他' }[key]) : submitSubjectMap[key] }));
+    if (key) setFormData(prev => ({ ...prev, subject: t(`contact.subjects.${key}`) }));
     else setFormData(prev => ({ ...prev, subject: '' }));
   };
 
@@ -125,8 +123,8 @@ const ContactPage: React.FC = () => {
                     <div className="flex items-start gap-4">
                       <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt="WhatsApp QR Code" width={100} height={100} className="rounded-xl border border-zinc-100" loading="lazy" />
                       <div className="text-sm text-zinc-500 space-y-1">
-                        <p>{isZh ? '扫码添加微信/WhatsApp' : 'Scan to add on WhatsApp'}</p>
-                        <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 transition-colors">{isZh ? '打开 WhatsApp' : 'Open WhatsApp'} &rarr;</a>
+                        <p>{t('contact.whatsappScan')}</p>
+                        <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 transition-colors">{t('contact.openWhatsapp')} &rarr;</a>
                       </div>
                     </div>
                   </div>

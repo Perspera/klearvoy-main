@@ -22,11 +22,11 @@ export default function ProductsClient({ products: initialProducts, fetchError: 
   const handleCustomize = (e: React.MouseEvent, product: ProductResponse) => {
     e.preventDefault(); e.stopPropagation();
     const name = isZh ? product.nameCn : product.nameEn;
-    router.push(`/contact?subject=${encodeURIComponent(`${isZh ? '定制' : 'Customize'} - ${name}`)}&message=${encodeURIComponent(isZh ? `我想定制产品：${name}\n编码：${product.companyCode}\n\n请告诉我更多细节...` : `I'd like to customize: ${name}\nCode: ${product.companyCode}\n\nPlease tell me more details...`)}`);
+    router.push(`/contact?subject=${encodeURIComponent(`${t('products.customize')} - ${name}`)}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
   };
 
   const getName = (p: ProductResponse) => isZh ? p.nameCn : p.nameEn;
-  const getDesc = (p: ProductResponse) => { const parts: string[] = []; if (p.materialName || p.material) parts.push(p.materialName || p.material); if (p.subtype) parts.push(p.subtype); if (p.remark) parts.push(p.remark); return parts.length > 0 ? parts.join(' · ') : isZh ? '高品质五金产品' : 'Premium hardware product'; };
+  const getDesc = (p: ProductResponse) => { const parts: string[] = []; if (p.materialName || p.material) parts.push(p.materialName || p.material); if (p.subtype) parts.push(p.subtype); if (p.remark) parts.push(p.remark); return parts.length > 0 ? parts.join(' · ') : t('products.defaultDescription'); };
 
   return (
     <div className="min-h-screen bg-white">
@@ -73,8 +73,8 @@ export default function ProductsClient({ products: initialProducts, fetchError: 
           {initialError && initialProducts.length === 0 && (
             <div className="text-center py-20">
               <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
-              <h3 className="text-lg font-medium text-zinc-700 mb-2">{isZh ? '暂时无法加载产品数据' : 'Unable to load products'}</h3>
-              <p className="text-zinc-500 mb-6">{isZh ? '请稍后刷新页面重试，或直接联系我们了解更多产品信息。' : 'Please refresh the page or contact us for product information.'}</p>
+              <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('products.loadError')}</h3>
+              <p className="text-zinc-500 mb-6">{t('products.loadErrorHint')}</p>
               <Link href="/contact" className="inline-block bg-zinc-900 text-white px-8 py-3 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors">{t('home.contactCTA.button')}</Link>
             </div>
           )}
@@ -83,8 +83,8 @@ export default function ProductsClient({ products: initialProducts, fetchError: 
           {!initialError && filteredProducts.length === 0 && (
             <div className="text-center py-20">
               <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-              <h3 className="text-lg font-medium text-zinc-700 mb-2">{isZh ? '暂无产品' : 'No Products Yet'}</h3>
-              <p className="text-zinc-500 mb-6">{isZh ? '产品信息正在更新中，请稍后再来查看。' : 'Products are being updated. Please check back soon.'}</p>
+              <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('products.emptyTitle')}</h3>
+              <p className="text-zinc-500 mb-6">{t('products.emptyHint')}</p>
               <Link href="/contact" className="inline-block bg-zinc-900 text-white px-8 py-3 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors">{t('home.contactCTA.button')}</Link>
             </div>
           )}
