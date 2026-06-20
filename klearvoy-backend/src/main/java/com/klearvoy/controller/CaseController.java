@@ -42,7 +42,8 @@ public class CaseController {
     @PostMapping("/api/admin/cases")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CaseResponse>> createCase(@RequestBody CaseRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("创建成功", caseService.create(request)));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("创建成功", caseService.create(request)));
     }
 
     @PutMapping("/api/admin/cases/{id}")

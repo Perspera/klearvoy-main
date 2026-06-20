@@ -7,12 +7,18 @@ import com.klearvoy.dto.response.LoginResponse;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.RateLimitException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.UserRepository;
+import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,15 +33,17 @@ public class AuthService {
     private final JwtUtils jwtUtils;
     private final AuthenticationManager authenticationManager;
     private final OperationLogService logService;
+    private final LoginRateLimiter rateLimiter;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                       JwtUtils jwtUtils, AuthenticationManager authenticationManager,
-                      OperationLogService logService) {
+                      OperationLogService logService, LoginRateLimiter rateLimiter) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.authenticationManager = authenticationManager;
         this.logService = logService;
+        this.rateLimiter = rateLimiter;
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -62,18 +70,49 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
-        );
+        String ip = getClientIp();
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-        User user = (User) authentication.getPrincipal();
+        // Rate limit check
+        long lockoutSeconds = rateLimiter.checkAllowed(ip);
+        if (lockoutSeconds > 0) {
+            throw new RateLimitException("请求过于频繁，请稍后重试", lockoutSeconds);
+        }
 
-        String jwt = jwtUtils.generateTokenWithRole(user, user.getRole());
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+            );
 
-        logService.log("LOGIN", "USER", user.getId(), user.getName(),
-                "用户登录：" + user.getEmail());
-        return new LoginResponse(jwt, convertToUserResponse(user));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+            User user = (User) authentication.getPrincipal();
+
+            String jwt = jwtUtils.generateTokenWithRole(user, user.getRole());
+
+            // Clear rate limit on success
+            rateLimiter.clear(ip);
+
+            logService.log("LOGIN", "USER", user.getId(), user.getName(),
+                    "用户登录：" + user.getEmail());
+            return new LoginResponse(jwt, convertToUserResponse(user));
+        } catch (BadCredentialsException e) {
+            rateLimiter.recordFailure(ip);
+            throw e;
+        }
+    }
+
+    private String getClientIp() {
+        try {
+            ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+            if (attrs != null) {
+                HttpServletRequest request = attrs.getRequest();
+                String ip = request.getHeader("X-Forwarded-For");
+                if (ip != null && !ip.isBlank()) return ip.split(",")[0].trim();
+                ip = request.getHeader("X-Real-IP");
+                if (ip != null && !ip.isBlank()) return ip;
+                return request.getRemoteAddr();
+            }
+        } catch (Exception ignored) {}
+        return "unknown";
     }
 
     public UserResponse getCurrentUser() {

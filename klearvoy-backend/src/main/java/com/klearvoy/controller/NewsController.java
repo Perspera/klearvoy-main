@@ -42,7 +42,8 @@ public class NewsController {
     @PostMapping("/api/admin/news")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<NewsResponse>> createNews(@RequestBody NewsRequest request) {
-        return ResponseEntity.ok(ApiResponse.success("创建成功", newsService.create(request)));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("创建成功", newsService.create(request)));
     }
 
     @PutMapping("/api/admin/news/{id}")
