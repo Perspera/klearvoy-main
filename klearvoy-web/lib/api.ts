@@ -183,6 +183,11 @@ class ApiClient {
     return { 'Content-Type': 'application/json' };
   }
 
+  /** Fetch with credentials so httpOnly cookies (JWT) are sent cross-origin */
+  private async request(url: string, options: RequestInit = {}): Promise<Response> {
+    return fetch(url, { ...options, credentials: 'include' });
+  }
+
   private translateErrorCode(code: string): string {
     // Try to translate the error code using i18n auth.errors namespace
     const translated = i18n.t(`auth.errors.${code}`);
@@ -221,7 +226,7 @@ class ApiClient {
   }
 
   async register(request: RegisterRequest): Promise<ApiResponse<UserResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    const response = await this.request(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(request),
@@ -230,7 +235,7 @@ class ApiClient {
   }
 
   async login(request: LoginRequest): Promise<ApiResponse<LoginResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    const response = await this.request(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(request),
@@ -246,7 +251,7 @@ class ApiClient {
   }
 
   async getCurrentUser(): Promise<ApiResponse<UserResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    const response = await this.request(`${API_BASE_URL}/api/auth/me`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -254,7 +259,7 @@ class ApiClient {
   }
 
   async sendContactForm(formData: any): Promise<ApiResponse<any>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(formData),
@@ -275,7 +280,7 @@ class ApiClient {
     if (category && category !== 'all') params.append('category', category);
     if (sortBy) params.append('sortBy', sortBy);
     if (sortDir) params.append('sortDir', sortDir);
-    const response = await fetch(`${API_BASE_URL}/api/products?${params.toString()}`, {
+    const response = await this.request(`${API_BASE_URL}/api/products?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -283,7 +288,7 @@ class ApiClient {
   }
 
   async getProductById(id: number): Promise<ApiResponse<ProductResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/products/${id}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -291,7 +296,7 @@ class ApiClient {
   }
 
   async createProduct(request: ProductCreateRequest): Promise<ApiResponse<ProductResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/products`, {
+    const response = await this.request(`${API_BASE_URL}/api/products`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(request),
@@ -300,7 +305,7 @@ class ApiClient {
   }
 
   async updateProduct(id: number, request: ProductUpdateRequest): Promise<ApiResponse<ProductResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/products/${id}`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: JSON.stringify(request),
@@ -309,7 +314,7 @@ class ApiClient {
   }
 
   async deleteProduct(id: number): Promise<ApiResponse<void>> {
-    const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/products/${id}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
@@ -318,7 +323,7 @@ class ApiClient {
 
   // Contact Form APIs
   async getContacts(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<ContactResponse>>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -326,7 +331,7 @@ class ApiClient {
   }
 
   async getContactById(id: number): Promise<ApiResponse<ContactResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts/${id}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -334,7 +339,7 @@ class ApiClient {
   }
 
   async updateContact(id: number, data: ContactReplyRequest): Promise<ApiResponse<ContactResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts/${id}`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: JSON.stringify(data),
@@ -343,7 +348,7 @@ class ApiClient {
   }
 
   async deleteContact(id: number): Promise<ApiResponse<void>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts/${id}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
@@ -351,7 +356,7 @@ class ApiClient {
   }
 
   async submitContact(formData: ContactCreateRequest): Promise<ApiResponse<ContactResponse>> {
-    const response = await fetch(`${API_BASE_URL}/api/contacts`, {
+    const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(formData),
@@ -391,7 +396,7 @@ class ApiClient {
     if (params.uploaderName) formData.append('uploaderName', params.uploaderName);
     formData.append('fileSize', params.fileSize.toString());
 
-    const response = await fetch(`${API_BASE_URL}/api/files/confirm`, {
+    const response = await this.request(`${API_BASE_URL}/api/files/confirm`, {
       method: 'POST',
       body: formData,
     });
@@ -456,7 +461,7 @@ class ApiClient {
   }
 
   async deleteFile(id: number): Promise<ApiResponse<void>> {
-    const response = await fetch(`${API_BASE_URL}/api/files/${id}`, {
+    const response = await this.request(`${API_BASE_URL}/api/files/${id}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
@@ -464,7 +469,7 @@ class ApiClient {
   }
 
   async getSeries(): Promise<ApiResponse<{ id: number; name: string; description?: string }[]>> {
-    const response = await fetch(`${API_BASE_URL}/api/series`, {
+    const response = await this.request(`${API_BASE_URL}/api/series`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -472,7 +477,7 @@ class ApiClient {
   }
 
   async getMaterials(): Promise<ApiResponse<{ code: string; name: string }[]>> {
-    const response = await fetch(`${API_BASE_URL}/api/materials`, {
+    const response = await this.request(`${API_BASE_URL}/api/materials`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -480,7 +485,7 @@ class ApiClient {
   }
 
   async getInstallationMethods(): Promise<ApiResponse<{ code: string; name: string }[]>> {
-        const response = await fetch(`${API_BASE_URL}/api/installation-methods`, {
+        const response = await this.request(`${API_BASE_URL}/api/installation-methods`, {
             method: 'GET',
             headers: this.getHeaders(),
         });
@@ -488,7 +493,7 @@ class ApiClient {
     }
 
     async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
-        const response = await fetch(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
+        const response = await this.request(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
             method: 'GET',
             headers: this.getHeaders(),
         });
@@ -496,7 +501,7 @@ class ApiClient {
     }
 
     async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
-        const response = await fetch(`${API_BASE_URL}/api/products/batch`, {
+        const response = await this.request(`${API_BASE_URL}/api/products/batch`, {
             method: 'DELETE',
             headers: this.getHeaders(),
             body: JSON.stringify({ ids }),
