@@ -36,17 +36,20 @@ export default function NewsPage() {
   const isZh = i18n.language === 'zh';
   const [articles, setArticles] = useState<NewsArticle[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
   const [visibleCount, setVisibleCount] = useState(6);
 
   useEffect(() => {
+    const controller = new AbortController();
     const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-    fetch(`${API_BASE}/api/public/news`)
+    fetch(`${API_BASE}/api/public/news`, { signal: controller.signal })
       .then(r => r.json())
       .then(d => { if (d.success && d.data) setArticles(d.data); })
-      .catch(() => {})
+      .catch(err => { if (err.name !== 'AbortError') setError('加载新闻失败，请刷新重试'); })
       .finally(() => setLoading(false));
+    return () => controller.abort();
   }, []);
 
   const getTitle = (a: NewsArticle) => isZh ? a.title : (a.titleEn || a.title);
@@ -118,6 +121,12 @@ export default function NewsPage() {
       {/* Filter */}
       <section className="py-8 bg-white sticky top-16 z-20 border-b border-zinc-100">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          {error && (
+            <div className="mb-4 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm flex items-center gap-2">
+              {error}
+              <button onClick={() => window.location.reload()} className="ml-auto text-xs underline cursor-pointer">刷新</button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2">
             {categories.map(cat => (
               <button key={String(cat.key)} onClick={() => { setActiveCategory(cat.key); setVisibleCount(6); }}
