@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, useEffect } from 'react';
 import Image from 'next/image';
+import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 
 let _uidCounter = 0;
@@ -44,6 +45,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   onUploadSuccess,
   onUploadError,
 }, ref) => {
+  const { t } = useTranslation();
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,11 +100,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     }
 
     if (!isValidType) {
-      return `不支持的文件类型: ${fileExtension}`;
+      return `${t('upload.invalidType')}: ${fileExtension}`;
     }
 
     if (file.size > maxSize) {
-      return `文件大小超过限制 (最大 ${maxSize / 1024 / 1024}MB)`;
+      return `${t('upload.fileTooLarge')} (${t('upload.supportedFormats')} ${maxSize / 1024 / 1024}MB)`;
     }
 
     return null;
@@ -124,7 +126,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       const file = selectedFiles[i];
       
       if (files.length + newFiles.length >= maxFiles) {
-        onUploadError?.(`最多只能上传 ${maxFiles} 个文件`);
+        onUploadError?.(`${t('upload.maxFiles')} ${maxFiles} ${t('upload.files')}`);
         break;
       }
 
@@ -191,8 +193,8 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       return result;
 
     } catch (error: any) {
-      console.error('文件上传失败:', error);
-      const errorMessage = error.message || '上传失败，请检查网络连接';
+      console.error('File upload failed:', error);
+      const errorMessage = error.message || t('upload.uploadFailed');
       setFiles(prev => prev.map(f =>
         f.uid === fileItem.uid
           ? { ...f, status: 'error' as const, error: errorMessage }
@@ -297,10 +299,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           
           <div>
             <p className="text-base font-medium" style={{ color: 'var(--admin-text-secondary)' }}>
-              拖拽文件到此处，或 <span style={{ color: 'var(--admin-cyan)' }}>点击上传</span>
+              {t('upload.dragHere')} <span style={{ color: 'var(--admin-cyan)' }}>{t('upload.clickToUpload')}</span>
             </p>
             <p className="text-sm mt-1" style={{ color: 'var(--admin-text-muted)' }}>
-              支持图片、视频、PDF、Word文档，单个文件最大 {maxSize / 1024 / 1024}MB
+              {t('upload.supportedFormats')} {maxSize / 1024 / 1024}MB
             </p>
           </div>
         </div>
@@ -375,14 +377,14 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   {file.fileName}
                 </p>
                 {file.status === 'pending' && (
-                  <p className="text-xs mt-1" style={{ color: 'var(--admin-cyan)' }}>已选择</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--admin-cyan)' }}>{t('upload.selected')}</p>
                 )}
                 {file.status === 'success' && (
-                  <p className="text-xs mt-1" style={{ color: 'var(--admin-emerald)' }}>上传成功</p>
+                  <p className="text-xs mt-1" style={{ color: 'var(--admin-emerald)' }}>{t('upload.uploadSuccess')}</p>
                 )}
                 {file.status === 'error' && (
                   <p className="text-xs mt-1" style={{ color: '#fca5a5' }} title={file.error}>
-                    {file.error || '上传失败'}
+                    {file.error || t('upload.uploadFailed')}
                   </p>
                 )}
               </div>
@@ -395,7 +397,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                     style={{ background: 'rgba(6,214,240,0.8)' }}
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
-                    title="重试"
+                    title={t('upload.retry')}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -405,7 +407,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 <button
                   onClick={() => handleRemove(file.uid, file.id)}
                   className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
-                  title="删除"
+                  title={t('upload.delete')}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -423,7 +425,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
                 >
-                  查看文件
+                  {t('upload.viewFile')}
                 </a>
               )}
             </div>
