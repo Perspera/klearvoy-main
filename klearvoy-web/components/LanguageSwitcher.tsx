@@ -43,6 +43,14 @@ const FlagGB = () => (
 const languages: LanguageOption[] = [
   { code: 'zh', label: '中文', flag: <FlagCN /> },
   { code: 'en', label: 'English', flag: <FlagGB /> },
+  { code: 'ru', label: 'Русский', flag: <span className="text-lg leading-none">🇷🇺</span> },
+  { code: 'es', label: 'Español', flag: <span className="text-lg leading-none">🇪🇸</span> },
+  { code: 'pt', label: 'Português', flag: <span className="text-lg leading-none">🇧🇷</span> },
+  { code: 'ar', label: 'العربية', flag: <span className="text-lg leading-none">🇸🇦</span> },
+  { code: 'he', label: 'עברית', flag: <span className="text-lg leading-none">🇮🇱</span> },
+  { code: 'pl', label: 'Polski', flag: <span className="text-lg leading-none">🇵🇱</span> },
+  { code: 'sr', label: 'Srpski', flag: <span className="text-lg leading-none">🇷🇸</span> },
+  { code: 'uk', label: 'Українська', flag: <span className="text-lg leading-none">🇺🇦</span> },
 ];
 
 interface LanguageSwitcherProps {
