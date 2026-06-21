@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { apiClient } from '@/lib/api';
 
 interface NewsArticle {
   id: number;
@@ -42,14 +43,10 @@ export default function NewsPage() {
   const [visibleCount, setVisibleCount] = useState(6);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-    fetch(`${API_BASE}/api/public/news`, { signal: controller.signal })
-      .then(r => r.json())
+    apiClient.getPublicNews()
       .then(d => { if (d.success && d.data) setArticles(d.data); })
-      .catch(err => { if (err.name !== 'AbortError') setError('加载新闻失败，请刷新重试'); })
+      .catch(() => setError('加载新闻失败，请刷新重试'))
       .finally(() => setLoading(false));
-    return () => controller.abort();
   }, []);
 
   const getTitle = (a: NewsArticle) => isZh ? a.title : (a.titleEn || a.title);
