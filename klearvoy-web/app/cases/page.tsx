@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { apiClient } from '@/lib/api';
 
 interface CaseProject {
   id: number;
@@ -40,12 +41,9 @@ export default function CasesPage() {
   const [selectedCase, setSelectedCase] = useState<CaseProject | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
-    fetch(`${API_BASE}/api/public/cases`, { signal: controller.signal })
-      .then(r => r.json())
+    apiClient.getPublicCases()
       .then(d => { if (d.success && d.data) setCases(d.data); })
-      .catch(err => { if (err.name !== 'AbortError') setError('加载案例失败，请刷新重试'); })
+      .catch(() => setError('加载案例失败，请刷新重试'))
       .finally(() => setLoading(false));
   }, []);
 
