@@ -1,6 +1,7 @@
 import i18n from '../i18n';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+// 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 interface ApiResponse<T> {
   success: boolean;
@@ -180,12 +181,15 @@ interface LoginResponse {
 
 class ApiClient {
   private getHeaders(): Record<string, string> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    // Authorization header for local dev (cross-port: :3000 → :8080).
-    // In production (same-origin via Nginx), the httpOnly cookie handles auth.
+    const headers: Record<string, string> = {};
     const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
     if (token) headers['Authorization'] = `Bearer ${token}`;
     return headers;
+  }
+
+  /** getHeaders() + Content-Type: application/json for POST/PUT with JSON body */
+  private getJsonHeaders(): Record<string, string> {
+    return { ...this.getHeaders(), 'Content-Type': 'application/json' };
   }
 
   /** Fetch with credentials so httpOnly cookies (JWT) are sent cross-origin */
@@ -237,7 +241,7 @@ class ApiClient {
   async register(request: RegisterRequest): Promise<ApiResponse<UserResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(request),
     });
     return this.handleResponse<UserResponse>(response);
@@ -246,14 +250,14 @@ class ApiClient {
   async login(request: LoginRequest): Promise<ApiResponse<LoginResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(request),
     });
     return this.handleResponse<LoginResponse>(response);
   }
 
   async logout(): Promise<void> {
-    await fetch(`${API_BASE_URL}/api/auth/logout`, {
+    await this.request(`${API_BASE_URL}/api/auth/logout`, {
       method: 'POST',
       headers: this.getHeaders(),
     });
@@ -270,7 +274,7 @@ class ApiClient {
   async sendContactForm(formData: any): Promise<ApiResponse<any>> {
     const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(formData),
     });
     return this.handleResponse<any>(response);
@@ -307,7 +311,7 @@ class ApiClient {
   async createProduct(request: ProductCreateRequest): Promise<ApiResponse<ProductResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/products`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(request),
     });
     return this.handleResponse<ProductResponse>(response);
@@ -316,7 +320,7 @@ class ApiClient {
   async updateProduct(id: number, request: ProductUpdateRequest): Promise<ApiResponse<ProductResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/products/${id}`, {
       method: 'PUT',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(request),
     });
     return this.handleResponse<ProductResponse>(response);
@@ -350,7 +354,7 @@ class ApiClient {
   async updateContact(id: number, data: ContactReplyRequest): Promise<ApiResponse<ContactResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/contacts/${id}`, {
       method: 'PUT',
-      headers: this.getHeaders(),
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(data),
     });
     return this.handleResponse<ContactResponse>(response);
@@ -375,7 +379,7 @@ class ApiClient {
 
   // File Upload APIs (Presigned URL)
   async getPresignedUrl(businessType: string, fileName: string): Promise<ApiResponse<PresignedUrlResponse>> {
-    const response = await fetch(
+    const response = await this.request(
       `${API_BASE_URL}/api/files/presigned-url?businessType=${encodeURIComponent(businessType)}&fileName=${encodeURIComponent(fileName)}`,
       {
         method: 'GET',
@@ -446,6 +450,7 @@ class ApiClient {
       xhr.onerror = () => reject(new Error('Network error'));
 
       xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
+      xhr.withCredentials = true;
       const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
       if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       xhr.send(formData);
@@ -463,7 +468,7 @@ class ApiClient {
     if (businessId) {
       url += `&businessId=${encodeURIComponent(businessId)}`;
     }
-    const response = await fetch(url, {
+    const response = await this.request(url, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -513,7 +518,7 @@ class ApiClient {
     async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
         const response = await this.request(`${API_BASE_URL}/api/products/batch`, {
             method: 'DELETE',
-            headers: this.getHeaders(),
+            headers: this.getJsonHeaders(),
             body: JSON.stringify({ ids }),
         });
         return this.handleResponse<void>(response);
@@ -529,61 +534,61 @@ class ApiClient {
     // ====== 字典管理 ======
 
     async createSeries(data: { name: string; description?: string }): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async updateSeries(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async deleteSeries(id: number): Promise<ApiResponse<void>> {
-        const r = await fetch(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
     async createMaterial(data: { code: string; name: string }): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async updateMaterial(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async deleteMaterial(id: number): Promise<ApiResponse<void>> {
-        const r = await fetch(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
     async createInstallMethod(data: { code: string; name: string }): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async updateInstallMethod(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
-        const r = await fetch(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+        const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
     async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
-        const r = await fetch(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
     async copyProduct(id: number): Promise<ApiResponse<ProductResponse>> {
-    const r = await fetch(`${API_BASE_URL}/api/products/${id}/copy`, { method: 'POST', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/products/${id}/copy`, { method: 'POST', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
   // ====== 用户管理 ======
 
     async getUsers(): Promise<ApiResponse<UserResponse[]>> {
-        const r = await fetch(`${API_BASE_URL}/api/admin/users`, { method: 'GET', headers: this.getHeaders() });
+        const r = await this.request(`${API_BASE_URL}/api/admin/users`, { method: 'GET', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
     async updateUserStatus(id: number, enabled: boolean): Promise<ApiResponse<UserResponse>> {
-        const r = await fetch(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ enabled }) });
+        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ enabled }) });
         return this.handleResponse(r);
     }
     async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
-        const r = await fetch(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ role }) });
+        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ role }) });
         return this.handleResponse(r);
     }
 
@@ -591,17 +596,17 @@ class ApiClient {
 
   async getSettings(group?: string): Promise<ApiResponse<SettingsResponse>> {
     const params = group ? `?group=${encodeURIComponent(group)}` : '';
-    const r = await fetch(`${API_BASE_URL}/api/admin/settings${params}`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/settings${params}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
   async updateSettings(settings: Record<string, string>): Promise<ApiResponse<SettingsResponse>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/settings`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify({ settings }) });
+    const r = await this.request(`${API_BASE_URL}/api/admin/settings`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ settings }) });
     return this.handleResponse(r);
   }
 
   async getPublicSettings(): Promise<ApiResponse<SettingsResponse>> {
-    const r = await fetch(`${API_BASE_URL}/api/public/settings`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/public/settings`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
@@ -611,51 +616,51 @@ class ApiClient {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (action) params.append('action', action);
     if (targetType) params.append('targetType', targetType);
-    const r = await fetch(`${API_BASE_URL}/api/admin/logs?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/logs?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
   // ====== 案例/新闻 CMS ======
 
   async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
   async getPublicCases(): Promise<ApiResponse<any[]>> {
-    const r = await fetch(`${API_BASE_URL}/api/public/cases`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/public/cases`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
   async createCase(data: any): Promise<ApiResponse<any>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
   async updateCase(id: number, data: any): Promise<ApiResponse<any>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
   async deleteCase(id: number): Promise<ApiResponse<void>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'DELETE', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
   async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
   async getPublicNews(): Promise<ApiResponse<any[]>> {
-    const r = await fetch(`${API_BASE_URL}/api/public/news`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/public/news`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
   async createNews(data: any): Promise<ApiResponse<any>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/news`, { method: 'POST', headers: this.getHeaders(), body: JSON.stringify(data) });
+    const r = await this.request(`${API_BASE_URL}/api/admin/news`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
   async updateNews(id: number, data: any): Promise<ApiResponse<any>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'PUT', headers: this.getHeaders(), body: JSON.stringify(data) });
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
   async deleteNews(id: number): Promise<ApiResponse<void>> {
-    const r = await fetch(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'DELETE', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
@@ -665,7 +670,7 @@ class ApiClient {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (search) params.append('search', search);
     if (type) params.append('type', type);
-    const r = await fetch(`${API_BASE_URL}/api/files/admin/list?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
+    const r = await this.request(`${API_BASE_URL}/api/files/admin/list?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 }
