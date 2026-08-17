@@ -1,115 +1,606 @@
+# Klearvoy Backend — Spring Boot REST API
 
-# Klearvoy Backend
+<div align="center">
 
-Spring Boot + MySQL 后端服务，提供用户认证和数据存储功能。
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring%20Security-6.x-6DB33F?style=flat-square&logo=spring&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![JWT](https://img.shields.io/badge/JWT-JJWT%200.12.3-000000?style=flat-square)
+![Maven](https://img.shields.io/badge/Maven-C71A36?style=flat-square&logo=apache-maven&logoColor=white)
 
-## 技术栈
+</div>
 
-- Java 21
-- Spring Boot 3.2.0
-- Spring Security
-- JWT (JJWT)
-- MySQL 8+
+> Klearvoy 官网后端服务 — 基于 Spring Boot 3.2 / Java 21 的 REST API，提供 JWT 认证、产品 CRUD、字典管理、文件上传（阿里云 OSS）、联系表单、新闻、案例、用户管理、操作日志、系统设置等完整功能。
 
-## 环境要求
+---
 
-- JDK 21+
-- MySQL 8+
-- Maven
+## 📦 技术栈
 
-## 快速开始
+| 技术 | 版本 | 说明 |
+|------|------|------|
+| **Spring Boot** | 3.2.0 | 后端 REST 框架 (Parent POM) |
+| **Java** | 21 (LTS) | 运行环境 |
+| **Spring Web** | — | REST 控制器 |
+| **Spring Data JPA** | — | ORM 持久层 + Hibernate 6 |
+| **Spring Security** | 6.x | RBAC 认证授权 + Method Security |
+| **JJWT** | 0.12.3 | JWT HMAC-SHA256 签发 / 验证 |
+| **Spring Validation** | — | `@Valid` 参数校验 |
+| **MySQL Connector/J** | 8.x | JDBC 驱动 |
+| **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
+| **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名 URL / 直传 |
+| **Spring Boot DevTools** | — | 开发时热重载 |
+| **Logback** | — | 日志框架 (logback-spring.xml) |
+| **Spring Boot Test** | — | JUnit 5 单元测试 + MockMvc |
 
-### 1. 创建数据库
+---
 
-```sql
-CREATE DATABASE klearvoy_db CHARACTER SET utf8 COLLATE utf8_general_ci;
+## 🧩 环境要求
+
+| 工具 | 最低版本 |
+|------|---------|
+| **JDK** | 21 (LTS) |
+| **Maven** | 3.8+ |
+| **MySQL** | 8.0+ |
+
+---
+
+## ⚙️ 配置说明
+
+### 配置文件层级
+
+项目使用 Spring Profile 分环境配置：
+
+```
+src/main/resources/
+├── application.yml              # 公共配置（默认 profile = dev）
+├── application-dev.example.yml  # 开发环境模板（复制后填写）
+├── application-prod.yml         # 生产环境配置（可由环境变量覆盖）
+├── schema.sql                   # 数据库 DDL 初始化脚本
+├── data.sql                     # 初始数据（系列/材质/安装方式/管理员）
+└── logback-spring.xml           # 日志配置
 ```
 
-### 2. 配置数据库连接
+> ⚠️ `application-dev.yml` 已在 `.gitignore` 中，**不会提交到 Git**。首次开发请从模板复制。
 
-编辑 `src/main/resources/application.yml`:
+### 公共配置 (application.yml)
 
 ```yaml
+server:
+  port: 8080
+
 spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/klearvoy_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8
-    username: root
-    password: your_password
+  profiles:
+    active: dev          # 默认启用 dev profile
+  jpa:
+    hibernate:
+      ddl-auto: update   # Entity 变更自动同步表结构（开发友好）
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+    defer-datasource-initialization: true   # 等 Hibernate 建表后再跑 schema/data.sql
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 500MB      # 单文件最大 500MB
+      max-request-size: 500MB   # 单次请求最大 500MB
+
+logging:
+  file:
+    path: logs        # 日志文件输出到 logs/ 目录
 ```
 
-### 3. 运行项目
+### 开发环境配置步骤
+
+1. **复制模板**：
+   ```bash
+   cp src/main/resources/application-dev.example.yml \
+      src/main/resources/application-dev.yml
+   ```
+
+2. **编辑 `application-dev.yml`**，填入以下配置：
+
+   | 配置项 | 示例值 | 说明 |
+   |--------|--------|------|
+   | `spring.datasource.url` | `jdbc:mysql://localhost:3306/klearvoy_db?...` | MySQL 连接地址 |
+   | `spring.datasource.username` | `root` | 数据库用户名 |
+   | `spring.datasource.password` | `xxx` | 数据库密码 |
+   | `aliyun.oss.endpoint` | `oss-cn-guangzhou.aliyuncs.com` | OSS 区域节点 |
+   | `aliyun.oss.bucket-name` | `your-bucket` | OSS 存储桶名称 |
+   | `aliyun.oss.access-key-id` | `LTAI...` | 阿里云 AK |
+   | `aliyun.oss.access-key-secret` | `xxx` | 阿里云 SK |
+   | `jwt.secret` | 至少 32 字符随机串 | JWT HMAC-SHA256 签名密钥 |
+   | `jwt.expiration` | `86400000` | Token 有效期（毫秒，默认 24h） |
+
+### 数据库准备
+
+```sql
+-- 1. 创建数据库
+CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 2. 启动后端后，Hibernate 会根据 Entity 自动建表
+--    随后 schema.sql + data.sql 会执行（初始化字典表与管理员）
+--    默认管理员账号：admin@klearvoy.com / admin123  （见 data.sql）
+```
+
+---
+
+## 🚀 启动方式
+
+### 方式一：Maven 命令（推荐开发）
 
 ```bash
 cd klearvoy-backend
+
+# 首次运行会下载所有 Maven 依赖
 mvn spring-boot:run
 ```
 
-## API 接口
+配合 DevTools，修改 `src/main/` 下 Java 文件会自动热重启。
 
-### 注册
+### 方式二：打包后 JAR 运行（生产 / 测试）
 
-**POST** `/api/auth/register`
+```bash
+# 1. 打包（会跳过测试，如要跑测试去掉 -DskipTests）
+mvn clean package -DskipTests
 
+# 2. 运行 JAR
+java -jar target/klearvoy-backend-1.0.0.jar
+
+# 3. 指定 profile 运行
+java -jar target/klearvoy-backend-1.0.0.jar --spring.profiles.active=prod
+
+# 4. 指定 JVM 参数（推荐生产）
+java -Xms512m -Xmx2g -jar target/klearvoy-backend-1.0.0.jar
+```
+
+### 验证启动成功
+
+```bash
+curl http://localhost:8080/api/auth/me
+```
+
+预期响应（HTTP 200，说明服务正常，匿名访问未登录提示）：
+```json
+{"success":false,"message":"用户未登录","data":null,"code":401}
+```
+
+---
+
+## 🗃️ 数据库初始化
+
+- **`ddl-auto: update`**：Spring 启动时根据 `@Entity` 类自动创建 / 更新表结构，**不会删除已有数据**
+- **`schema.sql`**：Hibernate 初始化完成后执行（`defer-datasource-initialization: true` 控制顺序），补充索引 / 视图
+- **`data.sql`**：写入初始数据
+  - 系列字典（Series）
+  - 材质字典（Material）：ZA / SS / AL / BR 等
+  - 安装方式字典（InstallationMethod）：LM / LQ 等
+  - 默认管理员用户：`admin@klearvoy.com` / `admin123`，角色 `ADMIN`
+
+---
+
+## 🔐 认证流程
+
+```
+┌──────────┐   POST /api/auth/login (email+password)    ┌─────────────┐
+│  前端     │ ─────────────────────────────────────────▶ │ Spring Boot  │
+│          │ ◀───────────────────────────────────────── │             │
+└──────────┘   200 OK { accessToken, tokenType, user }  └──────┬──────┘
+     │                                                        │
+     │  存储 Token:                                           │ JWT 签发
+     │  1) localStorage accessToken                           │ HMAC-SHA256
+     │  2) Set-Cookie: jwt=xxx; HttpOnly (防 XSS)            │ 含 userId/role/exp
+     ▼                                                        ▼
+后续请求:
+  Header: Authorization: Bearer <accessToken>
+  OR Cookie: jwt=<token>
+                │
+                ▼
+        JwtAuthenticationFilter 解析校验 → SecurityContext
+                │
+                ▼
+        @PreAuthorize("hasRole('ADMIN')") 接口放行 / 拒绝
+```
+
+- **Token 有效期**：默认 24 小时（`jwt.expiration`）
+- **Cookie**：登录同时写入 HttpOnly Cookie `jwt`，防止 XSS 窃取
+- **登出**：`POST /api/auth/logout` 清除 Cookie
+
+---
+
+## 📚 完整 API 接口列表
+
+> 统一响应格式：`{ success, message, data, code }`（`ApiResponse<T>`）
+> 认证：`Authorization: Bearer <token>` 或 HttpOnly Cookie `jwt`
+> 权限：`ADMIN` = 管理员，`PUBLIC` = 无需认证，`USER` = 任意登录用户
+
+---
+
+### 1. Auth 认证 `/api/auth/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| POST | `/api/auth/register` | 用户注册（采购商） | PUBLIC |
+| POST | `/api/auth/login` | 用户登录（返回 JWT + HttpOnly Cookie） | PUBLIC |
+| POST | `/api/auth/logout` | 退出登录（清除 Cookie） | PUBLIC |
+| GET | `/api/auth/me` | 获取当前登录用户信息 | USER |
+
+**示例：登录请求**
+```json
+POST /api/auth/login
+{
+  "email": "admin@klearvoy.com",
+  "password": "admin123"
+}
+```
+**响应**
 ```json
 {
-  "email": "user@example.com",
-  "password": "password123",
-  "name": "张三",
-  "phone": "13800138000",
-  "company": "Klearvoy"
+  "success": true,
+  "message": "登录成功",
+  "data": {
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
+    "tokenType": "Bearer",
+    "user": { "id": 1, "email": "admin@klearvoy.com", "name": "Admin", "role": "ADMIN" }
+  }
 }
 ```
 
-### 登录
+---
 
-**POST** `/api/auth/login`
+### 2. Product 产品 `/api/products/*`
 
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| POST | `/api/products` | 创建产品 | ADMIN |
+| GET | `/api/products` | 分页产品列表（支持 search 关键词 + category 材质筛选 + 排序） | PUBLIC |
+| GET | `/api/products/{id}` | 根据 ID 获取产品详情 | PUBLIC |
+| GET | `/api/products/code/{companyCode}` | 根据公司编码获取产品 | PUBLIC |
+| GET | `/api/products/check-code/{companyCode}` | 检查公司编码是否已存在 | PUBLIC |
+| PUT | `/api/products/{id}` | 更新产品 | ADMIN |
+| DELETE | `/api/products/{id}` | 删除单个产品 | ADMIN |
+| POST | `/api/products/{id}/copy` | 复制产品（快速创建类似款） | ADMIN |
+| DELETE | `/api/products/batch` | 批量删除产品 `{ ids: [...] }` | ADMIN |
+| GET | `/api/products/search` | 关键词搜索分页 | PUBLIC |
+| GET | `/api/products/material/{material}` | 按材质筛选分页 | PUBLIC |
+| GET | `/api/products/status/{status}` | 按状态筛选分页 | PUBLIC |
+| GET | `/api/products/export` | 导出所有产品 CSV（UTF-8 BOM） | PUBLIC |
+
+**查询参数说明**（`GET /api/products`）：
+- `page`：页码，默认 0
+- `size`：每页条数，默认 10
+- `sortBy`：排序字段（`createdAt` / `nameCn` / `companyCode`），默认 `createdAt`
+- `sortDir`：`asc` / `desc`，默认 `desc`
+- `search`：关键词（搜索公司编码、中英文名称）
+- `category`：材质 code（ZA / SS / AL / BR 等，或 `all`）
+
+---
+
+### 3. Series 系列字典 `/api/series/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/series` | 获取所有系列（带缓存 `@Cacheable`） | PUBLIC |
+| POST | `/api/series` | 新增系列 | ADMIN |
+| PUT | `/api/series/{id}` | 更新系列 | ADMIN |
+| DELETE | `/api/series/{id}` | 删除系列 | ADMIN |
+
+---
+
+### 4. Material 材质字典 `/api/materials/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/materials` | 获取所有材质（带缓存） | PUBLIC |
+| POST | `/api/materials` | 新增材质 | ADMIN |
+| PUT | `/api/materials/{id}` | 更新材质 | ADMIN |
+| DELETE | `/api/materials/{id}` | 删除材质 | ADMIN |
+
+---
+
+### 5. Installation Method 安装方式字典 `/api/installation-methods/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/installation-methods` | 获取所有安装方式（带缓存） | PUBLIC |
+| POST | `/api/installation-methods` | 新增安装方式 | ADMIN |
+| PUT | `/api/installation-methods/{id}` | 更新安装方式 | ADMIN |
+| DELETE | `/api/installation-methods/{id}` | 删除安装方式 | ADMIN |
+
+---
+
+### 6. Case 案例
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/public/cases` | 前台：获取已发布案例列表 | PUBLIC |
+| GET | `/api/admin/cases` | 管理端：分页案例列表 | ADMIN |
+| GET | `/api/admin/cases/{id}` | 获取单条案例详情 | ADMIN |
+| POST | `/api/admin/cases` | 创建案例 | ADMIN |
+| PUT | `/api/admin/cases/{id}` | 更新案例 | ADMIN |
+| DELETE | `/api/admin/cases/{id}` | 删除案例 | ADMIN |
+
+---
+
+### 7. News 新闻动态
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/public/news` | 前台：获取已发布新闻列表 | PUBLIC |
+| GET | `/api/admin/news` | 管理端：分页新闻列表 | ADMIN |
+| GET | `/api/admin/news/{id}` | 获取单条新闻详情 | ADMIN |
+| POST | `/api/admin/news` | 创建新闻 | ADMIN |
+| PUT | `/api/admin/news/{id}` | 更新新闻 | ADMIN |
+| DELETE | `/api/admin/news/{id}` | 删除新闻 | ADMIN |
+
+---
+
+### 8. Contact 联系表单 `/api/contacts/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| POST | `/api/contacts` | 前台用户提交联系表单 | PUBLIC |
+| GET | `/api/contacts` | 分页联系表单列表 | ADMIN |
+| GET | `/api/contacts/{id}` | 获取单条联系详情 | ADMIN |
+| PUT | `/api/contacts/{id}` | 更新状态 + 回复（reply / status） | ADMIN |
+| DELETE | `/api/contacts/{id}` | 删除联系记录 | ADMIN |
+| GET | `/api/contacts/status/{status}` | 按状态筛选：NEW / REPLIED / CLOSED | ADMIN |
+| GET | `/api/contacts/export` | 导出全部联系表单 CSV | ADMIN |
+
+---
+
+### 9. File 文件 `/api/files/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| POST | `/api/files/upload` | 单文件上传到后端再转存 OSS（传统方式） | ADMIN |
+| POST | `/api/files/batch-upload` | 多文件批量上传 | ADMIN |
+| GET | `/api/files/presigned-url` | 获取 OSS 预签名 PUT URL（前端直传，推荐） | PUBLIC |
+| POST | `/api/files/confirm` | 前端直传成功后，确认文件落库 | PUBLIC |
+| GET | `/api/files` | 按业务类型/业务 ID 查询文件列表 | PUBLIC |
+| GET | `/api/files/{id}` | 按 ID 获取文件记录 | PUBLIC |
+| DELETE | `/api/files/{id}` | 删除文件 | ADMIN |
+| GET | `/api/files/admin/list` | 管理端：所有文件分页 + 搜索 + 类型筛选 | ADMIN |
+
+**预签名直传流程（推荐，避免占用后端带宽）：**
+```
+1) 前端 → GET /api/files/presigned-url?businessType=product&fileName=xx.jpg
+   ← 返回 { uploadUrl (PUT), fileUrl (最终访问), filePath (OSS key) }
+
+2) 前端 → PUT 请求 uploadUrl，Body = 文件二进制
+
+3) 上传成功 → POST /api/files/confirm（fileUrl/filePath/originalName/businessType/... 落库）
 ```
 
-### 获取当前用户
+**上传配置限制**：
+- 最大单文件：`500MB`（`spring.servlet.multipart.max-file-size`）
+- 最大请求：`500MB`
 
-**GET** `/api/auth/me`
+---
 
-需要在请求头中携带 JWT Token:
-```
-Authorization: Bearer <token>
-```
+### 10. User 用户管理 `/api/admin/users/*` （全部 ADMIN）
 
-## 项目结构
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/admin/users` | 获取所有用户列表 | ADMIN |
+| GET | `/api/admin/users/{id}` | 获取单个用户详情 | ADMIN |
+| PUT | `/api/admin/users/{id}/status` | 启用 / 禁用用户 `{ enabled: true/false }` | ADMIN |
+| PUT | `/api/admin/users/{id}/role` | 切换用户角色 `{ role: USER / ADMIN }` | ADMIN |
+
+---
+
+### 11. Operation Log 操作日志 `/api/admin/logs/*`
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/admin/logs` | 分页日志列表，支持 `action` + `targetType` 筛选 | ADMIN |
+
+---
+
+### 12. System Setting 系统设置
+
+| 方法 | 路径 | 描述 | 权限 |
+|------|------|------|------|
+| GET | `/api/public/settings` | 前台：获取 SITE 分组（网站标题 / 联系信息等） | PUBLIC |
+| GET | `/api/admin/settings` | 管理端：按 group 获取所有设置 | ADMIN |
+| PUT | `/api/admin/settings` | 批量更新设置 `{ settings: [{ key, value, group }] }` | ADMIN |
+
+---
+
+## 🏗️ 项目结构
 
 ```
 src/main/java/com/klearvoy/
-├── KlearvoyBackendApplication.java  # 启动类
-├── config/                          # 配置类
-│   ├── SecurityConfig.java          # Spring Security 配置
-│   ├── JwtAuthenticationFilter.java # JWT 过滤器
-│   └── WebConfig.java               # Web 配置（CORS等）
-├── controller/                      # 控制器
-│   └── AuthController.java          # 认证接口
-├── service/                         # 服务层
-│   ├── AuthService.java             # 认证服务
-│   └── CustomUserDetailsService.java # 用户详情服务
-├── repository/                      # 数据访问层
-│   └── UserRepository.java          # 用户数据访问
-├── entity/                          # 实体类
-│   └── User.java                    # 用户实体
-├── dto/                             # 数据传输对象
-│   ├── request/                     # 请求DTO
+├── KlearvoyBackendApplication.java       # Spring Boot 启动类
+│
+├── config/                                # 配置类
+│   ├── SecurityConfig.java               # Spring Security：无状态 JWT、禁用 CSRF、接口权限、Method Security
+│   ├── JwtAuthenticationFilter.java      # JWT 过滤器：解析 Header/Cookie → SecurityContext
+│   └── WebConfig.java                    # Web MVC：CORS 跨域、静态资源
+│
+├── security/
+│   └── LoginRateLimiter.java             # 登录限流（防暴力破解）
+│
+├── controller/                            # REST 控制器 (13 个)
+│   ├── AuthController.java               # 认证 register/login/logout/me
+│   ├── ProductController.java            # 产品 CRUD + 搜索 + CSV 导出
+│   ├── SeriesController.java             # 系列字典 CRUD（带缓存）
+│   ├── MaterialController.java           # 材质字典 CRUD（带缓存）
+│   ├── InstallationMethodController.java # 安装方式字典 CRUD（带缓存）
+│   ├── CaseController.java               # 案例（public list + admin CRUD）
+│   ├── NewsController.java               # 新闻（public list + admin CRUD）
+│   ├── ContactController.java            # 联系表单（提交 + 回复 + CSV）
+│   ├── FileController.java               # 文件上传 / OSS 预签名 / 列表
+│   ├── UserAdminController.java          # 用户管理（状态 + 角色）
+│   ├── OperationLogController.java       # 操作日志分页查询
+│   └── SystemSettingController.java      # 系统设置（public + admin）
+│
+├── service/                               # 业务逻辑层 (12 个)
+│   ├── AuthService.java
+│   ├── ProductService.java
+│   ├── SeriesService.java
+│   ├── MaterialService.java
+│   ├── InstallationMethodService.java
+│   ├── CaseService.java
+│   ├── NewsService.java
+│   ├── ContactService.java
+│   ├── FileService.java
+│   ├── OperationLogService.java
+│   ├── SystemSettingService.java
+│   └── CustomUserDetailsService.java     # Spring Security loadUserByUsername
+│
+├── repository/                            # JPA Repository (13 个)
+│   ├── UserRepository.java
+│   ├── ProductRepository.java
+│   ├── SeriesRepository.java
+│   ├── MaterialRepository.java
+│   ├── InstallationMethodRepository.java
+│   ├── CaseRepository.java
+│   ├── NewsRepository.java
+│   ├── ContactRepository.java
+│   ├── FileRepository.java
+│   ├── OperationLogRepository.java
+│   └── SystemSettingRepository.java
+│
+├── entity/                                # JPA 实体 (12 张表)
+│   ├── User.java                         # 用户（email/password/name/phone/company/role/enabled）
+│   ├── Product.java                      # 产品（companyCode/nameCn/nameEn/material/series/images）
+│   ├── Series.java                       # 系列字典
+│   ├── Material.java                     # 材质字典（code/name）
+│   ├── InstallationMethod.java           # 安装方式字典（code/name）
+│   ├── CaseEntity.java                   # 案例
+│   ├── NewsEntity.java                   # 新闻
+│   ├── Contact.java                      # 联系表单留言
+│   ├── FileRecord.java                   # 文件上传记录
+│   ├── OperationLog.java                 # 操作日志
+│   └── SystemSetting.java                # 键值对设置
+│
+├── dto/
+│   ├── request/                          # 请求 DTO（带 @Valid 校验）
 │   │   ├── LoginRequest.java
-│   │   └── RegisterRequest.java
-│   └── response/                    # 响应DTO
-│       ├── ApiResponse.java
-│       ├── LoginResponse.java
-│       └── UserResponse.java
-├── exception/                       # 异常处理
-│   ├── BusinessException.java
-│   ├── ResourceNotFoundException.java
-│   └── GlobalExceptionHandler.java
-└── util/                            # 工具类
-    └── JwtUtils.java                # JWT 工具类
+│   │   ├── RegisterRequest.java
+│   │   ├── ProductCreateRequest.java
+│   │   ├── ProductUpdateRequest.java
+│   │   ├── DictCreateRequest.java        # 系列/材质/安装方式通用
+│   │   ├── DictUpdateRequest.java
+│   │   ├── NewsRequest.java
+│   │   ├── CaseRequest.java
+│   │   ├── ContactCreateRequest.java
+│   │   ├── ContactReplyRequest.java
+│   │   ├── UserRoleRequest.java
+│   │   ├── UserStatusRequest.java
+│   │   └── SettingsUpdateRequest.java
+│   └── response/                         # 响应 DTO
+│       ├── ApiResponse.java              # 统一响应包装 success/message/data/code
+│       ├── UserResponse.java
+│       ├── LoginResponse.java            # accessToken + user
+│       ├── ProductResponse.java
+│       ├── DictResponse.java
+│       ├── NewsResponse.java
+│       ├── CaseResponse.java
+│       ├── ContactResponse.java
+│       ├── FileResponse.java
+│       ├── PresignedUrlResponse.java     # OSS 预签名 PUT URL
+│       ├── BatchUploadResponse.java
+│       ├── OperationLogResponse.java
+│       └── SettingsResponse.java
+│
+├── exception/                             # 全局异常处理
+│   ├── BusinessException.java            # 业务异常（带错误码 EMAIL_ALREADY_EXISTS...）
+│   ├── ResourceNotFoundException.java    # 资源 404
+│   ├── RateLimitException.java           # 登录限流
+│   └── GlobalExceptionHandler.java       # @RestControllerAdvice → 统一 ApiResponse
+│
+└── util/
+    ├── JwtUtils.java                     # JJWT 签发 / 解析 / 校验
+    └── AliOssUtil.java                   # 阿里云 OSS 客户端封装
 ```
+
+---
+
+## 🧪 测试
+
+项目已包含 JUnit 5 + MockMvc 单元测试：
+
+```bash
+# 运行所有测试
+mvn test
+
+# 仅跑 Controller 测试
+mvn test -Dtest=*ControllerTest
+
+# 仅跑 Service 测试
+mvn test -Dtest=*ServiceTest
+```
+
+**已有测试类：**
+- `FileControllerTest`
+- `InstallationMethodControllerTest`
+- `MaterialControllerTest`
+- `SeriesControllerTest`
+- `FileServiceTest`
+
+---
+
+## 📝 日志
+
+- **配置文件**：`src/main/resources/logback-spring.xml`
+- **文件输出**：`logs/` 目录（相对项目根）
+- **日志级别**：默认 INFO，可在 `application.yml` 中 `logging.level.*` 精确调整
+
+---
+
+## 🚀 部署
+
+### 打包
+
+```bash
+mvn clean package -DskipTests
+# 输出：target/klearvoy-backend-1.0.0.jar
+```
+
+### 生产环境建议
+
+1. **JWT Secret**：必须使用 `openssl rand -hex 32` 之类生成强随机密钥，至少 32 字符
+2. **Spring Profile**：`--spring.profiles.active=prod`
+3. **HTTPS**：由 Nginx 提供 TLS 终止，后端服务内网 HTTP 即可
+4. **CORS**：`WebConfig.java` 中限制允许的 Origin（不要 `*`）
+5. **MySQL**：生产账号只授予必要权限（非 root），开启慢查询日志
+6. **OSS**：使用 RAM 子账号 AK，仅授予 OSS Put/Get/Delete 指定 Bucket
+7. **JVM 参数**：
+   ```bash
+   java -Xms512m -Xmx2g \
+        -XX:+UseG1GC \
+        -XX:+HeapDumpOnOutOfMemoryError \
+        -jar target/klearvoy-backend-1.0.0.jar \
+        --spring.profiles.active=prod
+   ```
+8. **Systemd 守护**：配置为 Linux 服务，`Restart=on-failure`
+
+### Nginx 反代片段
+
+```nginx
+location /api/ {
+    proxy_pass         http://127.0.0.1:8080;
+    proxy_set_header   Host              $host;
+    proxy_set_header   X-Real-IP         $remote_addr;
+    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header   X-Forwarded-Proto $scheme;
+    proxy_read_timeout 300s;  # 大文件上传超时
+    client_max_body_size 500m;
+}
+```
+
+---
+
+## 📖 相关文档
+
+- 项目总览：[根目录 README](../README.md)
+- 前端文档：[klearvoy-web README](../klearvoy-web/README.md)
+- 中文深度文档：
+  - [项目架构与启停手顺](../工作目录/项目架构与启停手顺.md)
+  - [技术选型方案](../工作目录/技术选型方案.md)
+  - [部署手顺](../工作目录/部署手顺.md)
+  - [上线发布手顺](../工作目录/上线发布手顺.md)
