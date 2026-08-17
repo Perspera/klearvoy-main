@@ -1,0 +1,299 @@
+# Klearvoy — 高端五金家具官网
+
+<div align="center">
+
+![Next.js](https://img.shields.io/badge/Next.js-16.2.4-000000?style=flat-square&logo=next.js&logoColor=white)
+![React](https://img.shields.io/badge/React-19.2.4-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4.x-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)
+![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-blue?style=flat-square)
+
+</div>
+
+> Klearvoy 官方网站项目 — 前后端分离架构，集产品展示、采购商注册、后台管理于一体的高端五金家具解决方案门户。
+
+---
+
+## ✨ 项目特性
+
+- **前后端分离**：Next.js 16 (SSR/SSG) + Spring Boot 3 REST API
+- **10 语言国际化**：中文 / English / Русский / Español / Português / العربية / Polski / Українська / Српски / עברית，Cookie + localStorage 持久化
+- **SEO 友好**：App Router SSR 渲染、动态 Metadata、JSON-LD 结构化数据、sitemap.xml、robots.txt
+- **产品中心**：系列 / 材质 / 安装方式多维筛选、关键词搜索、产品详情画廊
+- **认证与权限**：JWT 无状态认证 + RBAC（USER / ADMIN 两级角色）
+- **管理后台**：暗色科技风仪表盘、产品 CRUD、字典管理、用户管理、联系表单、操作日志
+- **文件存储**：阿里云 OSS 预签名 URL 直传，支持 500MB 大文件
+- **动效交互**：Framer Motion 页面过渡、滚动动画、毛玻璃卡片
+- **响应式设计**：移动端 / 平板 / 桌面端全适配
+- **性能优化**：Turbopack、Image 组件 AVIF/WebP 转换、Critters CSS 内联
+
+---
+
+## 🏗️ 系统架构
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                       用户浏览器                              │
+├───────────────────────┬─────────────────────────────────────┤
+│   前台展示 (SSR/SSG)   │      后台管理 (CSR)                  │
+│   / /products /cases  │      /admin/*                        │
+│   /news /about /...   │      仪表盘 / 产品 / 字典 / 用户       │
+└───────────┬───────────┴──────────────┬──────────────────────┘
+            │                           │
+      ┌─────▼───────────────────────────▼──────┐
+      │          Nginx (反向代理 + HTTPS)        │
+      │    静态资源 .next/static  +  API 转发    │
+      └──────────────┬──────────────────────────┘
+                     │
+          ┌──────────▼──────────┐
+          │  Next.js 16 前端     │  端口 3000
+          └──────────┬──────────┘
+                     │  /api/*
+          ┌──────────▼──────────┐
+          │  Spring Boot 3 后端  │  端口 8080
+          └──────────┬──────────┘
+                     │
+        ┌────────────▼────────────┐
+        │   MySQL 8.x    │  阿里云 OSS  │
+        │   业务数据     │  图片/文件    │
+        └───────────────────────────┘
+```
+
+---
+
+## 📦 技术栈
+
+### 前端 (klearvoy-web)
+
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| **Next.js** | 16.2.4 (Turbopack) | 前端框架，App Router + SSR/SSG |
+| **React** | 19.2.4 | UI 组件库 |
+| **TypeScript** | 5+ | 类型安全 |
+| **Tailwind CSS** | 4+ | CSS 框架，零配置 @theme |
+| **Framer Motion** | 12.38 | 页面动效与过渡动画 |
+| **i18next** | 26.0.7 | 10 语言国际化 |
+| **react-i18next** | 17.0.4 | React 国际化绑定 |
+| **React Hook Form** | 7.73.1 | 表单处理与校验 |
+| **Phosphor Icons** | 2.1.10 | 矢量图标库 |
+| **Critters** | 0.0.23 | 关键 CSS 内联优化 |
+
+### 后端 (klearvoy-backend)
+
+| 技术 | 版本 | 用途 |
+|------|------|------|
+| **Spring Boot** | 3.2.0 | 后端 REST 框架 |
+| **Java** | 21 | 运行环境 (LTS) |
+| **Spring Data JPA** | — | ORM 持久层 |
+| **Hibernate** | 6.x | JPA 实现 |
+| **Spring Security** | 6.x | 认证与授权 |
+| **JJWT** | 0.12.3 | JWT Token 签发 / 验证 |
+| **MySQL** | 8.x | 关系型数据库 |
+| **Bean Validation** | — | 参数校验 (@Valid) |
+| **Lombok** | — | 减少样板代码 |
+| **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名 URL |
+| **Logback** | — | 日志框架 |
+
+---
+
+## 🚀 快速开始
+
+### 环境要求
+
+| 工具 | 最低版本 | 说明 |
+|------|---------|------|
+| **JDK** | 21+ | 后端运行环境 (LTS) |
+| **Node.js** | 20+ | 前端运行环境 (LTS) |
+| **npm** / **pnpm** | 最新版 | 前端包管理 |
+| **MySQL** | 8.0+ | 数据库服务 |
+| **Maven** | 3.8+ | 后端构建（或用项目 wrapper） |
+
+### 1. 数据库准备
+
+```sql
+-- 登录 MySQL
+mysql -u root -p
+
+-- 创建数据库
+CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+### 2. 启动后端
+
+```bash
+cd klearvoy-backend
+
+# 1) 复制并配置开发环境配置文件
+cp src/main/resources/application-dev.example.yml src/main/resources/application-dev.yml
+# 编辑 application-dev.yml，填入数据库账号和 JWT Secret
+
+# 2) 编译并运行 (首次运行需要下载依赖)
+mvn spring-boot:run
+```
+
+后端启动后验证：<http://localhost:8080/api/auth/me> → 返回 `{"success":false,"message":"用户未登录"}` 即成功。
+
+### 3. 启动前端
+
+```bash
+cd klearvoy-web
+
+# 1) 安装依赖
+npm install
+
+# 2) 配置环境变量
+cp env .env.local
+# 编辑 .env.local 填入 NEXT_PUBLIC_API_URL 等
+
+# 3) 启动开发服务器
+npm run dev
+```
+
+前端访问：<http://localhost:3000>
+后台管理：<http://localhost:3000/admin>
+
+### 访问地址总表
+
+| 服务 | 地址 | 说明 |
+|------|------|------|
+| **前端官网** | <http://localhost:3000> | Next.js 开发服务器 |
+| **后台管理** | <http://localhost:3000/admin> | 需 ADMIN 账号登录 |
+| **后端 API** | <http://localhost:8080> | Spring Boot 服务 |
+| **API 健康检查** | <http://localhost:8080/api/auth/me> | 无需认证 |
+
+---
+
+## 📁 项目结构
+
+```
+klearvoy-main/
+├── klearvoy-backend/          # Spring Boot 后端服务
+│   ├── src/main/java/com/klearvoy/
+│   │   ├── config/            # 配置类 (Security / JWT Filter / CORS)
+│   │   ├── controller/        # REST 控制器 (13 个模块)
+│   │   ├── service/           # 业务逻辑层
+│   │   ├── repository/        # JPA 数据访问层
+│   │   ├── entity/            # JPA 实体 (12 张表)
+│   │   ├── dto/               # 请求 / 响应 DTO
+│   │   ├── exception/         # 全局异常处理
+│   │   ├── security/          # 登录限流
+│   │   ├── util/              # 工具类 (JWT, OSS)
+│   │   └── KlearvoyBackendApplication.java
+│   ├── src/main/resources/
+│   │   ├── application.yml
+│   │   ├── application-dev.example.yml
+│   │   ├── application-prod.yml
+│   │   ├── schema.sql
+│   │   ├── data.sql
+│   │   └── logback-spring.xml
+│   ├── pom.xml
+│   └── README.md              # 👉 后端详细文档
+│
+├── klearvoy-web/              # Next.js 前端应用
+│   ├── app/                   # App Router 页面与布局
+│   │   ├── page.tsx           # 首页
+│   │   ├── layout.tsx         # 根布局
+│   │   ├── products/          # 产品中心
+│   │   ├── cases/             # 案例展示
+│   │   ├── news/              # 新闻动态
+│   │   ├── about/             # 关于我们
+│   │   ├── contact/           # 联系我们
+│   │   ├── download/          # 资料下载
+│   │   ├── login/ register/   # 认证页
+│   │   └── admin/             # 后台管理 (暗色主题)
+│   ├── components/            # React 组件
+│   │   ├── layout/            # Navbar / Footer
+│   │   ├── admin/             # Sidebar / ProductForm
+│   │   └── ...                # 通用组件
+│   ├── i18n/
+│   │   ├── index.ts           # i18next 初始化
+│   │   └── locales/           # 10 种语言翻译文件
+│   ├── lib/                   # api.ts / auth.tsx / analytics
+│   ├── public/assets/         # 本地静态资源 (images / videos)
+│   ├── next.config.ts
+│   ├── package.json
+│   └── README.md              # 👉 前端详细文档
+│
+├── 工作目录/                   # 项目内部文档 (中文)
+│   ├── 技术选型方案.md
+│   ├── 项目架构与启停手顺.md
+│   ├── 部署手顺.md
+│   ├── 部署执行手顺.md
+│   └── 上线发布手顺.md
+│
+├── .gitignore
+└── README.md                  # 👈 本文件（项目总览）
+```
+
+---
+
+## 📖 子项目文档
+
+- **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
+- **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
+- **[工作目录文档](./工作目录/)** — 中文深度技术文档（架构选型、部署手顺、上线流程等）
+
+---
+
+## 🤝 贡献指南
+
+### 分支规范
+
+| 分支 | 用途 |
+|------|------|
+| `main` | 生产发布主干，必须稳定可部署 |
+| `feature/<topic>` | 新功能开发 |
+| `fix/<topic>` | 缺陷修复 |
+| `chore/<topic>` | 依赖升级、配置调整、脚本维护等杂项 |
+| `docs/<topic>` | 纯文档变更 |
+
+### 提交规范 (Conventional Commits)
+
+```
+<type>: <subject>
+
+类型：
+  feat:     新功能
+  fix:      缺陷修复
+  docs:     文档变更（不影响功能代码）
+  chore:    构建/依赖/脚本/配置等维护性改动
+  refactor: 重构（不新增功能、不修复 Bug）
+  perf:     性能优化
+  style:    代码格式（CSS/格式化，不含逻辑）
+  test:     增加或调整测试用例
+```
+
+示例：
+```
+feat: add product series filter dropdown
+fix: resolve JWT token expiration redirect loop
+docs: update backend API endpoint descriptions
+```
+
+### PR 流程
+
+1. 从 `main` 创建功能分支：`git checkout -b feature/your-topic`
+2. 本地开发，提交符合 Conventional Commits 规范
+3. 确保：
+   - 后端：`mvn test` 通过
+   - 前端：`npm run lint` + `npm run build` 通过
+4. 推送分支，创建 Pull Request → `main`
+5. 代码评审通过后合并
+
+---
+
+## 📄 许可证
+
+© 2026 Klearvoy. All rights reserved.
+
+本项目为 Klearvoy 私有代码仓库，未经授权不得转载、分发或用于商业用途。
+
+---
+
+## 📞 联系
+
+- 官网：<https://www.klearvoy.com>
+- 项目文档：见 [工作目录/](./工作目录/)
