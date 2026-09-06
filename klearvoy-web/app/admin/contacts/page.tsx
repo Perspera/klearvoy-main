@@ -46,7 +46,7 @@ export default function AdminContacts() {
         <div className="flex gap-2">
           {[{ k: 'all', l: '全部' }, { k: 'PENDING', l: '待处理' }, { k: 'COMPLETED', l: '已完成' }].map(t => <button key={t.k} onClick={() => setFilterStatus(t.k)} className="px-4 py-2 text-sm font-medium rounded-xl transition-colors" style={filterStatus === t.k ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l} ({t.k === 'all' ? contacts.length : contacts.filter(c => c.status === t.k).length})</button>)}
         </div>
-        <button onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'}/api/contacts/export`, '_blank')} className="px-4 py-2 text-sm font-medium rounded-xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
+        <button onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/contacts/export`, '_blank')} className="px-4 py-2 text-sm font-medium rounded-xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
         </div>
 
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无联系记录</p> :

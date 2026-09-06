@@ -1,7 +1,7 @@
 import ProductsClient from './ProductsClient';
 import type { ProductResponse } from '@/lib/api';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 async function getProducts(): Promise<{ products: ProductResponse[]; error?: string }> {
   try {
