@@ -15,5 +15,5 @@ aliyun:
     access-key-secret: your-access-key-secret
 
 jwt:
-  secret: your-jwt-secret-at-least-32-characters-long
+  secret: VGVzdFNlY3JldEtleUZvckp3dTMzNDQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MA==
   expiration: 86400000
