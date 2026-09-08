@@ -278,4 +278,91 @@ public class FileServiceTest {
 
         assertTrue(exception.getMessage().contains("文件删除失败"));
     }
+
+    // ==================== confirm 落库前校验 ====================
+
+    @Test
+    @DisplayName("confirm 伪造不支持的类型应被拒绝")
+    void testConfirmFileUpload_UnsupportedTypeRejected() {
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                fileService.confirmFileUpload(
+                        "https://evil.example/x.exe",
+                        "images/products/fake.exe",
+                        "fake.exe",
+                        "products", null, null, null, 1024L)
+        );
+
+        assertTrue(exception.getMessage().contains("不支持的文件类型"));
+    }
+
+    @Test
+    @DisplayName("confirm 伪造跨业务路径应被拒绝")
+    void testConfirmFileUpload_WrongPathPrefixRejected() {
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                fileService.confirmFileUpload(
+                        "https://evil.example/x.jpg",
+                        "files/document/fake.jpg",   // 前缀不属于 products
+                        "fake.jpg",
+                        "products", null, null, null, 1024L)
+        );
+
+        assertTrue(exception.getMessage().contains("文件路径与业务类型不匹配"));
+    }
+
+    @Test
+    @DisplayName("confirm OSS 已配置但对象不存在应被拒绝")
+    void testConfirmFileUpload_OssConfiguredObjectMissingRejected() {
+        when(aliOssUtil.isConfigured()).thenReturn(true);
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(aliOssUtil.exists("images/products/fake.jpg")).thenReturn(false);
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                fileService.confirmFileUpload(
+                        "https://evil.example/fake.jpg",
+                        "images/products/fake.jpg",
+                        "fake.jpg",
+                        "products", null, null, null, 1024L)
+        );
+
+        assertTrue(exception.getMessage().contains("OSS 中不存在该文件"));
+    }
+
+    @Test
+    @DisplayName("confirm OSS 已配置但大小不一致应被拒绝")
+    void testConfirmFileUpload_OssConfiguredSizeMismatchRejected() {
+        when(aliOssUtil.isConfigured()).thenReturn(true);
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(aliOssUtil.exists("images/products/real.jpg")).thenReturn(true);
+        when(aliOssUtil.getFileSize("images/products/real.jpg")).thenReturn(2048L);
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                fileService.confirmFileUpload(
+                        "https://bucket/real.jpg",
+                        "images/products/real.jpg",
+                        "real.jpg",
+                        "products", null, null, null, 1024L)
+        );
+
+        assertTrue(exception.getMessage().contains("文件大小与 OSS 实际不一致"));
+    }
+
+    @Test
+    @DisplayName("confirm dev（OSS 未配置）合法请求仍可落库")
+    void testConfirmFileUpload_DevModeNotConfiguredSaves() {
+        // aliOssUtil.isConfigured() 默认 false → 跳过 OSS 存在性/大小校验
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
+
+        FileResponse response = fileService.confirmFileUpload(
+                "https://mock-oss.example.com/images/products/abc123.jpg",
+                "images/products/abc123.jpg",
+                "abc123.jpg",
+                "products", null, null, null, 1024L);
+
+        assertNotNull(response);
+        assertEquals(1L, response.getId());
+        verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
 }
