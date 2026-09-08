@@ -3,6 +3,7 @@ package com.klearvoy.controller;
 import com.klearvoy.config.RestAuthErrorHandler;
 import com.klearvoy.config.SecurityConfig;
 import com.klearvoy.config.WebConfig;
+import com.klearvoy.security.IpRateLimiter;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.FileResponse;
@@ -52,6 +53,9 @@ public class FileControllerTest {
 
     @MockBean
     private RestAuthErrorHandler restAuthErrorHandler;
+
+    @MockBean
+    private IpRateLimiter ipRateLimiter;
 
     private FileResponse testFileResponse;
     private PresignedUrlResponse testPresignedUrlResponse;
