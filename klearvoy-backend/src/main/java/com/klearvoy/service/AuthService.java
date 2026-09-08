@@ -158,6 +158,17 @@ public class AuthService {
         return convertToUserResponse(saved);
     }
 
+    /** 管理员代用户重置密码（用户忘记密码/被锁时的人工兜底通道）。 */
+    public UserResponse adminResetPassword(Long id, String newPassword) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+        user.setPassword(passwordEncoder.encode(newPassword));
+        User saved = userRepository.save(user);
+        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+                "重置密码：" + saved.getEmail());
+        return convertToUserResponse(saved);
+    }
+
     private UserResponse convertToUserResponse(User user) {
         UserResponse resp = new UserResponse();
         resp.setId(user.getId());
