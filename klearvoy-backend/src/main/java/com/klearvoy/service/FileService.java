@@ -74,7 +74,10 @@ public class FileService {
         }
     }
 
-    @Transactional
+    /**
+     * 批量上传：不持有跨整批的外层事务——每个文件独立提交（逐文件失败不影响其他文件，
+     * 避免大批量文件期间长时间占用事务/连接）。失败清单返回给调用方。
+     */
     public BatchUploadResponse batchUpload(List<MultipartFile> files, String businessType, String businessId, Long uploaderId, String uploaderName) {
         List<FileResponse> successFiles = new ArrayList<>();
         List<String> failFiles = new ArrayList<>();

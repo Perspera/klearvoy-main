@@ -177,6 +177,29 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("批量上传单文件失败不影响其他文件（逐文件独立提交）")
+    void testBatchUpload_PartialFailure() throws Exception {
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(aliOssUtil.upload(any(), eq("products")))
+                .thenReturn("https://bucket.oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg")
+                .thenThrow(new RuntimeException("upload fail"));
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
+
+        BatchUploadResponse response = fileService.batchUpload(
+                Arrays.asList(testFile, testFile),
+                "products",
+                "123",
+                1L,
+                "Admin"
+        );
+
+        assertEquals(1, response.getSuccessCount());
+        assertEquals(1, response.getFailCount());
+        verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    @Test
     @DisplayName("测试获取预签名URL成功")
     void testGetPresignedUrl_Success() {
         Map<String, String> mockResult = new HashMap<>();
