@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { apiClient, UserResponse } from './api';
+import { apiClient, UserResponse, isLocalAuthMode } from './api';
 
 interface AuthContextType {
   user: UserResponse | null;
@@ -18,10 +18,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // 验证用户对象是否有效
 const isValidUser = (user: any): user is UserResponse => {
-  return user && 
-    typeof user.id === 'number' && 
-    typeof user.email === 'string' && 
-    typeof user.name === 'string' && 
+  return user &&
+    typeof user.id === 'number' &&
+    typeof user.email === 'string' &&
+    typeof user.name === 'string' &&
     typeof user.role === 'string';
 };
 
@@ -31,26 +31,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const initAuth = () => {
-      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-      const savedUser = typeof window !== 'undefined' ? localStorage.getItem('authUser') : null;
-      if (savedToken && savedUser) {
-        try {
-          const parsedUser = JSON.parse(savedUser);
-          if (isValidUser(parsedUser)) {
-            setToken(savedToken);
-            setUser(parsedUser);
-          } else {
+    let cancelled = false;
+    const boot = async () => {
+      if (isLocalAuthMode()) {
+        // 开发跨端口：localStorage 有凭证则直接恢复
+        const savedToken = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+        const savedUser = typeof window !== 'undefined' ? localStorage.getItem('authUser') : null;
+        if (savedToken && savedUser) {
+          try {
+            const parsedUser = JSON.parse(savedUser);
+            if (isValidUser(parsedUser)) {
+              setToken(savedToken);
+              setUser(parsedUser);
+            } else {
+              clearAuth();
+            }
+          } catch {
             clearAuth();
           }
+        }
+      } else {
+        // 生产同域：以 httpOnly Cookie 认证，向后端查询当前用户完成水合
+        try {
+          const res = await apiClient.getCurrentUser();
+          if (!cancelled && res.success && res.data) {
+            setUser(res.data);
+          }
         } catch {
-          clearAuth();
+          // 未登录/会话失效：保持登出
         }
       }
-      setIsLoading(false);
+      if (!cancelled) setIsLoading(false);
     };
-    
-    initAuth();
+    boot();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const clearAuth = () => {
@@ -65,28 +80,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = (newToken: string, newUser: UserResponse) => {
     setToken(newToken);
     setUser(newUser);
-    if (typeof window !== 'undefined') {
-      // Cookie handles auth on same-origin (production via Nginx).
-      // localStorage fallback for cross-port local dev (localhost:3000 → :8080).
+    if (isLocalAuthMode() && typeof window !== 'undefined') {
+      // 开发跨端口回退：Cookie 仅同域生效，这里保留 Bearer
       localStorage.setItem('authToken', newToken);
       localStorage.setItem('authUser', JSON.stringify(newUser));
     }
   };
 
   const logout = async () => {
-    // Call backend to clear httpOnly cookie
+    // 调用后端清除 httpOnly cookie（两种模式都执行，本地模式同时清 storage）
     try {
       await apiClient.logout();
     } catch {}
     clearAuth();
   };
 
-  const checkAuthInternal = async (currentToken: string) => {
+  const checkAuthInternal = async () => {
     try {
       const response = await apiClient.getCurrentUser();
       if (response.success && response.data) {
         setUser(response.data);
-        if (typeof window !== 'undefined') {
+        if (isLocalAuthMode() && typeof window !== 'undefined') {
           localStorage.setItem('authUser', JSON.stringify(response.data));
         }
       } else {
@@ -98,12 +112,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const checkAuth = async () => {
-    if (!token) return;
-    await checkAuthInternal(token);
+    if (!user) return;
+    await checkAuthInternal();
   };
 
-  const isAdmin = user?.role === 'ADMIN' && !!token;
-  const isAuthenticated = !!user && !!token && isValidUser(user);
+  // 生产同域（Cookie 认证）只需 user 即可视为已认证；开发跨端口仍需 token
+  const authenticated = !!user && (isLocalAuthMode() ? !!token : true);
+  const isAdmin = authenticated && user?.role === 'ADMIN';
+  const isAuthenticated = authenticated;
 
   return (
     <AuthContext.Provider
