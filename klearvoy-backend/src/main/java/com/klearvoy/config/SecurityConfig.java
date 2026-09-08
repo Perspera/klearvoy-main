@@ -43,6 +43,7 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")  // 管理端读取（含内部字段）
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
                 .requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()  // 文件查询需登录

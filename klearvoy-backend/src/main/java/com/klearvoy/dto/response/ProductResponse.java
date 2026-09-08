@@ -1,6 +1,7 @@
 
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.entity.Product;
@@ -29,8 +30,12 @@ public class ProductResponse {
     private Long seriesId;
     private String seriesName;
     private String subtype;
+    /** 内部字段：公开接口不返回（置 null 后因 NON_NULL 不出现在 JSON），管理端接口返回。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String status;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String creator;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String remark;
     private String imagePath;
     private List<String> images;
