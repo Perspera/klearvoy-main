@@ -98,6 +98,26 @@ public class FileService {
 
     @Transactional
     public FileResponse confirmFileUpload(String fileUrl, String filePath, String originalName, String businessType, String businessId, Long uploaderId, String uploaderName, Long fileSize) {
+        // confirm 不再信任客户端任意 fileUrl/filePath/fileSize —— 落库前校验
+        // ① 类型/大小白名单（与 uploadFile 同一规则）
+        validateFileMeta(originalName, fileSize, businessType);
+
+        // ② filePath 必须落在该 businessType 的存储前缀内，防止伪造跨目录对象
+        if (filePath == null || !filePath.startsWith(aliOssUtil.getBasePath(businessType))) {
+            throw new BusinessException("文件路径与业务类型不匹配");
+        }
+
+        // ③ OSS 已配置时校验对象真实存在且大小一致（dev mock 模式跳过，见 AliOssUtil.isConfigured）
+        if (aliOssUtil.isConfigured()) {
+            if (!aliOssUtil.exists(filePath)) {
+                throw new BusinessException("OSS 中不存在该文件: " + filePath);
+            }
+            Long realSize = aliOssUtil.getFileSize(filePath);
+            if (realSize == null || !realSize.equals(fileSize)) {
+                throw new BusinessException("文件大小与 OSS 实际不一致");
+            }
+        }
+
         String suffix = getFileSuffix(originalName);
         String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
 
@@ -178,8 +198,14 @@ public class FileService {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("文件不能为空");
         }
+        validateFileMeta(file.getOriginalFilename(), file.getSize(), businessType);
+    }
 
-        String originalName = file.getOriginalFilename();
+    /**
+     * 按 businessType 校验「文件名后缀 + 大小」白名单，
+     * 供 uploadFile 与 confirmFileUpload 共用（confirm 之前完全绕过此规则）。
+     */
+    private void validateFileMeta(String originalName, Long fileSize, String businessType) {
         if (originalName == null || originalName.trim().isEmpty()) {
             throw new BusinessException("文件名不能为空");
         }
@@ -216,8 +242,8 @@ public class FileService {
             throw new BusinessException("不支持的文件类型: " + suffix + "，支持类型: " + String.join(", ", allowedTypes));
         }
 
-        if (file.getSize() > maxSize) {
-            throw new BusinessException("文件大小超过限制: " + file.getSize() / 1024 / 1024 + "MB，最大允许: " + maxSize / 1024 / 1024 + "MB");
+        if (fileSize != null && fileSize > maxSize) {
+            throw new BusinessException("文件大小超过限制: " + fileSize / 1024 / 1024 + "MB，最大允许: " + maxSize / 1024 / 1024 + "MB");
         }
     }
 

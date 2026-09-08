@@ -53,7 +53,8 @@ public class AliOssUtil {
         }
     }
 
-    private boolean isConfigured() {
+    /** OSS 是否已配置（未配置时服务层应跳过真实 OSS 校验，保持 dev mock 流程可用）。对服务层公开。 */
+    public boolean isConfigured() {
         return accessKeyId != null && !accessKeyId.isEmpty()
             && !accessKeyId.startsWith("${")
             && accessKeySecret != null && !accessKeySecret.isEmpty()
