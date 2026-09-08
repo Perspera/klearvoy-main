@@ -9,6 +9,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,10 +26,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
     private final CustomUserDetailsService userDetailsService;
+    private final boolean cookieSecure;
 
-    public JwtAuthenticationFilter(JwtUtils jwtUtils, CustomUserDetailsService userDetailsService) {
+    public JwtAuthenticationFilter(JwtUtils jwtUtils,
+                                   CustomUserDetailsService userDetailsService,
+                                   @Value("${app.jwt.cookie-secure:false}") boolean cookieSecure) {
         this.jwtUtils = jwtUtils;
         this.userDetailsService = userDetailsService;
+        this.cookieSecure = cookieSecure;
     }
 
     @Override
@@ -48,26 +53,33 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(userEmail);
 
                 if (jwtUtils.validateToken(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
-                    );
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                    // 被禁用用户即使持有效且未过期的 JWT 也不再放行——旧 token 即时失效。
+                    // 不写入认证，交由 RestAuthErrorHandler 依据 X-Auth-Error 返回 401 + ACCOUNT_DISABLED。
+                    if (!userDetails.isEnabled()) {
+                        clearJwtCookie(response);
+                        response.setHeader("X-Auth-Error", "ACCOUNT_DISABLED");
+                    } else {
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                                userDetails,
+                                null,
+                                userDetails.getAuthorities()
+                        );
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
 
-                    // Sliding expiration
-                    long remaining = jwtUtils.extractExpiration(jwt).getTime() - System.currentTimeMillis();
-                    long halfLife = jwtUtils.getJwtExpiration() / 2;
-                    if (remaining < halfLife) {
-                        String role = userDetails.getAuthorities().stream()
-                                .findFirst()
-                                .map(a -> a.getAuthority().replace("ROLE_", ""))
-                                .orElse("USER");
-                        String newToken = jwtUtils.generateTokenWithRole(userDetails, role);
-                        response.setHeader("X-New-Token", newToken);
-                        // Also update cookie
-                        setJwtCookie(response, newToken);
+                        // Sliding expiration
+                        long remaining = jwtUtils.extractExpiration(jwt).getTime() - System.currentTimeMillis();
+                        long halfLife = jwtUtils.getJwtExpiration() / 2;
+                        if (remaining < halfLife) {
+                            String role = userDetails.getAuthorities().stream()
+                                    .findFirst()
+                                    .map(a -> a.getAuthority().replace("ROLE_", ""))
+                                    .orElse("USER");
+                            String newToken = jwtUtils.generateTokenWithRole(userDetails, role);
+                            response.setHeader("X-New-Token", newToken);
+                            // Also update cookie
+                            setJwtCookie(response, newToken);
+                        }
                     }
                 }
             }
@@ -100,20 +112,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return null;
     }
 
-    public static void setJwtCookie(HttpServletResponse response, String token) {
+    /**
+     * 写入 httpOnly JWT cookie。
+     * Secure 属性由配置 {@code app.jwt.cookie-secure} 控制——
+     * dev 缺省 false，生产置 true（部署经 HTTPS 终止，环境变量 JWT_COOKIE_SECURE 可覆盖）。
+     */
+    public void setJwtCookie(HttpServletResponse response, String token) {
         Cookie cookie = new Cookie("klearvoy_token", token);
         cookie.setHttpOnly(true);
-        cookie.setSecure(false); // Set true in production with HTTPS
+        cookie.setSecure(cookieSecure);
         cookie.setPath("/");
         cookie.setMaxAge(86400); // 24 hours
         cookie.setAttribute("SameSite", "Lax");
         response.addCookie(cookie);
     }
 
-    public static void clearJwtCookie(HttpServletResponse response) {
+    /**
+     * 清除 JWT cookie。Secure 属性需与写入时一致，否则浏览器（Secure cookie）可能拒绝删除。
+     */
+    public void clearJwtCookie(HttpServletResponse response) {
         Cookie cookie = new Cookie("klearvoy_token", "");
         cookie.setHttpOnly(true);
-        cookie.setSecure(false);
+        cookie.setSecure(cookieSecure);
         cookie.setPath("/");
         cookie.setMaxAge(0);
         cookie.setAttribute("SameSite", "Lax");

@@ -19,9 +19,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, JwtAuthenticationFilter jwtAuthenticationFilter) {
         this.authService = authService;
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
     @PostMapping("/register")
@@ -36,13 +38,13 @@ public class AuthController {
                                                             HttpServletResponse response) {
         LoginResponse loginResp = authService.login(request);
         // Set httpOnly cookie to prevent XSS token theft
-        JwtAuthenticationFilter.setJwtCookie(response, loginResp.getAccessToken());
+        jwtAuthenticationFilter.setJwtCookie(response, loginResp.getAccessToken());
         return ResponseEntity.ok(ApiResponse.success("登录成功", loginResp));
     }
 
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(HttpServletResponse response) {
-        JwtAuthenticationFilter.clearJwtCookie(response);
+        jwtAuthenticationFilter.clearJwtCookie(response);
         return ResponseEntity.ok(ApiResponse.success("已退出登录", null));
     }
 
