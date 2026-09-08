@@ -1,11 +1,13 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.config.CacheNames;
 import com.klearvoy.dto.request.DictCreateRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.DictResponse;
 import com.klearvoy.service.SeriesService;
 import jakarta.validation.Valid;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,13 +27,14 @@ public class SeriesController {
     }
 
     @GetMapping
-    @Cacheable(value = "series", key = "'all'")
+    @Cacheable(value = CacheNames.SERIES, key = "'all'")
     public ResponseEntity<ApiResponse<List<DictResponse>>> getAll() {
         return ResponseEntity.ok(ApiResponse.success("查询成功", service.getAll()));
     }
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
+    @CacheEvict(value = CacheNames.SERIES, allEntries = true)
     public ResponseEntity<ApiResponse<DictResponse>> create(@Valid @RequestBody DictCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("创建成功", service.create(request)));
@@ -39,12 +42,14 @@ public class SeriesController {
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
+    @CacheEvict(value = CacheNames.SERIES, allEntries = true)
     public ResponseEntity<ApiResponse<DictResponse>> update(@PathVariable Long id, @RequestBody DictUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", service.update(id, request)));
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
+    @CacheEvict(value = CacheNames.SERIES, allEntries = true)
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
