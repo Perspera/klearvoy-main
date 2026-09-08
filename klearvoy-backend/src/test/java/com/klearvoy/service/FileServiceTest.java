@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,6 +38,9 @@ public class FileServiceTest {
 
     @Mock
     private AliOssUtil aliOssUtil;
+
+    @Mock
+    private OssCleanupService ossCleanupService;
 
     @InjectMocks
     private FileService fileService;
@@ -248,16 +252,17 @@ public class FileServiceTest {
     }
 
     @Test
-    @DisplayName("测试删除文件成功")
+    @DisplayName("测试删除文件成功：DB 先行，提交后由清理服务删 OSS")
     void testDeleteFile_Success() {
         when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
-        doNothing().when(aliOssUtil).delete(testFileEntity.getFilePath());
         doNothing().when(fileRepository).deleteById(1L);
 
         assertDoesNotThrow(() -> fileService.deleteFile(1L));
 
-        verify(aliOssUtil, times(1)).delete(testFileEntity.getFilePath());
-        verify(fileRepository, times(1)).deleteById(1L);
+        InOrder order = inOrder(fileRepository, ossCleanupService);
+        order.verify(fileRepository).deleteById(1L);
+        order.verify(ossCleanupService).afterCommitDelete(testFileEntity.getFilePath());
+        verify(aliOssUtil, never()).delete(anyString());
     }
 
     @Test
@@ -271,16 +276,17 @@ public class FileServiceTest {
     }
 
     @Test
-    @DisplayName("测试删除文件时OSS删除失败应抛出异常")
-    void testDeleteFile_OssDeleteFailed() {
+    @DisplayName("DB 删除失败 → BusinessException 且不触碰 OSS")
+    void testDeleteFile_DbDeleteFailed() {
         when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
-        doThrow(new RuntimeException("OSS delete failed")).when(aliOssUtil).delete(anyString());
+        doThrow(new RuntimeException("db delete failed")).when(fileRepository).deleteById(1L);
 
-        BusinessException exception = assertThrows(BusinessException.class, () ->
+        assertThrows(BusinessException.class, () ->
                 fileService.deleteFile(1L)
         );
 
-        assertTrue(exception.getMessage().contains("文件删除失败"));
+        verify(aliOssUtil, never()).delete(anyString());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
     }
 
     // ==================== confirm 落库前校验 ====================

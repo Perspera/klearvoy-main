@@ -9,6 +9,7 @@ import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +31,7 @@ public class ProductService {
     private final SeriesRepository seriesRepository;
     private final DictLookupService dictLookupService;
     private final OperationLogService logService;
+    private final OssCleanupService ossCleanupService;
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private Map<String, String> getMaterialNameMap() {
@@ -190,10 +193,14 @@ public class ProductService {
 
     @Transactional
     public void deleteProduct(Long id) {
-        if (!productRepository.existsById(id)) {
-            throw new ResourceNotFoundException("产品", "id", id);
-        }
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+
         productRepository.deleteById(id);
+        // DB 提交后再清理产品封面/多图引用的 OSS 对象，避免删除产品留下孤儿图片
+        for (String key : collectImageObjectKeys(product)) {
+            ossCleanupService.afterCommitDelete(key);
+        }
         logService.log("DELETE", "PRODUCT", id, null, "删除产品 (ID: " + id + ")");
     }
 
@@ -227,8 +234,47 @@ public class ProductService {
         if (ids == null || ids.isEmpty()) {
             throw new BusinessException("请选择要删除的产品");
         }
+        List<Product> products = productRepository.findAllById(ids);
         productRepository.deleteAllById(ids);
+        for (Product product : products) {
+            for (String key : collectImageObjectKeys(product)) {
+                ossCleanupService.afterCommitDelete(key);
+            }
+        }
         logService.log("DELETE", "PRODUCT", null, null, "批量删除产品 (" + ids.size() + " 个)");
+    }
+
+    /** 从产品封面/多图字段解析 OSS 对象键（兼容完整 URL 与相对路径）。 */
+    private List<String> collectImageObjectKeys(Product product) {
+        List<String> keys = new ArrayList<>();
+        addObjectKey(keys, product.getImagePath());
+        String imagePathsJson = product.getImagePaths();
+        if (imagePathsJson != null && !imagePathsJson.isBlank()) {
+            try {
+                List<String> parsed = objectMapper.readValue(imagePathsJson, new TypeReference<List<String>>() {});
+                for (String ref : parsed) {
+                    addObjectKey(keys, ref);
+                }
+            } catch (Exception ignored) {
+                // JSON 解析失败时跳过，残留交由对账脚本兜底
+            }
+        }
+        return keys;
+    }
+
+    private void addObjectKey(List<String> keys, String reference) {
+        if (reference == null || reference.isBlank()) {
+            return;
+        }
+        String ref = reference.trim();
+        int scheme = ref.indexOf("://");
+        if (scheme >= 0) {
+            int slash = ref.indexOf('/', scheme + 3);
+            ref = slash >= 0 ? ref.substring(slash + 1) : "";
+        }
+        if (!ref.isEmpty()) {
+            keys.add(ref);
+        }
     }
 
     @Transactional(readOnly = true)
