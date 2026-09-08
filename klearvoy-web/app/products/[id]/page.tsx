@@ -4,10 +4,14 @@ import type { ProductResponse } from '@/lib/api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
+// 产品详情与相关产品目录做 5 分钟时间级重验证（ISR），避免每个访客都向后端全量拉取；
+// 后台编辑产品后最多 5 分钟内可见。
+const CATALOG_REVALIDATE_SECONDS = 300;
+
 async function fetchJson<T>(url: string): Promise<T | null> {
   try {
     const res = await fetch(url, {
-      cache: 'no-store',
+      next: { revalidate: CATALOG_REVALIDATE_SECONDS },
       headers: { 'Content-Type': 'application/json' },
     });
     if (!res.ok) return null;
@@ -26,7 +30,7 @@ async function getProduct(id: number): Promise<ProductResponse | null> {
 async function getAllProducts(): Promise<ProductResponse[]> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/products?page=0&size=500`, {
-      cache: 'no-store',
+      next: { revalidate: CATALOG_REVALIDATE_SECONDS },
       headers: { 'Content-Type': 'application/json' },
     });
     if (!res.ok) return [];
