@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiClient, type FileResponse } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
+import { InlineError, ListLoading } from '@/components/admin/ListState';
+
 const FILE_TYPE_GROUPS: Record<string, string> = {
   image: '图片', video: '视频', document: '文档',
 };
@@ -71,7 +73,7 @@ export default function AdminFiles() {
       </div>
 
       {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <InlineError message={error} onClose={() => setError('')} onRetry={() => { setError(''); fetchFiles(); }} />}
 
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
@@ -97,7 +99,7 @@ export default function AdminFiles() {
 
       {/* Content */}
       <div className="admin-card overflow-hidden">
-        {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
+        {loading ? <ListLoading rows={6} /> :
          files.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{search || typeFilter ? '没有匹配的文件' : '暂无文件'}</p> :
         viewMode === 'grid' ? (
           /* Grid view */
