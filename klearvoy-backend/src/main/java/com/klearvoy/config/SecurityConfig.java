@@ -50,6 +50,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()  // 允许公开读取网站设置
                 .requestMatchers(HttpMethod.GET, "/api/public/cases").permitAll()  // 允许公开读取案例
                 .requestMatchers(HttpMethod.GET, "/api/public/news").permitAll()  // 允许公开读取新闻
+                .requestMatchers(HttpMethod.GET, "/api/public/health").permitAll()  // 健康检查（Nginx/探活）
                 .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
