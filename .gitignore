@@ -4,6 +4,7 @@
 .idea/
 .trae/
 *.iml
+工作目录/
 
 # Archive files (don't package binary archives)
 *.zip
