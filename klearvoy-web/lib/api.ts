@@ -3,6 +3,15 @@ import i18n from '../i18n';
 // 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
+/**
+ * 是否“localStorage Bearer 模式”：仅当 API 为绝对地址（本地跨端口开发，localhost:3000 → :8080）时使用；
+ * 生产同域（相对路径）以 httpOnly Cookie 认证，不在 localStorage 存放/读取 token，缩小 XSS 窃取面。
+ */
+export function isLocalAuthMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /^https?:\/\//i.test(API_BASE_URL);
+}
+
 interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -183,8 +192,10 @@ interface LoginResponse {
 class ApiClient {
   private getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {};
-    const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    if (isLocalAuthMode()) {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+    }
     return headers;
   }
 
@@ -210,7 +221,8 @@ class ApiClient {
 
   private async handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
     const newToken = response.headers.get('X-New-Token');
-    if (newToken && typeof window !== 'undefined') {
+    // 仅开发跨端口模式落 localStorage；生产同域由服务端通过 Cookie 续期
+    if (newToken && isLocalAuthMode()) {
       localStorage.setItem('authToken', newToken);
     }
     let data: any;
@@ -618,6 +630,10 @@ class ApiClient {
     }
     async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ role }) });
+        return this.handleResponse(r);
+    }
+    async resetUserPassword(id: number, newPassword: string): Promise<ApiResponse<UserResponse>> {
+        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/password`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ newPassword }) });
         return this.handleResponse(r);
     }
 
