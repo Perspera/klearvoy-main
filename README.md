@@ -134,7 +134,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-后端启动后验证：<http://localhost:8080/api/auth/me> → 返回 `{"success":false,"message":"用户未登录"}` 即成功。
+后端启动后验证：`curl http://localhost:8080/api/auth/me` → HTTP 401，返回 `{"success":false,"message":"UNAUTHORIZED","description":"请先登录",...}` 即服务正常（未认证访问受保护接口返回 401 JSON）。
 
 ### 3. 启动前端
 

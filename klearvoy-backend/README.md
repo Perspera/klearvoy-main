@@ -57,7 +57,7 @@ src/main/resources/
 ├── application-dev.example.yml  # 开发环境模板（复制后填写）
 ├── application-prod.yml         # 生产环境配置（可由环境变量覆盖）
 ├── schema.sql                   # 数据库 DDL 初始化脚本
-├── data.sql                     # 初始数据（系列/材质/安装方式/管理员）
+├── data.sql                     # 初始数据（系列/材质/安装方式/演示产品；不含账号）
 └── logback-spring.xml           # 日志配置
 ```
 
@@ -120,9 +120,11 @@ logging:
 -- 1. 创建数据库
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. 启动后端后，Hibernate 会根据 Entity 自动建表
---    随后 schema.sql + data.sql 会执行（初始化字典表与管理员）
---    默认管理员账号：admin@klearvoy.com / admin123  （见 data.sql）
+-- 2. 启动后端后，Hibernate 会根据 Entity 自动建表；
+--    字典/演示数据可手动导入 schema.sql 与 data.sql
+--    （MySQL 等非内嵌库默认不会自动执行，也可设 spring.sql.init.mode=always 自动执行）
+-- 3. 创建默认管理员：启动前设置环境变量 ADMIN_EMAIL / ADMIN_PASSWORD，
+--    启动器会幂等创建 role=ADMIN 账号，详见下方「数据库初始化」
 ```
 
 ---
@@ -162,9 +164,9 @@ java -Xms512m -Xmx2g -jar target/klearvoy-backend-1.0.0.jar
 curl http://localhost:8080/api/auth/me
 ```
 
-预期响应（HTTP 200，说明服务正常，匿名访问未登录提示）：
+预期响应（HTTP 401，说明服务正常——未认证访问受保护接口返回 401 JSON）：
 ```json
-{"success":false,"message":"用户未登录","data":null,"code":401}
+{"success":false,"message":"UNAUTHORIZED","description":"请先登录","timestamp":"...","path":"/api/auth/me"}
 ```
 
 ---
@@ -172,12 +174,13 @@ curl http://localhost:8080/api/auth/me
 ## 🗃️ 数据库初始化
 
 - **`ddl-auto: update`**：Spring 启动时根据 `@Entity` 类自动创建 / 更新表结构，**不会删除已有数据**
-- **`schema.sql`**：Hibernate 初始化完成后执行（`defer-datasource-initialization: true` 控制顺序），补充索引 / 视图
-- **`data.sql`**：写入初始数据
+- **`schema.sql`**：全量建表脚本（`IF NOT EXISTS`，可重复执行）。注意：Spring Boot 对 MySQL 等非内嵌数据库**默认不自动执行**该脚本（`spring.sql.init.mode` 缺省为 `embedded`），如需自动执行请设 `spring.sql.init.mode=always`，否则手动导入
+- **`data.sql`**：初始字典与演示数据（不含任何账号）
   - 系列字典（Series）
   - 材质字典（Material）：ZA / SS / AL / BR 等
   - 安装方式字典（InstallationMethod）：LM / LQ 等
-  - 默认管理员用户：`admin@klearvoy.com` / `admin123`，角色 `ADMIN`
+  - 10 条演示产品
+- **默认管理员（推荐）**：启动前设置环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，`AdminBootstrapInitializer` 会幂等创建 `role=ADMIN, enabled=true` 的账号（邮箱已存在则跳过；密码不写入代码与脚本）
 
 ---
 
@@ -227,12 +230,12 @@ curl http://localhost:8080/api/auth/me
 | POST | `/api/auth/logout` | 退出登录（清除 Cookie） | PUBLIC |
 | GET | `/api/auth/me` | 获取当前登录用户信息 | USER |
 
-**示例：登录请求**
+**示例：登录请求**（请使用实际初始化或注册的账号）
 ```json
 POST /api/auth/login
 {
-  "email": "admin@klearvoy.com",
-  "password": "admin123"
+  "email": "you@example.com",
+  "password": "your-password"
 }
 ```
 **响应**
@@ -243,7 +246,7 @@ POST /api/auth/login
   "data": {
     "accessToken": "eyJhbGciOiJIUzI1NiJ9...",
     "tokenType": "Bearer",
-    "user": { "id": 1, "email": "admin@klearvoy.com", "name": "Admin", "role": "ADMIN" }
+    "user": { "id": 1, "email": "you@example.com", "name": "Admin", "role": "ADMIN" }
   }
 }
 ```
