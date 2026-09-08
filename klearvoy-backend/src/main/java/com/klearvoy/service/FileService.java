@@ -171,27 +171,29 @@ public class FileService {
 
     public Page<FileResponse> listAllFiles(int page, int size, String search, String type) {
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<FileRecord> result;
+        String keyword = normalizeSearch(search);
+        boolean hasType = type != null && !type.isBlank() && !type.equals("all");
 
-        if (type != null && !type.isBlank() && !type.equals("all")) {
+        // 搜索下沉到 DB（LIKE 分页查询），避免“先取当前页再内存过滤”导致跨页命中丢失、total 失真
+        Page<FileRecord> result;
+        if (hasType && keyword != null) {
+            result = fileRepository.searchByBusinessTypeAndKeyword(type, keyword, pageable);
+        } else if (hasType) {
             result = fileRepository.findByBusinessType(type, pageable);
+        } else if (keyword != null) {
+            result = fileRepository.searchByKeyword(keyword, pageable);
         } else {
             result = fileRepository.findAll(pageable);
         }
 
-        Page<FileResponse> pageResult = result.map(FileResponse::fromEntity);
+        return result.map(FileResponse::fromEntity);
+    }
 
-        // 前端搜索（文件名/原始名称模糊匹配）
-        if (search != null && !search.isBlank()) {
-            String kw = search.toLowerCase();
-            List<FileResponse> filtered = pageResult.getContent().stream()
-                    .filter(f -> (f.getOriginalName() != null && f.getOriginalName().toLowerCase().contains(kw))
-                            || (f.getFileName() != null && f.getFileName().toLowerCase().contains(kw)))
-                    .collect(Collectors.toList());
-            return new org.springframework.data.domain.PageImpl<>(filtered, pageable, filtered.size());
+    private String normalizeSearch(String search) {
+        if (search == null || search.isBlank()) {
+            return null;
         }
-
-        return pageResult;
+        return search.toLowerCase();
     }
 
     private void validateFile(MultipartFile file, String businessType) {
