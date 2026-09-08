@@ -16,3 +16,8 @@ aliyun:
 jwt:
   secret: ${JWT_SECRET}
   expiration: 86400000
+
+# 生产 Cookie 标记 Secure（仅经 HTTPS 传输）；部署如需覆盖用环境变量 JWT_COOKIE_SECURE
+app:
+  jwt:
+    cookie-secure: true
