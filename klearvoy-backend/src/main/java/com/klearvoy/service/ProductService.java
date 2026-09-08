@@ -10,10 +10,6 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.klearvoy.entity.Material;
-import com.klearvoy.entity.InstallationMethod;
-import com.klearvoy.repository.InstallationMethodRepository;
-import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -32,19 +27,16 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final SeriesRepository seriesRepository;
-    private final MaterialRepository materialRepository;
-    private final InstallationMethodRepository installationMethodRepository;
+    private final DictLookupService dictLookupService;
     private final OperationLogService logService;
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     private Map<String, String> getMaterialNameMap() {
-        return materialRepository.findAll().stream()
-                .collect(Collectors.toMap(Material::getCode, Material::getName));
+        return dictLookupService.materialNameMap();
     }
 
     private Map<String, String> getInstallationMethodNameMap() {
-        return installationMethodRepository.findAll().stream()
-                .collect(Collectors.toMap(InstallationMethod::getCode, InstallationMethod::getName));
+        return dictLookupService.installationMethodNameMap();
     }
 
     @Transactional
