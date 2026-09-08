@@ -469,6 +469,8 @@ klearvoy-web/
 
 **切换流程**：`LanguageSwitcher` → 写 Cookie + localStorage + `i18n.changeLanguage()` → 全站重渲染
 
+> **SEO/SSR 语言范围（既定决策）**：服务端渲染与 SEO 仅覆盖 `zh`/`en`（`app/layout.tsx` 只把 Cookie 映射为 zh/en 的 `html lang`）；`ru/es/pt/ar/he/pl/uk/sr` 等其余语言为**客户端切换行为**，无独立 SSR/SEO 页面。该取舍为有意接受，如需多语言 SEO 再另行扩展。
+
 ### 5.6 配置文件
 
 | 文件 | 说明 |
@@ -756,9 +758,9 @@ location /api/ {
 
 ### 9.3 数据库初始化
 
-- `ddl-auto: update`：Hibernate 根据 Entity 自动建表/更新，不删数据
-- `schema.sql` / `data.sql`：全量建表与字典/演示数据脚本；MySQL 等非内嵌库默认**不自动执行**（`spring.sql.init.mode` 缺省 `embedded`），需手动导入或设为 `always`
-- `data.sql` **不含账号**；默认管理员由 `AdminBootstrapInitializer` 依环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建（`role=ADMIN`）
+- 建表：仅 Hibernate `ddl-auto: update`（依据 `@Entity` 建表/演进）；原 `schema.sql` 快照已删除，避免与 Hibernate 双轨分叉
+- `data.sql`：可选字典/演示数据（不含账号）；MySQL 等非内嵌库默认**不自动执行**（`spring.sql.init.mode` 缺省 `embedded`），需要时手动导入或设为 `always`
+- 默认管理员由 `AdminBootstrapInitializer` 依环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建（`role=ADMIN`）
 
 ---
 
