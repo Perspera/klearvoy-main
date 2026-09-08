@@ -652,9 +652,12 @@ mysql -u root -p -e "CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE u
 mvn spring-boot:run
 ```
 
-**验证**：`curl http://localhost:8080/api/auth/me` → `{"success":false,"message":"用户未登录"}`
+**验证**：`curl http://localhost:8080/api/auth/me` → `401 {"success":false,"message":"UNAUTHORIZED","description":"请先登录",...}`（未认证访问返回 401 JSON）
 
-**默认管理员**：`admin@klearvoy.com` / `admin123`（由 `data.sql` 初始化）
+**默认管理员**：`data.sql` 不含账号。启动前设置环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，`AdminBootstrapInitializer` 会幂等创建 `role=ADMIN` 账号，例如：
+```bash
+ADMIN_EMAIL=admin@klearvoy.com ADMIN_PASSWORD=<你的密码> mvn spring-boot:run
+```
 
 **生产打包运行**：
 ```bash
@@ -752,8 +755,8 @@ location /api/ {
 ### 9.3 数据库初始化
 
 - `ddl-auto: update`：Hibernate 根据 Entity 自动建表/更新，不删数据
-- `defer-datasource-initialization: true`：Hibernate 建表后再执行 `schema.sql` + `data.sql`
-- `data.sql`：初始化系列/材质/安装方式字典 + 默认管理员
+- `schema.sql` / `data.sql`：全量建表与字典/演示数据脚本；MySQL 等非内嵌库默认**不自动执行**（`spring.sql.init.mode` 缺省 `embedded`），需手动导入或设为 `always`
+- `data.sql` **不含账号**；默认管理员由 `AdminBootstrapInitializer` 依环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建（`role=ADMIN`）
 
 ---
 
