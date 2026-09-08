@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
@@ -26,6 +27,7 @@ public class FileService {
 
     private final FileRepository fileRepository;
     private final AliOssUtil aliOssUtil;
+    private final OssCleanupService ossCleanupService;
 
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
     private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of("mp4", "avi", "mov", "wmv", "flv");
@@ -45,6 +47,8 @@ public class FileService {
 
         try {
             String fileUrl = aliOssUtil.upload(file, businessType);
+            // 事务回滚时清理本次已上传对象，避免 DB 失败留下孤儿
+            ossCleanupService.afterRollbackDelete(filePath);
 
             FileRecord fileEntity = new FileRecord();
             fileEntity.setOriginalName(originalName);
@@ -62,6 +66,10 @@ public class FileService {
             FileRecord savedFile = fileRepository.save(fileEntity);
             return FileResponse.fromEntity(savedFile);
         } catch (Exception e) {
+            // 无事务上下文（如批量上传自调用）时在此兜底删除已上传对象
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                ossCleanupService.deleteQuietly(filePath);
+            }
             throw new BusinessException("文件上传失败: " + e.getMessage());
         }
     }
@@ -161,12 +169,13 @@ public class FileService {
         FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
 
+        // DB 先行：删除失败则整体回滚且不触碰 OSS；成功则在事务提交后再删 OSS 对象
         try {
-            aliOssUtil.delete(file.getFilePath());
             fileRepository.deleteById(id);
         } catch (Exception e) {
             throw new BusinessException("文件删除失败: " + e.getMessage());
         }
+        ossCleanupService.afterCommitDelete(file.getFilePath());
     }
 
     public Page<FileResponse> listAllFiles(int page, int size, String search, String type) {
