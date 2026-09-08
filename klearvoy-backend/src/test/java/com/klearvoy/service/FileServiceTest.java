@@ -16,6 +16,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
@@ -364,5 +368,59 @@ public class FileServiceTest {
         assertNotNull(response);
         assertEquals(1L, response.getId());
         verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    // ==================== 管理端文件列表分页搜索（DB 层，不分页后再内存过滤） ====================
+
+    private Page<FileRecord> onePage() {
+        return new PageImpl<>(List.of(testFileEntity), PageRequest.of(0, 20), 1);
+    }
+
+    @Test
+    @DisplayName("listAllFiles 无搜索无类型 → findAll 分页")
+    void testListAllFiles_plain_usesFindAll() {
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+
+        Page<FileResponse> result = fileService.listAllFiles(0, 20, null, null);
+
+        assertEquals(1, result.getTotalElements());
+        verify(fileRepository).findAll(any(Pageable.class));
+        verify(fileRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 仅搜索 → DB 层 searchByKeyword")
+    void testListAllFiles_search_usesRepositorySearch() {
+        when(fileRepository.searchByKeyword(eq("graphite"), any(Pageable.class))).thenReturn(onePage());
+
+        Page<FileResponse> result = fileService.listAllFiles(0, 20, "Graphite", null);
+
+        assertEquals(1, result.getTotalElements());
+        verify(fileRepository).searchByKeyword(eq("graphite"), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 搜索+类型 → DB 层 searchByBusinessTypeAndKeyword")
+    void testListAllFiles_searchAndType_usesRepositoryScopedSearch() {
+        when(fileRepository.searchByBusinessTypeAndKeyword(eq("products"), eq("graphite"), any(Pageable.class)))
+                .thenReturn(onePage());
+
+        Page<FileResponse> result = fileService.listAllFiles(0, 20, "Graphite", "products");
+
+        assertEquals(1, result.getTotalElements());
+        verify(fileRepository).searchByBusinessTypeAndKeyword(eq("products"), eq("graphite"), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 仅类型 → findByBusinessType 分页")
+    void testListAllFiles_type_usesFindByBusinessType() {
+        when(fileRepository.findByBusinessType(eq("products"), any(Pageable.class))).thenReturn(onePage());
+
+        Page<FileResponse> result = fileService.listAllFiles(0, 20, null, "products");
+
+        assertEquals(1, result.getTotalElements());
+        verify(fileRepository).findByBusinessType(eq("products"), any(Pageable.class));
     }
 }
