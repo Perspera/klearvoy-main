@@ -55,8 +55,9 @@ public class OperationLogService {
                 ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
                 if (attrs != null) {
                     HttpServletRequest request = attrs.getRequest();
-                    String ip = request.getHeader("X-Forwarded-For");
-                    if (ip == null || ip.isBlank()) ip = request.getHeader("X-Real-IP");
+                    // 优先取反向代理（Nginx）强制覆盖的 X-Real-IP，避免审计 IP 被伪造
+                    String ip = request.getHeader("X-Real-IP");
+                    if (ip == null || ip.isBlank()) ip = request.getHeader("X-Forwarded-For");
                     if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
                     log.setIp(ip);
                 }

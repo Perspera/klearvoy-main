@@ -105,10 +105,11 @@ public class AuthService {
             ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
             if (attrs != null) {
                 HttpServletRequest request = attrs.getRequest();
-                String ip = request.getHeader("X-Forwarded-For");
+                // 优先取反向代理（Nginx）强制覆盖的 X-Real-IP；X-Forwarded-For 首值在直连 8080 时可被伪造
+                String ip = request.getHeader("X-Real-IP");
+                if (ip != null && !ip.isBlank()) return ip.trim();
+                ip = request.getHeader("X-Forwarded-For");
                 if (ip != null && !ip.isBlank()) return ip.split(",")[0].trim();
-                ip = request.getHeader("X-Real-IP");
-                if (ip != null && !ip.isBlank()) return ip;
                 return request.getRemoteAddr();
             }
         } catch (Exception ignored) {}
