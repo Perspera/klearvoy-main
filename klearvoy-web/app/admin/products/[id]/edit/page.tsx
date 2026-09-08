@@ -22,7 +22,7 @@ export default function AdminEditProduct() {
   const fetchProduct = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await apiClient.getProductById(numericId);
+      const response = await apiClient.getAdminProductById(numericId);
       if (response.success && response.data) {
         const p = response.data;
         setProduct(p);
@@ -34,8 +34,8 @@ export default function AdminEditProduct() {
           material: p.material,
           seriesId: p.seriesId,
           subtype: p.subtype,
-          status: p.status,
-          remark: p.remark,
+          status: p.status ?? '正常',
+          remark: p.remark ?? '',
         });
         if (p.images && p.images.length > 0) {
           setExistingImages(p.images);
