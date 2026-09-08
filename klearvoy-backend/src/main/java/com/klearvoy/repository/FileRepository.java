@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -23,4 +24,18 @@ public interface FileRepository extends JpaRepository<FileRecord, Long> {
 
     @Query("SELECT f FROM FileRecord f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")
     List<FileRecord> findByUploaderId(Long uploaderId);
+
+    /** 按原始文件名/存储文件名做不分页业务类型的模糊搜索（分页在 DB 层完成）。 */
+    @Query("SELECT f FROM FileRecord f "
+            + "WHERE LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) "
+            + "   OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%'))")
+    Page<FileRecord> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
+
+    /** 限定业务类型 + 关键字模糊搜索。 */
+    @Query("SELECT f FROM FileRecord f WHERE f.businessType = :type "
+            + "  AND (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) "
+            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')))")
+    Page<FileRecord> searchByBusinessTypeAndKeyword(@Param("type") String businessType,
+                                                    @Param("kw") String keyword,
+                                                    Pageable pageable);
 }
