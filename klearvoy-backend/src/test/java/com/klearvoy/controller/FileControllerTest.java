@@ -1,5 +1,6 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.config.RestAuthErrorHandler;
 import com.klearvoy.config.SecurityConfig;
 import com.klearvoy.config.WebConfig;
 import com.klearvoy.dto.response.ApiResponse;
@@ -48,6 +49,9 @@ public class FileControllerTest {
 
     @MockBean
     private JwtUtils jwtUtils;
+
+    @MockBean
+    private RestAuthErrorHandler restAuthErrorHandler;
 
     private FileResponse testFileResponse;
     private PresignedUrlResponse testPresignedUrlResponse;
