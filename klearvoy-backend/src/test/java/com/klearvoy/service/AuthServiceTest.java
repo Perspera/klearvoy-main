@@ -7,6 +7,7 @@ import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.RateLimitException;
+import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.UserRepository;
 import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
@@ -22,6 +23,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -133,5 +136,34 @@ public class AuthServiceTest {
         assertEquals("jwt-token", resp.getAccessToken());
         verify(rateLimiter).clear(anyString());
         verify(logService).log(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("管理员代重置密码：加密后保存并记录日志")
+    void adminResetPassword_success_updatesEncodedPassword() {
+        User user = savedUser();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("NewPass123")).thenReturn("encoded-new");
+        when(userRepository.save(any(User.class))).thenReturn(user);
+
+        UserResponse resp = service().adminResetPassword(1L, "NewPass123");
+
+        assertNotNull(resp);
+        verify(passwordEncoder).encode("NewPass123");
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals("encoded-new", captor.getValue().getPassword());
+        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("重置不存在的用户 → 抛异常且不改动任何数据")
+    void adminResetPassword_notFound_throws() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service().adminResetPassword(99L, "x12345"));
+
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(passwordEncoder);
     }
 }

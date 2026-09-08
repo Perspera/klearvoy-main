@@ -56,6 +56,24 @@ export default function AdminUsers() {
     }
   };
 
+  const resetPassword = async (user: UserResponse) => {
+    const pw = window.prompt(`为 ${user.name}（${user.email}）设置新密码（至少 6 位）`);
+    if (pw === null) return;
+    const trimmed = pw.trim();
+    if (trimmed.length < 6) {
+      setError('新密码至少 6 位');
+      return;
+    }
+    try {
+      const res = await apiClient.resetUserPassword(user.id, trimmed);
+      if (res.success) {
+        showSuccess(`已重置 ${user.name} 的密码`);
+      }
+    } catch {
+      setError('重置密码失败');
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -150,13 +168,22 @@ export default function AdminUsers() {
                     {user.createdAt ? new Date(user.createdAt).toLocaleDateString('zh-CN') : '-'}
                   </td>
                   <td className="py-3 px-4">
-                    <button
-                      onClick={() => toggleStatus(user)}
-                      className="text-xs font-medium transition-colors cursor-pointer"
-                      style={{ color: user.enabled ? '#f87171' : '#10b981' }}
-                    >
-                      {user.enabled ? '禁用' : '启用'}
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => resetPassword(user)}
+                        className="text-xs font-medium transition-colors cursor-pointer"
+                        style={{ color: 'var(--admin-cyan)' }}
+                      >
+                        重置密码
+                      </button>
+                      <button
+                        onClick={() => toggleStatus(user)}
+                        className="text-xs font-medium transition-colors cursor-pointer"
+                        style={{ color: user.enabled ? '#f87171' : '#10b981' }}
+                      >
+                        {user.enabled ? '禁用' : '启用'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
