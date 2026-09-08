@@ -665,6 +665,8 @@ mvn clean package -DskipTests
 java -Xms512m -Xmx2g -jar target/klearvoy-backend-1.0.0.jar --spring.profiles.active=prod
 ```
 
+> **代理与限流**：生产经 Nginx 反向代理 `/api/` 时必须设置 `proxy_set_header X-Real-IP $remote_addr`（后端登录限流与审计日志据此取真实客户端 IP；直连 8080 时相关头可被伪造）。当前限流为**单实例内存实现**，多实例部署需改用 Redis 集中计数。
+
 ### 8.3 前端启动
 
 ```bash
