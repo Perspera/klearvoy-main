@@ -56,8 +56,7 @@ src/main/resources/
 ├── application.yml              # 公共配置（默认 profile = dev）
 ├── application-dev.example.yml  # 开发环境模板（复制后填写）
 ├── application-prod.yml         # 生产环境配置（可由环境变量覆盖）
-├── schema.sql                   # 数据库 DDL 初始化脚本
-├── data.sql                     # 初始数据（系列/材质/安装方式/演示产品；不含账号）
+├── data.sql                     # 可选：字典/演示数据（不含账号；默认需手动导入）
 └── logback-spring.xml           # 日志配置
 ```
 
@@ -120,9 +119,9 @@ logging:
 -- 1. 创建数据库
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. 启动后端后，Hibernate 会根据 Entity 自动建表；
---    字典/演示数据可手动导入 schema.sql 与 data.sql
---    （MySQL 等非内嵌库默认不会自动执行，也可设 spring.sql.init.mode=always 自动执行）
+-- 2. 启动后端后，Hibernate 会根据 @Entity 自动建表/更新（ddl-auto=update）
+--    可选：字典/演示数据需要时手动导入 data.sql
+--    （MySQL 等非内嵌库默认不自动执行 data.sql；可设 spring.sql.init.mode=always 自动执行）
 -- 3. 创建默认管理员：启动前设置环境变量 ADMIN_EMAIL / ADMIN_PASSWORD，
 --    启动器会幂等创建 role=ADMIN 账号，详见下方「数据库初始化」
 ```
@@ -173,9 +172,8 @@ curl http://localhost:8080/api/auth/me
 
 ## 🗃️ 数据库初始化
 
-- **`ddl-auto: update`**：Spring 启动时根据 `@Entity` 类自动创建 / 更新表结构，**不会删除已有数据**
-- **`schema.sql`**：全量建表脚本（`IF NOT EXISTS`，可重复执行）。注意：Spring Boot 对 MySQL 等非内嵌数据库**默认不自动执行**该脚本（`spring.sql.init.mode` 缺省为 `embedded`），如需自动执行请设 `spring.sql.init.mode=always`，否则手动导入
-- **`data.sql`**：初始字典与演示数据（不含任何账号）
+- **建表方式（唯一真相）**：仅由 Hibernate（`ddl-auto: update` 依据 `@Entity` 建表/演进，**不删除已有数据**）。手工快照 `schema.sql` 已移除，避免与 Hibernate 双轨分叉
+- **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）
   - 材质字典（Material）：ZA / SS / AL / BR 等
   - 安装方式字典（InstallationMethod）：LM / LQ 等
