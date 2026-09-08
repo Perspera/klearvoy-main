@@ -50,9 +50,10 @@ interface ProductResponse {
   seriesId: number;
   seriesName: string;
   subtype: string;
-  status: string;
-  creator: string;
-  remark: string;
+  /** 内部字段：仅管理端接口返回（公开接口不包含） */
+  status?: string;
+  creator?: string;
+  remark?: string;
   imagePath: string;
   images?: string[];
   createdAt: string;
@@ -302,6 +303,34 @@ class ApiClient {
 
   async getProductById(id: number): Promise<ApiResponse<ProductResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/products/${id}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductResponse>(response);
+  }
+
+  /** 管理端：产品分页列表（返回含 status/creator/remark 的完整字段） */
+  async getAdminProducts(
+    page: number = 0,
+    size: number = 20,
+    search?: string,
+    category?: string,
+    sortBy: string = 'createdAt',
+    sortDir: string = 'desc',
+  ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size), sortBy, sortDir });
+    if (search) params.append('search', search);
+    if (category && category !== 'all') params.append('category', category);
+    const response = await this.request(`${API_BASE_URL}/api/products/admin/list?${params.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<PageResponse<ProductResponse>>(response);
+  }
+
+  /** 管理端：产品详情（返回完整字段） */
+  async getAdminProductById(id: number): Promise<ApiResponse<ProductResponse>> {
+    const response = await this.request(`${API_BASE_URL}/api/products/admin/${id}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });

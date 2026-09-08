@@ -110,7 +110,7 @@ export default function AdminDashboard() {
   const fetchDashboardData = useCallback(async () => {
     try {
       const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
-        apiClient.getProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(),
+        apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(),
       ]);
       const now = new Date();
       const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -122,7 +122,7 @@ export default function AdminDashboard() {
         const pd = productsRes.data as unknown as PageResponse<ProductResponse>;
         pt = pd.totalElements ?? 0;
         if (pt > 0) {
-          const ar = await apiClient.getProducts(0, Math.min(pt, 500));
+          const ar = await apiClient.getAdminProducts(0, Math.min(pt, 500));
           if (ar.success && ar.data) {
             allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
             pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;

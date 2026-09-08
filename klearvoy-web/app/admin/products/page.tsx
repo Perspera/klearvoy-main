@@ -31,7 +31,7 @@ export default function AdminProducts() {
   const fetchProducts = useCallback(async (page: number, search: string, category: string, sb?: string, sd?: string) => {
     setLoading(true); setError('');
     try {
-      const response = await apiClient.getProducts(page, PAGE_SIZE, search || undefined, category, sb, sd);
+      const response = await apiClient.getAdminProducts(page, PAGE_SIZE, search || undefined, category, sb, sd);
       if (response.success && response.data) {
         const pageData = response.data as unknown as PageResponse<ProductResponse>;
         setProducts(pageData.content ?? []); setTotalPages(pageData.totalPages ?? 0); setTotalElements(pageData.totalElements ?? 0); setCurrentPage(page);

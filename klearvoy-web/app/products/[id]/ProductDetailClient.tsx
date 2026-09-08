@@ -81,15 +81,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 {(product.materialName || product.material) && <Spec label={t('products.material')} value={product.materialName || product.material} />}
                 {(product.installationMethodName || product.installationMethod) && <Spec label={t('productDetail.installation')} value={product.installationMethodName || product.installationMethod} />}
                 {product.subtype && <Spec label={t('productDetail.subtype')} value={product.subtype} />}
-                {product.status && <Spec label={t('productDetail.status')} value={product.status} highlight={product.status === '正常' || product.status === 'ACTIVE'} />}
               </div>
-
-              {product.remark && (
-                <div className="mb-8">
-                  <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400 mb-2">{t('productDetail.notes')}</h3>
-                  <p className="text-zinc-500 text-sm leading-relaxed">{product.remark}</p>
-                </div>
-              )}
 
               {/* Customization banner */}
               <div className="bg-amber-50 border border-amber-100 rounded-2xl p-5 mb-8">
