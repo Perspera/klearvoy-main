@@ -1,0 +1,26 @@
+# pre-commit 钩子 — 提交前拦截凭据入仓
+#
+# 启用方式（一次即可）：
+#   pip install pre-commit
+#   pre-commit install
+#
+# 若本机没有 Python/pip，可改用 CI 的 secret-scan job 作为兜底（见 .github/workflows/ci.yml）。
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.28.0
+    hooks:
+      - id: gitleaks
+        name: gitleaks (阻止凭据入仓)
+        args: ["--config", ".gitleaks.toml", "--redact"]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        name: 阻止 >2MB 的大文件（整库 dump / 归档）
+        args: ["--maxkb=2048"]
+      - id: detect-private-key
+        name: 阻止私钥文件
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: ["--markdown-linebreak-ext=md"]
