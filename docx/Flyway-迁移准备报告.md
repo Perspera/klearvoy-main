@@ -73,7 +73,7 @@
    - 迁移文件目录：`klearvoy-backend/src/main/resources/db/migration/`；
    - 逐步切换：dev 先观察（`ddl-auto=validate` + 空库演练）→ 测试库 → 现网发布；
    - 现网发布步骤：整库备份 → 启动迁移 → 核对 `flyway_schema_history` 与表结构 → 功能冒烟（见《本地启动与测试手顺》§6/§7）→ 回滚预案：Flyway 单次迁移失败会自动回滚本次事务；已提交迁移的逆向修复需补 `V(n+1)__rollback.sql`，不建议在生产 revert。
-3. **本次是否动代码**：否。O1 的代码接入（pom + V1 + ddl-auto 策略）属"下次上线前独立发布项"，待你确认发布窗口后再执行（届时另立实施计划）。
+3. **代码接入**：已按 12 号发布窗口提前完成（见文末「六、接入进展」）。
 
 ## 五、演练产物（gitignored）
 
@@ -84,8 +84,35 @@
 
 ---
 
+## 六、接入进展（2026-09，12 号发布窗口前）
+
+**已完成**
+
+1. `pom.xml` 增加 `flyway-core` / `flyway-mysql`（Spring Boot 3.2 BOM 锁定版本 9.22.3）；
+2. 生成 `src/main/resources/db/migration/V1__baseline.sql`（11,665 B，12 张表，自现库 `mysqldump` 导出，去除 `AUTO_INCREMENT`，UTF-8 无 BOM）；
+3. `application.yml` 开启 Flyway：`enabled: true` + `baseline-on-migrate: true` + `baseline-version: 1`（已有库自动基线化、跳过重复执行 V1；全新空库正常执行 V1 建表）；
+4. 移除 `spring.jpa.defer-datasource-initialization: true`——该开关与 Flyway 产生循环依赖导致启动失败（"Circular depends-on relationship between 'flyway' and 'entityManagerFactory'"），且它在 MySQL 下本就无效（`data.sql` 从不执行，见审核报告 8.3-③）；
+5. `ddl-auto` 暂维持 `update` 观察，稳定后再切 `validate`。
+
+**本地验证结果（2026-09-09）**
+
+- V1 在全新空库演练：12/12 建表成功，逐表列数与现库**零差异**；
+- 本机现有库实际启动：`flyway_schema_history` 写入 `version=1 / type=BASELINE / success=1`（正确基线化，未重复建表）；`/api/public/health`、`/api/public/health/readiness` 均 200；
+- `mvn test` 全量通过（exit 0）。
+
+**12 号发布窗口执行清单**
+
+1. 现网整库备份（`mysqldump` 全量）；
+2. 部署新 jar（Flyway 随应用启动自动执行，本机已有库场景为写 BASELINE）；
+3. 核对 `flyway_schema_history`：应出现 `V1 / BASELINE / success=1`；
+4. 结构/功能冒烟（见《本地启动与测试手顺》§6/§7）；
+5. 出问题预案：单次迁移失败自动回滚本次事务；已提交的变更用新增 `V{n+1}__*.sql` 修复，勿 revert 生产迁移。
+
+---
+
 **修订记录**
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | v1.0 | 2026-09 | O1 演练首版：备份编码损坏结论、表/列零漂移结论、V1 基线生成与接入预案 |
+| v1.1 | 2026-09（12 号发布窗口前） | 代码接入完成并本地验证通过（空库演练 + 现有库 BASELINE + 全量测试），附发布窗口执行清单 |
