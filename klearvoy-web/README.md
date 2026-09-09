@@ -388,21 +388,25 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 ┌─────────────────────────────────────────────────────────────┐
 │  1. 登录 POST /api/auth/login                                │
 │     ← 响应 { accessToken, tokenType, user }                  │
-│       + Set-Cookie: jwt=<token>; HttpOnly; Path=/            │
+│       + Set-Cookie: klearvoy_token=<token>; HttpOnly;        │
+│         SameSite=Lax; Secure(prod)                           │
 │                                                              │
-│  2. lib/auth.tsx → 保存到 localStorage:                      │
-│       accessToken   (用于 Authorization Header)              │
-│       user          (当前用户信息、角色)                      │
-│       触发 AuthContext 更新，全站订阅处刷新                   │
+│  2. lib/auth.tsx 按认证通道判定（lib/authMode.ts）：          │
+│     · 生产同域 → 以 HttpOnly Cookie 为主通道，               │
+│       localStorage 只存 user（不存 token）                   │
+│     · 本地跨端口（NEXT_PUBLIC_API_URL 为绝对地址）           │
+│       → 回退 localStorage 存 accessToken 走 Bearer           │
+│     触发 AuthContext 更新，全站订阅处刷新                     │
 │                                                              │
-│  3. 后续请求 lib/api.ts 自动加入 Header:                     │
-│       Authorization: Bearer <accessToken>                    │
+│  3. 后续请求 lib/api.ts：                                    │
+│     · Cookie 模式 → 浏览器自动带 Cookie（credentials）       │
+│     · 本地回退模式 → 附加 Authorization: Bearer <token>      │
 │                                                              │
-│  4. 响应 success=false code=401                              │
-│     → 清 token → 跳 /login → returnUrl 回跳                  │
+│  4. 响应 401（结构化 JSON，X-Auth-Error 区分原因）           │
+│     → 清本地状态 → 跳 /login → returnUrl 回跳                │
 │                                                              │
 │  5. 登出 POST /api/auth/logout                               │
-│     → 清 localStorage + 清 Cookie + 回首页                   │
+│     → 后端清 Cookie + 前端清本地状态 + 回首页                │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -544,9 +548,12 @@ style:   格式化 / CSS 微调（不含逻辑）
 - 项目总览：[根目录 README](../README.md)
 - 后端 API 文档：[klearvoy-backend README](../klearvoy-backend/README.md)
 - 设计规范：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)
-- 中文深度文档：
-  - [项目架构与启停手顺](../工作目录/项目架构与启停手顺.md)
-  - [技术选型方案](../工作目录/技术选型方案.md)
-  - [部署手顺](../工作目录/部署手顺.md)
-  - [部署执行手顺](../工作目录/部署执行手顺.md)
-  - [上线发布手顺](../工作目录/上线发布手顺.md)
+- 中文深度文档（`docx/`）：
+  - [项目架构与启停手顺](../docx/项目架构与启停手顺.md)
+  - [技术选型方案](../docx/技术选型方案.md)
+  - [本地启动与测试手顺](../docx/本地启动与测试手顺.md)
+  - [架构评估与改进建议](../docx/架构评估与改进建议.md)
+  - [部署手顺](../docx/部署手顺.md)
+  - [部署执行手顺](../docx/部署执行手顺.md)
+  - [上线发布手顺](../docx/上线发布手顺.md)
+- 评审报告：[优化审核报告](../docs/Klearvoy-项目优化审核报告.md) · [优化执行记录-第二轮](../docx/优化执行记录-第二轮.md)
