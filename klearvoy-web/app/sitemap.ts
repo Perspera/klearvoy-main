@@ -64,21 +64,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  // 语言变体（中英文）
-  const localizedPages: MetadataRoute.Sitemap = [];
-
-  for (const page of staticPages) {
-    localizedPages.push({
-      ...page,
-      url: page.url,
-      alternates: {
-        languages: {
-          en: page.url,
-          zh: page.url,
-        },
-      },
-    });
-  }
-
-  return localizedPages;
+  // 语言通过客户端 cookie/localStorage 切换，全站只有一套 URL；
+  // 不存在 /en、/zh 路由，因此不能声明 hreflang alternates
+  //（把两种语言指向同一 URL 属于无效/负向 SEO 信号）。此处直接返回规范 URL 列表。
+  return staticPages;
 }
