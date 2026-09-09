@@ -32,8 +32,12 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files — 只允许提交占位符模板，真实值一律本地保存
 .env*
+!.env.example
+
+# 历史遗留：曾以 `env` 为名提交过含真实密钥的配置，现统一为 .env.example
+/env
 
 # vercel
 .vercel

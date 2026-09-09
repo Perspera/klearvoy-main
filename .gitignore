@@ -50,6 +50,12 @@ Desktop.ini
 
 # Secrets — contains real credentials, use the .example.yml as template
 **/application-dev.yml
+# 统一的环境变量模板（只含占位符）
+**/.env.example
+
+# 整库 dump — 含用户口令哈希与真实联系方式，一律不入仓
+**/backup.sql
+**/klearvoy_backup.sql
 
 # Node
 node_modules/
