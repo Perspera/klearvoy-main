@@ -172,7 +172,8 @@ curl http://localhost:8080/api/auth/me
 
 ## 🗃️ 数据库初始化
 
-- **建表方式（唯一真相）**：仅由 Hibernate（`ddl-auto: update` 依据 `@Entity` 建表/演进，**不删除已有数据**）。手工快照 `schema.sql` 已移除，避免与 Hibernate 双轨分叉
+- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 `V1__baseline.sql`，12 张表）。全新空库首次启动执行 V1 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）。**后续结构变更一律新增 `V{n}__*.sql`**。
+- **Hibernate 的角色**：`ddl-auto` 现为 `update` 兜底，仅作过渡；待现网确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1` 后切换为 `validate`，彻底关闭 Hibernate 改表能力（避免 Flyway 与 Hibernate 双轨分叉）。手工快照 `schema.sql` 已移除。
 - **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）
   - 材质字典（Material）：ZA / SS / AL / BR 等
@@ -600,8 +601,12 @@ location /api/ {
 
 - 项目总览：[根目录 README](../README.md)
 - 前端文档：[klearvoy-web README](../klearvoy-web/README.md)
-- 中文深度文档：
-  - [项目架构与启停手顺](../工作目录/项目架构与启停手顺.md)
-  - [技术选型方案](../工作目录/技术选型方案.md)
-  - [部署手顺](../工作目录/部署手顺.md)
-  - [上线发布手顺](../工作目录/上线发布手顺.md)
+- 中文深度文档（`docx/`）：
+  - [项目架构与启停手顺](../docx/项目架构与启停手顺.md)
+  - [技术选型方案](../docx/技术选型方案.md)
+  - [本地启动与测试手顺](../docx/本地启动与测试手顺.md)
+  - [架构评估与改进建议](../docx/架构评估与改进建议.md)
+  - [Flyway-迁移准备报告](../docx/Flyway-迁移准备报告.md)
+  - [部署手顺](../docx/部署手顺.md)
+  - [上线发布手顺](../docx/上线发布手顺.md)
+- 评审报告：[优化审核报告](../docs/Klearvoy-项目优化审核报告.md) · [优化执行记录-第二轮](../docx/优化执行记录-第二轮.md)
