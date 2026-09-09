@@ -9,6 +9,8 @@
 > ③ 未标注执行位置的 `curl` / `systemctl` / `nginx` / `getent` 等命令默认**在服务器上执行**（访问 `127.0.0.1` 的命令只有服务器上有意义）；
 > ④ **Windows PowerShell 陷阱**：PowerShell 里 `curl` 是 `Invoke-WebRequest` 的别名，不认 `-s / -o / -w` 等参数（会报“缺少参数 SessionVariable”）——本地发 HTTP 请求一律写 **`curl.exe`**（现成写法见 §9.2.3、§10.2、§14.5）。
 
+> 🔒 **部署拓扑约束（已拍板 2026-09）**：当前全站按**单实例**设计与部署（1 台服务器承载 Nginx + 前端 + 后端 + 本机 MySQL）。登录限流、公开端点限流与字典缓存均为**进程内存态**——重启即清零、一旦拆成多实例会各计各的导致防护失效。**在未先引入 Redis（集中限流/缓存）之前，禁止拆分多实例/负载均衡**；确需扩容时，先按《架构评估与改进建议》S2-1 落地 Redis，再谈多实例。
+
 ---
 
 ## 0. 部署前决策与变量表
@@ -432,6 +434,7 @@ server {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Request-Id      $request_id;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_connect_timeout 60s;
@@ -444,6 +447,7 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Request-Id      $request_id;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 60s;
@@ -452,7 +456,7 @@ server {
 EOF
 ```
 
-> **限流/审计取真实 IP 说明**：后端登录限流与审计日志按 `X-Real-IP`（Nginx 以 `$remote_addr` 强制覆盖，见上）取客户端 IP；请勿移除 `/api/` 里的 `proxy_set_header X-Real-IP` 两行，否则直连 8080 时这些头可被客户端伪造、绕过限流。当前限流为**单实例内存实现**，多实例部署时需改用 Redis 等集中式计数（并把本文标记为待办）。
+> **限流/审计取真实 IP 说明**：后端登录限流与审计日志按 `X-Real-IP`（Nginx 以 `$remote_addr` 强制覆盖，见上）取客户端 IP；请勿移除 `/api/` 里的 `proxy_set_header X-Real-IP` 两行，否则直连 8080 时这些头可被客户端伪造、绕过限流。当前限流为**单实例内存实现**，多实例部署时需改用 Redis 等集中式计数（并把本文标记为待办）。另请保留/新增 `/api/` 的 `proxy_set_header X-Request-Id $request_id;`——后端日志会以该值打印 `[requestId]`（O6），出问题时可按单号串联 Nginx→后端整条链路。
 
 ### 8.2 禁用 Ubuntu 默认站点并生效
 
