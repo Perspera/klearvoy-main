@@ -101,7 +101,18 @@
 - 本机现有库实际启动：`flyway_schema_history` 写入 `version=1 / type=BASELINE / success=1`（正确基线化，未重复建表）；`/api/public/health`、`/api/public/health/readiness` 均 200；
 - `mvn test` 全量通过（exit 0）。
 
-**12 号发布窗口执行清单**
+**补充验证（2026-09 复核，本机真实库）**
+
+- 空库直接执行 `V1__baseline.sql`：**无报错，建表 12/12**（脚本自身可执行性）；
+- 导出本机 `klearvoy_db` 结构 → 导入临时库 → 与 V1 建表逐表比对：**12 张表完全一致**，唯一多出的是 Flyway 自身记账表 `flyway_schema_history`；
+- 临时库已清理（`kv_drill_live` / `kv_drill_v1` 均删除）。
+
+> ⚠️ **部署顺序更正（2026-09）**：Flyway 是**本地新引入、尚未部署**的（引入提交 `f06fcd7`；线上 `https://www.klearvoy.com` 返回 200 但跑的是旧 jar）。
+> 因此"现网核对 `flyway_schema_history`"**只能在部署新 jar 之后做**，此前现网并不存在该表。
+> 正确顺序：**部署新 jar（首次启动自动写 BASELINE）→ 核对 `V1/BASELINE/success=1` → 本地干跑 `validate` → 切换 → 冒烟**。
+> 详见《[Flyway 现网核验与 ddl-auto 切换手顺](./Flyway现网核验与ddl-auto切换手顺.md)》。
+
+**下次部署窗口执行清单**
 
 1. 现网整库备份（`mysqldump` 全量）；
 2. 部署新 jar（Flyway 随应用启动自动执行，本机已有库场景为写 BASELINE）；
