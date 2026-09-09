@@ -3,6 +3,7 @@
 > **基线**：`main @ a2aa24a`（代码）· 本机 MySQL 现库 `klearvoy_db` · 备份文件 `klearvoy-backend/klearvoy_backup.sql`
 > **拍板结论（O1）**：引入 Flyway，作为**下次上线前独立发布项**；启动前先做现库 diff 演练 —— 本文档即该演练与接入预案。
 > **范围**：只做只读演练与预案，**未改动** `pom.xml`、`application*.yml` 或任何运行配置（保护日常 dev 启动，接入留待发布窗口）。
+> **后续**：现网基线核验与 `ddl-auto` 切换的完整步骤见《[Flyway 现网核验与 ddl-auto 切换手顺](./Flyway现网核验与ddl-auto切换手顺.md)》。
 
 ---
 
