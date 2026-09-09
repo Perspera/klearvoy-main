@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支的新推送取消旧的进行中任务，节省额度
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 后端测试 (JDK 21 + Maven)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: klearvoy-backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # 单元测试与上下文级测试（H2 内存库）不依赖 MySQL：
+      # 见 PublicRateLimitIntegrationTest 的 @TestPropertySource。
+      - name: 运行测试
+        run: mvn -B -ntp test
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-surefire-reports
+          path: klearvoy-backend/target/surefire-reports/
+          if-no-files-found: ignore
+
+  web:
+    name: 前端检查 (Node 20 + lint/build/test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: klearvoy-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: klearvoy-web/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      # 现状：仓库存在 75 个既有 ESLint 错误（React Compiler 规则、no-explicit-any 等），
+      # 与本次改动无关。先以"可见但不阻断"方式接入，避免 CI 一上线就全红；
+      # 清理到 0 后请删除 continue-on-error。
+      - name: ESLint（现状非阻断，见仓库 lint 债务）
+        run: npm run lint
+        continue-on-error: true
+
+      - name: 单元测试 (Vitest)
+        run: npm test
+
+      # 生产构建需要 API 地址；CI 中留空即走相对路径，仅验证编译与静态生成是否通过
+      - name: 生产构建
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SITE_URL: https://www.klearvoy.com
+
+  secret-scan:
+    name: 凭据扫描 (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 扫描全部历史，防止旧凭据通过新分支回归
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: false

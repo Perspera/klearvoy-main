@@ -1,0 +1,38 @@
+# Gitleaks 配置 — 阻止真实凭据再次入仓
+#
+# 用法：
+#   gitleaks detect --config .gitleaks.toml              # 扫描工作区（未提交内容）
+#   gitleaks detect --config .gitleaks.toml --no-git     # 只扫文件，不看历史
+#   gitleaks protect --config .gitleaks.toml --staged    # 提交前只扫暂存区
+#
+# CI 中由 .github/workflows/ci.yml 的 secret-scan job 执行。
+title = "Klearvoy secret scanning"
+[extend]
+# 继承 gitleaks 内置规则集（AWS / 阿里云 / 私钥 / 通用高熵串等）
+useDefault = true
+
+[allowlist]
+description = "模板与示例文件中的占位符、以及已知的本地开发固定值"
+paths = [
+  # 环境变量模板只允许占位符
+  '''^klearvoy-web/\.env\.example$''',
+  '''^klearvoy-backend/src/main/resources/application-dev\.example\.yml$''',
+  # 文档中刻意展示的占位符
+  '''^docx/''',
+  '''^docs/''',
+  '''^CODE_WIKI\.md$''',
+  '''^README\.md$''',
+]
+regexes = [
+  # 占位符形态
+  '''your-[a-z-]+''',
+  '''<[^>]+>''',
+  # 文档里的示例 JWT（仅头部片段，非真实签名）
+  '''eyJhbGciOiJIUzI1NiJ9\.\.\.''',
+  # 本地开发专用固定值（非任何环境的生产密钥）
+  '''VGVzdFNlY3JldEtleUZvckp3dTMzNDQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MA==''',
+  '''klearvoy_jwt_secret_key_must_be_at_least_32_characters_long_for_hs256''',
+  # bucket / endpoint 等非机密标识
+  '''klearvoy\.oss-cn-guangzhou\.aliyuncs\.com''',
+  '''oss-cn-guangzhou\.aliyuncs\.com''',
+]
