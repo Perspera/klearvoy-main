@@ -48,10 +48,10 @@ const AboutPage: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-start">
             <motion.div {...fadeIn} className="lg:col-span-3 space-y-6">
               <div className="relative h-80 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Quality Control" fill className="object-cover" loading="lazy" />
+                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Quality Control" fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
               </div>
               <div className="relative h-64 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/hero/home-banner-bg.png" alt="Factory" fill className="object-cover" loading="lazy" />
+                <Image src="/assets/images/hero/home-banner-bg.png" alt="Factory" fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
               </div>
             </motion.div>
             <motion.div {...fadeIn} transition={{ ...fadeIn.transition, delay: 0.1 }} className="lg:col-span-2">
