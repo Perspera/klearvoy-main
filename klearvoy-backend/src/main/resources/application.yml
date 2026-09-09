@@ -1,0 +1,51 @@
+server:
+  port: 8080
+
+spring:
+  profiles:
+    active: dev
+  # 数据源：统一走环境变量，本地值放 application-dev.yml（已 gitignore），生产值由部署环境注入。
+  # 注意：本段必须位于 spring 之下；历史上它曾被误缩进到 logging 之下，导致配置静默失效。
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/klearvoy_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      # Flyway 已接管表结构演进（见 db/migration）。
+      # TODO(待现网验证后切换)：现网确认 flyway_schema_history 写入 V1/BASELINE/success=1 后，
+      # 将默认值改为 validate，彻底关闭 Hibernate 改表能力；在此之前保留 update 以免启动失败。
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 500MB
+      max-request-size: 500MB
+  # 数据库结构迁移（Flyway）：V1 为现库基线；已有库首次启动自动 baseline（跳过重复执行 V1），
+  # 全新空库则正常执行 V1 建表。后续结构变更一律新增 V{n}__*.sql，勿再依赖 Hibernate update。
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+
+logging:
+  file:
+    path: logs
+
+aliyun:
+  oss:
+    endpoint: oss-cn-guangzhou.aliyuncs.com
+    bucket-name: your-bucket-name
+    access-key-id: your-access-key-id
+    access-key-secret: your-access-key-secret
+
+jwt:
+  # 无默认值：未注入 JWT_SECRET 时启动即失败（fail-fast），避免用测试密钥签生产 token。
+  secret: ${JWT_SECRET:}
+  expiration: 86400000
