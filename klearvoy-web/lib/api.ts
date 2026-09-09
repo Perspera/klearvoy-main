@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { resolveLocalAuthMode } from './authMode';
 
 // 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
@@ -8,8 +9,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
  * 生产同域（相对路径）以 httpOnly Cookie 认证，不在 localStorage 存放/读取 token，缩小 XSS 窃取面。
  */
 export function isLocalAuthMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  return /^https?:\/\//i.test(API_BASE_URL);
+  return resolveLocalAuthMode(API_BASE_URL, typeof window !== 'undefined');
 }
 
 interface ApiResponse<T> {
