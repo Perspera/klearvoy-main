@@ -52,9 +52,8 @@ git config user.email   # <redacted>@qq.com
 git fetch origin
 ```
 
-> ⚠️ **注意本地分支**：仓库里存在一个误建的本地分支 `maste`（疑似 master 拼错）。
-> 提交前用 `git branch` 确认当前在 `* main` 上，不要在 IDE 分支列表里误选 `maste`。
-> 确认无用后可删除：`git branch -D maste`
+> ✅ **本地分支现状（2026-09 已处理）**：误建的本地分支 `maste` 已删除（它是 `main` 的祖先，删除无提交丢失），
+> 远端也只有 `main`。提交前仍建议用 `git branch` 确认当前在 `* main` 上。
 
 ---
 
