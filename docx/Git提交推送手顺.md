@@ -112,12 +112,17 @@ git status -sb
 - 显示 `[behind N]` 或 `[ahead N, behind M]`：远程有别人的新提交，**先 rebase 再推**：
 
 ```powershell
-git pull --rebase origin main
+# 用 fetch + rebase 两步写法（已实测可靠）
+git fetch origin
+git rebase origin/main
 ```
+
+> ⚠️ 本机 Git 2.40 上 `git pull --rebase origin main` 一条命令会报
+> `fatal: Cannot rebase onto multiple branches`，请改用上面的两步写法。
 
 若 rebase 报冲突：编辑器里解决冲突文件 → `git add -A` → `git rebase --continue`（放弃则 `git rebase --abort`）。
 
-然后推送：
+然后推送（若报 `Failed to connect ... port 443` 是 GitHub 网络抖动，**原样重试 1~2 次即可**）：
 
 ```powershell
 git push origin main
@@ -155,7 +160,8 @@ git status -sb
 
 ```powershell
 git status            # 显示 working tree clean + ahead N
-git pull --rebase origin main
+git fetch origin
+git rebase origin/main
 git push origin main
 ```
 
@@ -166,10 +172,11 @@ git push origin main
 | 报错关键词 | 原因 | 解决办法 |
 |---|---|---|
 | `fatal: Authentication failed` / `403` | GitHub 凭据过期 | 打开「控制面板 → 用户账户 → 凭据管理器 → Windows 凭据」，找到 `git:https://github.com` 删除；再次 `git push` 会弹浏览器重新授权 |
-| `! [rejected] ... non-fast-forward` / `fetch first` | 远程有你没有的提交 | `git pull --rebase origin main`，解决冲突后再 `git push origin main` |
+| `! [rejected] ... non-fast-forward` / `fetch first` | 远程有你没有的提交 | `git fetch origin` → `git rebase origin/main`，解决冲突后再 `git push origin main` |
+| `Cannot rebase onto multiple branches` | 本机 Git 2.40 不支持 `git pull --rebase origin main` 一条命令写法 | 拆成两步：`git fetch origin` → `git rebase origin/main` |
 | `src refspec main does not match any` | 分支名错或本地无提交 | `git branch` 确认在 main；`git rev-parse --verify HEAD` 确认有提交 |
-| `Failed to connect` / `Connection timed out` | 网络或代理问题 | 先 `git fetch origin` 测连通；公司网需代理时：`git config --global http.proxy http://127.0.0.1:端口号`（不用代理时 `--unset` 删掉） |
-| `conflate ... would be overwritten` / 本地改动会被覆盖 | 有未提交改动挡道 | 先 `git stash` 暂存 → `git pull --rebase` → `git stash pop` 恢复 |
+| `Failed to connect to github.com port 443` / `Couldn't connect to server` | 国内访问 GitHub 网络抖动（fetch 正常但 push 超时也常见） | **直接原样重试 1~2 次**，通常即恢复；公司/代理网络下设置：`git config --global http.proxy http://127.0.0.1:端口号`（不用时代理 `git config --global --unset http.proxy`） |
+| 本地改动会被覆盖 / `would be overwritten` | 有未提交改动挡道 | 先 `git stash` 暂存 → `git fetch origin` → `git rebase origin/main` → `git stash pop` 恢复 |
 | IDE 点"提交/推送"按钮无反应 | IDE 面板缓存或选错仓库 | 以 IDE 内置终端里的命令行为准；命令行能成功就是 IDE 问题，重启 IDE 或检查其 Git 可执行文件路径 |
 | 终端一片红字但有 `main -> main` | **不是错误**，见第〇节 | 看退出码和 `git status -sb` |
 
