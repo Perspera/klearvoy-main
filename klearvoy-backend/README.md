@@ -608,6 +608,7 @@ location /api/ {
   - [架构评估与改进建议](../docx/架构评估与改进建议.md)
   - [Flyway-迁移准备报告](../docx/Flyway-迁移准备报告.md)
   - [Flyway 现网核验与 ddl-auto 切换手顺](../docx/Flyway现网核验与ddl-auto切换手顺.md)
+  - [Flyway 迁移脚本模板与规范](../docx/Flyway迁移脚本模板与规范.md)
   - [部署手顺](../docx/部署手顺.md)
   - [上线发布手顺](../docx/上线发布手顺.md)
 - 评审报告：[优化审核报告](../docs/Klearvoy-项目优化审核报告.md) · [优化执行记录-第二轮](../docx/优化执行记录-第二轮.md)
