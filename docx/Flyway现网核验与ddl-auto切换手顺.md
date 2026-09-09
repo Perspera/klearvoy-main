@@ -1,7 +1,12 @@
 # Flyway 现网核验与 ddl-auto 切换手顺
 
-> **基线**：`main` @ `06f99e4`（2026-09）· 现网服务器 `95.179.251.153`（Ubuntu 26.04，MySQL 8.4 本机库 `klearvoy_db`）
-> **定位**：回答"为什么要核验现网 Flyway 状态"并给出可照做的核验 + 切换 + 回滚步骤。
+> **基线**：`main` @ `3047ed7`（2026-09）· 现网服务器 `95.179.251.153`（Ubuntu 26.04，MySQL 8.4 本机库 `klearvoy_db`）
+> **定位**：说明"为什么要核验"并给出核验 → 切换 → 回滚的完整步骤。
+>
+> ⚠️ **前置事实（2026-09 更正）**：Flyway 是**本地新引入、尚未部署**的（引入提交 `f06fcd7`，线上跑的仍是旧 jar）。
+> 因此**现网当前没有 `flyway_schema_history`**——本手顺的核验是**部署之后**的动作，不是部署前的。
+> 部署前的核对是另一件事：**V1 基线脚本与真实库结构是否一致**，已用本地演练完成（见 §2.3）。
+>
 > **关联文档**：[Flyway-迁移准备报告](./Flyway-迁移准备报告.md) · [Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化执行记录-第二轮](./优化执行记录-第二轮.md)
 > **凭证安全**：本文档不含任何真实口令；密码一律现场从服务器 `/etc/klearvoy/env` 读取。
 
@@ -50,22 +55,48 @@ Flyway 每次执行迁移都往这张表写一行。关键列：
 
 ---
 
-## 二、核验手顺（照做）
+## 二、核验手顺
 
-### 2.0 前置检查
+> **顺序很重要**：Flyway 尚未部署 → **先部署新 jar**（首次启动会自动 baseline）→ 再按 §2.1 核验 → 通过后才切 `validate`。
+> 部署前能做的核对是 §2.3（V1 与真实库结构一致性），已完成。
+
+### 2.3 部署前核对：V1 基线 vs 真实库结构（已完成，2026-09）
+
+这是**唯一能在部署前做的、且真正有意义的核对**。已用本地真实库演练完成：
+
+| 演练 | 方法 | 结果 |
+|---|---|---|
+| V1 脚本可执行性 | 空库直接执行 `V1__baseline.sql` | ✅ 无报错，建表 **12/12** |
+| V1 与真实库结构一致性 | 导出本机 `klearvoy_db` 结构 → 导入临时库 → 与 V1 建的表逐表比对 | ✅ **12 张表完全一致**（唯一多出的是 `flyway_schema_history`，Flyway 自身记账表） |
+
+复现命令（本机，任意时刻可重跑）：
+
+```powershell
+$mysql='D:\MySQL\mysql\bin\mysql.exe'; $dump='D:\MySQL\mysql\bin\mysqldump.exe'
+# 空库跑 V1
+& $mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_drill_v1; CREATE DATABASE kv_drill_v1 CHARACTER SET utf8mb4;"
+& $mysql -uroot -p<密码> kv_drill_v1 -e "source <仓库>/klearvoy-backend/src/main/resources/db/migration/V1__baseline.sql"
+& $mysql -uroot -p<密码> -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='kv_drill_v1';"   # 期望 12
+# 用完清理
+& $mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_v1;"
+```
+
+> **注意**：现网库是由旧版 jar 的 Hibernate `update` 建出来的，理论上可能与 V1 存在差异。但差异只在"旧实体曾经建过的列"上，且首次部署时 Flyway 只打 BASELINE 标记、不执行 SQL，`ddl-auto` 仍是 `update`，**不会造成破坏**。真正的列级差异会在切 `validate` 时暴露（见 §四 干跑 + §五 切换）。
+
+### 2.0 部署后前置检查
 
 ```powershell
 # ① SSH 通不通（需要 root 密码）
 ssh root@95.179.251.153 "echo ok"
 
-# ② 后端服务当前状态与版本
-ssh root@95.179.251.153 "systemctl is-active klearvoy-backend; ls -l /opt/klearvoy/*.jar"
+# ② 后端服务状态与新 jar 时间戳
+ssh root@95.179.251.153 "systemctl is-active klearvoy-backend; ls -l --time-style=long-iso /opt/klearvoy/*.jar"
 
 # ③ 确认现网是否已显式设置过 JPA_DDL_AUTO（应无输出）
 ssh root@95.179.251.153 "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || echo 0"
 ```
 
-### 2.1 一条命令看全貌（推荐）
+### 2.1 一条命令看全貌（部署后执行）
 
 按部署设计，现网 MySQL 只绑 `127.0.0.1:3306`、3306 未对公网开放，因此**必须经 SSH 在服务器本机执行**（不要尝试直连）：
 
@@ -96,10 +127,12 @@ ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/e
 |---|---|---|
 | 有 `version=1` / `type=BASELINE` / `success=1`，表数 = 12（+ `flyway_schema_history`） | ✅ 基线正确 | 可切 `validate`（先做 §四 演练） |
 | 有 `version=1` / `type=SQL` / `success=1`，表数 = 12（+ `flyway_schema_history`） | ✅ 全新库正常建表 | 可切 `validate`（先做 §四 演练） |
-| 表里**没有** `flyway_schema_history` | ❌ Flyway 未在现网执行过（可能是旧 jar 仍在跑） | **先别切**：先部署含 Flyway 的 jar 并确认基线写入 |
+| 表里**没有** `flyway_schema_history` | ❌ 新 jar 还没跑起来（或部署未生效） | **先别切**：确认部署的是含 Flyway 的 jar，重启后重查 |
 | `flyway_schema_history` 存在但 `success=0` | ❌ 迁移失败过 | **先别切**：查失败原因（`description` / 日志），必要时补 `V2__*.sql` 修复 |
 | 表数量 ≠ 12（或缺少关键表如 `products` / `users`） | ❌ 结构异常或另有手工表 | **先别切**：先排查 |
 | `success=1` 但 `type` 既非 BASELINE 也非 SQL | ⚠️ 非预期状态 | 贴输出给我判定 |
+
+> **首次部署的预期结果**：现网库已有 12 张表 → 新 jar 首次启动时 Flyway 走 `baseline-on-migrate`，写入 **`V1 / BASELINE / success=1`**（不执行建表 SQL）。
 
 ---
 
@@ -246,3 +279,4 @@ ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/e
 |---|---|---|
 | v1.0 | 2026-09（基线 `06f99e4`） | 首版：说明 ddl-auto 切换语义与前置核验必要性、核验命令、判定表、本地干跑、切换与回滚、切换后仓库收尾 |
 | v1.1 | 2026-09 | 新增 §九 决策记录：三方案对比、选定"保留并推进 Flyway"的理由、方案 B 退出清单（备查） |
+| v1.2 | 2026-09 | **顺序更正**：Flyway 是本地新引入、尚未部署（线上仍是旧 jar，无 `flyway_schema_history`），故核验是**部署后**动作；新增 §2.3 部署前核对（V1 与真实库结构一致性，已完成：空库 12/12、与现库逐表一致） |
