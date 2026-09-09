@@ -126,13 +126,18 @@ CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```bash
 cd klearvoy-backend
 
-# 1) 复制并配置开发环境配置文件
+# 1) 复制并配置开发环境配置文件（该文件已 gitignore，不会入仓）
 cp src/main/resources/application-dev.example.yml src/main/resources/application-dev.yml
-# 编辑 application-dev.yml，填入数据库账号和 JWT Secret
+# 编辑 application-dev.yml，填入数据库账号、OSS AK/SK 与 JWT Secret
+# 也可改用环境变量注入：DB_URL / DB_USERNAME / DB_PASSWORD / OSS_* / JWT_SECRET
 
 # 2) 编译并运行 (首次运行需要下载依赖)
 mvn spring-boot:run
 ```
+
+**建表与迁移**：表结构由 **Flyway** 管理（`src/main/resources/db/migration/V1__baseline.sql`）。全新空库首次启动自动执行 V1 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `update` 兜底，待现网验证后切 `validate`）。
+
+**默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
 后端启动后验证：`curl http://localhost:8080/api/auth/me` → HTTP 401，返回 `{"success":false,"message":"UNAUTHORIZED","description":"请先登录",...}` 即服务正常（未认证访问受保护接口返回 401 JSON）。
 
@@ -144,9 +149,11 @@ cd klearvoy-web
 # 1) 安装依赖
 npm install
 
-# 2) 配置环境变量
-cp env .env.local
-# 编辑 .env.local 填入 NEXT_PUBLIC_API_URL 等
+# 2) 配置环境变量（模板只含占位符，填入真实值后即为本地配置）
+cp .env.example .env.local
+# 编辑 .env.local：NEXT_PUBLIC_API_URL 等前端变量
+# 后端变量（DB_*/OSS_*/JWT_SECRET）写入 klearvoy-backend/src/main/resources/application-dev.yml
+# 或直接用环境变量注入，两者都已 gitignore / 不入仓
 
 # 3) 启动开发服务器
 npm run dev
@@ -215,15 +222,27 @@ klearvoy-main/
 │   ├── public/assets/         # 本地静态资源 (images / videos)
 │   ├── next.config.ts
 │   ├── package.json
+│   ├── .env.example            # 环境变量模板（只含占位符）
 │   └── README.md              # 👉 前端详细文档
 │
-├── 工作目录/                   # 项目内部文档 (中文)
+├── docs/                       # 评审报告
+│   └── Klearvoy-项目优化审核报告.md
+│
+├── docx/                       # 项目内部文档 (中文手顺)
 │   ├── 技术选型方案.md
 │   ├── 项目架构与启停手顺.md
+│   ├── 本地启动与测试手顺.md
+│   ├── 架构评估与改进建议.md
+│   ├── Flyway-迁移准备报告.md
 │   ├── 部署手顺.md
 │   ├── 部署执行手顺.md
-│   └── 上线发布手顺.md
+│   ├── 部署执行手顺-Ubuntu26.04-优化版.md
+│   ├── 上线发布手顺.md
+│   ├── DBX连接线上数据库手顺.md
+│   └── Git提交推送手顺.md
 │
+├── .gitleaks.toml              # 凭据扫描规则（防密钥入仓）
+├── .pre-commit-config.yaml     # 提交前钩子
 ├── .gitignore
 └── README.md                  # 👈 本文件（项目总览）
 ```
@@ -234,7 +253,10 @@ klearvoy-main/
 
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
-- **[工作目录文档](./工作目录/)** — 中文深度技术文档（架构选型、部署手顺、上线流程等）
+- **[评审报告](./docs/Klearvoy-项目优化审核报告.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
+- **[架构评估与改进建议](./docx/架构评估与改进建议.md)** — 现状架构、S0–S6 改进清单、路线图与开放项
+- **[本地启动与测试手顺](./docx/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
+- **[Flyway 迁移准备报告](./docx/Flyway-迁移准备报告.md)** — 建表策略迁移演练与上线窗口执行清单
 
 ---
 
@@ -296,4 +318,4 @@ docs: update backend API endpoint descriptions
 ## 📞 联系
 
 - 官网：<https://www.klearvoy.com>
-- 项目文档：见 [工作目录/](./工作目录/)
+- 项目文档：见 [docs/](./docs/)（评审报告）与 [docx/](./docx/)（中文手顺）
