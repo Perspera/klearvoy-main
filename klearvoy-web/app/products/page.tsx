@@ -29,6 +29,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function getProducts(): Promise<{ products: ProductResponse[]; error?: string }> {
   try {
+    // 为什么保持 cache:'no-store' + size=500（对应《项目优化审核报告》C1）：
+    // ① 列表筛选全部在客户端做，服务端分页要连前端筛选状态机一起改；
+    // ② 改成 revalidate 缓存会让"后台改产品 → 前台生效"变成延迟生效，这是 B2B 场景的
+    //    真实业务回退，不宜在未确认的情况下引入；
+    // ③ 当前产品数为两位数，离 500 很远。
+    // 触发重新评估的条件：产品数接近 500，或该接口 P95 明显变慢。
+    // 已知缺口：产品数真超过 500 时这里会静默截断，没有任何提示。
     const res = await fetch(`${API_BASE_URL}/api/products?page=0&size=500`, {
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
