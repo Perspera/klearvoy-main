@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
 import { OPEN_GRAPH_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
+import { productDisplayName, productImages } from '@/lib/catalog';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 
@@ -66,7 +67,7 @@ export async function generateMetadata({
 
   const lang = resolveLang((await cookies()).get('language')?.value);
   const dict = dictFor(lang);
-  const productName = (lang === 'zh' ? product.nameCn : product.nameEn) || product.nameEn || product.nameCn;
+  const productName = productDisplayName(product, lang);
   const description = `${productName}. ${dict.productDetail.customizationDescription}`;
 
   return {
@@ -104,13 +105,13 @@ export default async function ProductDetailPage({
   const allProducts = await getAllProducts();
   const relatedProducts = allProducts
     .filter((p) => p.id !== product.id && p.seriesId === product.seriesId)
-    .slice(0, 3);
+    .slice(0, 4);
 
   // 面包屑结构化数据：与页面实际可见的面包屑（ProductDetailClient 顶部 Home / Products / 产品名）
   // 一一对应。服务端按 cookie 语言取同名文案，避免与可见文案不一致。
   const lang = resolveLang((await cookies()).get('language')?.value);
   const dict = dictFor(lang);
-  const productName = (lang === 'zh' ? product.nameCn : product.nameEn) || product.nameEn || product.nameCn;
+  const productName = productDisplayName(product, lang);
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -126,9 +127,33 @@ export default async function ProductDetailPage({
     ],
   };
 
+  // Product 结构化数据：只声明页面上真实可见的信息（名称/编码/图片/系列/材质/安装方式）。
+  // 字段名保持 schema.org 惯例（description/sku），不随页面语言切换——这是给机器读的；
+  // 其中的文案值按 cookie 语言取，与可见内容一致。
+  const specsText = [
+    product.seriesName,
+    product.materialName || product.material,
+    product.installationMethodName || product.installationMethod,
+  ]
+    .map((v) => (v || '').trim())
+    .filter((v) => v !== '');
+  const images = productImages(product);
+  const productJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: productName,
+    url: `${SITE_URL}/products/${product.id}`,
+    sku: product.companyCode,
+    description: specsText.length > 0 ? `${productName} — ${specsText.join(' · ')}` : productName,
+    brand: { '@type': 'Brand', name: 'Klearvoy' },
+    ...(images.length > 0 ? { image: images } : {}),
+    ...(product.seriesName ? { category: product.seriesName } : {}),
+  };
+
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }} />
       <ProductDetailClient product={product} relatedProducts={relatedProducts} />
     </>
   );
