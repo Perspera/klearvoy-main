@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'Nuestros Productos',
     subtitle: 'Gama de Productos',
+    metaDescription: 'Descubra las soluciones de herrajes Klearvoy: bisagras, tiradores, guías y herrajes de armario para proyectos comerciales y residenciales.',
     heading: 'Soluciones Premium de Herrajes',
     allProducts: 'Todos los Productos',
     customizeAvailable: 'PERSONALIZACIÓN DISPONIBLE',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'Contáctenos',
     getInTouch: 'Póngase en Contacto',
+    metaDescription: 'Contacte con Klearvoy para consultas de producto, personalización y presupuestos. Respondemos en 24 horas los días laborables.',
     letsDiscuss: 'Hablemos de Su Proyecto',
     factoryAddress: 'Dirección de Fábrica',
     address: 'Bloque B, No.168, Zona Industrial Yihe<br />Ciudad de Lishui, Distrito de Nanhai, Foshan',

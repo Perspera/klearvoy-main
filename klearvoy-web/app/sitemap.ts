@@ -50,18 +50,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.6,
     },
-    {
-      url: `${baseUrl}/login`,
-      lastModified,
-      changeFrequency: 'yearly',
-      priority: 0.1,
-    },
-    {
-      url: `${baseUrl}/register`,
-      lastModified,
-      changeFrequency: 'yearly',
-      priority: 0.1,
-    },
+    // /login 与 /register 已移除：它们现在由各自的 layout 声明 robots noindex，
+    // 而 sitemap 里同时出现"请收录"和"不要收录"是自相矛盾的信号。
   ];
 
   // 语言通过客户端 cookie/localStorage 切换，全站只有一套 URL；
