@@ -28,6 +28,9 @@ const nextConfig: NextConfig = {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    // Next 16 起 qualities 默认值是 [75]，未列入的 quality 会被"就近取整"：
+    // 站点里实际使用的 85/90 此前全部被静默降为 75。这里显式放行实际用到的档位。
+    qualities: [75, 85, 90],
     // 白名单收敛：不再允许任意 https 域名被当作图片源代理
     remotePatterns: imageHosts(),
   },

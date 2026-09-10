@@ -39,7 +39,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <div className="relative aspect-square bg-zinc-50 rounded-2xl overflow-hidden mb-4">
                 {allImages.length > 0 ? (
                   <>
-                    <Image src={allImages[activeImage]} alt={`${productName} ${activeImage + 1}`} fill className="object-contain p-4 cursor-pointer" priority unoptimized={allImages[activeImage].startsWith('http')} onClick={() => setActiveImage((activeImage + 1) % allImages.length)} />
+                    <Image src={allImages[activeImage]} alt={`${productName} ${activeImage + 1}`} fill className="object-contain p-4 cursor-pointer" preload unoptimized={allImages[activeImage].startsWith('http')} onClick={() => setActiveImage((activeImage + 1) % allImages.length)} />
                     {allImages.length > 1 && (
                       <>
                         <button onClick={e => { e.stopPropagation(); setActiveImage(activeImage === 0 ? allImages.length - 1 : activeImage - 1); }}

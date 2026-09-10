@@ -80,7 +80,8 @@ export const metadata: Metadata = {
       'Premium hardware furniture manufacturer with 15+ years experience. Durable, functional hardware solutions for offices, hotels, hospitals, schools, and homes.',
     images: [
       {
-        url: '/assets/images/hero/home-banner-bg.png',
+        // 真实 1200x630 卡片图：原先是 2024x1130、1.1MB 的 PNG，却按 1200x630 声明（尺寸与比例都不符）
+        url: '/assets/images/og/klearvoy-og.jpg',
         width: 1200,
         height: 630,
         alt: 'Klearvoy Hardware Furniture Solutions',
@@ -96,7 +97,7 @@ export const metadata: Metadata = {
     title: 'Klearvoy | Professional Hardware Furniture Solutions',
     description:
       'Premium hardware furniture manufacturer. Durable, functional hardware solutions for commercial and residential spaces.',
-    images: ['/assets/images/hero/home-banner-bg.png'],
+    images: ['/assets/images/og/klearvoy-og.jpg'],
   },
 
   // ===== 其他 =====
