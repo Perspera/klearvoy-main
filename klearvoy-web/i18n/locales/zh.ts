@@ -216,6 +216,8 @@ export default {
     ourTeam: '我们的团队',
     teamTitle: '全球销售与服务团队',
     teamImageAlt: 'Klearvoy 全球销售团队',
+    productionImageAlt: 'Klearvoy 生产与工程场景',
+    facilityImageAlt: 'Klearvoy 生产基地',
   },
   products: {
     title: '产品中心',
