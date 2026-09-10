@@ -52,24 +52,39 @@ const HomePage: React.FC = () => {
     if (videoRef.current) setDuration(videoRef.current.duration);
   };
 
+  /**
+   * 定位到指定时间，并同步 UI 状态。
+   * 注意：暂停状态下不会持续触发 timeupdate，因此不能只改 el.currentTime ——
+   * 否则键盘/点击定位后进度条宽度与 aria-valuenow 会停在旧值。
+   */
+  const seekTo = (time: number) => {
+    const el = videoRef.current;
+    if (!el || !Number.isFinite(el.duration)) return;
+    const clamped = Math.min(Math.max(time, 0), el.duration);
+    el.currentTime = clamped;
+    setCurrentTime(clamped);
+    setProgress((clamped / (el.duration || 1)) * 100);
+  };
+
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (videoRef.current) {
-      const rect = e.currentTarget.getBoundingClientRect();
-      videoRef.current.currentTime = ((e.clientX - rect.left) / rect.width) * videoRef.current.duration;
-    }
+    const el = videoRef.current;
+    if (!el) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
   };
 
   const seekBy = (delta: number) => {
     const el = videoRef.current;
-    if (!el || !Number.isFinite(el.duration)) return;
-    el.currentTime = Math.min(Math.max(el.currentTime + delta, 0), el.duration);
+    if (!el) return;
+    seekTo(el.currentTime + delta);
   };
 
   /** 自定义控制条没有原生 controls，键盘可达性必须自己实现。 */
   const handleProgressKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const el = videoRef.current;
-    if (el && e.key === 'Home') { e.preventDefault(); el.currentTime = 0; return; }
-    if (el && e.key === 'End') { e.preventDefault(); el.currentTime = el.duration; return; }
+    if (!el) return;
+    if (e.key === 'Home') { e.preventDefault(); seekTo(0); return; }
+    if (e.key === 'End') { e.preventDefault(); seekTo(el.duration); return; }
     if (e.key === 'ArrowRight') { e.preventDefault(); seekBy(5); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
   };
@@ -145,10 +160,13 @@ const HomePage: React.FC = () => {
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('home.factoryVideo.title')}</h2>
           <p className="text-zinc-400 leading-relaxed mb-8 max-w-2xl">{t('home.factoryVideo.description')}</p>
 
-          {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）；preload=none 让首屏视频流量为 0。
+          {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）。
+              preload 保持 metadata：实测 preload="none" 时浏览器在首次 play 之前拿不到 duration，
+              自定义进度条会停在 0:00/0:00 且拖动/键盘定位全部无效 —— 那是把性能优化做成了功能回归。
+              视频体积（22~24MB、且 moov 在文件尾部导致无 faststart）需要在资产侧重新编码解决。
               已知缺口：工厂视频有音轨但无字幕轨（WCAG 1.2.2），补 captions 需要字幕稿 + .vtt 资产。 */}
           <div className="rounded-2xl overflow-hidden bg-black mb-4">
-            <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="none" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
+            <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
               {t('home.factoryVideo.browserFallback')}
             </video>
           </div>
