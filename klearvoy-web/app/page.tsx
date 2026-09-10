@@ -80,7 +80,7 @@ const HomePage: React.FC = () => {
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
       <section className="relative min-h-[100dvh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
-          <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" priority sizes="100vw" quality={90} />
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
@@ -109,7 +109,7 @@ const HomePage: React.FC = () => {
             <div className="lg:col-span-3 relative">
               <div className="absolute -top-4 -left-4 w-full h-full border border-zinc-200 rounded-2xl" />
               <div className="relative h-[480px] rounded-2xl overflow-hidden">
-                <Image src="/assets/images/company/production-equipment-reference.png" alt="Production" fill className="object-cover" sizes="60vw" quality={85} loading="lazy" />
+                <Image src="/assets/images/company/production-equipment-reference.png" alt="Production" fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
               </div>
             </div>
             <div className="lg:col-span-2">

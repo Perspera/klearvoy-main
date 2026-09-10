@@ -23,7 +23,7 @@ const AboutPage: React.FC = () => {
       {/* Hero — left aligned on dark image */}
       <section className="relative min-h-[80dvh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
-          <Image src="/assets/images/company/production-equipment-reference.png" alt="" fill className="object-cover opacity-50" priority />
+          <Image src="/assets/images/company/production-equipment-reference.png" alt="" fill className="object-cover opacity-50" preload />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/70 to-zinc-950/30" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">

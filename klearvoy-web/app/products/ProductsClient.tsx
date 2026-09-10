@@ -87,7 +87,7 @@ export default function ProductsClient({
       {/* Hero — left aligned */}
       <section className="relative min-h-[50vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
-          <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('products.title')} fill className="object-cover opacity-50" priority sizes="100vw" quality={85} />
+          <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('products.title')} fill className="object-cover opacity-50" preload sizes="100vw" quality={85} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
