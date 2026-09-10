@@ -1,7 +1,11 @@
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
 import type { ProductResponse } from '@/lib/api';
+import { resolveLang } from '@/lib/lang';
+import { dictFor } from '@/lib/locale-dict';
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 async function fetchJson<T>(url: string): Promise<T | null> {
@@ -64,7 +68,30 @@ export default async function ProductDetailPage({
     .filter((p) => p.id !== product.id && p.seriesId === product.seriesId)
     .slice(0, 3);
 
+  // 面包屑结构化数据：与页面实际可见的面包屑（ProductDetailClient 顶部 Home / Products / 产品名）
+  // 一一对应。服务端按 cookie 语言取同名文案，避免与可见文案不一致。
+  const lang = resolveLang((await cookies()).get('language')?.value);
+  const dict = dictFor(lang);
+  const productName = (lang === 'zh' ? product.nameCn : product.nameEn) || product.nameEn || product.nameCn;
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: dict.productDetail.home, item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name: dict.nav.products, item: `${SITE_URL}/products` },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: productName,
+        item: `${SITE_URL}/products/${product.id}`,
+      },
+    ],
+  };
+
   return (
-    <ProductDetailClient product={product} relatedProducts={relatedProducts} />
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
+      <ProductDetailClient product={product} relatedProducts={relatedProducts} />
+    </>
   );
 }
