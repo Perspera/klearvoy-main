@@ -127,7 +127,11 @@ export default {
     delete: 'حذف',
     viewFile: 'عرض الملف',
   },
+  a11y: {
+    skipToContent: 'تخطَّ إلى المحتوى',
+  },
   home: {
+    seriesCount: '{{total}} موديل',
     heroTitle: 'مصنوع بجودة عالية',
     heroSubtitle: 'حلول أثاث عالية الجودة مصممة للمتانة والحياة العصرية',
     exploreProducts: 'استكشف المنتجات',

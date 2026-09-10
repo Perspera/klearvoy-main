@@ -127,7 +127,11 @@ export default {
     delete: 'Obriši',
     viewFile: 'Pregledaj datoteku',
   },
+  a11y: {
+    skipToContent: 'Pređi na sadržaj',
+  },
   home: {
+    seriesCount: '{{total}} modela',
     heroTitle: 'Stvoreno za kvalitet',
     heroSubtitle: 'Premium hardverska rešenja za nameštaj dizajnirana za trajnost i moderan život',
     exploreProducts: 'ISTRAŽITE PROIZVODE',
