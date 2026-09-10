@@ -216,6 +216,8 @@ export default {
     ourTeam: 'הצוות שלנו',
     teamTitle: 'צוות מכירות ושירות גלובלי',
     teamImageAlt: 'צוות המכירות הגלובלי של Klearvoy',
+    productionImageAlt: 'ייצור והנדסה של Klearvoy',
+    facilityImageAlt: 'מתקן הייצור של Klearvoy',
   },
   products: {
     title: 'המוצרים שלנו',

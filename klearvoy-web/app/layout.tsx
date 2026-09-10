@@ -5,6 +5,7 @@ import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
 import { resolveLang } from '../lib/lang';
+import { OPEN_GRAPH_SHARED } from './shared-metadata';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID || '';
@@ -70,24 +71,14 @@ export const metadata: Metadata = {
   },
 
   // ===== Open Graph =====
+  // type / siteName / locale / images 来自 app/shared-metadata.ts：页面自己写 openGraph 时
+  // 会整体覆盖父级对象，共享常量是让子页面既能改 og:title、又不丢卡片图的唯一稳妥做法。
   openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    alternateLocale: 'zh_CN',
+    ...OPEN_GRAPH_SHARED,
     url: SITE_URL,
-    siteName: 'Klearvoy Hardware',
     title: 'Klearvoy | Professional Hardware Furniture Solutions',
     description:
       'Premium hardware furniture manufacturer with 15+ years experience. Durable, functional hardware solutions for offices, hotels, hospitals, schools, and homes.',
-    images: [
-      {
-        // 真实 1200x630 卡片图：原先是 2024x1130、1.1MB 的 PNG，却按 1200x630 声明（尺寸与比例都不符）
-        url: '/assets/images/og/klearvoy-og.jpg',
-        width: 1200,
-        height: 630,
-        alt: 'Klearvoy Hardware Furniture Solutions',
-      },
-    ],
   },
 
   // ===== Twitter Card =====
