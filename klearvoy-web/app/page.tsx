@@ -23,9 +23,19 @@ const HomePage: React.FC = () => {
   const [progress, setProgress] = React.useState(0);
 
   const switchVideo = (index: number) => {
-    setActiveVideo(index); setIsPlaying(false);
-    if (videoRef.current) videoRef.current.load();
+    setActiveVideo(index);
+    setIsPlaying(false);
   };
+
+  /**
+   * 重新加载当前媒体源。
+   * src 挂在 <video> 自身的 src 属性上（不是 <source> 子节点）：React 修改 <source> 的 src
+   * 不会触发资源选择算法，只有调用 load() 或修改媒体元素自身的 src 才会 —— 原先在 setState
+   * 之后同步调用 load()，此时 DOM 还没更新，等于重新加载了旧视频，切换列表看起来生效但画面不变。
+   */
+  React.useEffect(() => {
+    videoRef.current?.load();
+  }, [activeVideo]);
 
   const handlePlayPause = () => {
     if (!videoRef.current) return;
@@ -46,6 +56,21 @@ const HomePage: React.FC = () => {
       const rect = e.currentTarget.getBoundingClientRect();
       videoRef.current.currentTime = ((e.clientX - rect.left) / rect.width) * videoRef.current.duration;
     }
+  };
+
+  const seekBy = (delta: number) => {
+    const el = videoRef.current;
+    if (!el || !Number.isFinite(el.duration)) return;
+    el.currentTime = Math.min(Math.max(el.currentTime + delta, 0), el.duration);
+  };
+
+  /** 自定义控制条没有原生 controls，键盘可达性必须自己实现。 */
+  const handleProgressKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const el = videoRef.current;
+    if (el && e.key === 'Home') { e.preventDefault(); el.currentTime = 0; return; }
+    if (el && e.key === 'End') { e.preventDefault(); el.currentTime = el.duration; return; }
+    if (e.key === 'ArrowRight') { e.preventDefault(); seekBy(5); return; }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
   };
 
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -119,20 +144,21 @@ const HomePage: React.FC = () => {
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('home.factoryVideo.title')}</h2>
           <p className="text-zinc-400 leading-relaxed mb-8 max-w-2xl">{t('home.factoryVideo.description')}</p>
 
-          {/* Video — full width */}
+          {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）；preload=none 让首屏视频流量为 0。
+              已知缺口：工厂视频有音轨但无字幕轨（WCAG 1.2.2），补 captions 需要字幕稿 + .vtt 资产。 */}
           <div className="rounded-2xl overflow-hidden bg-black mb-4">
-            <video ref={videoRef} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
-              <source src={videoList[activeVideo].src} type="video/mp4" />{t('home.factoryVideo.browserFallback')}
+            <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="none" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
+              {t('home.factoryVideo.browserFallback')}
             </video>
           </div>
 
           {/* Progress bar — matches video width */}
           <div className="flex items-center gap-3">
-            <button onClick={handlePlayPause} className="w-8 h-8 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer shrink-0">
-              <svg className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">{isPlaying ? <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /> : <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />}</svg>
+            <button onClick={handlePlayPause} aria-label={isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')} className="w-8 h-8 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+              <svg aria-hidden="true" className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">{isPlaying ? <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /> : <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />}</svg>
             </button>
             <span className="text-white/60 text-xs font-mono w-10 text-right shrink-0">{fmt(currentTime)}</span>
-            <div className="flex-1 h-1 bg-white/10 rounded-full cursor-pointer" onClick={handleProgressClick}>
+            <div role="slider" tabIndex={0} aria-label={t('home.factoryVideo.title')} aria-valuemin={0} aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)} aria-valuenow={Math.round(currentTime)} aria-valuetext={fmt(currentTime)} className="flex-1 h-1 bg-white/10 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70" onClick={handleProgressClick} onKeyDown={handleProgressKeyDown}>
               <div className="h-full bg-white/60 rounded-full" style={{ width: `${progress}%` }} />
             </div>
             <span className="text-white/60 text-xs font-mono w-10 shrink-0">{fmt(duration)}</span>
