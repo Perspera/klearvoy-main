@@ -137,8 +137,14 @@
     overflow: hidden;
   }
 
+  /* 注意：这里不能加 animation-fill-mode: both/forwards。
+     末帧是 transform: translateY(0)，而 fill-mode 会把末帧的值永久留在元素上，
+     一个非 none 的 transform 会让该元素成为 position: fixed 后代的包含块 —— 全站
+     <main> 里的 fixed 弹层（app/download 的预览层、EmailCaptureModal）会因此相对整页
+     文档而不是视口定位，同时整页多出一层合成层。去掉 fill-mode 后动画末态回到基态
+     （opacity 1 / transform none），视觉完全一致，但不再有副作用。 */
   .animate-pageEnter {
-    animation: pageEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+    animation: pageEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
