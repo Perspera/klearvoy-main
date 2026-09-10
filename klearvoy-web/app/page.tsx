@@ -125,7 +125,11 @@ const HomePage: React.FC = () => {
             <div className="lg:col-span-3 relative">
               <div className="absolute -top-4 -left-4 w-full h-full border border-zinc-200 rounded-2xl" />
               <div className="relative h-[480px] rounded-2xl overflow-hidden">
-                <Image src="/assets/images/company/production-equipment-reference.png" alt="Production" fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
+                {/* 原用 production-equipment-reference.png：它只有 618px 宽、且是竖版 618x1154，
+                    放进这个约 704x480 的横版盒会 1.14 倍放大并丢掉约 64% 的画面高度。
+                    改用同目录的横版 engineering-solution-scene.png（1210x678，缩到 0.71 倍），
+                    在现有资产里这是与"生产/工程"文案最匹配且分辨率足够的一张。 */}
+                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Production" fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
               </div>
             </div>
             <div className="lg:col-span-2">
