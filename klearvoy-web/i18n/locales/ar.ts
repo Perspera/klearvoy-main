@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'منتجاتنا',
     subtitle: 'مجموعة المنتجات',
+    metaDescription: 'اكتشف حلول Klearvoy لأثاث الخِردوات: المفصلات والمقابض ومسارات الأدراج وخِردوات الخزائن للمشاريع التجارية والسكنية.',
     heading: 'حلول عالية الجودة',
     allProducts: 'جميع المنتجات',
     customizeAvailable: 'التخصيص متاح',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'اتصل بنا',
     getInTouch: 'تواصل معنا',
+    metaDescription: 'تواصل مع Klearvoy لاستفسارات المنتجات والتخصيص وعروض الأسعار. نرد عادةً خلال 24 ساعة في أيام العمل.',
     letsDiscuss: 'لنناقش مشروعك',
     factoryAddress: 'عنوان المصنع',
     address: 'مبنى B، رقم 168، منطقة ييخه الصناعية<br />بلدة ليشوي، منطقة نانهاي، فوشان',
