@@ -15,21 +15,8 @@ const strengths = [
   { icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength4' },
 ];
 
-interface Certification {
-  name: string;
-  desc: string;
-}
-
 const AboutClient: React.FC = () => {
   const { t } = useTranslation();
-
-  // about.certifications 在语言包里是**数组**：i18next 默认会把数组结构保留下来，
-  // 但必须以 returnObjects: true 取值，否则返回的是字符串化的结果。
-  // 这里做一次运行时兜底：取不到数组就不渲染该区块（宁可少一块，也不要渲染出 [object Object]）。
-  const certificationsRaw = t('about.certifications', { returnObjects: true }) as unknown;
-  const certifications: Certification[] = Array.isArray(certificationsRaw)
-    ? (certificationsRaw as Certification[]).filter((c) => c && typeof c.name === 'string')
-    : [];
 
   return (
     <div className="min-h-screen bg-white">
@@ -66,8 +53,14 @@ const AboutClient: React.FC = () => {
               <div className="relative h-80 rounded-2xl overflow-hidden">
                 <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('about.productionImageAlt')} fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
               </div>
-              <div className="relative h-64 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/hero/home-banner-bg.png" alt={t('about.facilityImageAlt')} fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
+              {/* 真实工厂实拍图 production-equipment-reference.png 是 618x1154 的**竖版**。
+                  上一轮它被用在横版盒里（object-cover 会裁掉约八成画面），因此当时换成了横版资产。
+                  现在按你的要求换回这张真实工厂图，但**按它的原生比例给一个竖版盒**：
+                  盒子宽高比 = 618/1154，object-cover 在这种情况下等价于 object-contain（不裁切），
+                  再用 max-w-[300px] 居中限制宽度，避免竖版图把整栏拉得过高。
+                  300px 相对 618px 源图是 0.49 倍缩小，不放大、不发虚。 */}
+              <div className="relative mx-auto w-full max-w-[300px] aspect-[618/1154] rounded-2xl overflow-hidden">
+                <Image src="/assets/images/company/production-equipment-reference.png" alt={t('about.facilityImageAlt')} fill className="object-cover" loading="lazy" sizes="300px" />
               </div>
             </motion.div>
             <motion.div {...fadeIn} transition={{ ...fadeIn.transition, delay: 0.1 }} data-reveal className="lg:col-span-2">
@@ -118,28 +111,14 @@ const AboutClient: React.FC = () => {
         </div>
       </section>
 
-      {/* Certifications — 补齐漏渲染的资质栏（about.certificationsTitle + about.certifications） */}
-      {certifications.length > 0 && (
-        <section className="py-28 bg-zinc-50">
-          <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <div className="mb-12">
-              <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('about.certificationsTitle')}</h2>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {certifications.map((c) => (
-                <div key={c.name} className="p-6 rounded-2xl border border-zinc-100 bg-white">
-                  <p className="text-lg font-semibold text-zinc-900 mb-2">{c.name}</p>
-                  <p className="text-sm text-zinc-500 leading-relaxed">{c.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      {/* 认证资质栏（about.certificationsTitle + about.certifications）已按你的要求撤下：
+          这 4 项认证（ISO 9001 / CE / ISO 14001 / FSC）无法确认真实持有，而把认证名称作为
+          信任标识公开展示属于事实声明。语言包里的 key 全部保留（10 种语言齐备），
+          将来确认持有后可直接复用本轮的实现（见 docx/关于我们页优化-未完成与待决清单.md §3.1）。 */}
 
       {/* CTA — 补齐漏渲染的转化区（about.ctaTitle / ctaSubtitle / ctaButton）。
           底色用深色：本页 hero 是深色，用它收尾形成前后呼应；
-          且上一节 strengths 是白底、认证栏是 zinc-50，CTA 若再用浅色会连成一片没有分节感。 */}
+          且上一节 strengths 是白底，CTA 若再用浅色会连成一片没有分节感。 */}
       <section className="py-28 bg-zinc-950">
         <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('about.ctaTitle')}</h2>
