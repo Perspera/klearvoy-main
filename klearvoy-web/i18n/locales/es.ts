@@ -127,7 +127,11 @@ export default {
     delete: 'Eliminar',
     viewFile: 'Ver Archivo',
   },
+  a11y: {
+    skipToContent: 'Saltar al contenido',
+  },
   home: {
+    seriesCount: '{{total}} modelos',
     heroTitle: 'Fabricado con Calidad',
     heroSubtitle: 'Soluciones premium de herrajes para muebles diseñadas para durabilidad y vida moderna',
     exploreProducts: 'EXPLORAR PRODUCTOS',

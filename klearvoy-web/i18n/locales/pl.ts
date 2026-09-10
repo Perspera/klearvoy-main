@@ -127,7 +127,11 @@ export default {
     delete: 'Usuń',
     viewFile: 'Zobacz plik',
   },
+  a11y: {
+    skipToContent: 'Przejdź do treści',
+  },
   home: {
+    seriesCount: '{{total}} modeli',
     heroTitle: 'Tworzone z myślą o jakości',
     heroSubtitle: 'Najwyższej jakości okucia meblowe zaprojektowane z myślą o trwałości i nowoczesnym stylu życia',
     exploreProducts: 'ODKRYJ PRODUKTY',

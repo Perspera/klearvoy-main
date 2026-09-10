@@ -127,7 +127,11 @@ export default {
     delete: 'מחק',
     viewFile: 'צפה בקובץ',
   },
+  a11y: {
+    skipToContent: 'דלג לתוכן',
+  },
   home: {
+    seriesCount: '{{total}} דגמים',
     heroTitle: 'מיוצר לאיכות',
     heroSubtitle: 'פתרונות חומרה יוקרתיים לרהיטים המיועדים לעמידות וחיים מודרניים',
     exploreProducts: 'גלה מוצרים',

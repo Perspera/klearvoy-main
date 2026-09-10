@@ -7,17 +7,71 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import type { ProductResponse } from '@/lib/api';
+import { collectMaterials } from '@/lib/catalog';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
-export default function ProductsClient({ products: initialProducts, fetchError: initialError }: { products: ProductResponse[]; fetchError?: string }) {
+interface ProductsClientProps {
+  products: ProductResponse[];
+  fetchError?: string;
+  /** 来自 ?series=<系列名>：必须命中真实数据才生效，脏 URL 不会导致空列表。 */
+  initialSeries?: string | null;
+  /** 来自 ?category=<材质代码>：语义与后端 /api/products?category= 一致（材质筛选）。 */
+  initialMaterial?: string | null;
+}
+
+export default function ProductsClient({
+  products: initialProducts,
+  fetchError: initialError,
+  initialSeries = null,
+  initialMaterial = null,
+}: ProductsClientProps) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const isZh = i18n.language === 'zh';
-  const [activeSeries, setActiveSeries] = useState<string | null>(null);
+  // 初值必须命中真实数据才采用：否则一个过期/手写的 URL 会让页面显示空列表。
+  const [activeSeries, setActiveSeries] = useState<string | null>(
+    initialSeries && initialProducts.some((p) => p.seriesName === initialSeries) ? initialSeries : null
+  );
+  const [activeMaterial, setActiveMaterial] = useState<string | null>(
+    initialMaterial && initialProducts.some((p) => p.material === initialMaterial) ? initialMaterial : null
+  );
 
   const seriesNames = Array.from(new Set(initialProducts.map(p => p.seriesName).filter(Boolean))).sort();
-  const filteredProducts = activeSeries ? initialProducts.filter(p => p.seriesName === activeSeries) : initialProducts;
+  const materials = collectMaterials(initialProducts);
+  const filteredProducts = initialProducts.filter(
+    (p) => (!activeSeries || p.seriesName === activeSeries) && (!activeMaterial || p.material === activeMaterial)
+  );
+
+  /**
+   * 把筛选状态同步到地址栏（可分享、可刷新）。
+   * 用原生 history.replaceState 而不是 router.replace：后者会让 server component 重新渲染，
+   * 于是每点一次筛选就重跑一次 products/page.tsx 里 cache:'no-store' 的全量拉取。
+   * Next.js 会把原生 replaceState 接入自身路由（见 node_modules/next/dist/docs/01-app/01-getting-started/04-linking-and-navigating.md）。
+   */
+  const syncUrl = (series: string | null, material: string | null) => {
+    const params = new URLSearchParams();
+    if (series) params.set('series', series);
+    if (material) params.set('category', material);
+    const qs = params.toString();
+    window.history.replaceState(null, '', qs ? `/products?${qs}` : '/products');
+  };
+
+  const selectSeries = (value: string | null) => {
+    setActiveSeries(value);
+    syncUrl(value, activeMaterial);
+  };
+
+  const selectMaterial = (value: string | null) => {
+    setActiveMaterial(value);
+    syncUrl(activeSeries, value);
+  };
+
+  const clearFilters = () => {
+    setActiveSeries(null);
+    setActiveMaterial(null);
+    window.history.replaceState(null, '', '/products');
+  };
 
   const handleCustomize = (e: React.MouseEvent, product: ProductResponse) => {
     e.preventDefault(); e.stopPropagation();
@@ -42,21 +96,39 @@ export default function ProductsClient({ products: initialProducts, fetchError: 
       </section>
 
       {/* Filter — left aligned */}
-      {seriesNames.length > 0 && (
+      {(seriesNames.length > 0 || materials.length > 1) && (
         <section className="py-8 bg-white sticky top-16 z-20 border-b border-zinc-100">
-          <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <div className="flex flex-wrap gap-2">
-              <button onClick={() => setActiveSeries(null)}
-                className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-all ${activeSeries === null ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
-                {t('products.allProducts')}
-              </button>
-              {seriesNames.map(s => (
-                <button key={s} onClick={() => setActiveSeries(s)}
-                  className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-all ${activeSeries === s ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
-                  {s}
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 space-y-4">
+            {seriesNames.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => selectSeries(null)}
+                  className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-all cursor-pointer ${activeSeries === null ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
+                  {t('products.allProducts')}
                 </button>
-              ))}
-            </div>
+                {seriesNames.map(s => (
+                  <button key={s} onClick={() => selectSeries(s)}
+                    className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-all cursor-pointer ${activeSeries === s ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {materials.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mr-1">{t('products.material')}</span>
+                <button onClick={() => selectMaterial(null)}
+                  className={`px-4 py-2 text-sm font-medium rounded-xl transition-all cursor-pointer ${activeMaterial === null ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
+                  {t('products.allProducts')}
+                </button>
+                {materials.map(m => (
+                  <button key={m.code} onClick={() => selectMaterial(m.code)}
+                    className={`px-4 py-2 text-sm font-medium rounded-xl transition-all cursor-pointer ${activeMaterial === m.code ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -85,6 +157,12 @@ export default function ProductsClient({ products: initialProducts, fetchError: 
               <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
               <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('products.emptyTitle')}</h3>
               <p className="text-zinc-500 mb-6">{t('products.emptyHint')}</p>
+              {(activeSeries || activeMaterial) && (
+                <button onClick={clearFilters}
+                  className="mb-3 block mx-auto bg-zinc-900 text-white px-8 py-3 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors cursor-pointer">
+                  {t('products.allProducts')}
+                </button>
+              )}
               <Link href="/contact" className="inline-block bg-zinc-900 text-white px-8 py-3 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors">{t('home.contactCTA.button')}</Link>
             </div>
           )}

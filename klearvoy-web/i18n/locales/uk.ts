@@ -127,7 +127,11 @@ export default {
     delete: 'Видалити',
     viewFile: 'Перегляд файлу',
   },
+  a11y: {
+    skipToContent: 'Перейти до вмісту',
+  },
   home: {
+    seriesCount: '{{total}} моделей',
     heroTitle: 'Створено для якості',
     heroSubtitle: 'Преміальні рішення меблевої фурнітури, розроблені для довговічності та сучасного життя',
     exploreProducts: 'ПЕРЕГЛЯНУТИ ПРОДУКЦІЮ',
