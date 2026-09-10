@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import en from '../i18n/locales/en';
+import zh from '../i18n/locales/zh';
+import ru from '../i18n/locales/ru';
+import es from '../i18n/locales/es';
+import pt from '../i18n/locales/pt';
+import ar from '../i18n/locales/ar';
+import he from '../i18n/locales/he';
+import pl from '../i18n/locales/pl';
+import sr from '../i18n/locales/sr';
+import uk from '../i18n/locales/uk';
+import type { CatalogProduct } from './catalog';
+import { productDisplayName, productImages, productSpecs } from './catalog';
+
+/** 只想测某个字段时用它补上一个占位 id，避免每个用例都写一遍。 */
+const p = (fields: Omit<Partial<CatalogProduct>, 'id'>): CatalogProduct => ({ id: 1, ...fields });
+
+/**
+ * 产品列表/详情页共用的数据层（本轮回归）。
+ *
+ * 这些用例守的是"改了会静默出错、但肉眼很难发现"的三件事：
+ * 1. 取名的双向回退（详情页 <h1> 曾会渲染字面量 undefined）；
+ * 2. 图集的空串过滤（<Image src=""> 会渲染成破图）；
+ * 3. 参数表的顺序与"缺值不渲染空槽"。
+ *
+ * 另外用 i18n key 全量对齐守一条真实事故：语言包缺 key 时 i18next 会把 key 本身
+ * 当作文案渲染到页面上（例如直接显示 "productDetail.series"）。
+ */
+
+const LOCALES: Record<string, typeof en> = { en, zh, ru, es, pt, ar, he, pl, sr, uk };
+
+/** 本轮新增/使用的 key：任一语言缺一个，对应页面就会出现字面量 key。 */
+const REQUIRED_PRODUCTS_KEYS = [
+  'title',
+  'subtitle',
+  'metaDescription',
+  'heading',
+  'allProducts',
+  'customize',
+  'getQuote',
+  'relatedProducts',
+  'viewDetails',
+  'material',
+  'loadError',
+  'loadErrorHint',
+  'emptyTitle',
+  'emptyHint',
+  'customizeMessage',
+  'defaultDescription',
+  'filterSeriesLabel',
+  'showing',
+  'clearFilters',
+  'clearSeries',
+  'clearMaterial',
+] as const;
+
+const REQUIRED_PRODUCT_DETAIL_KEYS = [
+  'home',
+  'customize',
+  'customizeMessage',
+  'code',
+  'installation',
+  'subtype',
+  'series',
+  'customizationAvailable',
+  'customizationDescription',
+  'downloads',
+  'gallery',
+  'galleryCount',
+  'imageN',
+  'prevImage',
+  'nextImage',
+  'zoomIn',
+  'zoomOut',
+  'specsTitle',
+  'relatedHint',
+] as const;
+
+describe('i18n 文案完整性（10 种语言）', () => {
+  it('products 节点包含页面用到的全部 key', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const products = dict.products as Record<string, unknown>;
+      for (const key of REQUIRED_PRODUCTS_KEYS) {
+        expect(products[key], `${lang}.products.${key}`).toBeTypeOf('string');
+        expect((products[key] as string).length, `${lang}.products.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('productDetail 节点包含页面用到的全部 key', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const detail = dict.productDetail as Record<string, unknown>;
+      for (const key of REQUIRED_PRODUCT_DETAIL_KEYS) {
+        expect(detail[key], `${lang}.productDetail.${key}`).toBeTypeOf('string');
+        expect((detail[key] as string).length, `${lang}.productDetail.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('带插值的文案保留了占位符，且不含残留的中文（除 zh 外）', () => {
+    const interpolated = ['showing'] as const;
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const products = dict.products as Record<string, string>;
+      for (const key of interpolated) {
+        expect(products[key], `${lang}.products.${key}`).toContain('{{');
+      }
+      if (lang === 'zh') continue;
+      const detail = dict.productDetail as Record<string, string>;
+      for (const key of ['galleryCount', 'imageN'] as const) {
+        expect(detail[key], `${lang}.productDetail.${key} 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
+  });
+});
+
+describe('productDisplayName（取名双向回退）', () => {
+  it('按语言取对应字段', () => {
+    const product = p({ nameCn: '铰链', nameEn: 'Hinge', companyCode: 'H-1' });
+    expect(productDisplayName(product, 'zh')).toBe('铰链');
+    expect(productDisplayName(product, 'en')).toBe('Hinge');
+    expect(productDisplayName(product, 'ru')).toBe('Hinge');
+  });
+
+  it('中文名缺失时英文侧回退（旧实现会渲染 undefined）', () => {
+    expect(productDisplayName(p({ nameCn: '', nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
+    expect(productDisplayName(p({ nameCn: undefined, nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
+  });
+
+  it('英文名缺失时中文侧回退', () => {
+    expect(productDisplayName(p({ nameCn: '铰链', nameEn: '' }), 'en')).toBe('铰链');
+    expect(productDisplayName(p({ nameCn: '铰链', nameEn: null }), 'en')).toBe('铰链');
+  });
+
+  it('两侧都空时回退到公司编码，绝不为空', () => {
+    expect(productDisplayName(p({ nameCn: '', nameEn: '', companyCode: 'C-9' }), 'en')).toBe('C-9');
+  });
+
+  it('全空时返回空串而不是 undefined/null（渲染层不出现字面量）', () => {
+    const result = productDisplayName(p({}), 'en');
+    expect(result).toBe('');
+    expect(result).not.toBe('undefined');
+  });
+
+  it('去掉首尾空白，避免"只有空格"的名字被当成有值', () => {
+    expect(productDisplayName(p({ nameCn: '  铰链  ', nameEn: 'Hinge' }), 'zh')).toBe('铰链');
+    expect(productDisplayName(p({ nameCn: '   ', nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
+  });
+});
+
+describe('productImages（图集取值与清洗）', () => {
+  it('多图优先', () => {
+    expect(productImages(p({ images: ['a.png', 'b.png'], imagePath: 'cover.png' }))).toEqual(['a.png', 'b.png']);
+  });
+
+  it('多图为空数组时回退封面', () => {
+    expect(productImages(p({ images: [], imagePath: 'cover.png' }))).toEqual(['cover.png']);
+  });
+
+  it('多图字段缺失时回退封面', () => {
+    expect(productImages(p({ imagePath: 'cover.png' }))).toEqual(['cover.png']);
+  });
+
+  it('过滤空串与空白项（<Image src=""> 会渲染成破图）', () => {
+    expect(productImages(p({ images: ['', '  ', 'a.png'], imagePath: 'cover.png' }))).toEqual(['a.png']);
+    expect(productImages(p({ images: ['', '  '], imagePath: 'cover.png' }))).toEqual(['cover.png']);
+    expect(productImages(p({ images: [''], imagePath: '  ' }))).toEqual([]);
+  });
+
+  it('完全没有图时返回空数组（调用方渲染占位图标）', () => {
+    expect(productImages(p({}))).toEqual([]);
+  });
+});
+
+describe('productSpecs（参数表顺序与空槽）', () => {
+  const fakeT = (key: string) => `label:${key}`;
+
+  it('顺序固定为 系列 → 材质 → 安装方式 → 子类型', () => {
+    const specs = productSpecs(
+      p({
+        seriesName: '隐藏式',
+        material: 'WO',
+        materialName: '实木',
+        installationMethod: 'CLIP',
+        installationMethodName: '卡扣安装',
+        subtype: 'Gola C型',
+      }),
+      fakeT
+    );
+    expect(specs.map((s) => s.key)).toEqual(['series', 'material', 'installation', 'subtype']);
+    expect(specs.map((s) => s.value)).toEqual(['隐藏式', '实木', '卡扣安装', 'Gola C型']);
+  });
+
+  it('缺值的项不产出（不渲染空槽）', () => {
+    const specs = productSpecs(p({ seriesName: '隐藏式', material: 'WO' }), fakeT);
+    expect(specs.map((s) => s.key)).toEqual(['series', 'material']);
+  });
+
+  it('优先用字典中文名，缺失时退回原始代码', () => {
+    const specs = productSpecs(p({ material: 'WO', installationMethod: 'CLIP' }), fakeT);
+    expect(specs.find((s) => s.key === 'material')?.value).toBe('WO');
+    expect(specs.find((s) => s.key === 'installation')?.value).toBe('CLIP');
+  });
+
+  it('只有空白字符的值视为缺失', () => {
+    const specs = productSpecs(p({ seriesName: '   ', material: '  ', subtype: 'Gola' }), fakeT);
+    expect(specs.map((s) => s.key)).toEqual(['subtype']);
+  });
+
+  it('label 走传入的 t 函数（文案语言由调用方决定）', () => {
+    const specs = productSpecs(p({ seriesName: 'x' }), fakeT);
+    expect(specs[0].label).toBe('label:productDetail.series');
+  });
+});

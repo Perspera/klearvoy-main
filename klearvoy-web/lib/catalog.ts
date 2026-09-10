@@ -19,16 +19,19 @@ export interface SeriesItem {
 
 export interface CatalogProduct {
   id: number;
-  companyCode?: string;
-  nameCn?: string;
-  nameEn?: string;
-  material?: string;
-  materialName?: string;
+  /** 后端 ProductUpdateRequest 的字段都是可选的，接口可能回 null，因此这里显式接受 null。 */
+  companyCode?: string | null;
+  nameCn?: string | null;
+  nameEn?: string | null;
+  installationMethod?: string | null;
+  installationMethodName?: string | null;
+  material?: string | null;
+  materialName?: string | null;
   seriesId?: number;
-  seriesName?: string;
-  subtype?: string;
-  imagePath?: string;
-  images?: string[];
+  seriesName?: string | null;
+  subtype?: string | null;
+  imagePath?: string | null;
+  images?: string[] | null;
 }
 
 interface ApiEnvelope<T> {
@@ -140,4 +143,72 @@ export function collectMaterials(products: CatalogProduct[]): { code: string; la
     if (!map.has(code)) map.set(code, (product.materialName || code).trim());
   }
   return Array.from(map, ([code, label]) => ({ code, label }));
+}
+
+/** 名称字段可能为 null/undefined（后端 ProductUpdateRequest 的字段都是可选的）。 */
+function text(value: string | null | undefined): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * 按语言取产品名，并做双向回退。
+ *
+ * 修复的问题：详情页此前写的是 `isZh ? nameCn : nameEn`，任一侧为空就会把字面量
+ * `undefined` 渲染进 <h1>。而服务端的 metadata 与 JSON-LD 用的是带回退的写法——
+ * 同一页面两套取名逻辑，必然出现"标题和正文不一致"。这里收敛成唯一实现，服务端与
+ * 客户端都从这里取，保证可见 <h1>、面包屑、<title>、结构化数据四处永远同名。
+ */
+export function productDisplayName(product: CatalogProduct, lang: string): string {
+  const cn = text(product.nameCn);
+  const en = text(product.nameEn);
+  const code = text(product.companyCode);
+  const preferred = lang === 'zh' ? cn : en;
+  const fallback = lang === 'zh' ? en : cn;
+  return preferred || fallback || code;
+}
+
+/**
+ * 图集：优先多图字段，否则退到封面单图。
+ * 过滤空串——`<Image src="">` 会让 next/image 抛错并渲染成破图。
+ */
+export function productImages(product: CatalogProduct): string[] {
+  const list = Array.isArray(product.images)
+    ? product.images.map(text).filter((url) => url !== '')
+    : [];
+  if (list.length > 0) return list;
+  const cover = text(product.imagePath);
+  return cover ? [cover] : [];
+}
+
+export interface ProductSpecItem {
+  /** 稳定的键，用于 React key，与文案无关。 */
+  key: 'series' | 'material' | 'installation' | 'subtype';
+  label: string;
+  value: string;
+}
+
+/**
+ * 参数表：顺序固定（系列 → 材质 → 安装方式 → 子类型），缺值的项直接不产出，
+ * 避免渲染出空槽（此前详情页是"有则渲染"的散点写法，项数随数据变化且顺序不定）。
+ * `t` 用 react-i18next 的 t 函数签名，调用方从 useTranslation() 传入。
+ */
+export function productSpecs(
+  product: CatalogProduct,
+  t: (key: string) => string
+): ProductSpecItem[] {
+  const specs: ProductSpecItem[] = [
+    { key: 'series', label: t('productDetail.series'), value: text(product.seriesName) },
+    {
+      key: 'material',
+      label: t('products.material'),
+      value: text(product.materialName) || text(product.material),
+    },
+    {
+      key: 'installation',
+      label: t('productDetail.installation'),
+      value: text(product.installationMethodName) || text(product.installationMethod),
+    },
+    { key: 'subtype', label: t('productDetail.subtype'), value: text(product.subtype) },
+  ];
+  return specs.filter((spec) => spec.value !== '');
 }
