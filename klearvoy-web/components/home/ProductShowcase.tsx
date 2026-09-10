@@ -75,6 +75,7 @@ export default function ProductShowcase() {
       {tiles.map((tile, i) => (
         <motion.div
           key={i}
+          data-reveal
           initial={reduceMotion ? false : { opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}

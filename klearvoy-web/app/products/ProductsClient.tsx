@@ -173,7 +173,7 @@ export default function ProductsClient({
               {filteredProducts.map((product, i) => {
                 const cardImages = product.images && product.images.length > 0 ? product.images : (product.imagePath ? [product.imagePath] : []);
                 return (
-                  <motion.div key={product.id} {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.06 }}>
+                  <motion.div key={product.id} data-reveal {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.06 }}>
                     <Link href={`/products/${product.id}`}
                       className="group flex flex-col sm:flex-row gap-5 bg-white rounded-2xl border border-zinc-100 p-4 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
                       <div className="sm:w-52 h-52 shrink-0 rounded-xl overflow-hidden bg-zinc-50 relative">

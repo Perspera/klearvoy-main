@@ -222,6 +222,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* BreadcrumbList 由具体页面按各自真实可见的面包屑输出（目前只在产品详情页）。
             这里原先对所有页面都输出「Home → Products → Contact」，而 /about、/news、/cases
             等页面并没有这条面包屑，属于结构化数据与可见内容不一致。 */}
+
+        {/* 禁用 JS 的兜底：入场动画（framer-motion）的初始态是内联的 opacity:0，
+            它是**服务端渲染出来的**，脚本不可用时不会被移除 —— 结果是正文整块不可见
+            （实测关于我们页 6 处、首页 7 处、产品列表页 15 处，其中产品列表页最严重：
+            页头在、15 张产品卡全部不可见）。这里让带 data-reveal 的包裹层在无脚本时
+            直接可见、且不做位移。 */}
+        <noscript
+          dangerouslySetInnerHTML={{
+            __html: '<style>[data-reveal]{opacity:1!important;transform:none!important}</style>',
+          }}
+        />
       </head>
       <body>
         <Providers initialLang={lang}>
