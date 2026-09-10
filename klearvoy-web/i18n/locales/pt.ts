@@ -127,7 +127,11 @@ export default {
     delete: 'Excluir',
     viewFile: 'Ver Arquivo',
   },
+  a11y: {
+    skipToContent: 'Ir para o conteúdo',
+  },
   home: {
+    seriesCount: '{{total}} modelos',
     heroTitle: 'Fabricado com Qualidade',
     heroSubtitle: 'Soluções premium de ferragens para móveis projetadas para durabilidade e vida moderna',
     exploreProducts: 'EXPLORAR PRODUTOS',

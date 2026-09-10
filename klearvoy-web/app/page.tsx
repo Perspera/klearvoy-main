@@ -5,16 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import LazyLoad from '../components/LazyLoad';
-
-const productCategories = [
-  { id: 'wardrobe', image: '/assets/images/products/wardrobe-handle-butterfly.png', category: 'wardrobe' },
-  { id: 'board', image: '/assets/images/products/premium-board-materials.png', category: 'board' },
-  { id: 'engineering', image: '/assets/images/products/engineering-solution-scene.png', category: 'engineering' },
-  { id: 'handle', image: '/assets/images/products/wardrobe-handle-butterfly.png', category: 'handle' },
-  { id: 'hinge', image: '/assets/images/products/premium-board-materials.png', category: 'hinge' },
-  { id: 'slide', image: '/assets/images/products/engineering-solution-scene.png', category: 'slide' },
-];
+import ProductShowcase from '../components/home/ProductShowcase';
 
 const videoList = [
   { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4' },
@@ -117,30 +108,7 @@ const HomePage: React.FC = () => {
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{t('nav.products')}</p>
             <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('home.featuredProducts')}</h2>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {productCategories.map((product, i) => (
-              <LazyLoad key={product.id}>
-                <motion.div
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: '-40px' }}
-                  transition={{ delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-                  <Link href={`/products?category=${product.category}`}
-                    className="group flex flex-col sm:flex-row gap-6 bg-white rounded-2xl border border-zinc-100 p-4 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
-                    <div className="sm:w-48 h-48 sm:h-auto shrink-0 rounded-xl overflow-hidden bg-zinc-100">
-                      <Image src={product.image} alt={t(`productCategories.${product.id}.title`)} width={200} height={200} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" sizes="200px" quality={85} loading="lazy" />
-                    </div>
-                    <div className="flex flex-col justify-center py-2">
-                      <h3 className="text-lg font-semibold text-zinc-900 mb-1">{t(`productCategories.${product.id}.title`)}</h3>
-                      <p className="text-sm text-zinc-400 mb-2">{t(`productCategories.${product.id}.subtitle`)}</p>
-                      <p className="text-sm text-zinc-500 leading-relaxed line-clamp-2">{t(`productCategories.${product.id}.description`)}</p>
-                      <span className="inline-flex items-center text-sm font-medium text-zinc-900 mt-3 group-hover:underline">{t('home.viewDetails')} &rarr;</span>
-                    </div>
-                  </Link>
-                </motion.div>
-              </LazyLoad>
-            ))}
-          </div>
+          <ProductShowcase />
         </div>
       </section>
 

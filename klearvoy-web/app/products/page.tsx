@@ -35,8 +35,27 @@ async function getProducts(): Promise<{ products: ProductResponse[]; error?: str
   }
 }
 
-export default async function ProductsPage() {
+function firstParam(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  // Next 16：searchParams 是 Promise，必须 await。
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
   const { products, error } = await getProducts();
 
-  return <ProductsClient products={products} fetchError={error} />;
+  return (
+    <ProductsClient
+      products={products}
+      fetchError={error}
+      // series = 系列名（首页磁贴传入）；category = 材质代码（与后端 /api/products?category= 语义一致）
+      initialSeries={firstParam(params.series)}
+      initialMaterial={firstParam(params.category)}
+    />
+  );
 }

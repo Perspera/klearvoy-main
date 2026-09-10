@@ -127,7 +127,11 @@ export default {
     delete: '删除',
     viewFile: '查看文件',
   },
+  a11y: {
+    skipToContent: '跳到主要内容',
+  },
   home: {
+    seriesCount: '共 {{total}} 款',
     heroTitle: '匠心品质',
     heroSubtitle: '专为持久耐用和现代生活设计的高端五金家具解决方案',
     exploreProducts: '浏览产品',

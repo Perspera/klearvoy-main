@@ -127,7 +127,11 @@ export default {
     delete: 'Delete',
     viewFile: 'View File',
   },
+  a11y: {
+    skipToContent: 'Skip to content',
+  },
   home: {
+    seriesCount: '{{total}} models',
     heroTitle: 'Crafted for Quality',
     heroSubtitle: 'Premium hardware furniture solutions designed for durability and modern living',
     exploreProducts: 'EXPLORE PRODUCTS',
