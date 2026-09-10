@@ -1,111 +1,85 @@
-import React from 'react';
-
-function SkeletonBlock({ className }: { className?: string }) {
-  return (
-    <div className={`animate-pulse bg-gray-200 rounded ${className || ''}`} />
-  );
-}
-
+/**
+ * /products/[id] 的加载骨架。
+ *
+ * 此前的版本用的是上一套设计系统的类名（bg-gray-300 / bg-card-bg / rounded-full /
+ * 4 个 pill 按钮 / 3 栏网格），与真实详情页（zinc 色阶、rounded-2xl、3 个按钮、
+ * 5 栏栅格里 3:2 的图文分栏）完全不一致——数据到达时会明显跳版。
+ * 这里按 ProductDetailClient 的真实结构重写，颜色统一为 zinc 色阶。
+ *
+ * 纯服务端组件、无状态：不增加客户端 JS。
+ */
 export default function ProductDetailLoading() {
-  return (
-    <div className="min-h-screen bg-background">
-      {/* Hero Skeleton */}
-      <section className="relative h-[50vh] flex items-center bg-gray-300 animate-pulse">
-        <div className="absolute inset-0 bg-gray-300" />
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
-          <SkeletonBlock className="h-14 w-2/3 bg-gray-400 rounded" />
-          <SkeletonBlock className="h-6 w-40 mt-4 bg-gray-400 rounded" />
-        </div>
-      </section>
+  const block = 'animate-pulse rounded bg-zinc-100 motion-reduce:animate-none';
 
-      {/* Product Details Skeleton */}
-      <section className="py-24 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
-            {/* Product Image Placeholder */}
-            <div className="relative h-[500px] bg-gray-100 rounded-lg animate-pulse flex items-center justify-center">
-              <svg
-                className="w-24 h-24 text-gray-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
+  return (
+    <div className="min-h-screen bg-white" aria-busy="true">
+      <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-2 py-6">
+          <div className={`${block} h-4 w-12`} />
+          <div className={`${block} h-4 w-16`} />
+          <div className={`${block} h-4 w-32`} />
+        </div>
+
+        <div className="grid grid-cols-1 gap-12 pb-16 lg:grid-cols-5">
+          {/* Gallery — 3/5 */}
+          <div className="lg:col-span-3">
+            <div className="mb-4 aspect-square animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+            <div className="flex gap-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-16 w-16 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none" />
+              ))}
+            </div>
+          </div>
+
+          {/* Info — 2/5 */}
+          <div className="flex flex-col lg:col-span-2">
+            <div className={`${block} mb-4 h-7 w-24 rounded-lg`} />
+            <div className={`${block} mb-2 h-8 w-4/5`} />
+            <div className={`${block} mb-8 h-4 w-32`} />
+
+            {/* Specs — 标题 + 2×2 参数格 */}
+            <div className={`${block} mb-3 h-3 w-20`} />
+            <div className="mb-8 grid grid-cols-2 gap-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="rounded-xl bg-zinc-50 p-4">
+                  <div className={`${block} mb-2 h-3 w-14`} />
+                  <div className={`${block} h-4 w-20`} />
+                </div>
+              ))}
             </div>
 
-            {/* Product Info Skeleton */}
-            <div className="space-y-6">
-              <SkeletonBlock className="h-9 w-3/4" />
-              <SkeletonBlock className="h-5 w-2/3" />
-              <SkeletonBlock className="h-4 w-32" />
+            {/* 定制提示条 */}
+            <div className="mb-8 h-24 animate-pulse rounded-2xl bg-amber-50 motion-reduce:animate-none" />
 
-              {/* Specs */}
-              <div className="space-y-3 pt-4">
-                <SkeletonBlock className="h-6 w-40" />
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="flex justify-between py-2 border-b border-gray-100">
-                    <SkeletonBlock className="h-4 w-20" />
-                    <SkeletonBlock className="h-4 w-32" />
-                  </div>
-                ))}
-              </div>
-
-              {/* Notes */}
-              <div className="space-y-2">
-                <SkeletonBlock className="h-6 w-16" />
-                <SkeletonBlock className="h-24 w-full" />
-              </div>
-
-              {/* Customization Banner */}
-              <SkeletonBlock className="h-28 w-full" />
-
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-4">
-                <SkeletonBlock className="h-14 flex-1 rounded-full" />
-                <SkeletonBlock className="h-14 flex-1 rounded-full" />
-                <SkeletonBlock className="h-14 flex-1 rounded-full" />
-                <SkeletonBlock className="h-14 flex-1 rounded-full" />
-              </div>
+            {/* 三个动作按钮 */}
+            <div className="mt-auto flex flex-col gap-3 sm:flex-row">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="h-12 flex-1 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+              ))}
             </div>
           </div>
         </div>
-      </section>
+      </div>
 
-      {/* Related Products Skeleton */}
-      <section className="py-24 bg-card-bg">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <SkeletonBlock className="h-9 w-64 mx-auto mb-12" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+      {/* Related products — 与真实区块同为 3 列（xl） */}
+      <div className="bg-zinc-50 py-24">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className={`${block} mb-12 h-8 w-56`} />
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i}>
-                <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-lg animate-pulse flex items-center justify-center">
-                  <svg
-                    className="w-12 h-12 text-gray-300"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.5}
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
+              <div key={i} className="flex flex-col gap-5 rounded-2xl border border-zinc-100 bg-white p-4 sm:flex-row">
+                <div className="h-52 w-full shrink-0 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none sm:w-52 lg:w-56" />
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
+                  <div className={`${block} h-5 w-3/4`} />
+                  <div className={`${block} h-4 w-24`} />
+                  <div className={`${block} h-11 w-full rounded-xl`} />
                 </div>
-                <SkeletonBlock className="h-6 w-3/4 mb-2" />
-                <SkeletonBlock className="h-4 w-full" />
               </div>
             ))}
           </div>
         </div>
-      </section>
+      </div>
     </div>
   );
 }
