@@ -146,6 +146,22 @@
   .animate-pageEnter {
     animation: pageEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   }
+
+  /* 键盘用户跳转链接：默认移出屏幕但仍在 Tab 顺序内，获得焦点时显示在左上角。
+     用原生 :focus 而不用 utility 变体，避免 sr-only / not-sr-only 之间的样式顺序不确定性。 */
+  .skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 60;
+  }
+
+  .skip-link:focus {
+    position: fixed;
+    left: 1rem;
+    top: 1rem;
+    z-index: 60;
+  }
 }
 
 /* ========== Keyframes ========== */
@@ -355,4 +371,20 @@
   font-weight: 500;
   background: var(--admin-green-bg);
   color: var(--admin-green);
+}
+
+/* ========== 尊重系统的「减少动效」设置 ========== */
+/* 只关掉装饰性 CSS 动画与平滑滚动；组件里的位移/淡入由 framer-motion 的
+   useReducedMotion() 在各自组件内处理（首页 Hero 与产品卡片）。
+   这里刻意不做 `* { transition: none }` 之类的全局压制，避免影响后台交互反馈。 */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-pageEnter,
+  .animate-float,
+  .animate-pulse-slow {
+    animation: none;
+  }
 }

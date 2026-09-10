@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { fetchSeriesGroups, type SeriesGroup } from '../../lib/catalog';
 
 /**
@@ -39,6 +39,7 @@ interface Tile {
 
 export default function ProductShowcase() {
   const { t } = useTranslation();
+  const reduceMotion = useReducedMotion();
   const [groups, setGroups] = React.useState<SeriesGroup[]>([]);
 
   React.useEffect(() => {
@@ -74,10 +75,10 @@ export default function ProductShowcase() {
       {tiles.map((tile, i) => (
         <motion.div
           key={i}
-          initial={{ opacity: 0, y: 24 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}
-          transition={{ delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
+          transition={reduceMotion ? { duration: 0 } : { delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
           <Link
             href={tile.href}
             className="group flex flex-col sm:flex-row gap-6 bg-white rounded-2xl border border-zinc-100 p-4 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
