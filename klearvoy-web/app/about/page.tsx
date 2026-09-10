@@ -1,106 +1,66 @@
-'use client';
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import AboutClient from './AboutClient';
+import { OPEN_GRAPH_SHARED } from '../shared-metadata';
+import { resolveLang } from '@/lib/lang';
+import { dictFor } from '@/lib/locale-dict';
 
-import React from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { useTranslation } from 'react-i18next';
-import { motion } from 'framer-motion';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
-const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
+// 这一层是**服务端组件**，唯一职责是产出 metadata 与结构化数据（页面正文在 AboutClient）。
+//
+// 为什么必须拆：本页此前整体是 'use client'，而客户端组件不能导出 metadata，
+// 于是 /about 只能用根布局的默认 title/description，并且继承根布局的
+// alternates.canonical = SITE_URL —— 也就是内页 canonical 指向首页，
+// 等于告诉搜索引擎"本页是首页的副本"（与 sitemap.ts 里给 /about 声明的 priority 0.8 自相矛盾）。
+//
+// 语言按 cookie 解析：全站本来就是 cookie 驱动的动态渲染（根布局已 await cookies()），
+// 实测同一 URL 带 language=zh 时 <html lang="zh"> 且正文为中文，因此这里不引入新的动态化代价。
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = resolveLang((await cookies()).get('language')?.value);
+  const about = dictFor(lang).about;
+  // 描述由两段现成译文拼成（heroSubtitle 太短、storyDescription1 太长）：
+  // 目的首先是"不再与全站其他页面完全重复"。
+  const description = `${about.heroSubtitle}. ${about.storyDescription2}`;
 
-const strengths = [
-  { icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength1' },
-  { icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4', key: 'strength2' },
-  { icon: 'M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength3' },
-  { icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength4' },
-];
+  return {
+    title: about.title,
+    description,
+    // 相对路径经根布局的 metadataBase 解析为 https://www.klearvoy.com/about
+    alternates: { canonical: '/about' },
+    // openGraph 是**整体替换**而非逐字段合并（见 app/shared-metadata.ts 注释）：
+    // 展开共享常量才能既改 og:title、又不丢掉 1200x630 卡片图。
+    openGraph: {
+      ...OPEN_GRAPH_SHARED,
+      url: `${SITE_URL}/about`,
+      title: about.title,
+      description,
+    },
+  };
+}
 
-const AboutPage: React.FC = () => {
-  const { t } = useTranslation();
+export default async function AboutPage() {
+  const lang = resolveLang((await cookies()).get('language')?.value);
+  const dict = dictFor(lang);
+
+  // 与 AboutClient 顶部**可见**的面包屑（Home / About Us）逐项对应，且取同一语言的文案，
+  // 避免出现"结构化数据说 Home → Products → Contact、页面上根本没有"这类不一致。
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: dict.nav.home, item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name: dict.about.title, item: `${SITE_URL}/about` },
+    ],
+  };
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Hero — left aligned on dark image */}
-      <section className="relative min-h-[80dvh] flex items-center bg-zinc-950 overflow-hidden">
-        <div className="absolute inset-0">
-          {/* 原用 production-equipment-reference.png（618x1154 竖版）铺满 100vw，1920 视口下放大近 3 倍发虚；
-              改用现有资产里唯一 2000px 级的横版图 home-banner-bg.png（2024x1130，约 0.95 倍）。 */}
-          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/70 to-zinc-950/30" />
-        </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
-          <nav className="text-sm text-zinc-500 mb-16">
-            <Link href="/" className="hover:text-white transition-colors">
-              {t('nav.home')}
-            </Link>
-            <span className="mx-2 text-zinc-600">/</span>
-            <span className="text-zinc-300">{t('about.title')}</span>
-          </nav>
-          <div className="max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-400 mb-6">{t('about.ourStory')}</p>
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-semibold text-white tracking-tight leading-tight mb-6">{t('about.storyTitle')}</h1>
-            <p className="text-zinc-400 text-lg leading-relaxed max-w-lg">{t('about.heroSubtitle')}</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Story + Factory — asymmetric split */}
-      <section className="py-28 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-start">
-            <motion.div {...fadeIn} className="lg:col-span-3 space-y-6">
-              <div className="relative h-80 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Quality Control" fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
-              </div>
-              <div className="relative h-64 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/hero/home-banner-bg.png" alt="Factory" fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
-              </div>
-            </motion.div>
-            <motion.div {...fadeIn} transition={{ ...fadeIn.transition, delay: 0.1 }} className="lg:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-4">{t('about.factoryTitle')}</p>
-              <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-6">{t('about.factoryDescription')}</h2>
-              <p className="text-zinc-500 leading-relaxed mb-4">{t('about.storyDescription1')}</p>
-              <p className="text-zinc-500 leading-relaxed">{t('about.storyDescription2')}</p>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* Team */}
-      <section className="py-28 bg-zinc-50">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="mb-12">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{t('about.ourTeam')}</p>
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('about.teamTitle')}</h2>
-          </div>
-          <div className="relative h-[400px] lg:h-[560px] rounded-2xl overflow-hidden">
-            <Image src="/assets/images/team/global-sales-team.png" alt={t('about.teamImageAlt')} fill className="object-contain" loading="lazy" />
-          </div>
-        </div>
-      </section>
-
-      {/* Strengths — 2-col zig-zag */}
-      <section className="py-28 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="mb-16">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{t('home.whyChooseUs')}</p>
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('about.ourStrengths')}</h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {strengths.map((s, i) => (
-              <motion.div key={s.key} {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.08 }} className="group p-8 rounded-2xl border border-zinc-100 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
-                <div className="w-12 h-12 rounded-xl bg-zinc-50 flex items-center justify-center mb-5 group-hover:bg-zinc-100 transition-colors">
-                  <svg className="w-6 h-6 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={s.icon} /></svg>
-                </div>
-                <h3 className="text-lg font-semibold text-zinc-900 mb-3">{t(`about.${s.key}.title`)}</h3>
-                <p className="text-sm text-zinc-500 leading-relaxed">{t(`about.${s.key}.description`)}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-    </div>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <AboutClient />
+    </>
   );
-};
-
-export default AboutPage;
+}

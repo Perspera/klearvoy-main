@@ -1,7 +1,8 @@
 /**
  * 服务端按语言取文案。
  *
- * 用途：需要在**服务端**产出与页面可见文案一致的文本时（当前只有产品详情页的面包屑 JSON-LD）。
+ * 用途：需要在**服务端**产出与页面可见文案一致的文本时（当前是产品详情页与关于我们页的
+ * 面包屑 JSON-LD、以及关于我们页的 title/description）。
  * 浏览器端组件继续走 react-i18next（i18n/index.ts），不要从这里取。
  *
  * 只声明服务端真正用到的 key：这样既能在编译期发现某个语言缺 key（缺 key 会导致页面直接
@@ -19,8 +20,9 @@ import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 
 export interface ServerLabels {
-  nav: { products: string };
+  nav: { home: string; products: string };
   productDetail: { home: string };
+  about: { title: string; heroSubtitle: string; storyDescription2: string };
 }
 
 export const LOCALE_DICT: Record<string, ServerLabels> = { en, zh, ru, es, pt, ar, he, pl, sr, uk };

@@ -216,6 +216,8 @@ export default {
     ourTeam: 'Naš tim',
     teamTitle: 'Globalni tim prodaje i podrške',
     teamImageAlt: 'Klearvoy globalni prodajni tim',
+    productionImageAlt: 'Proizvodnja i inženjering kompanije Klearvoy',
+    facilityImageAlt: 'Proizvodni pogon kompanije Klearvoy',
   },
   products: {
     title: 'Naši proizvodi',
