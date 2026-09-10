@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
+import { resolveLang } from '../lib/lang';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID || '';
@@ -131,8 +132,9 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies();
-  const langCookie = cookieStore.get('language')?.value;
-  const lang = langCookie === 'zh' ? 'zh' : 'en';
+  // 语言白名单收敛在 lib/lang.ts：必须与 i18n/locales、LanguageSwitcher 完全一致。
+  // 此前只映射 zh/en，导致其余 8 种语言的访客每次刷新都被 Providers 降级回英文。
+  const lang = resolveLang(cookieStore.get('language')?.value);
 
   return (
     <html lang={lang} suppressHydrationWarning>
@@ -226,35 +228,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           }}
         />
 
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'BreadcrumbList',
-              itemListElement: [
-                {
-                  '@type': 'ListItem',
-                  position: 1,
-                  name: 'Home',
-                  item: SITE_URL,
-                },
-                {
-                  '@type': 'ListItem',
-                  position: 2,
-                  name: 'Products',
-                  item: `${SITE_URL}/products`,
-                },
-                {
-                  '@type': 'ListItem',
-                  position: 3,
-                  name: 'Contact',
-                  item: `${SITE_URL}/contact`,
-                },
-              ],
-            }),
-          }}
-        />
+        {/* BreadcrumbList 由具体页面按各自真实可见的面包屑输出（目前只在产品详情页）。
+            这里原先对所有页面都输出「Home → Products → Contact」，而 /about、/news、/cases
+            等页面并没有这条面包屑，属于结构化数据与可见内容不一致。 */}
       </head>
       <body>
         <Providers initialLang={lang}>
