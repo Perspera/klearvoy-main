@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'Naši proizvodi',
     subtitle: 'Asortiman proizvoda',
+    metaDescription: 'Istražite Klearvoy rešenja za nameštaj: šarke, ručke, vođice fioka i garnitura za komercijalne i stambene projekte.',
     heading: 'Premium hardverska rešenja',
     allProducts: 'Svi proizvodi',
     customizeAvailable: 'DOSTUPNO PRILAGOĐAVANJE',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'Kontaktirajte nas',
     getInTouch: 'Stupite u kontakt',
+    metaDescription: 'Kontaktirajte Klearvoy za pitanja o proizvodima, prilagođavanju i ponudama. Odgovaramo obično u roku od 24 sata radnim danima.',
     letsDiscuss: 'Razgovarajmo o vašem projektu',
     factoryAddress: 'Adresa fabrike',
     address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',

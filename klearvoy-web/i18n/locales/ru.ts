@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'Наша продукция',
     subtitle: 'Ассортимент продукции',
+    metaDescription: 'Ознакомьтесь с решениями Klearvoy: петли, ручки, направляющие и фурнитура для шкафов для коммерческих и жилых проектов.',
     heading: 'Премиальные решения фурнитуры',
     allProducts: 'Вся продукция',
     customizeAvailable: 'ДОСТУПНА КАСТОМИЗАЦИЯ',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'Свяжитесь с нами',
     getInTouch: 'Свяжитесь с нами',
+    metaDescription: 'Свяжитесь с Klearvoy по вопросам продукции, индивидуализации и коммерческих предложений. Мы отвечаем в течение 24 часов в рабочие дни.',
     letsDiscuss: 'Давайте обсудим ваш проект',
     factoryAddress: 'Адрес производства',
     address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',

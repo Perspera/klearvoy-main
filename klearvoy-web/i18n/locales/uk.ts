@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'Наша продукція',
     subtitle: 'Асортимент продукції',
+    metaDescription: 'Ознайомтеся з рішеннями Klearvoy: завіси, ручки, напрямні та фурнітура для шаф для комерційних і житлових проєктів.',
     heading: 'Преміальні рішення фурнітури',
     allProducts: 'Вся продукція',
     customizeAvailable: 'ДОСТУПНА КАСТОМІЗАЦІЯ',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'Зв\'яжіться з нами',
     getInTouch: 'Зв\'яжіться з нами',
+    metaDescription: 'Зв’яжіться з Klearvoy щодо продукції, індивідуальних рішень і комерційних пропозицій. Ми відповідаємо протягом 24 годин у робочі дні.',
     letsDiscuss: 'Давайте обговоримо ваш проєкт',
     factoryAddress: 'Адреса виробництва',
     address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',

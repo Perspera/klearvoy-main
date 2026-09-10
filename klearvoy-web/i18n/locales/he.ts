@@ -222,6 +222,7 @@ export default {
   products: {
     title: 'המוצרים שלנו',
     subtitle: 'מגוון מוצרים',
+    metaDescription: 'גלו את פתרונות החומרה של Klearvoy: צירים, ידיות, מסילות מגירה וחומרת ארונות לפרויקטים מסחריים ופרטיים.',
     heading: 'פתרונות חומרה יוקרתיים',
     allProducts: 'כל המוצרים',
     customizeAvailable: 'התאמה אישית זמינה',
@@ -250,6 +251,7 @@ export default {
   contact: {
     title: 'צור קשר',
     getInTouch: 'צור קשר',
+    metaDescription: 'צרו קשר עם Klearvoy לשאלות על מוצרים, התאמה אישית והצעות מחיר. אנו משיבים בדרך כלל תוך 24 שעות בימי עסקים.',
     letsDiscuss: 'בוא נדון בפרויקט שלך',
     factoryAddress: 'כתובת המפעל',
     address: 'בניין B, מס׳ 168, אזור התעשייה Yihe<br />עיירת Lishui, נפת Nanhai, Foshan',

@@ -1,6 +1,9 @@
+import { cache } from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
+import { OPEN_GRAPH_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
@@ -23,9 +26,11 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   }
 }
 
-async function getProduct(id: number): Promise<ProductResponse | null> {
+// React 的 cache() 让同一次请求内的重复调用共用一次 fetch：
+// generateMetadata 与页面正文都要取同一个产品，若各取一次，详情页会平白多打一次接口。
+const getProduct = cache(async function getProduct(id: number): Promise<ProductResponse | null> {
   return fetchJson<ProductResponse>(`${API_BASE_URL}/api/products/${id}`);
-}
+});
 
 async function getAllProducts(): Promise<ProductResponse[]> {
   try {
@@ -42,6 +47,39 @@ async function getAllProducts(): Promise<ProductResponse[]> {
   } catch {
     return [];
   }
+}
+
+// 产品详情页此前也只能继承根布局的 title/description，canonical 同样指向首页。
+// 这里补上按语言取的产品名与描述（描述用语言包里已有的 customizationDescription，
+// 产品接口本身没有正文字段可当描述用）。
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const productId = Number(id);
+  if (isNaN(productId)) return {};
+
+  const product = await getProduct(productId);
+  if (!product) return {};
+
+  const lang = resolveLang((await cookies()).get('language')?.value);
+  const dict = dictFor(lang);
+  const productName = (lang === 'zh' ? product.nameCn : product.nameEn) || product.nameEn || product.nameCn;
+  const description = `${productName}. ${dict.productDetail.customizationDescription}`;
+
+  return {
+    title: productName,
+    description,
+    alternates: { canonical: `/products/${product.id}` },
+    openGraph: {
+      ...OPEN_GRAPH_SHARED,
+      url: `${SITE_URL}/products/${product.id}`,
+      title: productName,
+      description,
+    },
+  };
 }
 
 export default async function ProductDetailPage({

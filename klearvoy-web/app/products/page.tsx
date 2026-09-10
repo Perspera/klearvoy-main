@@ -1,7 +1,31 @@
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import ProductsClient from './ProductsClient';
+import { OPEN_GRAPH_SHARED } from '../shared-metadata';
+import { resolveLang } from '@/lib/lang';
+import { dictFor } from '@/lib/locale-dict';
 import type { ProductResponse } from '@/lib/api';
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
+
+// 本页此前已继承根布局的 title/description 与 canonical(指向首页)。这里补上本页自己的，
+// 让 /products 不再对外声明"我是首页的副本"（canonical 与 sitemap.ts 里 priority 0.9 一致）。
+export async function generateMetadata(): Promise<Metadata> {
+  const lang = resolveLang((await cookies()).get('language')?.value);
+  const t = dictFor(lang).products;
+  return {
+    title: t.title,
+    description: t.metaDescription,
+    alternates: { canonical: '/products' },
+    openGraph: {
+      ...OPEN_GRAPH_SHARED,
+      url: `${SITE_URL}/products`,
+      title: t.title,
+      description: t.metaDescription,
+    },
+  };
+}
 
 async function getProducts(): Promise<{ products: ProductResponse[]; error?: string }> {
   try {
