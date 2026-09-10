@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { I18nextProvider } from 'react-i18next';
+import { MotionConfig } from 'framer-motion';
 import i18n from '../i18n';
 import { AuthProvider } from '../lib/auth';
 
@@ -31,9 +32,16 @@ export const Providers: React.FC<ProvidersProps> = ({ children, initialLang }) =
 
   return (
     <AuthProvider>
-      <I18nextProvider i18n={i18n}>
-        {children}
-      </I18nextProvider>
+      {/* reducedMotion="user" 让所有 framer-motion 组件自动遵守系统的"减少动效"设置：
+          位移/布局动画被跳过（直接落到终态），只保留透明度过渡。
+          此前只有首页用 useReducedMotion() 手动处理，/about 完全没有 —— globals.css 里的
+          @media (prefers-reduced-motion) 只能关掉 CSS animation，关不掉 framer-motion 的内联动画。
+          放在这里而不是逐页面处理，是为了让"新增页面默认就是对的"。 */}
+      <MotionConfig reducedMotion="user">
+        <I18nextProvider i18n={i18n}>
+          {children}
+        </I18nextProvider>
+      </MotionConfig>
     </AuthProvider>
   );
 };
