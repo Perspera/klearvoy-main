@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
 
 const videoList = [
@@ -15,6 +15,7 @@ const videoList = [
 
 const HomePage: React.FC = () => {
   const { t } = useTranslation();
+  const reduceMotion = useReducedMotion();
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [activeVideo, setActiveVideo] = React.useState(0);
   const [isPlaying, setIsPlaying] = React.useState(false);
@@ -85,7 +86,7 @@ const HomePage: React.FC = () => {
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <div className="max-w-2xl">
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
+            <motion.div initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
               <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold text-white tracking-tight leading-none mb-6">{t('home.heroTitle')}</h1>
               <p className="text-lg text-zinc-400 leading-relaxed mb-10 max-w-lg">{t('home.heroSubtitle')}</p>
               <div className="flex gap-4">
@@ -113,7 +114,7 @@ const HomePage: React.FC = () => {
               </div>
             </div>
             <div className="lg:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-4">{t('nav.about')}</p>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">{t('nav.about')}</p>
               <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
               <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
@@ -130,7 +131,7 @@ const HomePage: React.FC = () => {
       <section className="py-32 bg-zinc-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="mb-16">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">{t('nav.products')}</p>
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">{t('nav.products')}</p>
             <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('home.featuredProducts')}</h2>
           </div>
           <ProductShowcase />
