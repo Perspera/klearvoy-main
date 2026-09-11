@@ -129,7 +129,6 @@ const REQUIRED_CASES_KEYS = [
   'ctaDescription',
   'contactUs',
   'browseProducts',
-  'projectInquiry',
   'inquireSimilarProject',
   'inquireMessage',
   'close',
@@ -215,6 +214,48 @@ describe('i18n 案例页文案（10 种语言）', () => {
     // 除中文（含"定制"）外，其余语言的取值都不含 'Customize' —— 旧实现在这些语言下全部失效
     expect(notSniffable.length).toBeGreaterThanOrEqual(9);
     expect(notSniffable).toContain('en'); // 连英文都是全大写 CUSTOMIZE，旧嗅探同样不命中
+  });
+});
+
+/**
+ * 死 key 回归锁。
+ *
+ * 这些 key 属于 Sanity 时代写死的静态内容（项目早已改为后端 CMS，见
+ * `docx/优化执行记录-第二轮.md` §2.1 移除 `app/products/data.ts` 那次）：
+ * - `news` 下有 4 个 demo 字段（`date1`/`date2`/`news1`/`news2`）与 8 篇带长正文的静态新闻，
+ *   **10 个语言包合计占了近四成源码体积**，而全仓代码引用数为 0；
+ * - `cases` 下有 5 个同样无人引用的 key。
+ * 删掉之后加这条断言，防止旧分支合并时把它们带回来。
+ */
+const REMOVED_NEWS_KEYS = [
+  'date1',
+  'date2',
+  'news1',
+  'news2',
+  'new-product-line-2026',
+  'canton-fair-2026',
+  'factory-expansion',
+  'smart-hardware-trend',
+  'sustainability-initiative',
+  'european-market-entry',
+  'hotel-partnership',
+  'design-award-2025',
+] as const;
+
+const REMOVED_CASES_KEYS = ['client', 'heroAlt', 'noCasesInCategory', 'viewAllCases', 'projectInquiry'] as const;
+
+describe('i18n 死 key（体积回归锁）', () => {
+  it('从未被引用的静态新闻与死 key 不得复活', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const news = dict.news as Record<string, unknown>;
+      for (const key of REMOVED_NEWS_KEYS) {
+        expect(news[key], `${lang}.news.${key} 应已删除`).toBeUndefined();
+      }
+      const cases = dict.cases as Record<string, unknown>;
+      for (const key of REMOVED_CASES_KEYS) {
+        expect(cases[key], `${lang}.cases.${key} 应已删除`).toBeUndefined();
+      }
+    }
   });
 });
 
