@@ -2,7 +2,7 @@
  * 服务端取数的唯一入口。
  *
  * 为什么需要它：生产环境让**浏览器**走相对路径 `/api`（Nginx 同域反代，见
- * `docx/部署执行手顺-Ubuntu26.04-优化版.md` §7.1：`.env.production` 里 `NEXT_PUBLIC_API_URL=`
+ * `docx/部署手顺.md` §7.1：`.env.production` 里 `NEXT_PUBLIC_API_URL=`
  * 留空，"IP/域名随便换都不用重构建"）。这对浏览器是正确的，但**服务端 `fetch()` 不接受相对 URL** ——
  * 实测 `fetch('/api/public/news')` 直接抛 `TypeError: Failed to parse URL from /api/public/news`。
  * 于是在"空 base"的生产构建下，/products、/products/[id]、/cases、/news 四个路由的**服务端取数全部失败**
@@ -12,7 +12,7 @@
  * 解析顺序：
  *   1. `INTERNAL_API_BASE`：服务端专用（没有 `NEXT_PUBLIC_` 前缀 → 不会被内联进客户端 bundle）；
  *   2. `NEXT_PUBLIC_API_URL`：本地开发是 `http://localhost:8080`，保留这条以维持现状；
- *   3. 兜底 `http://127.0.0.1:8080`：与两份部署手顺里 Nginx 的 `proxy_pass http://127.0.0.1:8080;`
+ *   3. 兜底 `http://127.0.0.1:8080`：与部署手顺里 Nginx 的 `proxy_pass http://127.0.0.1:8080;`
  *      一致（后端与前端同机）。**若后端不在本机，必须显式设置 `INTERNAL_API_BASE`。**
  */
 

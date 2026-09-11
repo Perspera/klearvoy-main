@@ -2,7 +2,7 @@
 
 > **工具**：DBX v0.5.96（`D:\app\DBX_0.5.96\DBX\dbx.exe`）—— 开源多数据库桌面客户端（等同 Navicat / DBeaver 定位）
 > **目标**：在本机 DBX 中连接 **Klearvoy 生产服务器（`95.179.251.153`）上的 MySQL 8.4 线上库**
-> **来源**：本文依据仓库 `工作目录/部署执行手顺-Ubuntu26.04-优化版.md`、`工作目录/部署手顺.md` 及 `klearvoy-backend/src/main/resources/application-prod.yml` 整理
+> **来源**：本文依据仓库 [部署手顺.md](./部署手顺.md) 及 `klearvoy-backend/src/main/resources/application-prod.yml` 整理
 > **⚠️ 安全提示**：连接所需**真实密码不在本文档中**，一律按第 0 步现场从服务器读取；请勿外泄。
 
 ---
@@ -14,8 +14,8 @@
 | 约束 | 现状 | 出处 |
 |---|---|---|
 | 数据库监听 | MySQL 8.4 只绑定服务器本机（`127.0.0.1:3306`） | `application-prod.yml`：`jdbc:mysql://localhost:3306/klearvoy_db` |
-| 公网防火墙 | 仅放行 **22 / 80 / 443**，3306 故意不开 | `部署执行手顺-Ubuntu26.04-优化版.md` §9 |
-| 数据库账号 | `klearvoy@localhost`（本机账号，非 `%`） | 部署手顺 §2.2 |
+| 公网防火墙 | 仅放行 **22 / 80 / 443**，3306 故意不开 | `部署手顺.md` §9 |
+| 数据库账号 | `klearvoy@localhost`（本机账号，非 `%`） | 部署手顺 §4.2 |
 
 结论：**DBX 不能直连公网 3306**，正确姿势是在 DBX 里走 **SSH 隧道**——先 SSH 登录服务器，再在隧道内访问服务器本机的 MySQL。不需要（也不应该）为线上库开放任何公网端口。
 
@@ -28,7 +28,7 @@
 | 数据库端口 | `3306` | MySQL 默认端口 |
 | 用户名 | `klearvoy` | `/etc/klearvoy/env` 中 `DB_USERNAME` |
 | 密码 | （第 0 步读取） | `/etc/klearvoy/env` 中 `DB_PASSWORD` |
-| 默认数据库 | `klearvoy_db` | 建库名见部署手顺 §2.2 |
+| 默认数据库 | `klearvoy_db` | 建库名见部署手顺 §4.2 |
 
 ---
 
@@ -133,15 +133,15 @@ SELECT COUNT(*) FROM products;
 
 - ❌ **禁止**为图省事把线上 3306 开放公网（改 `bind-address`、云防火墙放行 3306、授权 `klearvoy@'%'`）——仓库部署明确只放行 22/80/443，这是有意的安全边界。
 - ❌ 不要把线上数据库密码写进本文档、聊天记录或任何 git 文件。
-- ✅ 生产库操作**优先只读**；确需改数据，先备份：服务器上 `/opt/klearvoy` 下执行 `mysqldump`（见 `部署执行手顺-Ubuntu26.04-优化版.md` §11）。
+- ✅ 生产库操作**优先只读**；确需改数据，先备份：服务器上 `/opt/klearvoy` 下执行 `mysqldump`（见 `部署手顺.md` §11.4）。
 - ✅ DBX 的连接配置仅保存在本机，注意本机账户安全。
 
 ---
 
 ## 7. 参考资料
 
-- 本仓库：[部署执行手顺-Ubuntu26.04-优化版.md](./部署执行手顺-Ubuntu26.04-优化版.md)（§0 变量表 / §4 MySQL / §9 防火墙）
-- 本仓库：[部署手顺.md](./部署手顺.md)（§2.2 建库建用户 / §3.2 环境变量文件）
+- 本仓库：[部署手顺.md](./部署手顺.md)（§0 变量表 / §4 MySQL / §9 防火墙 / §11 更新与回滚）
+- 本仓库：[Flyway 现网核验与 ddl-auto 切换手顺](./Flyway现网核验与ddl-auto切换手顺.md)（表结构演进、现网基线核验）
 - 本仓库：`klearvoy-backend/src/main/resources/application-prod.yml`（生产 JDBC 配置）
 - DBX 官方：快速开始 https://dbxio.com/cn/docs/getting-started
 - DBX 官方：隧道/代理 https://dbxio.com/cn/docs/ssh-tunnel

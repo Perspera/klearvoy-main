@@ -16,7 +16,7 @@ EnvironmentFile=/etc/klearvoy/env
 # 生产 profile：强制从环境变量读取，application-prod.yml 不含任何默认密钥
 Environment=SPRING_PROFILES_ACTIVE=prod
 
-# 1 GB 内存机型的堆上限（与《部署执行手顺-Ubuntu26.04-优化版》一致）
+# 1 GB 内存机型的堆上限（与《部署手顺》§6.3 一致）
 ExecStart=/usr/bin/java -Xmx512m -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar
 
 Restart=always

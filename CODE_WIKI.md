@@ -859,7 +859,7 @@ location /api/ {
 - 前端详细：[klearvoy-web/README.md](./klearvoy-web/README.md)
 - 设计系统：[klearvoy-web/DESIGN_SYSTEM.md](./klearvoy-web/DESIGN_SYSTEM.md)
 - AI 编码规则：[klearvoy-web/AGENTS.md](./klearvoy-web/AGENTS.md)、[klearvoy-web/CLAUDE.md](./klearvoy-web/CLAUDE.md)
-- 中文深度文档：[工作目录/](./工作目录/)（技术选型方案、项目架构与启停手顺、部署手顺、部署执行手顺、上线发布手顺）
+- 中文深度文档：[docx/](./docx/)（技术选型方案、项目架构与启停手顺、本地启动与测试手顺、Flyway 三篇、部署手顺、DBX 连接线上数据库手顺、Git 提交推送手顺）
 - 服务器环境：[memory/server-environment.md](./memory/server-environment.md)
 
 ---
