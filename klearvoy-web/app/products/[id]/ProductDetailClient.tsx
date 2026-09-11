@@ -48,7 +48,8 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const goNext = () => goTo((safeIndex + 1) % allImages.length);
 
   const handleCustomize = () => {
-    router.push(`/contact?subject=${encodeURIComponent(`${t('productDetail.customize')} - ${productName}`)}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
+    // type=custom 显式声明预填类型（同 ProductsClient：靠嗅探文案的旧做法只在中文/英文下生效）。
+    router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
   };
 
   const secondaryButton = 'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-zinc-200 px-6 py-3.5 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-50 cursor-pointer';

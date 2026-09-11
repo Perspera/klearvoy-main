@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
+import { resolveContactPrefill } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 
@@ -24,11 +25,19 @@ const ContactClient: React.FC = () => {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      const subject = urlParams.get('subject'); const message = urlParams.get('message');
+      const subject = urlParams.get('subject');
+      const message = urlParams.get('message');
+
       if (subject || message) {
         setFormData(prev => ({ ...prev, subject: subject || prev.subject, message: message || prev.message }));
-        if (subject?.includes('定制') || subject?.includes('Customize')) { setIsCustomizeRequest(true); setSubjectKey('custom'); }
       }
+
+      // 预填类型由发起页显式声明（?type=custom / ?type=project），不再靠嗅探预填文案的语言：
+      // 旧做法只在中文/英文下生效，其余 8~9 种语言一律命中不了。
+      // 判断逻辑集中在 lib/contact-prefill.ts，有单测守着。
+      const prefill = resolveContactPrefill(urlParams);
+      if (prefill.showCustomizeNotice) setIsCustomizeRequest(true);
+      if (prefill.subjectKey) setSubjectKey(prefill.subjectKey);
     }
   }, []);
 
