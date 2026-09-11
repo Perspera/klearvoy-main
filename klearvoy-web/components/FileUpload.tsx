@@ -27,12 +27,24 @@ interface FileUploadProps {
   maxSize?: number;
   maxFiles?: number;
   autoUpload?: boolean;
-  onUploadSuccess?: (files: any[]) => void;
+  onUploadSuccess?: (files: UploadedFile[]) => void;
   onUploadError?: (error: string) => void;
 }
 
+/**
+ * 上传成功后返回给调用方的文件条目。
+ * 字段对齐后端 `/api/files` 的响应（本文件 push 的是 `{ url, id, fileUrl, originalName }`），
+ * 调用方（ProductForm）只用到 `fileUrl` / `url`，其余保留可选以便逐步收窄。
+ */
+export interface UploadedFile {
+  id?: number;
+  url?: string;
+  fileUrl?: string;
+  originalName?: string;
+}
+
 export interface FileUploadRef {
-  uploadFiles: () => Promise<any[]>;
+  uploadFiles: () => Promise<UploadedFile[]>;
 }
 
 const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
@@ -53,7 +65,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   useImperativeHandle(ref, () => ({
     uploadFiles: async () => {
       const pendingFiles = files.filter(f => f.status === 'pending' && f.file);
-      const results: any[] = [];
+      const results: UploadedFile[] = [];
 
       for (const fileItem of pendingFiles) {
         const result = await uploadFile(fileItem);
@@ -192,9 +204,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
       return result;
 
-    } catch (error: any) {
+    } catch (error) {
       console.error('File upload failed:', error);
-      const errorMessage = error.message || t('upload.uploadFailed');
+      const errorMessage = (error instanceof Error ? error.message : String(error)) || t('upload.uploadFailed');
       setFiles(prev => prev.map(f =>
         f.uid === fileItem.uid
           ? { ...f, status: 'error' as const, error: errorMessage }

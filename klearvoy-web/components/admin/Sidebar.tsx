@@ -45,13 +45,13 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
         const { apiClient } = await import('@/lib/api');
         const res = await apiClient.getContacts(0, 1);
         if (res.success && res.data) {
-          const d = res.data as any;
+          const d = res.data as { totalElements?: number };
           const total = d.totalElements ?? 0;
           if (total > 0) {
             const r2 = await apiClient.getContacts(0, Math.min(total, 200));
             if (r2.success && r2.data) {
-              const content = (r2.data as any).content ?? [];
-              setPendingCount(content.filter((c: any) => c.status === 'PENDING').length);
+              const content = (r2.data as { content?: { status?: string }[] }).content ?? [];
+              setPendingCount(content.filter((c) => c.status === 'PENDING').length);
             }
           }
         }
@@ -104,10 +104,10 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
                     : { color: 'var(--admin-text-secondary)' }}>
                   <span>{item.icon}</span>
                   {expanded && <span>{item.label}</span>}
-                  {expanded && (item as any).hasBadge && pendingCount > 0 && (
+                  {expanded && (item as { hasBadge?: boolean }).hasBadge && pendingCount > 0 && (
                     <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full" style={{ background: '#ef4444', color: '#fff' }}>{pendingCount}</span>
                   )}
-                  {!expanded && (item as any).hasBadge && pendingCount > 0 && (
+                  {!expanded && (item as { hasBadge?: boolean }).hasBadge && pendingCount > 0 && (
                     <span className="absolute top-1 right-1 w-2 h-2 rounded-full" style={{ background: '#ef4444' }} />
                   )}
                   {isActive && !expanded && <span className="absolute w-1 h-1 rounded-full" style={{ background: 'var(--admin-blue)' }} />}

@@ -17,18 +17,30 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // 验证用户对象是否有效
-const isValidUser = (user: any): user is UserResponse => {
-  return user &&
-    typeof user.id === 'number' &&
-    typeof user.email === 'string' &&
-    typeof user.name === 'string' &&
-    typeof user.role === 'string';
+const isValidUser = (user: unknown): user is UserResponse => {
+  if (typeof user !== 'object' || user === null) return false;
+  const candidate = user as Record<string, unknown>;
+  return (
+    typeof candidate.id === 'number' &&
+    typeof candidate.email === 'string' &&
+    typeof candidate.name === 'string' &&
+    typeof candidate.role === 'string'
+  );
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserResponse | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const clearAuth = () => {
+    setToken(null);
+    setUser(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('authUser');
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -67,15 +79,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const clearAuth = () => {
-    setToken(null);
-    setUser(null);
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('authUser');
-    }
-  };
 
   const login = (newToken: string, newUser: UserResponse) => {
     setToken(newToken);

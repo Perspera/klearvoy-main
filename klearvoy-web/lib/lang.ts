@@ -17,6 +17,19 @@ export const DEFAULT_LANG: SupportedLang = 'en';
 export function resolveLang(value: string | undefined | null): SupportedLang {
   if (value && (SUPPORTED_LANGS as readonly string[]).includes(value)) {
     return value as SupportedLang;
-  }
-  return DEFAULT_LANG;
+  }  return DEFAULT_LANG;
+}
+
+/**
+ * 记住用户选择的语言（仅浏览器端）：localStorage 供客户端 i18n 读取，cookie 供 SSR 读取
+ * （根布局按 cookie 决定 `<html lang>` 与文案语言）。
+ *
+ * 为什么抽成模块函数而不是写在组件里：在组件中直接 `document.cookie = …` 会被 React Compiler 的
+ * `react-hooks/immutability` 判为 "This value cannot be modified"（对全局对象的赋值）。
+ * 收敛到这里语义更清楚，将来加语言也只改一处。服务端调用是安全的 no-op。
+ */
+export function persistLanguage(code: SupportedLang): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem('language', code);
+  document.cookie = `language=${code};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
 }

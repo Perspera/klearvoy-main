@@ -7,10 +7,10 @@ type DictItem = { id: number; code?: string; name: string; description?: string 
 type TabKey = 'series' | 'material' | 'install';
 const tabs: { key: TabKey; label: string }[] = [{ key: 'series', label: '产品系列' }, { key: 'material', label: '材质' }, { key: 'install', label: '安装方式' }];
 
-const api: Record<TabKey, { list: () => Promise<any>; create: (d: any) => Promise<any>; update: (id: number, d: any) => Promise<any>; del: (id: number) => Promise<any> }> = {
-  series: { list: () => apiClient.getSeries(), create: (d: any) => apiClient.createSeries(d), update: (id: number, d: any) => apiClient.updateSeries(id, d), del: (id: number) => apiClient.deleteSeries(id) },
-  material: { list: () => apiClient.getMaterials(), create: (d: any) => apiClient.createMaterial(d), update: (id: number, d: any) => apiClient.updateMaterial(id, d), del: (id: number) => apiClient.deleteMaterial(id) },
-  install: { list: () => apiClient.getInstallationMethods(), create: (d: any) => apiClient.createInstallMethod(d), update: (id: number, d: any) => apiClient.updateInstallMethod(id, d), del: (id: number) => apiClient.deleteInstallMethod(id) },
+const api: Record<TabKey, { list: () => Promise<{ success: boolean; data?: unknown }>; create: (d: Record<string, string>) => Promise<unknown>; update: (id: number, d: Record<string, string>) => Promise<unknown>; del: (id: number) => Promise<unknown> }> = {
+  series: { list: () => apiClient.getSeries(), create: (d: Record<string, string>) => apiClient.createSeries(d), update: (id: number, d: Record<string, string>) => apiClient.updateSeries(id, d), del: (id: number) => apiClient.deleteSeries(id) },
+  material: { list: () => apiClient.getMaterials(), create: (d: Record<string, string>) => apiClient.createMaterial(d), update: (id: number, d: Record<string, string>) => apiClient.updateMaterial(id, d), del: (id: number) => apiClient.deleteMaterial(id) },
+  install: { list: () => apiClient.getInstallationMethods(), create: (d: Record<string, string>) => apiClient.createInstallMethod(d), update: (id: number, d: Record<string, string>) => apiClient.updateInstallMethod(id, d), del: (id: number) => apiClient.deleteInstallMethod(id) },
 };
 
 export default function AdminDict() {
@@ -25,10 +25,11 @@ export default function AdminDict() {
 
   const fetch = useCallback(async () => {
     setLoading(true);
-    try { const r = await api[activeTab].list(); if (r.success && r.data) setItems(r.data as DictItem[]); } catch { setError('获取数据失败'); }
+    try { const r = await api[activeTab].list(); if (r.success && Array.isArray(r.data)) setItems(r.data as DictItem[]); } catch { setError('获取数据失败'); }
     finally { setLoading(false); }
   }, [activeTab]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
   useEffect(() => { fetch(); }, [fetch]);
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
