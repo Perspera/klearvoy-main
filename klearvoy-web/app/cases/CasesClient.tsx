@@ -297,9 +297,10 @@ export default function CasesClient({ initialCases, initialError = false }: Case
             </div>
           )}
 
-          {/* 案例网格（2 列；卡片为"图 + 文案"横排） */}
+          {/* 案例网格（lg 断点才分两列；卡片是"图 + 文案"横排，768px 下两列会把 240px 的图
+              之外的文案挤到约 60px —— 与新闻页同一处响应式缺陷） */}
           {filteredCases.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {filteredCases.map((c) => {
                 const name = getName(c);
                 const desc = getDesc(c);

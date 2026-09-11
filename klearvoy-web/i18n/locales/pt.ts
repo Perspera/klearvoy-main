@@ -340,7 +340,6 @@ export default {
     title: 'Últimas Notícias',
     readMore: 'Ler Mais',
     all: 'Todas',
-    heroAlt: 'Notícias',
     heroSubtitle: 'Mantenha-se informado sobre lançamentos de produtos, exposições e tendências do setor',
     featured: 'Destaque',
     readFullArticle: 'Ler Artigo Completo',
@@ -350,7 +349,6 @@ export default {
     ctaTitle: 'Quer Saber Mais?',
     ctaDescription: 'Conecte-se com nossa equipe para descobrir como a Klearvoy pode apoiar seu próximo projeto.',
     contactUs: 'Entre em Contato',
-    publishedOn: 'Publicado em ',
     close: 'Fechar',
     inquire: 'Consultar',
     // 新闻页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍 / 咨询预填）

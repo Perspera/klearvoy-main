@@ -340,7 +340,6 @@ export default {
     title: 'Najnovije vesti',
     readMore: 'Pročitaj više',
     all: 'Sve',
-    heroAlt: 'Vesti',
     heroSubtitle: 'Budite informisani o lansiranju proizvoda, sajmovima i industrijskim trendovima',
     featured: 'Istaknuto',
     readFullArticle: 'Pročitaj ceo članak',
@@ -350,7 +349,6 @@ export default {
     ctaTitle: 'Želite da saznate više?',
     ctaDescription: 'Povežite se sa našim timom da otkrijete kako Klearvoy može podržati vaš sledeći projekat.',
     contactUs: 'Kontaktirajte nas',
-    publishedOn: 'Objavljeno ',
     close: 'Zatvori',
     inquire: 'Raspitaj se',
     // 新闻页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍 / 咨询预填）
