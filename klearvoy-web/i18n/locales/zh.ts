@@ -312,6 +312,8 @@ export default {
     browseProducts: '浏览产品',
     projectInquiry: '项目咨询',
     inquireSimilarProject: '咨询类似项目',
+    // 咨询类似项目时预填进联系表单的正文（与产品页的 customizeMessage 同一用途）
+    inquireMessage: '我想咨询类似项目：{{name}}\n行业：{{sector}}\n\n请介绍一下你们的项目经验...',
     close: '关闭',
     // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
     subtitle: '项目案例',
