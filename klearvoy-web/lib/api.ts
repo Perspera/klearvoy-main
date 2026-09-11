@@ -1,7 +1,10 @@
 import i18n from '../i18n';
 import { resolveLocalAuthMode } from './authMode';
+import type { ContactFormData } from './contact-form';
 
-// 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost
+// 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost。
+// **本模块是浏览器端的**（相对路径正是浏览器需要的）；服务端组件取数请用
+// `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 /**
@@ -225,30 +228,30 @@ class ApiClient {
     if (newToken && isLocalAuthMode()) {
       localStorage.setItem('authToken', newToken);
     }
-    let data: any;
+    // 后端响应体是"外部输入"，这里按 unknown 收下再逐步判定形状：
+    // 以前写成 `let data: any`，等于把整条错误处理链的类型检查关掉了。
+    let data: unknown;
     try {
       data = await response.json();
     } catch {
       throw new Error('服务器返回了无效的响应，请稍后重试');
     }
     if (!response.ok) {
+      const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
       // Try i18n translation first, then backend description, then raw code
-      const translated = this.translateErrorCode(data.message);
-      const isUntranslated = translated === data.message || translated.startsWith('auth.errors.');
-      const message = !isUntranslated
-        ? translated
-        : (data.description || data.message || 'Request failed');
+      const translated = this.translateErrorCode(body.message ?? '');      const isUntranslated = translated === body.message || translated.startsWith('auth.errors.');
+      const message = !isUntranslated ? translated : body.description || body.message || 'Request failed';
       // Translate field-level validation errors if present
-      if (data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+      if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
         const translatedData: Record<string, string> = {};
-        for (const [field, errorCode] of Object.entries(data.data)) {
+        for (const [field, errorCode] of Object.entries(body.data)) {
           translatedData[field] = this.translateErrorCode(errorCode as string);
         }
-        data.data = translatedData;
+        body.data = translatedData;
       }
       throw new Error(message);
     }
-    return data;
+    return data as ApiResponse<T>;
   }
 
   async register(request: RegisterRequest): Promise<ApiResponse<UserResponse>> {
@@ -284,13 +287,13 @@ class ApiClient {
     return this.handleResponse<UserResponse>(response);
   }
 
-  async sendContactForm(formData: any): Promise<ApiResponse<any>> {
+  async sendContactForm(formData: ContactFormData): Promise<ApiResponse<unknown>> {
     const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
       headers: this.getJsonHeaders(),
       body: JSON.stringify(formData),
     });
-    return this.handleResponse<any>(response);
+    return this.handleResponse<unknown>(response);
   }
 
   async getProducts(
@@ -574,11 +577,11 @@ class ApiClient {
 
     // ====== 字典管理 ======
 
-    async createSeries(data: { name: string; description?: string }): Promise<ApiResponse<any>> {
+    async createSeries(data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateSeries(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+    async updateSeries(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -587,11 +590,11 @@ class ApiClient {
         return this.handleResponse(r);
     }
 
-    async createMaterial(data: { code: string; name: string }): Promise<ApiResponse<any>> {
+    async createMaterial(data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateMaterial(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+    async updateMaterial(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -600,11 +603,11 @@ class ApiClient {
         return this.handleResponse(r);
     }
 
-    async createInstallMethod(data: { code: string; name: string }): Promise<ApiResponse<any>> {
+    async createInstallMethod(data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateInstallMethod(id: number, data: Record<string, string>): Promise<ApiResponse<any>> {
+    async updateInstallMethod(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -657,7 +660,7 @@ class ApiClient {
 
   // ====== 操作日志 ======
 
-  async getOperationLogs(page: number = 0, size: number = 20, action?: string, targetType?: string): Promise<ApiResponse<PageResponse<any>>> {
+  async getOperationLogs(page: number = 0, size: number = 20, action?: string, targetType?: string): Promise<ApiResponse<PageResponse<unknown>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (action) params.append('action', action);
     if (targetType) params.append('targetType', targetType);
@@ -667,19 +670,19 @@ class ApiClient {
 
   // ====== 案例/新闻 CMS ======
 
-  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
+  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<unknown>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
-  async getPublicCases(): Promise<ApiResponse<any[]>> {
+  async getPublicCases(): Promise<ApiResponse<unknown[]>> {
     const r = await this.request(`${API_BASE_URL}/api/public/cases`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
-  async createCase(data: any): Promise<ApiResponse<any>> {
+  async createCase(data: unknown): Promise<ApiResponse<unknown>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
-  async updateCase(id: number, data: any): Promise<ApiResponse<any>> {
+  async updateCase(id: number, data: unknown): Promise<ApiResponse<unknown>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
@@ -688,19 +691,19 @@ class ApiClient {
     return this.handleResponse(r);
   }
 
-  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<any>>> {
+  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<unknown>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
-  async getPublicNews(): Promise<ApiResponse<any[]>> {
+  async getPublicNews(): Promise<ApiResponse<unknown[]>> {
     const r = await this.request(`${API_BASE_URL}/api/public/news`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
-  async createNews(data: any): Promise<ApiResponse<any>> {
+  async createNews(data: unknown): Promise<ApiResponse<unknown>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }
-  async updateNews(id: number, data: any): Promise<ApiResponse<any>> {
+  async updateNews(id: number, data: unknown): Promise<ApiResponse<unknown>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
   }

@@ -340,7 +340,9 @@ curl -s http://127.0.0.1:8080/api/public/settings | head -c 300
 
 ### 7.1 本地重新构建 + 打包（PowerShell）
 
-> 相对路径机制已内置：仓库的 `.env.production` 与 `.env.production.local` 均为 `NEXT_PUBLIC_API_URL=`（空），生产构建后所有请求走**相对 `/api`**，无需填任何服务器地址，IP/域名随便换都不用重构建。
+> 相对路径机制已内置：`.env.production` 与 `.env.production.local` 均为 `NEXT_PUBLIC_API_URL=`（空），生产构建后**浏览器**的所有请求走**相对 `/api`**，IP/域名随便换都不用重构建。
+>
+> **注意（2026-09 修正）**：留空只对**浏览器端**成立。服务端渲染的取数（`/products`、`/products/[id]`、`/cases`、`/news`）用的是绝对地址，由 `INTERNAL_API_BASE` 决定；未设置时回落到 `http://127.0.0.1:8080`（本文件里 Nginx 的 `proxy_pass` 目标）。若后端不在本机，**必须**显式设置 `INTERNAL_API_BASE`，否则这四个路由的服务端取数会失败（列表渲染错误态、详情页 404）。详见 `lib/server-api.ts` 的模块注释。
 
 ```powershell
 cd D:\个人项目\klearvoy-main\klearvoy-web

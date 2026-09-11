@@ -3,21 +3,18 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
-import { OPEN_GRAPH_SHARED } from '../../shared-metadata';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { productDisplayName, productImages } from '@/lib/catalog';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
-async function fetchJson<T>(url: string): Promise<T | null> {
+async function fetchJson<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(url, {
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const res = await fetchApi(path);
     if (!res.ok) return null;
     const json = await res.json();
     if (json.success && json.data) return json.data as T;
@@ -30,15 +27,12 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 // React 的 cache() 让同一次请求内的重复调用共用一次 fetch：
 // generateMetadata 与页面正文都要取同一个产品，若各取一次，详情页会平白多打一次接口。
 const getProduct = cache(async function getProduct(id: number): Promise<ProductResponse | null> {
-  return fetchJson<ProductResponse>(`${API_BASE_URL}/api/products/${id}`);
+  return fetchJson<ProductResponse>(`/api/products/${id}`);
 });
 
 async function getAllProducts(): Promise<ProductResponse[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/products?page=0&size=500`, {
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const res = await fetchApi('/api/products?page=0&size=500');
     if (!res.ok) return [];
     const json = await res.json();
     if (json.success && json.data?.content && Array.isArray(json.data.content)) {
@@ -77,6 +71,12 @@ export async function generateMetadata({
     openGraph: {
       ...OPEN_GRAPH_SHARED,
       url: `${SITE_URL}/products/${product.id}`,
+      title: productName,
+      description,
+    },
+    // twitter 与 openGraph 一样是整体替换：不写这块，分享到 X 会沿用首页文案。
+    twitter: {
+      ...TWITTER_SHARED,
       title: productName,
       description,
     },

@@ -70,7 +70,10 @@
   --color-gray-900: var(--gray-900);
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-heading: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono);
+  /* 这里原本是 `--font-mono: var(--font-geist-mono);`，但 `--font-geist-mono` 全仓从未定义
+     （项目没有用 next/font 载入 Geist Mono），于是 `font-mono` 解析成空值、直接继承 Inter ——
+     后台字典代码 / 日志 IP / 产品编码那几列号称等宽，实际并不是。
+     删掉这一行后走 Tailwind 自带的 `--font-mono` 默认等宽栈（ui-monospace / Menlo / Consolas…）。 */
 }
 
 @layer base {

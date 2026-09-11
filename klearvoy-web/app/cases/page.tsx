@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import CasesClient, { type CaseProject } from './CasesClient';
-import { OPEN_GRAPH_SHARED } from '../shared-metadata';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 /** 按 cookie 语言取服务端文案。Next 16 的 cookies() 是异步的。 */
 async function currentLang(): Promise<SupportedLang> {
@@ -23,6 +23,12 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       ...OPEN_GRAPH_SHARED,
       url: `${SITE_URL}/cases`,
+      title: t.title,
+      description: t.heroSubtitle,
+    },
+    // twitter 与 openGraph 一样是整体替换：不写这块，分享到 X 会沿用首页文案。
+    twitter: {
+      ...TWITTER_SHARED,
       title: t.title,
       description: t.heroSubtitle,
     },
@@ -44,10 +50,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 async function getCases(): Promise<{ cases: CaseProject[]; failed: boolean }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/public/cases`, {
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const res = await fetchApi('/api/public/cases');
     if (!res.ok) return { cases: [], failed: true };
     const json = await res.json();
     if (json.success && Array.isArray(json.data)) {
