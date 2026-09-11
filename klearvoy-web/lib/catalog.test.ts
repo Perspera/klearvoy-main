@@ -10,7 +10,16 @@ import pl from '../i18n/locales/pl';
 import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 import type { CatalogProduct } from './catalog';
-import { productDisplayName, productImages, productSpecs } from './catalog';
+import {
+  groupBySeries,
+  productDisplayName,
+  productImages,
+  productSpecs,
+  seriesDisplayName,
+  seriesKeyFromGroup,
+  seriesKeyFromProduct,
+  seriesLabelFromProduct,
+} from './catalog';
 
 /** 只想测某个字段时用它补上一个占位 id，避免每个用例都写一遍。 */
 const p = (fields: Omit<Partial<CatalogProduct>, 'id'>): CatalogProduct => ({ id: 1, ...fields });
@@ -350,6 +359,123 @@ describe('i18n 死 key（体积回归锁）', () => {
       for (const key of REMOVED_CASES_KEYS) {
         expect(cases[key], `${lang}.cases.${key} 应已删除`).toBeUndefined();
       }
+    }
+  });
+});
+
+/**
+ * 系列名与系列键（本轮新增：`series.name_en` + `series.slug`）。
+ *
+ * 守的是这条真实缺陷：系列名此前只有中文，英文站的首页磁贴与筛选条直接露出中文，
+ * 链接甚至是 `/products?series=1条形`（中文进了 URL）。加了 slug + 英文名之后，
+ * 关键是**回退链不能断**：旧数据没有 slug/nameEn 时行为必须与今天完全一致
+ * （按中文名匹配、显示中文名），否则老链接会变成空列表。
+ */
+describe('seriesKeyFromProduct / seriesLabelFromProduct（回退链）', () => {
+  it('有 slug 用 slug（各语言同一个 URL 键）', () => {
+    expect(seriesKeyFromProduct({ seriesName: '旋钮', seriesSlug: 'knob' })).toBe('knob');
+  });
+
+  it('没有 slug 时回退中文系列名（兼容 ?series=1条形 这类旧链接）', () => {
+    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: null })).toBe('1条形');
+    expect(seriesKeyFromProduct({ seriesName: '1条形' })).toBe('1条形');
+    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: '   ' })).toBe('1条形');
+  });
+
+  it('两边都没有时返回空串（调用方跳过，不产生空键）', () => {
+    expect(seriesKeyFromProduct({})).toBe('');
+  });
+
+  it('中文侧显示中文名，其余语言优先英文名', () => {
+    const product = { seriesName: '旋钮', seriesNameEn: 'Knob Handle Series' };
+    expect(seriesLabelFromProduct(product, 'zh')).toBe('旋钮');
+    expect(seriesLabelFromProduct(product, 'zh-CN')).toBe('旋钮');
+    expect(seriesLabelFromProduct(product, 'en')).toBe('Knob Handle Series');
+    expect(seriesLabelFromProduct(product, 'ru')).toBe('Knob Handle Series');
+  });
+
+  it('英文名缺失时非中文语言回退中文名（宁可显示中文，也不能空白）', () => {
+    expect(seriesLabelFromProduct({ seriesName: '旋钮' }, 'en')).toBe('旋钮');
+    expect(seriesLabelFromProduct({ seriesName: '旋钮', seriesNameEn: '  ' }, 'en')).toBe('旋钮');
+  });
+
+  it('中文名缺失时中文侧回退英文名；两侧都空返回空串', () => {
+    expect(seriesLabelFromProduct({ seriesName: '', seriesNameEn: 'Knob' }, 'zh')).toBe('Knob');
+    expect(seriesLabelFromProduct({}, 'en')).toBe('');
+  });
+});
+
+describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', () => {
+  const cp = (fields: Partial<CatalogProduct> & { id: number }): CatalogProduct => fields;
+
+  it('同一个系列的两条产品聚成一组，并带上 slug 与英文名', () => {
+    const groups = groupBySeries([
+      cp({ id: 1, seriesName: '旋钮', seriesSlug: 'knob', seriesNameEn: 'Knob Handle Series' }),
+      cp({ id: 2, seriesName: '旋钮', seriesSlug: 'knob', seriesNameEn: 'Knob Handle Series' }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ name: '旋钮', nameEn: 'Knob Handle Series', slug: 'knob', count: 2 });
+  });
+
+  it('没有 slug 的旧数据仍按中文名聚合', () => {
+    const groups = groupBySeries([
+      cp({ id: 1, seriesName: '隐藏式' }),
+      cp({ id: 2, seriesName: '隐藏式' }),
+      cp({ id: 3, seriesName: '嵌入式' }),
+    ]);
+    expect(groups.map((g) => g.name).sort()).toEqual(['嵌入式', '隐藏式']);
+    expect(groups.find((g) => g.name === '隐藏式')?.count).toBe(2);
+    expect(groups.find((g) => g.name === '隐藏式')?.slug).toBeUndefined();
+  });
+
+  it('系列名缺失的产品不参与聚合', () => {
+    expect(groupBySeries([cp({ id: 1, seriesName: '' }), cp({ id: 2 })])).toEqual([]);
+  });
+
+  it('代表图取首个有图产品的第一张图', () => {
+    const groups = groupBySeries([
+      cp({ id: 1, seriesName: '旋钮', seriesSlug: 'knob', imagePath: '/a.png' }),
+      cp({ id: 2, seriesName: '旋钮', seriesSlug: 'knob', images: ['/b.png'] }),
+    ]);
+    expect(groups[0].image).toBe('/a.png');
+  });
+});
+
+describe('seriesDisplayName / seriesKeyFromGroup（磁贴口径）', () => {
+  it('磁贴链接键优先 slug，缺失回退 name', () => {
+    expect(seriesKeyFromGroup({ name: '旋钮', slug: 'knob' })).toBe('knob');
+    expect(seriesKeyFromGroup({ name: '旋钮' })).toBe('旋钮');
+    expect(seriesKeyFromGroup({ name: '旋钮', slug: '  ' })).toBe('旋钮');
+  });
+
+  it('磁贴显示名按语言取，回退与产品一致', () => {
+    const group = { name: '旋钮', nameEn: 'Knob Handle Series' };
+    expect(seriesDisplayName(group, 'zh')).toBe('旋钮');
+    expect(seriesDisplayName(group, 'es')).toBe('Knob Handle Series');
+    expect(seriesDisplayName({ name: '旋钮' }, 'es')).toBe('旋钮');
+  });
+});
+
+/**
+ * 产品页的两条新文案 / 死 key。
+ * - `products.truncated`：列表按 size=500 拉取会被静默截断，这条提示把它变成可见的。
+ * - 顶层 `categories` 节点：Footer 改用真实系列后已无人引用，删除后不得复活。
+ */
+describe('i18n 产品页（截断提示与已删的 categories）', () => {
+  it('10 种语言的 products.truncated 齐备且保留两个占位符', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const products = dict.products as unknown as Record<string, string>;
+      expect(products.truncated, `${lang}.products.truncated`).toBeTypeOf('string');
+      expect(products.truncated, `${lang}.products.truncated`).toMatch(/\{\{shown\}\}[\s\S]*\{\{total\}\}/);
+      if (lang !== 'zh') {
+        expect(products.truncated, `${lang}.products.truncated 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
+  });
+
+  it('顶层 categories 节点已删除（Footer 不再用假筛选链接）', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      expect((dict as Record<string, unknown>).categories, `${lang}.categories 应已删除`).toBeUndefined();
     }
   });
 });

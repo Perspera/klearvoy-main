@@ -17,6 +17,9 @@ const REQUEST_TIMEOUT_MS = 6000;
 export interface SeriesItem {
   id: number;
   name: string;
+  /** 英文名与 URL 标识（V2 迁移新增）。旧数据可能为 null → 前台回退到 name。 */
+  nameEn?: string | null;
+  slug?: string | null;
   description?: string;
 }
 
@@ -32,6 +35,9 @@ export interface CatalogProduct {
   materialName?: string | null;
   seriesId?: number;
   seriesName?: string | null;
+  /** 系列英文名 / URL 标识（V2 迁移新增），可能为 null。 */
+  seriesNameEn?: string | null;
+  seriesSlug?: string | null;
   subtype?: string | null;
   imagePath?: string | null;
   images?: string[] | null;
@@ -94,24 +100,75 @@ export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
 
 export interface SeriesGroup {
   name: string;
+  /** 英文名（可能缺失）。 */
+  nameEn?: string;
+  /** URL 标识（可能缺失 → 调用方回退用 name 拼链接）。 */
+  slug?: string;
   count: number;
   image?: string;
 }
 
-/** 按系列聚合产品：系列名 + 产品数 + 代表图（首个有图产品的第一张图）。 */
+/**
+ * 系列名的取值与回退（与产品名、新闻标题同一套口径）：
+ * 中文站用 `name`、其余语言优先 `nameEn`，缺失时回退 `name` —— 后台只填了中文系列时，
+ * 英文站宁可显示中文，也不能显示空白。
+ */
+function pickSeriesName(name: string | null | undefined, nameEn: string | null | undefined, lang: string): string {
+  const zh = (name ?? '').trim();
+  const en = (nameEn ?? '').trim();
+  return lang.toLowerCase().startsWith('zh') ? zh || en : en || zh;
+}
+
+/** 系列的 URL 键：优先 slug（各语言一致），没有则回退中文名（兼容 `?series=1条形` 这类旧链接）。 */
+export function seriesKeyFromProduct(product: Pick<CatalogProduct, 'seriesName' | 'seriesSlug'>): string {
+  return (product.seriesSlug ?? '').trim() || (product.seriesName ?? '').trim();
+}
+
+/** 系列在产品卡片/筛选条上的显示名。 */
+export function seriesLabelFromProduct(
+  product: Pick<CatalogProduct, 'seriesName' | 'seriesNameEn'>,
+  lang: string
+): string {
+  return pickSeriesName(product.seriesName, product.seriesNameEn, lang);
+}
+
+/** 系列磁贴（首页/页脚）的显示名。 */
+export function seriesDisplayName(group: Pick<SeriesGroup, 'name' | 'nameEn'>, lang: string): string {
+  return pickSeriesName(group.name, group.nameEn, lang);
+}
+
+/** 系列磁贴的链接键：有 slug 用 slug，否则回退 name。 */
+export function seriesKeyFromGroup(group: Pick<SeriesGroup, 'name' | 'slug'>): string {
+  return (group.slug ?? '').trim() || (group.name ?? '').trim();
+}
+
+/**
+ * 按系列聚合产品：系列名 + 产品数 + 代表图（首个有图产品的第一张图）。
+ * 聚合键优先用 slug：否则同一系列在中文站（key = 1条形）与英文站（key = one-bar）
+ * 会聚成两个组，语言切换时磁贴数量会变。
+ */
 export function groupBySeries(products: CatalogProduct[]): SeriesGroup[] {
   const map = new Map<string, SeriesGroup>();
   for (const product of products) {
     const name = (product.seriesName || '').trim();
     if (!name) continue;
+    const key = seriesKeyFromProduct(product);
     const image =
       (product.images && product.images.length > 0 ? product.images[0] : product.imagePath) || undefined;
-    const existing = map.get(name);
+    const existing = map.get(key);
     if (existing) {
       existing.count += 1;
       if (!existing.image && image) existing.image = image;
+      if (!existing.nameEn && product.seriesNameEn) existing.nameEn = product.seriesNameEn.trim();
+      if (!existing.slug && product.seriesSlug) existing.slug = product.seriesSlug.trim();
     } else {
-      map.set(name, { name, count: 1, image });
+      map.set(key, {
+        name,
+        nameEn: product.seriesNameEn?.trim() || undefined,
+        slug: product.seriesSlug?.trim() || undefined,
+        count: 1,
+        image,
+      });
     }
   }
   return Array.from(map.values());
@@ -128,11 +185,20 @@ export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
   const grouped = groupBySeries(products);
   if (series.length === 0) return grouped;
 
-  const byName = new Map(grouped.map((g) => [g.name, g]));
+  const byKey = new Map(grouped.map((g) => [seriesKeyFromGroup(g), g]));
   const ordered: SeriesGroup[] = [];
   for (const item of series) {
-    const group = byName.get(item.name.trim());
-    if (group) ordered.push(group);
+    const key = (item.slug ?? '').trim() || item.name.trim();
+    const group = byKey.get(key);
+    if (group) {
+      // 字典里的 slug / 英文名更新时以字典为准（产品响应可能是缓存过的旧值）
+      ordered.push({
+        ...group,
+        name: item.name.trim() || group.name,
+        nameEn: (item.nameEn ?? '').trim() || group.nameEn,
+        slug: (item.slug ?? '').trim() || group.slug,
+      });
+    }
   }
   return ordered.length > 0 ? ordered : grouped;
 }

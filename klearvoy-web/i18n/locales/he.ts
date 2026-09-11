@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'סדרה',
     showing: 'מציג {{shown}} מתוך {{total}} מוצרים',
+    truncated: 'מוצגים רק {{shown}} מתוך {{total}} מוצרים. צור קשר לקבלת הקטלוג המלא.',
     clearFilters: 'נקה סינון',
     clearSeries: 'נקה סינון סדרה',
     clearMaterial: 'נקה סינון חומר',
@@ -431,15 +432,6 @@ export default {
     downloads: 'הורדות',
     contact: 'צור קשר',
     privacyPolicy: 'מדיניות פרטיות',
-  },
-  categories: {
-    all: 'כל המוצרים',
-    wardrobe: 'חומרת ארונות',
-    board: 'חומרי לוח',
-    engineering: 'פתרונות הנדסיים',
-    handle: 'ידיות וכפתורים',
-    hinge: 'צירים',
-    slide: 'מסילות והזזה',
   },
   productCategories: {
     wardrobe: {

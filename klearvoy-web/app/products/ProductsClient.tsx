@@ -7,7 +7,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import type { ProductResponse } from '@/lib/api';
-import { collectMaterials, productDisplayName } from '@/lib/catalog';
+import { collectMaterials, productDisplayName, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
 
@@ -16,10 +16,15 @@ const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0
 interface ProductsClientProps {
   products: ProductResponse[];
   fetchError?: string;
-  /** 来自 ?series=<系列名>：必须命中真实数据才生效，脏 URL 不会导致空列表。 */
+  /** 来自 ?series=<slug>（兼容旧的中文系列名）：必须命中真实数据才生效，脏 URL 不会导致空列表。 */
   initialSeries?: string | null;
   /** 来自 ?category=<材质代码>：语义与后端 /api/products?category= 一致（材质筛选）。 */
   initialMaterial?: string | null;
+  /**
+   * 后端返回的总数。列表固定按 `size=500` 拉取，超过就会**静默截断** ——
+   * 渲染时用它和已加载条数比较，把静默失败变成可见提示。
+   */
+  totalElements?: number | null;
 }
 
 export default function ProductsClient({
@@ -27,6 +32,7 @@ export default function ProductsClient({
   fetchError,
   initialSeries = null,
   initialMaterial = null,
+  totalElements = null,
 }: ProductsClientProps) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
@@ -52,16 +58,31 @@ export default function ProductsClient({
   const urlSeries = searchParams.get('series') ?? initialSeries;
   const urlMaterial = searchParams.get('category') ?? initialMaterial;
 
-  const seriesNames = Array.from(new Set(products.map((p) => p.seriesName).filter(Boolean))).sort();
+  const seriesOptions = (() => {
+    // key 用 slug（各语言一致），没有 slug 的旧数据回退中文名；label 按当前语言取。
+    // 排序按键而不是按 label：label 在服务端与浏览器上可能因 locale 不同而顺序不一致，
+    // 那会造成 hydration 不匹配。
+    const map = new Map<string, string>();
+    for (const p of products) {
+      const key = seriesKeyFromProduct(p);
+      if (!key) continue;
+      if (!map.has(key)) map.set(key, seriesLabelFromProduct(p, lang));
+    }
+    return Array.from(map, ([key, label]) => ({ key, label })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  })();
   const materials = collectMaterials(products);
 
   // 初值必须命中真实数据才采用：否则一个过期/手写的 URL 会让页面显示空列表。
-  const activeSeries = urlSeries && products.some((p) => p.seriesName === urlSeries) ? urlSeries : null;
+  // 兼容两种键：新的 slug 与旧的中文系列名（老链接、收藏、外链都在用中文名）。
+  const matchesSeries = (p: ProductResponse, value: string) =>
+    seriesKeyFromProduct(p) === value || (p.seriesName ?? '').trim() === value;
+
+  const activeSeries = urlSeries && products.some((p) => matchesSeries(p, urlSeries)) ? urlSeries : null;
   const activeMaterial =
     urlMaterial && products.some((p) => p.material === urlMaterial) ? urlMaterial : null;
 
   const filteredProducts = products.filter(
-    (p) => (!activeSeries || p.seriesName === activeSeries) && (!activeMaterial || p.material === activeMaterial)
+    (p) => (!activeSeries || matchesSeries(p, activeSeries)) && (!activeMaterial || p.material === activeMaterial)
   );
 
   /** 把筛选组合写进地址栏（先删后加，避免留下空参数）。 */
@@ -85,6 +106,11 @@ export default function ProductsClient({
   };
 
   const hasFilters = activeSeries !== null || activeMaterial !== null;
+  /** 列表被 size=500 截断时的真实总数；没截断时为 null（不渲染提示）。 */
+  const truncatedTo =
+    typeof totalElements === 'number' && Number.isFinite(totalElements) && totalElements > products.length
+      ? totalElements
+      : null;
   const chipBase = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
   // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
@@ -108,10 +134,10 @@ export default function ProductsClient({
       {/* Filter — left aligned。
           top-20（80px）= 滚动后 Navbar 的实际高度（py-3 + h-14）；
           此前是 top-16（64px），筛选条会被压到固定导航栏下面。 */}
-      {(seriesNames.length > 0 || materials.length > 1) && (
+      {(seriesOptions.length > 0 || materials.length > 1) && (
         <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
-            {seriesNames.length > 0 && (
+            {seriesOptions.length > 0 && (
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
                 <button
                   type="button"
@@ -120,14 +146,14 @@ export default function ProductsClient({
                   className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
                   {t('products.allProducts')}
                 </button>
-                {seriesNames.map((s) => (
+                {seriesOptions.map((s) => (
                   <button
-                    key={s}
+                    key={s.key}
                     type="button"
-                    onClick={() => selectSeries(s)}
-                    aria-pressed={activeSeries === s}
-                    className={`${chipBase} ${activeSeries === s ? chipOn : chipOff}`}>
-                    {s}
+                    onClick={() => selectSeries(s.key)}
+                    aria-pressed={activeSeries === s.key}
+                    className={`${chipBase} ${activeSeries === s.key ? chipOn : chipOff}`}>
+                    {s.label}
                   </button>
                 ))}
               </div>
@@ -166,6 +192,19 @@ export default function ProductsClient({
             <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-400">{t('products.subtitle')}</p>
             <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('products.heading')}</h2>
           </div>
+
+          {/* 静默截断提示：列表固定按 size=500 拉取，超过后端会只返回前 500 条。
+              此前没有任何提示（属"静默失败"），这里用后端返回的 totalElements 把它变可见。 */}
+          {truncatedTo !== null && (
+            <div
+              role="status"
+              className="mb-8 rounded-2xl border border-amber-100 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+              {t('products.truncated', {
+                shown: formatCount(products.length, lang),
+                total: formatCount(truncatedTo, lang),
+              })}
+            </div>
+          )}
 
           {/* Count + 分项清除：筛选后明确"还剩几条"，并允许只撤掉其中一个条件
               （此前空结果时只能整体重置，用户想放松条件就得从头点）。 */}
