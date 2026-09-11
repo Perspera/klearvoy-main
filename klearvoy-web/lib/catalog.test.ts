@@ -218,6 +218,97 @@ describe('i18n 案例页文案（10 种语言）', () => {
 });
 
 /**
+ * 新闻动态页（/news）的语言包。
+ *
+ * 除了 key 齐备，这里守的是本轮修掉的一条**真实事故**：新闻页的错误文案此前是
+ * **硬编码中文字符串**（`'加载新闻失败，请刷新重试'`），其余 9 种语言的访客会看到中文报错，
+ * 与案例页是同一个坑。
+ */
+const REQUIRED_NEWS_KEYS = [
+  'title',
+  'heroSubtitle',
+  'all',
+  'featured',
+  'readMore',
+  'readFullArticle',
+  'loadMore',
+  'noNewsInCategory',
+  'viewAllNews',
+  'ctaTitle',
+  'ctaDescription',
+  'contactUs',
+  'close',
+  'inquire',
+  'heading',
+  'articleCount',
+  'showingCount',
+  'filterLabel',
+  'loading',
+  'errorTitle',
+  'errorHint',
+  'retry',
+  'emptyTitle',
+  'emptyHint',
+  'viewDetailsLabel',
+  'closeDialog',
+  'imageN',
+  'inquireMessage',
+] as const;
+
+const REQUIRED_NEWS_CATEGORIES = ['product', 'exhibition', 'company', 'industry'] as const;
+
+describe('i18n 新闻页文案（10 种语言）', () => {
+  it('news 节点包含页面用到的全部 key', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const news = dict.news as Record<string, unknown>;
+      for (const key of REQUIRED_NEWS_KEYS) {
+        expect(news[key], `${lang}.news.${key}`).toBeTypeOf('string');
+        expect((news[key] as string).length, `${lang}.news.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('四个分类标签齐备', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const categories = (dict.news as { categories: Record<string, unknown> }).categories;
+      for (const key of REQUIRED_NEWS_CATEGORIES) {
+        expect(typeof categories[key], `${lang}.news.categories.${key}`).toBe('string');
+        expect((categories[key] as string).length, `${lang}.news.categories.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('非中文语言里没有残留中文（本轮修的硬编码报错就是这一类）', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      if (lang === 'zh') continue;
+      const news = dict.news as unknown as Record<string, string>;
+      for (const key of REQUIRED_NEWS_KEYS) {
+        expect(news[key], `${lang}.news.${key} 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
+  });
+
+  it('带插值的文案保留了占位符', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const news = dict.news as unknown as Record<string, string>;
+      expect(news.articleCount, `${lang}.news.articleCount`).toContain('{{count}}');
+      expect(news.showingCount, `${lang}.news.showingCount`).toMatch(/\{\{shown\}\}[\s\S]*\{\{total\}\}/);
+      expect(news.viewDetailsLabel, `${lang}.news.viewDetailsLabel`).toContain('{{name}}');
+      expect(news.imageN, `${lang}.news.imageN`).toContain('{{name}}');
+      expect(news.inquireMessage, `${lang}.news.inquireMessage`).toContain('{{name}}');
+    }
+  });
+
+  it('咨询预填正文里带换行（\\n 必须是两字符转义，不能被写成真实换行）', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const news = dict.news as unknown as Record<string, string>;
+      expect(news.inquireMessage, `${lang}.news.inquireMessage`).toContain('\n');
+      expect(news.inquireMessage.split('\n').length, `${lang}.news.inquireMessage`).toBeGreaterThan(1);
+    }
+  });
+});
+
+/**
  * 死 key 回归锁。
  *
  * 这些 key 属于 Sanity 时代写死的静态内容（项目早已改为后端 CMS，见
