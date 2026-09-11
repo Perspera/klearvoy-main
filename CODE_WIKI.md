@@ -449,10 +449,10 @@ MySQL 8.x
 |---|---|---|
 | `/` | Client | 首页：Hero、关于简介、6 产品分类卡片、3 段工厂视频播放器(自定义进度条+播放列表)、CTA |
 | `/about` | Client | 公司介绍：Hero + 故事 + 4 项优势 |
-| `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列过滤；`data.ts` 含模拟数据(p1-p6)作静态 fallback |
+| `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成） |
 | `/products/[id]` | Server+Client+Skeleton | 服务端取产品 + 同系列相关产品(最多 3)，`notFound()` 兜底；loading 为骨架屏 |
-| `/cases` | Client | 案例展示，按行业 sector 过滤 |
-| `/news` | Client | 新闻列表，按分类过滤 |
+| `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤、弹窗看详情 |
+| `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤、弹窗读全文；输出 `CollectionPage` + `ItemList` |
 | `/contact` | Client | 联系表单；支持 URL 参数预填(`?subject=&message=`)用于"定制"跳转 |
 | `/download` | Client | 资源下载 + 视频预览 + EmailCaptureModal 邮箱采集 |
 | `/login` | Client | 贸易买家登录，成功后按角色跳转(ADMIN→`/admin`，否则 `/`) |
@@ -463,6 +463,13 @@ MySQL 8.x
 
 > **注（已核实，2026-09）**：旧版维基记载 `/products` 前台列表页提供「搜索 + 材质/系列/安装方式筛选 + 排序」，**与实现不符**，已核实并更正：该页实际只有**系列**与**材质**两组筛选，全部在客户端完成，筛选状态同步到地址栏 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退；**没有搜索框，也没有排序控件，也没有安装方式筛选**。后端 `GET /api/products` 虽然支持 `page`/`size`/`search`/`sortBy`/`sortDir`，但前台未接入前三个以外的用法（该页固定 `page=0&size=500`，筛选在客户端二次处理）。
 > 详情见《[产品中心与详情页优化-未完成与待决清单](./docx/产品中心与详情页优化-未完成与待决清单.md)》§3.4。
+>
+> **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
+> 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（`/news` 另有 `ItemList`），
+> 弹窗详情、筛选与"按语言本地化日期"留在客户端。两页的排序都**尊重后端的 `sortOrder`**，
+> 前台不再二次排序。详情见《[案例展示页优化-未完成与待决清单](./docx/案例展示页优化-未完成与待决清单.md)》
+> 与《[新闻动态页优化-未完成与待决清单](./docx/新闻动态页优化-未完成与待决清单.md)》。
+> 两页的**文章/案例都没有独立 URL**（后端无公开单条接口），因此不输出 `Article` 结构化数据。
 
 ### 6.3 公共组件
 
