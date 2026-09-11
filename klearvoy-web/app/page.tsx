@@ -91,21 +91,10 @@ const HomePage: React.FC = () => {
 
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-  /**
-   * 统计项：key 对应 i18n 的 home.statistics.*，10 种语言全部有翻译。
-   * 这是全页的签名元素 —— 深色底上的黄铜数字，像一块工厂铭牌。
-   */
-  const stats = [
-    { key: 'years', label: t('home.statistics.years'), value: t('home.statistics.yearsValue') },
-    { key: 'countries', label: t('home.statistics.countries'), value: t('home.statistics.countriesValue') },
-    { key: 'clients', label: t('home.statistics.clients'), value: t('home.statistics.clientsValue') },
-    { key: 'products', label: t('home.statistics.products'), value: t('home.statistics.productsValue') },
-  ];
-
   return (
     <div className="min-h-screen bg-white">
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative min-h-[100dvh] flex flex-col justify-center bg-zinc-950 overflow-hidden">
+      <section className="relative min-h-[100dvh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
@@ -127,26 +116,6 @@ const HomePage: React.FC = () => {
                 </Link>
               </div>
             </motion.div>
-          </div>
-        </div>
-
-        {/* ===== Stats — 黄铜铭牌（signature）：挂在 hero 底部，避免另起一节的暗色重复 ===== */}
-        <div className="relative z-10 w-full mt-auto">
-          <div className="border-t border-white/10">
-            <dl className="max-w-7xl mx-auto px-6 lg:px-8 py-8 grid grid-cols-2 lg:grid-cols-4">
-              {stats.map((s, i) => {
-                // 移动端 2×2：列 2 加左边框，行 2 加上边框；桌面 4 列：列 2/3/4 加左边框。
-                const secondCol = i % 2 === 1 ? 'pl-6 border-l border-white/10' : '';
-                const secondRow = i >= 2 ? 'pt-6 border-t border-white/10 lg:pt-0 lg:border-t-0' : '';
-                const desktopCol = i >= 2 ? 'lg:pl-6 lg:border-l lg:border-white/10' : '';
-                return (
-                  <div key={s.key} className={`${secondCol} ${secondRow} ${desktopCol}`}>
-                    <dt className="text-[11px] font-medium uppercase tracking-[0.25em] text-zinc-400">{s.label}</dt>
-                    <dd className="mt-2 font-mono text-3xl lg:text-4xl font-semibold tabular-nums text-accent">{s.value}</dd>
-                  </div>
-                );
-              })}
-            </dl>
           </div>
         </div>
       </section>
