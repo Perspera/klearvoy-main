@@ -1,4 +1,4 @@
-# Klearvoy Git 提交与推送手顺（2026-09-09）
+# Klearvoy Git 提交与推送手顺（2026-09-11 更新）
 
 > **适用环境**：Windows + PowerShell + GitHub HTTPS 远程
 > **仓库**：`https://github.com/Perspera/klearvoy-main.git`
@@ -52,8 +52,8 @@ git config user.email   # <redacted>@qq.com
 git fetch origin
 ```
 
-> ✅ **本地分支现状（2026-09 已处理）**：误建的本地分支 `maste` 已删除（它是 `main` 的祖先，删除无提交丢失），
-> 远端也只有 `main`。提交前仍建议用 `git branch` 确认当前在 `* main` 上。
+> ✅ **本地分支现状（2026-09-11 确认）**：当前在 `* main`；误建的本地分支 `maste` 已删除（它是 `main` 的祖先，删除无提交丢失）。
+> 另有 3 个**本地备份分支**：`backup/pre-msg-rewrite`、`backup/pre-msg-rewrite-2`、`backup/pre-msg-rewrite-cases`——只是历史存档，**不要推送到远端、也不要在它们上面提交**（远端只有 `main`）。提交前仍建议用 `git branch` 确认 `*` 号在 `main` 上。
 
 ---
 
@@ -90,7 +90,7 @@ git commit -m "fix(web): 修复产品页缓存不刷新的问题"
 | `feat` | 新功能 | `feat(backend): 新增联系表单导出接口` |
 | `fix` | 修 Bug | `fix(web): 修复导出按钮地址硬编码` |
 | `refactor` | 重构（不改行为） | `refactor(web): 统一 API 请求入口` |
-| `docs` | 文档 | `docs: 更新部署手顺` |
+| `docs` | 文档 | `docs: 四份部署文档合并为唯一《部署手顺》` |
 | `build` | 构建/依赖/配置 | `build(backend): 配置 maven 编译插件` |
 | `config` | 配置调整 | `config(backend): 关闭 JPA SQL 打印` |
 | `chore` | 杂项 | `chore: 移除无用文件` |
@@ -148,21 +148,41 @@ git status -sb
 ```powershell
 git add -A
 git commit -m "类型(范围): 中文描述"
-git pull --rebase origin main
+git fetch origin          # ⚠️ 不要写 git pull --rebase origin main（见第 4 步与第五节）
+git rebase origin/main
 git push origin main
 git status -sb
 ```
 
 ---
 
-## 四、只想推送已有提交（没有新改动时）
+## 四、积压提交的处理（`ahead N`，没有新改动时）
+
+`git status -sb` 里的 **`[ahead N]` 就是"本地已提交但还没推上去"的提交数**。本地攒了几个提交很常见（本仓库 2026-09 就积压过 7 个：系列 slug、首页重构、lint 债务等）。**一次 `push` 会把它们全部推上去**，不需要逐个处理。
+
+推送前先**看清要推什么**，避免把不想公开的提交一起带出去：
 
 ```powershell
-git status            # 显示 working tree clean + ahead N
+# 1. 列出所有「本地有、远端没有」的提交（从旧到新）
+git log --oneline origin/main..main
+
+# 2. 想细看某一个提交改了什么
+git show --stat <提交号>
+
+# 3. 确认工作区干净、且显示 ahead N
+git status
+```
+
+确认无误后按标准流程推送（`fetch` → `rebase` → `push`）：
+
+```powershell
 git fetch origin
 git rebase origin/main
 git push origin main
+git status -sb        # 期望 ## main...origin/main，无 ahead / behind
 ```
+
+> 若某个积压提交其实不该推，用 `git reset --soft HEAD~N`（保留改动回到工作区）或 `git revert <提交号>`（追加一个反向提交）处理；**不要** `git push -f`。
 
 ---
 
@@ -186,11 +206,35 @@ git push origin main
 1. **不要 `git push -f` / `--force`**：强推会覆盖远程历史，协作时会冲掉别人的提交。
 2. **不要 `git reset --hard`**：会丢弃未保存的工作区改动。需要撤销已暂存内容用 `git restore`。
 3. **不要在 `maste` 等误建分支上提交**：提交前必看 `git branch` 的 `*` 号位置。
-4. **不要提交 `.env.local`**：它是本地开发配置（localhost:8080），已被 gitignore 忽略；生产构建前也要确保它不污染产物（见《上线发布手顺》）。
+4. **不要提交 `.env.local`**：它是本地开发配置（localhost:8080），已被 gitignore 忽略；生产构建前也要确保它不污染产物（见《部署手顺》§7.1）。
 
 ---
 
-## 七、常用辅助命令
+## 七、提交前检查钩子（当前**未安装**）
+
+仓库已配好 `.pre-commit-config.yaml`（gitleaks 防凭据入仓 + 拦截 >2 MB 大文件 + 私钥/行尾钩子），但**本机尚未安装钩子**——`.git/hooks/pre-commit` 不存在，因此 `git commit` 不会触发这些检查，目前只靠 CI 的 secret-scan job 兜底。
+
+**查看是否已装：**
+
+```powershell
+Test-Path .git\hooks\pre-commit   # True=已装，False=未装
+```
+
+**建议启用（一次性，需要 Python/pip）：**
+
+```powershell
+pip install pre-commit
+pre-commit install                # 装到当前仓库
+pre-commit run --all-files        # 先全量跑一遍看现状
+```
+
+装好后每次 `git commit` 会先跑 gitleaks 等钩子；**钩子拦截时提交根本没发生**（不是推送失败），按提示改完再 `git add -A && git commit` 即可。临时跳过用 `git commit --no-verify`（仅限确认安全时）。
+
+> ⚠️ **别用 `**/*.sql` 这类大文件试探**：钩子会拦下 >2 MB 的文件，整库 dump 请放 `/opt/klearvoy/backup`（服务器）或走 gitignore，不要进仓库。
+
+---
+
+## 八、常用辅助命令
 
 ```powershell
 git log --oneline -10        # 查看最近提交
@@ -199,4 +243,16 @@ git diff                     # 查看未暂存的改动
 git diff --staged            # 查看已暂存待提交的改动
 git stash                    # 临时收起改动（pull 前救急用）
 git stash pop                # 恢复 stash 的改动
+git log --oneline origin/main..main   # 查看尚未推送的提交
+git show --stat <提交号>      # 查看某个提交改了哪些文件
+git branch -a                # 含远端分支（确认远端只有 origin/main）
 ```
+
+---
+
+**修订记录**
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| v1.0 | 2026-09-09 | 首版：stderr 红字≠失败、标准提交流程、常见报错对照、红线 |
+| v1.1 | 2026-09-11 | ① 修正 §三 一条龙里的 `git pull --rebase origin main`——该写法在本机 Git 2.40 会报 `Cannot rebase onto multiple branches`，与 §四/§五 自相矛盾，统一改为 `fetch` + `rebase` 两步；② 新增 §四「积压提交（ahead N）」处理：如何先 `git log origin/main..main` 核对再一次性推送；③ 新增 §七「提交前检查钩子」：本机 `pre-commit` **未安装**、启用方式与拦截含义；④ §一 补本地 `backup/*` 备份分支现状；⑤ 文档类型示例改为本次实际的提交信息 |
