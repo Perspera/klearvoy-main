@@ -113,6 +113,90 @@ describe('i18n 文案完整性（10 种语言）', () => {
   });
 });
 
+/**
+ * 案例展示页（/cases）的语言包。
+ *
+ * 这一组守的是本轮修掉的真实事故：案例页的错误文案此前是**硬编码中文字符串**
+ * （`'加载案例失败，请刷新重试'`），其余 9 种语言的访客会看到中文报错。
+ * 所以除了 key 齐备，还要断言非中文语言里不出现中文字符。
+ */
+const REQUIRED_CASES_KEYS = [
+  'title',
+  'allCases',
+  'heroSubtitle',
+  'viewDetails',
+  'ctaTitle',
+  'ctaDescription',
+  'contactUs',
+  'browseProducts',
+  'projectInquiry',
+  'inquireSimilarProject',
+  'close',
+  'subtitle',
+  'heading',
+  'loading',
+  'errorTitle',
+  'errorHint',
+  'retry',
+  'emptyTitle',
+  'emptyHint',
+  'noCasesInFilter',
+  'clearFilter',
+  'caseCount',
+  'showingCount',
+  'filterLabel',
+  'viewDetailsLabel',
+  'closeDialog',
+  'imageN',
+  'caseMeta',
+] as const;
+
+const REQUIRED_SECTORS = ['office', 'hotel', 'hospital', 'education', 'residential', 'retail'] as const;
+
+describe('i18n 案例页文案（10 种语言）', () => {
+  it('cases 节点包含页面用到的全部 key', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const cases = dict.cases as Record<string, unknown>;
+      for (const key of REQUIRED_CASES_KEYS) {
+        expect(cases[key], `${lang}.cases.${key}`).toBeTypeOf('string');
+        expect((cases[key] as string).length, `${lang}.cases.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('六个行业标签齐备（与后端 sector 口径一致）', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const sectors = (dict.cases as { sectors: Record<string, unknown> }).sectors;
+      for (const key of REQUIRED_SECTORS) {
+        expect(typeof sectors[key], `${lang}.cases.sectors.${key}`).toBe('string');
+        expect((sectors[key] as string).length, `${lang}.cases.sectors.${key} 为空`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('非中文语言里没有残留中文（本轮修的硬编码报错就是这一类）', () => {
+    const checked = ['errorTitle', 'errorHint', 'retry', 'emptyTitle', 'emptyHint', 'noCasesInFilter', 'clearFilter', 'loading'] as const;
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      if (lang === 'zh') continue;
+      const cases = dict.cases as unknown as Record<string, string>;
+      for (const key of checked) {
+        expect(cases[key], `${lang}.cases.${key} 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
+    }
+  });
+
+  it('带插值的文案保留了占位符', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const cases = dict.cases as unknown as Record<string, string>;
+      expect(cases.caseCount, `${lang}.cases.caseCount`).toContain('{{count}}');
+      expect(cases.showingCount, `${lang}.cases.showingCount`).toMatch(/\{\{shown\}\}.*\{\{total\}\}/);
+      expect(cases.viewDetailsLabel, `${lang}.cases.viewDetailsLabel`).toContain('{{name}}');
+      expect(cases.imageN, `${lang}.cases.imageN`).toContain('{{name}}');
+      expect(cases.caseMeta, `${lang}.cases.caseMeta`).toMatch(/\{\{index\}\}.*\{\{total\}\}/);
+    }
+  });
+});
+
 describe('productDisplayName（取名双向回退）', () => {
   it('按语言取对应字段', () => {
     const product = p({ nameCn: '铰链', nameEn: 'Hinge', companyCode: 'H-1' });
