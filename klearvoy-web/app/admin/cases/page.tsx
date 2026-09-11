@@ -27,10 +27,11 @@ export default function AdminCases() {
     setLoading(true);
     try {
       const r = await apiClient.getCases(page, 20);
-      if (r.success && r.data) { setCases(r.data.content || []); setTotalPages(r.data.totalPages || 0); }
+      if (r.success && r.data) { setCases((r.data.content as CaseItem[] | undefined) ?? []); setTotalPages(r.data.totalPages || 0); }
     } catch { setError('获取列表失败'); }
     finally { setLoading(false); }
   };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
   useEffect(() => { fetchData(); }, [page]);
 
   const msg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
@@ -72,7 +73,7 @@ export default function AdminCases() {
 
       <div className="admin-card overflow-hidden">
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
-         cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无案例，点击"新建案例"创建</p> :
+         cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无案例，点击“新建案例”创建</p> :
         <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
           {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
         </tr></thead>

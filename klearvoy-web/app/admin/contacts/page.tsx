@@ -15,9 +15,10 @@ export default function AdminContacts() {
 
   const fetchContacts = async () => {
     setLoading(true); setError('');
-    try { const r = await apiClient.getContacts(0, 100); if (r.success && r.data) { const d = r.data as any; setContacts(d.content && Array.isArray(d.content) ? d.content : Array.isArray(d) ? d : []); } } catch { setError('获取列表失败'); }
+    try { const r = await apiClient.getContacts(0, 100); if (r.success && r.data) { const d = r.data as { content?: ContactResponse[] } | ContactResponse[]; setContacts(Array.isArray(d) ? d : d.content && Array.isArray(d.content) ? d.content : []); } } catch { setError('获取列表失败'); }
     finally { setLoading(false); }
   };
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
   useEffect(() => { fetchContacts(); }, []);
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
@@ -67,7 +68,7 @@ export default function AdminContacts() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowModal(false)}>
           <div className="admin-card p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4"><h3 className="text-lg font-semibold" style={s}>联系详情</h3><button onClick={() => setShowModal(false)} className="p-1 rounded-lg cursor-pointer" style={sm}><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button></div>
-            <div className="grid grid-cols-2 gap-3 mb-4">{['name','email','phone','company','subject'].map(k => <div key={k}><label className="text-xs block mb-0.5" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as any)[k]}</label><p className="text-sm" style={s}>{(selected as any)[k] || '-'}</p></div>)}<div><label className="text-xs block mb-0.5" style={sm}>提交时间</label><p className="text-sm" style={ss}>{new Date(selected.createdAt).toLocaleString('zh-CN')}</p></div></div>
+            <div className="grid grid-cols-2 gap-3 mb-4">{['name','email','phone','company','subject'].map(k => <div key={k}><label className="text-xs block mb-0.5" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={s}>{(selected as unknown as Record<string, string>)[k] || '-'}</p></div>)}<div><label className="text-xs block mb-0.5" style={sm}>提交时间</label><p className="text-sm" style={ss}>{new Date(selected.createdAt).toLocaleString('zh-CN')}</p></div></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>留言内容</label><p className="text-sm p-3 rounded-xl" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{selected.message}</p></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>管理员回复</label><textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} className="w-full px-3 py-2.5 rounded-xl text-sm outline-none resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>状态</label><select value={selected.status} onChange={e => setSelected({ ...selected, status: e.target.value })} className="px-3 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 
 export default function GlobalError({
   error,
@@ -34,12 +35,14 @@ export default function GlobalError({
             >
               Try Again
             </button>
-            <a
+            {/* 用 next/link 而不是裸 <a>：裸 <a href="/"> 是整页刷新，
+                既丢掉客户端路由状态，也被 @next/next/no-html-link-for-pages 判为错误。 */}
+            <Link
               href="/"
               className="px-8 py-3 text-sm font-semibold text-[#8b8b96] rounded-full transition-all duration-300 cursor-pointer border border-[rgba(255,255,255,0.06)] hover:bg-[#1a1a24] hover:text-[#f1f1f3]"
             >
               Back to Home
-            </a>
+            </Link>
           </div>
         </div>
       </div>

@@ -53,7 +53,7 @@ export default function AdminLogs() {
     try {
       const r = await apiClient.getOperationLogs(page, 20, actionFilter || undefined, typeFilter || undefined);
       if (r.success && r.data) {
-        setLogs(r.data.content || []);
+        setLogs((r.data.content as LogEntry[] | undefined) ?? []);
         setTotalPages(r.data.totalPages || 0);
       }
     } catch {
@@ -61,6 +61,7 @@ export default function AdminLogs() {
     } finally { setLoading(false); }
   }, [page, actionFilter, typeFilter]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' };
