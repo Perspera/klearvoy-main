@@ -312,6 +312,7 @@ export default {
     browseProducts: 'Смотреть продукцию',
     projectInquiry: 'Запрос по проекту',
     inquireSimilarProject: 'Запрос о похожем проекте',
+    inquireMessage: 'Хочу обсудить проект, похожий на: {{name}}\nОтрасль: {{sector}}\n\nРасскажите подробнее о ваших возможностях...',
     close: 'Закрыть',
     // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
     subtitle: 'Проекты',

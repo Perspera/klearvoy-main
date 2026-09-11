@@ -312,6 +312,7 @@ export default {
     browseProducts: 'Pregledajte proizvode',
     projectInquiry: 'Upit o projektu',
     inquireSimilarProject: 'Raspitajte se o sličnom projektu',
+    inquireMessage: 'Želeo bih da se raspitam o projektu sličnom: {{name}}\nSektor: {{sector}}\n\nRecite mi više o svom iskustvu...',
     close: 'Zatvori',
     // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
     subtitle: 'Projekti',
