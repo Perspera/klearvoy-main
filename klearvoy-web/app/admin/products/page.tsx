@@ -40,9 +40,14 @@ export default function AdminProducts() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { fetchProducts(0, '', 'all', sortBy, sortDir); apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterials(res.data as { code: string; name: string }[]); }).catch(() => {}); if (searchParams.get('created') === '1') showMsg('产品创建成功'); else if (searchParams.get('updated') === '1') showMsg('产品更新成功'); }, [fetchProducts]);
-
   const showMsg = (msg: string) => { setSuccessMsg(msg); setTimeout(() => setSuccessMsg(''), 2000); };
+
+  // 放在 fetchProducts / showMsg 之后：effect 里引用"后面才声明的 const 函数"会触发
+  // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
+  // 后台"进入页面即取数"是这个页面的既有交互，改造成编译器友好写法需要把 loading 标志挪进各触发器，
+  // 属后台批量重构（需登录后台做回归），已记入 docx/优化点.md 的待办项。
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
+  useEffect(() => { fetchProducts(0, '', 'all', sortBy, sortDir); apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterials(res.data as { code: string; name: string }[]); }).catch(() => {}); if (searchParams.get('created') === '1') showMsg('产品创建成功'); else if (searchParams.get('updated') === '1') showMsg('产品更新成功'); }, [fetchProducts]);
 
   const handleSearch = (e: React.FormEvent) => { e.preventDefault(); fetchProducts(0, searchInput, selectedCategory, sortBy, sortDir); setSearchTerm(searchInput); };
   const handlePageChange = (page: number) => fetchProducts(page, searchTerm, selectedCategory, sortBy, sortDir);

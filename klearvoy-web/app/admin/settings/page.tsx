@@ -21,10 +21,6 @@ export default function AdminSettings() {
   const [editing, setEditing] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    fetchSettings();
-  }, []);
-
   const fetchSettings = async () => {
     setLoading(true);
     try {
@@ -47,6 +43,13 @@ export default function AdminSettings() {
       setLoading(false);
     }
   };
+
+  // 放在 fetchSettings 之后：effect 里引用"后面才声明的 const 函数"会触发
+  // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
+    fetchSettings();
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);

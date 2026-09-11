@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import Image from 'next/image';
+import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
-import { resolveContactPrefill } from '@/lib/contact-prefill';
+import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 
@@ -13,33 +14,34 @@ const subjectKeys: SubjectKey[] = ['inquiry', 'custom', 'order', 'partnership', 
 
 const ContactClient: React.FC = () => {
   const { t } = useTranslation();
+  const searchParams = useSearchParams();
 
-  const [formData, setFormData] = useState<ContactFormData>({ name: '', email: '', phone: '', company: '', subject: '', message: '' });
-  const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>('');
+  /**
+   * 预填直接在首次渲染时算出来，不再用 `useEffect` + `setState`：
+   * - 旧写法会多发一轮渲染（React Compiler 的 react-hooks/set-state-in-effect 也会报错），
+   *   而且首帧先画出空表单、再"跳"成预填内容；
+   * - 预填类型由发起页显式声明（`?type=custom` / `?type=project`），不再靠嗅探文案语言 ——
+   *   旧做法只在中文/英文下生效，其余 8~9 种语言一律命中不了。判断逻辑集中在
+   *   lib/contact-prefill.ts，有单测守着。
+   */
+  const prefill = resolveContactPrefillFromSearch(searchParams.toString());
+  const prefillSubject = searchParams.get('subject') ?? '';
+  const prefillMessage = searchParams.get('message') ?? '';
+
+  const [formData, setFormData] = useState<ContactFormData>(() => ({
+    name: '',
+    email: '',
+    phone: '',
+    company: '',
+    subject: prefillSubject,
+    message: prefillMessage,
+  }));
+  const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>(prefill.subjectKey ?? '');
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
-  const [isCustomizeRequest, setIsCustomizeRequest] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
-      const subject = urlParams.get('subject');
-      const message = urlParams.get('message');
-
-      if (subject || message) {
-        setFormData(prev => ({ ...prev, subject: subject || prev.subject, message: message || prev.message }));
-      }
-
-      // 预填类型由发起页显式声明（?type=custom / ?type=project），不再靠嗅探预填文案的语言：
-      // 旧做法只在中文/英文下生效，其余 8~9 种语言一律命中不了。
-      // 判断逻辑集中在 lib/contact-prefill.ts，有单测守着。
-      const prefill = resolveContactPrefill(urlParams);
-      if (prefill.showCustomizeNotice) setIsCustomizeRequest(true);
-      if (prefill.subjectKey) setSubjectKey(prefill.subjectKey);
-    }
-  }, []);
+  const [isCustomizeRequest, setIsCustomizeRequest] = useState(prefill.showCustomizeNotice);
 
   const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;

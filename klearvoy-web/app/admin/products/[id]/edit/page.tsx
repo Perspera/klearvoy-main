@@ -50,6 +50,7 @@ export default function AdminEditProduct() {
     }
   }, [productId]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
   useEffect(() => { fetchProduct(); }, [fetchProduct]);
 
   const handleSubmit = async (data: ProductFormData, uploadedUrls: string[]) => {

@@ -60,17 +60,19 @@ jobs:
       - name: 安装依赖
         run: npm ci
 
-      # 现状：仓库存在 75 个既有 ESLint 错误（React Compiler 规则、no-explicit-any 等），
-      # 与本次改动无关。先以"可见但不阻断"方式接入，避免 CI 一上线就全红；
-      # 清理到 0 后请删除 continue-on-error。
-      - name: ESLint（现状非阻断，见仓库 lint 债务）
+      # 该步骤现在是**真门禁**：仓库的 75 个既有 ESLint error 已全部清理（2026-09），
+      # 其中 20 处代码问题按规则修掉、10 处后台 set-state-in-effect 以带理由的
+      # eslint-disable 收敛并在 docx/优化点.md 的 OP-41 跟踪。剩余的 37 条 warning 不阻断。
+      # 新增 error 会让 CI 红，这正是目的。
+      - name: ESLint
         run: npm run lint
-        continue-on-error: true
 
       - name: 单元测试 (Vitest)
         run: npm test
 
-      # 生产构建需要 API 地址；CI 中留空即走相对路径，仅验证编译与静态生成是否通过
+      # 生产构建需要 API 地址：CI 里 NEXT_PUBLIC_API_URL 留空（浏览器走同域相对路径），
+      # 服务端渲染取数的绝对地址由运行时的 INTERNAL_API_BASE 决定（见 lib/server-api.ts），
+      # 因此这里只需验证编译与静态生成是否通过。
       - name: 生产构建
         run: npm run build
         env:

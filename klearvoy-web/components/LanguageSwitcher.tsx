@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { persistLanguage, resolveLang } from '@/lib/lang';
 import '../i18n';
 
 interface LanguageOption {
@@ -144,9 +145,8 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
 
   const handleSelect = (code: string) => {
     i18n.changeLanguage(code);
-    localStorage.setItem('language', code);
-    // 同步设置 cookie，确保 SSR 能读取到正确语言
-    document.cookie = `language=${code};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
+    // localStorage 给客户端 i18n，cookie 给 SSR（见 lib/lang.ts 的 persistLanguage 注释）
+    persistLanguage(resolveLang(code));
     setIsOpen(false);
   };
 

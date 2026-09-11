@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import FileUpload, { FileUploadRef } from '@/components/FileUpload';
+import FileUpload, { FileUploadRef, type UploadedFile } from '@/components/FileUpload';
 import { apiClient } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
@@ -23,7 +23,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
   const [formData, setFormData] = useState<ProductFormData>(initialData || { companyCode: '', nameCn: '', nameEn: '', installationMethod: '', material: '', seriesId: 0, subtype: '', status: '正常', remark: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
-  const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [seriesOptions, setSeriesOptions] = useState<{ id: number; name: string }[]>([]);
   const [materialOptions, setMaterialOptions] = useState<{ code: string; name: string }[]>([]);
   const [installOptions, setInstallOptions] = useState<{ code: string; name: string }[]>([]);
@@ -48,8 +48,8 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
     try { const res = await apiClient.checkCompanyCodeExists(code); if (res.success && res.data) setErrors(prev => ({ ...prev, companyCode: '该产品编码已存在' })); else setErrors(prev => { const n = { ...prev }; delete n.companyCode; return n; }); } catch {}
   };
 
-  const handleUploadReady = (newFiles: any[]) => {
-    const newUrls = newFiles.map((f: any) => f.fileUrl || f.url).filter(Boolean);
+  const handleUploadReady = (newFiles: UploadedFile[]) => {
+    const newUrls = newFiles.map((f) => f.fileUrl || f.url).filter((u): u is string => Boolean(u));
     setUploadedImageUrls(prev => [...prev, ...newUrls]);
     setUploadedFiles(prev => [...prev, ...newFiles]);
   };
@@ -57,11 +57,11 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
   const removeImage = async (index: number) => {
     const targetUrl = uploadedImageUrls[index];
     if (!existingImages.includes(targetUrl)) {
-      const file = uploadedFiles.find((f: any) => (f.fileUrl || f.url) === targetUrl);
+      const file = uploadedFiles.find((f) => (f.fileUrl || f.url) === targetUrl);
       if (file?.id) { try { await apiClient.deleteFile(file.id); } catch { console.error('Failed to delete file:', file.id); } }
     }
     setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
-    setUploadedFiles(prev => prev.filter((f: any) => (f.fileUrl || f.url) !== targetUrl));
+    setUploadedFiles(prev => prev.filter((f) => (f.fileUrl || f.url) !== targetUrl));
   };
 
   const moveImage = (from: number, to: number) => {
@@ -89,9 +89,9 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
     e.preventDefault(); if (!validate()) return;
     try {
       let finalUrls = [...uploadedImageUrls];
-      if (fileUploadRef.current) { const pending = await fileUploadRef.current.uploadFiles(); if (pending.length > 0) { const pendingUrls = pending.map((f: any) => f.fileUrl || f.url).filter(Boolean); finalUrls = [...finalUrls, ...pendingUrls]; setUploadedImageUrls(finalUrls); setUploadedFiles(prev => [...prev, ...pending]); } }
+      if (fileUploadRef.current) { const pending = await fileUploadRef.current.uploadFiles(); if (pending.length > 0) { const pendingUrls = pending.map((f) => f.fileUrl || f.url).filter((u): u is string => Boolean(u)); finalUrls = [...finalUrls, ...pendingUrls]; setUploadedImageUrls(finalUrls); setUploadedFiles(prev => [...prev, ...pending]); } }
       await onSubmit(formData, finalUrls);
-    } catch (err: any) { setErrors(prev => ({ ...prev, general: err.message || '操作失败' })); }
+    } catch (err) { setErrors(prev => ({ ...prev, general: err instanceof Error ? err.message : '操作失败' })); }
   };
 
   const inputStyle = (field: string): React.CSSProperties => ({ background: 'var(--admin-bg-hover)', border: `1px solid ${errors[field] ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`, color: 'var(--admin-text)' });
