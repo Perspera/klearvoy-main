@@ -52,6 +52,8 @@ git config user.email   # <redacted>@qq.com
 git fetch origin
 ```
 
+> ⚠️ **若上面第 4 步 `git fetch origin` 报 `Failed to connect to github.com port 443` 或 `Recv failure: Connection was reset`**：先别怀疑凭据。本机（2026-09-11 实测）**连不上 GitHub 的 HTTPS 443，但 SSH 通道正常**（`github.com:22`、`ssh.github.com:443` 均可达）。这种情况反复重试 HTTPS 不会恢复，**改用 SSH 推送即可**——见第五节末「HTTPS 不通时改用 SSH 推送」。
+
 > ✅ **本地分支现状（2026-09-11 确认）**：当前在 `* main`；误建的本地分支 `maste` 已删除（它是 `main` 的祖先，删除无提交丢失）。
 > 另有 3 个**本地备份分支**：`backup/pre-msg-rewrite`、`backup/pre-msg-rewrite-2`、`backup/pre-msg-rewrite-cases`——只是历史存档，**不要推送到远端、也不要在它们上面提交**（远端只有 `main`）。提交前仍建议用 `git branch` 确认 `*` 号在 `main` 上。
 
@@ -194,10 +196,66 @@ git status -sb        # 期望 ## main...origin/main，无 ahead / behind
 | `! [rejected] ... non-fast-forward` / `fetch first` | 远程有你没有的提交 | `git fetch origin` → `git rebase origin/main`，解决冲突后再 `git push origin main` |
 | `Cannot rebase onto multiple branches` | 本机 Git 2.40 不支持 `git pull --rebase origin main` 一条命令写法 | 拆成两步：`git fetch origin` → `git rebase origin/main` |
 | `src refspec main does not match any` | 分支名错或本地无提交 | `git branch` 确认在 main；`git rev-parse --verify HEAD` 确认有提交 |
-| `Failed to connect to github.com port 443` / `Couldn't connect to server` | 国内访问 GitHub 网络抖动（fetch 正常但 push 超时也常见） | **直接原样重试 1~2 次**，通常即恢复；公司/代理网络下设置：`git config --global http.proxy http://127.0.0.1:端口号`（不用时代理 `git config --global --unset http.proxy`） |
+| `Failed to connect to github.com port 443` / `Couldn't connect to server` | 国内访问 GitHub 网络抖动（fetch 正常但 push 超时也常见） | **先原样重试 1~2 次**；若连续 3 次以上都失败，说明本机到 GitHub 的 **HTTPS 443 不通**（不是抖动也不是凭据问题）→ 改用 SSH，见本节末「HTTPS 不通时改用 SSH 推送」。公司/代理网络下：`git config --global http.proxy http://127.0.0.1:端口号`（不用时 `git config --global --unset http.proxy`） |
+| `Recv failure: Connection was reset`（连续多次） | 同上，HTTPS 通道被重置 | 先 `ssh -T git@github.com` 确认 SSH 认证可用，然后用 SSH 地址推送 |
 | 本地改动会被覆盖 / `would be overwritten` | 有未提交改动挡道 | 先 `git stash` 暂存 → `git fetch origin` → `git rebase origin/main` → `git stash pop` 恢复 |
 | IDE 点"提交/推送"按钮无反应 | IDE 面板缓存或选错仓库 | 以 IDE 内置终端里的命令行为准；命令行能成功就是 IDE 问题，重启 IDE 或检查其 Git 可执行文件路径 |
 | 终端一片红字但有 `main -> main` | **不是错误**，见第〇节 | 看退出码和 `git status -sb` |
+
+### HTTPS 不通时改用 SSH 推送（2026-09-11 实测全程可用）
+
+**判断**（这一条区分「抖动」和「通道不通」，避免白重试）：
+
+```powershell
+# ① HTTPS 通道：不通时 curl 会在 20 秒后超时，HTTP 码为 000
+curl.exe -s -o NUL -m 25 -w "github HTTPS: %{http_code}`n" https://github.com/
+
+# ② SSH 通道：能认证成功会打印 Hi <你的用户名>! You've successfully authenticated
+ssh -o BatchMode=yes -T git@github.com
+# 注：GitHub 认证成功时 ssh 退出码是 1（它不提供 shell），这不算失败
+
+# ③ 只读验证远端可达（不推送）
+git ls-remote ssh://git@github.com/Perspera/klearvoy-main.git refs/heads/main
+```
+
+**推送（不改 `origin`，用显式 SSH 地址）**：
+
+```powershell
+# 1. 先确认本地领先的提交就是要推的（可选，见第四节）
+git log --oneline origin/main..main
+
+# 2. 用 SSH 地址快进推送（正常输出形如 7e823bf..23c0c6f  main -> main）
+git push ssh://git@github.com/Perspera/klearvoy-main.git main
+
+# 3. 校验：远端 ref 与本地 HEAD 完全一致才算成功
+git ls-remote ssh://git@github.com/Perspera/klearvoy-main.git refs/heads/main
+git rev-parse HEAD
+
+# 4. 关键一步：SSH 推送不会更新 HTTPS 远程的跟踪引用，
+#    不修的话 git status -sb 会一直显示 ahead N（假象）
+git update-ref refs/remotes/origin/main (git rev-parse main)
+git status -sb        # 期望 ## main...origin/main，无 ahead / behind
+```
+
+**想长期改走 SSH（可选，一次性）**——本机 `~/.ssh/config` 已配好 `github.com` 用 `id_ed25519`，直接切即可：
+
+```powershell
+git remote set-url origin git@github.com:Perspera/klearvoy-main.git
+git remote -v                                     # 确认已变为 git@github.com:...
+git fetch origin                                  # 验证 SSH 下 fetch 正常
+# 想切回 HTTPS：
+# git remote set-url origin https://github.com/Perspera/klearvoy-main.git
+```
+
+> **若 22 端口也被封**：在 `~/.ssh/config` 里把 Host 改为走 443（GitHub 官方支持）：
+> ```text
+> Host github.com
+>   HostName ssh.github.com
+>   Port 443
+>   User git
+>   IdentityFile ~/.ssh/id_ed25519
+> ```
+> 本机 2026-09-11 实测 `github.com:22` 与 `ssh.github.com:443` 均可达，未启用该回退。
 
 ---
 
@@ -256,3 +314,4 @@ git branch -a                # 含远端分支（确认远端只有 origin/main�
 |---|---|---|
 | v1.0 | 2026-09-09 | 首版：stderr 红字≠失败、标准提交流程、常见报错对照、红线 |
 | v1.1 | 2026-09-11 | ① 修正 §三 一条龙里的 `git pull --rebase origin main`——该写法在本机 Git 2.40 会报 `Cannot rebase onto multiple branches`，与 §四/§五 自相矛盾，统一改为 `fetch` + `rebase` 两步；② 新增 §四「积压提交（ahead N）」处理：如何先 `git log origin/main..main` 核对再一次性推送；③ 新增 §七「提交前检查钩子」：本机 `pre-commit` **未安装**、启用方式与拦截含义；④ §一 补本地 `backup/*` 备份分支现状；⑤ 文档类型示例改为本次实际的提交信息 |
+| v1.2 | 2026-09-11 | ① 实测确认本机**连不上 GitHub HTTPS 443**（`Recv failure: Connection was reset` 重试 4 次全败、curl 取回 HTTP 000），但 **SSH 通道正常**——已在 §五 新增「HTTPS 不通时改用 SSH 推送」：判断命令、`git push ssh://…` 快进推送、`update-ref` 修正跟踪引用（否则 `git status -sb` 永远假报 ahead N）、可选长期切 SSH、22 端口被封时改走 `ssh.github.com:443`；② §一 与 §五 报错表补「连续 3 次以上失败＝通道不通，别再重试」的判据 |
