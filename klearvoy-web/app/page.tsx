@@ -142,16 +142,6 @@ const HomePage: React.FC = () => {
               <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
               <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
-              <ul className="grid grid-cols-2 gap-4 mb-10">
-                <li className="border border-zinc-200 rounded-xl p-5">
-                  <span className="block text-sm font-semibold text-zinc-900 mb-1">{t('home.aboutQuality')}</span>
-                  <span className="block text-sm text-zinc-500">{t('home.aboutQualityDesc')}</span>
-                </li>
-                <li className="border border-zinc-200 rounded-xl p-5">
-                  <span className="block text-sm font-semibold text-zinc-900 mb-1">{t('home.aboutInnovation')}</span>
-                  <span className="block text-sm text-zinc-500">{t('home.aboutInnovationDesc')}</span>
-                </li>
-              </ul>
               <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
                 {t('home.learnMore')}
                 <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
