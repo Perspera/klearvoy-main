@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Series',
     showing: 'Showing {{shown}} of {{total}} items',
+    truncated: 'Only the first {{shown}} of {{total}} products are shown. Contact us for the complete catalog.',
     clearFilters: 'Clear filters',
     clearSeries: 'Clear series filter',
     clearMaterial: 'Clear material filter',
@@ -433,15 +434,6 @@ export default {
     downloads: 'Downloads',
     contact: 'Contact',
     privacyPolicy: 'Privacy Policy',
-  },
-  categories: {
-    all: 'All Products',
-    wardrobe: 'Wardrobe Hardware',
-    board: 'Board Materials',
-    engineering: 'Engineering Solutions',
-    handle: 'Handles & Knobs',
-    hinge: 'Hinges',
-    slide: 'Slides & Rails',
   },
   productCategories: {
     wardrobe: {

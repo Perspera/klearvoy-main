@@ -3,9 +3,33 @@
 import React from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { fetchSeriesGroups, seriesDisplayName, seriesKeyFromGroup, type SeriesGroup } from '@/lib/catalog';
 
 const Footer: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const [series, setSeries] = React.useState<SeriesGroup[]>([]);
+
+  /**
+   * 产品列显示**真实系列**。
+   *
+   * 此前这里写死了 6 个营销分类（`/products?category=wardrobe|board|…`），而 `?category=`
+   * 的真实语义是**材质代码**（ProductsClient 拿它与 `product.material` 比对）——
+   * 参数被静默忽略，点进去看到的是未筛选的完整列表，6 个链接全部形同虚设。
+   *
+   * 现在用系列磁贴同一份数据（`fetchSeriesGroups()`，与首页共用同一次请求、模块级 memo）：
+   * 链接键优先 slug（各语言同一个 URL），名称按当前语言取。
+   * 下拉不到数据时回退成一条"全部产品"，不再显示假筛选链接。
+   */
+  React.useEffect(() => {
+    let cancelled = false;
+    fetchSeriesGroups().then((groups) => {
+      if (!cancelled) setSeries(groups);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const quickLinks = [
     { name: t('nav.about'), href: '/about' },
@@ -16,14 +40,13 @@ const Footer: React.FC = () => {
     { name: t('nav.download'), href: '/download' },
   ];
 
-  const productLinks = [
-    { name: t('categories.wardrobe'), href: '/products?category=wardrobe' },
-    { name: t('categories.board'), href: '/products?category=board' },
-    { name: t('categories.engineering'), href: '/products?category=engineering' },
-    { name: t('categories.handle'), href: '/products?category=handle' },
-    { name: t('categories.hinge'), href: '/products?category=hinge' },
-    { name: t('categories.slide'), href: '/products?category=slide' },
-  ];
+  const productLinks =
+    series.length > 0
+      ? series.slice(0, 6).map((group) => ({
+          name: seriesDisplayName(group, lang),
+          href: `/products?series=${encodeURIComponent(seriesKeyFromGroup(group))}`,
+        }))
+      : [{ name: t('nav.products'), href: '/products' }];
 
   return (
     <footer className="bg-gray-900 text-white">

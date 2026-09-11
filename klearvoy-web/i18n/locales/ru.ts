@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Серия',
     showing: 'Показано {{shown}} из {{total}} товаров',
+    truncated: 'Показаны только первые {{shown}} из {{total}} товаров. Свяжитесь с нами, чтобы получить полный каталог.',
     clearFilters: 'Сбросить фильтры',
     clearSeries: 'Сбросить фильтр по серии',
     clearMaterial: 'Сбросить фильтр по материалу',
@@ -431,15 +432,6 @@ export default {
     downloads: 'Загрузки',
     contact: 'Контакты',
     privacyPolicy: 'Политика конфиденциальности',
-  },
-  categories: {
-    all: 'Вся продукция',
-    wardrobe: 'Фурнитура для гардеробных',
-    board: 'Плитные материалы',
-    engineering: 'Инженерные решения',
-    handle: 'Ручки и кнопки',
-    hinge: 'Петли',
-    slide: 'Направляющие и рельсы',
   },
   productCategories: {
     wardrobe: {
