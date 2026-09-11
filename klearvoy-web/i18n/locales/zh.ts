@@ -341,7 +341,6 @@ export default {
     title: '新闻动态',
     readMore: '阅读更多',
     all: '全部',
-    heroAlt: '新闻动态',
     heroSubtitle: '了解 Klearvoy 最新产品发布、展会活动与行业趋势',
     featured: '精选',
     readFullArticle: '阅读全文',
@@ -351,7 +350,6 @@ export default {
     ctaTitle: '想了解更多？',
     ctaDescription: '联系我们的团队，了解 Klearvoy 如何为您的下一个项目提供支持。',
     contactUs: '联系我们',
-    publishedOn: '发布于 ',
     close: '关闭',
     inquire: '咨询详情',
     // 新闻页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍 / 咨询预填）
