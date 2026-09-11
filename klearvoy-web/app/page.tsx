@@ -91,10 +91,21 @@ const HomePage: React.FC = () => {
 
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+  /**
+   * 统计项：key 对应 i18n 的 home.statistics.*，10 种语言全部有翻译。
+   * 这是全页的签名元素 —— 深色底上的黄铜数字，像一块工厂铭牌。
+   */
+  const stats = [
+    { key: 'years', label: t('home.statistics.years'), value: t('home.statistics.yearsValue') },
+    { key: 'countries', label: t('home.statistics.countries'), value: t('home.statistics.countriesValue') },
+    { key: 'clients', label: t('home.statistics.clients'), value: t('home.statistics.clientsValue') },
+    { key: 'products', label: t('home.statistics.products'), value: t('home.statistics.productsValue') },
+  ];
+
   return (
     <div className="min-h-screen bg-white">
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative min-h-[100dvh] flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative min-h-[100dvh] flex flex-col justify-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
@@ -102,6 +113,8 @@ const HomePage: React.FC = () => {
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <div className="max-w-2xl">
             <motion.div data-reveal initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
+              {/* 黄铜刻度线：全页 eyebrow 体系的起点 */}
+              <span aria-hidden="true" className="block h-[3px] w-12 bg-accent mb-8" />
               <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold text-white tracking-tight leading-none mb-6">{t('home.heroTitle')}</h1>
               <p className="text-lg text-zinc-400 leading-relaxed mb-10 max-w-lg">{t('home.heroSubtitle')}</p>
               <div className="flex gap-4">
@@ -114,6 +127,26 @@ const HomePage: React.FC = () => {
                 </Link>
               </div>
             </motion.div>
+          </div>
+        </div>
+
+        {/* ===== Stats — 黄铜铭牌（signature）：挂在 hero 底部，避免另起一节的暗色重复 ===== */}
+        <div className="relative z-10 w-full mt-auto">
+          <div className="border-t border-white/10">
+            <dl className="max-w-7xl mx-auto px-6 lg:px-8 py-8 grid grid-cols-2 lg:grid-cols-4">
+              {stats.map((s, i) => {
+                // 移动端 2×2：列 2 加左边框，行 2 加上边框；桌面 4 列：列 2/3/4 加左边框。
+                const secondCol = i % 2 === 1 ? 'pl-6 border-l border-white/10' : '';
+                const secondRow = i >= 2 ? 'pt-6 border-t border-white/10 lg:pt-0 lg:border-t-0' : '';
+                const desktopCol = i >= 2 ? 'lg:pl-6 lg:border-l lg:border-white/10' : '';
+                return (
+                  <div key={s.key} className={`${secondCol} ${secondRow} ${desktopCol}`}>
+                    <dt className="text-[11px] font-medium uppercase tracking-[0.25em] text-zinc-400">{s.label}</dt>
+                    <dd className="mt-2 font-mono text-3xl lg:text-4xl font-semibold tabular-nums text-accent">{s.value}</dd>
+                  </div>
+                );
+              })}
+            </dl>
           </div>
         </div>
       </section>
@@ -133,10 +166,23 @@ const HomePage: React.FC = () => {
               </div>
             </div>
             <div className="lg:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">{t('nav.about')}</p>
+              <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">
+                <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+                {t('nav.about')}
+              </p>
               <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
               <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
+              <ul className="grid grid-cols-2 gap-4 mb-10">
+                <li className="border border-zinc-200 rounded-xl p-5">
+                  <span className="block text-sm font-semibold text-zinc-900 mb-1">{t('home.aboutQuality')}</span>
+                  <span className="block text-sm text-zinc-500">{t('home.aboutQualityDesc')}</span>
+                </li>
+                <li className="border border-zinc-200 rounded-xl p-5">
+                  <span className="block text-sm font-semibold text-zinc-900 mb-1">{t('home.aboutInnovation')}</span>
+                  <span className="block text-sm text-zinc-500">{t('home.aboutInnovationDesc')}</span>
+                </li>
+              </ul>
               <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
                 {t('home.learnMore')}
                 <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
@@ -149,9 +195,19 @@ const HomePage: React.FC = () => {
       {/* ===== Products — Zig-zag asymmetric (taste-skill: NO 3-column grid) ===== */}
       <section className="py-32 bg-zinc-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="mb-16">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">{t('nav.products')}</p>
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">{t('home.featuredProducts')}</h2>
+          <div className="mb-16 flex flex-wrap items-end justify-between gap-6">
+            <div className="max-w-2xl">
+              <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">
+                <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+                {t('nav.products')}
+              </p>
+              <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.featuredProducts')}</h2>
+              <p className="text-zinc-500 leading-relaxed">{t('home.featuredProductsDesc')}</p>
+            </div>
+            <Link href="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors group shrink-0">
+              {t('home.viewAll')}
+              <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+            </Link>
           </div>
           <ProductShowcase />
         </div>
@@ -160,7 +216,10 @@ const HomePage: React.FC = () => {
       {/* ===== Video ===== */}
       <section className="py-32 bg-zinc-950 relative overflow-hidden">
         <div className="max-w-[1200px] mx-auto px-6 lg:px-8 relative z-10">
-          <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">{t('home.factoryVideo.label')}</p>
+          <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">
+            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+            {t('home.factoryVideo.label')}
+          </p>
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('home.factoryVideo.title')}</h2>
           <p className="text-zinc-400 leading-relaxed mb-8 max-w-2xl">{t('home.factoryVideo.description')}</p>
 
@@ -205,6 +264,11 @@ const HomePage: React.FC = () => {
       {/* ===== CTA ===== */}
       <section className="py-32 bg-white">
         <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
+          <p className="flex items-center justify-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">
+            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+            {t('home.contactCTA.tagline')}
+            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+          </p>
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.contactCTA.title')}</h2>
           <p className="text-zinc-500 leading-relaxed mb-8">{t('home.contactCTA.subtitle')}</p>
           <div className="flex gap-4 justify-center">
