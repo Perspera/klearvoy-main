@@ -313,6 +313,25 @@ export default {
     projectInquiry: 'Project Inquiry',
     inquireSimilarProject: 'Inquire About Similar Project',
     close: 'Close',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: 'Projects',
+    heading: 'Selected Projects',
+    loading: 'Loading cases…',
+    errorTitle: 'Unable to load cases',
+    // 不再硬编码中文错误串（其余 9 种语言的访客此前会看到中文报错）
+    errorHint: 'Please try again, or contact us directly for project references.',
+    retry: 'Retry',
+    emptyTitle: 'No cases published yet',
+    emptyHint: 'Project case studies are being updated. Please check back soon or contact us for references.',
+    noCasesInFilter: 'No cases in this category',
+    clearFilter: 'Show all cases',
+    caseCount: '{{count}} cases',
+    showingCount: 'Showing {{shown}} / {{total}}',
+    filterLabel: 'Filter by sector',
+    viewDetailsLabel: 'View case: {{name}}',
+    closeDialog: 'Close case details',
+    imageN: '{{name}} — image',
+    caseMeta: 'Case {{index}} of {{total}}',
     sectors: {
       office: 'Office',
       hotel: 'Hotel',
@@ -320,40 +339,6 @@ export default {
       education: 'Education',
       residential: 'Residential',
       retail: 'Retail',
-    },
-    officeProject: {
-      title: 'Office Project',
-      description: 'Complete office furniture solution for a multinational corporation.',
-      client: 'Global Tech Company',
-    },
-    hotelProject: {
-      title: 'Hotel Renovation',
-      description: 'Bespoke furniture solutions for a 5-star hotel chain.',
-      client: 'Luxury Hotel Group',
-    },
-    'office-tower': {
-      title: 'Multinational Corp Headquarters',
-      description: 'Supplied over 2,000 premium handles, hinges, and sliding systems for a 40-story headquarters tower. Custom finish matched the architectural vision while meeting strict fire safety and durability standards.',
-    },
-    'luxury-hotel': {
-      title: 'Five-Star Hotel Renovation',
-      description: 'Delivered bespoke wardrobe hardware and bathroom fittings for 350 guest rooms across a luxury hotel chain. Coordinated with international design team to achieve a cohesive, elegant aesthetic throughout.',
-    },
-    'hospital-wing': {
-      title: 'Hospital New Wing Fit-Out',
-      description: 'Provided anti-bacterial coated handles and heavy-duty hinge systems for a new 500-bed hospital wing. All products met healthcare-grade hygiene certifications and operational durability requirements.',
-    },
-    'university-dorm': {
-      title: 'University Dormitory Complex',
-      description: 'Outfitted 1,200 student accommodation units with durable, cost-effective furniture hardware. Solution balanced budget constraints with long-term maintenance considerations for high-traffic use.',
-    },
-    'villa-compound': {
-      title: 'Luxury Villa Community',
-      description: 'Custom-designed exclusive hardware collection for 80 high-end villas. Each piece was individually crafted with premium materials including brass, stainless steel, and hand-finished surfaces.',
-    },
-    'retail-chain': {
-      title: 'National Retail Chain Rollout',
-      description: 'Rapid deployment of standardized hardware kits across 150+ retail store locations nationwide. Established a streamlined supply chain and quality assurance process for ongoing store expansion.',
     },
   },
   news: {
