@@ -1,246 +1,54 @@
-'use client';
+import type { Metadata } from 'next';
+import HomeClient from './HomeClient';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
-import React from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
-import { useTranslation } from 'react-i18next';
-import { motion, useReducedMotion } from 'framer-motion';
-import ProductShowcase from '../components/home/ProductShowcase';
+/**
+ * 首页（服务端组件）：只负责 metadata，正文在 HomeClient。
+ *
+ * 为什么必须拆（与 /about 同一套理由）：正文此前整体是 `'use client'`，而**客户端组件不能导出
+ * metadata**，于是首页只能吃根布局的默认 title/description。
+ *
+ * 需要说清楚的是：**首页今天并不缺 SEO 标签** —— 根布局 `app/layout.tsx` 的默认值本来就是
+ * 为首页写的（title.default / description / canonical=SITE_URL / twitter），实测值与下面的
+ * 声明完全一致。这一层买到的是另外三件事：
+ *   1. **所有权**：以后改根布局不会再连带改掉首页的元数据（现在两者是同一份值）；
+ *   2. **服务端渲染能力**：首页要放服务端取数的区块（例如"最新动态"）时，必须有一个服务端页面；
+ *   3. 首页可以有自己独立的 JSON-LD / OG 覆盖（当前无需）。
+ *
+ * 刻意**不**按 cookie 语言本地化 title/description：全站 SEO 口径是"只做 en"
+ * （爬虫不带 cookie 永远拿到 en，见《新闻动态页优化-未完成与待决清单》§二-3）。
+ * 若将来决定做，语言包里的 `home.heroTitle` / `home.aboutDescription1` 可直接复用。
+ */
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
-const videoList = [
-  { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4' },
-  { key: 'productionLine', src: '/assets/videos/factory-production-line.mp4' },
-  { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4' },
-];
+const HOME_TITLE = 'Klearvoy | Professional Hardware Furniture Solutions';
+const HOME_DESCRIPTION =
+  'Premium hardware furniture manufacturer integrating R&D, design, production and global sales. Durable hinges, handles, slides and wardrobe hardware for commercial and residential spaces.';
 
-const HomePage: React.FC = () => {
-  const { t } = useTranslation();
-  const reduceMotion = useReducedMotion();
-  const videoRef = React.useRef<HTMLVideoElement>(null);
-  const [activeVideo, setActiveVideo] = React.useState(0);
-  const [isPlaying, setIsPlaying] = React.useState(false);
-  const [currentTime, setCurrentTime] = React.useState(0);
-  const [duration, setDuration] = React.useState(0);
-  const [progress, setProgress] = React.useState(0);
-
-  const switchVideo = (index: number) => {
-    setActiveVideo(index);
-    setIsPlaying(false);
-  };
-
-  /**
-   * 重新加载当前媒体源。
-   * src 挂在 <video> 自身的 src 属性上（不是 <source> 子节点）：React 修改 <source> 的 src
-   * 不会触发资源选择算法，只有调用 load() 或修改媒体元素自身的 src 才会 —— 原先在 setState
-   * 之后同步调用 load()，此时 DOM 还没更新，等于重新加载了旧视频，切换列表看起来生效但画面不变。
-   */
-  React.useEffect(() => {
-    videoRef.current?.load();
-  }, [activeVideo]);
-
-  const handlePlayPause = () => {
-    if (!videoRef.current) return;
-    if (videoRef.current.paused) { videoRef.current.play(); setIsPlaying(true); }
-    else { videoRef.current.pause(); setIsPlaying(false); }
-  };
-
-  const handleTimeUpdate = () => {
-    if (videoRef.current) { setCurrentTime(videoRef.current.currentTime); setProgress((videoRef.current.currentTime / (videoRef.current.duration || 1)) * 100); }
-  };
-
-  const handleLoadedMetadata = () => {
-    if (videoRef.current) setDuration(videoRef.current.duration);
-  };
-
-  /**
-   * 定位到指定时间，并同步 UI 状态。
-   * 注意：暂停状态下不会持续触发 timeupdate，因此不能只改 el.currentTime ——
-   * 否则键盘/点击定位后进度条宽度与 aria-valuenow 会停在旧值。
-   */
-  const seekTo = (time: number) => {
-    const el = videoRef.current;
-    if (!el || !Number.isFinite(el.duration)) return;
-    const clamped = Math.min(Math.max(time, 0), el.duration);
-    el.currentTime = clamped;
-    setCurrentTime(clamped);
-    setProgress((clamped / (el.duration || 1)) * 100);
-  };
-
-  const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = videoRef.current;
-    if (!el) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
-  };
-
-  const seekBy = (delta: number) => {
-    const el = videoRef.current;
-    if (!el) return;
-    seekTo(el.currentTime + delta);
-  };
-
-  /** 自定义控制条没有原生 controls，键盘可达性必须自己实现。 */
-  const handleProgressKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (e.key === 'Home') { e.preventDefault(); seekTo(0); return; }
-    if (e.key === 'End') { e.preventDefault(); seekTo(el.duration); return; }
-    if (e.key === 'ArrowRight') { e.preventDefault(); seekBy(5); return; }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); seekBy(-5); }
-  };
-
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-  return (
-    <div className="min-h-screen bg-white">
-      {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative min-h-[100dvh] flex items-center bg-zinc-950 overflow-hidden">
-        <div className="absolute inset-0">
-          <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
-        </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
-          <div className="max-w-2xl">
-            <motion.div data-reveal initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
-              {/* 黄铜刻度线：全页 eyebrow 体系的起点 */}
-              <span aria-hidden="true" className="block h-[3px] w-12 bg-accent mb-8" />
-              <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold text-white tracking-tight leading-none mb-6">{t('home.heroTitle')}</h1>
-              <p className="text-lg text-zinc-400 leading-relaxed mb-10 max-w-lg">{t('home.heroSubtitle')}</p>
-              <div className="flex gap-4">
-                <Link href="/products" className="bg-white text-zinc-900 px-8 py-4 text-sm font-semibold tracking-wide rounded-2xl hover:bg-zinc-100 transition-all active:scale-[0.98] inline-flex items-center gap-2">
-                  {t('home.exploreProducts')}
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-                </Link>
-                <Link href="/contact" className="border border-zinc-600 text-white px-8 py-4 text-sm font-semibold tracking-wide rounded-2xl hover:bg-white/5 transition-all">
-                  {t('home.contactUs')}
-                </Link>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== About — Split layout (taste-skill: asymmetric) ===== */}
-      <section className="py-32 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-center">
-            <div className="lg:col-span-3 relative">
-              <div className="absolute -top-4 -left-4 w-full h-full border border-zinc-200 rounded-2xl" />
-              <div className="relative h-[480px] rounded-2xl overflow-hidden">
-                {/* 原用 production-equipment-reference.png：它只有 618px 宽、且是竖版 618x1154，
-                    放进这个约 704x480 的横版盒会 1.14 倍放大并丢掉约 64% 的画面高度。
-                    改用同目录的横版 engineering-solution-scene.png（1210x678，缩到 0.71 倍），
-                    在现有资产里这是与"生产/工程"文案最匹配且分辨率足够的一张。 */}
-                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Production" fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
-              </div>
-            </div>
-            <div className="lg:col-span-2">
-              <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">
-                <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-                {t('nav.about')}
-              </p>
-              <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
-              <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
-              <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
-              <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
-                {t('home.learnMore')}
-                <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ===== Products — Zig-zag asymmetric (taste-skill: NO 3-column grid) ===== */}
-      <section className="py-32 bg-zinc-50">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="mb-16 flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">
-                <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-                {t('nav.products')}
-              </p>
-              <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.featuredProducts')}</h2>
-              <p className="text-zinc-500 leading-relaxed">{t('home.featuredProductsDesc')}</p>
-            </div>
-            <Link href="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors group shrink-0">
-              {t('home.viewAll')}
-              <svg className="w-4 h-4 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-            </Link>
-          </div>
-          <ProductShowcase />
-        </div>
-      </section>
-
-      {/* ===== Video ===== */}
-      <section className="py-32 bg-zinc-950 relative overflow-hidden">
-        <div className="max-w-[1200px] mx-auto px-6 lg:px-8 relative z-10">
-          <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-3">
-            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-            {t('home.factoryVideo.label')}
-          </p>
-          <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('home.factoryVideo.title')}</h2>
-          <p className="text-zinc-400 leading-relaxed mb-8 max-w-2xl">{t('home.factoryVideo.description')}</p>
-
-          {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）。
-              preload 保持 metadata：实测 preload="none" 时浏览器在首次 play 之前拿不到 duration，
-              自定义进度条会停在 0:00/0:00 且拖动/键盘定位全部无效 —— 那是把性能优化做成了功能回归。
-              视频体积（22~24MB、且 moov 在文件尾部导致无 faststart）需要在资产侧重新编码解决。
-              已知缺口：工厂视频有音轨但无字幕轨（WCAG 1.2.2），补 captions 需要字幕稿 + .vtt 资产。 */}
-          <div className="rounded-2xl overflow-hidden bg-black mb-4">
-            <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
-              {t('home.factoryVideo.browserFallback')}
-            </video>
-          </div>
-
-          {/* Progress bar — matches video width */}
-          <div className="flex items-center gap-3">
-            <button onClick={handlePlayPause} aria-label={isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')} className="w-8 h-8 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-              <svg aria-hidden="true" className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">{isPlaying ? <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /> : <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />}</svg>
-            </button>
-            <span className="text-white/60 text-xs font-mono w-10 text-right shrink-0">{fmt(currentTime)}</span>
-            <div role="slider" tabIndex={0} aria-label={t('home.factoryVideo.title')} aria-valuemin={0} aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)} aria-valuenow={Math.round(currentTime)} aria-valuetext={fmt(currentTime)} className="flex-1 h-1 bg-white/10 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70" onClick={handleProgressClick} onKeyDown={handleProgressKeyDown}>
-              <div className="h-full bg-white/60 rounded-full" style={{ width: `${progress}%` }} />
-            </div>
-            <span className="text-white/60 text-xs font-mono w-10 shrink-0">{fmt(duration)}</span>
-          </div>
-
-          {/* Playlist */}
-          <div className="flex gap-3 mt-6">
-            {videoList.map((v, i) => (
-              <button key={v.key} onClick={() => switchVideo(i)}
-                className={`flex items-center gap-2 text-left px-4 py-2.5 rounded-xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
-                <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${activeVideo === i ? 'bg-white text-zinc-900' : 'bg-white/10 text-white/60'}`}>
-                  <svg className="w-3 h-3 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
-                </span>
-                <span className={`font-medium ${activeVideo === i ? 'text-white' : 'text-white/70'}`}>{t(`download.videos.${v.key}`)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ===== CTA ===== */}
-      <section className="py-32 bg-white">
-        <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <p className="flex items-center justify-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">
-            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-            {t('home.contactCTA.tagline')}
-            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-          </p>
-          <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.contactCTA.title')}</h2>
-          <p className="text-zinc-500 leading-relaxed mb-8">{t('home.contactCTA.subtitle')}</p>
-          <div className="flex gap-4 justify-center">
-            <Link href="/contact" className="bg-zinc-900 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] inline-flex items-center gap-2">
-              {t('home.contactCTA.button')}
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
-            </Link>
-            <Link href="/download" className="border border-zinc-200 text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all">{t('home.downloadCatalog')}</Link>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
+export const metadata: Metadata = {
+  // 必须用 absolute：根布局的 title.template 是 '%s | Klearvoy'，直接写字符串会被再包一层，
+  // 变成 "… | Klearvoy | Klearvoy"。absolute 表示"就是这一串，别再套模板"。
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
+  // openGraph / twitter 与根布局的取值一致，这里显式声明以固定住内页分享卡片的行为；
+  // 两块的站级字段都来自共享常量（页面自己写 openGraph 会**整体替换**父级对象）。
+  openGraph: {
+    ...OPEN_GRAPH_SHARED,
+    url: SITE_URL,
+    title: HOME_TITLE,
+    description:
+      'Premium hardware furniture manufacturer with 15+ years experience. Durable, functional hardware solutions for offices, hotels, hospitals, schools, and homes.',
+  },
+  twitter: {
+    ...TWITTER_SHARED,
+    title: HOME_TITLE,
+    description:
+      'Premium hardware furniture manufacturer. Durable, functional hardware solutions for commercial and residential spaces.',
+  },
+  // alternates 不在这里声明：根布局给的是 canonical=SITE_URL，正是首页要的值；
+  // metadata 是逐字段合并，这里省略即继承，避免写出 "/" 与 SITE_URL 的尾斜杠差异。
 };
 
-export default HomePage;
+export default function HomePage() {
+  return <HomeClient />;
+}
