@@ -33,7 +33,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-async function getProducts(): Promise<{ products: ProductResponse[]; error?: string }> {
+async function getProducts(): Promise<{
+  products: ProductResponse[];
+  totalElements?: number;
+  error?: string;
+}> {
   try {
     // 为什么保持 cache:'no-store' + size=500（对应《项目优化审核报告》C1）：
     // ① 列表筛选全部在客户端做，服务端分页要连前端筛选状态机一起改；
@@ -60,7 +64,8 @@ async function getProducts(): Promise<{ products: ProductResponse[]; error?: str
     if (json.success && json.data) {
       // PageResponse 格式: data.content 包含产品数组
       if (json.data.content && Array.isArray(json.data.content)) {
-        return { products: json.data.content };
+        // totalElements 用于把"超过 size=500 被静默截断"变成可见提示（见 ProductsClient）
+        return { products: json.data.content, totalElements: json.data.totalElements };
       }
       // 兼容直接返回数组
       if (Array.isArray(json.data)) {
@@ -88,13 +93,15 @@ export default async function ProductsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
-  const { products, error } = await getProducts();
+  const { products, totalElements, error } = await getProducts();
 
   return (
     <ProductsClient
       products={products}
+      totalElements={totalElements}
       fetchError={error}
-      // series = 系列名（首页磁贴传入）；category = 材质代码（与后端 /api/products?category= 语义一致）
+      // series = 系列的 URL 键（优先 slug，旧链接可能是中文名）；
+      // category = 材质代码（与后端 /api/products?category= 语义一致）
       initialSeries={firstParam(params.series)}
       initialMaterial={firstParam(params.category)}
     />

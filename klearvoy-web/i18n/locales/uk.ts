@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Серія',
     showing: 'Показано {{shown}} з {{total}} товарів',
+    truncated: 'Показано лише перші {{shown}} з {{total}} товарів. Зв’яжіться з нами, щоб отримати повний каталог.',
     clearFilters: 'Скинути фільтри',
     clearSeries: 'Скинути фільтр серії',
     clearMaterial: 'Скинути фільтр матеріалу',
@@ -431,15 +432,6 @@ export default {
     downloads: 'Завантаження',
     contact: 'Контакти',
     privacyPolicy: 'Політика конфіденційності',
-  },
-  categories: {
-    all: 'Вся продукція',
-    wardrobe: 'Фурнітура для гардеробних',
-    board: 'Плитні матеріали',
-    engineering: 'Інженерні рішення',
-    handle: 'Ручки та кнопки',
-    hinge: 'Петлі',
-    slide: 'Напрямні та рейки',
   },
   productCategories: {
     wardrobe: {

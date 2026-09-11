@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages, productSpecs } from '@/lib/catalog';
+import { productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
 
@@ -165,9 +165,10 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             <div className="flex flex-col lg:col-span-2">
               {product.seriesName && (
                 <Link
-                  href={`/products?series=${encodeURIComponent(product.seriesName)}`}
+                  // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
+                  href={`/products?series=${encodeURIComponent(seriesKeyFromProduct(product))}`}
                   className="mb-4 inline-flex min-h-11 w-fit items-center rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  {product.seriesName}
+                  {seriesLabelFromProduct(product, lang)}
                 </Link>
               )}
               <h1 className="mb-2 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{productName}</h1>

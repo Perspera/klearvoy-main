@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Série',
     showing: 'Exibindo {{shown}} de {{total}} produtos',
+    truncated: 'Apenas os primeiros {{shown}} de {{total}} produtos são exibidos. Fale conosco para o catálogo completo.',
     clearFilters: 'Limpar filtros',
     clearSeries: 'Limpar filtro de série',
     clearMaterial: 'Limpar filtro de material',
@@ -431,15 +432,6 @@ export default {
     downloads: 'Downloads',
     contact: 'Contato',
     privacyPolicy: 'Política de Privacidade',
-  },
-  categories: {
-    all: 'Todos os Produtos',
-    wardrobe: 'Ferragens para Guarda-Roupas',
-    board: 'Materiais para Painéis',
-    engineering: 'Soluções de Engenharia',
-    handle: 'Puxadores e Maçanetas',
-    hinge: 'Dobradiças',
-    slide: 'Corrediças e Trilhos',
   },
   productCategories: {
     wardrobe: {

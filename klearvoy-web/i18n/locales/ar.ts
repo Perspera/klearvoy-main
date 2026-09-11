@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'السلسلة',
     showing: 'يتم عرض {{shown}} من {{total}} منتجاً',
+    truncated: 'يتم عرض أول {{shown}} من {{total}} منتجاً فقط. تواصل معنا للحصول على الكتالوج الكامل.',
     clearFilters: 'مسح عوامل التصفية',
     clearSeries: 'مسح تصفية السلسلة',
     clearMaterial: 'مسح تصفية المادة',
@@ -431,15 +432,6 @@ export default {
     downloads: 'التحميلات',
     contact: 'اتصل بنا',
     privacyPolicy: 'سياسة الخصوصية',
-  },
-  categories: {
-    all: 'جميع المنتجات',
-    wardrobe: 'أجهزة الخزائن',
-    board: 'مواد الألواح',
-    engineering: 'حلول هندسية',
-    handle: 'المقابض والأزرار',
-    hinge: 'المفصلات',
-    slide: 'المسارات والقضبان',
   },
   productCategories: {
     wardrobe: {

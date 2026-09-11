@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Serija',
     showing: 'Prikazano {{shown}} od {{total}} proizvoda',
+    truncated: 'Prikazano je samo prvih {{shown}} od {{total}} proizvoda. Kontaktirajte nas za kompletan katalog.',
     clearFilters: 'Obriši filtere',
     clearSeries: 'Obriši filter serije',
     clearMaterial: 'Obriši filter materijala',
@@ -431,15 +432,6 @@ export default {
     downloads: 'Preuzimanja',
     contact: 'Kontakt',
     privacyPolicy: 'Politika privatnosti',
-  },
-  categories: {
-    all: 'Svi proizvodi',
-    wardrobe: 'Hardver za ormare',
-    board: 'Pločasti materijali',
-    engineering: 'Inženjerska rešenja',
-    handle: 'Ručke i dugmad',
-    hinge: 'Šarke',
-    slide: 'Klizači i šine',
   },
   productCategories: {
     wardrobe: {

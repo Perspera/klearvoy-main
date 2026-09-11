@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Seria',
     showing: 'Wyświetlane {{shown}} z {{total}} produktów',
+    truncated: 'Wyświetlane jest tylko pierwszych {{shown}} z {{total}} produktów. Skontaktuj się z nami, aby otrzymać pełny katalog.',
     clearFilters: 'Wyczyść filtry',
     clearSeries: 'Wyczyść filtr serii',
     clearMaterial: 'Wyczyść filtr materiału',
@@ -432,15 +433,6 @@ export default {
     downloads: 'Do pobrania',
     contact: 'Kontakt',
     privacyPolicy: 'Polityka prywatności',
-  },
-  categories: {
-    all: 'Wszystkie produkty',
-    wardrobe: 'Okucia do garderób',
-    board: 'Materiały płytowe',
-    engineering: 'Rozwiązania inżynieryjne',
-    handle: 'Uchwyty i gałki',
-    hinge: 'Zawiasy',
-    slide: 'Prowadnice i szyny',
   },
   productCategories: {
     wardrobe: {

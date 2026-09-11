@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: 'Serie',
     showing: 'Mostrando {{shown}} de {{total}} productos',
+    truncated: 'Solo se muestran los primeros {{shown}} de {{total}} productos. Contáctenos para el catálogo completo.',
     clearFilters: 'Borrar filtros',
     clearSeries: 'Borrar filtro de serie',
     clearMaterial: 'Borrar filtro de material',
@@ -431,15 +432,6 @@ export default {
     downloads: 'Descargas',
     contact: 'Contacto',
     privacyPolicy: 'Política de Privacidad',
-  },
-  categories: {
-    all: 'Todos los Productos',
-    wardrobe: 'Herrajes para Armarios',
-    board: 'Materiales para Tableros',
-    engineering: 'Soluciones de Ingeniería',
-    handle: 'Tiradores y Pomos',
-    hinge: 'Bisagras',
-    slide: 'Guías y Rieles',
   },
   productCategories: {
     wardrobe: {

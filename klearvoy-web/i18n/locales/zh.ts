@@ -250,6 +250,7 @@ export default {
     // 筛选/计数区（列表页）
     filterSeriesLabel: '系列',
     showing: '当前显示 {{shown}} / {{total}} 款产品',
+    truncated: '仅显示前 {{shown}} 款，共 {{total}} 款。需要完整目录请联系我们。',
     clearFilters: '清除筛选',
     clearSeries: '清除系列筛选',
     clearMaterial: '清除材质筛选',
@@ -432,15 +433,6 @@ export default {
     downloads: '资料下载',
     contact: '联系我们',
     privacyPolicy: '隐私政策',
-  },
-  categories: {
-    all: '全部产品',
-    wardrobe: '衣柜五金',
-    board: '板材',
-    engineering: '工程解决方案',
-    handle: '拉手和旋钮',
-    hinge: '铰链',
-    slide: '滑轨',
   },
   productCategories: {
     wardrobe: {
