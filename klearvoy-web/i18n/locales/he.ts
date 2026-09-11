@@ -312,6 +312,7 @@ export default {
     browseProducts: 'עיין במוצרים',
     projectInquiry: 'שאלת פרויקט',
     inquireSimilarProject: 'שאל על פרויקט דומה',
+    inquireMessage: 'אני רוצה להתייעץ לגבי פרויקט דומה ל: {{name}}\nסקטור: {{sector}}\n\nספרו לי עוד על הניסיון שלכם...',
     close: 'סגור',
     // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
     subtitle: 'פרויקטים',

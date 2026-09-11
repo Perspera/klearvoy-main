@@ -131,6 +131,7 @@ const REQUIRED_CASES_KEYS = [
   'browseProducts',
   'projectInquiry',
   'inquireSimilarProject',
+  'inquireMessage',
   'close',
   'subtitle',
   'heading',
@@ -193,7 +194,27 @@ describe('i18n 案例页文案（10 种语言）', () => {
       expect(cases.viewDetailsLabel, `${lang}.cases.viewDetailsLabel`).toContain('{{name}}');
       expect(cases.imageN, `${lang}.cases.imageN`).toContain('{{name}}');
       expect(cases.caseMeta, `${lang}.cases.caseMeta`).toMatch(/\{\{index\}\}.*\{\{total\}\}/);
+      // 占位符之间隔着换行转义（\n），所以用 [\s\S] 而不是 .（. 不匹配换行）
+      expect(cases.inquireMessage, `${lang}.cases.inquireMessage`).toMatch(/\{\{name\}\}[\s\S]*\{\{sector\}\}/);
     }
+  });
+
+  /**
+   * 预填链路已改为显式 type（lib/contact-prefill.ts），下面这条守的是"别再退回去靠文案嗅探"：
+   * 旧实现嗅探 'Customize'，而各语言包的 products.customize 大多不含它 ——
+   * 也就是说这条路只在中文下有效。断言这些取值确实"不可嗅探"，即显式 type 是唯一可靠手段。
+   */
+  it('products.customize 的取值大多不含 "Customize"（说明不能靠嗅探文案判类型）', () => {
+    const notSniffable: string[] = [];
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const products = dict.products as unknown as Record<string, string>;
+      const value = products.customize;
+      expect(typeof value, `${lang}.products.customize`).toBe('string');
+      if (!value.includes('Customize')) notSniffable.push(lang);
+    }
+    // 除中文（含"定制"）外，其余语言的取值都不含 'Customize' —— 旧实现在这些语言下全部失效
+    expect(notSniffable.length).toBeGreaterThanOrEqual(9);
+    expect(notSniffable).toContain('en'); // 连英文都是全大写 CUSTOMIZE，旧嗅探同样不命中
   });
 });
 
