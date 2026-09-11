@@ -313,6 +313,24 @@ export default {
     projectInquiry: '项目咨询',
     inquireSimilarProject: '咨询类似项目',
     close: '关闭',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: '项目案例',
+    heading: '精选项目',
+    loading: '正在加载案例…',
+    errorTitle: '暂时无法加载案例数据',
+    errorHint: '请稍后重试，或直接联系我们获取项目案例资料。',
+    retry: '重试',
+    emptyTitle: '暂未发布案例',
+    emptyHint: '案例资料正在整理中，请稍后再来查看，或联系我们获取项目资料。',
+    noCasesInFilter: '该分类暂无案例',
+    clearFilter: '查看全部案例',
+    caseCount: '共 {{count}} 个案例',
+    showingCount: '当前显示 {{shown}} / {{total}}',
+    filterLabel: '按行业筛选',
+    viewDetailsLabel: '查看案例：{{name}}',
+    closeDialog: '关闭案例详情',
+    imageN: '{{name}} — 案例图片',
+    caseMeta: '第 {{index}} 个案例，共 {{total}} 个',
     sectors: {
       office: '办公空间',
       hotel: '酒店',
@@ -320,40 +338,6 @@ export default {
       education: '教育',
       residential: '住宅',
       retail: '商业零售',
-    },
-    officeProject: {
-      title: '办公项目',
-      description: '为跨国公司提供完整的办公家具解决方案。',
-      client: '全球科技公司',
-    },
-    hotelProject: {
-      title: '酒店装修',
-      description: '为五星级酒店连锁提供定制家具解决方案。',
-      client: '豪华酒店集团',
-    },
-    'office-tower': {
-      title: '跨国公司总部大厦',
-      description: '为一座40层总部大厦提供超过2,000件高端拉手、铰链和滑轨系统。定制表面处理完美契合建筑设计理念，同时满足严格的防火安全和耐用性标准。',
-    },
-    'luxury-hotel': {
-      title: '五星级酒店整体翻新',
-      description: '为一家豪华连锁酒店的350间客房提供定制衣柜五金和浴室配件。与国际设计团队紧密协作，确保整体风格统一优雅。',
-    },
-    'hospital-wing': {
-      title: '医院新楼装修工程',
-      description: '为一座500张床位的新建医院大楼提供抗菌涂层拉手和重型铰链系统。所有产品均达到医疗级卫生认证和运营耐用性要求。',
-    },
-    'university-dorm': {
-      title: '大学宿舍综合楼',
-      description: '为1,200套学生公寓配置耐用且性价比较高的家具五金。方案在高流量使用场景下平衡了预算限制与长期维护需求。',
-    },
-    'villa-compound': {
-      title: '高端别墅社区',
-      description: '为80栋高端别墅量身定制专属五金系列。每件产品均采用黄铜、不锈钢等高级材质，手工精饰表面处理。',
-    },
-    'retail-chain': {
-      title: '全国连锁门店推广',
-      description: '在全国150+零售门店快速部署标准化五金套件。建立了高效的供应链和质量保障流程，支持门店持续扩展。',
     },
   },
   news: {
