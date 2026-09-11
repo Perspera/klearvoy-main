@@ -331,6 +331,10 @@ const REMOVED_NEWS_KEYS = [
   'european-market-entry',
   'hotel-partnership',
   'design-award-2025',
+  // 日期标签改为 <time> 的机器可读值 + 本地化格式，不再靠拼接一个"尾部带不可见空格"的短句
+  'publishedOn',
+  // hero 图是装饰图（标题已在正文里），alt 留空
+  'heroAlt',
 ] as const;
 
 const REMOVED_CASES_KEYS = ['client', 'heroAlt', 'noCasesInCategory', 'viewAllCases', 'projectInquiry'] as const;

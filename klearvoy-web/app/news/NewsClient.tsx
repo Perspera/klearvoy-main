@@ -1,222 +1,510 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { formatCount, formatDate, isoDatePart } from '@/lib/format';
+import {
+  articleBody,
+  articleCategory,
+  articleDateValue,
+  articleHasImage,
+  articleSummary,
+  articleTitle,
+  categoryKeys,
+  categoryLabel,
+  categoryStyle,
+  featuredArticle as pickFeaturedArticle,
+  type NewsArticle,
+} from '@/lib/news';
 
-interface NewsArticle {
-  id: number;
-  title: string;
-  titleEn: string;
-  summary: string;
-  summaryEn: string;
-  content: string;
-  contentEn: string;
-  category: string;
-  image: string;
-  featured: boolean;
-  publishedAt: string;
-  createdAt: string;
+/**
+ * 新闻动态页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
+ *
+ * 本轮修掉的缺陷（详见 docx/新闻动态页优化-未完成与待决清单.md）：
+ * - 整页在 useEffect 里取数 → 首屏 HTML 只有一个 spinner，一条新闻正文都没有。
+ * - 报错文案硬编码中文（`'加载新闻失败，请刷新重试'`），其余 9 种语言的访客会看到中文，
+ *   且"刷新"按钮走 window.location.reload() 会整页重载并丢掉当前筛选。
+ * - `let arts = articles; ... arts.sort()` 在无筛选时**就地排序了 state 数组**，
+ *   同时把后台的 sortOrder 排序权丢掉了（后端是 sortOrder asc + createdAt desc）。
+ * - 卡片是带 onClick 的 <div>：键盘完全打不开弹窗、读屏不认为可交互；精选卡也一样。
+ * - 弹窗没有 Escape 关闭、没有焦点管理（打开后焦点留在背景、关闭后不归还）、
+ *   背景可滚动、也没有 aria-modal / aria-labelledby；关闭按钮是无标签的 40px 图标按钮。
+ * - 分类徽章配色 `badgeColors[category]` 无兜底 → 未知分类渲染成 className="... undefined"；
+ *   筛选项只来自前台硬编码的 4 项 → 数据里的新分类既无筛选项也无法收窄。
+ * - 日期只用 `isZh ? 'zh-CN' : 'en-US'`：其余 8 种语言一律看到英文月份。
+ * - 三种空态混同（"一条都没发布"也说"该分类暂无新闻"），且无筛选时"查看全部新闻"点了没效果。
+ * - 筛选条 `sticky top-16`(64px) 被滚动后的固定导航栏(80px)压住；筛选按钮约 40px 高、
+ *   非激活态对比度不足、缺 aria-pressed 与分组语义。
+ */
+
+export type { NewsArticle };
+
+interface NewsClientProps {
+  /** 服务端取回的已发布新闻。取数失败时为空数组。 */
+  initialArticles: NewsArticle[];
+  /** 服务端取数失败时的原因（用于区分"没有数据"与"加载失败"）。 */
+  initialError?: boolean;
 }
 
-const catLabels: Record<string, { en: string; zh: string }> = {
-  product: { en: 'Product', zh: '产品发布' },
-  exhibition: { en: 'Exhibition', zh: '展会动态' },
-  company: { en: 'Company', zh: '公司新闻' },
-  industry: { en: 'Industry', zh: '行业洞察' },
-};
-const badgeColors: Record<string, string> = {
-  product: 'bg-blue-50 text-blue-700', exhibition: 'bg-amber-50 text-amber-700',
-  company: 'bg-emerald-50 text-emerald-700', industry: 'bg-violet-50 text-violet-700',
-};
+/** 每次"加载更多"追加的条数。 */
+const PAGE_SIZE = 6;
 
-export default function NewsClient() {
+export default function NewsClient({ initialArticles, initialError = false }: NewsClientProps) {
   const { t, i18n } = useTranslation();
-  const isZh = i18n.language === 'zh';
-  const [articles, setArticles] = useState<NewsArticle[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [selectedArticle, setSelectedArticle] = useState<NewsArticle | null>(null);
-  const [visibleCount, setVisibleCount] = useState(6);
+  const lang = i18n.language;
 
-  useEffect(() => {
-    apiClient.getPublicNews()
-      .then(d => { if (d.success && d.data) setArticles(d.data); })
-      .catch(() => setError('加载新闻失败，请刷新重试'))
-      .finally(() => setLoading(false));
+  const [articles, setArticles] = React.useState<NewsArticle[]>(initialArticles);
+  const [error, setError] = React.useState(initialError);
+  const [retrying, setRetrying] = React.useState(false);
+  const [activeCategory, setActiveCategory] = React.useState<string | null>(null);
+  const [selected, setSelected] = React.useState<NewsArticle | null>(null);
+  const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
+
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const triggerRef = React.useRef<HTMLElement | null>(null);
+
+  const closeModal = React.useCallback(() => setSelected(null), []);
+
+  /** 客户端重试：服务端已经取过一次并失败时，允许用户原地重来，不整页重载。 */
+  const retry = React.useCallback(async () => {
+    setRetrying(true);
+    try {
+      const res = await apiClient.getPublicNews();
+      if (res.success && Array.isArray(res.data)) {
+        setArticles(res.data as NewsArticle[]);
+        setError(false);
+      } else {
+        setError(true);
+      }
+    } catch {
+      setError(true);
+    } finally {
+      setRetrying(false);
+    }
   }, []);
 
-  const getTitle = (a: NewsArticle) => isZh ? a.title : (a.titleEn || a.title);
-  const getDesc = (a: NewsArticle) => isZh ? a.summary : (a.summaryEn || a.summary);
-  const getContent = (a: NewsArticle) => isZh ? a.content : (a.contentEn || a.content);
-  const getDate = (a: NewsArticle) => {
-    const d = a.publishedAt || a.createdAt;
-    return d ? new Date(d).toLocaleDateString(isZh ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  // 弹窗键盘可达性：Escape 关闭。
+  React.useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeModal();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selected, closeModal]);
+
+  // 弹窗打开期间锁定背景滚动，避免背景跟着滚（视觉上像是两层页面在动）。
+  React.useEffect(() => {
+    if (!selected) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [selected]);
+
+  // 焦点管理：打开时把焦点移进弹窗（否则读屏与键盘还停在背景文档上），
+  // 关闭时归还到触发它的那张卡（否则焦点掉回 <body>，键盘用户要重新 Tab 一遍）。
+  React.useEffect(() => {
+    if (!selected) return;
+    closeButtonRef.current?.focus();
+    return () => {
+      triggerRef.current?.focus();
+      triggerRef.current = null;
+    };
+  }, [selected]);
+
+  const openArticle = (article: NewsArticle, trigger: HTMLElement) => {
+    triggerRef.current = trigger;
+    setSelected(article);
   };
 
-  const filteredArticles = useMemo(() => {
-    let arts = articles;
-    if (activeCategory) arts = arts.filter(a => a.category === activeCategory);
-    return arts.sort((a, b) => new Date(b.publishedAt || b.createdAt).getTime() - new Date(a.publishedAt || a.createdAt).getTime());
-  }, [articles, activeCategory]);
+  /** Tab / Shift+Tab 焦点循环，避免键盘用户 Tab 到弹窗背后的页面内容。 */
+  const onDialogKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Tab' || !dialogRef.current) return;
+    const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && active === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
-  const visibleArticles = filteredArticles.slice(0, visibleCount);
-  const hasMore = visibleCount < filteredArticles.length;
-  const featuredArticle = articles.find(a => a.featured);
+  const hasArticles = articles.length > 0;
+  const hasFilter = activeCategory !== null;
 
-  const categories = [
-    { key: null, label: t('news.all') },
-    ...Object.entries(catLabels).map(([k]) => ({ key: k, label: t(`news.categories.${k}`) })),
-  ];
+  // 精选位只在"未筛选"时出现：否则筛到"公司新闻"时顶部仍挂着一条产品新闻，与筛选自相矛盾。
+  const featured = hasFilter ? null : pickFeaturedArticle(articles);
+
+  const filtered = hasFilter
+    ? articles.filter((article) => articleCategory(article) === activeCategory)
+    : articles;
+
+  // 未筛选时把精选那篇从网格里去掉：同一篇文章不该在首屏出现两次。
+  const listed = featured ? filtered.filter((article) => article.id !== featured.id) : filtered;
+  const visible = listed.slice(0, visibleCount);
+  const hasMore = visibleCount < listed.length;
+
+  const filterKeys = categoryKeys(articles);
+
+  /** 日期：按当前语言本地化，并用 <time> 给出机器可读值。 */
+  const renderDate = (article: NewsArticle) => {
+    const iso = articleDateValue(article);
+    if (!iso) return null;
+    return (
+      /* suppressHydrationWarning：Node 与浏览器可能带不同版本的 ICU/CLDR 数据，
+         月份写法在极端情况下会差一个字符。时区差异已由 formatDate() 按 UTC 解释消除，
+         这里只兜住 ICU 版本差异，避免整棵树 hydration 失败。 */
+      <time dateTime={isoDatePart(iso) ?? undefined} suppressHydrationWarning className="text-sm text-zinc-500">
+        {formatDate(iso, lang)}
+      </time>
+    );
+  };
+
+  const renderBadge = (article: NewsArticle, className = '') => {
+    const category = articleCategory(article);
+    if (!category) return null;
+    return (
+      <span className={`inline-block rounded-lg px-2.5 py-1 text-xs font-medium ${categoryStyle(category)} ${className}`}>
+        {categoryLabel(category, t)}
+      </span>
+    );
+  };
+
+  const chipBase = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
+  const chipOn = 'bg-zinc-900 text-white';
+  const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
+
+  const selectedName = selected ? articleTitle(selected, lang) : '';
+  const selectedBody = selected ? articleBody(selected, lang) : '';
+  const selectedHasImage = selected ? articleHasImage(selected) : false;
 
   return (
     <div className="min-h-screen bg-white">
       {/* Hero */}
-      <section className="relative min-h-[50vh] flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
         <div className="absolute inset-0">
-          {/* 同 about：618px 竖版图铺 100vw 会放大近 3 倍，改用现有横版 home-banner-bg.png */}
-          <Image src="/assets/images/hero/home-banner-bg.png" alt={t('news.heroAlt')} fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
+          {/* 装饰图（标题已经在正文里，alt 留空，避免读屏重复播报） */}
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
-          <h1 className="text-4xl md:text-5xl font-semibold text-white tracking-tight mb-4">{t('news.title')}</h1>
-          <p className="text-zinc-400 text-lg max-w-xl">{t('news.heroSubtitle')}</p>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
+          <h1 className="mb-4 text-4xl font-semibold tracking-tight text-white md:text-5xl">{t('news.title')}</h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 md:text-base">{t('news.heroSubtitle')}</p>
         </div>
       </section>
 
-      {/* Featured */}
-      {featuredArticle && (
-        <section className="py-16 bg-white">
-          <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <div className="relative rounded-2xl overflow-hidden border border-zinc-100 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300 cursor-pointer" onClick={() => setSelectedArticle(featuredArticle)}>
+      {/* Featured：只放后端顺序里的第一篇精选；筛选态下整块不渲染 */}
+      {featured && (
+        <section className="bg-white py-16">
+          <div className="mx-auto max-w-7xl px-6 lg:px-8">
+            <article className="group relative overflow-hidden rounded-2xl border border-zinc-100 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+              {/* 整卡可点：铺满卡片的原生 <button>（内容为空，可访问名来自 aria-label）。
+                  为什么不用"按钮包住内容"：<button> 里放 <h2>/<div> 既是无效的 phrasing content，
+                  读屏也**不会**把按钮内部的 h2 当标题暴露出来 —— 于是标题层级与卡片可点两者都要不了。
+                  覆盖式按钮让标题保持真标题，整卡命中区与键盘可达性照旧。 */}
+              <button
+                type="button"
+                onClick={(e) => openArticle(featured, e.currentTarget)}
+                aria-haspopup="dialog"
+                aria-label={t('news.viewDetailsLabel', { name: articleTitle(featured, lang) })}
+                className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
+              />
               <div className="grid grid-cols-1 lg:grid-cols-2">
                 <div className="relative h-72 lg:h-96">
-                  {featuredArticle.image ? (
-                    <Image src={featuredArticle.image} alt={getTitle(featuredArticle)} fill className="object-cover" sizes="50vw" loading="lazy" />
+                  {articleHasImage(featured) ? (
+                    <Image
+                      src={featured.image as string}
+                      alt={articleTitle(featured, lang)}
+                      fill
+                      className="object-cover"
+                      sizes="(min-width: 1024px) 50vw, 100vw"
+                      quality={85}
+                    />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-zinc-100 text-zinc-300"><svg className="w-16 h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg></div>
+                    <div className="flex h-full w-full items-center justify-center bg-zinc-100">
+                      <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                    </div>
                   )}
-                  <div className="absolute top-4 left-4"><span className="bg-zinc-900 text-white px-3 py-1 text-xs font-medium rounded-full">{t('news.featured')}</span></div>
-                </div>
-                <div className="p-8 lg:p-12 flex flex-col justify-center bg-zinc-50">
-                  <div className="flex items-center gap-3 mb-3">
-                    <span className={`inline-block px-2.5 py-1 text-xs font-medium rounded-lg ${badgeColors[featuredArticle.category]}`}>{t(`news.categories.${featuredArticle.category}`, { defaultValue: featuredArticle.category })}</span>
-                    <span className="text-sm text-zinc-400">{getDate(featuredArticle)}</span>
+                  <div className="absolute left-4 top-4">
+                    <span className="rounded-full bg-zinc-900 px-3 py-1 text-xs font-medium text-white">{t('news.featured')}</span>
                   </div>
-                  <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-zinc-900 mb-4">{getTitle(featuredArticle)}</h2>
-                  <p className="text-zinc-500 leading-relaxed mb-6">{getDesc(featuredArticle)}</p>
-                  <span className="inline-flex items-center text-sm font-medium text-zinc-600 gap-1">{t('news.readFullArticle')} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></span>
+                </div>
+                <div className="flex flex-col justify-center bg-zinc-50 p-8 lg:p-12">
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    {renderBadge(featured)}
+                    {renderDate(featured)}
+                  </div>
+                  <h2 className="mb-4 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{articleTitle(featured, lang)}</h2>
+                  <p className="mb-6 leading-relaxed text-zinc-600 line-clamp-3">{articleSummary(featured, lang)}</p>
+                  <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700">
+                    {t('news.readFullArticle')}
+                    <svg aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                  </span>
                 </div>
               </div>
-            </div>
+            </article>
           </div>
         </section>
       )}
 
-      {/* Filter */}
-      <section className="py-8 bg-white sticky top-16 z-20 border-b border-zinc-100">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          {error && (
-            <div className="mb-4 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm flex items-center gap-2">
-              {error}
-              <button onClick={() => window.location.reload()} className="ml-auto text-xs underline cursor-pointer">刷新</button>
+      {/* 筛选条：没有文章时不渲染（此时一个筛选按钮都没有，留着只是占位）。
+          top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16（64px）会被压在导航栏下面。 */}
+      {hasArticles && !error && (
+        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
+          <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('news.filterLabel')}>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCategory(null);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                aria-pressed={!hasFilter}
+                className={`${chipBase} ${!hasFilter ? chipOn : chipOff}`}>
+                {t('news.all')}
+              </button>
+              {filterKeys.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory(key);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  aria-pressed={activeCategory === key}
+                  className={`${chipBase} ${activeCategory === key ? chipOn : chipOff}`}>
+                  {categoryLabel(key, t)}
+                </button>
+              ))}
+            </div>
+
+            {/* 计数：只在筛选时出现，让"少了几条"这件事可见 */}
+            {hasFilter && (
+              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
+                {t('news.showingCount', {
+                  shown: formatCount(filtered.length, lang),
+                  total: formatCount(articles.length, lang),
+                })}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 列表 */}
+      <section className="bg-white py-20">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="mb-12">
+            {hasArticles && (
+              <p className="mb-3 text-xs tabular-nums text-zinc-500">
+                {t('news.articleCount', { count: formatCount(articles.length, lang) })}
+              </p>
+            )}
+            <h2 id="news-list-title" className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">
+              {t('news.heading')}
+            </h2>
+          </div>
+
+          {/* 加载失败：与"没有数据"分开，并给原地重试与联系入口 */}
+          {error && !hasArticles && (
+            <div className="py-20 text-center">
+              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+              <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.errorTitle')}</h3>
+              <p className="mb-6 text-zinc-600">{t('news.errorHint')}</p>
+              <button
+                type="button"
+                onClick={retry}
+                disabled={retrying}
+                className="mx-auto mb-3 inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50">
+                {retrying ? t('news.loading') : t('news.retry')}
+              </button>
+              <div>
+                <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl border border-zinc-200 px-8 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50">{t('news.contactUs')}</Link>
+              </div>
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
-            {categories.map(cat => (
-              <button key={String(cat.key)} onClick={() => { setActiveCategory(cat.key); setVisibleCount(6); }}
-                className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-all ${activeCategory === cat.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{cat.label}</button>
-            ))}
-          </div>
-        </div>
-      </section>
 
-      {/* Grid */}
-      <section className="py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          {loading ? (
-            <div className="text-center py-20"><div className="w-8 h-8 border-2 border-zinc-300 border-t-zinc-900 rounded-full animate-spin mx-auto" /></div>
-          ) : visibleArticles.length > 0 ? (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {visibleArticles.map(article => (
-                  <div key={article.id} className="group cursor-pointer bg-white rounded-2xl border border-zinc-100 overflow-hidden hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300" onClick={() => setSelectedArticle(article)}>
+          {/* 一条新闻都没有：与"该分类无结果"分开表述，且这时不显示"查看全部新闻"（点了没有效果） */}
+          {!error && !hasArticles && (
+            <div className="py-20 text-center">
+              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.emptyTitle')}</h3>
+              <p className="mb-6 text-zinc-600">{t('news.emptyHint')}</p>
+              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('news.contactUs')}</Link>
+            </div>
+          )}
+
+          {/* 该分类下没有文章：判据用 filtered（不是 listed）—— 只有一篇文章且它是精选时，
+              listed 会因为是空的而误报"该分类暂无新闻" */}
+          {hasArticles && hasFilter && filtered.length === 0 && (
+            <div className="py-20 text-center">
+              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('news.noNewsInCategory')}</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCategory(null);
+                  setVisibleCount(PAGE_SIZE);
+                }}
+                className="mx-auto inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                {t('news.viewAllNews')}
+              </button>
+            </div>
+          )}
+
+          {/* 列表网格：lg 断点才分两列 —— 卡片是"图 + 文案"横排，768px 下两列会把文案挤到约 100px */}
+          {visible.length > 0 && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              {visible.map((article) => {
+                const name = articleTitle(article, lang);
+                const summary = articleSummary(article, lang);
+                return (
+                  <article key={article.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+                    {/* 覆盖式原生按钮：键盘可达、读屏可交互、命中区整卡，且标题仍是真标题 */}
+                    <button
+                      type="button"
+                      onClick={(e) => openArticle(article, e.currentTarget)}
+                      aria-haspopup="dialog"
+                      aria-label={t('news.viewDetailsLabel', { name })}
+                      className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
+                    />
                     <div className="flex flex-col sm:flex-row">
-                      <div className="sm:w-52 h-48 sm:h-auto shrink-0 relative bg-zinc-50 overflow-hidden">
-                        {article.image ? (
-                          <Image src={article.image} alt={getTitle(article)} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="208px" quality={85} loading="lazy" />
+                      <div className="relative h-48 w-full shrink-0 overflow-hidden bg-zinc-50 sm:h-auto sm:w-52">
+                        {articleHasImage(article) ? (
+                          <Image
+                            src={article.image as string}
+                            alt={name}
+                            fill
+                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                            sizes="(min-width: 640px) 208px, 100vw"
+                            quality={85}
+                          />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-zinc-300"><svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg></div>
+                          <div className="flex h-full w-full items-center justify-center">
+                            <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                          </div>
                         )}
-                        <div className="absolute top-3 left-3"><span className={`inline-block px-2.5 py-1 text-xs font-medium rounded-lg ${badgeColors[article.category]}`}>{t(`news.categories.${article.category}`, { defaultValue: article.category })}</span></div>
+                        <div className="absolute left-3 top-3">{renderBadge(article)}</div>
                       </div>
-                      <div className="flex flex-col justify-center p-5 flex-1 min-w-0">
-                        <p className="text-xs text-zinc-400 mb-2">{getDate(article)}</p>
-                        <h3 className="text-base font-semibold text-zinc-900 mb-2 line-clamp-2">{getTitle(article)}</h3>
-                        <p className="text-sm text-zinc-500 leading-relaxed line-clamp-2 mb-3">{getDesc(article)}</p>
-                        <span className="text-sm font-medium text-zinc-600 group-hover:text-zinc-900 transition-colors">{t('news.readMore')} &rarr;</span>
+                      <div className="flex min-w-0 flex-1 flex-col justify-center p-6">
+                        <div className="mb-2 flex flex-wrap items-center gap-3">
+                          {renderDate(article)}
+                          {Boolean(article.featured) && (
+                            <span className="rounded-full bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white">{t('news.featured')}</span>
+                          )}
+                        </div>
+                        <h3 className="mb-2 text-lg font-semibold text-zinc-900 line-clamp-2">{name}</h3>
+                        {summary && <p className="mb-3 text-sm leading-relaxed text-zinc-600 line-clamp-2">{summary}</p>}
+                        <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
+                          {t('news.readMore')}
+                          <svg aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                        </span>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-              {hasMore && (
-                <div className="text-center mt-12">
-                  <button onClick={() => setVisibleCount(c => c + 6)} className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] cursor-pointer gap-2">
-                    {t('news.loadMore')}
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
-                  </button>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center py-20">
-              <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
-              <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('news.noNewsInCategory')}</h3>
-              <button onClick={() => { setActiveCategory(null); setVisibleCount(6); }} className="text-zinc-900 font-medium hover:underline cursor-pointer">{t('news.viewAllNews')}</button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {hasMore && (
+            <div className="mt-12 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl bg-zinc-900 px-10 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">
+                {t('news.loadMore')}
+                <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
+              </button>
             </div>
           )}
         </div>
       </section>
 
       {/* CTA */}
-      <section className="py-24 bg-zinc-50">
-        <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 mb-4">{t('news.ctaTitle')}</h2>
-          <p className="text-zinc-500 mb-8">{t('news.ctaDescription')}</p>
-          <Link href="/contact" className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] gap-2">{t('news.contactUs')} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+      <section className="bg-zinc-50 py-24">
+        <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
+          <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('news.ctaTitle')}</h2>
+          <p className="mb-8 text-zinc-600">{t('news.ctaDescription')}</p>
+          <Link href="/contact" className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-zinc-900 px-10 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">
+            {t('news.contactUs')}
+            <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+          </Link>
         </div>
       </section>
 
-      {/* Modal */}
-      {selectedArticle && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-start justify-center z-50 p-4 pt-20 overflow-y-auto" role="dialog" onClick={() => setSelectedArticle(null)}>
-          <div className="bg-white rounded-2xl max-w-3xl w-full my-8" onClick={e => e.stopPropagation()}>
-            <div className="relative h-72 md:h-96">
-              {selectedArticle.image ? (
-                <Image src={selectedArticle.image} alt={getTitle(selectedArticle)} fill className="object-cover rounded-t-2xl" />
+      {/* 弹窗 */}
+      {selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="news-dialog-title"
+          onClick={closeModal}>
+          <div
+            ref={dialogRef}
+            onKeyDown={onDialogKeyDown}
+            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="relative">
+              {selectedHasImage ? (
+                <div className="relative h-64 md:h-80">
+                  <Image
+                    src={selected.image as string}
+                    alt={t('news.imageN', { name: selectedName })}
+                    fill
+                    className="rounded-t-2xl object-cover"
+                    sizes="(min-width: 768px) 768px, 100vw"
+                    quality={85}
+                  />
+                </div>
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-zinc-100 text-zinc-300 rounded-t-2xl"><svg className="w-16 h-16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg></div>
+                /* 无封面图时不放一大块灰占位，只留出关闭按钮的位置 */
+                <div className="h-16" />
               )}
-              <button onClick={() => setSelectedArticle(null)} className="absolute top-4 right-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={closeModal}
+                aria-label={t('news.closeDialog')}
+                className={`absolute right-4 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                  selectedHasImage ? 'bg-black/60 text-white hover:bg-black/80' : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
+                }`}>
+                <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
             </div>
             <div className="p-8">
-              <div className="flex items-center gap-3 mb-4">
-                <span className={`inline-block px-2.5 py-1 text-xs font-medium rounded-lg ${badgeColors[selectedArticle.category]}`}>{t(`news.categories.${selectedArticle.category}`, { defaultValue: selectedArticle.category })}</span>
-                <span className="text-sm text-zinc-400">{getDate(selectedArticle)}</span>
+              <div className="mb-4 flex flex-wrap items-center gap-3">
+                {renderBadge(selected)}
+                {renderDate(selected)}
               </div>
-              <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-zinc-900 mb-6">{getTitle(selectedArticle)}</h2>
-              <p className="text-zinc-500 leading-relaxed mb-6 text-lg">{getDesc(selectedArticle)}</p>
-              <div className="text-zinc-600 leading-relaxed whitespace-pre-line text-base">{getContent(selectedArticle)}</div>
-              <div className="mt-8 pt-6 border-t border-zinc-100 flex flex-col sm:flex-row gap-3 justify-between items-center">
-                <span className="text-sm text-zinc-400">{t('news.publishedOn')}{getDate(selectedArticle)}</span>
-                <div className="flex gap-3">
-                  <button onClick={() => setSelectedArticle(null)} className="px-6 py-2.5 text-sm font-medium text-zinc-500 hover:text-zinc-900 transition-colors cursor-pointer rounded-2xl border border-zinc-200">{t('news.close')}</button>
-                  <Link href="/contact" className="inline-flex items-center bg-zinc-900 text-white px-6 py-2.5 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-colors">{t('news.inquire')}</Link>
-                </div>
+              <h2 id="news-dialog-title" className="mb-6 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{selectedName}</h2>
+              {articleSummary(selected, lang) && (
+                <p className="mb-6 text-lg leading-relaxed text-zinc-600">{articleSummary(selected, lang)}</p>
+              )}
+              {selectedBody && <div className="whitespace-pre-line text-base leading-relaxed text-zinc-600">{selectedBody}</div>}
+              <div className="mt-8 flex flex-col-reverse justify-end gap-3 border-t border-zinc-100 pt-6 sm:flex-row">
+                <button type="button" onClick={closeModal} className="inline-flex min-h-11 cursor-pointer items-center justify-center px-6 py-3 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900">{t('news.close')}</button>
+                {/* type=project 让联系表单把"咨询类型"预选为"产品咨询"，与案例弹窗的咨询入口完全一致。
+                    文章没有独立 URL，沟通时必须把标题带过去，否则销售不知道访客在看什么。 */}
+                <Link
+                  href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('news.inquireMessage', { name: selectedName }))}`}
+                  className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                  {t('news.inquire')}
+                </Link>
               </div>
             </div>
           </div>

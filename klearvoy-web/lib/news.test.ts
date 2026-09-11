@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import {
+  articleBody,
+  articleCategory,
+  articleDateValue,
+  articleHasImage,
+  articleSummary,
+  articleTitle,
+  categoryKeys,
+  categoryLabel,
+  categoryStyle,
+  featuredArticle,
+  NEWS_CATEGORY_ORDER,
+  CATEGORY_STYLE_FALLBACK,
+  type NewsArticle,
+} from './news';
+
+/** 只想补几个字段时用它兜上 id，避免每个用例都写一遍。 */
+const a = (fields: Partial<NewsArticle>): NewsArticle => ({ id: 1, ...fields });
+
+/**
+ * 新闻动态页的数据层（本轮回归）。
+ *
+ * 守的是"改了会静默出错、肉眼很难发现"的几件事：
+ * 1. 取值的双向回退（旧实现 `a.titleEn || a.title` 两侧都空时渲染出空标题且不报错）；
+ * 2. 空串封面图会渲染成破图；
+ * 3. 未知分类会让徽章配色变成 `className="... undefined"`，也会把 i18n key 当文案显示；
+ * 4. 精选位取的是**后端顺序**里的第一篇（前台不得重排）。
+ */
+
+describe('articleTitle / articleSummary / articleBody（中英双向回退）', () => {
+  it('按语言取对应字段', () => {
+    const article = a({ title: '新闻', titleEn: 'News', summary: '摘要', summaryEn: 'Summary' });
+    expect(articleTitle(article, 'zh')).toBe('新闻');
+    expect(articleTitle(article, 'en')).toBe('News');
+    expect(articleTitle(article, 'ru')).toBe('News');
+    expect(articleSummary(article, 'zh')).toBe('摘要');
+    expect(articleSummary(article, 'en')).toBe('Summary');
+  });
+
+  it('zh-CN / zh-TW 也按中文侧处理', () => {
+    const article = a({ title: '新闻', titleEn: 'News' });
+    expect(articleTitle(article, 'zh-CN')).toBe('新闻');
+    expect(articleTitle(article, 'zh-TW')).toBe('新闻');
+    expect(articleTitle(article, 'ZH')).toBe('新闻');
+  });
+
+  it('中文缺失时英文侧回退（旧实现会渲染 undefined）', () => {
+    expect(articleTitle(a({ title: '', titleEn: 'News' }), 'zh')).toBe('News');
+    expect(articleTitle(a({ title: null, titleEn: 'News' }), 'zh')).toBe('News');
+    expect(articleTitle(a({ titleEn: 'News' }), 'zh')).toBe('News');
+  });
+
+  it('英文缺失时中文侧回退', () => {
+    expect(articleTitle(a({ title: '新闻', titleEn: '' }), 'en')).toBe('新闻');
+    expect(articleTitle(a({ title: '新闻', titleEn: null }), 'en')).toBe('新闻');
+    expect(articleTitle(a({ title: '新闻' }), 'en')).toBe('新闻');
+  });
+
+  it('两侧都空时返回空串，绝不是字面量 "undefined"', () => {
+    for (const lang of ['zh', 'en', 'ru']) {
+      const title = articleTitle(a({}), lang);
+      expect(title).toBe('');
+      expect(title).not.toBe('undefined');
+      expect(title).not.toBe('null');
+    }
+    expect(articleBody(a({}), 'en')).toBe('');
+    expect(articleSummary(a({}), 'en')).toBe('');
+  });
+
+  it('去掉首尾空白，"只有空格"视为缺失', () => {
+    expect(articleTitle(a({ title: '  新闻  ', titleEn: 'News' }), 'zh')).toBe('新闻');
+    expect(articleTitle(a({ title: '   ', titleEn: 'News' }), 'zh')).toBe('News');
+    expect(articleTitle(a({ title: '  ', titleEn: '  ' }), 'zh')).toBe('');
+  });
+
+  it('正文按语言取，两侧都有值时互不干扰', () => {
+    const article = a({ content: '中文正文', contentEn: 'English body' });
+    expect(articleBody(article, 'zh')).toBe('中文正文');
+    expect(articleBody(article, 'en')).toBe('English body');
+  });
+});
+
+describe('articleDateValue（发布时间优先，缺失回退创建时间）', () => {
+  it('publishedAt 优先', () => {
+    expect(articleDateValue(a({ publishedAt: '2026-04-20T10:00:00', createdAt: '2026-01-01T00:00:00' }))).toBe(
+      '2026-04-20T10:00:00'
+    );
+  });
+
+  it('publishedAt 缺失或空串时回退 createdAt', () => {
+    expect(articleDateValue(a({ publishedAt: null, createdAt: '2026-01-01T00:00:00' }))).toBe('2026-01-01T00:00:00');
+    expect(articleDateValue(a({ publishedAt: '   ', createdAt: '2026-01-01T00:00:00' }))).toBe('2026-01-01T00:00:00');
+  });
+
+  it('两个都没有时返回 null（调用方不渲染 <time>）', () => {
+    expect(articleDateValue(a({}))).toBeNull();
+    expect(articleDateValue(a({ publishedAt: null, createdAt: null }))).toBeNull();
+  });
+});
+
+describe('articleCategory / articleHasImage', () => {
+  it('分类缺失或空白视为无分类', () => {
+    expect(articleCategory(a({ category: ' product ' }))).toBe('product');
+    expect(articleCategory(a({ category: null }))).toBe('');
+    expect(articleCategory(a({ category: '  ' }))).toBe('');
+  });
+
+  it('空串封面图视为无图（<Image src=""> 会渲染成破图）', () => {
+    expect(articleHasImage(a({ image: 'https://x/a.png' }))).toBe(true);
+    expect(articleHasImage(a({ image: '' }))).toBe(false);
+    expect(articleHasImage(a({ image: '   ' }))).toBe(false);
+    expect(articleHasImage(a({ image: null }))).toBe(false);
+    expect(articleHasImage(a({}))).toBe(false);
+  });
+});
+
+describe('categoryLabel（未知分类不得把 i18n key 渲染给访客）', () => {
+  const fakeT = (key: string) => (key === 'news.categories.product' ? '产品发布' : key);
+
+  it('已翻译的分类直接用译文', () => {
+    expect(categoryLabel('product', fakeT)).toBe('产品发布');
+  });
+
+  it('清单外的分类退回原始代码并首字母大写，不泄漏 key 字面量', () => {
+    const label = categoryLabel('logistics', fakeT);
+    expect(label).toBe('Logistics');
+    expect(label).not.toContain('news.categories');
+  });
+
+  it('空分类返回空串', () => {
+    expect(categoryLabel('', fakeT)).toBe('');
+  });
+});
+
+describe('categoryStyle（未知分类不得产出 undefined）', () => {
+  it('已知分类有配色', () => {
+    expect(categoryStyle('product')).toBe('bg-blue-50 text-blue-700');
+  });
+
+  it('未知分类落中性灰兜底', () => {
+    expect(categoryStyle('logistics')).toBe(CATEGORY_STYLE_FALLBACK);
+    expect(categoryStyle('')).toBe(CATEGORY_STYLE_FALLBACK);
+    expect(categoryStyle('logistics')).not.toContain('undefined');
+  });
+});
+
+describe('categoryKeys（固定顺序 + 数据里的新分类）', () => {
+  it('没有额外分类时就是固定清单', () => {
+    expect(categoryKeys([])).toEqual([...NEWS_CATEGORY_ORDER]);
+  });
+
+  it('数据里出现清单外的新分类时自动补上（否则前台无法收窄到它）', () => {
+    const keys = categoryKeys([a({ category: 'product' }), a({ id: 2, category: 'logistics' })]);
+    expect(keys.slice(0, NEWS_CATEGORY_ORDER.length)).toEqual([...NEWS_CATEGORY_ORDER]);
+    expect(keys).toContain('logistics');
+    expect(keys.filter((k) => k === 'logistics')).toHaveLength(1);
+  });
+
+  it('忽略空分类，且不重复', () => {
+    const keys = categoryKeys([a({ category: '' }), a({ id: 2, category: null }), a({ id: 3, category: 'company' })]);
+    expect(keys).toEqual([...NEWS_CATEGORY_ORDER]);
+  });
+});
+
+describe('featuredArticle（取后端顺序里的第一篇）', () => {
+  it('取数组里第一个 featured，不做任何重排', () => {
+    const first = a({ id: 9, featured: true, publishedAt: '2026-01-01T00:00:00' });
+    const second = a({ id: 2, featured: true, publishedAt: '2026-06-01T00:00:00' });
+    expect(featuredArticle([first, second])?.id).toBe(9);
+  });
+
+  it('没有精选时返回 null（精选区整块不渲染）', () => {
+    expect(featuredArticle([a({}), a({ id: 2 })])).toBeNull();
+    expect(featuredArticle([])).toBeNull();
+  });
+
+  it('featured 为 null/undefined 时不误判', () => {
+    expect(featuredArticle([a({ featured: null }), a({ id: 2, featured: undefined })])).toBeNull();
+  });
+});

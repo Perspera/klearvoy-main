@@ -340,7 +340,6 @@ export default {
     title: 'חדשות אחרונות',
     readMore: 'קרא עוד',
     all: 'הכל',
-    heroAlt: 'חדשות',
     heroSubtitle: 'התעדכן בהשקות מוצרים, תערוכות ומגמות תעשייה',
     featured: 'מומלץ',
     readFullArticle: 'קרא את המאמר המלא',
@@ -350,7 +349,6 @@ export default {
     ctaTitle: 'רוצה ללמוד עוד?',
     ctaDescription: 'צור קשר עם הצוות שלנו לגלות כיצד Klearvoy יכולה לתמוך בפרויקט הבא שלך.',
     contactUs: 'צור קשר',
-    publishedOn: 'פורסם ב-',
     close: 'סגור',
     inquire: 'ברר',
     // 新闻页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍 / 咨询预填）
