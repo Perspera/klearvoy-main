@@ -36,9 +36,9 @@ public class SeriesControllerTest {
 
     @BeforeEach
     void setUp() {
-        DictResponse s1 = new DictResponse(1L, null, "1条形", "单条形拉手系列");
-        DictResponse s2 = new DictResponse(2L, null, "2条形", "双条形拉手系列");
-        DictResponse s3 = new DictResponse(3L, null, "Gola C型", "C型拉手系列");
+        DictResponse s1 = new DictResponse(1L, null, "1条形", "1-Bar Handle Series", "one-bar", "单条形拉手系列");
+        DictResponse s2 = new DictResponse(2L, null, "2条形", "2-Bar Handle Series", "two-bar", "双条形拉手系列");
+        DictResponse s3 = new DictResponse(3L, null, "Gola C型", null, null, "C型拉手系列");
         testSeries = Arrays.asList(s1, s2, s3);
     }
 
@@ -52,6 +52,9 @@ public class SeriesControllerTest {
         assertTrue(response.getBody().isSuccess());
         assertEquals(3, response.getBody().getData().size());
         assertEquals("1条形", response.getBody().getData().get(0).getName());
+        // V2 迁移新增的两个字段要能透传到前台（英文名 + URL 标识）
+        assertEquals("1-Bar Handle Series", response.getBody().getData().get(0).getNameEn());
+        assertEquals("one-bar", response.getBody().getData().get(0).getSlug());
     }
 
     @Test
@@ -65,9 +68,10 @@ public class SeriesControllerTest {
     @Test
     @DisplayName("创建系列 — 成功")
     void testCreate_Success() {
-        DictResponse resp = new DictResponse(4L, null, "新系列", "描述");
+        DictResponse resp = new DictResponse(4L, null, "新系列", "New Series", "new-series", "描述");
         when(seriesService.create(any(DictCreateRequest.class))).thenReturn(resp);
-        ResponseEntity<ApiResponse<DictResponse>> response = seriesController.create(new DictCreateRequest("新系列", null, "描述"));
+        ResponseEntity<ApiResponse<DictResponse>> response =
+                seriesController.create(new DictCreateRequest("新系列", null, "New Series", "new-series", "描述"));
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("新系列", response.getBody().getData().getName());
     }
@@ -75,9 +79,10 @@ public class SeriesControllerTest {
     @Test
     @DisplayName("更新系列 — 成功")
     void testUpdate_Success() {
-        DictResponse resp = new DictResponse(1L, null, "更新名", "更新描述");
+        DictResponse resp = new DictResponse(1L, null, "更新名", "Renamed Series", "renamed", "更新描述");
         when(seriesService.update(eq(1L), any(DictUpdateRequest.class))).thenReturn(resp);
-        ResponseEntity<ApiResponse<DictResponse>> response = seriesController.update(1L, new DictUpdateRequest("更新名", null, "更新描述"));
+        ResponseEntity<ApiResponse<DictResponse>> response =
+                seriesController.update(1L, new DictUpdateRequest("更新名", null, "Renamed Series", "renamed", "更新描述"));
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertEquals("更新名", response.getBody().getData().getName());
     }

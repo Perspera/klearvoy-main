@@ -35,9 +35,9 @@ public class InstallationMethodControllerTest {
     @BeforeEach
     void setUp() {
         testData = Arrays.asList(
-            new DictResponse(1L, "LM", "螺钉安装", null),
-            new DictResponse(2L, "LQ", "粘接安装", null),
-            new DictResponse(3L, "SM", "自攻螺丝安装", null)
+            new DictResponse(1L, "LM", "螺钉安装", null, null, null),
+            new DictResponse(2L, "LQ", "粘接安装", null, null, null),
+            new DictResponse(3L, "SM", "自攻螺丝安装", null, null, null)
         );
     }
 
@@ -61,9 +61,9 @@ public class InstallationMethodControllerTest {
     @Test
     @DisplayName("创建 — 成功")
     void testCreate_Success() {
-        DictResponse resp = new DictResponse(4L, "NEW", "新方式", null);
+        DictResponse resp = new DictResponse(4L, "NEW", "新方式", null, null, null);
         when(service.create(any(DictCreateRequest.class))).thenReturn(resp);
-        var response = controller.create(new DictCreateRequest("新方式", "NEW", null));
+        var response = controller.create(new DictCreateRequest("新方式", "NEW", null, null, null));
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
     }
 
