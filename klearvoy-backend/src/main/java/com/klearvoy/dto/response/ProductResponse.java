@@ -29,6 +29,13 @@ public class ProductResponse {
     private String materialName;
     private Long seriesId;
     private String seriesName;
+    /**
+     * 系列的英文名与 URL 标识。前台"按 slug 过滤、按语言显示名称"需要它们，
+     * 放在产品响应里可以省掉一次 `GET /api/series` 的额外往返。
+     * 两者都可能为 null（旧数据未补），前台回退：显示用 name，过滤按旧的中文名匹配。
+     */
+    private String seriesNameEn;
+    private String seriesSlug;
     private String subtype;
     /** 内部字段：公开接口不返回（置 null 后因 NON_NULL 不出现在 JSON），管理端接口返回。 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -64,6 +71,8 @@ public class ProductResponse {
                 product.getMaterial(), product.getMaterial()));
         response.setSeriesId(product.getSeries().getId());
         response.setSeriesName(product.getSeries().getName());
+        response.setSeriesNameEn(product.getSeries().getNameEn());
+        response.setSeriesSlug(product.getSeries().getSlug());
         response.setSubtype(product.getSubtype());
         response.setStatus(product.getStatus());
         response.setCreator(product.getCreator());

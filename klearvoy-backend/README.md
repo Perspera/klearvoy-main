@@ -324,6 +324,9 @@ POST /api/auth/login
 | PUT | `/api/admin/cases/{id}` | 更新案例 | ADMIN |
 | DELETE | `/api/admin/cases/{id}` | 删除案例 | ADMIN |
 
+> ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：前台没有单条公开接口，因此 `/cases` 只能用弹窗展示详情，
+> 案例无法有独立 URL、不能被单独收录。计划补 `GET /api/public/cases/{id}`（仅 `PUBLISHED`）。
+
 ---
 
 ### 7. News 新闻动态
@@ -336,6 +339,9 @@ POST /api/auth/login
 | POST | `/api/admin/news` | 创建新闻 | ADMIN |
 | PUT | `/api/admin/news/{id}` | 更新新闻 | ADMIN |
 | DELETE | `/api/admin/news/{id}` | 删除新闻 | ADMIN |
+
+> ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：同上 —— 计划补 `GET /api/public/news/{id}`（仅 `PUBLISHED`），
+> 它同时也是前台给出 `Article` 结构化数据与 `/news/<id>` 详情页的前置。
 
 ---
 
@@ -597,6 +603,39 @@ location /api/ {
 
 ---
 
+## 🗺️ 后续计划（后端待办）
+
+> 与 `docx/优化点.md`（前端跟踪表）互为索引：这里只记录**需要动后端**的事项，
+> 每项都带"为什么现在没做"与"验收标准"，便于直接开工。
+
+### P1 — 公开单条接口（CMS 详情页的前置）
+
+| 项 | 内容 |
+|---|---|
+| 新增端点 | `GET /api/public/news/{id}`、`GET /api/public/cases/{id}` |
+| 契约 | 返回 `ApiResponse<NewsResponse>` / `ApiResponse<CaseResponse>`；**只返回 `status = PUBLISHED`**，草稿与不存在一律 404（不能借单条接口泄漏未发布内容）；`SecurityConfig` 里与列表接口同批 `permitAll` |
+| 为什么现在没做 | 前端当前用弹窗展示详情，功能上不缺；而"做详情页"要先有它，属于一次跨层改动（后端 + 前端路由 + sitemap + 结构化数据），不适合和前端批次混在一起 |
+| 验收 | ① 已发布 id → 200 且字段与列表一致；② 草稿 id → 404；③ 未认证可访问（`permitAll`）；④ `SeriesControllerTest` 那种 MockMvc/单元测试覆盖"草稿不可见"这一条 |
+| 做完之后解锁（前端） | `/news/<id>` 与 `/cases/<id>` 详情页（可分享、可收录）、`Article` JSON-LD、sitemap 增加动态条目；届时再决定"弹窗保留为快速预览"还是"列表直接跳详情页" |
+
+### P2 — 需要业务决策后才好动
+
+| 项 | 内容 | 卡在哪 |
+|---|---|---|
+| 新闻/案例标题的**非空约束** | `NewsRequest` / `CaseRequest` 建议加 `@NotBlank`（后台表单已经拦了，但 API 层没拦；库里若出现两侧标题都空的记录，前台卡片标题与可访问名会退化成空） | 需确认存量数据里有没有这种记录，否则迁移会打到脏数据上 |
+| 新闻排序口径 | `NewsService.getPublished()` 目前是 `sortOrder asc, createdAt desc`，而前台显示的是 `publishedAt`（"先建草稿、后发布"的文章会按创建时间落位） | 需确认业务上以哪个时间为准；改动是一行 `ORDER BY`，但要连带评估前台列表顺序的变化 |
+| 限流的多实例语义 | `PublicRateLimitFilter` / `LoginRateLimiter` 是**进程内**计数，多实例部署时每个实例各算一份；且 `AuthService` 直接取 `X-Forwarded-For` 首值 | 取决于部署拓扑（单实例 vs 多实例）；多实例需换 Redis 计数 + Nginx 强制覆盖 XFF |
+| 监控与版本 | `pom.xml` 无 actuator（无 health/metrics 指标面）；路由无 `/api/v1` 前缀 | 需确认是否有外部监控平台；`/api/public/health` 已是自建探活端点，可先接 Nginx 探活 |
+
+### P3 — 纯工程债
+
+| 项 | 内容 |
+|---|---|
+| `ddl-auto` 切 `validate` | 目前仍是 `${JPA_DDL_AUTO:update}`。现网确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1` 后即可切换（手顺见 [Flyway 现网核验与 ddl-auto 切换手顺](../docx/Flyway现网核验与ddl-auto切换手顺.md)）；切完之后**迁移脚本与实体必须严格对应** |
+| 测试覆盖 | `test/java` 覆盖面仍偏薄（缺 ProductService / CaseService / NewsService / ContactService / SystemSettingService 的针对性用例）；建议随各批改动补 MockMvc + Mockito 回归 |
+
+---
+
 ## 📖 相关文档
 
 - 项目总览：[根目录 README](../README.md)
@@ -609,6 +648,7 @@ location /api/ {
   - [Flyway-迁移准备报告](../docx/Flyway-迁移准备报告.md)
   - [Flyway 现网核验与 ddl-auto 切换手顺](../docx/Flyway现网核验与ddl-auto切换手顺.md)
   - [Flyway 迁移脚本模板与规范](../docx/Flyway迁移脚本模板与规范.md)
+  - [优化点跟踪表（OP-nn）](../docx/优化点.md)
   - [部署手顺](../docx/部署手顺.md)
   - [上线发布手顺](../docx/上线发布手顺.md)
 - 评审报告：[优化审核报告](../docs/Klearvoy-项目优化审核报告.md) · [优化执行记录-第二轮](../docx/优化执行记录-第二轮.md)
