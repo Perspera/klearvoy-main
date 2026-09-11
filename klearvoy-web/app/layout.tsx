@@ -5,7 +5,7 @@ import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
 import { resolveLang } from '../lib/lang';
-import { OPEN_GRAPH_SHARED } from './shared-metadata';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID || '';
@@ -82,14 +82,13 @@ export const metadata: Metadata = {
   },
 
   // ===== Twitter Card =====
+  // 与 openGraph 同一套理由：内页写 twitter 时会整体替换，所以站级字段抽到共享常量里，
+  // 内页只需覆盖 title / description（见 app/shared-metadata.ts 的 TWITTER_SHARED）。
   twitter: {
-    card: 'summary_large_image',
-    site: '@klearvoy',
-    creator: '@klearvoy',
+    ...TWITTER_SHARED,
     title: 'Klearvoy | Professional Hardware Furniture Solutions',
     description:
       'Premium hardware furniture manufacturer. Durable, functional hardware solutions for commercial and residential spaces.',
-    images: ['/assets/images/og/klearvoy-og.jpg'],
   },
 
   // ===== 其他 =====

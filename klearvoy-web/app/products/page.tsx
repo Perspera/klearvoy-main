@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import ProductsClient from './ProductsClient';
-import { OPEN_GRAPH_SHARED } from '../shared-metadata';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { fetchApi } from '@/lib/server-api';
 import type { ProductResponse } from '@/lib/api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 // 本页此前已继承根布局的 title/description 与 canonical(指向首页)。这里补上本页自己的，
 // 让 /products 不再对外声明"我是首页的副本"（canonical 与 sitemap.ts 里 priority 0.9 一致）。
@@ -21,6 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       ...OPEN_GRAPH_SHARED,
       url: `${SITE_URL}/products`,
+      title: t.title,
+      description: t.metaDescription,
+    },
+    // twitter 与 openGraph 一样是整体替换：不写这块，分享到 X 会沿用首页文案。
+    twitter: {
+      ...TWITTER_SHARED,
       title: t.title,
       description: t.metaDescription,
     },
@@ -41,10 +47,9 @@ async function getProducts(): Promise<{ products: ProductResponse[]; error?: str
     // ③ 当前产品数为两位数，离 500 很远。
     // 触发重新评估的条件：产品数接近 500，或该接口 P95 明显变慢。
     // 已知缺口：产品数真超过 500 时这里会静默截断，没有任何提示。
-    const res = await fetch(`${API_BASE_URL}/api/products?page=0&size=500`, {
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-    });
+    // 地址由 lib/server-api.ts 解析：生产下 NEXT_PUBLIC_API_URL 为空（浏览器走相对路径），
+    // 服务端必须用绝对地址，否则这里会抛 "Failed to parse URL"。
+    const res = await fetchApi('/api/products?page=0&size=500');
 
     if (!res.ok) {
       return { products: [], error: `Server responded with ${res.status}` };

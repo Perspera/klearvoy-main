@@ -6,6 +6,9 @@
  *   因此这里所有函数都不抛异常，失败一律返回空数组，由调用方回退到静态展示。
  * - 模块级 promise 缓存：同一次页面加载内多个消费方只发一次请求。
  * - 超时保护：后端挂起时不长期占用连接，超时即返回空数组走回退分支。
+ *
+ * **本模块是浏览器端的**：用相对路径 `/api`（同域 Nginx 反代）。服务端组件取数请用
+ * `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
  */
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
