@@ -79,7 +79,9 @@ export default function ProductsClient({
 
   const handleCustomize = (product: ProductResponse) => {
     const name = productDisplayName(product, lang);
-    router.push(`/contact?subject=${encodeURIComponent(`${t('products.customize')} - ${name}`)}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
+    // type=custom 显式声明预填类型：联系页此前靠嗅探预填文案里的"定制"/"Customize"判断，
+    // 其余 9 种语言的访客一律命中不了（详见 app/contact/ContactClient.tsx 的注释）。
+    router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
   };
 
   const hasFilters = activeSeries !== null || activeMaterial !== null;
