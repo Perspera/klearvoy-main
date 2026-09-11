@@ -402,8 +402,11 @@ export default function CasesClient({ initialCases, initialError = false }: Case
               <p className="mb-6 leading-relaxed text-zinc-600">{getDesc(selectedCase)}</p>
               <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
                 <button type="button" onClick={closeModal} className="inline-flex min-h-11 cursor-pointer items-center justify-center px-6 py-3 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900">{t('cases.close')}</button>
+                    {/* type=project 让联系表单把"咨询类型"预选为产品咨询。
+                        此前只传 subject（且旧实现在联系页靠嗅探中文文案判断类型），英文页面也命中不了，
+                        等于这条预填链路从来没有真正生效过。 */}
                     <Link
-                      href={`/contact?subject=${encodeURIComponent(`${t('cases.projectInquiry')} - ${getName(selectedCase)}`)}`}
+                      href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('cases.inquireMessage', { name: getName(selectedCase), sector: sectorLabel(selectedCase.sector) }))}`}
                       className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('cases.inquireSimilarProject')}</Link>
               </div>
             </div>
