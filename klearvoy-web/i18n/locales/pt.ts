@@ -313,6 +313,24 @@ export default {
     projectInquiry: 'Consulta de Projeto',
     inquireSimilarProject: 'Consultar Sobre Projeto Semelhante',
     close: 'Fechar',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: 'Projetos',
+    heading: 'Projetos selecionados',
+    loading: 'Carregando casos…',
+    errorTitle: 'Não foi possível carregar os casos',
+    errorHint: 'Tente novamente ou fale conosco diretamente para ver referências de projetos.',
+    retry: 'Tentar novamente',
+    emptyTitle: 'Ainda não há casos publicados',
+    emptyHint: 'Os casos de projeto estão sendo atualizados. Volte em breve ou fale conosco para ver referências.',
+    noCasesInFilter: 'Não há casos nesta categoria',
+    clearFilter: 'Ver todos os casos',
+    caseCount: '{{count}} casos',
+    showingCount: 'Exibindo {{shown}} / {{total}}',
+    filterLabel: 'Filtrar por setor',
+    viewDetailsLabel: 'Ver caso: {{name}}',
+    closeDialog: 'Fechar detalhes do caso',
+    imageN: '{{name}} — imagem do caso',
+    caseMeta: 'Caso {{index}} de {{total}}',
     sectors: {
       office: 'Escritório',
       hotel: 'Hotel',
@@ -320,40 +338,6 @@ export default {
       education: 'Educação',
       residential: 'Residencial',
       retail: 'Varejo',
-    },
-    officeProject: {
-      title: 'Projeto de Escritório',
-      description: 'Solução completa de mobiliário para uma corporação multinacional.',
-      client: 'Empresa de Tecnologia Global',
-    },
-    hotelProject: {
-      title: 'Reforma de Hotel',
-      description: 'Soluções de mobiliário sob medida para uma rede hoteleira 5 estrelas.',
-      client: 'Grupo Hoteleiro de Luxo',
-    },
-    'office-tower': {
-      title: 'Sede de Corporação Multinacional',
-      description: 'Fornecemos mais de 2.000 puxadores, dobradiças e sistemas deslizantes premium para uma torre de 40 andares. O acabamento personalizado atendeu à visão arquitetônica, cumprindo rigorosos padrões de segurança contra incêndio e durabilidade.',
-    },
-    'luxury-hotel': {
-      title: 'Reforma de Hotel Cinco Estrelas',
-      description: 'Entregamos ferragens de guarda-roupa sob medida e acessórios de banheiro para 350 quartos de uma rede de hotéis de luxo. Coordenamos com a equipe de design internacional para alcançar uma estética coesa e elegante em todo o estabelecimento.',
-    },
-    'hospital-wing': {
-      title: 'Equipamento de Nova Ala Hospitalar',
-      description: 'Fornecemos puxadores com revestimento antibacteriano e sistemas de dobradiças de alta resistência para uma nova ala hospitalar de 500 leitos. Todos os produtos atenderam às certificações de higiene de grau hospitalar e aos requisitos de durabilidade operacional.',
-    },
-    'university-dorm': {
-      title: 'Complexo de Residências Universitárias',
-      description: 'Equipamos 1.200 unidades de alojamento estudantil com ferragens para móveis duráveis e econômicas. A solução equilibrou restrições orçamentárias com considerações de manutenção de longo prazo para uso de alto tráfego.',
-    },
-    'villa-compound': {
-      title: 'Condomínio de Villas de Luxo',
-      description: 'Coleção exclusiva de ferragens projetadas sob medida para 80 villas de alto padrão. Cada peça foi elaborada individualmente com materiais premium, incluindo latão, aço inoxidável e superfícies com acabamento artesanal.',
-    },
-    'retail-chain': {
-      title: 'Implantação de Rede Varejista Nacional',
-      description: 'Implantação rápida de kits de ferragens padronizados em mais de 150 lojas em todo o país. Estabelecemos uma cadeia de suprimentos otimizada e um processo de garantia de qualidade para a expansão contínua das lojas.',
     },
   },
   news: {

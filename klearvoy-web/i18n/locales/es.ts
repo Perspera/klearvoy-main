@@ -313,6 +313,24 @@ export default {
     projectInquiry: 'Consulta de Proyecto',
     inquireSimilarProject: 'Consultar Sobre un Proyecto Similar',
     close: 'Cerrar',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: 'Proyectos',
+    heading: 'Proyectos seleccionados',
+    loading: 'Cargando casos…',
+    errorTitle: 'No se pudieron cargar los casos',
+    errorHint: 'Inténtelo de nuevo o contáctenos directamente para ver referencias de proyectos.',
+    retry: 'Reintentar',
+    emptyTitle: 'Aún no hay casos publicados',
+    emptyHint: 'Los casos de proyecto se están actualizando. Vuelva pronto o contáctenos para ver referencias.',
+    noCasesInFilter: 'No hay casos en esta categoría',
+    clearFilter: 'Ver todos los casos',
+    caseCount: '{{count}} casos',
+    showingCount: 'Mostrando {{shown}} / {{total}}',
+    filterLabel: 'Filtrar por sector',
+    viewDetailsLabel: 'Ver caso: {{name}}',
+    closeDialog: 'Cerrar detalles del caso',
+    imageN: '{{name}} — imagen del caso',
+    caseMeta: 'Caso {{index}} de {{total}}',
     sectors: {
       office: 'Oficina',
       hotel: 'Hotel',
@@ -320,40 +338,6 @@ export default {
       education: 'Educación',
       residential: 'Residencial',
       retail: 'Comercio',
-    },
-    officeProject: {
-      title: 'Proyecto de Oficina',
-      description: 'Solución completa de mobiliario de oficina para una corporación multinacional.',
-      client: 'Empresa Tecnológica Global',
-    },
-    hotelProject: {
-      title: 'Renovación de Hotel',
-      description: 'Soluciones de mobiliario a medida para una cadena hotelera de 5 estrellas.',
-      client: 'Grupo Hotelero de Lujo',
-    },
-    'office-tower': {
-      title: 'Sede de Corporación Multinacional',
-      description: 'Suministramos más de 2.000 tiradores, bisagras y sistemas deslizantes premium para una torre de 40 pisos. El acabado personalizado coincidió con la visión arquitectónica mientras cumplía con estrictos estándares de seguridad contra incendios y durabilidad.',
-    },
-    'luxury-hotel': {
-      title: 'Renovación de Hotel Cinco Estrellas',
-      description: 'Entregamos herrajes de armario a medida y accesorios de baño para 350 habitaciones en una cadena de hoteles de lujo. Coordinamos con el equipo de diseño internacional para lograr una estética cohesiva y elegante en todo el establecimiento.',
-    },
-    'hospital-wing': {
-      title: 'Equipamiento de Nueva Ala Hospitalaria',
-      description: 'Proporcionamos tiradores con recubrimiento antibacteriano y sistemas de bisagras de alta resistencia para una nueva ala hospitalaria de 500 camas. Todos los productos cumplieron con las certificaciones de higiene de grado sanitario y los requisitos de durabilidad operativa.',
-    },
-    'university-dorm': {
-      title: 'Complejo de Residencias Universitarias',
-      description: 'Equipamos 1.200 unidades de alojamiento estudiantil con herrajes para muebles duraderos y rentables. La solución equilibró las restricciones presupuestarias con consideraciones de mantenimiento a largo plazo para uso de alto tráfico.',
-    },
-    'villa-compound': {
-      title: 'Comunidad de Villas de Lujo',
-      description: 'Colección de herrajes exclusivos diseñados a medida para 80 villas de alta gama. Cada pieza fue elaborada individualmente con materiales premium que incluyen latón, acero inoxidable y superficies con acabado artesanal.',
-    },
-    'retail-chain': {
-      title: 'Despliegue de Cadena Comercial Nacional',
-      description: 'Implementación rápida de kits de herrajes estandarizados en más de 150 tiendas a nivel nacional. Establecimos una cadena de suministro optimizada y un proceso de garantía de calidad para la expansión continua de tiendas.',
     },
   },
   news: {

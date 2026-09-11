@@ -313,6 +313,24 @@ export default {
     projectInquiry: 'Zapytanie o projekt',
     inquireSimilarProject: 'Zapytaj o podobny projekt',
     close: 'Zamknij',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: 'Projekty',
+    heading: 'Wybrane projekty',
+    loading: 'Wczytywanie realizacji…',
+    errorTitle: 'Nie udało się wczytać realizacji',
+    errorHint: 'Spróbuj ponownie lub skontaktuj się z nami bezpośrednio, aby otrzymać przykłady realizacji.',
+    retry: 'Ponów',
+    emptyTitle: 'Brak opublikowanych realizacji',
+    emptyHint: 'Opisy realizacji są aktualizowane. Zajrzyj później lub skontaktuj się z nami po przykłady.',
+    noCasesInFilter: 'Brak realizacji w tej kategorii',
+    clearFilter: 'Pokaż wszystkie realizacje',
+    caseCount: 'Realizacji: {{count}}',
+    showingCount: 'Wyświetlane {{shown}} / {{total}}',
+    filterLabel: 'Filtruj według branży',
+    viewDetailsLabel: 'Zobacz realizację: {{name}}',
+    closeDialog: 'Zamknij szczegóły realizacji',
+    imageN: '{{name}} — zdjęcie realizacji',
+    caseMeta: 'Realizacja {{index}} z {{total}}',
     sectors: {
       office: 'Biuro',
       hotel: 'Hotel',
@@ -320,40 +338,6 @@ export default {
       education: 'Edukacja',
       residential: 'Mieszkalnictwo',
       retail: 'Handel detaliczny',
-    },
-    officeProject: {
-      title: 'Projekt biurowy',
-      description: 'Kompleksowe rozwiązanie okuć meblowych dla międzynarodowej korporacji.',
-      client: 'Globalna firma technologiczna',
-    },
-    hotelProject: {
-      title: 'Renowacja hotelu',
-      description: 'Spersonalizowane rozwiązania meblowe dla sieci hoteli pięciogwiazdkowych.',
-      client: 'Grupa hoteli luksusowych',
-    },
-    'office-tower': {
-      title: 'Siedziba międzynarodowej korporacji',
-      description: 'Dostarczono ponad 2000 najwyższej jakości uchwytów, zawiasów i systemów przesuwnych do 40-piętrowej wieży będącej siedzibą główną. Niestandardowe wykończenie dopasowane do wizji architektonicznej, spełniające rygorystyczne normy bezpieczeństwa pożarowego i trwałości.',
-    },
-    'luxury-hotel': {
-      title: 'Renowacja hotelu pięciogwiazdkowego',
-      description: 'Dostarczono ekskluzywne okucia do garderób i wyposażenia łazienek do 350 pokoi gościnnych w sieci luksusowych hoteli. Współpracowano z międzynarodowym zespołem projektowym, aby osiągnąć spójną, elegancką estetykę w całym obiekcie.',
-    },
-    'hospital-wing': {
-      title: 'Wyposażenie nowego skrzydła szpitala',
-      description: 'Dostarczono uchwyty z powłoką antybakteryjną i wytrzymałe systemy zawiasów do nowego skrzydła szpitala na 500 łóżek. Wszystkie produkty spełniały certyfikaty higieniczne dla opieki zdrowotnej i wymagania dotyczące trwałości operacyjnej.',
-    },
-    'university-dorm': {
-      title: 'Kompleks akademików uniwersyteckich',
-      description: 'Wyposażono 1200 jednostek mieszkalnych dla studentów w trwałe i ekonomiczne okucia meblowe. Rozwiązanie zrównoważyło ograniczenia budżetowe z długoterminowymi potrzebami konserwacyjnymi przy intensywnym użytkowaniu.',
-    },
-    'villa-compound': {
-      title: 'Osiedle luksusowych willi',
-      description: 'Zaprojektowano na zamówienie ekskluzywną kolekcję okuć do 80 luksusowych willi. Każdy element został indywidualnie wykonany z najwyższej jakości materiałów, w tym mosiądzu, stali nierdzewnej i powierzchni wykańczanych ręcznie.',
-    },
-    'retail-chain': {
-      title: 'Wdrożenie w ogólnokrajowej sieci handlowej',
-      description: 'Szybkie wdrożenie standaryzowanych zestawów okuć w ponad 150 lokalizacjach sklepów detalicznych na terenie całego kraju. Ustanowiono usprawniony łańcuch dostaw i proces zapewnienia jakości dla dalszej ekspansji sieci.',
     },
   },
   news: {

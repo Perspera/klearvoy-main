@@ -313,6 +313,24 @@ export default {
     projectInquiry: 'Upit o projektu',
     inquireSimilarProject: 'Raspitajte se o sličnom projektu',
     close: 'Zatvori',
+    // 案例页本轮补齐（加载 / 错误 / 空态 / 计数 / 弹窗无障碍）
+    subtitle: 'Projekti',
+    heading: 'Izabrani projekti',
+    loading: 'Učitavanje projekata…',
+    errorTitle: 'Nije moguće učitati projekte',
+    errorHint: 'Pokušajte ponovo ili nas kontaktirajte direktno za primere projekata.',
+    retry: 'Pokušaj ponovo',
+    emptyTitle: 'Još nema objavljenih projekata',
+    emptyHint: 'Prikazi projekata se ažuriraju. Navratite kasnije ili nas kontaktirajte za primere.',
+    noCasesInFilter: 'Nema projekata u ovoj kategoriji',
+    clearFilter: 'Prikaži sve projekte',
+    caseCount: 'Projekata: {{count}}',
+    showingCount: 'Prikazano {{shown}} / {{total}}',
+    filterLabel: 'Filtriraj po sektoru',
+    viewDetailsLabel: 'Prikaži projekat: {{name}}',
+    closeDialog: 'Zatvori detalje projekta',
+    imageN: '{{name}} — slika projekta',
+    caseMeta: 'Projekat {{index}} od {{total}}',
     sectors: {
       office: 'Kancelarije',
       hotel: 'Hoteli',
@@ -320,40 +338,6 @@ export default {
       education: 'Obrazovanje',
       residential: 'Stambeni',
       retail: 'Maloprodaja',
-    },
-    officeProject: {
-      title: 'Kancelarijski projekat',
-      description: 'Kompletno rešenje kancelarijskog nameštaja za multinacionalnu korporaciju.',
-      client: 'Globalna tehnološka kompanija',
-    },
-    hotelProject: {
-      title: 'Renoviranje hotela',
-      description: 'Prilagođena rešenja nameštaja za lanac hotela sa 5 zvezdica.',
-      client: 'Luksuzna hotelska grupa',
-    },
-    'office-tower': {
-      title: 'Sedište multinacionalne korporacije',
-      description: 'Isporučeno preko 2.000 premium ručki, šarki i kliznih sistema za poslovni toranj od 40 spratova. Prilagođena završna obrada usklađena sa arhitektonskom vizijom uz ispunjavanje strogih standarda protivpožarne bezbednosti i trajnosti.',
-    },
-    'luxury-hotel': {
-      title: 'Renoviranje hotela sa pet zvezdica',
-      description: 'Isporučen prilagođeni hardver za ormare i kupatilsku opremu za 350 soba za goste u okviru lanca luksuznih hotela. Koordinacija sa međunarodnim dizajnerskim timom za postizanje kohezivne i elegantne estetike.',
-    },
-    'hospital-wing': {
-      title: 'Opremanje novog bolničkog krila',
-      description: 'Isporučene antibakterijski obložene ručke i sistemi šarki za teške uslove rada za novo krilo bolnice sa 500 kreveta. Svi proizvodi ispunjavaju zdravstvene higijenske sertifikate i zahteve operativne trajnosti.',
-    },
-    'university-dorm': {
-      title: 'Studentski dom univerziteta',
-      description: 'Opremljeno 1.200 studentskih smeštajnih jedinica trajnim, isplativim hardverom za nameštaj. Rešenje je balansiralo budžetska ograničenja sa dugoročnim razmatranjima održavanja za prostore sa visokom frekvencijom korišćenja.',
-    },
-    'villa-compound': {
-      title: 'Luksuzna vila zajednica',
-      description: 'Dizajnirana ekskluzivna kolekcija hardvera po meri za 80 luksuznih vila. Svaki komad je pojedinačno izrađen od premium materijala uključujući mesing, nerđajući čelik i ručno obrađene površine.',
-    },
-    'retail-chain': {
-      title: 'Nacionalno uvođenje maloprodajnog lanca',
-      description: 'Brza implementacija standardizovanih hardverskih kompleta na preko 150 maloprodajnih lokacija širom zemlje. Uspostavljen pojednostavljen lanac snabdevanja i proces osiguranja kvaliteta za kontinuirano širenje prodavnica.',
     },
   },
   news: {
