@@ -14,14 +14,13 @@ import { productDisplayName, productImages } from '@/lib/catalog';
  * 都不同——详情页的"相关产品"一直漏掉多图字段（只用 imagePath），且取名没有回退。
  * 共用一份实现后，改一处两边同时生效。
  *
- * 结构上修掉的缺陷：此前整张卡是一个 <Link>，里面又嵌了"定制"<button>。交互元素嵌套
- * 属于无效 HTML，读屏会把整卡内容念成链接名，"定制"按钮也无法用键盘单独聚焦。
- * 现在卡片里只有一个链接——产品标题本身；"查看详情"退化为纯视觉引导（aria-hidden 的
- * <span>），"定制"是独立按钮。这样 Tab 顺序里每个目标只出现一次，语义也合法。
- *
- * 注意：这里刻意**没有**用"绝对定位伪元素铺满整卡"的常见做法——那会让伪元素盖住
- * "定制"按钮，要么得给按钮加 z-index 再叠一层，要么就会出现"看起来能点、实际被覆盖"
- * 的问题。可点击范围收敛到标题，是更诚实的交互。
+ * 可点击范围为什么是"整卡"：
+ * 此前卡片里只有标题一个链接，而视觉上的"查看详情"是一个 aria-hidden 的 <span>——
+ * 它看起来像按钮、点下去却没有任何反应（实测点击后 URL 不变），用户会以为"产品中心
+ * 看不了详情"。现在改成 stretched-link 模式：一张绝对定位的 <Link> 铺满整卡（最后
+ * 一个子元素、z 序在普通内容之上），点击图片 / 卡片主体 / "查看详情" 任意位置都进详情页。
+ * "定制"按钮保持 `relative z-10`，压在链接之上，仍是独立可点的按钮——不产生 `<a>` 嵌套
+ * 交互元素，也不破坏"一个目标只有一个焦点"（每卡 Tab 顺序 = 1 个链接 + 1 个按钮）。
  */
 
 interface ProductCardProps {
@@ -90,13 +89,10 @@ export default function ProductCard({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-center py-1">
-        <h3 className="mb-2 text-lg font-semibold text-zinc-900">
-          <Link
-            href={`/products/${product.id}`}
-            className="line-clamp-2 rounded underline-offset-4 transition-colors hover:text-zinc-600 hover:underline focus-visible:underline"
-          >
-            {name}
-          </Link>
+        {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。
+            悬停时给一点颜色变化，保持"可点"的视觉引导。 */}
+        <h3 className="mb-2 line-clamp-2 text-lg font-semibold text-zinc-900 transition-colors group-hover:text-zinc-700">
+          {name}
         </h3>
 
         {meta.length > 0 && (
@@ -113,8 +109,8 @@ export default function ProductCard({
         <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-zinc-600">{description}</p>
 
         <div className="flex items-center gap-2">
-          {/* 视觉上是"查看详情"按钮，语义上不重复可聚焦：真正的链接是上面的标题，
-              这里只做视觉引导（aria-hidden），避免同一目标在 Tab 顺序里出现两次。 */}
+          {/* 视觉上是"查看详情"按钮，真实交互由覆盖整卡的 stretched link 提供（见下方）。
+              保持 aria-hidden：链接的可访问名来自其 aria-label，避免读屏重复念一遍。 */}
           <span
             aria-hidden="true"
             className="min-h-11 flex-1 rounded-xl border border-zinc-200 py-2.5 text-center text-sm font-medium text-zinc-700 transition-colors group-hover:border-zinc-900 group-hover:bg-zinc-900 group-hover:text-white"
@@ -126,6 +122,7 @@ export default function ProductCard({
               type="button"
               onClick={() => onCustomize(product)}
               aria-label={`${t('products.customize')} — ${name}`}
+              /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。 */
               className="relative z-10 min-h-11 cursor-pointer rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700"
             >
               {t('products.customize')}
@@ -133,6 +130,15 @@ export default function ProductCard({
           )}
         </div>
       </div>
+
+      {/* Stretched link：整卡可点，进详情页。
+          作为 article 的最后一个子元素（绝对定位、z 序在普通内容之上）盖住图片与正文；
+          "定制"按钮 z-10 仍在其上。焦点环跟随卡片形状。 */}
+      <Link
+        href={`/products/${product.id}`}
+        aria-label={`${t('products.viewDetails')} — ${name}`}
+        className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2"
+      />
     </article>
   );
 }
