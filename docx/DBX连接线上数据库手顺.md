@@ -1,7 +1,8 @@
 # DBX 连接 Klearvoy 线上数据库手顺
+> **脱敏说明（2026-09-14，OP-28）**：本文档中 `<SERVER_IP>`/`<SSH_USER>` 为占位符，实际值见本机运维记录，勿外发、勿写回真实值。`ssh <SSH_USER>@<SERVER_IP>` 需密钥登录。
 
 > **工具**：DBX v0.5.96（`D:\app\DBX_0.5.96\DBX\dbx.exe`）—— 开源多数据库桌面客户端（等同 Navicat / DBeaver 定位）
-> **目标**：在本机 DBX 中连接 **Klearvoy 生产服务器（`95.179.251.153`）上的 MySQL 8.4 线上库**
+> **目标**：在本机 DBX 中连接 **Klearvoy 生产服务器（`<SERVER_IP>`）上的 MySQL 8.4 线上库**
 > **来源**：本文依据仓库 [部署手顺.md](./部署手顺.md) 及 `klearvoy-backend/src/main/resources/application-prod.yml` 整理
 > **⚠️ 安全提示**：连接所需**真实密码不在本文档中**，一律按第 0 步现场从服务器读取；请勿外泄。
 
@@ -23,7 +24,7 @@
 
 | 项 | 值 | 说明 |
 |---|---|---|
-| 线上服务器（SSH 跳板） | `95.179.251.153:22`，用户 `root` | 法兰克福 Vultr / Ubuntu 26.04 |
+| 线上服务器（SSH 跳板） | `<SERVER_IP>:22`，用户 `<SSH_USER>` | 法兰克福 Vultr / Ubuntu 26.04 |
 | 数据库主机 | `127.0.0.1` | ⚠️ 隧道模式下填服务器本机地址，**不是公网 IP** |
 | 数据库端口 | `3306` | MySQL 默认端口 |
 | 用户名 | `klearvoy` | `/etc/klearvoy/env` 中 `DB_USERNAME` |
@@ -39,7 +40,7 @@
 在 **Windows PowerShell** 执行（`ssh` 是 Windows 10+ 自带 OpenSSH）：
 
 ```powershell
-ssh root@95.179.251.153 "echo ok"
+ssh <SSH_USER>@<SERVER_IP> "echo ok"
 ```
 
 > 需要 root 的 SSH 密码（或已配置密钥）。**这一步不通，后续全部无法进行**——先排查 Vultr 防火墙 22 端口、密码是否正确。
@@ -49,7 +50,7 @@ ssh root@95.179.251.153 "echo ok"
 仓库文档里只有占位符，**真实值在服务器环境变量文件**中：
 
 ```powershell
-ssh root@95.179.251.153 "sudo cat /etc/klearvoy/env"
+ssh <SSH_USER>@<SERVER_IP> "sudo cat /etc/klearvoy/env"
 ```
 
 记下其中两行（**不要粘贴到聊天、文档或提交到 git**）：
@@ -87,7 +88,7 @@ DB_PASSWORD=xxxxxxxx      ← 这就是要填进 DBX 的密码
 | SSH 隧道字段 | 填写值 |
 |---|---|
 | 启用隧道 | ✅ 打开 |
-| SSH 主机 | `95.179.251.153` |
+| SSH 主机 | `<SERVER_IP>` |
 | SSH 端口 | `22` |
 | SSH 用户名 | `root` |
 | 认证方式 | 服务器 root 的**密码**或**私钥**（以你平时 ssh 登录方式为准） |
@@ -121,7 +122,7 @@ SELECT COUNT(*) FROM products;
 |---|---|---|
 | `ERROR 1698 (28000): Access denied for user 'root'@'localhost'` | **数据库用户名误填为 `root`**：Ubuntu 上 MySQL root 走 auth_socket，只允许 `sudo mysql` 本地登录，任何密码/TCP 登录一律拒绝（此错误同时说明 SSH 隧道已通，只差认证） | 数据库用户名改为 **`klearvoy`**，密码填 `/etc/klearvoy/env` 中真实 `DB_PASSWORD`；SSH 隧道里的 `root` 仅用于登录服务器，保持不变 |
 | `Access denied for user 'klearvoy'@'localhost'` | 密码错误 | 重跑第 0 步 ② 核对 `DB_PASSWORD`；注意复制时别带多余空格/换行 |
-| SSH 连接超时 / 连不上 | 22 端口不通或密码错 | 先验证 `ssh root@95.179.251.153 "echo ok"`；检查 Vultr 防火墙组是否放行 22 |
+| SSH 连接超时 / 连不上 | 22 端口不通或密码错 | 先验证 `ssh <SSH_USER>@<SERVER_IP> "echo ok"`；检查 Vultr 防火墙组是否放行 22 |
 | `Connection refused` | 数据库主机填成了公网 IP | 隧道模式下**必须填 `127.0.0.1`** |
 | `Host '…' is not allowed to connect` | 误走直连 3306 | 改回第 2 步的 SSH 隧道方案，不要直连 |
 | 连上但看不到 `klearvoy_db` | 默认库未填或权限不足 | 在连接里补填 `klearvoy_db` 后重连 |
