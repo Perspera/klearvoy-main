@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
@@ -19,11 +19,16 @@ export default function EmailCaptureModal({
   onClose,
 }: EmailCaptureModalProps) {
   const { t } = useTranslation();
+  const emailId = useId();
+  const companyId = useId();
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  // OP-54①：此前 catch 里也 setSubmitted(true)，提交失败伪装成功——销售永远收不到这条线索。
+  // 现在仍然不阻塞下载（设计如此），但成功页会明确告知"信息未能保存"。
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // ESC 关闭
   useEffect(() => {
@@ -55,16 +60,21 @@ export default function EmailCaptureModal({
 
     try {
       await apiClient.submitContact({
-        name: 'Download Lead',
+        // OP-37：线索工单此前硬编码中文前缀（9 种语言访客下载后销售收到的都是中文），
+        // name 是硬编码假名 'Download Lead'。现按访客语言生成，name 取邮箱本地部分。
+        name: email.trim().split('@')[0] || t('emailCapture.email'),
         email: email.trim(),
         company: company.trim() || undefined,
-        subject: `下载: ${resourceName}`,
-        message: `用户下载了 ${resourceName}，邮箱: ${email.trim()}${company ? `，公司: ${company.trim()}` : ''}`,
+        subject: t('emailCapture.leadSubject', { name: resourceName }),
+        message: company.trim()
+          ? t('emailCapture.leadMessageCompany', { name: resourceName, email: email.trim(), company: company.trim() })
+          : t('emailCapture.leadMessage', { name: resourceName, email: email.trim() }),
       });
       setSubmitted(true);
       trackEvent({ action: 'email_capture', category: 'lead_gen', label: resourceName });
     } catch {
-      // 即使提交失败也不阻塞下载
+      // 不阻塞下载（设计意图保留），但如实告知保存失败
+      setSaveFailed(true);
       setSubmitted(true);
     } finally {
       setIsSubmitting(false);
@@ -116,6 +126,11 @@ export default function EmailCaptureModal({
               <p className="text-primary font-medium mb-4">
                 {t('emailCapture.downloadStarting')}
               </p>
+              {saveFailed && (
+                <p role="alert" className="mb-4 mx-2 p-3 bg-amber-50 border border-amber-200 text-amber-700 text-sm rounded-lg">
+                  {t('emailCapture.saveFailed')}
+                </p>
+              )}
               <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-4" />
               <button
                 onClick={triggerDownload}
@@ -134,19 +149,21 @@ export default function EmailCaptureModal({
               </p>
 
               {error && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+                <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
                   {error}
                 </div>
               )}
 
               <div>
-                <label className="block text-sm font-medium text-primary mb-1.5">
+                <label htmlFor={emailId} className="block text-sm font-medium text-primary mb-1.5">
                   {t('emailCapture.email')}
                 </label>
                 <input
                   type="email"
+                  id={emailId}
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                  aria-invalid={!!error}
                   className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-smooth"
                   placeholder="your@email.com"
                   autoFocus
@@ -154,11 +171,12 @@ export default function EmailCaptureModal({
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-primary mb-1.5">
+                <label htmlFor={companyId} className="block text-sm font-medium text-primary mb-1.5">
                   {t('emailCapture.companyOptional')}
                 </label>
                 <input
                   type="text"
+                  id={companyId}
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                   className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-smooth"

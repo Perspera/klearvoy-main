@@ -15,6 +15,8 @@ export default {
     welcome: 'ברוך הבא, {{name}}',
   },
   auth: {
+    showPassword: "הצג",
+    hidePassword: "הסתר",
     loginTitle: 'התחברות קונה עסקי',
     loginSubtitle: 'מחירי יצרן ישירים לקונים רשומים',
     loginDescription: 'התחבר לחשבון הקונה העסקי שלך',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "הורדה: {{name}}",
+    leadMessage: "הוריד את {{name}}. אימייל: {{email}}",
+    leadMessageCompany: "הוריד את {{name}}. אימייל: {{email}}. חברה: {{company}}",
+    saveFailed: "לא הצלחנו לשמור את הפרטים, אך ההורדה החלה.",
     emailRequired: 'נא להזין את הדוא״ל שלך',
     emailInvalid: 'נא להזין דוא״ל תקין',
     startDownload: 'התחל הורדה',

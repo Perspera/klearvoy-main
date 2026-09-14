@@ -15,6 +15,8 @@ export default {
     welcome: 'Bem-vindo, {{name}}',
   },
   auth: {
+    showPassword: "Mostrar",
+    hidePassword: "Ocultar",
     loginTitle: 'Login para Compradores',
     loginSubtitle: 'Preços diretos de fábrica para compradores registrados',
     loginDescription: 'Acesse sua conta de comprador',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Download: {{name}}",
+    leadMessage: "Baixou {{name}}. Email: {{email}}",
+    leadMessageCompany: "Baixou {{name}}. Email: {{email}}. Empresa: {{company}}",
+    saveFailed: "Não foi possível salvar seus dados, mas o download começou.",
     emailRequired: 'Por favor, insira seu e-mail',
     emailInvalid: 'Por favor, insira um e-mail válido',
     startDownload: 'Iniciar Download',

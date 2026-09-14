@@ -15,6 +15,8 @@ export default {
     welcome: 'Witaj, {{name}}',
   },
   auth: {
+    showPassword: "Pokaż",
+    hidePassword: "Ukryj",
     loginTitle: 'Logowanie dla kupców',
     loginSubtitle: 'Ceny producenta dla zarejestrowanych kupców',
     loginDescription: 'Zaloguj się na swoje konto kupca',
@@ -473,6 +475,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Pobieranie: {{name}}",
+    leadMessage: "Pobrano {{name}}. Email: {{email}}",
+    leadMessageCompany: "Pobrano {{name}}. Email: {{email}}. Firma: {{company}}",
+    saveFailed: "Nie udało się zapisać danych, ale pobieranie zostało rozpoczęte.",
     emailRequired: 'Proszę podać adres e-mail',
     emailInvalid: 'Proszę podać prawidłowy adres e-mail',
     startDownload: 'Rozpocznij pobieranie',

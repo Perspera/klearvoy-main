@@ -65,36 +65,43 @@ const LoginPage: React.FC = () => {
           </div>
 
           {errors.general && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{errors.general}</div>
+            <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{errors.general}</div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.email')}</label>
               <div className="relative">
-                <Envelope className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
+                <Envelope className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 rtl:left-auto rtl:right-3.5" weight="regular" />
                 <input type="email" id="email" name="email" value={formData.email}
                   onChange={handleChange} autoComplete="email" disabled={isSubmitting}
+                  aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
                   onFocus={() => setFocused('email')} onBlur={() => setFocused(null)}
                   className={inputClass('email')} placeholder={t('auth.emailPlaceholder')} />
               </div>
-              {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email}</p>}
+              {errors.email && <p id="email-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.email}</p>}
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.password')}</label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 rtl:left-auto rtl:right-3.5" weight="regular" />
                 <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password}
                   onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
                   onFocus={() => setFocused('password')} onBlur={() => setFocused(null)}
                   className={inputClass('password')} placeholder={t('auth.passwordPlaceholder')} />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} tabIndex={-1}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer">
-                  <span className="text-xs font-medium">{showPassword ? '隐藏' : '显示'}</span>
+                {/* 键盘可达：此前 tabIndex={-1} 使读屏/键盘用户无法触达显隐；文案此前硬编码中文（OP-36/OP-37）。 */}
+                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                  aria-pressed={showPassword}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer rtl:right-auto rtl:left-3">
+                  <span className="text-xs font-medium">{showPassword ? t('auth.hidePassword') : t('auth.showPassword')}</span>
                 </button>
               </div>
-              {errors.password && <p className="mt-1.5 text-xs text-red-500">{errors.password}</p>}
+              {errors.password && <p id="password-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.password}</p>}
             </div>
 
             <button type="submit" disabled={isSubmitting}
