@@ -168,7 +168,7 @@ export default function DownloadClient() {
           <p className="text-zinc-500 mb-8">{t('download.contactCTA')}</p>
           {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
               联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
-          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] gap-2">{t('download.requestCustom')} <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] gap-2">{t('download.requestCustom')} <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
         </div>
       </section>
 
