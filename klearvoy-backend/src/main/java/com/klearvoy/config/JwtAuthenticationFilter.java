@@ -58,6 +58,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (!userDetails.isEnabled()) {
                         clearJwtCookie(response);
                         response.setHeader("X-Auth-Error", "ACCOUNT_DISABLED");
+                    } else if (!isTokenVersionCurrent(jwt, userDetails)) {
+                        // OP-33：改密/重置密码后 token_version 递增，旧 token 在此被拒（撤销机制）。
+                        clearJwtCookie(response);
+                        response.setHeader("X-Auth-Error", "INVALID_TOKEN");
                     } else {
                         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                                 userDetails,
@@ -75,7 +79,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     .findFirst()
                                     .map(a -> a.getAuthority().replace("ROLE_", ""))
                                     .orElse("USER");
-                            String newToken = jwtUtils.generateTokenWithRole(userDetails, role);
+                            String newToken = jwtUtils.generateTokenWithRole(
+                                    userDetails, role, getTokenVersion(userDetails));
                             response.setHeader("X-New-Token", newToken);
                             // Also update cookie
                             setJwtCookie(response, newToken);
@@ -92,6 +97,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** OP-33：token 的 ver 声明须与 users.token_version 一致；改密/重置密码后版本递增即撤销旧 token。 */
+    private boolean isTokenVersionCurrent(String jwt, UserDetails userDetails) {
+        return jwtUtils.extractTokenVersion(jwt).equals(getTokenVersion(userDetails));
+    }
+
+    private Long getTokenVersion(UserDetails userDetails) {
+        return userDetails instanceof com.klearvoy.entity.User user
+                ? user.getTokenVersion()
+                : 0L;
     }
 
     /** Extract JWT from Authorization header or httpOnly cookie */

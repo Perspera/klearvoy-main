@@ -62,10 +62,21 @@ public class JwtUtils {
         return createToken(claims, userDetails.getUsername());
     }
 
-    public String generateTokenWithRole(UserDetails userDetails, String role) {
+    /**
+     * OP-33：签发携带撤销版本号（ver 声明）。version 为 null（理论不发生）按 0 签，
+     * 与 filter 对存量无 ver 声明 token 的处理一致。
+     */
+    public String generateTokenWithRole(UserDetails userDetails, String role, Long tokenVersion) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
+        claims.put("ver", tokenVersion == null ? 0L : tokenVersion);
         return createToken(claims, userDetails.getUsername());
+    }
+
+    /** OP-33：提取撤销版本号；存量 token 无 ver 声明时按 0（与 token_version 默认值一致，平滑发布）。 */
+    public Long extractTokenVersion(String token) {
+        Long ver = extractClaim(token, claims -> claims.get("ver", Long.class));
+        return ver == null ? 0L : ver;
     }
 
     private String createToken(Map<String, Object> claims, String subject) {
