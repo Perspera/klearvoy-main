@@ -5,7 +5,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
-import { resolveLang } from '../lib/lang';
+import { resolveLang, isRtl } from '../lib/lang';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
 // 此前 --font-sans 声明了 Inter 却从未真正加载（全仓无 next/font/@font-face，preconnect 是
@@ -137,7 +137,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const lang = resolveLang(cookieStore.get('language')?.value);
 
   return (
-    <html lang={lang} className={inter.variable} suppressHydrationWarning>
+    // dir 属性（OP-29）：ar/he 用户此前看到的是 LTR 布局下的 RTL 文字。
+    // SSR 按 cookie 输出，客户端切换由 Providers 的 languageChanged 监听同步。
+    <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={inter.variable} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
         {GA_ID && (
