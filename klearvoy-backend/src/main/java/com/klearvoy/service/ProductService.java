@@ -7,6 +7,7 @@ import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.util.Csv;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -300,25 +301,17 @@ public class ProductService {
 
         for (Product p : products) {
             writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
-                    csvEscape(p.getCompanyCode()),
-                    csvEscape(p.getNameCn()),
-                    csvEscape(p.getNameEn()),
-                    csvEscape(p.getMaterial()),
-                    csvEscape(p.getInstallationMethod()),
-                    csvEscape(p.getSeries() != null ? p.getSeries().getName() : ""),
-                    csvEscape(p.getSubtype()),
-                    csvEscape(p.getStatus()),
+                    Csv.escape(p.getCompanyCode()),
+                    Csv.escape(p.getNameCn()),
+                    Csv.escape(p.getNameEn()),
+                    Csv.escape(p.getMaterial()),
+                    Csv.escape(p.getInstallationMethod()),
+                    Csv.escape(p.getSeries() != null ? p.getSeries().getName() : ""),
+                    Csv.escape(p.getSubtype()),
+                    Csv.escape(p.getStatus()),
                     p.getCreatedAt() != null ? p.getCreatedAt().toString() : ""
             );
         }
         writer.flush();
-    }
-
-    private String csvEscape(String value) {
-        if (value == null) return "";
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
     }
 }

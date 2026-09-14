@@ -1,6 +1,7 @@
 package com.klearvoy.controller;
 
 import com.klearvoy.dto.request.ContactCreateRequest;
+import com.klearvoy.util.Csv;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ContactResponse;
@@ -90,22 +91,16 @@ public class ContactController {
         writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");
         List<ContactResponse> list = contactService.getAllContactsForExport();
         for (ContactResponse c : list) {
-            writer.printf("%s,%s,%s,%s,%s,\"%s\",%s,%s%n",
-                    csvEscape(c.getName()),
-                    csvEscape(c.getEmail()),
-                    csvEscape(c.getPhone() != null ? c.getPhone() : ""),
-                    csvEscape(c.getCompany() != null ? c.getCompany() : ""),
-                    csvEscape(c.getSubject() != null ? c.getSubject() : ""),
-                    (c.getMessage() != null ? c.getMessage().replace("\"", "\"\"") : ""),
-                    csvEscape(c.getStatus()),
+            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
+                    Csv.escape(c.getName()),
+                    Csv.escape(c.getEmail()),
+                    Csv.escape(c.getPhone() != null ? c.getPhone() : ""),
+                    Csv.escape(c.getCompany() != null ? c.getCompany() : ""),
+                    Csv.escape(c.getSubject() != null ? c.getSubject() : ""),
+                    Csv.escape(c.getMessage()),
+                    Csv.escape(c.getStatus()),
                     c.getCreatedAt() != null ? c.getCreatedAt().toString() : "");
         }
         writer.flush();
-    }
-
-    private String csvEscape(String val) {
-        if (val == null || val.isEmpty()) return "";
-        if (val.contains(",") || val.contains("\"")) return "\"" + val.replace("\"", "\"\"") + "\"";
-        return val;
     }
 }
