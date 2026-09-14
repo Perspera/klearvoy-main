@@ -15,6 +15,8 @@ export default {
     welcome: 'مرحباً، {{name}}',
   },
   auth: {
+    showPassword: "إظهار",
+    hidePassword: "إخفاء",
     loginTitle: 'تسجيل دخول المشتري التجاري',
     loginSubtitle: 'أسعار المصنع المباشرة للمشترين المسجلين',
     loginDescription: 'سجل الدخول إلى حساب المشتري التجاري الخاص بك',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "تحميل: {{name}}",
+    leadMessage: "تم تنزيل {{name}}. البريد الإلكتروني: {{email}}",
+    leadMessageCompany: "تم تنزيل {{name}}. البريد الإلكتروني: {{email}}. الشركة: {{company}}",
+    saveFailed: "لم نتمكن من حفظ بياناتك، ولكن بدأ التحميل.",
     emailRequired: 'يرجى إدخال بريدك الإلكتروني',
     emailInvalid: 'يرجى إدخال بريد إلكتروني صحيح',
     startDownload: 'بدء التحميل',

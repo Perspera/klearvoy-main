@@ -15,6 +15,8 @@ export default {
     welcome: 'Добро пожаловать, {{name}}',
   },
   auth: {
+    showPassword: "Показать",
+    hidePassword: "Скрыть",
     loginTitle: 'Вход для оптовых покупателей',
     loginSubtitle: 'Заводские цены для зарегистрированных покупателей',
     loginDescription: 'Войдите в свою учётную запись оптового покупателя',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Загрузка: {{name}}",
+    leadMessage: "Загружено {{name}}. Email: {{email}}",
+    leadMessageCompany: "Загружено {{name}}. Email: {{email}}. Компания: {{company}}",
+    saveFailed: "Не удалось сохранить данные, но загрузка началась.",
     emailRequired: 'Пожалуйста, введите email',
     emailInvalid: 'Пожалуйста, введите действительный email',
     startDownload: 'Начать загрузку',

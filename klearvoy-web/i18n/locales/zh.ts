@@ -15,6 +15,8 @@ export default {
     welcome: '欢迎, {{name}}',
   },
   auth: {
+    showPassword: "显示",
+    hidePassword: "隐藏",
     loginTitle: '登录',
     loginSubtitle: '采购商账户登录，享工厂直供价',
     loginDescription: '请使用您的采购商账户登录',
@@ -473,6 +475,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "下载：{{name}}",
+    leadMessage: "用户下载了 {{name}}，邮箱：{{email}}",
+    leadMessageCompany: "用户下载了 {{name}}，邮箱：{{email}}，公司：{{company}}",
+    saveFailed: "信息未能保存，但下载已开始。",
     emailRequired: '请输入邮箱地址',
     emailInvalid: '请输入有效的邮箱地址',
     startDownload: '开始下载',
