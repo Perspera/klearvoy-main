@@ -25,16 +25,16 @@ public interface FileRepository extends JpaRepository<FileRecord, Long> {
     @Query("SELECT f FROM FileRecord f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")
     List<FileRecord> findByUploaderId(Long uploaderId);
 
-    /** 按原始文件名/存储文件名做不分页业务类型的模糊搜索（分页在 DB 层完成）。 */
+    /** 按原始文件名/存储文件名做不分页业务类型的模糊搜索（分页在 DB 层完成）。ESCAPE 配合服务层转义（OP-44）。 */
     @Query("SELECT f FROM FileRecord f "
-            + "WHERE LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) "
-            + "   OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%'))")
+            + "WHERE (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
+            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\')")
     Page<FileRecord> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
 
-    /** 限定业务类型 + 关键字模糊搜索。 */
+    /** 限定业务类型 + 关键字模糊搜索。ESCAPE 配合服务层转义（OP-44）。 */
     @Query("SELECT f FROM FileRecord f WHERE f.businessType = :type "
-            + "  AND (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) "
-            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')))")
+            + "  AND (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
+            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\')")
     Page<FileRecord> searchByBusinessTypeAndKeyword(@Param("type") String businessType,
                                                     @Param("kw") String keyword,
                                                     Pageable pageable);

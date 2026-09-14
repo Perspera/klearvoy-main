@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.ContactCreateRequest;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ContactResponse;
@@ -39,7 +40,7 @@ public class ContactService {
     }
     
     public Page<ContactResponse> getAllContacts(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         Page<Contact> contacts = contactRepository.findAll(pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
@@ -78,7 +79,7 @@ public class ContactService {
     }
     
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         Page<Contact> contacts = contactRepository.findByStatus(status, pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
