@@ -110,8 +110,10 @@ const Navbar: React.FC = () => {
             onClick={() => setIsMenuOpen(!isMenuOpen)}
             className="md:hidden text-white focus:outline-none cursor-pointer p-2"
             aria-label="Toggle menu"
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-menu"
           >
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               {isMenuOpen ? (
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               ) : (
@@ -123,22 +125,27 @@ const Navbar: React.FC = () => {
       </div>
 
       {isMenuOpen && (
-        <div className="md:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
-          <div className="px-4 py-6 space-y-1">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                href={link.href}
-                className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-lg ${
-                  isActive(link.href)
-                    ? 'text-white bg-white/10 border-l-2 border-accent'
-                    : 'text-gray-300 hover:text-white hover:bg-white/10'
-                }`}
-                onClick={() => setIsMenuOpen(false)}
-              >
-                {link.name}
-              </Link>
-            ))}
+        <div id="mobile-menu" className="md:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
+          <div className="px-4 py-6">
+            {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
+                此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}
+            <ul className="space-y-1">
+              {navLinks.map((link) => (
+                <li key={link.name}>
+                  <Link
+                    href={link.href}
+                    className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-lg ${
+                      isActive(link.href)
+                        ? 'text-white bg-white/10 border-l-2 border-accent'
+                        : 'text-gray-300 hover:text-white hover:bg-white/10'
+                    }`}
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {link.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
             <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
               <div className="flex items-center gap-4">
                 <LanguageSwitcher />
