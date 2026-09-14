@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.NewsRequest;
 import com.klearvoy.dto.response.NewsResponse;
 import com.klearvoy.entity.NewsEntity;
@@ -33,7 +34,7 @@ public class NewsService {
     }
 
     public Page<NewsResponse> getAll(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         return repository.findAll(pageable).map(NewsResponse::fromEntity);
     }
 

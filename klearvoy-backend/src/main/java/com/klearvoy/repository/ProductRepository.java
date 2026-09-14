@@ -25,7 +25,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     
     Page<Product> findByInstallationMethod(String installationMethod, Pageable pageable);
     
-    @Query("SELECT p FROM Product p WHERE p.nameCn LIKE %:keyword% OR p.nameEn LIKE %:keyword% OR p.companyCode LIKE %:keyword%")
+    /** ESCAPE 配合服务层转义（OP-44）：%/_/反斜杠按字面量匹配，防 `%%%` 全表扫描放大。 */
+    @Query("SELECT p FROM Product p WHERE p.nameCn LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'"
+            + " OR p.nameEn LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'"
+            + " OR p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'")
     Page<Product> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
     
     List<Product> findBySeriesId(Long seriesId);

@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
@@ -196,7 +197,7 @@ public class FileService {
     }
 
     public Page<FileResponse> listAllFiles(int page, int size, String search, String type) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         String keyword = normalizeSearch(search);
         boolean hasType = type != null && !type.isBlank() && !type.equals("all");
 
@@ -219,7 +220,13 @@ public class FileService {
         if (search == null || search.isBlank()) {
             return null;
         }
-        return search.toLowerCase();
+        // OP-44：转义 LIKE 通配符（配合 FileRepository 的 ESCAPE '\'）——此前 `%%%` 会全表扫描放大
+        return escapeLike(search.toLowerCase());
+    }
+
+    /** LIKE 通配符转义：%/_/反斜杠按字面量匹配。 */
+    private String escapeLike(String keyword) {
+        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private void validateFile(MultipartFile file, String businessType) {
