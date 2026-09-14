@@ -50,6 +50,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.6,
     },
+    {
+      url: `${baseUrl}/privacy`,
+      lastModified,
+      changeFrequency: 'yearly',
+      priority: 0.3,
+    },
     // /login 与 /register 已移除：它们现在由各自的 layout 声明 robots noindex，
     // 而 sitemap 里同时出现"请收录"和"不要收录"是自相矛盾的信号。
   ];

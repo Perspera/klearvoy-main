@@ -141,9 +141,10 @@ const Footer: React.FC = () => {
             <Link href="/contact" className="text-sm text-gray-400 hover:text-accent transition-colors duration-300 cursor-pointer">
               {t('footer.contact')}
             </Link>
-            <span className="text-sm text-gray-500">
+            {/* OP-39：privacyPolicy 此前是无链接的死 <span>——隐私政策页 /privacy 现已存在 */}
+            <Link href="/privacy" className="text-sm text-gray-400 hover:text-accent transition-colors duration-300 cursor-pointer">
               {t('footer.privacyPolicy')}
-            </span>
+            </Link>
           </div>
         </div>
       </div>
