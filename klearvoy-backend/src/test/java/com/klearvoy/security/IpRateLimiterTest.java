@@ -3,6 +3,10 @@ package com.klearvoy.security;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.util.Map;
+import java.util.concurrent.ConcurrentMap;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,5 +40,31 @@ public class IpRateLimiterTest {
         }
         assertTrue(limiter.allow("ip-a", LIMIT, WINDOW_MS) > 0);
         assertEquals(0, limiter.allow("ip-b", LIMIT, WINDOW_MS), "另一 IP 不应受影响");
+    }
+
+    @Test
+    @DisplayName("cleanup 剔除长期未活动条目、保留活跃窗口（OP-34）")
+    @SuppressWarnings("unchecked")
+    void cleanup_removesStaleEntries_only() throws Exception {
+        IpRateLimiter limiter = new IpRateLimiter();
+        limiter.allow("stale", LIMIT, WINDOW_MS);
+        limiter.allow("fresh", LIMIT, WINDOW_MS);
+
+        // 把 stale 条目的窗口起点拨回 2 小时前（反射注入，模拟时间流逝）
+        Field f = IpRateLimiter.class.getDeclaredField("windows");
+        f.setAccessible(true);
+        ConcurrentMap<String, Object> windows = (ConcurrentMap<String, Object>) f.get(limiter);
+        Object staleWindow = windows.get("stale");
+        Field startedAt = staleWindow.getClass().getDeclaredField("startedAt");
+        startedAt.setAccessible(true);
+        startedAt.setLong(staleWindow, System.currentTimeMillis() - 2 * 60 * 60 * 1000L);
+
+        limiter.cleanup();
+
+        assertTrue(!windows.containsKey("stale"), "过期条目应被剔除");
+        assertTrue(windows.containsKey("fresh"), "活跃条目应保留");
+        // 清理后限流状态不受影响：fresh 的计数（1 次）应被保留，limit=2 时第 2 次放行、第 3 次限流
+        assertEquals(0, limiter.allow("fresh", 2, WINDOW_MS), "活跃条目计数应保留");
+        assertTrue(limiter.allow("fresh", 2, WINDOW_MS) > 0, "第 3 次应被限流");
     }
 }
