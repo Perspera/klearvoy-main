@@ -86,7 +86,8 @@ public class AuthService {
             SecurityContextHolder.getContext().setAuthentication(authentication);
             User user = (User) authentication.getPrincipal();
 
-            String jwt = jwtUtils.generateTokenWithRole(user, user.getRole());
+            // OP-33：签发携带撤销版本号，改密后旧版本 token 被 filter 拒绝
+            String jwt = jwtUtils.generateTokenWithRole(user, user.getRole(), user.getTokenVersion());
 
             // Clear rate limit on success
             rateLimiter.clear(ip);
@@ -167,6 +168,8 @@ public class AuthService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
         user.setPassword(passwordEncoder.encode(newPassword));
+        // OP-33：版本 +1 撤销该用户全部已签发 token（否则重置密码后旧会话仍有效 24h）
+        user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
         User saved = userRepository.save(user);
         logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
                 "重置密码：" + saved.getEmail());

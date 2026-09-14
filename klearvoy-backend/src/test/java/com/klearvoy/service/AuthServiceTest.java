@@ -129,7 +129,7 @@ public class AuthServiceTest {
         user.setEnabled(true);
         Authentication auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
         when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
-        when(jwtUtils.generateTokenWithRole(eq(user), eq("USER"))).thenReturn("jwt-token");
+        when(jwtUtils.generateTokenWithRole(eq(user), eq("USER"), eq(0L))).thenReturn("jwt-token");
 
         LoginResponse resp = service().login(req);
 

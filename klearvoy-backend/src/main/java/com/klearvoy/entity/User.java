@@ -30,6 +30,10 @@ public class User implements UserDetails {
     @Column(nullable = false, length = 255)
     private String password;
 
+    /** JWT 撤销版本号（OP-33/V3）：签发进 ver 声明；改密/重置密码时 +1 使全部旧 token 失效。 */
+    @Column(name = "token_version", nullable = false)
+    private Long tokenVersion = 0L;
+
     @Column(nullable = false, length = 100)
     private String name;
 
