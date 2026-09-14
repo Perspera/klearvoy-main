@@ -106,6 +106,27 @@ public class JwtAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("改密后旧版本 token → 不被认证，置 INVALID_TOKEN 并清 cookie（OP-33）")
+    void staleTokenVersion_isRejected() throws Exception {
+        User user = user("rotated@klearvoy.com", true);
+        user.setTokenVersion(1L); // 重置密码后版本已 +1
+        when(jwtUtils.extractUsername(TOKEN)).thenReturn(user.getEmail());
+        when(userDetailsService.loadUserByUsername(user.getEmail())).thenReturn(user);
+        when(jwtUtils.validateToken(TOKEN, user)).thenReturn(true);
+        when(jwtUtils.extractTokenVersion(TOKEN)).thenReturn(0L); // 改密前签发的 token 携带旧版本
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        filter.doFilter(requestWithBearer(), resp, new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication(),
+                "版本不一致的旧 token 不得被写入认证上下文");
+        assertEquals("INVALID_TOKEN", resp.getHeader("X-Auth-Error"));
+        Cookie cleared = resp.getCookie("klearvoy_token");
+        assertNotNull(cleared);
+        assertEquals(0, cleared.getMaxAge(), "撤销时旧 cookie 应被清除");
+    }
+
+    @Test
     @DisplayName("token 校验失败 → 不被认证")
     void invalidToken_isNotAuthenticated() throws Exception {
         User user = user("user@klearvoy.com", true);
