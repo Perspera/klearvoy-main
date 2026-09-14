@@ -1,6 +1,7 @@
 
 # IDE files
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/
 .trae/
 *.iml
@@ -50,8 +51,8 @@ Desktop.ini
 
 # Secrets — contains real credentials, use the .example.yml as template
 **/application-dev.yml
-# 统一的环境变量模板（只含占位符）
-**/.env.example
+# （OP-57：此前这里还有 **/.env.example，会把模板文件也忽略掉——
+#   .env.example 只含占位符，应当入仓；klearvoy-web/.env.example 因先跟踪后加规则才幸存。）
 
 # 整库 dump — 含用户口令哈希与真实联系方式，一律不入仓
 **/backup.sql

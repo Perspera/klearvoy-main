@@ -24,8 +24,8 @@ paths = [
   '''^README\.md$''',
 ]
 regexes = [
-  # 占位符形态
-  '''your-[a-z-]+''',
+  # 占位符形态（OP-57 收窄：此前 your-[a-z-]+ 会放行任意 your-开头的真实形态值）
+  '''your-(access-key-id|access-key-secret|jwt-secret|password|secret|api-key|token|db-password|database-password)''',
   '''<[^>]+>''',
   # 文档里的示例 JWT（仅头部片段，非真实签名）
   '''eyJhbGciOiJIUzI1NiJ9\.\.\.''',
