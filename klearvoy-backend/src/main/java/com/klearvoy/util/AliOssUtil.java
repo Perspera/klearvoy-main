@@ -2,7 +2,6 @@ package com.klearvoy.util;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
-import com.aliyun.oss.model.OSSObject;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -195,7 +194,8 @@ public class AliOssUtil {
     }
 
     /**
-     * 获取文件大小
+     * 获取文件大小。OP-48：此前用 getObject 打开流且从不关闭——每次 confirm 泄漏一个
+     * OSS HTTP 连接；改用 getObjectMetadata（HEAD 请求），无流需要管理。
      */
     public Long getFileSize(String filePath) {
         if (!isConfigured()) {
@@ -203,7 +203,6 @@ public class AliOssUtil {
             return 0L;
         }
 
-        OSSObject ossObject = getClient().getObject(bucketName, filePath);
-        return ossObject.getObjectMetadata().getContentLength();
+        return getClient().getObjectMetadata(bucketName, filePath).getContentLength();
     }
 }

@@ -380,6 +380,23 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("confirm 路径含 .. 的前缀绕过应被拒绝（OP-48）")
+    void testConfirmFileUpload_DotDotTraversalRejected() {
+        // `..` 检查在前（短路），无需 stub getBasePath
+
+        // "products/../products2/x.jpg" 能通过 startsWith 前缀校验，但路径含 .. 属伪造
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                fileService.confirmFileUpload(
+                        "https://evil.example/x.jpg",
+                        "images/products/../products2/x.jpg",
+                        "x.jpg",
+                        "products", null, null, null, 1024L)
+        );
+
+        assertTrue(exception.getMessage().contains("文件路径与业务类型不匹配"));
+    }
+
+    @Test
     @DisplayName("confirm OSS 已配置但对象不存在应被拒绝")
     void testConfirmFileUpload_OssConfiguredObjectMissingRejected() {
         when(aliOssUtil.isConfigured()).thenReturn(true);
