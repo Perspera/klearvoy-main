@@ -42,7 +42,21 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleBusiness(
             BusinessException ex, HttpServletRequest request) {
         log.warn("Business error: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, ex.getMessage(), request);
+        // OP-47：message 保持原样（前端按它做 i18n 翻译），description 语义修正——
+        // 此前固定取 BAD_REQUEST 的中文，"EMAIL_ALREADY_EXISTS" 会配上"请求格式错误"。
+        // message 恰为 ErrorCode 枚举名 → description 用该枚举文案；自由文本 → description 即该文案。
+        ErrorCode matched = matchErrorCode(ex.getMessage());
+        String description = matched != null ? matched.getZh() : ex.getMessage();
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, ex.getMessage(), description, request);
+    }
+
+    private ErrorCode matchErrorCode(String message) {
+        if (message == null) return null;
+        try {
+            return ErrorCode.valueOf(message);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     @ExceptionHandler(BadCredentialsException.class)
@@ -193,10 +207,15 @@ public class GlobalExceptionHandler {
 
     /** Build with a custom message (overrides ErrorCode default). */
     private ResponseEntity<ApiResponse<Object>> build(ErrorCode code, HttpStatus status, String customMessage, HttpServletRequest request) {
+        return build(code, status, customMessage, code.getZh(), request);
+    }
+
+    /** Build with a custom message and description（OP-47：BusinessException 的 description 不再固定套 BAD_REQUEST）。 */
+    private ResponseEntity<ApiResponse<Object>> build(ErrorCode code, HttpStatus status, String customMessage, String customDescription, HttpServletRequest request) {
         ApiResponse<Object> body = new ApiResponse<>();
         body.setSuccess(false);
         body.setMessage(customMessage);
-        body.setDescription(code.getZh());
+        body.setDescription(customDescription);
         body.setTimestamp(java.time.Instant.now().toString());
         body.setPath(request.getRequestURI());
         return ResponseEntity.status(status).body(body);

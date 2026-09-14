@@ -55,10 +55,14 @@ public class AliOssUtil {
 
     /** OSS 是否已配置（未配置时服务层应跳过真实 OSS 校验，保持 dev mock 流程可用）。对服务层公开。 */
     public boolean isConfigured() {
+        // OP-47：同时排除 application.yml 的 your-access-key-id 形态占位符——
+        // 此前占位符会被判定为"已配置"，客户端拿垃圾凭据初始化后所有 OSS 调用失败。
         return accessKeyId != null && !accessKeyId.isEmpty()
             && !accessKeyId.startsWith("${")
+            && !accessKeyId.startsWith("your-")
             && accessKeySecret != null && !accessKeySecret.isEmpty()
-            && !accessKeySecret.startsWith("${");
+            && !accessKeySecret.startsWith("${")
+            && !accessKeySecret.startsWith("your-");
     }
 
     private OSS getClient() {

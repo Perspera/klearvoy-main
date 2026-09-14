@@ -394,7 +394,7 @@ public class FileServiceTest {
                         "products", null, null, null, 1024L)
         );
 
-        assertTrue(exception.getMessage().contains("OSS 中不存在该文件"));
+        assertTrue(exception.getMessage().contains("文件不存在或未完成上传"));
     }
 
     @Test
