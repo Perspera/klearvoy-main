@@ -15,6 +15,8 @@ export default {
     welcome: 'Welcome, {{name}}',
   },
   auth: {
+    showPassword: "Show",
+    hidePassword: "Hide",
     loginTitle: 'Trade Buyer Login',
     loginSubtitle: 'Factory-direct pricing for registered buyers',
     loginDescription: 'Sign in to your trade buyer account',
@@ -474,6 +476,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Download: {{name}}",
+    leadMessage: "Downloaded {{name}}. Email: {{email}}",
+    leadMessageCompany: "Downloaded {{name}}. Email: {{email}}. Company: {{company}}",
+    saveFailed: "We could not save your info, but your download has started.",
     emailRequired: 'Please enter your email',
     emailInvalid: 'Please enter a valid email',
     startDownload: 'Start Download',

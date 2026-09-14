@@ -15,6 +15,8 @@ export default {
     welcome: 'Ласкаво просимо, {{name}}',
   },
   auth: {
+    showPassword: "Показати",
+    hidePassword: "Приховати",
     loginTitle: 'Вхід для оптових покупців',
     loginSubtitle: 'Заводські ціни для зареєстрованих покупців',
     loginDescription: 'Увійдіть у свій обліковий запис оптового покупця',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Завантаження: {{name}}",
+    leadMessage: "Завантажено {{name}}. Email: {{email}}",
+    leadMessageCompany: "Завантажено {{name}}. Email: {{email}}. Компанія: {{company}}",
+    saveFailed: "Не вдалося зберегти дані, але завантаження почалося.",
     emailRequired: 'Будь ласка, введіть email',
     emailInvalid: 'Будь ласка, введіть дійсний email',
     startDownload: 'Почати завантаження',

@@ -15,6 +15,8 @@ export default {
     welcome: 'Dobrodošli, {{name}}',
   },
   auth: {
+    showPassword: "Прикажи",
+    hidePassword: "Сакриј",
     loginTitle: 'Prijava za poslovne kupce',
     loginSubtitle: 'Fabričke cene direktno za registrovane kupce',
     loginDescription: 'Prijavite se na svoj poslovni nalog',
@@ -472,6 +474,10 @@ export default {
     },
   },
   emailCapture: {
+    leadSubject: "Преузимање: {{name}}",
+    leadMessage: "Преузето {{name}}. Email: {{email}}",
+    leadMessageCompany: "Преузето {{name}}. Email: {{email}}. Компанија: {{company}}",
+    saveFailed: "Нисмо могли да сачувамо податке, али је преузимање почело.",
     emailRequired: 'Unesite vaš e-mail',
     emailInvalid: 'Unesite važeći e-mail',
     startDownload: 'Započni preuzimanje',
