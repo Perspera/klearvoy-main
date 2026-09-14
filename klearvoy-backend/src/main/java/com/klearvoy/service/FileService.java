@@ -10,6 +10,7 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
 import com.klearvoy.util.AliOssUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +23,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class FileService {
 
@@ -52,7 +54,9 @@ public class FileService {
         try {
             fileUrl = aliOssUtil.upload(file, businessType);
         } catch (Exception e) {
-            throw new BusinessException("文件上传失败: " + e.getMessage());
+            // OP-47：内部细节（OSS SDK 异常）只入日志，客户端拿到脱敏后的固定文案
+            log.error("OSS upload failed for businessType={}: {}", businessType, e.getMessage());
+            throw new BusinessException("文件上传失败，请稍后重试");
         }
 
         FileRecord fileEntity = new FileRecord();
@@ -73,7 +77,8 @@ public class FileService {
             return FileResponse.fromEntity(savedFile);
         } catch (Exception e) {
             ossCleanupService.deleteQuietly(filePath);
-            throw new BusinessException("文件上传失败: " + e.getMessage());
+            log.error("File record save failed after OSS upload, cleaned {}: {}", filePath, e.getMessage());
+            throw new BusinessException("文件上传失败，请稍后重试");
         }
     }
 
@@ -136,7 +141,7 @@ public class FileService {
         // ③ OSS 已配置时校验对象真实存在且大小一致（dev mock 模式跳过，见 AliOssUtil.isConfigured）
         if (aliOssUtil.isConfigured()) {
             if (!aliOssUtil.exists(filePath)) {
-                throw new BusinessException("OSS 中不存在该文件: " + filePath);
+                throw new BusinessException("文件不存在或未完成上传");
             }
             Long realSize = aliOssUtil.getFileSize(filePath);
             if (realSize == null || !realSize.equals(fileSize)) {
@@ -191,7 +196,8 @@ public class FileService {
         try {
             fileRepository.deleteById(id);
         } catch (Exception e) {
-            throw new BusinessException("文件删除失败: " + e.getMessage());
+            log.error("File DB delete failed for id={}: {}", id, e.getMessage());
+            throw new BusinessException("文件删除失败，请稍后重试");
         }
         ossCleanupService.afterCommitDelete(file.getFilePath());
     }
