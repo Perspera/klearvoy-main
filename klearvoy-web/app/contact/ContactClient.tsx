@@ -45,7 +45,8 @@ const ContactClient: React.FC = () => {
 
   const handleBlur = useCallback((e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    const fieldErrors = validateForm({ name: name === 'name' ? value : 'valid', email: name === 'email' ? value : 'valid@email.com', message: name === 'message' ? value : 'valid message content' });
+    // OP-54③：哨兵值改为稳定的错误码比对（validateForm 现返回错误码而非英文句子）
+    const fieldErrors = validateForm({ name: name === 'name' ? value : 'x', email: name === 'email' ? value : 'x@y.z', message: name === 'message' ? value : 'valid message content' });
     if (fieldErrors[name as keyof FormErrors]) setErrors(prev => ({ ...prev, [name]: fieldErrors[name as keyof FormErrors] }));
     else setErrors(prev => { const n = { ...prev }; delete n[name as keyof FormErrors]; return n; });
   }, []);
@@ -165,12 +166,12 @@ const ContactClient: React.FC = () => {
                     <div>
                       <label htmlFor="name" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.name')} <span className="text-red-400">*</span></label>
                       <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} className={ic('name')} placeholder={t('contact.name')} />
-                      {errors.name && <p className="mt-1.5 text-xs text-red-500">{errors.name === 'Name is required' ? t('contact.nameRequired') : t('contact.nameTooShort')}</p>}
+                      {errors.name && <p className="mt-1.5 text-xs text-red-500">{errors.name === 'required' ? t('contact.nameRequired') : t('contact.nameTooShort')}</p>}
                     </div>
                     <div>
                       <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.emailLabel')} <span className="text-red-400">*</span></label>
                       <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} className={ic('email')} placeholder="your@email.com" />
-                      {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email === 'Email is required' ? t('contact.emailRequired') : t('contact.emailInvalid')}</p>}
+                      {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email === 'required' ? t('contact.emailRequired') : t('contact.emailInvalid')}</p>}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
@@ -195,7 +196,7 @@ const ContactClient: React.FC = () => {
                     <div>
                       <label htmlFor="message" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.message')} <span className="text-red-400">*</span></label>
                       <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
-                      {errors.message && <p className="mt-1.5 text-xs text-red-500">{errors.message === 'Message is required' ? t('contact.messageRequired') : t('contact.messageTooShort')}</p>}
+                      {errors.message && <p className="mt-1.5 text-xs text-red-500">{errors.message === 'required' ? t('contact.messageRequired') : t('contact.messageTooShort')}</p>}
                     </div>
                     <button type="submit" disabled={isSubmitting}
                       className={`w-full py-3.5 text-sm font-semibold rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : 'bg-zinc-900 text-white hover:bg-zinc-800'}`}>
