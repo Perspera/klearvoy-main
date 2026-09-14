@@ -6,7 +6,12 @@ Wants=mysqld.service
 
 [Service]
 Type=simple
-User=root
+# OP-43：模板改为专用低权用户。现网仍为 root——启用前须先：
+#   useradd -r -s /usr/sbin/nologin klearvoy && chown -R klearvoy /opt/klearvoy
+# 然后替换本文件并 systemctl daemon-reload（见 deploy/README.md 的偏差表）。
+# 若暂不迁移，改回 User=root。
+User=klearvoy
+Group=klearvoy
 WorkingDirectory=/opt/klearvoy
 
 # 敏感配置（DB_USERNAME/DB_PASSWORD/OSS_*/JWT_SECRET/ADMIN_*）由此文件注入，
@@ -19,7 +24,8 @@ Environment=SPRING_PROFILES_ACTIVE=prod
 # 1 GB 内存机型的堆上限（与《部署手顺》§6.3 一致）
 ExecStart=/usr/bin/java -Xmx512m -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar
 
-Restart=always
+# OP-43：on-failure 与 CODE_WIKI §9.2.7 一致——人工 stop 不再被拉起（always 会）
+Restart=on-failure
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
