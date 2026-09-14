@@ -331,7 +331,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                         {desc && <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-zinc-600">{desc}</p>}
                         <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
                           {t('cases.viewDetails')}
-                          <svg aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                          <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                         </span>
                       </div>
                     </button>
@@ -349,7 +349,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('cases.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('cases.ctaDescription')}</p>
           <div className="flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/contact" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-8 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">{t('cases.contactUs')} <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+            <Link href="/contact" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-8 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">{t('cases.contactUs')} <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
             <Link href="/products" className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-zinc-200 px-8 py-4 text-sm font-semibold text-zinc-900 transition-all hover:bg-zinc-100">{t('cases.browseProducts')}</Link>
           </div>
         </div>

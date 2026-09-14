@@ -13,6 +13,13 @@ export type SupportedLang = (typeof SUPPORTED_LANGS)[number];
 
 export const DEFAULT_LANG: SupportedLang = 'en';
 
+/** RTL 语言（OP-29）：阿语/希伯来语翻译包早已就绪，但布局此前从不镜像。 */
+export const RTL_LANGS: readonly string[] = ['ar', 'he'];
+
+export function isRtl(lang: string | undefined | null): boolean {
+  return !!lang && RTL_LANGS.includes(lang);
+}
+
 /** cookie 值 → 受支持语言；未知/缺失一律回落 en。 */
 export function resolveLang(value: string | undefined | null): SupportedLang {
   if (value && (SUPPORTED_LANGS as readonly string[]).includes(value)) {

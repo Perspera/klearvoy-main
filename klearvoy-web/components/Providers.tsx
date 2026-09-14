@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MotionConfig } from 'framer-motion';
 import i18n from '../i18n';
+import { isRtl } from '../lib/lang';
 import { AuthProvider } from '../lib/auth';
 
 interface ProvidersProps {
@@ -19,9 +20,11 @@ export const Providers: React.FC<ProvidersProps> = ({ children, initialLang }) =
 
   // 运行时切换语言（LanguageSwitcher）不会重新渲染服务端的 <html>，这里把当前语言同步到
   // document.documentElement.lang，否则切到俄语后 lang 仍是 en，影响读屏、断词与翻译提示。
+  // OP-29：同步 dir（ar/he → rtl），切换语言时布局随之镜像——SSR 首屏由 root layout 按 cookie 输出。
   useEffect(() => {
     const syncHtmlLang = (lng: string) => {
       document.documentElement.lang = lng;
+      document.documentElement.dir = isRtl(lng) ? 'rtl' : 'ltr';
     };
     i18n.on('languageChanged', syncHtmlLang);
     syncHtmlLang(i18n.language);
