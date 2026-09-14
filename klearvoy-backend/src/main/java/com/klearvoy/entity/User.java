@@ -3,7 +3,10 @@ package com.klearvoy.entity;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 import lombok.NoArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -15,12 +18,16 @@ import java.util.Collections;
 
 @Entity
 @Table(name = "users")
-@Data
+@Getter
+@Setter
+@ToString
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class User implements UserDetails {
 
     @Id
+    @EqualsAndHashCode.Include
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
@@ -28,6 +35,7 @@ public class User implements UserDetails {
     private String email;
 
     @Column(nullable = false, length = 255)
+    @ToString.Exclude
     private String password;
 
     /** JWT 撤销版本号（OP-33/V3）：签发进 ver 声明；改密/重置密码时 +1 使全部旧 token 失效。 */
