@@ -4,7 +4,13 @@ server:
 spring:
   profiles:
     active: dev
-  # 数据源：统一走环境变量，本地值放 application-dev.yml（已 gitignore），生产值由部署环境注入。
+  # 本机真实 dev 配置放在仓库 config/application-dev.yml（gitignore，且文件内声明
+  # on-profile: dev 仅在 dev 生效）。不放 src/main/resources 的原因：Maven 会把 resources
+  # 下的一切打进 jar——此前 target/klearvoy-backend-1.0.0.jar 里就含明文凭据（OP-27）。
+  # optional: 未找到该文件（如服务器、CI、新 clone）时跳过，由环境变量注入。
+  config:
+    import: optional:file:./config/application-dev.yml
+  # 数据源：统一走环境变量，本地值放 config/application-dev.yml（已 gitignore），生产值由部署环境注入。
   # 注意：本段必须位于 spring 之下；历史上它曾被误缩进到 logging 之下，导致配置静默失效。
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/klearvoy_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8}
