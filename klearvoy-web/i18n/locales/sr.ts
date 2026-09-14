@@ -114,6 +114,33 @@ export default {
     tryAgain: 'Pokušaj ponovo',
     backHome: 'Nazad na početnu',
   },
+  // privacy/cookieConsent：法律文本暂以英文为回退文案（i18next fallbackLng 同效），
+  // 机翻不可靠；翻译就绪后在此覆盖为对应语言。
+  privacy: {
+    title: 'Privacy Policy',
+    updated: 'Last updated: September 2026',
+    intro: 'This policy explains what personal data Klearvoy collects through this website and how we use it.',
+    collectionTitle: '1. What We Collect',
+    collectionBody: 'Contact and download forms: your name, email address, company and message. Trade account registration: the business details you submit (name, email, phone, company, country, position). Server logs: IP address and request metadata, kept for security and rate limiting.',
+    useTitle: '2. How We Use It',
+    useBody: 'We use your information only to respond to inquiries, provide requested documents and quotations, manage your trade account, and protect the site against abuse. We do not sell your personal data.',
+    cookiesTitle: '3. Cookies and Analytics',
+    cookiesBody: 'We set a language-preference cookie so the site remembers your language. With your consent, Google Analytics helps us understand aggregate site usage. Declining analytics does not affect any site function.',
+    shareTitle: '4. Data Sharing and Storage',
+    shareBody: 'Data is stored on our application servers and on the object-storage provider (Alibaba Cloud OSS) that delivers images and documents. We share data only with these service providers to operate the site, or where required by law.',
+    retentionTitle: '5. Retention',
+    retentionBody: 'Inquiries and account records are kept while your account is active or as needed to provide services. You may request deletion at any time.',
+    rightsTitle: '6. Your Rights',
+    rightsBody: 'You may request access to, correction of, or deletion of your personal data by emailing info@klearvoy.com. We respond to verified requests within 30 days.',
+    contactTitle: '7. Contact',
+    contactBody: 'Questions about this policy can be sent to info@klearvoy.com.',
+  },
+  cookieConsent: {
+    message: 'We use a language-preference cookie and, with your consent, anonymous analytics (Google Analytics).',
+    accept: 'Accept',
+    decline: 'Decline',
+    learnMore: 'Privacy Policy',
+  },
   notFound: {
     title: 'Stranica nije pronađena',
     description: 'Stranica koju tražite ne postoji ili je premeštena.',

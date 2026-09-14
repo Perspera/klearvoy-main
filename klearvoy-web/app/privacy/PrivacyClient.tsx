@@ -1,0 +1,45 @@
+'use client';
+
+import { useTranslation } from 'react-i18next';
+
+// OP-39：隐私政策此前不存在——Footer 的 privacyPolicy 是死 <span>、注册页 privacyNotice
+// 不可点，而站点收集邮箱（联系表单/下载线索/注册）且受众覆盖 8 个 GDPR 相关语言市场。
+// 正文 keys 只写 en/zh，其余 8 种语言由 i18next fallbackLng:'en' 回退英文（法律文本
+// 机翻不可靠，翻译就绪后在对应 locale 文件里补 privacy.* 节点即可）。
+export default function PrivacyClient() {
+  const { t } = useTranslation();
+
+  const sections = [
+    { title: t('privacy.collectionTitle'), body: t('privacy.collectionBody') },
+    { title: t('privacy.useTitle'), body: t('privacy.useBody') },
+    { title: t('privacy.cookiesTitle'), body: t('privacy.cookiesBody') },
+    { title: t('privacy.shareTitle'), body: t('privacy.shareBody') },
+    { title: t('privacy.retentionTitle'), body: t('privacy.retentionBody') },
+    { title: t('privacy.rightsTitle'), body: t('privacy.rightsBody') },
+    { title: t('privacy.contactTitle'), body: t('privacy.contactBody') },
+  ];
+
+  return (
+    <div className="min-h-dvh bg-[#f9fafb]">
+      <div className="max-w-3xl mx-auto px-6 py-20 lg:py-28">
+        <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-400 mb-4">
+          Klearvoy
+        </p>
+        <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">
+          {t('privacy.title')}
+        </h1>
+        <p className="text-sm text-zinc-500 mt-3">{t('privacy.updated')}</p>
+        <p className="text-zinc-600 mt-8 leading-relaxed">{t('privacy.intro')}</p>
+
+        <div className="mt-12 space-y-10">
+          {sections.map((s) => (
+            <section key={s.title}>
+              <h2 className="text-lg font-semibold text-zinc-900 mb-3">{s.title}</h2>
+              <p className="text-zinc-600 leading-relaxed">{s.body}</p>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

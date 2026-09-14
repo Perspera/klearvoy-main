@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 import BackToTop from '../components/BackToTop';
+import CookieConsent from './CookieConsent';
 
 const standalonePaths = ['/admin', '/login', '/register'];
 
@@ -36,6 +37,8 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
       <main id="main-content">{children}</main>
       {!isStandalone && <Footer />}
       <BackToTop />
+      {/* OP-39：Cookie 同意横幅（standalone 页不展示，避免遮住表单/后台操作） */}
+      {!isStandalone && <CookieConsent />}
     </>
   );
 }

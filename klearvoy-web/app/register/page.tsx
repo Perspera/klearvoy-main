@@ -105,7 +105,11 @@ export default function RegisterPage() {
             </div>
             <button type="submit" disabled={sub} className="w-full py-3.5 text-sm font-semibold rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer mt-2" style={{background:sub?'#a1a1aa':'#18181b',color:'#fff'}}>{sub?t('auth.registering'):t('auth.registerButton')}</button>
           </form>
-          <p className="mt-4 text-xs text-zinc-400 text-center">{t('auth.privacyNotice')}</p>
+          {/* OP-39：privacyNotice 此前是不可点的死文本，现把"Privacy Policy"部分挂上 /privacy 链接 */}
+          <p className="mt-4 text-xs text-zinc-400 text-center">
+            {t('auth.privacyNotice')}{' '}
+            <Link href="/privacy" className="underline hover:text-zinc-600">{t('footer.privacyPolicy')}</Link>
+          </p>
           <p className="mt-6 text-center text-sm text-zinc-500">{t('auth.haveAccount')} <Link href="/login" className="text-zinc-900 font-medium hover:underline">{t('auth.loginNow')}</Link></p>
         </div>
       </div>

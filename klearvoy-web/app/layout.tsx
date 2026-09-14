@@ -5,6 +5,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
+import GoogleAnalytics from '../components/GoogleAnalytics';
 import { resolveLang, isRtl } from '../lib/lang';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
@@ -142,17 +143,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={inter.variable} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
-        {GA_ID && (
-          <>
-            <script async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />
-            <script
-              suppressHydrationWarning
-              dangerouslySetInnerHTML={{
-                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_ID}');`,
-              }}
-            />
-          </>
-        )}
+        {/* OP-39：GA 注入改由 CookieConsent 同意门控（此前页面加载即注入、无同意机制） */}
+        {GA_ID && <GoogleAnalytics gaId={GA_ID} />}
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
