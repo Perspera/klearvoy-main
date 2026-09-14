@@ -100,6 +100,22 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("测试上传后落库失败触发 OSS 对象删除兜底（OP-35）")
+    void testUploadFile_SaveFailureDeletesOssObject() throws Exception {
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(aliOssUtil.upload(any(), eq("products")))
+                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
+        when(fileRepository.save(any(FileRecord.class))).thenThrow(new RuntimeException("db down"));
+
+        // OP-35：上传已移出事务，落库失败无回滚可依赖——必须显式删除已上传的 OSS 对象防孤儿
+        assertThrows(BusinessException.class,
+                () -> fileService.uploadFile(testFile, "products", "123", 1L, "Admin"));
+
+        verify(ossCleanupService, times(1)).deleteQuietly(startsWith("images/products/"));
+    }
+
+    @Test
     @DisplayName("测试上传空文件应抛出异常")
     void testUploadFile_EmptyFile() {
         MockMultipartFile emptyFile = new MockMultipartFile(

@@ -15,7 +15,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
@@ -36,7 +35,10 @@ public class FileService {
     private static final long MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
     private static final long MAX_DOC_SIZE = 50 * 1024 * 1024; // 50MB
 
-    @Transactional
+    // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
+    // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
+    // 现在的顺序：先传 OSS（无事务）→ repository.save 自带的单条短事务落库 → 落库失败
+    // 立即 deleteQuietly 清理已上传对象（无事务可回滚，须显式兜底防孤儿）。
     public FileResponse uploadFile(MultipartFile file, String businessType, String businessId, Long uploaderId, String uploaderName) {
         validateFile(file, businessType);
 
@@ -45,31 +47,31 @@ public class FileService {
         String fileName = aliOssUtil.generateFileName(originalName);
         String filePath = aliOssUtil.getBasePath(businessType) + fileName;
 
+        String fileUrl;
         try {
-            String fileUrl = aliOssUtil.upload(file, businessType);
-            // 事务回滚时清理本次已上传对象，避免 DB 失败留下孤儿
-            ossCleanupService.afterRollbackDelete(filePath);
+            fileUrl = aliOssUtil.upload(file, businessType);
+        } catch (Exception e) {
+            throw new BusinessException("文件上传失败: " + e.getMessage());
+        }
 
-            FileRecord fileEntity = new FileRecord();
-            fileEntity.setOriginalName(originalName);
-            fileEntity.setFileName(fileName);
-            fileEntity.setFileUrl(fileUrl);
-            fileEntity.setFilePath(filePath);
-            fileEntity.setFileType(file.getContentType());
-            fileEntity.setBusinessType(businessType);
-            fileEntity.setBusinessId(businessId);
-            fileEntity.setFileSize(file.getSize());
-            fileEntity.setSuffix(suffix);
-            fileEntity.setUploaderId(uploaderId);
-            fileEntity.setUploaderName(uploaderName);
+        FileRecord fileEntity = new FileRecord();
+        fileEntity.setOriginalName(originalName);
+        fileEntity.setFileName(fileName);
+        fileEntity.setFileUrl(fileUrl);
+        fileEntity.setFilePath(filePath);
+        fileEntity.setFileType(file.getContentType());
+        fileEntity.setBusinessType(businessType);
+        fileEntity.setBusinessId(businessId);
+        fileEntity.setFileSize(file.getSize());
+        fileEntity.setSuffix(suffix);
+        fileEntity.setUploaderId(uploaderId);
+        fileEntity.setUploaderName(uploaderName);
 
+        try {
             FileRecord savedFile = fileRepository.save(fileEntity);
             return FileResponse.fromEntity(savedFile);
         } catch (Exception e) {
-            // 无事务上下文（如批量上传自调用）时在此兜底删除已上传对象
-            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-                ossCleanupService.deleteQuietly(filePath);
-            }
+            ossCleanupService.deleteQuietly(filePath);
             throw new BusinessException("文件上传失败: " + e.getMessage());
         }
     }
