@@ -1,0 +1,323 @@
+package com.klearvoy.exception;
+
+import com.klearvoy.common.ErrorCode;
+import com.klearvoy.dto.response.ApiResponse;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
+import jakarta.validation.ConstraintViolationException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * 全局异常映射的"状态码 + 响应体契约"。
+ *
+ * <p>这个类被每条 API 的失败路径共享，改错一行影响面是全站。这里守三件事：
+ * <ol>
+ *   <li><b>状态码</b>：401/403/404/405/415/429/500 各自归位——尤其 403（权限）不能被
+ *       混进 401（未登录），否则前端会把"没权限"当成"没登录"去刷新 token。</li>
+ *   <li><b>脱敏</b>：5xx 的 message 只能是固定的 INTERNAL_ERROR，绝不能把异常原文
+ *       或 SQL 细节回给客户端（这里用"响应体里不含敏感串"来守）。</li>
+ *   <li><b>OP-47 的 description 语义</b>：BusinessException 的 message 恰好是 ErrorCode
+ *       枚举名时，description 要用该枚举的中文，而不是无脑套 BAD_REQUEST 的"请求格式错误"。</li>
+ * </ol>
+ */
+class GlobalExceptionHandlerTest {
+
+    private GlobalExceptionHandler handler;
+    private MockHttpServletRequest request;
+
+    @BeforeEach
+    void setUp() {
+        handler = new GlobalExceptionHandler();
+        request = new MockHttpServletRequest("GET", "/api/news");
+    }
+
+    /** 仅用于给 MethodParameter 提供宿主方法。 */
+    @SuppressWarnings("unused")
+    private void dummyEndpoint(Object body) {
+    }
+
+    private static <T> void assertEnvelope(ApiResponse<T> body, HttpStatus expected, ErrorCode code, String path) {
+        assertFalse(body.isSuccess());
+        assertEquals(code.getCode(), body.getMessage());
+        assertEquals(code.getZh(), body.getDescription());
+        assertEquals(path, body.getPath());
+        assertNotNull(body.getTimestamp());
+    }
+
+    // ==================== 4xx 映射 ====================
+
+    @Test
+    @DisplayName("ResourceNotFoundException → 404 NOT_FOUND，message 带业务上下文")
+    void resourceNotFoundMapsTo404() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleResourceNotFound(
+                new ResourceNotFoundException("新闻", "id", 42L), request);
+
+        assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertFalse(body.isSuccess());
+        assertTrue(body.getMessage().contains("新闻"), "message 应保留定位信息，便于前端/日志排查");
+        assertEquals(ErrorCode.NOT_FOUND.getZh(), body.getDescription());
+        assertEquals("/api/news", body.getPath());
+    }
+
+    @Test
+    @DisplayName("BusinessException（自由文本）→ 400，message 与 description 都是该文案")
+    void businessExceptionFreeTextKeepsMessage() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleBusiness(
+                new BusinessException("文件内容与扩展名不匹配: .jpg"), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("文件内容与扩展名不匹配: .jpg", body.getMessage(), "自由文本要原样透传，前端按它做 i18n");
+        assertEquals("文件内容与扩展名不匹配: .jpg", body.getDescription());
+        assertEquals(ErrorCode.BAD_REQUEST.getCode(), "BAD_REQUEST");
+    }
+
+    @Test
+    @DisplayName("BusinessException 的 message 恰为 ErrorCode 名 → description 用该枚举文案（OP-47）")
+    void businessExceptionErrorCodeNameGetsMatchingDescription() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleBusiness(
+                new BusinessException("EMAIL_ALREADY_EXISTS"), request);
+
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("EMAIL_ALREADY_EXISTS", body.getMessage(), "message 是机器码，供前端映射");
+        assertEquals(ErrorCode.EMAIL_ALREADY_EXISTS.getZh(), body.getDescription(),
+                "此前 description 固定取 BAD_REQUEST 的中文，会配出\"请求格式错误\"这种错配文案");
+    }
+
+    @Test
+    @DisplayName("BadCredentialsException → 401，不回显账号是否存在")
+    void badCredentialsMapsTo401() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleBadCredentials(
+                new BadCredentialsException("Bad credentials for a@example.com"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "/api/news");
+        assertFalse(String.valueOf(body.getMessage()).contains("a@example.com"),
+                "响应体不得回显被尝试的账号（账号枚举）");
+    }
+
+    @Test
+    @DisplayName("DisabledException → 403 ACCOUNT_DISABLED")
+    void disabledMapsTo403() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDisabled(
+                new DisabledException("pending"), request);
+
+        assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.FORBIDDEN, ErrorCode.ACCOUNT_DISABLED, "/api/news");
+    }
+
+    @Test
+    @DisplayName("AccessDeniedException → 403 ACCESS_DENIED（不能混成 401）")
+    void accessDeniedMapsTo403() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleAccessDenied(
+                new AccessDeniedException("no"), request);
+
+        assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "/api/news");
+    }
+
+    @Test
+    @DisplayName("认证异常兜底 → 401 INVALID_CREDENTIALS")
+    void authenticationExceptionMapsTo401() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleAuth(
+                new InsufficientAuthenticationException("anonymous"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_CREDENTIALS, "/api/news");
+    }
+
+    @Test
+    @DisplayName("MethodArgumentNotValidException → 400 + 字段级错误明细")
+    void validationMapsTo400WithFieldErrors() throws Exception {
+        MethodParameter parameter = new MethodParameter(
+                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummyEndpoint", Object.class), 0);
+        BeanPropertyBindingResult binding = new BeanPropertyBindingResult(new Object(), "newsRequest");
+        binding.addError(new FieldError("newsRequest", "title", "标题不能为空"));
+        binding.addError(new FieldError("newsRequest", "summary", "摘要不能超过 500 字"));
+
+        ResponseEntity<ApiResponse<Map<String, String>>> resp = handler.handleValidation(
+                new MethodArgumentNotValidException(parameter, binding), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Map<String, String>> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals(ErrorCode.VALIDATION_ERROR.getCode(), body.getMessage());
+        assertEquals(ErrorCode.VALIDATION_ERROR.getZh(), body.getDescription());
+        Map<String, String> data = body.getData();
+        assertNotNull(data);
+        assertEquals("标题不能为空", data.get("title"));
+        assertEquals("摘要不能超过 500 字", data.get("summary"));
+        assertEquals(2, data.size());
+    }
+
+    @Test
+    @DisplayName("ConstraintViolationException → 400 VALIDATION_ERROR（路径/查询参数校验）")
+    void constraintViolationMapsTo400() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleConstraintViolation(
+                new ConstraintViolationException("size must be <= 100", Set.of()), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "/api/news");
+    }
+
+    @Test
+    @DisplayName("Malformed body → 400 BAD_REQUEST（不回显解析器原文）")
+    void messageNotReadableMapsTo400() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleMessageNotReadable(
+                new HttpMessageNotReadableException("JSON parse error: Unexpected character"), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "/api/news");
+        assertFalse(String.valueOf(body.getMessage()).contains("Unexpected character"));
+    }
+
+    @Test
+    @DisplayName("缺失必填参数 → 400 BAD_REQUEST")
+    void missingParamMapsTo400() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleMissingParam(
+                new MissingServletRequestParameterException("page", "int"), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "/api/news");
+    }
+
+    @Test
+    @DisplayName("方法不支持 → 405 METHOD_NOT_ALLOWED")
+    void methodNotSupportedMapsTo405() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleMethodNotSupported(
+                new HttpRequestMethodNotSupportedException("PUT"), request);
+
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.METHOD_NOT_ALLOWED, ErrorCode.METHOD_NOT_ALLOWED, "/api/news");
+    }
+
+    @Test
+    @DisplayName("Content-Type 不支持 → 415（不是 400）")
+    void mediaTypeNotSupportedMapsTo415() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleMediaTypeNotSupported(
+                new HttpMediaTypeNotSupportedException("text/plain"), request);
+
+        assertEquals(HttpStatus.UNSUPPORTED_MEDIA_TYPE, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.BAD_REQUEST, "/api/news");
+    }
+
+    @Test
+    @DisplayName("数据完整性冲突 → 400，message 给出可读原因而非 SQL 原文")
+    void dataIntegrityMapsTo400() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("insert failed",
+                        new RuntimeException("Duplicate entry 'AL' for key 'code'")), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("数据冲突，可能存在关联数据无法删除", body.getMessage());
+        assertFalse(String.valueOf(body.getMessage()).contains("Duplicate entry"),
+                "SQL 原文只应进日志，不能回给客户端");
+    }
+
+    // ==================== 限流 ====================
+
+    @Test
+    @DisplayName("RateLimitException → 429 + Retry-After 头 + 剩余秒数文案")
+    void rateLimitMapsTo429WithRetryAfter() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleRateLimit(
+                new RateLimitException("too many", 42L), request);
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, resp.getStatusCode());
+        assertEquals("42", resp.getHeaders().getFirst("Retry-After"));
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("RATE_LIMITED", body.getMessage());
+        assertTrue(body.getDescription().contains("42"), "文案应告知还要等多久");
+    }
+
+    // ==================== JWT ====================
+
+    @Test
+    @DisplayName("过期 token → 401 TOKEN_EXPIRED（与无效 token 区分，前端据此决定是否静默续期）")
+    void expiredJwtMapsTo401TokenExpired() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleExpiredJwt(
+                new ExpiredJwtException(null, null, "expired"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.UNAUTHORIZED, ErrorCode.TOKEN_EXPIRED, "/api/news");
+    }
+
+    @Test
+    @DisplayName("无效 token → 401 INVALID_TOKEN")
+    void invalidJwtMapsTo401InvalidToken() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleJwt(
+                new JwtException("malformed"), request);
+
+        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_TOKEN, "/api/news");
+    }
+
+    // ==================== 5xx 脱敏 ====================
+
+    @Test
+    @DisplayName("未预期异常 → 500 INTERNAL_ERROR，且不泄露异常原文")
+    void genericExceptionMapsTo500WithoutLeaking() {
+        String secret = "jdbc:mysql://10.0.0.8:3306/klearvoy?password=hunter2";
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleGeneric(
+                new IllegalStateException(secret), request);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "/api/news");
+        String serialized = body.getMessage() + "|" + body.getDescription() + "|" + body.getData();
+        assertFalse(serialized.contains("hunter2"), "5xx 响应绝不能带出连接串等敏感信息");
+        assertFalse(serialized.contains("10.0.0.8"), "5xx 响应绝不能带出内网地址");
+    }
+}

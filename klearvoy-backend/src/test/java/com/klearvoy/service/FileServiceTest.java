@@ -48,13 +48,27 @@ public class FileServiceTest {
     private MockMultipartFile testFile;
     private FileRecord testFileEntity;
 
+    /** 最小合法 JPEG 头（FF D8 FF E0 + "JFIF"），后面接几个填充字节。 */
+    private static byte[] jpegBytes() {
+        byte[] head = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46,
+                0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01};
+        byte[] out = new byte[head.length + 8];
+        System.arraycopy(head, 0, out, 0, head.length);
+        return out;
+    }
+
+    /** 最小合法 PNG 头（89 50 4E 47 0D 0A 1A 0A）。 */
+    private static byte[] pngBytes() {
+        return new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00};
+    }
+
     @BeforeEach
     void setUp() {
         testFile = new MockMultipartFile(
                 "test",
                 "test-image.jpg",
                 "image/jpeg",
-                "test image content".getBytes()
+                jpegBytes()
         );
 
         testFileEntity = new FileRecord();
@@ -165,6 +179,64 @@ public class FileServiceTest {
         );
 
         assertTrue(exception.getMessage().contains("文件大小超过限制"));
+    }
+
+    // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
+
+    @Test
+    @DisplayName("伪装成 jpg 的 PNG 内容应被拒绝（魔数校验）")
+    void testUploadFile_MagicNumberMismatchRejected() throws Exception {
+        // 后缀 .jpg，但内容是 PNG 头 —— 仅按扩展名的白名单挡不住这种上传
+        MockMultipartFile disguised = new MockMultipartFile(
+                "test", "evil.jpg", "image/jpeg", pngBytes());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(disguised, "products", null, null, null));
+
+        assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
+        verify(aliOssUtil, never()).upload(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("伪装成 pdf 的可执行内容应被拒绝（魔数校验）")
+    void testUploadFile_FakePdfRejected() throws Exception {
+        // MZ 头（Windows PE）改名成 .pdf
+        byte[] mz = {0x4D, 0x5A, (byte) 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00};
+        MockMultipartFile disguised = new MockMultipartFile(
+                "test", "report.pdf", "application/pdf", mz);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(disguised, "document", null, null, null));
+
+        assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
+        verify(aliOssUtil, never()).upload(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("真实 JPEG 头通过校验（避免误杀）")
+    void testUploadFile_RealJpegAccepted() throws Exception {
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
+        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
+        when(aliOssUtil.upload(any(), eq("products"))).thenReturn("https://bucket/x.jpg");
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
+
+        assertNotNull(fileService.uploadFile(testFile, "products", null, null, null));
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"));
+    }
+
+    @Test
+    @DisplayName("无固定文件头的 txt 不做魔数校验（放行）")
+    void testUploadFile_TxtSkipsMagicCheck() throws Exception {
+        MockMultipartFile txt = new MockMultipartFile(
+                "test", "notes.txt", "text/plain", "hello 纯文本".getBytes());
+
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.txt");
+        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
+        when(aliOssUtil.upload(any(), eq("document"))).thenReturn("https://bucket/notes.txt");
+        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
+
+        assertNotNull(fileService.uploadFile(txt, "document", null, null, null));
+        verify(aliOssUtil, times(1)).upload(any(), eq("document"));
     }
 
     @Test
