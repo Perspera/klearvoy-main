@@ -18,6 +18,10 @@ spring:
     password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
+    # OP-49 遗留：显式关闭 OSIV（Open Session In View）。此前靠它兜底懒加载，代价是
+    # 每个请求在整个视图渲染期间都占着 Hibernate Session/连接。ProductRepository 的相关
+    # 查询已统一加 @EntityGraph 联表取回 series，视图层不再需要隐式 Session。
+    open-in-view: false
     hibernate:
       # Flyway 已接管表结构演进（见 db/migration）。
       # TODO(待现网验证后切换)：现网确认 flyway_schema_history 写入 V1/BASELINE/success=1 后，

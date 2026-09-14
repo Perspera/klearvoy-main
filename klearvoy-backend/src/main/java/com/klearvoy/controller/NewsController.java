@@ -4,6 +4,7 @@ import com.klearvoy.dto.request.NewsRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.NewsResponse;
 import com.klearvoy.service.NewsService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,7 +51,7 @@ public class NewsController {
     @PutMapping("/api/admin/news/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<NewsResponse>> updateNews(
-            @PathVariable Long id, @RequestBody NewsRequest request) {
+            @PathVariable Long id, @Valid @RequestBody NewsRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", newsService.update(id, request)));
     }
 

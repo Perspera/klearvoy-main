@@ -5,6 +5,12 @@ export interface ContactFormData {
   company?: string;
   subject?: string;
   message: string;
+  /**
+   * OP-50 蜜罐字段：真实访客看不到它（表单里绝对定位移出视口 + `tabindex=-1`），
+   * 批量脚本会把页面上所有 input 一并填上。服务端发现它非空即静默丢弃本次提交。
+   * 不参与校验（见 validateForm）。
+   */
+  website?: string;
 }
 
 /**
