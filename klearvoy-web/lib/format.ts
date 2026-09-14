@@ -38,7 +38,11 @@ const LANG_TAGS: Record<string, string> = {
   zh: 'zh-CN',
   ru: 'ru-RU',
   es: 'es-ES',
-  pt: 'pt-PT',
+  // 此前是 pt-PT，但语言切换器给葡萄牙语配的是**巴西国旗**（FlagBR）。
+  // 本表其余各项都是"国旗区域 == 区域标签"（es→es-ES、sr→sr-RS），只有这项不一致，
+  // 结果是巴西访客看到葡萄牙的日期写法。按内部一致性取 pt-BR。
+  // 若目标市场其实是葡萄牙，应改的是那面国旗，不是这里。
+  pt: 'pt-BR',
   ar: 'ar',
   he: 'he-IL',
   pl: 'pl-PL',
