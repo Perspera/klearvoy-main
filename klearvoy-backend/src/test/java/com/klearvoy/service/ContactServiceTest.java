@@ -72,6 +72,31 @@ public class ContactServiceTest {
     }
 
     @Test
+    @DisplayName("OP-50：蜜罐字段非空 → 静默丢弃（不落库），响应形态与成功一致")
+    void createContact_honeypotTriggered_silentlyDropped() {
+        ContactCreateRequest req = createRequest();
+        req.setWebsite("http://spam.example.com");
+
+        ContactResponse resp = service().createContact(req);
+
+        assertNotNull(resp);
+        assertEquals("PENDING", resp.getStatus());
+        verify(contactRepository, never()).save(any(Contact.class));
+    }
+
+    @Test
+    @DisplayName("OP-50：蜜罐字段为空白（前端占位）不影响正常提交")
+    void createContact_blankHoneypot_stillSaved() {
+        ContactCreateRequest req = createRequest();
+        req.setWebsite("   ");
+        when(contactRepository.save(any(Contact.class))).thenReturn(savedContact());
+
+        service().createContact(req);
+
+        verify(contactRepository).save(any(Contact.class));
+    }
+
+    @Test
     @DisplayName("处理联系表单：记录回复与状态并写审计日志")
     void updateContactStatus_updatesAndLogs() {
         Contact existing = savedContact();

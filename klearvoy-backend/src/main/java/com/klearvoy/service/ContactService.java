@@ -8,6 +8,7 @@ import com.klearvoy.entity.Contact;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ContactRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,12 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class ContactService {
 
     private final ContactRepository contactRepository;
     private final OperationLogService logService;
-    
+
+    /**
+     * 公开提交入口。OP-50：命中蜜罐时**静默丢弃**——返回与成功同形的响应但不落库，
+     * 这样脚本拿不到"被识破"的信号，也不会在后台留垃圾留言；丢弃动作只进服务端日志。
+     */
     @Transactional
     public ContactResponse createContact(ContactCreateRequest request) {
         Contact contact = new Contact();
@@ -34,7 +40,12 @@ public class ContactService {
         contact.setSubject(request.getSubject());
         contact.setMessage(request.getMessage());
         contact.setStatus("PENDING");
-        
+
+        if (request.isHoneypotTriggered()) {
+            log.warn("联系表单蜜罐命中，已丢弃本次提交（不落库）: email={}", request.getEmail());
+            return ContactResponse.fromEntity(contact);
+        }
+
         Contact saved = contactRepository.save(contact);
         return ContactResponse.fromEntity(saved);
     }

@@ -28,6 +28,10 @@ import java.util.List;
 @Service
 public class AuthService {
 
+    /** OP-51：限流键前缀，IP 维度与账号维度分开计数，互不覆盖。 */
+    private static final String IP_KEY_PREFIX = "ip:";
+    private static final String ACCOUNT_KEY_PREFIX = "account:";
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
@@ -70,10 +74,16 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
-        String ip = getClientIp();
+        String ipKey = IP_KEY_PREFIX + getClientIp();
+        String accountKey = accountKey(request.getEmail());
 
-        // Rate limit check
-        long lockoutSeconds = rateLimiter.checkAllowed(ip);
+        // OP-51：IP + 账号双维度计数。只按 IP 计数的缺口是：攻击者用代理池对**同一个账号**
+        // 慢速撞库，每个 IP 都不到阈值。账号维度 5 次失败同样锁 15 分钟——会短暂影响该账号
+        // 本人，属有意取舍（先挡撞库；锁定期短，且管理员可代重置密码）。
+        long lockoutSeconds = rateLimiter.checkAllowed(ipKey);
+        if (lockoutSeconds == 0 && accountKey != null) {
+            lockoutSeconds = rateLimiter.checkAllowed(accountKey);
+        }
         if (lockoutSeconds > 0) {
             throw new RateLimitException("请求过于频繁，请稍后重试", lockoutSeconds);
         }
@@ -90,15 +100,32 @@ public class AuthService {
             String jwt = jwtUtils.generateTokenWithRole(user, user.getRole(), user.getTokenVersion());
 
             // Clear rate limit on success
-            rateLimiter.clear(ip);
+            rateLimiter.clear(ipKey);
+            if (accountKey != null) {
+                rateLimiter.clear(accountKey);
+            }
 
             logService.log("LOGIN", "USER", user.getId(), user.getName(),
                     "用户登录：" + user.getEmail());
             return new LoginResponse(jwt, convertToUserResponse(user));
         } catch (BadCredentialsException e) {
-            rateLimiter.recordFailure(ip);
+            rateLimiter.recordFailure(ipKey);
+            if (accountKey != null) {
+                rateLimiter.recordFailure(accountKey);
+            }
             throw e;
         }
+    }
+
+    /**
+     * 账号维度限流键：邮箱归一化（去空白 + 小写）后加前缀，避免 {@code A@x.com} 与 {@code a@x.com}
+     * 被当成两个账号绕开计数。邮箱为空时返回 {@code null}（只按 IP 计数，认证本身会失败）。
+     */
+    private String accountKey(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return ACCOUNT_KEY_PREFIX + email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private String getClientIp() {

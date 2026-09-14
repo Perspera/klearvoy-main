@@ -4,6 +4,7 @@ import com.klearvoy.dto.request.CaseRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.CaseResponse;
 import com.klearvoy.service.CaseService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,7 +43,7 @@ public class CaseController {
 
     @PostMapping("/api/admin/cases")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<CaseResponse>> createCase(@RequestBody CaseRequest request) {
+    public ResponseEntity<ApiResponse<CaseResponse>> createCase(@Valid @RequestBody CaseRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("创建成功", caseService.create(request)));
     }

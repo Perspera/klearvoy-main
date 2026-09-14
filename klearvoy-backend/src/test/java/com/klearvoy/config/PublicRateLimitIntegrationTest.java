@@ -47,8 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class PublicRateLimitIntegrationTest {
 
-    /** 联系表单阈值：10 次 / 60 秒（见 PublicRateLimitFilter.RULES）。 */
-    private static final int CONTACT_LIMIT = 10;
+    /** 联系表单阈值：5 次 / 60 秒（见 PublicRateLimitFilter.RULES；OP-50 由 10 下调为 5）。 */
+    private static final int CONTACT_LIMIT = 5;
 
     private static final String CONTACT_BODY = """
             {"name":"ratelimit-it","email":"ratelimit-it@example.invalid","message":"rate limit integration test"}
@@ -67,7 +67,7 @@ class PublicRateLimitIntegrationTest {
     }
 
     @Test
-    @DisplayName("MockMvc 真实过滤链下：第 11 次 POST /api/contacts 返回 429 + Retry-After")
+    @DisplayName("MockMvc 真实过滤链下：超出阈值后的 POST /api/contacts 返回 429 + Retry-After")
     void contactEndpointIsRateLimited() throws Exception {
         for (int i = 0; i < CONTACT_LIMIT; i++) {
             mockMvc.perform(post("/api/contacts")

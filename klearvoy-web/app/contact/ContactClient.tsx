@@ -62,7 +62,7 @@ const ContactClient: React.FC = () => {
     else setFormData(prev => ({ ...prev, subject: '' }));
   };
 
-  const resetForm = () => { setFormData({ name: '', email: '', phone: '', company: '', subject: '', message: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
+  const resetForm = () => { setFormData({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSubmitStatus('idle'); setStatusMessage('');
@@ -163,6 +163,14 @@ const ContactClient: React.FC = () => {
                   {isCustomizeRequest && <div className="mb-6 p-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
 
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                    {/*
+                      OP-50 蜜罐：真实访客看不到它（绝对定位移出视口、tabIndex=-1 不可 Tab 到达），
+                      但批量脚本会把页面上所有 input 一并填上——服务端见其非空即静默丢弃本次提交。
+                    */}
+                    <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden">
+                      <label className="sr-only" htmlFor="website">Website</label>
+                      <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={formData.website ?? ''} onChange={handleChange} />
+                    </div>
                     <div>
                       <label htmlFor="name" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.name')} <span className="text-red-400">*</span></label>
                       <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} className={ic('name')} placeholder={t('contact.name')} />
