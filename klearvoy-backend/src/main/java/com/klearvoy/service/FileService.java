@@ -133,8 +133,9 @@ public class FileService {
         // ① 类型/大小白名单（与 uploadFile 同一规则）
         validateFileMeta(originalName, fileSize, businessType);
 
-        // ② filePath 必须落在该 businessType 的存储前缀内，防止伪造跨目录对象
-        if (filePath == null || !filePath.startsWith(aliOssUtil.getBasePath(businessType))) {
+        // ② filePath 必须落在该 businessType 的存储前缀内，防止伪造跨目录对象；
+        //    同时拒绝 ..（startsWith 可被 "products/../videos/x" 绕过前缀校验，OP-48）
+        if (filePath == null || filePath.contains("..") || !filePath.startsWith(aliOssUtil.getBasePath(businessType))) {
             throw new BusinessException("文件路径与业务类型不匹配");
         }
 
