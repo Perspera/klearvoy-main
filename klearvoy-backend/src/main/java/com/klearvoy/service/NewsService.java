@@ -29,7 +29,8 @@ public class NewsService {
     }
 
     public List<NewsResponse> getPublished() {
-        return repository.findByStatusOrderBySortOrderAscCreatedAtDesc("PUBLISHED")
+        // OP-14：排序口径与页面显示字段（publishedAt）对齐，而不是 createdAt
+        return repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED")
                 .stream().map(NewsResponse::fromEntity).collect(Collectors.toList());
     }
 

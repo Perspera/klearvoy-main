@@ -1,0 +1,242 @@
+package com.klearvoy.service;
+
+import com.klearvoy.dto.request.NewsRequest;
+import com.klearvoy.dto.response.NewsResponse;
+import com.klearvoy.entity.NewsEntity;
+import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.NewsRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+/**
+ * 新闻服务的默认值与排序口径。
+ *
+ * <p>守两类容易静默出错的事：
+ * <ol>
+ *   <li><b>排序口径</b>：前台列表展示的是 {@code publishedAt}，排序必须按它走。
+ *       一旦退回按 {@code createdAt} 排，"先建草稿、后发布"的文章就会排到与显示日期
+ *       自相矛盾的位置——页面上看不出报错，只是顺序悄悄错了。</li>
+ *   <li><b>发布时间的落点</b>：草稿不该有 publishedAt；已发布的记录再次保存也不该被刷新，
+ *       否则每次编辑都会把文章顶到列表最前。</li>
+ * </ol>
+ */
+@ExtendWith(MockitoExtension.class)
+class NewsServiceTest {
+
+    @Mock
+    private NewsRepository repository;
+
+    @Mock
+    private OperationLogService logService;
+
+    @InjectMocks
+    private NewsService service;
+
+    private static NewsEntity news(Long id, String title, String status, LocalDateTime publishedAt) {
+        NewsEntity e = new NewsEntity();
+        e.setId(id);
+        e.setTitle(title);
+        e.setStatus(status);
+        e.setPublishedAt(publishedAt);
+        e.setFeatured(false);
+        e.setSortOrder(0);
+        return e;
+    }
+
+    private static NewsRequest request(String title, String status) {
+        NewsRequest r = new NewsRequest();
+        r.setTitle(title);
+        r.setStatus(status);
+        return r;
+    }
+
+    // ==================== 排序口径（OP-14） ====================
+
+    @Test
+    @DisplayName("前台列表按 publishedAt 排序，而不是 createdAt")
+    void getPublishedUsesPublishedAtOrdering() {
+        LocalDateTime published = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED"))
+                .thenReturn(List.of(news(1L, "已发布", "PUBLISHED", published)));
+
+        List<NewsResponse> result = service.getPublished();
+
+        assertEquals(1, result.size());
+        assertEquals("已发布", result.get(0).getTitle());
+        assertEquals(published, result.get(0).getPublishedAt());
+        // 守死口径：只允许走含 publishedAt 的派生查询。
+        // 旧的 createdAt 版派生方法已从 NewsRepository 删除，因此"退回旧口径"不再是运行期
+        // 可以悄悄发生的事——它直接编译不过。这里只需正向确认走的是新方法。
+        verify(repository).findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
+    }
+
+    @Test
+    @DisplayName("前台列表只取 PUBLISHED 状态")
+    void getPublishedFiltersOnPublishedStatus() {
+        when(repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc(eq("PUBLISHED")))
+                .thenReturn(List.of());
+
+        assertTrue(service.getPublished().isEmpty());
+        verify(repository).findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
+    }
+
+    // ==================== 后台分页 ====================
+
+    @Test
+    @DisplayName("后台列表按 createdAt 倒序分页（与前台口径不同，这是有意的）")
+    void getAllSortsByCreatedAtDescending() {
+        NewsEntity entity = news(1L, "稿件", "DRAFT", null);
+        when(repository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 10), 1));
+
+        Page<NewsResponse> page = service.getAll(0, 10);
+
+        assertEquals(1, page.getTotalElements());
+        verify(repository).findAll(argThat((Pageable p) ->
+                p.getSort().getOrderFor("createdAt") != null
+                        && p.getSort().getOrderFor("createdAt").isDescending()));
+    }
+
+    @Test
+    @DisplayName("按 id 取不到时抛 ResourceNotFoundException")
+    void getByIdNotFound() {
+        when(repository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getById(404L));
+    }
+
+    // ==================== 创建默认值 ====================
+
+    @Test
+    @DisplayName("创建时不传状态 → 默认 PUBLISHED，并盖上 publishedAt")
+    void createDefaultsToPublishedAndStampsTime() {
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsResponse resp = service.create(request("新稿", null));
+
+        assertEquals("PUBLISHED", resp.getStatus());
+        assertNotNull(resp.getPublishedAt(), "发布即应盖上 publishedAt，否则前台排序会掉到末尾");
+        assertEquals(Boolean.FALSE, resp.getFeatured());
+        assertEquals(0, resp.getSortOrder());
+        verify(logService).log(eq("CREATE"), eq("NEWS"), any(), eq("新稿"), anyString());
+    }
+
+    @Test
+    @DisplayName("创建为草稿 → 不盖 publishedAt")
+    void createDraftLeavesPublishedAtNull() {
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsResponse resp = service.create(request("草稿", "DRAFT"));
+
+        assertEquals("DRAFT", resp.getStatus());
+        assertNull(resp.getPublishedAt(), "草稿不该有发布时间");
+    }
+
+    @Test
+    @DisplayName("创建时显式给出的 featured / sortOrder 不被默认值覆盖")
+    void createKeepsExplicitFlags() {
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsRequest req = request("置顶稿", null);
+        req.setFeatured(true);
+        req.setSortOrder(5);
+
+        NewsResponse resp = service.create(req);
+
+        assertEquals(Boolean.TRUE, resp.getFeatured());
+        assertEquals(5, resp.getSortOrder());
+    }
+
+    // ==================== 更新语义 ====================
+
+    @Test
+    @DisplayName("更新：字段为 null 时保持原值（部分更新）")
+    void updateOnlyTouchesProvidedFields() {
+        NewsEntity existing = news(1L, "原标题", "PUBLISHED", LocalDateTime.of(2026, 1, 1, 0, 0));
+        existing.setSummary("原摘要");
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsRequest req = new NewsRequest();
+        req.setTitle("新标题"); // 其余字段为 null
+
+        NewsResponse resp = service.update(1L, req);
+
+        assertEquals("新标题", resp.getTitle());
+        assertEquals("原摘要", resp.getSummary(), "未提供的字段不应被清空");
+    }
+
+    @Test
+    @DisplayName("更新：草稿转为 PUBLISHED 时补上 publishedAt")
+    void updateStampsPublishedAtOnFirstPublish() {
+        NewsEntity existing = news(1L, "待发布", "DRAFT", null);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsResponse resp = service.update(1L, request("待发布", "PUBLISHED"));
+
+        assertEquals("PUBLISHED", resp.getStatus());
+        assertNotNull(resp.getPublishedAt());
+    }
+
+    @Test
+    @DisplayName("更新：已发布的记录再次保存不刷新 publishedAt（否则每次编辑都会顶到最前）")
+    void updateKeepsOriginalPublishedAt() {
+        LocalDateTime original = LocalDateTime.of(2026, 1, 1, 0, 0);
+        NewsEntity existing = news(1L, "已发布", "PUBLISHED", original);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        NewsResponse resp = service.update(1L, request("改个标题", "PUBLISHED"));
+
+        assertEquals(original, resp.getPublishedAt(), "publishedAt 是首次发布时间，不应被后续编辑刷新");
+    }
+
+    @Test
+    @DisplayName("更新不存在的 id → ResourceNotFoundException，且不落库")
+    void updateMissingThrows() {
+        when(repository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.update(404L, request("x", null)));
+        verify(repository, never()).save(any(NewsEntity.class));
+    }
+
+    // ==================== 删除 ====================
+
+    @Test
+    @DisplayName("删除成功：先 existsById 再 deleteById，并记日志")
+    void deleteSuccess() {
+        when(repository.existsById(1L)).thenReturn(true);
+
+        assertDoesNotThrow(() -> service.delete(1L));
+
+        verify(repository).deleteById(1L);
+        verify(logService).log(eq("DELETE"), eq("NEWS"), eq(1L), isNull(), anyString());
+    }
+
+    @Test
+    @DisplayName("删除不存在的 id → 抛异常且不调用 deleteById")
+    void deleteMissingThrows() {
+        when(repository.existsById(404L)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> service.delete(404L));
+        verify(repository, never()).deleteById(anyLong());
+    }
+}
