@@ -1,9 +1,11 @@
 package com.klearvoy.security;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 轻量按 IP 的内存限流（固定窗口）。
@@ -18,6 +20,10 @@ public class IpRateLimiter {
         long startedAt;
         int count;
     }
+
+    /** 条目保留时长：清理只看「多久没滚动过窗口」，只要大于所有调用方传入的最大 windowMs 即安全。 */
+    private static final long RETENTION_MS = TimeUnit.HOURS.toMillis(1);
+    private static final long CLEANUP_INTERVAL_MS = 10 * 60 * 1000L;
 
     private final ConcurrentMap<String, Window> windows = new ConcurrentHashMap<>();
 
@@ -46,5 +52,20 @@ public class IpRateLimiter {
             window.count++;
             return 0;
         }
+    }
+
+    /**
+     * 剔除长期未活动的条目（OP-34）：key 是 URI|IP，公网爬虫/攻击者轮换 IP 会无限累积
+     * 条目，长期运行可 OOM。startedAt 在窗口滚动时刷新，因此「保留时长内没有任何滚动」
+     * 的条目对任何 windowMs 都已过期，删除不影响进行中的窗口。
+     */
+    public void cleanup() {
+        long now = System.currentTimeMillis();
+        windows.entrySet().removeIf(e -> now - e.getValue().startedAt > RETENTION_MS);
+    }
+
+    @Scheduled(fixedDelay = CLEANUP_INTERVAL_MS, initialDelay = CLEANUP_INTERVAL_MS)
+    public void scheduledCleanup() {
+        cleanup();
     }
 }

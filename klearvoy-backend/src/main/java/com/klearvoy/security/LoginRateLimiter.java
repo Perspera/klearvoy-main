@@ -1,5 +1,6 @@
 package com.klearvoy.security;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -16,6 +17,7 @@ public class LoginRateLimiter {
     private static final int MAX_ATTEMPTS = 5;
     private static final long WINDOW_MS = TimeUnit.MINUTES.toMillis(5);
     private static final long LOCKOUT_MS = TimeUnit.MINUTES.toMillis(15);
+    private static final long CLEANUP_INTERVAL_MS = 10 * 60 * 1000L;
 
     private final Map<String, AttemptRecord> attempts = new ConcurrentHashMap<>();
 
@@ -69,6 +71,26 @@ public class LoginRateLimiter {
      */
     public void clear(String ip) {
         attempts.remove(ip);
+    }
+
+    /**
+     * 剔除过期条目（OP-34）：锁定中的条目保留到锁定期结束，其余窗口已过的条目移除。
+     * 此前被锁定后不再访问的 IP 永久残留。
+     */
+    public void cleanup() {
+        long now = System.currentTimeMillis();
+        attempts.entrySet().removeIf(e -> {
+            AttemptRecord r = e.getValue();
+            if (r.lockedUntil > 0) {
+                return now >= r.lockedUntil;
+            }
+            return now - r.firstAttempt > WINDOW_MS;
+        });
+    }
+
+    @Scheduled(fixedDelay = CLEANUP_INTERVAL_MS, initialDelay = CLEANUP_INTERVAL_MS)
+    public void scheduledCleanup() {
+        cleanup();
     }
 
     private static class AttemptRecord {
