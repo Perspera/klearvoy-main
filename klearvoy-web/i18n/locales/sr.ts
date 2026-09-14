@@ -90,6 +90,8 @@ export default {
     emailInvalid: 'Unesite važeću e-mail adresu',
     registerFailed: 'Registracija nije uspela. Pokušajte ponovo.',
     errors: {
+      INVALID_RESPONSE: "Неисправан одговор сервера, покушајте поново касније.",
+      REQUEST_FAILED: "Захтев није успео, покушајте поново.",
       EMAIL_ALREADY_EXISTS: 'Ovaj e-mail je već registrovan',
       ACCOUNT_DISABLED: 'Nalog je na čekanju, sačekajte odobrenje administratora',
       INVALID_CREDENTIALS: 'Nevažeći e-mail ili lozinka',
@@ -410,6 +412,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "Учитавање листе производа није успело. Преузимања испод и даље раде.",
     title: 'Centar za preuzimanje',
     subtitle: 'Preuzmite kataloge proizvoda, tehničke specifikacije i vodiče za ugradnju',
     searchPlaceholder: 'Pretražite resurse...',

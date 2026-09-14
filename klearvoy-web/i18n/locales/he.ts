@@ -90,6 +90,8 @@ export default {
     emailInvalid: 'נא להזין כתובת דוא״ל תקינה',
     registerFailed: 'ההרשמה נכשלה. אנא נסה שוב.',
     errors: {
+      INVALID_RESPONSE: "תגובת שרת לא תקינה, נסה שוב מאוחר יותר.",
+      REQUEST_FAILED: "הבקשה נכשלה, נסה שוב.",
       EMAIL_ALREADY_EXISTS: 'דוא״ל זה כבר רשום',
       ACCOUNT_DISABLED: 'חשבון ממתין לאישור, אנא המתן לאישור מנהל',
       INVALID_CREDENTIALS: 'דוא״ל או סיסמה שגויים',
@@ -410,6 +412,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "טעינת רשימת המוצרים נכשלה. ההורדות למטה עדיין פועלות.",
     title: 'מרכז הורדות',
     subtitle: 'הורד קטלוגים, מפרטים טכניים ומדריכי התקנה',
     searchPlaceholder: 'חיפוש משאבים...',

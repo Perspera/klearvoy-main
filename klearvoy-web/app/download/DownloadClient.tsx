@@ -28,6 +28,7 @@ export default function DownloadClient() {
   const [emailCapture, setEmailCapture] = useState<{ name: string; url: string } | null>(null);
   const [productSeries, setProductSeries] = useState<{ id: number; name: string }[]>([]);
   const [productCount, setProductCount] = useState(0);
+  const [fetchError, setFetchError] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -35,7 +36,11 @@ export default function DownloadClient() {
         const [seriesRes, productsRes] = await Promise.all([apiClient.getSeries(), apiClient.getProducts(0, 1)]);
         if (seriesRes.success && seriesRes.data) setProductSeries(seriesRes.data as unknown as { id: number; name: string }[]);
         if (productsRes.success && productsRes.data) setProductCount((productsRes.data as { totalElements?: number }).totalElements || 0);
-      } catch {}
+        setFetchError(false);
+      } catch {
+        // OP-54②：此前 catch {} 完全吞错，系列/产品数拉不到时无任何用户可见反馈
+        setFetchError(true);
+      }
     };
     fetchData();
   }, []);
@@ -146,6 +151,16 @@ export default function DownloadClient() {
       </section>
 
       {/* Product Links */}
+      {/* OP-54②：取数失败给出可见提示（此前静默无反馈） */}
+      {fetchError && (
+        <section className="py-10 bg-zinc-50">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8">
+            <p role="alert" className="p-4 bg-amber-50 border border-amber-200 text-amber-700 text-sm rounded-xl">
+              {t('download.seriesLoadFailed')}
+            </p>
+          </div>
+        </section>
+      )}
       {productSeries.length > 0 && (
         <section className="py-16 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">

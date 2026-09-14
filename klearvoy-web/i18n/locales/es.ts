@@ -90,6 +90,8 @@ export default {
     emailInvalid: 'Por favor ingrese un correo electrónico válido',
     registerFailed: 'El registro falló. Por favor intente de nuevo.',
     errors: {
+      INVALID_RESPONSE: "Respuesta del servidor no válida, inténtalo de nuevo más tarde.",
+      REQUEST_FAILED: "La solicitud falló, inténtalo de nuevo.",
       EMAIL_ALREADY_EXISTS: 'Este correo electrónico ya está registrado',
       ACCOUNT_DISABLED: 'Cuenta pendiente de revisión, espere la aprobación del administrador',
       INVALID_CREDENTIALS: 'Correo electrónico o contraseña inválidos',
@@ -410,6 +412,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "No se pudo cargar la lista de productos. Las descargas de abajo siguen funcionando.",
     title: 'Centro de Descargas',
     subtitle: 'Descargue catálogos de productos, especificaciones técnicas y guías de instalación',
     searchPlaceholder: 'Buscar recursos...',

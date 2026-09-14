@@ -90,6 +90,8 @@ export default {
     emailInvalid: 'Please enter a valid email address',
     registerFailed: 'Registration failed. Please try again.',
     errors: {
+      INVALID_RESPONSE: "Invalid server response, please try again later.",
+      REQUEST_FAILED: "Request failed, please try again.",
       EMAIL_ALREADY_EXISTS: 'This email is already registered',
       ACCOUNT_DISABLED: 'Account pending review, please wait for admin approval',
       INVALID_CREDENTIALS: 'Invalid email or password',
@@ -410,6 +412,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "Could not load the product list. Downloads below still work.",
     title: 'Download Center',
     subtitle: 'Download product catalogs, technical specs, and installation guides',
     searchPlaceholder: 'Search resources...',
