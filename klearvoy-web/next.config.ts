@@ -40,7 +40,9 @@ const nextConfig: NextConfig = {
   },
 
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
+    // 生产剥离 console，但保留 console.error——error boundary（app/error.tsx）的线上诊断
+    // 依赖它，整棵剥离会让 500 页在生产完全失声（OP-54⑥ / OP-40 同批修正）。
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error'] } : false,
   },
 };
 

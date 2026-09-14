@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'Twoje konto zostało pomyślnie utworzone.',
     redirectingToLogin: 'Przekierowywanie do logowania',
   },
+  error: {
+    title: 'Coś poszło nie tak',
+    description: 'Wystąpił nieoczekiwany błąd. Spróbuj ponownie później.',
+    tryAgain: 'Spróbuj ponownie',
+    backHome: 'Powrót na stronę główną',
+  },
   notFound: {
     title: 'Strona nie znaleziona',
     description: 'Strona, której szukasz, nie istnieje lub została przeniesiona.',
