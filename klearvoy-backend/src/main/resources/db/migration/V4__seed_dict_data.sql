@@ -1,11 +1,12 @@
--- ==============================================
--- Klearvoy 数据库初始化数据脚本
--- 包含系列、材质、安装方式等基础数据
--- ==============================================
+-- V4__seed_dict_data.sql
+-- 目的（OP-58）：字典与演示数据此前只存在于 resources/data.sql，且 Spring Boot 在 MySQL 下
+--   不会自动执行它——《部署手顺》§5.3 要求全新部署时"手动导入"，属易错的人肉步骤。
+--   本迁移把同一份数据并入 Flyway：全新库建表后自动种子化；现网已有同 id/同 code 数据，
+--   INSERT IGNORE 幂等无副作用（不会覆盖 name_en/slug 等后续迁移的回填）。
+-- 影响后 data.sql 删除，部署手顺 §5.3 同步废止。
+-- 回滚：DELETE 不做——种子数据即业务基础数据，回滚无意义。
 
--- ==============================================
--- 系列数据
--- ==============================================
+
 INSERT IGNORE INTO series (id, name, description) VALUES (1, '1条形', '单条形拉手系列');
 INSERT IGNORE INTO series (id, name, description) VALUES (2, '2条形', '双条形拉手系列');
 INSERT IGNORE INTO series (id, name, description) VALUES (3, 'Gola C型', 'C型拉手系列');
@@ -13,9 +14,6 @@ INSERT IGNORE INTO series (id, name, description) VALUES (4, '旋钮', '旋钮�
 INSERT IGNORE INTO series (id, name, description) VALUES (5, '嵌入式', '嵌入式拉手系列');
 INSERT IGNORE INTO series (id, name, description) VALUES (6, '隐藏式', '隐藏式拉手系列');
 
--- ==============================================
--- 材质数据
--- ==============================================
 INSERT IGNORE INTO materials (code, name) VALUES ('ZA', '锌合金');
 INSERT IGNORE INTO materials (code, name) VALUES ('SS', '不锈钢');
 INSERT IGNORE INTO materials (code, name) VALUES ('AL', '铝合金');
@@ -23,9 +21,6 @@ INSERT IGNORE INTO materials (code, name) VALUES ('BR', '黄铜');
 INSERT IGNORE INTO materials (code, name) VALUES ('PL', '塑料');
 INSERT IGNORE INTO materials (code, name) VALUES ('WO', '实木');
 
--- ==============================================
--- 安装方式数据
--- ==============================================
 INSERT IGNORE INTO installation_methods (code, name) VALUES ('LM', '螺钉安装');
 INSERT IGNORE INTO installation_methods (code, name) VALUES ('LQ', '粘接安装');
 INSERT IGNORE INTO installation_methods (code, name) VALUES ('ZA', '自攻螺丝安装');
@@ -33,10 +28,6 @@ INSERT IGNORE INTO installation_methods (code, name) VALUES ('LJ', '铆钉安装
 INSERT IGNORE INTO installation_methods (code, name) VALUES ('LT', '卡扣安装');
 INSERT IGNORE INTO installation_methods (code, name) VALUES ('WL', '无孔安装');
 
--- ==============================================
--- 演示产品数据
--- 产品编码规则: 安装方式-材质-序号
--- ==============================================
 INSERT IGNORE INTO products (company_code, name_cn, name_en, installation_method, material, series_id, subtype, status, creator, remark, created_at) VALUES
 ('LM-ZA-1001', '现代简约拉手 A款', 'Modern Minimalist Handle Type A', 'LM', 'ZA', 1, '1条形', '正常', 'Admin', '热销款，适合现代简约风格橱柜', NOW()),
 ('LM-ZA-1002', '经典欧式拉手 B款', 'Classic European Handle Type B', 'LM', 'ZA', 1, '1条形', '正常', 'Admin', '欧式设计，适合古典风格家具', NOW()),
