@@ -1,8 +1,14 @@
 import type { MetadataRoute } from 'next';
+import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const revalidate = 3600;
+
+// OP-55：sitemap 改为异步——此前只有 7 个静态页，全部 /products/[id] 详情页可索引
+// 却不在 sitemap 里。产品列表 size=500（与 /products SSR 同一上限）；后端不可达时
+// 优雅降级为静态页列表，绝不让 sitemap 路由 500。
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
   const lastModified = new Date();
 
@@ -60,8 +66,27 @@ export default function sitemap(): MetadataRoute.Sitemap {
     // 而 sitemap 里同时出现"请收录"和"不要收录"是自相矛盾的信号。
   ];
 
-  // 语言通过客户端 cookie/localStorage 切换，全站只有一套 URL；
-  // 不存在 /en、/zh 路由，因此不能声明 hreflang alternates
-  //（把两种语言指向同一 URL 属于无效/负向 SEO 信号）。此处直接返回规范 URL 列表。
+  // 产品详情页（/products/[id]）。取数失败静默降级：只返回静态页。
+  try {
+    const res = await fetchApi('/api/products?page=0&size=500');
+    if (res.ok) {
+      const data: unknown = await res.json();
+      const content = (data as { data?: { content?: { id?: number }[] } })?.data?.content;
+      if (Array.isArray(content)) {
+        const productPages: MetadataRoute.Sitemap = content
+          .filter((p): p is { id: number } => typeof p?.id === 'number')
+          .map((p) => ({
+            url: `${baseUrl}/products/${p.id}`,
+            lastModified,
+            changeFrequency: 'weekly' as const,
+            priority: 0.7,
+          }));
+        return [...staticPages, ...productPages];
+      }
+    }
+  } catch {
+    // 后端不可达（构建/启动早期、后端重启窗口）：sitemap 仍输出静态页
+  }
+
   return staticPages;
 }

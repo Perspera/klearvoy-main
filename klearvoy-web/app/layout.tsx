@@ -127,7 +127,7 @@ export const metadata: Metadata = {
     'apple-mobile-web-app-status-bar-style': 'black-translucent',
     'apple-mobile-web-app-title': 'Klearvoy',
     'msapplication-TileColor': '#C4A484',
-    'msapplication-config': '/browserconfig.xml',
+    // OP-55：msapplication-config 引用的 /browserconfig.xml 在 public/ 不存在（404），已移除
   },
 };
 
@@ -166,7 +166,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               description:
                 'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
               foundingDate: '2010',
-              founders: [{ '@type': 'Person', name: 'Klearvoy Team' }],
               contactPoint: {
                 '@type': 'ContactPoint',
                 telephone: '+86-198-7859-9413',
@@ -206,7 +205,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               description:
                 'Professional hardware furniture solutions for commercial and residential spaces.',
               publisher: { '@id': `${SITE_URL}/#organization` },
-              inLanguage: ['en', 'zh'],
+              // OP-55：此前只写 ['en','zh']，与实际支持的 10 语言不符
+              inLanguage: [
+                'en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk',
+              ],
               // 这里原本声明了一个 target 为 `${SITE_URL}/products?search={search_term_string}` 的
               // SearchAction，但 /products 并不读 search 参数（只认 series / category，见
               // app/products/page.tsx），站内也没有搜索接口——等于对外声明了一个不存在的能力。
