@@ -222,6 +222,25 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("测试获取预签名URL拒绝未知业务类型（OP-31）")
+    void testGetPresignedUrl_UnknownBusinessTypeRejected() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.getPresignedUrl("anywhere-else", "test.jpg"));
+        assertTrue(ex.getMessage().contains("不支持的业务类型"));
+        verify(aliOssUtil, never()).generatePresignedUrl(anyString(), anyString(), anyLong());
+    }
+
+    @Test
+    @DisplayName("测试获取预签名URL拒绝不符合业务类型白名单的后缀（OP-31）")
+    void testGetPresignedUrl_SuffixNotAllowedForBusinessTypeRejected() {
+        // document 只允许文档类型；jpg 属于图片 → 拒绝，且不应触达 OSS
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.getPresignedUrl("document", "poster.jpg"));
+        assertTrue(ex.getMessage().contains("不支持的文件类型"));
+        verify(aliOssUtil, never()).generatePresignedUrl(anyString(), anyString(), anyLong());
+    }
+
+    @Test
     @DisplayName("测试获取文件列表成功")
     void testGetFilesByBusinessType_Success() {
         List<FileRecord> files = Arrays.asList(testFileEntity);

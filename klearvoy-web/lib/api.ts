@@ -157,14 +157,6 @@ interface FileResponse {
   updatedAt?: string;
 }
 
-interface PresignedUrlResponse {
-  uploadUrl: string;
-  fileUrl: string;
-  filePath: string;
-  fileName: string;
-  expirationSeconds: number;
-}
-
 interface BatchUploadResponse {
   successCount: number;
   failCount: number;
@@ -421,45 +413,8 @@ class ApiClient {
     return this.handleResponse<ContactResponse>(response);
   }
 
-  // File Upload APIs (Presigned URL)
-  async getPresignedUrl(businessType: string, fileName: string): Promise<ApiResponse<PresignedUrlResponse>> {
-    const response = await this.request(
-      `${API_BASE_URL}/api/files/presigned-url?businessType=${encodeURIComponent(businessType)}&fileName=${encodeURIComponent(fileName)}`,
-      {
-        method: 'GET',
-        headers: this.getHeaders(),
-      }
-    );
-    return this.handleResponse<PresignedUrlResponse>(response);
-  }
-
-  async confirmFileUpload(params: {
-    fileUrl: string;
-    filePath: string;
-    originalName: string;
-    businessType: string;
-    businessId?: string;
-    uploaderId?: number;
-    uploaderName?: string;
-    fileSize: number;
-  }): Promise<ApiResponse<FileResponse>> {
-    const formData = new URLSearchParams();
-    formData.append('fileUrl', params.fileUrl);
-    formData.append('filePath', params.filePath);
-    formData.append('originalName', params.originalName);
-    formData.append('businessType', params.businessType);
-    if (params.businessId) formData.append('businessId', params.businessId);
-    if (params.uploaderId) formData.append('uploaderId', params.uploaderId.toString());
-    if (params.uploaderName) formData.append('uploaderName', params.uploaderName);
-    formData.append('fileSize', params.fileSize.toString());
-
-    const response = await this.request(`${API_BASE_URL}/api/files/confirm`, {
-      method: 'POST',
-      body: formData,
-    });
-    return this.handleResponse<FileResponse>(response);
-  }
-
+  // File Upload APIs（OP-31）：presigned-url / confirm 的客户端封装此前是零调用方的死代码，
+  // 且对应后端端点已收紧为 ADMIN——直传链路当前无前端使用场景，删除以免误用。上传走下方 uploadFile。
   async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void): Promise<FileResponse> {
     const formData = new FormData();
     formData.append('file', file);
@@ -724,4 +679,4 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, PresignedUrlResponse, BatchUploadResponse, SettingsResponse, SettingItem };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, SettingsResponse, SettingItem };

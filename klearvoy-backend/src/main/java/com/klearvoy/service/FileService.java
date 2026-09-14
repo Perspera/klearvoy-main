@@ -94,7 +94,19 @@ public class FileService {
         return new BatchUploadResponse(successFiles.size(), failFiles.size(), successFiles, failFiles);
     }
 
+    /** presign 允许的 businessType 白名单（与 validateFileMeta 的 switch 分支一致；OP-31）。 */
+    private static final Set<String> PRESIGN_BUSINESS_TYPES = Set.of("avatar", "products", "videos", "document");
+
     public PresignedUrlResponse getPresignedUrl(String businessType, String fileName) {
+        // OP-31：presign 此前零校验——任意后缀、未知 businessType 都能拿到直传 URL，
+        // 叠加接口此前仅需登录，等于任何已认证用户可向管理目录直传任意文件。
+        // 现校验 businessType 白名单 + 后缀白名单（与 uploadFile/confirm 同一规则）；
+        // 大小上限需 OSS POST policy 才能在签名层强制，依赖 confirm 阶段复核。
+        if (businessType == null || !PRESIGN_BUSINESS_TYPES.contains(businessType)) {
+            throw new BusinessException("不支持的业务类型: " + businessType);
+        }
+        validateFileMeta(fileName, null, businessType);
+
         long expirationSeconds = 3600; // 默认1小时
         Map<String, String> result = aliOssUtil.generatePresignedUrl(businessType, fileName, expirationSeconds);
 
