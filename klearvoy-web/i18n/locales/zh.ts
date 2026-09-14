@@ -90,6 +90,8 @@ export default {
     emailInvalid: '邮箱格式不正确',
     registerFailed: '注册失败，请重试。',
     errors: {
+      INVALID_RESPONSE: "服务器返回了无效的响应，请稍后重试。",
+      REQUEST_FAILED: "请求失败，请重试。",
       EMAIL_ALREADY_EXISTS: '该邮箱已被注册',
       ACCOUNT_DISABLED: '账户审核中，请等待管理员审核通过',
       INVALID_CREDENTIALS: '邮箱或密码错误',
@@ -409,6 +411,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "产品列表加载失败，下方资料下载仍可使用。",
     title: '资料下载',
     subtitle: '下载产品目录、技术规格和安装指南',
     searchPlaceholder: '搜索资料...',

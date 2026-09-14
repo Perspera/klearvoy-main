@@ -31,6 +31,7 @@ const LoginPage: React.FC = () => {
     e.preventDefault();
     const ne: FormErrors = {};
     if (!formData.email) ne.email = t('auth.emailRequired');
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) ne.email = t('auth.emailInvalid'); // OP-54⑤：与 register 校验对齐
     if (!formData.password) ne.password = t('auth.passwordRequired');
     if (Object.keys(ne).length > 0) { setErrors(ne); return; }
     setIsSubmitting(true);

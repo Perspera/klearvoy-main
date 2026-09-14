@@ -90,6 +90,8 @@ export default {
     emailInvalid: 'Proszę podać prawidłowy adres e-mail',
     registerFailed: 'Rejestracja nieudana. Spróbuj ponownie.',
     errors: {
+      INVALID_RESPONSE: "Nieprawidłowa odpowiedź serwera, spróbuj ponownie później.",
+      REQUEST_FAILED: "Żądanie nie powiodło się, spróbuj ponownie.",
       EMAIL_ALREADY_EXISTS: 'Ten adres e-mail jest już zarejestrowany',
       ACCOUNT_DISABLED: 'Konto oczekuje na weryfikację, poczekaj na zatwierdzenie przez administratora',
       INVALID_CREDENTIALS: 'Nieprawidłowy e-mail lub hasło',
@@ -410,6 +412,7 @@ export default {
     },
   },
   download: {
+    seriesLoadFailed: "Nie udało się wczytać listy produktów. Pobieranie poniżej nadal działa.",
     title: 'Centrum pobierania',
     subtitle: 'Pobierz katalogi produktów, specyfikacje techniczne i instrukcje montażu',
     searchPlaceholder: 'Szukaj zasobów...',

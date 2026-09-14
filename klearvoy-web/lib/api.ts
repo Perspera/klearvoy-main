@@ -226,13 +226,13 @@ class ApiClient {
     try {
       data = await response.json();
     } catch {
-      throw new Error('服务器返回了无效的响应，请稍后重试');
+      throw new Error(this.translateErrorCode('INVALID_RESPONSE'));
     }
     if (!response.ok) {
       const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
       // Try i18n translation first, then backend description, then raw code
       const translated = this.translateErrorCode(body.message ?? '');      const isUntranslated = translated === body.message || translated.startsWith('auth.errors.');
-      const message = !isUntranslated ? translated : body.description || body.message || 'Request failed';
+      const message = !isUntranslated ? translated : body.description || body.message || this.translateErrorCode('REQUEST_FAILED');
       // Translate field-level validation errors if present
       if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
         const translatedData: Record<string, string> = {};
