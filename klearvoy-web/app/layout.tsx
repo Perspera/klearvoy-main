@@ -1,11 +1,21 @@
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
+import { Inter } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import ClientLayout from '../components/ClientLayout';
 import { resolveLang } from '../lib/lang';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
+
+// 此前 --font-sans 声明了 Inter 却从未真正加载（全仓无 next/font/@font-face，preconnect 是
+// 死代码），全站实际渲染 Segoe UI/系统字体（OP-30）。next/font 自托管：无第三方请求、
+// 无布局抖动，构建期内联 font-display 与本地回退度量。
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID || '';
@@ -127,7 +137,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const lang = resolveLang(cookieStore.get('language')?.value);
 
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} className={inter.variable} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
         {GA_ID && (
@@ -147,9 +157,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             __html: `window.__NEXT_LANGUAGE__ = "${lang}";`,
           }}
         />
-        {/* DNS 预取 & 预连接（性能优化也利于 SEO） */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* JSON-LD 结构化数据 */}
 
         <script

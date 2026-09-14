@@ -68,8 +68,11 @@
   --color-gray-700: var(--gray-700);
   --color-gray-800: var(--gray-800);
   --color-gray-900: var(--gray-900);
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* --font-inter 由 app/layout.tsx 的 next/font(Inter) 挂在 <html> 上（自托管，构建期注入）。
+     此前这里声明了 'Inter' 却从未加载，全站实际渲染 Segoe UI/系统字体（OP-30 已修）。
+     var(--font-inter) 未注入（如某些静态导出场景）时回退系统栈，不会出现空字体族。 */
+  --font-sans: var(--font-inter), 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-inter), 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   /* 这里原本是 `--font-mono: var(--font-geist-mono);`，但 `--font-geist-mono` 全仓从未定义
      （项目没有用 next/font 载入 Geist Mono），于是 `font-mono` 解析成空值、直接继承 Inter ——
      后台字典代码 / 日志 IP / 产品编码那几列号称等宽，实际并不是。
