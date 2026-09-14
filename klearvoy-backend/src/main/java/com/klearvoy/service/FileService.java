@@ -9,6 +9,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
 import com.klearvoy.util.AliOssUtil;
+import com.klearvoy.util.FileMagicValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -37,6 +40,12 @@ public class FileService {
     private static final long MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
     private static final long MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
     private static final long MAX_DOC_SIZE = 50 * 1024 * 1024; // 50MB
+
+    /**
+     * 读取文件头的字节数。16 字节足以覆盖本类登记的全部签名
+     * （最长的是 WMV 的 ASF GUID，恰好 16 字节）。
+     */
+    private static final int HEADER_LENGTH = 16;
 
     // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
     // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
@@ -241,6 +250,35 @@ public class FileService {
             throw new BusinessException("文件不能为空");
         }
         validateFileMeta(file.getOriginalFilename(), file.getSize(), businessType);
+        validateMagicNumber(file);
+    }
+
+    /**
+     * 魔数校验：扩展名与 Content-Type 都是客户端说了算，仅按后缀白名单挡不住
+     * "把可执行文件改名成 .jpg"这类上传。此处读真实文件头，与后缀声明的家族比对。
+     *
+     * <p>只在服务端能拿到字节的路径（multipart 上传）可用。presign/confirm 是客户端直传 OSS，
+     * 服务端没有字节流，无法在这一层校验——它们依赖 confirm 阶段的对象存在性 + 大小复核，
+     * 以及业务侧不对公开 bucket 暴露可执行后缀（见 OP-48 遗留：私有 bucket + 预签名下载）。
+     */
+    private void validateMagicNumber(MultipartFile file) {
+        String suffix = getFileSuffix(file.getOriginalFilename());
+        if (!FileMagicValidator.hasSignature(suffix)) {
+            return; // txt 等无固定文件头，交由扩展名白名单负责
+        }
+
+        byte[] header;
+        try (InputStream in = file.getInputStream()) {
+            header = in.readNBytes(HEADER_LENGTH);
+        } catch (IOException e) {
+            // 读不出文件头属环境问题，不应因此拒绝合法上传——记录后放行，避免误杀
+            log.warn("读取文件头失败，跳过魔数校验: {}", e.getMessage());
+            return;
+        }
+
+        if (!FileMagicValidator.matches(suffix, header)) {
+            throw new BusinessException("文件内容与扩展名不匹配: ." + suffix);
+        }
     }
 
     /**
