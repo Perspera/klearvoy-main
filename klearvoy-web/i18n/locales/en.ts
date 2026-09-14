@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'Your account has been created successfully.',
     redirectingToLogin: 'Redirecting to login',
   },
+  error: {
+    title: 'Something Went Wrong',
+    description: 'An unexpected error occurred. Please try again later.',
+    tryAgain: 'Try Again',
+    backHome: 'Back to Home',
+  },
   notFound: {
     title: 'Page Not Found',
     description: "The page you are looking for doesn't exist or has been moved.",

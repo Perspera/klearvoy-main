@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'Su cuenta ha sido creada exitosamente.',
     redirectingToLogin: 'Redirigiendo al inicio de sesión',
   },
+  error: {
+    title: 'Algo salió mal',
+    description: 'Ocurrió un error inesperado. Inténtalo de nuevo más tarde.',
+    tryAgain: 'Reintentar',
+    backHome: 'Volver al Inicio',
+  },
   notFound: {
     title: 'Página No Encontrada',
     description: 'La página que busca no existe o ha sido movida.',

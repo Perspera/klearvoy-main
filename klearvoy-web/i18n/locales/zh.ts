@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: '您的账户已成功创建。',
     redirectingToLogin: '正在跳转到登录',
   },
+  error: {
+    title: '出错了',
+    description: '发生意外错误，请稍后重试。',
+    tryAgain: '重试',
+    backHome: '返回首页',
+  },
   notFound: {
     title: '页面未找到',
     description: '您访问的页面不存在或已被移动。',

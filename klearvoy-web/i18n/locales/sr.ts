@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'Vaš nalog je uspešno kreiran.',
     redirectingToLogin: 'Preusmeravanje na prijavu',
   },
+  error: {
+    title: 'Nešto je pošlo naopako',
+    description: 'Došlo je do neočekivane greške. Pokušajte ponovo kasnije.',
+    tryAgain: 'Pokušaj ponovo',
+    backHome: 'Nazad na početnu',
+  },
   notFound: {
     title: 'Stranica nije pronađena',
     description: 'Stranica koju tražite ne postoji ili je premeštena.',
