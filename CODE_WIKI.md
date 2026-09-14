@@ -50,7 +50,7 @@
 - **业务定位**：B2B 制造商门户，支持多语言国际营销、产品目录展示、买家注册审核、联系线索管理。
 - **业务领域与目标用户**：高端五金家具（衣柜五金、拉手、铰链、滑轨等）制造与销售；目标用户为全球采购商（前台 10 语言浏览、注册后需审核）与企业管理员（后台 CMS）。**核心定位**：企业品牌官网 + 采购商门户 + 内容管理后台。（合并自旧版维基 §1）
 - **架构形态**：Next.js 16（SSR/SSG）+ Spring Boot 3（REST API）+ MySQL 8 + 阿里云 OSS。
-- **部署环境**：阿里云 ECS，Alibaba Cloud Linux 3.2104 LTS 64 位，Nginx 反向代理 + HTTPS。
+- **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docx/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
 - **代码规模**：后端 11 张实体表 / 12 个 Controller / 12 个 Service / 11 个 Repository / 13 对请求-响应 DTO；前端 22 个页面（11 前台 + 11 后台）/ 13 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单（11 实体、12 控制器唯一行）相矛盾；本稿按实际清单计数为准。）
 
 ---
@@ -163,7 +163,7 @@ klearvoy-main/
 │   │   ├── security/LoginRateLimiter.java   # 登录限流
 │   │   ├── service/                         # 12 个业务服务
 │   │   └── util/                            # JwtUtils / AliOssUtil
-│   ├── src/main/resources/                  # application*.yml / schema.sql / data.sql / logback-spring.xml
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway) / logback-spring.xml
 │   ├── src/test/java/com/klearvoy/         # JUnit 5 测试（5 个测试类）
 │   ├── pom.xml
 │   └── README.md
@@ -232,7 +232,7 @@ klearvoy-main/
 | `application-dev.example.yml` | 开发模板：数据库用户 `root` + 占位密码、OSS `oss-cn-guangzhou`、JWT secret/expiration；复制为 `application-dev.yml`（被 .gitignore 排除） |
 | `application-prod.yml` | 生产：数据源 URL + `${DB_USERNAME/DB_PASSWORD}`；OSS `${OSS_*}`；JWT `${JWT_SECRET}` + 24h 过期 |
 | `schema.sql` | 建表快照（**已删除**，决策：只保留 Hibernate `ddl-auto=update` 作为表结构唯一真相，避免双轨分叉；原文件内容仍在 git 历史中，手工索引/外键如需可迁移为 JPA 注解或迁移工具） |
-| `data.sql` | `INSERT IGNORE` 初始化：6 系列、6 材质(ZA/SS/AL/BR/PL/WO)、6 安装方式(LM/LQ/ZA/LJ/LT/WL)、10 演示产品；**不含账号**——默认管理员由 `AdminBootstrapInitializer` 依环境变量 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 幂等创建（`role=ADMIN`，密码不落脚本） |
+| `data.sql` | **已删除（OP-58）**：字典/演示数据并入 `db/migration/V4__seed_dict_data.sql`（INSERT IGNORE 幂等），全新库由 Flyway 自动种子化，不再需要手动导入 |
 | `logback-spring.xml` | 三 appender：CONSOLE / FILE（按天+50MB 滚动，保留 30 天，上限 1GB）/ ERROR_FILE（上限 500MB）；dev 下 `org.hibernate.SQL=DEBUG`、`com.klearvoy=DEBUG`；prod 下 `org.springframework.web=WARN` |
 
 ### 5.3 Controller 控制器层
@@ -674,7 +674,7 @@ mysql -u root -p
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> 启动后端后，Hibernate `ddl-auto=update` 自动建表；`schema.sql`+`data.sql` 为建表与字典/演示数据脚本——MySQL 等非内嵌库默认**不自动执行**（`spring.sql.init.mode` 缺省 `embedded`），需手动导入或设为 `always`。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V4`）自动完成——V1 基线建表、V4 种子化字典/演示数据（INSERT IGNORE 幂等）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
 
 ### 8.3 启动后端
 
@@ -757,8 +757,9 @@ npm run build
 
 ### 9.1 服务器环境
 
-- 阿里云 ECS，Alibaba Cloud Linux 3.2104 LTS 64 位。
-- Nginx 反向代理 + HTTPS 终止。
+- Vultr 法兰克福单实例 VPS（1 vCPU / 1 GB RAM / 25 GB SSD），Ubuntu 26.04 LTS x64。
+- Nginx 反向代理 + HTTPS 终止（certbot 托管证书）。
+- 详细拓扑与操作见 docx/部署手顺.md（唯一部署手顺）。
 
 ### 9.2 后端生产建议
 
@@ -767,9 +768,9 @@ npm run build
 3. **CORS**：`WebConfig` 中限制允许的 Origin（不要 `*`）。
 4. **MySQL**：生产账号只授必要权限(非 root)，开启慢查询日志。
 5. **OSS**：使用 RAM 子账号 AK，仅授指定 Bucket Put/Get/Delete。
-6. **JVM 参数**：
+6. **JVM 参数**（1GB 内存机型，与 systemd 单元 -Xmx512m 一致；OP-58 修正旧稿 -Xmx2g）：
    ```bash
-   java -Xms512m -Xmx2g \
+   java -Xms256m -Xmx512m \
         -XX:+UseG1GC \
         -XX:+HeapDumpOnOutOfMemoryError \
         -jar target/klearvoy-backend-1.0.0.jar \

@@ -183,18 +183,17 @@ klearvoy-main/
 │   │   ├── controller/        # REST 控制器 (13 个模块)
 │   │   ├── service/           # 业务逻辑层
 │   │   ├── repository/        # JPA 数据访问层
-│   │   ├── entity/            # JPA 实体 (12 张表)
+│   │   ├── entity/            # JPA 实体 (11 张表)
 │   │   ├── dto/               # 请求 / 响应 DTO
 │   │   ├── exception/         # 全局异常处理
 │   │   ├── security/          # 登录限流
-│   │   ├── util/              # 工具类 (JWT, OSS)
+│   │   ├── util/              # 工具类 (JWT, OSS, CSV)
 │   │   └── KlearvoyBackendApplication.java
 │   ├── src/main/resources/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── schema.sql
-│   │   ├── data.sql
+│   │   ├── db/migration/      # Flyway 迁移（V1 基线 + V2 系列 slug + V3 token_version + V4 种子数据）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档
