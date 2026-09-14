@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'החשבון שלך נוצר בהצלחה.',
     redirectingToLogin: 'מועבר לדף ההתחברות',
   },
+  error: {
+    title: 'משהו השתבש',
+    description: 'אירעה שגיאה בלתי צפויה. נסה שוב מאוחר יותר.',
+    tryAgain: 'נסה שוב',
+    backHome: 'חזרה לדף הבית',
+  },
   notFound: {
     title: 'הדף לא נמצא',
     description: 'הדף שאתה מחפש אינו קיים או שהועבר.',

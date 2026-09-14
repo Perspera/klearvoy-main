@@ -106,6 +106,12 @@ export default {
     registerSuccessMessage: 'تم إنشاء حسابك بنجاح.',
     redirectingToLogin: 'جاري التحويل إلى صفحة تسجيل الدخول',
   },
+  error: {
+    title: 'حدث خطأ ما',
+    description: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.',
+    tryAgain: 'إعادة المحاولة',
+    backHome: 'العودة إلى الرئيسية',
+  },
   notFound: {
     title: 'الصفحة غير موجودة',
     description: 'الصفحة التي تبحث عنها غير موجودة أو تم نقلها.',
