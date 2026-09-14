@@ -149,6 +149,10 @@ public class AuthService {
     }
 
     public UserResponse updateUserRole(Long id, String role) {
+        // OP-44：role 此前直接落库，传任意字符串会制造无效角色（后续 ROLE_ + 任意值）
+        if (!"USER".equals(role) && !"ADMIN".equals(role)) {
+            throw new BusinessException("无效角色: " + role + "，只允许 USER/ADMIN");
+        }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
         user.setRole(role);

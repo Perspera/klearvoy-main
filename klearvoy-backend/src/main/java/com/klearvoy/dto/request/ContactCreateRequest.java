@@ -2,6 +2,7 @@ package com.klearvoy.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,20 +11,27 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ContactCreateRequest {
-    
+
     @NotBlank(message = "姓名不能为空")
+    @Size(max = 100, message = "姓名不能超过 100 字")
     private String name;
-    
+
     @NotBlank(message = "邮箱不能为空")
     @Email(message = "邮箱格式不正确")
+    @Size(max = 200, message = "邮箱不能超过 200 字")
     private String email;
-    
+
+    @Size(max = 50, message = "电话不能超过 50 字")
     private String phone;
-    
+
+    @Size(max = 200, message = "公司不能超过 200 字")
     private String company;
-    
+
+    @Size(max = 200, message = "主题不能超过 200 字")
     private String subject;
-    
+
+    /** OP-44：message 落 TEXT 列且此前无上限，公开接口可被灌超长内容。 */
     @NotBlank(message = "留言不能为空")
+    @Size(max = 5000, message = "留言不能超过 5000 字")
     private String message;
 }

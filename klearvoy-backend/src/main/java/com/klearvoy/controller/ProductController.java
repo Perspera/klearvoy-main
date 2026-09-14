@@ -1,6 +1,7 @@
 
 package com.klearvoy.controller;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark，置 null 且
@@ -194,12 +196,17 @@ public class ProductController {
 
     // ==================== Helpers ====================
 
+    /** OP-44：sortBy 白名单——此前 Sort.by(sortBy) 直接透传，非法字段抛 PropertyReferenceException 落 500，且可按 password/remark 等内部字段名探测排序。非法值回退 createdAt。 */
+    private static final Set<String> SORTABLE_FIELDS =
+            Set.of("createdAt", "updatedAt", "nameCn", "nameEn", "companyCode");
+
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
                                                 String search, String category) {
+        String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         Sort sort = sortDir.equalsIgnoreCase("asc")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-        Pageable pageable = PageRequest.of(page, size, sort);
+                ? Sort.by(sortField).ascending()
+                : Sort.by(sortField).descending();
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), sort);
 
         if (search != null && !search.isEmpty()) {
             return productService.searchProducts(search, pageable);

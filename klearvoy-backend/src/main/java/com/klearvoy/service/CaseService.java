@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.CaseRequest;
 import com.klearvoy.dto.response.CaseResponse;
 import com.klearvoy.entity.CaseEntity;
@@ -32,7 +33,7 @@ public class CaseService {
     }
 
     public Page<CaseResponse> getAll(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         return repository.findAll(pageable).map(CaseResponse::fromEntity);
     }
 

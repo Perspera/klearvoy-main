@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.response.OperationLogResponse;
 import com.klearvoy.entity.OperationLog;
 import com.klearvoy.repository.OperationLogRepository;
@@ -70,7 +71,7 @@ public class OperationLogService {
     }
 
     public Page<OperationLogResponse> getLogs(String action, String targetType, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         Page<OperationLog> logs;
         if ((action == null || action.isBlank()) && (targetType == null || targetType.isBlank())) {
             logs = repository.findAll(pageable);

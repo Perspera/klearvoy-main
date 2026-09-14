@@ -53,7 +53,7 @@ public class ContactController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ContactResponse>> updateContact(
             @PathVariable Long id,
-            @RequestBody ContactReplyRequest request) {
+            @Valid @RequestBody ContactReplyRequest request) {
         ContactResponse response = contactService.updateContactStatus(id, request);
         return ResponseEntity.ok(ApiResponse.success("更新成功", response));
     }
