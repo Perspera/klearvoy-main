@@ -1,6 +1,7 @@
 # Flyway 现网核验与 ddl-auto 切换手顺
+> **脱敏说明（2026-09-14，OP-28）**：本文档中 `<SERVER_IP>`/`<SSH_USER>` 为占位符，实际值见本机运维记录，勿外发、勿写回真实值。`ssh <SSH_USER>@<SERVER_IP>` 需密钥登录。
 
-> **基线**：`main` @ `3047ed7`（2026-09）· 现网服务器 `95.179.251.153`（Ubuntu 26.04，MySQL 8.4 本机库 `klearvoy_db`）
+> **基线**：`main` @ `3047ed7`（2026-09）· 现网服务器 `<SERVER_IP>`（Ubuntu 26.04，MySQL 8.4 本机库 `klearvoy_db`）
 > **定位**：说明"为什么要核验"并给出核验 → 切换 → 回滚的完整步骤。
 >
 > ⚠️ **前置事实（2026-09 更正）**：Flyway 是**本地新引入、尚未部署**的（引入提交 `f06fcd7`，线上跑的仍是旧 jar）。
@@ -87,13 +88,13 @@ $mysql='D:\MySQL\mysql\bin\mysql.exe'; $dump='D:\MySQL\mysql\bin\mysqldump.exe'
 
 ```powershell
 # ① SSH 通不通（需要 root 密码）
-ssh root@95.179.251.153 "echo ok"
+ssh <SSH_USER>@<SERVER_IP> "echo ok"
 
 # ② 后端服务状态与新 jar 时间戳
-ssh root@95.179.251.153 "systemctl is-active klearvoy-backend; ls -l --time-style=long-iso /opt/klearvoy/*.jar"
+ssh <SSH_USER>@<SERVER_IP> "systemctl is-active klearvoy-backend; ls -l --time-style=long-iso /opt/klearvoy/*.jar"
 
 # ③ 确认现网是否已显式设置过 JPA_DDL_AUTO（应无输出）
-ssh root@95.179.251.153 "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || echo 0"
+ssh <SSH_USER>@<SERVER_IP> "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || echo 0"
 ```
 
 ### 2.1 一条命令看全貌（部署后执行）
@@ -101,7 +102,7 @@ ssh root@95.179.251.153 "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || echo
 按部署设计，现网 MySQL 只绑 `127.0.0.1:3306`、3306 未对公网开放，因此**必须经 SSH 在服务器本机执行**（不要尝试直连）：
 
 ```powershell
-ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysql -u\"\$U\" klearvoy_db -e \"SELECT version, description, type, success, installed_on FROM flyway_schema_history ORDER BY installed_rank; SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema='klearvoy_db'; SHOW TABLES;\" ; }"
+ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysql -u\"\$U\" klearvoy_db -e \"SELECT version, description, type, success, installed_on FROM flyway_schema_history ORDER BY installed_rank; SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema='klearvoy_db'; SHOW TABLES;\" ; }"
 ```
 
 该命令做三件事：
@@ -114,7 +115,7 @@ ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/e
 
 ```powershell
 # 导出 12 张表的列结构，便于和实体逐列比对
-ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --no-data --skip-comments --compact --default-character-set=utf8mb4 klearvoy_db; }" > logs\prod-structure.sql
+ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --no-data --skip-comments --compact --default-character-set=utf8mb4 klearvoy_db; }" > logs\prod-structure.sql
 ```
 
 导出后与 `klearvoy-backend/src/main/resources/db/migration/V1__baseline.sql` 做 diff，可提前发现列级漂移。
@@ -157,22 +158,22 @@ mvn -B spring-boot:run "-Dspring-boot.run.arguments=--spring.jpa.hibernate.ddl-a
 ### 5.1 先备份（务必）
 
 ```powershell
-ssh root@95.179.251.153 "mkdir -p /root/backup && sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --single-transaction --routines --triggers klearvoy_db | gzip > /root/backup/klearvoy_db_\$(date +%Y%m%d_%H%M).sql.gz; }; ls -lh /root/backup/"
+ssh <SSH_USER>@<SERVER_IP> "mkdir -p /root/backup && sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --single-transaction --routines --triggers klearvoy_db | gzip > /root/backup/klearvoy_db_\$(date +%Y%m%d_%H%M).sql.gz; }; ls -lh /root/backup/"
 ```
 
 ### 5.2 切 `validate`（改服务器环境变量，不改仓库）
 
 ```powershell
-ssh root@95.179.251.153 "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klearvoy/env && sudo systemctl restart klearvoy-backend"
+ssh <SSH_USER>@<SERVER_IP> "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klearvoy/env && sudo systemctl restart klearvoy-backend"
 ```
 
 ### 5.3 观察启动（关键）
 
 ```powershell
 # 等待 10 秒后看状态
-ssh root@95.179.251.153 "sleep 10; systemctl is-active klearvoy-backend"
+ssh <SSH_USER>@<SERVER_IP> "sleep 10; systemctl is-active klearvoy-backend"
 # 若为 active，看日志确认无 schema 异常
-ssh root@95.179.251.153 "sudo journalctl -u klearvoy-backend --since '2 min ago' --no-pager | tail -40"
+ssh <SSH_USER>@<SERVER_IP> "sudo journalctl -u klearvoy-backend --since '2 min ago' --no-pager | tail -40"
 ```
 
 ### 5.4 功能冒烟
@@ -188,7 +189,7 @@ curl.exe -s https://www.klearvoy.com/api/public/health/readiness
 ## 六、回滚（30 秒，随时可用）
 
 ```powershell
-ssh root@95.179.251.153 "sudo sed -i '/^JPA_DDL_AUTO=/d' /etc/klearvoy/env && sudo systemctl restart klearvoy-backend && sleep 10 && systemctl is-active klearvoy-backend"
+ssh <SSH_USER>@<SERVER_IP> "sudo sed -i '/^JPA_DDL_AUTO=/d' /etc/klearvoy/env && sudo systemctl restart klearvoy-backend && sleep 10 && systemctl is-active klearvoy-backend"
 ```
 
 回滚后 `ddl-auto` 回到 `application.yml` 的默认值（当前 `update`），服务行为与切换前完全一致。
@@ -265,7 +266,7 @@ git push origin main
 # 1) 代码回退
 git revert <引入 Flyway 的提交>        # 或手工删除：pom 依赖、application.yml 的 flyway 段、db/migration/ 目录
 # 2) 现网清理（仅在现网已执行过 Flyway 时需要）
-ssh root@95.179.251.153 "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysql -u\"\$U\" klearvoy_db -e 'DROP TABLE flyway_schema_history;'; }"
+ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysql -u\"\$U\" klearvoy_db -e 'DROP TABLE flyway_schema_history;'; }"
 # 3) 把 ddl-auto 恢复为 update，并删除 /etc/klearvoy/env 中的 JPA_DDL_AUTO
 ```
 
