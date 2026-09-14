@@ -35,9 +35,8 @@ const nextConfig: NextConfig = {
     remotePatterns: imageHosts(),
   },
 
-  experimental: {
-    optimizeCss: true,
-  },
+  // OP-42：experimental.optimizeCss 依赖 critters——上游 2024-10 起停止维护（社区分叉 beasties），
+  // 在 Next 16/Turbopack 主线上属废弃实验特性，随时可能踩雷。Next 内置 CSS 优化已足够，移除。
 
   compiler: {
     // 生产剥离 console，但保留 console.error——error boundary（app/error.tsx）的线上诊断
