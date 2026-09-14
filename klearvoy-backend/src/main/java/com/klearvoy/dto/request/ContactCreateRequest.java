@@ -34,4 +34,16 @@ public class ContactCreateRequest {
     @NotBlank(message = "留言不能为空")
     @Size(max = 5000, message = "留言不能超过 5000 字")
     private String message;
+
+    /**
+     * 蜜罐字段（OP-50）。正常访客看不到它（前端用绝对定位移出视口 + tabindex=-1 + autocomplete=off），
+     * 但批量脚本会把页面上所有 input 都填上。非空即视为机器人提交，服务端静默丢弃、不落库。
+     */
+    @Size(max = 200, message = "字段过长")
+    private String website;
+
+    /** 蜜罐是否命中（非空即命中）。 */
+    public boolean isHoneypotTriggered() {
+        return website != null && !website.isBlank();
+    }
 }

@@ -19,6 +19,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -118,7 +119,37 @@ public class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("登录成功：签发 token、清理限流并记录日志")
+    @DisplayName("OP-51：IP 未超限但该账号已被锁定 → 同样拦截，且账号键做了归一化")
+    void login_accountLockedOut_throwsRateLimit() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("  A@Example.com ");
+        req.setPassword("pw");
+        when(rateLimiter.checkAllowed("ip:unknown")).thenReturn(0L);
+        when(rateLimiter.checkAllowed("account:a@example.com")).thenReturn(120L);
+
+        assertThrows(RateLimitException.class, () -> service().login(req));
+        verify(rateLimiter).checkAllowed("account:a@example.com");
+        verifyNoInteractions(authenticationManager);
+    }
+
+    @Test
+    @DisplayName("OP-51：凭据错误时 IP 与账号两个维度都要计数")
+    void login_badCredentials_recordsBothDimensions() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("a@example.com");
+        req.setPassword("wrong");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("bad"));
+
+        assertThrows(BadCredentialsException.class, () -> service().login(req));
+
+        verify(rateLimiter).recordFailure("ip:unknown");
+        verify(rateLimiter).recordFailure("account:a@example.com");
+    }
+
+    @Test
+    @DisplayName("登录成功：签发 token、清理两个维度的限流并记录日志")
     void login_success_issuesToken() {
         LoginRequest req = new LoginRequest();
         req.setEmail("a@example.com");
@@ -134,7 +165,8 @@ public class AuthServiceTest {
         LoginResponse resp = service().login(req);
 
         assertEquals("jwt-token", resp.getAccessToken());
-        verify(rateLimiter).clear(anyString());
+        verify(rateLimiter).clear("ip:unknown");
+        verify(rateLimiter).clear("account:a@example.com");
         verify(logService).log(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
     }
 

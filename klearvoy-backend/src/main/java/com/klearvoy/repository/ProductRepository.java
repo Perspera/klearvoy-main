@@ -32,6 +32,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "series")
     Page<Product> findAll(Pageable pageable);
 
+    @EntityGraph(attributePaths = "series")
     Optional<Product> findByCompanyCode(String companyCode);
 
     boolean existsByCompanyCode(String companyCode);

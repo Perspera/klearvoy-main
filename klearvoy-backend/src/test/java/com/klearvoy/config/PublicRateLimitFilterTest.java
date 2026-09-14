@@ -31,22 +31,22 @@ public class PublicRateLimitFilterTest {
     }
 
     @Test
-    @DisplayName("同一 IP 超过联系表单阈值后返回 429 且不进入业务链")
+    @DisplayName("同一 IP 超过联系表单阈值后返回 429 且不进入业务链（OP-50：阈值已下调为 5 次/分）")
     void contactOverLimit_returns429() throws Exception {
         IpRateLimiter limiter = new IpRateLimiter();
         PublicRateLimitFilter filter = new PublicRateLimitFilter(limiter);
         AtomicInteger chainHits = new AtomicInteger();
 
         MockHttpServletResponse limited = null;
-        for (int i = 0; i < 11; i++) {
+        for (int i = 0; i < 6; i++) {
             MockHttpServletResponse resp = new MockHttpServletResponse();
             filter.doFilter(post("/api/contacts", "1.2.3.4"), resp, countingChain(chainHits));
-            if (i == 10) {
+            if (i == 5) {
                 limited = resp;
             }
         }
 
-        assertEquals(10, chainHits.get(), "前 10 次应进入业务链，第 11 次被拦截");
+        assertEquals(5, chainHits.get(), "前 5 次应进入业务链，第 6 次被拦截");
         assertNotNull(limited);
         assertEquals(429, limited.getStatus());
         assertNotNull(limited.getHeader("Retry-After"));
@@ -62,7 +62,7 @@ public class PublicRateLimitFilterTest {
         AtomicInteger chainHitsA = new AtomicInteger();
         AtomicInteger chainHitsB = new AtomicInteger();
 
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 5; i++) {
             filter.doFilter(post("/api/contacts", "10.0.0.1"), new MockHttpServletResponse(), countingChain(chainHitsA));
         }
         MockHttpServletResponse ipBResp = new MockHttpServletResponse();
@@ -70,7 +70,7 @@ public class PublicRateLimitFilterTest {
 
         assertEquals(200, ipBResp.getStatus(), "新 IP 第一次请求不应被限流");
         assertEquals(1, chainHitsB.get());
-        // 同 IP 第 11 次仍被限
+        // 同 IP 第 6 次仍被限
         MockHttpServletResponse again = new MockHttpServletResponse();
         filter.doFilter(post("/api/contacts", "10.0.0.1"), again, countingChain(chainHitsA));
         assertEquals(429, again.getStatus());

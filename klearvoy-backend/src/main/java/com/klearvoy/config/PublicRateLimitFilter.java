@@ -24,9 +24,14 @@ public class PublicRateLimitFilter extends OncePerRequestFilter {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    /** 规则：路径 -> [窗口毫秒, 窗口内最大请求数]（按 IP） */
+    /**
+     * 规则：路径 -> [窗口毫秒, 窗口内最大请求数]（按 IP）。
+     *
+     * <p>OP-50：联系表单从 10 次/分下调到 5 次/分——正常访客一分钟内不会提交两次以上，
+     * 主要防线是蜜罐（见 {@code ContactCreateRequest#isHoneypotTriggered()}），限流只兜底。
+     */
     private static final Map<String, long[]> RULES = Map.of(
-            "/api/contacts", new long[]{60_000L, 10L},
+            "/api/contacts", new long[]{60_000L, 5L},
             "/api/auth/register", new long[]{60_000L, 5L}
     );
 
