@@ -45,7 +45,11 @@ public class FileController {
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
     }
 
+    // OP-31：这两个直传端点此前仅需登录（落入 anyRequest().authenticated()），任何已审核 USER
+    // 都可为任意 businessType（含 products 管理目录）生成 OSS 直传 URL。前端确认零调用方
+    // （后台上传走 multipart /upload，见 lib/api.ts 死定义已删），故收紧为 ADMIN。
     @GetMapping("/presigned-url")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<PresignedUrlResponse>> getPresignedUrl(
             @RequestParam("businessType") String businessType,
             @RequestParam("fileName") String fileName) {
@@ -54,6 +58,7 @@ public class FileController {
     }
 
     @PostMapping("/confirm")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<FileResponse>> confirmFileUpload(
             @RequestParam("fileUrl") String fileUrl,
             @RequestParam("filePath") String filePath,
