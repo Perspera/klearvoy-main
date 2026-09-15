@@ -85,7 +85,7 @@ export default function DownloadClient() {
             ))}
           </div>
           <div className="relative w-full sm:w-56">
-            <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
               className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 transition-all" />
           </div>
@@ -114,7 +114,7 @@ export default function DownloadClient() {
                     )}
                     <div className="flex flex-col justify-center p-5 flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs font-medium text-zinc-400 uppercase">{t(`download.categories.${item.category}`)}</span>
+                        <span className="text-xs font-medium text-zinc-500 uppercase">{t(`download.categories.${item.category}`)}</span>
                         {item.fileFormat && <span className="text-xs text-zinc-300">{item.fileFormat}</span>}
                         {item.fileSize && <span className="text-xs text-zinc-300">{item.fileSize}</span>}
                       </div>
@@ -165,7 +165,7 @@ export default function DownloadClient() {
         <section className="py-16 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="mb-8">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-2">{t('download.productResources')}</p>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-2">{t('download.productResources')}</p>
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
             <div className="flex flex-wrap gap-2">

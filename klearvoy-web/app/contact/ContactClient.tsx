@@ -100,7 +100,7 @@ const ContactClient: React.FC = () => {
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-16">
             {/* Left — contact info (2/5) */}
             <div className="lg:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-400 mb-4">{t('contact.getInTouch')}</p>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">{t('contact.getInTouch')}</p>
               <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 mb-10">{t('contact.letsDiscuss')}</h2>
               <div className="space-y-8">
                 {/* Address */}
@@ -157,7 +157,7 @@ const ContactClient: React.FC = () => {
               ) : (
                 <div className="bg-zinc-50 p-8 lg:p-10 rounded-2xl">
                   <h3 className="text-xl font-semibold text-zinc-900 mb-1">{t('contact.sendMessage')}</h3>
-                  <p className="text-sm text-zinc-400 mb-6">{t('contact.replyNotice')}</p>
+                  <p className="text-sm text-zinc-500 mb-6">{t('contact.replyNotice')}</p>
 
                   {submitStatus === 'error' && <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{statusMessage || t('contact.errorMessage')}</div>}
                   {isCustomizeRequest && <div className="mb-6 p-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
@@ -201,7 +201,7 @@ const ContactClient: React.FC = () => {
                           <option value="">{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>
-                        <svg className="absolute end-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                        <svg className="absolute end-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
                       </div>
                     </div>
                     <div>

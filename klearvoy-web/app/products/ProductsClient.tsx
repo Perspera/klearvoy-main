@@ -189,7 +189,7 @@ export default function ProductsClient({
       <section className="bg-white py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
-            <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-400">{t('products.subtitle')}</p>
+            <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.subtitle')}</p>
             <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('products.heading')}</h2>
           </div>
 
