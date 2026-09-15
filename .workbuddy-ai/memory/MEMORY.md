@@ -72,6 +72,12 @@
 - ⚠️ **Flyway 迁移不在测试覆盖范围内**：测试是 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`，
   迁移 SQL 只经过人工审查（`AFTER` 等 MySQL 语法 H2 也不支持，无法干跑）。**改迁移后必须人工复核**，
   并在快照的部署注意事项里标出来。
+- **前端无头冒烟 runner（D4 / OP-13）**：`klearvoy-web/scripts/smoke.mjs`（`npm run smoke`），
+  用 `puppeteer-core` 连本机已装 Chrome（**不打包浏览器、零下载**，devDependency）。
+  覆盖 6 个关键页的"渲染不崩"断言：手动连已有 server（`SMOKE_BASE_URL`，默认 localhost:3000）或
+  `SMOKE_START_DEV=1` 自动起 `next dev -p 3210` 闭环、`SMOKE_CHROME` 指定浏览器。
+  **错误分级口径**：后端未起造成的 `fetch failed`/`ERR_CONNECTION_REFUSED` 是网络噪声（⚠ 警告不判失败），
+  `pageerror` 与真实 `console.error` 才判失败（!）——后端缺席也能验证页面不崩。与后端 244 用例（数据层）互补，不进 vitest。
 
 ## 接口契约（易踩）
 
