@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
+import { loadLocale } from '../i18n/loadLocale';
 import ClientLayout from '../components/ClientLayout';
 import GoogleAnalytics from '../components/GoogleAnalytics';
 import { resolveLang, isRtl } from '../lib/lang';
@@ -137,6 +138,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // 此前只映射 zh/en，导致其余 8 种语言的访客每次刷新都被 Providers 降级回英文。
   const lang = resolveLang(cookieStore.get('language')?.value);
 
+  // D7：只加载「当前语言 + en 回退」两个语言包（其余 9 个不会进首屏 JS bundle）。
+  // 加载结果作为 resources 经 Providers 交给客户端 i18n 同步初始化 —— 首屏即正确语言、无英文闪烁。
+  const [activeMod, fallbackMod] = await Promise.all([loadLocale(lang), loadLocale('en')]);
+
   return (
     // dir 属性（OP-29）：ar/he 用户此前看到的是 LTR 布局下的 RTL 文字。
     // SSR 按 cookie 输出，客户端切换由 Providers 的 languageChanged 监听同步。
@@ -234,7 +239,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
-        <Providers initialLang={lang}>
+        <Providers
+          initialLang={lang}
+          resources={{ [lang]: { translation: activeMod.default }, en: { translation: fallbackMod.default } }}
+        >
           <ClientLayout>{children}</ClientLayout>
         </Providers>
       </body>
