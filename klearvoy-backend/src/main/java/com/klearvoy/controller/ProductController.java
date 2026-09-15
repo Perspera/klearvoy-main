@@ -226,5 +226,6 @@ public class ProductController {
         response.setStatus(null);
         response.setCreator(null);
         response.setRemark(null);
+        response.setVersion(null);
     }
 }

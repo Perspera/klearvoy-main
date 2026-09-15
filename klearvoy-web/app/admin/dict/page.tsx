@@ -3,14 +3,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '@/lib/api';
 
-type DictItem = { id: number; code?: string; name: string; description?: string };
+type DictItem = { id: number; code?: string; name: string; description?: string; version?: number };
 type TabKey = 'series' | 'material' | 'install';
 const tabs: { key: TabKey; label: string }[] = [{ key: 'series', label: '产品系列' }, { key: 'material', label: '材质' }, { key: 'install', label: '安装方式' }];
 
-const api: Record<TabKey, { list: () => Promise<{ success: boolean; data?: unknown }>; create: (d: Record<string, string>) => Promise<unknown>; update: (id: number, d: Record<string, string>) => Promise<unknown>; del: (id: number) => Promise<unknown> }> = {
-  series: { list: () => apiClient.getSeries(), create: (d: Record<string, string>) => apiClient.createSeries(d), update: (id: number, d: Record<string, string>) => apiClient.updateSeries(id, d), del: (id: number) => apiClient.deleteSeries(id) },
-  material: { list: () => apiClient.getMaterials(), create: (d: Record<string, string>) => apiClient.createMaterial(d), update: (id: number, d: Record<string, string>) => apiClient.updateMaterial(id, d), del: (id: number) => apiClient.deleteMaterial(id) },
-  install: { list: () => apiClient.getInstallationMethods(), create: (d: Record<string, string>) => apiClient.createInstallMethod(d), update: (id: number, d: Record<string, string>) => apiClient.updateInstallMethod(id, d), del: (id: number) => apiClient.deleteInstallMethod(id) },
+const api: Record<TabKey, { list: () => Promise<{ success: boolean; data?: unknown }>; create: (d: Record<string, string>) => Promise<unknown>; update: (id: number, d: Record<string, string | number>) => Promise<unknown>; del: (id: number) => Promise<unknown> }> = {
+  series: { list: () => apiClient.getSeries(), create: (d: Record<string, string>) => apiClient.createSeries(d), update: (id: number, d: Record<string, string | number>) => apiClient.updateSeries(id, d), del: (id: number) => apiClient.deleteSeries(id) },
+  material: { list: () => apiClient.getMaterials(), create: (d: Record<string, string>) => apiClient.createMaterial(d), update: (id: number, d: Record<string, string | number>) => apiClient.updateMaterial(id, d), del: (id: number) => apiClient.deleteMaterial(id) },
+  install: { list: () => apiClient.getInstallationMethods(), create: (d: Record<string, string>) => apiClient.createInstallMethod(d), update: (id: number, d: Record<string, string | number>) => apiClient.updateInstallMethod(id, d), del: (id: number) => apiClient.deleteInstallMethod(id) },
 };
 
 export default function AdminDict() {
@@ -41,7 +41,9 @@ export default function AdminDict() {
   };
   const handleUpdate = async () => {
     if (!editing || !form.name.trim()) return;
-    try { const d: Record<string, string> = {}; if (form.code) d.code = form.code; d.name = form.name; if (form.description) d.description = form.description; await api[activeTab].update(editing.id, d); resetForm(); fetch(); showMsg('更新成功'); } catch { setError('更新失败'); }
+    // 乐观锁（OP-49）：更新必须回传读取时的版本号，否则"两人同时编辑"的后者会静默覆盖前者
+    if (editing.version === undefined) { setError('未取得该条目的版本号，请刷新页面后重试'); return; }
+    try { const d: Record<string, string | number> = { version: editing.version }; if (form.code) d.code = form.code; d.name = form.name; if (form.description) d.description = form.description; await api[activeTab].update(editing.id, d); resetForm(); fetch(); showMsg('更新成功'); } catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
   };
   const handleDelete = async (id: number) => { if (!confirm('确定删除？')) return; try { await api[activeTab].del(id); fetch(); showMsg('删除成功'); } catch { setError('删除失败'); } };
   const startEdit = (item: DictItem) => { setEditing(item); setForm({ code: item.code || '', name: item.name, description: item.description || '' }); setAdding(false); };

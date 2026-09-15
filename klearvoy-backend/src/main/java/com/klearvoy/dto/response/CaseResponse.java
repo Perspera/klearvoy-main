@@ -22,6 +22,8 @@ public class CaseResponse {
     private Integer sortOrder;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。 */
+    private Long version;
 
     public static CaseResponse fromEntity(CaseEntity entity) {
         CaseResponse r = new CaseResponse();
@@ -36,6 +38,7 @@ public class CaseResponse {
         r.setSortOrder(entity.getSortOrder());
         r.setCreatedAt(entity.getCreatedAt());
         r.setUpdatedAt(entity.getUpdatedAt());
+        r.setVersion(entity.getVersion());
         return r;
     }
 }

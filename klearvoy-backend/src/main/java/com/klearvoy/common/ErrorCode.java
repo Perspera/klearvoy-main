@@ -17,9 +17,13 @@ public enum ErrorCode {
 
     // ── Business ──
     EMAIL_ALREADY_EXISTS ("该邮箱已被注册",           "This email is already registered"),
+    /** 乐观锁冲突（OP-49 遗留）：提交的表单版本落后于库中记录。 */
+    CONFLICT             ("内容已被他人修改，请刷新后重试", "Content was modified by someone else, please refresh and retry"),
 
     // ── Validation ──
     VALIDATION_ERROR     ("参数校验失败",             "Validation failed"),
+    /** 更新请求必须回传读取时的版本号，否则并发保护形同虚设。 */
+    VERSION_REQUIRED     ("缺少版本号，请刷新页面后重试", "Missing version, please refresh the page and retry"),
     EMAIL_REQUIRED       ("邮箱不能为空",             "Email is required"),
     EMAIL_INVALID        ("邮箱格式不正确",           "Invalid email format"),
     PASSWORD_REQUIRED    ("密码不能为空",             "Password is required"),

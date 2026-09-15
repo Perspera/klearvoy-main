@@ -8,6 +8,8 @@ interface NewsItem {
   id: number; title: string; titleEn: string; summary: string; summaryEn: string;
   content: string; contentEn: string; category: string; image: string;
   status: string; featured: boolean; sortOrder: number; publishedAt: string; createdAt: string;
+  /** 乐观锁版本号（OP-49）：编辑时整对象回传，后端比对不一致即 409 */
+  version?: number;
 }
 
 const CAT_LABELS: Record<string, string> = {
@@ -52,7 +54,10 @@ export default function AdminNews() {
         msg('创建成功');
       }
       setShowForm(false); fetchData();
-    } catch { setError('保存失败'); }
+    } catch (err) {
+      // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
+      setError(err instanceof Error ? err.message : '保存失败');
+    }
   };
 
   const handleDelete = async (id: number) => {

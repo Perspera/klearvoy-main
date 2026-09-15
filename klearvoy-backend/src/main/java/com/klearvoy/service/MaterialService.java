@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.DictCreateRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
@@ -56,6 +57,8 @@ public class MaterialService {
     public DictResponse update(Long id, DictUpdateRequest request) {
         Material entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("材质", "id", id));
+        // OP-49 遗留：先比对版本再改字段，否则后提交者会静默覆盖前者的全部改动。
+        VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
         DictResponse saved = toResponse(repository.save(entity));
@@ -76,6 +79,7 @@ public class MaterialService {
         resp.setId(entity.getId());
         resp.setCode(entity.getCode());
         resp.setName(entity.getName());
+        resp.setVersion(entity.getVersion());
         return resp;
     }
 }

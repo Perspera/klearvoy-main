@@ -2,6 +2,7 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
+import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ProductResponse;
@@ -146,6 +147,10 @@ public class ProductService {
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+
+        // OP-49 遗留：先比对版本再改字段。服务端是"先查后改"，事务内读到的永远是最新版本，
+        // 因此只靠 @Version 挡不住"拿着旧表单提交"的覆盖——必须用客户端回传的版本号判定。
+        VersionGuard.requireMatch(request.getVersion(), product.getVersion());
 
         if (request.getNameCn() != null) {
             product.setNameCn(request.getNameCn());

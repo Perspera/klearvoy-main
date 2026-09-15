@@ -70,6 +70,8 @@ interface ProductResponse {
   images?: string[];
   createdAt: string;
   updatedAt: string;
+  /** 乐观锁版本号（仅管理端接口返回）：更新时必须原样回传，见 ProductUpdateRequest.version */
+  version?: number;
 }
 
 interface PageResponse<T> {
@@ -99,6 +101,8 @@ interface ProductCreateRequest {
 }
 
 interface ProductUpdateRequest {
+  /** 读取该产品时响应里的 version，必填（后端缺失或不一致一律 409） */
+  version: number;
   companyCode?: string;
   nameCn?: string;
   nameEn?: string;
@@ -564,7 +568,7 @@ class ApiClient {
         const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateSeries(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async updateSeries(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -577,7 +581,7 @@ class ApiClient {
         const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateMaterial(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async updateMaterial(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -590,7 +594,7 @@ class ApiClient {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateInstallMethod(id: number, data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async updateInstallMethod(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }

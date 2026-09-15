@@ -1,6 +1,8 @@
 package com.klearvoy.service;
 
+import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.entity.Product;
+import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -97,5 +99,34 @@ public class ProductServiceTest {
 
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
         verify(productRepository, never()).deleteAllById(anyList());
+    }
+
+    @Test
+    @DisplayName("乐观锁：产品更新提交的版本落后于库中版本 → 409 冲突，且不落库")
+    void updateProduct_staleVersionConflicts() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(2L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(1L);
+
+        assertThrows(OptimisticLockConflictException.class,
+                () -> productService.updateProduct(1L, req));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("乐观锁：未回传版本号 → 拒绝（可选会让并发保护静默失效）")
+    void updateProduct_withoutVersionRejected() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        assertThrows(OptimisticLockConflictException.class,
+                () -> productService.updateProduct(1L, new ProductUpdateRequest()));
+        verify(productRepository, never()).save(any(Product.class));
     }
 }

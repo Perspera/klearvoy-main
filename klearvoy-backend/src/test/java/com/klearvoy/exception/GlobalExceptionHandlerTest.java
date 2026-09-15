@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -301,6 +302,41 @@ class GlobalExceptionHandlerTest {
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
         assertEnvelope(body, HttpStatus.UNAUTHORIZED, ErrorCode.INVALID_TOKEN, "/api/news");
+    }
+
+    // ==================== 乐观锁（OP-49） ====================
+
+    @Test
+    @DisplayName("乐观锁冲突 → 409 CONFLICT（不是 400：数据在你编辑期间变了，不是参数写错了）")
+    void optimisticLockConflictMapsTo409() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleOptimisticLockConflict(
+                new OptimisticLockConflictException(ErrorCode.CONFLICT.getCode()), request);
+
+        assertEquals(HttpStatus.CONFLICT, resp.getStatusCode());
+        assertNotNull(resp.getBody());
+        assertEnvelope(resp.getBody(), HttpStatus.CONFLICT, ErrorCode.CONFLICT, "/api/news");
+    }
+
+    @Test
+    @DisplayName("缺版本号 → 同为 409，但 code 为 VERSION_REQUIRED（便于定位是调用方漏传）")
+    void missingVersionMapsTo409VersionRequired() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleOptimisticLockConflict(
+                new OptimisticLockConflictException(ErrorCode.VERSION_REQUIRED.getCode()), request);
+
+        assertEquals(HttpStatus.CONFLICT, resp.getStatusCode());
+        assertNotNull(resp.getBody());
+        assertEnvelope(resp.getBody(), HttpStatus.CONFLICT, ErrorCode.VERSION_REQUIRED, "/api/news");
+    }
+
+    @Test
+    @DisplayName("Hibernate 自己发现的版本不一致 → 409 CONFLICT（此前会落到 500）")
+    void springOptimisticLockFailureMapsTo409() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleSpringOptimisticLockFailure(
+                new ObjectOptimisticLockingFailureException("Product", 1L), request);
+
+        assertEquals(HttpStatus.CONFLICT, resp.getStatusCode());
+        assertNotNull(resp.getBody());
+        assertEnvelope(resp.getBody(), HttpStatus.CONFLICT, ErrorCode.CONFLICT, "/api/news");
     }
 
     // ==================== 5xx 脱敏 ====================

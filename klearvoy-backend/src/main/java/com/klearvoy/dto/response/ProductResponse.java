@@ -44,6 +44,12 @@ public class ProductResponse {
     private String creator;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String remark;
+    /**
+     * 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。
+     * 公开读接口由 {@code stripInternal} 抹掉——前台不需要它，也没必要暴露编辑次数。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long version;
     private String imagePath;
     private List<String> images;
     private LocalDateTime createdAt;
@@ -77,6 +83,7 @@ public class ProductResponse {
         response.setStatus(product.getStatus());
         response.setCreator(product.getCreator());
         response.setRemark(product.getRemark());
+        response.setVersion(product.getVersion());
         response.setImagePath(product.getImagePath());
         response.setImages(parseImagePaths(product.getImagePaths()));
         response.setCreatedAt(product.getCreatedAt());

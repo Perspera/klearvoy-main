@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.DictCreateRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
@@ -59,6 +60,8 @@ public class SeriesService {
     public DictResponse update(Long id, DictUpdateRequest request) {
         Series entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", id));
+        // OP-49 遗留：先比对版本再改字段，否则后提交者会静默覆盖前者的全部改动。
+        VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         if (request.getName() != null) entity.setName(request.getName());
         if (request.getNameEn() != null) entity.setNameEn(blankToNull(request.getNameEn()));
         if (request.getSlug() != null) {
@@ -107,6 +110,7 @@ public class SeriesService {
         resp.setNameEn(entity.getNameEn());
         resp.setSlug(entity.getSlug());
         resp.setDescription(entity.getDescription());
+        resp.setVersion(entity.getVersion());
         return resp;
     }
 }
