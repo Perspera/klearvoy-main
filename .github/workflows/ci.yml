@@ -231,7 +231,7 @@ jobs:
       #    2026-10-27 从 job 日志查明；本地 `gitleaks detect` 全历史扫出 8 条历史命中，
       #    那是另一件事（旧提交里的测试夹具/备份 JSON），不在本 job 的判定范围内。
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
