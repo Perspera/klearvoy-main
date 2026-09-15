@@ -1,11 +1,11 @@
 package com.klearvoy.controller;
 
 import com.klearvoy.dto.request.ContactCreateRequest;
-import com.klearvoy.util.Csv;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ContactResponse;
 import com.klearvoy.service.ContactService;
+import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -82,10 +82,8 @@ public class ContactController {
         response.setContentType("text/csv;charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");
-        // BOM for Excel UTF-8 compatibility
-        response.getOutputStream().write(0xef);
-        response.getOutputStream().write(0xbb);
-        response.getOutputStream().write(0xbf);
+        // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
+        Csv.writeUtf8Bom(response.getOutputStream());
 
         PrintWriter writer = response.getWriter();
         writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");

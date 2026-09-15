@@ -7,6 +7,7 @@ import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.service.ProductService;
+import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -162,10 +163,8 @@ public class ProductController {
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=products.csv");
-        // BOM for Excel to correctly recognize UTF-8
-        response.getOutputStream().write(0xEF);
-        response.getOutputStream().write(0xBB);
-        response.getOutputStream().write(0xBF);
+        // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
+        Csv.writeUtf8Bom(response.getOutputStream());
 
         productService.exportProductsCsv(response.getOutputStream(), search, category);
     }
