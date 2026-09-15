@@ -1,6 +1,7 @@
 package com.klearvoy.service;
 
 import com.klearvoy.dto.response.BatchUploadResponse;
+import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.entity.FileRecord;
@@ -62,6 +63,18 @@ public class FileServiceTest {
         return new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00};
     }
 
+    /** 最小合法 PDF 头（"%PDF-1.7"）。 */
+    private static byte[] pdfBytes() {
+        byte[] head = {0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37};
+        byte[] out = new byte[head.length + 8];
+        System.arraycopy(head, 0, out, 0, head.length);
+        return out;
+    }
+
+    private static MockMultipartFile pdfFile() {
+        return new MockMultipartFile("test", "secrets.pdf", "application/pdf", pdfBytes());
+    }
+
     @BeforeEach
     void setUp() {
         testFile = new MockMultipartFile(
@@ -91,7 +104,7 @@ public class FileServiceTest {
     void testUploadFile_Success() throws Exception {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products")))
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
                 .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
@@ -109,7 +122,7 @@ public class FileServiceTest {
         assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/abc123.jpg", response.getFileUrl());
         assertEquals("products", response.getBusinessType());
 
-        verify(aliOssUtil, times(1)).upload(any(), eq("products"));
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
         verify(fileRepository, times(1)).save(any(FileRecord.class));
     }
 
@@ -118,7 +131,7 @@ public class FileServiceTest {
     void testUploadFile_SaveFailureDeletesOssObject() throws Exception {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products")))
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
                 .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         when(fileRepository.save(any(FileRecord.class))).thenThrow(new RuntimeException("db down"));
 
@@ -126,7 +139,7 @@ public class FileServiceTest {
         assertThrows(BusinessException.class,
                 () -> fileService.uploadFile(testFile, "products", "123", 1L, "Admin"));
 
-        verify(ossCleanupService, times(1)).deleteQuietly(startsWith("images/products/"));
+        verify(ossCleanupService, times(1)).deleteQuietly(startsWith("images/products/"), eq(false));
     }
 
     @Test
@@ -194,7 +207,7 @@ public class FileServiceTest {
                 fileService.uploadFile(disguised, "products", null, null, null));
 
         assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
-        verify(aliOssUtil, never()).upload(any(), anyString());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
     }
 
     @Test
@@ -209,7 +222,7 @@ public class FileServiceTest {
                 fileService.uploadFile(disguised, "document", null, null, null));
 
         assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
-        verify(aliOssUtil, never()).upload(any(), anyString());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
     }
 
     @Test
@@ -217,11 +230,11 @@ public class FileServiceTest {
     void testUploadFile_RealJpegAccepted() throws Exception {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products"))).thenReturn("https://bucket/x.jpg");
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean())).thenReturn("https://bucket/x.jpg");
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         assertNotNull(fileService.uploadFile(testFile, "products", null, null, null));
-        verify(aliOssUtil, times(1)).upload(any(), eq("products"));
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
     }
 
     @Test
@@ -232,11 +245,11 @@ public class FileServiceTest {
 
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.txt");
         when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
-        when(aliOssUtil.upload(any(), eq("document"))).thenReturn("https://bucket/notes.txt");
+        when(aliOssUtil.upload(any(), eq("document"), anyBoolean())).thenReturn("https://bucket/notes.txt");
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         assertNotNull(fileService.uploadFile(txt, "document", null, null, null));
-        verify(aliOssUtil, times(1)).upload(any(), eq("document"));
+        verify(aliOssUtil, times(1)).upload(any(), eq("document"), anyBoolean());
     }
 
     @Test
@@ -246,7 +259,7 @@ public class FileServiceTest {
 
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products")))
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
                 .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
@@ -269,7 +282,7 @@ public class FileServiceTest {
     void testBatchUpload_PartialFailure() throws Exception {
         when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products")))
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
                 .thenReturn("https://bucket.oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg")
                 .thenThrow(new RuntimeException("upload fail"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
@@ -391,8 +404,8 @@ public class FileServiceTest {
 
         InOrder order = inOrder(fileRepository, ossCleanupService);
         order.verify(fileRepository).deleteById(1L);
-        order.verify(ossCleanupService).afterCommitDelete(testFileEntity.getFilePath());
-        verify(aliOssUtil, never()).delete(anyString());
+        order.verify(ossCleanupService).afterCommitDelete(testFileEntity.getFilePath(), false);
+        verify(aliOssUtil, never()).delete(anyString(), anyBoolean());
     }
 
     @Test
@@ -415,8 +428,8 @@ public class FileServiceTest {
                 fileService.deleteFile(1L)
         );
 
-        verify(aliOssUtil, never()).delete(anyString());
-        verify(ossCleanupService, never()).afterCommitDelete(anyString());
+        verify(aliOssUtil, never()).delete(anyString(), anyBoolean());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString(), anyBoolean());
     }
 
     // ==================== confirm 落库前校验 ====================
@@ -473,7 +486,7 @@ public class FileServiceTest {
     void testConfirmFileUpload_OssConfiguredObjectMissingRejected() {
         when(aliOssUtil.isConfigured()).thenReturn(true);
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.exists("images/products/fake.jpg")).thenReturn(false);
+        when(aliOssUtil.exists("images/products/fake.jpg", false)).thenReturn(false);
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 fileService.confirmFileUpload(
@@ -491,8 +504,8 @@ public class FileServiceTest {
     void testConfirmFileUpload_OssConfiguredSizeMismatchRejected() {
         when(aliOssUtil.isConfigured()).thenReturn(true);
         when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.exists("images/products/real.jpg")).thenReturn(true);
-        when(aliOssUtil.getFileSize("images/products/real.jpg")).thenReturn(2048L);
+        when(aliOssUtil.exists("images/products/real.jpg", false)).thenReturn(true);
+        when(aliOssUtil.getFileSize("images/products/real.jpg", false)).thenReturn(2048L);
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
                 fileService.confirmFileUpload(
@@ -521,6 +534,130 @@ public class FileServiceTest {
         assertNotNull(response);
         assertEquals(1L, response.getId());
         verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    // ==================== 敏感文档：私有存储 + 预签名下载（C6 后半） ====================
+
+    @Test
+    @DisplayName("敏感文档上传：写入私有区，且不落任何公开 URL")
+    void testUploadFile_SensitiveDocumentHasNoPublicUrl() throws Exception {
+        when(aliOssUtil.isConfigured()).thenReturn(true);
+        when(aliOssUtil.hasPrivateBucket()).thenReturn(true);
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.pdf");
+        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
+        when(aliOssUtil.upload(any(), eq("document"), eq(true))).thenReturn(null);
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        FileResponse resp = fileService.uploadFile(pdfFile(), "document", null, 1L, "Admin", true);
+
+        assertNull(resp.getFileUrl(), "敏感文件不能带可直接访问的地址——私有桶里它本来就不可读");
+        assertEquals(Boolean.TRUE, resp.getSensitive());
+        verify(aliOssUtil).upload(any(), eq("document"), eq(true));
+    }
+
+    @Test
+    @DisplayName("敏感标记只允许用在文档类：给产品图标敏感应被拒绝")
+    void testUploadFile_SensitiveNonDocumentRejected() throws Exception {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(testFile, "products", null, null, null, true));
+
+        assertTrue(ex.getMessage().contains("只有文档类"));
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("已配置 OSS 但没配私有桶 → 拒绝，而不是悄悄存进公共桶")
+    void testUploadFile_SensitiveWithoutPrivateBucketRejected() throws Exception {
+        when(aliOssUtil.isConfigured()).thenReturn(true);
+        when(aliOssUtil.hasPrivateBucket()).thenReturn(false);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(pdfFile(), "document", null, null, null, true));
+
+        assertTrue(ex.getMessage().contains("未配置私有存储"));
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("dev（OSS 未配置）：敏感文档仍走 mock 流程，但同样不落 URL")
+    void testUploadFile_SensitiveInDevModeAllowed() throws Exception {
+        when(aliOssUtil.isConfigured()).thenReturn(false);
+        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.pdf");
+        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
+        when(aliOssUtil.upload(any(), eq("document"), eq(true))).thenReturn(null);
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        FileResponse resp = fileService.uploadFile(pdfFile(), "document", null, null, null, true);
+
+        assertNull(resp.getFileUrl());
+        assertEquals(Boolean.TRUE, resp.getSensitive());
+    }
+
+    @Test
+    @DisplayName("敏感文件下载链接：当场签发限时预签名 URL")
+    void testGetDownloadUrl_SensitiveReturnsPresigned() {
+        FileRecord sensitive = new FileRecord();
+        sensitive.setId(1L);
+        sensitive.setSensitive(true);
+        sensitive.setFilePath("files/document/abc.pdf");
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(sensitive));
+        when(aliOssUtil.generatePresignedDownloadUrl("files/document/abc.pdf", true, 600L))
+                .thenReturn("https://private.example.com/abc.pdf?Signature=xyz");
+
+        DownloadUrlResponse resp = fileService.getDownloadUrl(1L);
+
+        assertEquals(Boolean.TRUE, resp.getPresigned());
+        assertEquals(600L, resp.getExpiresInSeconds());
+        assertTrue(resp.getUrl().contains("Signature="));
+    }
+
+    @Test
+    @DisplayName("非敏感文件下载链接：直接给公开地址，不做预签名")
+    void testGetDownloadUrl_PublicReturnsPlainUrl() {
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
+
+        DownloadUrlResponse resp = fileService.getDownloadUrl(1L);
+
+        assertEquals(Boolean.FALSE, resp.getPresigned());
+        assertNull(resp.getExpiresInSeconds());
+        assertEquals(testFileEntity.getFileUrl(), resp.getUrl());
+        verify(aliOssUtil, never()).generatePresignedDownloadUrl(anyString(), anyBoolean(), anyLong());
+    }
+
+    @Test
+    @DisplayName("下载链接：文件不存在 → ResourceNotFoundException")
+    void testGetDownloadUrl_NotFound() {
+        when(fileRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> fileService.getDownloadUrl(404L));
+    }
+
+    @Test
+    @DisplayName("响应体兜底：敏感文件即便库里残留历史公开地址，也不回传")
+    void testFileResponse_SensitiveBlanksUrl() {
+        FileRecord legacy = new FileRecord();
+        legacy.setId(9L);
+        legacy.setSensitive(true);
+        legacy.setFileUrl("https://public.example.com/files/document/old.pdf");
+
+        FileResponse resp = FileResponse.fromEntity(legacy);
+
+        assertNull(resp.getFileUrl(), "标记敏感之前落的公开地址同样不能从这里漏出去");
+        assertEquals(Boolean.TRUE, resp.getSensitive());
+    }
+
+    @Test
+    @DisplayName("删除敏感文件：按私有桶删除（否则会'删成功'而真身仍在）")
+    void testDeleteFile_SensitiveDeletesFromPrivateBucket() {
+        FileRecord sensitive = new FileRecord();
+        sensitive.setId(5L);
+        sensitive.setSensitive(true);
+        sensitive.setFilePath("files/document/secret.pdf");
+        when(fileRepository.findById(5L)).thenReturn(Optional.of(sensitive));
+
+        assertDoesNotThrow(() -> fileService.deleteFile(5L));
+
+        verify(ossCleanupService).afterCommitDelete("files/document/secret.pdf", true);
     }
 
     // ==================== 管理端文件列表分页搜索（DB 层，不分页后再内存过滤） ====================

@@ -24,24 +24,29 @@ public class OssCleanupService {
     }
 
     /** 提交后删除 OSS 对象；无活动事务时立即删除（幂等，失败仅记日志）。 */
-    public void afterCommitDelete(String objectKey) {
+    public void afterCommitDelete(String objectKey, boolean sensitive) {
         if (blank(objectKey)) {
             return;
         }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            bestEffortDelete(objectKey);
+            bestEffortDelete(objectKey, sensitive);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                bestEffortDelete(objectKey);
+                bestEffortDelete(objectKey, sensitive);
             }
         });
     }
 
+    /** 兼容旧调用：非敏感文件。 */
+    public void afterCommitDelete(String objectKey) {
+        afterCommitDelete(objectKey, false);
+    }
+
     /** 事务回滚时删除本次已上传的 OSS 对象（清理孤儿）；无活动事务时调用方负责兜底。 */
-    public void afterRollbackDelete(String objectKey) {
+    public void afterRollbackDelete(String objectKey, boolean sensitive) {
         if (blank(objectKey) || !TransactionSynchronizationManager.isSynchronizationActive()) {
             return;
         }
@@ -49,20 +54,31 @@ public class OssCleanupService {
             @Override
             public void afterCompletion(int status) {
                 if (status != TransactionSynchronization.STATUS_COMMITTED) {
-                    bestEffortDelete(objectKey);
+                    bestEffortDelete(objectKey, sensitive);
                 }
             }
         });
     }
 
-    /** 静默删除（幂等，失败仅记日志）；供非事务上下文在失败路径兜底调用。 */
-    public void deleteQuietly(String objectKey) {
-        bestEffortDelete(objectKey);
+    /** 兼容旧调用：非敏感文件。 */
+    public void afterRollbackDelete(String objectKey) {
+        afterRollbackDelete(objectKey, false);
     }
 
-    private void bestEffortDelete(String objectKey) {
+    /** 静默删除（幂等，失败仅记日志）；供非事务上下文在失败路径兜底调用。 */
+    public void deleteQuietly(String objectKey, boolean sensitive) {
+        bestEffortDelete(objectKey, sensitive);
+    }
+
+    /** 兼容旧调用：非敏感文件。 */
+    public void deleteQuietly(String objectKey) {
+        deleteQuietly(objectKey, false);
+    }
+
+    private void bestEffortDelete(String objectKey, boolean sensitive) {
         try {
-            aliOssUtil.delete(objectKey);
+            // 敏感标记必须传下去：私有桶里的对象若按公共桶删，会"删成功"但真身仍在
+            aliOssUtil.delete(objectKey, sensitive);
         } catch (Exception e) {
             log.warn("OSS 对象删除失败（可交由对账脚本处理）: {} - {}", objectKey, e.getMessage());
         }

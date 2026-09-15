@@ -190,19 +190,23 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       );
 
       // upload success
+      // 敏感文件没有公开地址（后端对 sensitive 返回 null）。本组件用于产品图，不存在敏感文件，
+      // 这里把 null 收敛成 undefined——让"无可用地址"在下游表现为字段缺失，而不是一个坏值。
+      const url = result.fileUrl ?? undefined;
+
       setFiles(prev => prev.map(f =>
         f.uid === fileItem.uid
-          ? { ...f, status: 'success' as const, url: result.fileUrl, id: result.id }
+          ? { ...f, status: 'success' as const, url, id: result.id }
           : f
       ));
 
-      const successfulFiles = files
+      const successfulFiles: UploadedFile[] = files
         .filter(f => f.status === 'success')
         .map(f => ({ url: f.url, id: f.id }));
-      successfulFiles.push({ url: result.fileUrl, id: result.id });
+      successfulFiles.push({ id: result.id, url, fileUrl: url, originalName: result.originalName });
       onUploadSuccess?.(successfulFiles);
 
-      return result;
+      return { id: result.id, url, fileUrl: url, originalName: result.originalName };
 
     } catch (error) {
       console.error('File upload failed:', error);

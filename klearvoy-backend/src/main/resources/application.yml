@@ -52,6 +52,10 @@ aliyun:
   oss:
     endpoint: oss-cn-guangzhou.aliyuncs.com
     bucket-name: your-bucket-name
+    # 私有 bucket：存放含密钥/凭据的敏感文档（V5 起 files.sensitive）。
+    # 必须是一个 ACL=private 的独立桶——OSS 的 ACL 是桶级的，公共读桶里换前缀并不私有。
+    # 留空则敏感文档上传会被拒绝（宁可失败，也不能让"以为私有"的文件对全网可读）。
+    private-bucket-name: your-private-bucket-name
     access-key-id: your-access-key-id
     access-key-secret: your-access-key-secret
 

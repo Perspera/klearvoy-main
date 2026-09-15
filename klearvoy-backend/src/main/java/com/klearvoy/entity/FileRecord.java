@@ -31,7 +31,7 @@ public class FileRecord {
     @Column(name = "file_name", nullable = false, length = 500)
     private String fileName;
 
-    @Column(name = "file_url", nullable = false, length = 500)
+    @Column(name = "file_url", length = 500)
     private String fileUrl;
 
     @Column(name = "file_path", nullable = false, length = 500)
@@ -57,6 +57,13 @@ public class FileRecord {
 
     @Column(name = "uploader_name", length = 100)
     private String uploaderName;
+
+    /**
+     * 是否敏感（含密钥/凭据的文档）。敏感文件存私有 bucket，{@code fileUrl} 恒为 null，
+     * 只能通过鉴权后的预签名下载端点获取限时链接。
+     */
+    @Column(nullable = false)
+    private Boolean sensitive = false;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
