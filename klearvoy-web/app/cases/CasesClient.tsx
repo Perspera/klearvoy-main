@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { formatCount } from '@/lib/format';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 /**
  * 案例展示页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
@@ -70,8 +71,6 @@ export default function CasesClient({ initialCases, initialError = false }: Case
   const [selectedCase, setSelectedCase] = React.useState<CaseProject | null>(null);
 
   const dialogRef = React.useRef<HTMLDivElement>(null);
-  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
-  const triggerRef = React.useRef<HTMLElement | null>(null);
 
   const closeModal = React.useCallback(() => setSelectedCase(null), []);
 
@@ -113,39 +112,13 @@ export default function CasesClient({ initialCases, initialError = false }: Case
     };
   }, [selectedCase]);
 
-  // 焦点管理：打开时把焦点移进弹窗（否则读屏与键盘还停在背景文档上），
-  // 关闭时归还到触发它的那张卡（否则焦点掉回 <body>，键盘用户要重新 Tab 一遍）。
-  React.useEffect(() => {
-    if (!selectedCase) return;
-    closeButtonRef.current?.focus();
-    return () => {
-      triggerRef.current?.focus();
-      triggerRef.current = null;
-    };
-  }, [selectedCase]);
+  // 焦点陷阱交给共享原语：打开时聚焦首个可聚焦元素（弹窗里即关闭按钮），
+  // Tab/Shift+Tab 在首尾循环，关闭时把焦点归还给打开时的活动元素（触发它的那张卡）。
+  // 复用 EmailCaptureModal 同一套逻辑，避免两个弹窗各写一份产生漂移（OP-73）。
+  useFocusTrap(dialogRef, !!selectedCase);
 
-  const openCase = (c: CaseProject, trigger: HTMLElement) => {
-    triggerRef.current = trigger;
+  const openCase = (c: CaseProject) => {
     setSelectedCase(c);
-  };
-
-  /** Tab / Shift+Tab 焦点循环，避免键盘用户 Tab 到弹窗背后的页面内容。 */
-  const onDialogKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusables.length === 0) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
-    if (e.shiftKey && active === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
   };
 
   const getName = (c: CaseProject) => (isZh ? c.title || c.titleEn : c.titleEn || c.title) || '';
@@ -310,7 +283,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                         可点击范围收敛到卡片主体（没有嵌套交互元素），命中区远超 44px。 */}
                     <button
                       type="button"
-                      onClick={(e) => openCase(c, e.currentTarget)}
+                      onClick={() => openCase(c)}
                       aria-haspopup="dialog"
                       aria-label={t('cases.viewDetailsLabel', { name })}
                       className="flex w-full cursor-pointer flex-col text-start sm:flex-row">
@@ -365,7 +338,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           onClick={closeModal}>
           <div
             ref={dialogRef}
-            onKeyDown={onDialogKeyDown}
+            tabIndex={-1}
             className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white"
             onClick={(e) => e.stopPropagation()}>
             <div className="relative h-72 md:h-96">
@@ -377,7 +350,6 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 </div>
               )}
               <button
-                ref={closeButtonRef}
                 type="button"
                 onClick={closeModal}
                 aria-label={t('cases.closeDialog')}
