@@ -28,13 +28,40 @@
 - 前端设计语言：zinc 单色 + 黄铜（brass）刻线 eyebrow；刻意避开 AI 三栏卡片。**设计类改动（配色/圆角/字重/
   徽章配色）属于需用户拍板的范畴**（跟踪表 §10-9），不要自行决定审美。
 
+## loud 优于 silent（本项目反复出现的一条主线）
+
+同一个取舍在本项目出现过四次，四次都选了"宁可失败也不要静默降级"：
+
+1. **未配置私有桶时拒绝上传**敏感文档，不降级到公共桶（OP-48 后半）。
+2. **删掉旧方法而不是保留**（`NewsRepository` 退回旧排序口径从此是编译错误，D10）。
+3. **不给带 `sensitive` 的方法留"便捷重载"**：少参重载只能把安全属性默认成 false，而且会让
+   Mockito 桩在加参数时**既不匹配也不报编译错**。只留单一签名 → 同类漂移直接编译不过。
+4. **乐观锁版本号取"必填"**：可选会让"忘了传"静默退化成"没有并发保护"。
+
+**推论（改代码时按这个来）**：
+- 给方法加参数时，**先看旧签名还有没有调用方**；没有就删掉旧签名，别加重载。
+- 安全/并发类参数**不给默认值**；缺失就报错。
+- 改了方法签名或 DTO 字段后**必须跑全量测试**——Mockito 桩失配与必填字段缺失都只在运行期暴露。
+
+
 ## 技术栈与验证
 
-- 后端：Spring Boot 3.5.16 / Java 21 / Flyway（`db/migration/V1~V4`，当前 4 个迁移）/ H2 用于测试。
+- 后端：Spring Boot 3.5.16 / Java 21 / Flyway（`db/migration/V1~V6`，当前 6 个迁移）/ H2 用于测试。
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
-- 后端测试：`java -classpath ... Launcher -B test`；改实体或派生查询名后**必须跑全量**（`@SpringBootTest`
-  会校验派生查询能否解析）。
-- 前端测试：`npm run test`（vitest）。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
+  （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **236 用例全绿**。
+- 前端测试：`npm run test`（vitest），基线 **115 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- ⚠️ **Flyway 迁移不在测试覆盖范围内**：测试是 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`，
+  迁移 SQL 只经过人工审查（`AFTER` 等 MySQL 语法 H2 也不支持，无法干跑）。**改迁移后必须人工复核**，
+  并在快照的部署注意事项里标出来。
+
+## 接口契约（易踩）
+
+- **更新类接口要求请求体带 `version`**（产品/新闻/案例/系列/材质/安装方式，V6 起）：值为读取时响应里的
+  版本号，缺失或不一致一律 **409**。前后端必须同批上线。
+- `@Version` 是 `Long`：Hibernate 落库后为 `0`，测试里手搓的实体是 `null` —— **测试 builder 要补
+  `setVersion(0L)`**，否则会与客户端的 `0` 判成不一致。
+
 
 ## 业务口径
 
