@@ -262,7 +262,7 @@ POST /api/auth/login
 | GET | `/api/products/{id}` | 根据 ID 获取产品详情 | PUBLIC |
 | GET | `/api/products/code/{companyCode}` | 根据公司编码获取产品 | PUBLIC |
 | GET | `/api/products/check-code/{companyCode}` | 检查公司编码是否已存在 | PUBLIC |
-| PUT | `/api/products/{id}` | 更新产品 | ADMIN |
+| PUT | `/api/products/{id}` | 更新产品（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/products/{id}` | 删除单个产品 | ADMIN |
 | POST | `/api/products/{id}/copy` | 复制产品（快速创建类似款） | ADMIN |
 | DELETE | `/api/products/batch` | 批量删除产品 `{ ids: [...] }` | ADMIN |
@@ -287,7 +287,7 @@ POST /api/auth/login
 |------|------|------|------|
 | GET | `/api/series` | 获取所有系列（带缓存 `@Cacheable`） | PUBLIC |
 | POST | `/api/series` | 新增系列 | ADMIN |
-| PUT | `/api/series/{id}` | 更新系列 | ADMIN |
+| PUT | `/api/series/{id}` | 更新系列（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/series/{id}` | 删除系列 | ADMIN |
 
 ---
@@ -298,7 +298,7 @@ POST /api/auth/login
 |------|------|------|------|
 | GET | `/api/materials` | 获取所有材质（带缓存） | PUBLIC |
 | POST | `/api/materials` | 新增材质 | ADMIN |
-| PUT | `/api/materials/{id}` | 更新材质 | ADMIN |
+| PUT | `/api/materials/{id}` | 更新材质（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/materials/{id}` | 删除材质 | ADMIN |
 
 ---
@@ -309,7 +309,7 @@ POST /api/auth/login
 |------|------|------|------|
 | GET | `/api/installation-methods` | 获取所有安装方式（带缓存） | PUBLIC |
 | POST | `/api/installation-methods` | 新增安装方式 | ADMIN |
-| PUT | `/api/installation-methods/{id}` | 更新安装方式 | ADMIN |
+| PUT | `/api/installation-methods/{id}` | 更新安装方式（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/installation-methods/{id}` | 删除安装方式 | ADMIN |
 
 ---
@@ -322,7 +322,7 @@ POST /api/auth/login
 | GET | `/api/admin/cases` | 管理端：分页案例列表 | ADMIN |
 | GET | `/api/admin/cases/{id}` | 获取单条案例详情 | ADMIN |
 | POST | `/api/admin/cases` | 创建案例 | ADMIN |
-| PUT | `/api/admin/cases/{id}` | 更新案例 | ADMIN |
+| PUT | `/api/admin/cases/{id}` | 更新案例（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/admin/cases/{id}` | 删除案例 | ADMIN |
 
 > ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：前台没有单条公开接口，因此 `/cases` 只能用弹窗展示详情，
@@ -338,7 +338,7 @@ POST /api/auth/login
 | GET | `/api/admin/news` | 管理端：分页新闻列表 | ADMIN |
 | GET | `/api/admin/news/{id}` | 获取单条新闻详情 | ADMIN |
 | POST | `/api/admin/news` | 创建新闻 | ADMIN |
-| PUT | `/api/admin/news/{id}` | 更新新闻 | ADMIN |
+| PUT | `/api/admin/news/{id}` | 更新新闻（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/admin/news/{id}` | 删除新闻 | ADMIN |
 
 > ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：同上 —— 计划补 `GET /api/public/news/{id}`（仅 `PUBLISHED`），
@@ -393,7 +393,7 @@ POST /api/auth/login
 
 | 方法 | 路径 | 描述 | 权限 |
 |------|------|------|------|
-| GET | `/api/admin/users` | 获取所有用户列表 | ADMIN |
+| GET | `/api/admin/users` | 用户列表分页 `?page=&size=&search=`（search 按姓名/邮箱/公司模糊匹配，在 DB 层过滤） | ADMIN |
 | GET | `/api/admin/users/{id}` | 获取单个用户详情 | ADMIN |
 | PUT | `/api/admin/users/{id}/status` | 启用 / 禁用用户 `{ enabled: true/false }` | ADMIN |
 | PUT | `/api/admin/users/{id}/role` | 切换用户角色 `{ role: USER / ADMIN }` | ADMIN |
