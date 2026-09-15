@@ -24,6 +24,11 @@
   正文用「为什么」而不是「改了什么」。
 - 跟踪表是唯一事实源：`docx/优化点.md`（条目编号 OP-nn + 状态 + 证据）。
   `docx/未完成任务清单-2026-09-15.md` 是它的只读快照视图，**状态变更只改跟踪表**，快照同步跟进。
+- ⚠️ **改条目状态时必须同时改两处**：`docx/优化点.md` 里的**行内状态列**与**底部修订记录表**。
+  这个漏改已发生两次（v2.4 记了 OP-45/46 落地但行内仍是"待做"；v2.6 记了 OP-15/50/51 但行内未改），
+  两次都是靠后一批人工核对才发现的。写完修订记录后，回滚一眼对应行的状态列。
+- 同理，**改了依赖版本/技术栈要同步三处**：`pom.xml`、`klearvoy-backend/README.md` 技术栈表、
+  `CODE_WIKI.md` §3.1。OP-41 升级 Boot 3.2.0→3.5.16 时漏了后两处，留了两版漂移。
 - 代码注释文化：几乎每个决策都写「为什么」+ 缺陷溯源（含已修缺陷编号）。改动时保持这个习惯。
 - 前端设计语言：zinc 单色 + 黄铜（brass）刻线 eyebrow；刻意避开 AI 三栏卡片。**设计类改动（配色/圆角/字重/
   徽章配色）属于需用户拍板的范畴**（跟踪表 §10-9），不要自行决定审美。
@@ -49,7 +54,7 @@
 - 后端：Spring Boot 3.5.16 / Java 21 / Flyway（`db/migration/V1~V6`，当前 6 个迁移）/ H2 用于测试。
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
-  （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **236 用例全绿**。
+  （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **242 用例全绿**。
 - 前端测试：`npm run test`（vitest），基线 **115 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - ⚠️ **Flyway 迁移不在测试覆盖范围内**：测试是 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`，
   迁移 SQL 只经过人工审查（`AFTER` 等 MySQL 语法 H2 也不支持，无法干跑）。**改迁移后必须人工复核**，
@@ -61,6 +66,10 @@
   版本号，缺失或不一致一律 **409**。前后端必须同批上线。
 - `@Version` 是 `Long`：Hibernate 落库后为 `0`，测试里手搓的实体是 `null` —— **测试 builder 要补
   `setVersion(0L)`**，否则会与客户端的 `0` 判成不一致。
+- **OpenAPI 契约**（OP-59）：`/v3/api-docs`（JSON）+ `/swagger-ui/index.html`（UI），
+  两者都**要求 ADMIN**；prod profile 下由 `application-prod.yml` **整体关闭**（访问得 404）。
+  两层独立，别只靠一层。要临时打开用 `SPRINGDOC_API_DOCS_ENABLED=true`。
+  前端类型生成（`openapi-typescript`）**有意未装**，见 OP-77。
 
 
 ## 业务口径
