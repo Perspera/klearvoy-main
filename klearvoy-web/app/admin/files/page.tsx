@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { apiClient, type FileResponse } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
@@ -38,6 +38,10 @@ export default function AdminFiles() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [markSensitive, setMarkSensitive] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadRef = useRef<HTMLInputElement>(null);
 
   const fetchFiles = useCallback(async () => {
     setLoading(true); setError('');
@@ -62,6 +66,69 @@ export default function AdminFiles() {
       setTimeout(() => setSuccessMsg(''), 2000);
       fetchFiles();
     } catch { setError('删除失败'); }
+  };
+
+  /**
+   * 下载/打开文件。
+   *
+   * 公开文件直接用已有的 fileUrl；**敏感文档没有公开地址**（存私有区），必须现取一个
+   * 限时预签名链接。所以这里不能像以前那样只判断 fileUrl 是否存在就渲染 `<a>`——
+   * 那样敏感文件会连下载入口都没有。
+   */
+  const handleDownload = async (f: FileResponse) => {
+    if (f.fileUrl) {
+      window.open(f.fileUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      const r = await apiClient.getFileDownloadUrl(f.id);
+      if (r.success && r.data?.url) {
+        window.open(r.data.url, '_blank', 'noopener,noreferrer');
+        if (r.data.presigned) {
+          const mins = Math.round((r.data.expiresInSeconds ?? 0) / 60);
+          setSuccessMsg(`已生成限时下载链接（${mins} 分钟内有效）`);
+          setTimeout(() => setSuccessMsg(''), 4000);
+        }
+      } else {
+        setError('获取下载链接失败');
+      }
+    } catch { setError('获取下载链接失败'); }
+  };
+
+  /** 敏感文件没有任何可直接访问的地址，取链接是异步的——同一个按钮承载两种语义。 */
+  const renderDownloadAction = (f: FileResponse, cls: string, content: ReactNode) => (
+    <button onClick={() => handleDownload(f)} className={cls} title={f.sensitive ? '获取限时下载链接' : '下载'}
+      style={sm}
+      onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }}
+      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>
+      {content}
+    </button>
+  );
+
+  const downloadIcon = (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+  );
+
+  /**
+   * 上传文档。勾选"含密钥/凭据"后走后端 sensitive 分支——文件写入私有 bucket，
+   * 响应里没有 URL，只能事后用"获取链接"现取。
+   */
+  const handleUpload = async () => {
+    if (!pendingFile) return;
+    setUploading(true); setError('');
+    try {
+      await apiClient.uploadFile(pendingFile, 'document', undefined, undefined, markSensitive);
+      setSuccessMsg(markSensitive ? '敏感文档已上传（存私有区，仅可生成限时链接）' : '文档已上传');
+      setTimeout(() => setSuccessMsg(''), 4000);
+      setPendingFile(null);
+      setMarkSensitive(false);
+      if (uploadRef.current) uploadRef.current.value = '';
+      fetchFiles();
+    } catch (e) {
+      // 后端会把"只有文档类可标记敏感""未配置私有存储"等业务原因放在 message 里，
+      // 直接透出比"上传失败"更有用
+      setError(e instanceof Error ? e.message : '上传失败');
+    } finally { setUploading(false); }
   };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
@@ -98,6 +165,23 @@ export default function AdminFiles() {
         </div>
       </div>
 
+      {/* 上传文档（含敏感）。此前文件库只读，"含密钥的文档"这条口径在界面上无从落地。 */}
+      <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
+        <label className="text-xs font-medium" style={adminTextSecondary}>上传文档</label>
+        <input ref={uploadRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+          onChange={e => setPendingFile(e.target.files?.[0] ?? null)}
+          className="text-xs cursor-pointer" style={sm} />
+        <label className="flex items-center gap-1.5 text-xs cursor-pointer" style={adminTextSecondary}>
+          <input type="checkbox" checked={markSensitive} onChange={e => setMarkSensitive(e.target.checked)} className="cursor-pointer" />
+          含密钥/凭据（存私有区，仅可生成限时链接）
+        </label>
+        <button onClick={handleUpload} disabled={!pendingFile || uploading}
+          className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-40"
+          style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>
+          {uploading ? '上传中…' : '上传'}
+        </button>
+      </div>
+
       {/* Content */}
       <div className="admin-card overflow-hidden">
         {loading ? <ListLoading rows={6} /> :
@@ -119,7 +203,7 @@ export default function AdminFiles() {
                       <span className="text-3xl">{TYPE_ICONS[tg] || '📁'}</span>
                     )}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                      {f.fileUrl && <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-100 transition-colors" title="下载"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg></a>}
+                      {renderDownloadAction(f, 'w-8 h-8 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer', downloadIcon)}
                       <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
                     </div>
                   </div>
@@ -146,14 +230,17 @@ export default function AdminFiles() {
               <td className="py-2 px-3">
                 {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
               </td>
-              <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>{f.originalName}</td>
+              <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>
+                {f.originalName}
+                {f.sensitive && <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] align-middle" style={{ background: 'var(--admin-amber-bg)', color: 'var(--admin-amber)' }} title="含密钥/凭据：存私有区，仅可通过限时链接下载">敏感</span>}
+              </td>
               <td className="py-2 px-3 text-xs"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{f.suffix?.toUpperCase() || '-'}</span></td>
               <td className="py-2 px-3 text-xs" style={ss}>{formatSize(f.fileSize)}</td>
               <td className="py-2 px-3 text-xs" style={ss}>{f.businessType || '-'}</td>
               <td className="py-2 px-3 text-xs" style={ss}>{f.uploaderName || '-'}</td>
               <td className="py-2 px-3 text-xs whitespace-nowrap" style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
               <td className="py-2 px-3"><div className="flex gap-1">
-                {f.fileUrl && <a href={f.fileUrl} target="_blank" rel="noopener noreferrer" className="px-2 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>下载</a>}
+                {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-lg cursor-pointer', f.sensitive ? '获取链接' : '下载')}
                 <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button>
               </div></td>
             </tr>

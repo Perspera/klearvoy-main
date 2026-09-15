@@ -6,6 +6,7 @@ import com.klearvoy.config.WebConfig;
 import com.klearvoy.security.IpRateLimiter;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
+import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.service.CustomUserDetailsService;
@@ -29,6 +30,8 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -91,7 +94,7 @@ public class FileControllerTest {
     @WithMockUser(roles = "ADMIN")
     void testUploadFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
-        when(fileService.uploadFile(any(), eq("products"), eq("123"), eq(1L), eq("Admin"))).thenReturn(testFileResponse);
+        when(fileService.uploadFile(any(), eq("products"), eq("123"), eq(1L), eq("Admin"), eq(false))).thenReturn(testFileResponse);
 
         mockMvc.perform(multipart("/api/files/upload").file(file)
                 .param("businessType", "products").param("businessId", "123")
@@ -109,7 +112,7 @@ public class FileControllerTest {
         MockMultipartFile f1 = new MockMultipartFile("files", "a.jpg", MediaType.IMAGE_JPEG_VALUE, "a".getBytes());
         MockMultipartFile f2 = new MockMultipartFile("files", "b.jpg", MediaType.IMAGE_JPEG_VALUE, "b".getBytes());
         BatchUploadResponse br = new BatchUploadResponse(2, 0, Arrays.asList(testFileResponse, testFileResponse), Arrays.asList());
-        when(fileService.batchUpload(anyList(), eq("products"), eq("123"), eq(1L), eq("Admin"))).thenReturn(br);
+        when(fileService.batchUpload(anyList(), eq("products"), eq("123"), eq(1L), eq("Admin"), eq(false))).thenReturn(br);
 
         mockMvc.perform(multipart("/api/files/batch-upload").file(f1).file(f2)
                 .param("businessType", "products").param("businessId", "123")
@@ -154,7 +157,7 @@ public class FileControllerTest {
     @DisplayName("确认文件上传——ADMIN 放行（OP-31）")
     @WithMockUser(roles = "ADMIN")
     void testConfirmFileUpload() throws Exception {
-        when(fileService.confirmFileUpload(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), anyLong()))
+        when(fileService.confirmFileUpload(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), anyLong(), eq(false)))
                 .thenReturn(testFileResponse);
         mockMvc.perform(post("/api/files/confirm")
                 .param("fileUrl", "https://bucket.oss-cn-guangzhou.aliyuncs.com/x.jpg")
@@ -163,6 +166,45 @@ public class FileControllerTest {
                 .param("uploaderId", "1").param("uploaderName", "Admin").param("fileSize", "1024").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    @DisplayName("敏感文档上传：sensitive 参数透传到服务层")
+    @WithMockUser(roles = "ADMIN")
+    void testUploadFile_sensitiveFlagForwarded() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "secrets.pdf", "application/pdf", "%PDF-1.7".getBytes());
+        when(fileService.uploadFile(any(), eq("document"), any(), any(), any(), eq(true))).thenReturn(testFileResponse);
+
+        mockMvc.perform(multipart("/api/files/upload").file(file)
+                .param("businessType", "document").param("sensitive", "true").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(fileService).uploadFile(any(), eq("document"), any(), any(), any(), eq(true));
+    }
+
+    @Test
+    @DisplayName("下载链接——USER 被 403（敏感文档唯一的读取入口，必须 ADMIN）")
+    @WithMockUser
+    void testGetDownloadUrl_userRejected() throws Exception {
+        mockMvc.perform(get("/api/files/1/download-url"))
+                .andExpect(status().isForbidden());
+
+        verify(fileService, never()).getDownloadUrl(anyLong());
+    }
+
+    @Test
+    @DisplayName("下载链接——ADMIN 放行，返回限时预签名地址")
+    @WithMockUser(roles = "ADMIN")
+    void testGetDownloadUrl_adminAllowed() throws Exception {
+        when(fileService.getDownloadUrl(1L))
+                .thenReturn(new DownloadUrlResponse("https://private.example.com/x?Signature=abc", true, 600L));
+
+        mockMvc.perform(get("/api/files/1/download-url"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.presigned").value(true))
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(600));
     }
 
     @Test

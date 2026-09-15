@@ -144,7 +144,8 @@ interface FileResponse {
   id: number;
   originalName: string;
   fileName: string;
-  fileUrl: string;
+  /** 敏感文件为 null——它存私有区，只能通过 `getDownloadUrl` 换取限时链接。 */
+  fileUrl: string | null;
   filePath: string;
   fileType: string;
   businessType: string;
@@ -153,8 +154,17 @@ interface FileResponse {
   suffix: string;
   uploaderId?: number;
   uploaderName?: string;
+  /** 是否敏感（含密钥/凭据的文档）。 */
+  sensitive?: boolean;
   createdAt: string;
   updatedAt?: string;
+}
+
+interface DownloadUrlResponse {
+  url: string;
+  /** true = 限时预签名链接，过期即失效。 */
+  presigned: boolean;
+  expiresInSeconds?: number;
 }
 
 interface BatchUploadResponse {
@@ -415,12 +425,16 @@ class ApiClient {
 
   // File Upload APIs（OP-31）：presigned-url / confirm 的客户端封装此前是零调用方的死代码，
   // 且对应后端端点已收紧为 ADMIN——直传链路当前无前端使用场景，删除以免误用。上传走下方 uploadFile。
-  async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void): Promise<FileResponse> {
+  async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void, sensitive = false): Promise<FileResponse> {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('businessType', businessType);
     if (businessId) {
       formData.append('businessId', businessId);
+    }
+    if (sensitive) {
+      // 含密钥/凭据的文档：后端会写入私有 bucket 且不回传 URL
+      formData.append('sensitive', 'true');
     }
 
     const { data: fileData } = await new Promise<ApiResponse<FileResponse>>((resolve, reject) => {
@@ -480,6 +494,20 @@ class ApiClient {
       headers: this.getHeaders(),
     });
     return this.handleResponse<void>(response);
+  }
+
+  /**
+   * 取文件下载链接（ADMIN）。
+   *
+   * 非敏感文件返回公开地址；敏感文档（含密钥/凭据）返回**限时**预签名地址——私有 bucket
+   * 里的对象没有可直接访问的地址，这里是唯一的读取入口，所以每次都要现取、不要缓存。
+   */
+  async getFileDownloadUrl(id: number): Promise<ApiResponse<DownloadUrlResponse>> {
+    const response = await this.request(`${API_BASE_URL}/api/files/${id}/download-url`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DownloadUrlResponse>(response);
   }
 
   async getSeries(): Promise<ApiResponse<{ id: number; name: string; description?: string }[]>> {
@@ -679,4 +707,4 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, SettingsResponse, SettingItem };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, DownloadUrlResponse, SettingsResponse, SettingItem };

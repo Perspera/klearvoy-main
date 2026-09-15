@@ -2,6 +2,7 @@ package com.klearvoy.controller;
 
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
+import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.service.FileService;
@@ -28,8 +29,9 @@ public class FileController {
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "uploaderId", required = false) Long uploaderId,
-            @RequestParam(value = "uploaderName", required = false) String uploaderName) {
-        FileResponse response = fileService.uploadFile(file, businessType, businessId, uploaderId, uploaderName);
+            @RequestParam(value = "uploaderName", required = false) String uploaderName,
+            @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
+        FileResponse response = fileService.uploadFile(file, businessType, businessId, uploaderId, uploaderName, sensitive);
         return ResponseEntity.ok(ApiResponse.success("文件上传成功", response));
     }
 
@@ -40,8 +42,9 @@ public class FileController {
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "uploaderId", required = false) Long uploaderId,
-            @RequestParam(value = "uploaderName", required = false) String uploaderName) {
-        BatchUploadResponse response = fileService.batchUpload(files, businessType, businessId, uploaderId, uploaderName);
+            @RequestParam(value = "uploaderName", required = false) String uploaderName,
+            @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
+        BatchUploadResponse response = fileService.batchUpload(files, businessType, businessId, uploaderId, uploaderName, sensitive);
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
     }
 
@@ -67,9 +70,22 @@ public class FileController {
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "uploaderId", required = false) Long uploaderId,
             @RequestParam(value = "uploaderName", required = false) String uploaderName,
-            @RequestParam("fileSize") Long fileSize) {
-        FileResponse response = fileService.confirmFileUpload(fileUrl, filePath, originalName, businessType, businessId, uploaderId, uploaderName, fileSize);
+            @RequestParam("fileSize") Long fileSize,
+            @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
+        FileResponse response = fileService.confirmFileUpload(fileUrl, filePath, originalName, businessType, businessId, uploaderId, uploaderName, fileSize, sensitive);
         return ResponseEntity.ok(ApiResponse.success("文件确认成功", response));
+    }
+
+    /**
+     * 取文件下载链接。
+     *
+     * <p>敏感文档（含密钥/凭据）存私有 bucket，没有可直接访问的公开地址——这里是它唯一的
+     * 读取入口，因此必须是 ADMIN。返回的是**限时**预签名 URL（10 分钟），过期即失效。
+     */
+    @GetMapping("/{id}/download-url")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<DownloadUrlResponse>> getDownloadUrl(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("获取下载链接成功", fileService.getDownloadUrl(id)));
     }
 
     @GetMapping
