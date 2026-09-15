@@ -111,18 +111,21 @@
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| Spring Boot | 3.2.0 (Parent POM) | 后端 REST 框架 |
+| Spring Boot | 3.5.16 (Parent POM) | 后端 REST 框架；构建统一走 `./mvnw`（Boot 3.3+ 要求 Maven ≥3.6.3） |
 | Java | 21 (LTS) | 运行环境 |
 | spring-boot-starter-web | — | REST 控制器 |
 | spring-boot-starter-data-jpa | — | ORM 持久层 + Hibernate 6 |
 | spring-boot-starter-security | 6.x | RBAC 认证授权 + Method Security |
-| JJWT (api/impl/jackson) | 0.12.3 | JWT HMAC-SHA256 签发/验证 |
+| JJWT (api/impl/jackson) | 0.12.6 | JWT HMAC-SHA256 签发/验证 |
 | spring-boot-starter-validation | — | `@Valid` 参数校验 |
 | mysql-connector-j | 8.x | JDBC 驱动 (runtime) |
-| Lombok | 1.18.30 | 减少样板代码 (provided) |
+| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 V1~V6） |
+| springdoc-openapi-starter-webmvc-ui | 2.8.17 | OpenAPI 契约（`/v3/api-docs`；ADMIN 可见，prod 关闭） |
+| Lombok | Boot BOM 管理 | 减少样板代码 (provided) |
 | aliyun-sdk-oss | 3.17.4 | 对象存储 / 预签名 URL |
 | spring-boot-devtools | — | 开发热重载 (runtime) |
 | spring-boot-starter-test / spring-security-test | — | JUnit 5 + MockMvc (test) |
+| h2 | — | 上下文级测试的内存库 (test) |
 
 构建插件：`maven-compiler-plugin`（source/target=21，注册 Lombok 注解处理器）、`spring-boot-maven-plugin`。
 
@@ -154,7 +157,7 @@ klearvoy-main/
 │   ├── src/main/java/com/klearvoy/
 │   │   ├── KlearvoyBackendApplication.java   # 启动入口 (@EnableCaching)
 │   │   ├── common/ErrorCode.java            # 错误码枚举（18 项）
-│   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / WebConfig
+│   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
 │   │   ├── controller/                      # 12 个 REST 控制器
 │   │   ├── dto/{request,response}/          # 13 请求 DTO / 13 响应 DTO
 │   │   ├── entity/                          # 11 个 JPA 实体
@@ -205,8 +208,15 @@ klearvoy-main/
 - URL 鉴权规则（来自 `securityFilterChain`）：
   - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases`、`GET /api/public/news`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
   - `/api/files/**` GET 需 `authenticated()`；`/api/files/admin/**` 需 `ROLE_ADMIN`；其余 `anyRequest().authenticated()`。
+  - **契约面需 `ROLE_ADMIN`**（OP-59）：`/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html`。契约会完整列出端点与管理端字段结构，故不给 `permitAll`；prod 另在 `application-prod.yml` 整体关闭，两层独立。
 - 注册 `JwtAuthenticationFilter` 于 `UsernamePasswordAuthenticationFilter` 之前。
 - 提供 Bean：`BCryptPasswordEncoder`、`DaoAuthenticationProvider`（关联 `CustomUserDetailsService`）、`AuthenticationManager`。
+
+#### OpenApiConfig (`config/OpenApiConfig.java`)
+- OP-59：springdoc 生成的机器可读契约，落在 `/v3/api-docs`（UI 在 `/swagger-ui/index.html`）。
+- 仅声明 `Info`（标题/版本/说明）与 `bearerAuth` 安全方案，**不设全局 security 要求**——公开端点本就无需认证，全局要求会让契约描述出错误行为。
+- 有意不写 `@Operation` 注解：springdoc 能从 `@RestController` 映射、`@RequestParam`、`@Valid` 与 DTO 字段推断，手工描述等于把契约再抄一遍（抄一遍就会漂移，正是本条要消灭的）。
+- 暴露面见上方 `SecurityConfig`；prod 关闭见 `application-prod.yml`。回归由 `OpenApiContractTest` 锁定（401 / 403 / ADMIN 可取 / `ProductUpdateRequest.version` 出现在 schema / swagger-ui 已启用）。
 
 #### JwtAuthenticationFilter (`config/JwtAuthenticationFilter.java`)
 - 继承 `OncePerRequestFilter`。
@@ -228,7 +238,7 @@ klearvoy-main/
 
 | 文件 | 作用 |
 |------|------|
-| `application.yml` | 公共配置：`server.port=8080`、`ddl-auto=update`、`MySQLDialect`、`defer-datasource-initialization=true`、multipart 500MB、`logging.file.path=logs`、默认 profile=dev。**注意**：当前文件中实际写入了真实 DB 密码与 JWT secret（见 §10） |
+| `application.yml` | 公共配置：`server.port=8080`、`open-in-view=false`、`ddl-auto=${JPA_DDL_AUTO:update}`、`MySQLDialect`、multipart 500MB、Flyway `baseline-on-migrate`、`logging.file.path=logs`、默认 profile=dev。凭据一律 `${DB_*}`/`${JWT_SECRET}` 环境变量占位（真实值放 gitignore 的 `config/application-dev.yml`，见 OP-27） |
 | `application-dev.example.yml` | 开发模板：数据库用户 `root` + 占位密码、OSS `oss-cn-guangzhou`、JWT secret/expiration；复制为 `application-dev.yml`（被 .gitignore 排除） |
 | `application-prod.yml` | 生产：数据源 URL + `${DB_USERNAME/DB_PASSWORD}`；OSS `${OSS_*}`；JWT `${JWT_SECRET}` + 24h 过期 |
 | `schema.sql` | 建表快照（**已删除**，决策：只保留 Hibernate `ddl-auto=update` 作为表结构唯一真相，避免双轨分叉；原文件内容仍在 git 历史中，手工索引/外键如需可迁移为 JPA 注解或迁移工具） |
@@ -420,6 +430,8 @@ MySQL 8.x
 **配置层依赖**：
 - `SecurityConfig` → `CustomUserDetailsService`、`JwtAuthenticationFilter`
 - `JwtAuthenticationFilter` → `JwtUtils`、`CustomUserDetailsService`
+- `OpenApiConfig` → 无（仅产出 `OpenAPI` Bean，供 springdoc 消费）
+- `WebConfig` → `Environment`（prod 下校验 CORS 白名单，缺失即拒绝启动）
 
 ---
 
