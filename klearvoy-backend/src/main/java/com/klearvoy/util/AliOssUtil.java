@@ -10,13 +10,30 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * OSS 访问封装。
+ *
+ * <p><b>刻意不为带 {@code sensitive} 的方法提供"少参便捷重载"</b>（历史上曾有
+ * {@code upload(file, type)} / {@code delete(path)} / {@code exists(path)} /
+ * {@code getFileSize(path)} 四个，2026-09-15 删除）。两个原因：
+ *
+ * <ol>
+ *   <li><b>漏传标记会静默走公共桶。</b>少参重载只能把 {@code sensitive} 默认成 false，
+ *       而"敏感"是安全属性——默认成"不敏感"意味着调用方少写一个参数，含密钥的文档就悄悄
+ *       落进公共读桶。宁可编译不过，也不要"看起来传了"。</li>
+ *   <li><b>重载会让 Mockito 桩静默失配。</b>加参数时，旧的 {@code upload(a, b)} 桩在
+ *       三参调用下既不匹配也不报错（编译仍通过，因为重载还在），只在运行期表现为
+ *       {@code PotentialStubbingProblem} / {@code Wanted but not invoked}——
+ *       一处签名漂移会连带打掉一批测试桩，且失败信息指向的是测试而不是被改的方法。
+ *       只保留单一签名后，同样的漂移直接变成**编译错误**。</li>
+ * </ol>
+ */
 @Slf4j
 @Component
 public class AliOssUtil {
@@ -159,26 +176,6 @@ public class AliOssUtil {
         return sensitive ? null : "https://" + bucketName + "." + endpoint + "/" + objectName;
     }
 
-    /** 兼容旧调用：非敏感上传。 */
-    public String upload(MultipartFile file, String businessType) throws IOException {
-        return upload(file, businessType, false);
-    }
-
-    /**
-     * 上传文件到OSS（指定文件名）
-     */
-    public String upload(InputStream inputStream, String businessType, String fileName) {
-        String objectName = getBasePath(businessType) + fileName;
-
-        if (!isConfigured()) {
-            log.warn("OSS not configured, returning mock URL for development");
-            return "https://mock-oss.example.com/" + bucketName + "/" + objectName;
-        }
-
-        getClient().putObject(bucketName, objectName, inputStream);
-        return "https://" + bucketName + "." + endpoint + "/" + objectName;
-    }
-
     /**
      * 生成预签名上传URL（前端直传）
      *
@@ -228,11 +225,6 @@ public class AliOssUtil {
         getClient().deleteObject(resolveBucket(sensitive), filePath);
     }
 
-    /** 兼容旧调用：非敏感文件。 */
-    public void delete(String filePath) {
-        delete(filePath, false);
-    }
-
     /** 检查文件是否存在（敏感文件查私有 bucket）。 */
     public boolean exists(String filePath, boolean sensitive) {
         if (!isConfigured()) {
@@ -241,11 +233,6 @@ public class AliOssUtil {
         }
 
         return getClient().doesObjectExist(resolveBucket(sensitive), filePath);
-    }
-
-    /** 兼容旧调用：非敏感文件。 */
-    public boolean exists(String filePath) {
-        return exists(filePath, false);
     }
 
     /**
@@ -259,11 +246,6 @@ public class AliOssUtil {
         }
 
         return getClient().getObjectMetadata(resolveBucket(sensitive), filePath).getContentLength();
-    }
-
-    /** 兼容旧调用：非敏感文件。 */
-    public Long getFileSize(String filePath) {
-        return getFileSize(filePath, false);
     }
 
     /**
