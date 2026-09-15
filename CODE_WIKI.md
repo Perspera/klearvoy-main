@@ -178,7 +178,7 @@ klearvoy-main/
 │   │   ├── layout.tsx / template.tsx / globals.css / error.tsx / not-found.tsx
 │   │   └── sitemap.ts / robots.ts / manifest.ts
 │   ├── components/                   # 13 个组件：Navbar / Footer / AdminRoute / Providers / ...
-│   ├── i18n/{index.ts,locales/}      # 10 种语言翻译
+│   ├── i18n/{index.ts,loadLocale.ts,locales/}  # 10 种语言翻译（loadLocale 负责按需动态 import）
 │   ├── lib/                          # api.ts / auth.tsx / analytics.ts / admin-theme.ts / contact-form.ts
 │   ├── public/assets/{images,videos}/
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
@@ -496,7 +496,7 @@ MySQL 8.x
 
 | 组件 | 职责 |
 |---|---|
-| **Providers** | 顶层 Provider 组合：`AuthProvider > I18nextProvider`；接收 `initialLang`，同步 `i18n.changeLanguage` 避免 SSR/CSR hydration mismatch |
+| **Providers** | 顶层 Provider 组合：`AuthProvider > I18nextProvider`；接收 `initialLang` + `resources`（服务端按 cookie 加载的「当前语言 + en 回退」），经 `ensureI18n(resources, initialLang)` 同步初始化 i18n，首屏即正确语言、避免 SSR/CSR hydration mismatch |
 | **ClientLayout** | 根布局主体：按 `pathname` 决定是否渲染 Navbar/Footer，始终渲染 BackToTop，包 `<main id="main-content">` |
 | **AdminRoute** | 后台路由守卫：未认证→`/login`；非 ADMIN→`/`；过渡态 spinner / "权限不足"卡片 |
 | **BackToTop** | 滚动 > 400px 显示的返回顶部按钮，`scrollTo({behavior:'smooth'})` |
@@ -537,11 +537,12 @@ MySQL 8.x
 
 ### 6.5 国际化 (i18n)
 
-- **实现**：客户端 i18n(`'use client'`)，`i18next`+`initReactI18next`，单文件 `i18n/index.ts` 初始化。
+- **实现**：客户端 i18n(`'use client'`)，`i18next`+`initReactI18next`。`i18n/index.ts` 导出 `ensureI18n(resources, lng)`——首次同步 `init`、后续增量 `addResourceBundle` 补齐（避免重复 init 报错、也避免跨请求语言包互相污染）；语言包**按需加载**，详见下条。
+- **语言包按需加载（OP-11 / D7）**：`i18n/index.ts` **不再静态 import 全部 10 个语言包**（否则 ~269KB 全打进首屏）。改为：根布局（`app/layout.tsx`，服务端）按 cookie 读到的语言 `await loadLocale(lang)` + `loadLocale('en')` 只取「当前语言 + en 回退」，作为 `resources` 经 `Providers` 的 props 交给客户端 i18n **同步初始化**——首屏即正确语言、**无英文闪烁**，且首屏 JS 不再含其余 9 个包。`loadLocale`（`i18n/loadLocale.ts`）用动态 `import` 映射，每个语言包是独立 lazy chunk（不进首屏）。运行时切到尚未加载的语言时，`LanguageSwitcher` 才 `loadLocale` 再 `addResourceBundle`（罕见操作，异步可接受）。
 - **支持 10 语言**：`en`(English/GB)、`zh`(中文/CN)、`ru`(Русский)、`es`(Español)、`pt`(Português/BR)、`ar`(العربية/SA)、`he`(עברית/IL)、`pl`(Polski)、`sr`(Srpski/RS)、`uk`(Українська/UA)。
-- **初始语言**：浏览器端读 `document.cookie` 中 `language=...`，回退 localStorage，再回退 `'en'`；SSR 端返回 `'en'`。`fallbackLng: 'en'`、`interpolation.escapeValue: false`。
+- **初始语言**：根布局服务端 `cookies()` 读 `language` → `resolveLang()`（缺失/未知回落 `en`）；该语言作为 `lng` 随 `resources` 一起交给 `ensureI18n` 同步初始化，SSR **即按该语言渲染**（带 cookie 的用户首屏即为本语言，不再先 en 后切换）。浏览器端 `LanguageSwitcher` 读 cookie/localStorage 切换。`fallbackLng: 'en'`、`interpolation.escapeValue: false`。
 - **locale 命名空间**：`nav`、`auth`(含 positions/sources/errors)、`home`、`about`、`products`、`productDetail`、`productCategories`、`categories`、`cases`、`news`、`contact`、`download`(含 videos/catalog)、`emailCapture`、`footer`、`notFound`、`upload`。
-- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`；`Providers` 用 `initialLang` 同步；`LanguageSwitcher` 切换写 localStorage + cookie。
+- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 经 `ensureI18n` 初始化（取代原先的 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。
 
 > **SEO/SSR 语言范围（既定决策，合并自旧版维基 §5.5）**：服务端渲染与 SEO 仅覆盖 `zh`/`en`（`app/layout.tsx` 只把 Cookie 映射为 zh/en 的 `html lang`，sitemap/canonical/alternates 亦仅 en/zh，见 §6.8）；`ru/es/pt/ar/he/pl/uk/sr` 等其余语言为**客户端切换行为**，无独立 SSR/SEO 页面。该取舍为有意接受，如需多语言 SEO 再另行扩展。
 

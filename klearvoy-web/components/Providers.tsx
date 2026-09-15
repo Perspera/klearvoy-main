@@ -3,20 +3,20 @@
 import React, { useEffect } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MotionConfig } from 'framer-motion';
-import i18n from '../i18n';
+import { ensureI18n, type LocaleResources } from '../i18n';
 import { isRtl } from '../lib/lang';
 import { AuthProvider } from '../lib/auth';
 
 interface ProvidersProps {
   children: React.ReactNode;
   initialLang: string;
+  resources: LocaleResources;
 }
 
-export const Providers: React.FC<ProvidersProps> = ({ children, initialLang }) => {
-  // 同步设置语言，确保 SSR 和客户端 hydration 使用相同语言，避免 hydration mismatch
-  if (i18n.language !== initialLang) {
-    i18n.changeLanguage(initialLang);
-  }
+export const Providers: React.FC<ProvidersProps> = ({ children, initialLang, resources }) => {
+  // 用服务端加载好的「当前语言 + en 回退」资源初始化 i18n 单例（同步、无异步加载 → 首屏即正确语言、无闪烁）。
+  // 同时保证 SSR/CSR hydration 使用同一语言，避免 mismatch。
+  const i18n = ensureI18n(resources, initialLang);
 
   // 运行时切换语言（LanguageSwitcher）不会重新渲染服务端的 <html>，这里把当前语言同步到
   // document.documentElement.lang，否则切到俄语后 lang 仍是 en，影响读屏、断词与翻译提示。
