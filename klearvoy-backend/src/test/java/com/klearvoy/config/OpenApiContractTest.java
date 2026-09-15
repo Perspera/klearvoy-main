@@ -98,4 +98,24 @@ class OpenApiContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").exists());
     }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("OP-71：契约暴露 /api/products 的 seriesId 查询参数——前端类型生成会据此产出 seriesId?: number | null")
+    void contractExposesSeriesIdQueryParam() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                // 参数名必须叫 seriesId（前端 getRelatedProducts 直接拼这个 query key）
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='seriesId')].name")
+                        .value("seriesId"))
+                // 必须是 query 参数，不能被登记为 path/body——否则前端类型生成会发错位置
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='seriesId')].in")
+                        .value("query"))
+                // 类型必须是 integer（Long），不能退化成 string——否则前端拿到的是数字字符串易混
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='seriesId')].schema.type")
+                        .value("integer"))
+                // 必须是可选（required=false），否则所有现存调用方都得补这个参数
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='seriesId')].required")
+                        .value(false));
+    }
 }

@@ -231,6 +231,17 @@ public class ProductService {
         return productRepository.findByStatus(status, pageable)
                 .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
     }
+
+    /**
+     * OP-71：详情页"相关产品"此前走 findAll(size=500) 全量 + 内存过滤——产品超 500 条后
+     * 同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
+     */
+    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable) {
+        var materialMap = getMaterialNameMap();
+        var installMap = getInstallationMethodNameMap();
+        return productRepository.findBySeriesId(seriesId, pageable)
+                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+    }
     
     public boolean checkCompanyCodeExists(String companyCode) {
         return productRepository.existsByCompanyCode(companyCode);
