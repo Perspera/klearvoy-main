@@ -177,19 +177,20 @@ export default function AdminSettings() {
       {error && (
         <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
           {error}
-          <button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button>
+          <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
       )}
 
       <div className="admin-card flex flex-col md:flex-row overflow-hidden">
-        {/* Left: group tabs */}
-        <div className="md:w-48 shrink-0 p-4" style={{ borderRight: '1px solid var(--admin-border)' }}>
+        {/* 分组标签栏。分隔线用 borderInlineEnd 而非 borderRight：
+            RTL 下这栏翻到右侧，物理右边会把线画到面板外缘。 */}
+        <div className="md:w-48 shrink-0 p-4" style={{ borderInlineEnd: '1px solid var(--admin-border)' }}>
           <nav className="space-y-1">
             {GROUP_ORDER.map(g => (
               <button
                 key={g}
                 onClick={() => setActiveGroup(g)}
-                className="w-full text-left px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                className="w-full text-start px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
                 style={activeGroup === g
                   ? { background: 'var(--admin-bg-hover)', color: 'var(--admin-blue)' }
                   : { color: 'var(--admin-text-secondary)' }
@@ -218,7 +219,7 @@ export default function AdminSettings() {
                   <label className="block text-sm font-medium mb-1.5" style={adminText}>
                     {item.label}
                     {editing[item.key] !== item.value && (
-                      <span className="ml-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#d97706' }}>
+                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#d97706' }}>
                         已修改
                       </span>
                     )}

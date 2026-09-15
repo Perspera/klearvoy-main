@@ -45,7 +45,7 @@ export default function CookieConsent() {
     <div
       role="dialog"
       aria-label={t('cookieConsent.learnMore')}
-      className="fixed bottom-4 left-4 right-4 sm:left-6 sm:right-auto sm:max-w-md z-50 rounded-2xl bg-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.25)] border border-zinc-200 p-5"
+      className="fixed bottom-4 start-4 end-4 sm:start-6 sm:end-auto sm:max-w-md z-50 rounded-2xl bg-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.25)] border border-zinc-200 p-5"
     >
       <p className="text-sm text-zinc-600 leading-relaxed">
         {t('cookieConsent.message')}{' '}

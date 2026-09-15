@@ -85,9 +85,9 @@ export default function DownloadClient() {
             ))}
           </div>
           <div className="relative w-full sm:w-56">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
-              className="w-full pl-10 pr-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 transition-all" />
+              className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 transition-all" />
           </div>
         </div>
       </section>
@@ -106,7 +106,7 @@ export default function DownloadClient() {
                         {item.isVideo && (
                           <div className="absolute inset-0 flex items-center justify-center">
                             <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform cursor-pointer" onClick={() => setPreviewVideo(videoFiles[item.id])}>
-                              <svg className="w-5 h-5 text-zinc-900 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
+                              <svg className="w-5 h-5 text-zinc-900 ms-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                             </div>
                           </div>
                         )}
@@ -192,7 +192,7 @@ export default function DownloadClient() {
       {previewVideo && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" onClick={() => setPreviewVideo(null)}>
           <div className="relative max-w-4xl w-full bg-black rounded-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setPreviewVideo(null)} className="absolute top-4 right-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+            <button onClick={() => setPreviewVideo(null)} className="absolute top-4 end-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
             <video src={previewVideo} controls autoPlay className="w-full max-h-[80vh]" />
           </div>
         </div>

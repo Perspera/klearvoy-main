@@ -405,7 +405,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 )}
               </div>
 
-              <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute top-2 end-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                 {file.status === 'error' && (
                   <button
                     onClick={() => handleRetry(file)}
@@ -436,7 +436,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   href={file.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-2 left-2 right-2 py-1 text-white text-xs text-center rounded transition-colors"
+                  className="absolute bottom-2 start-2 end-2 py-1 text-white text-xs text-center rounded transition-colors"
                   style={{ background: 'rgba(6,214,240,0.8)' }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}

@@ -74,13 +74,13 @@ export default function AdminCases() {
       </div>
 
       {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card overflow-hidden">
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
          cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无案例，点击“新建案例”创建</p> :
         <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-          {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+          {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
         </tr></thead>
         <tbody>{cases.map(c => (
           <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}

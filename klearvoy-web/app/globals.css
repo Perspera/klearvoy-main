@@ -138,18 +138,20 @@
     animation: pageEnter 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  /* 键盘用户跳转链接：默认移出屏幕但仍在 Tab 顺序内，获得焦点时显示在左上角。
-     用原生 :focus 而不用 utility 变体，避免 sr-only / not-sr-only 之间的样式顺序不确定性。 */
+  /* 键盘用户跳转链接：默认移出屏幕但仍在 Tab 顺序内，获得焦点时显示在**行首**一侧。
+     用原生 :focus 而不用 utility 变体，避免 sr-only / not-sr-only 之间的样式顺序不确定性。
+     用 inset-inline-start 而非 left：阿语/希伯来语（dir=rtl）下应出现在右上角，
+     与内容起始边一致——写在物理 left 上会让 RTL 用户把跳转链接看成"从右边冒出来"。 */
   .skip-link {
     position: absolute;
-    left: -9999px;
+    inset-inline-start: -9999px;
     top: 0;
     z-index: 60;
   }
 
   .skip-link:focus {
     position: fixed;
-    left: 1rem;
+    inset-inline-start: 1rem;
     top: 1rem;
     z-index: 60;
   }

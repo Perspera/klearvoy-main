@@ -47,7 +47,7 @@ const LoginPage: React.FC = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  const inputClass = (name: string) => `w-full pl-10 pr-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none
+  const inputClass = (name: string) => `w-full ps-10 pe-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none
     ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : focused === name ? 'border-zinc-300 ring-2 ring-zinc-50' : 'border-zinc-200'}
     ${isSubmitting ? 'opacity-50' : ''}`;
 
@@ -73,7 +73,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.email')}</label>
               <div className="relative">
-                <Envelope className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 rtl:left-auto rtl:right-3.5" weight="regular" />
+                <Envelope className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
                 <input type="email" id="email" name="email" value={formData.email}
                   onChange={handleChange} autoComplete="email" disabled={isSubmitting}
                   aria-invalid={!!errors.email}
@@ -87,7 +87,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.password')}</label>
               <div className="relative">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 rtl:left-auto rtl:right-3.5" weight="regular" />
+                <Lock className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
                 <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password}
                   onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
                   aria-invalid={!!errors.password}
@@ -98,7 +98,7 @@ const LoginPage: React.FC = () => {
                 <button type="button" onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   aria-pressed={showPassword}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer rtl:right-auto rtl:left-3">
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer">
                   <span className="text-xs font-medium">{showPassword ? t('auth.hidePassword') : t('auth.showPassword')}</span>
                 </button>
               </div>

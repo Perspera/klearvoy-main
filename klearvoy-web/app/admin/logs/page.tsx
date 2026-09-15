@@ -106,7 +106,7 @@ export default function AdminLogs() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
                 {['时间','操作人','动作','目标类型','目标','详情','IP'].map(h =>
-                  <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>
+                  <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>
                 )}
               </tr>
             </thead>

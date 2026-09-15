@@ -70,7 +70,7 @@ export default function AdminProducts() {
   return (
     <div className="space-y-6">
       {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       {/* Header */}
       <div className="flex justify-between items-center">
@@ -84,8 +84,8 @@ export default function AdminProducts() {
       {/* Search + Filter */}
       <form onSubmit={handleSearch} className="admin-card p-4 flex flex-col md:flex-row gap-3">
         <div className="flex-1 relative">
-          <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={sm} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <svg className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={sm} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); fetchProducts(0, searchTerm, e.target.value, sortBy, sortDir); }} className="px-4 py-2.5 rounded-xl text-sm outline-none cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="all">全部分类</option>
@@ -104,7 +104,7 @@ export default function AdminProducts() {
       <div className="admin-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-left py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>{['图片','编码','名称','系列','材质','状态',''].map(h => <th key={h} className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>{['图片','编码','名称','系列','材质','状态',''].map(h => <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
             <tbody>
               {products.length === 0 ? <tr><td colSpan={7} className="text-center py-20" style={sm}>暂无产品数据</td></tr> :
                 products.map(p => (
@@ -150,10 +150,10 @@ export default function AdminProducts() {
       {/* Image preview modal */}
       {imagePreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80" onClick={() => setImagePreview(null)}>
-          <button onClick={() => setImagePreview(null)} className="absolute top-6 right-6 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
-          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute left-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg></button>}
+          <button onClick={() => setImagePreview(null)} className="absolute top-6 end-6 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute start-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg></button>}
           <img src={imagePreview.urls[imagePreview.index]} alt="" className="max-w-[90vw] max-h-[85vh] object-contain rounded-xl" onClick={e => e.stopPropagation()} />
-          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null)} className="absolute right-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg></button>}
+          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null)} className="absolute end-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg></button>}
           {imagePreview.urls.length > 1 && <div className="absolute bottom-6 text-white text-sm bg-black/50 px-3 py-1.5 rounded-full">{imagePreview.index + 1} / {imagePreview.urls.length}</div>}
         </div>
       )}

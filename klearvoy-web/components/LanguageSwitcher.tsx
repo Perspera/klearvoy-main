@@ -274,7 +274,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
           role="listbox"
           aria-label="Switch language"
           onKeyDown={handleListKeyDown}
-          className="absolute top-full right-0 mt-2 w-44 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50 animate-in fade-in duration-150"
+          className="absolute top-full end-0 mt-2 w-44 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50 animate-in fade-in duration-150"
         >
           {languages.map((lang, index) => {
             const isSelected = lang.code === i18n.language;
@@ -297,7 +297,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
                 <span>{lang.label}</span>
                 {isSelected && (
                   <svg
-                    className="w-4 h-4 ml-auto text-accent-dark flex-shrink-0"
+                    className="w-4 h-4 ms-auto text-accent-dark flex-shrink-0"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
