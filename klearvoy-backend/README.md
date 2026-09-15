@@ -107,7 +107,8 @@ logging:
    | `spring.datasource.username` | `root` | 数据库用户名 |
    | `spring.datasource.password` | `xxx` | 数据库密码 |
    | `aliyun.oss.endpoint` | `oss-cn-guangzhou.aliyuncs.com` | OSS 区域节点 |
-   | `aliyun.oss.bucket-name` | `your-bucket` | OSS 存储桶名称 |
+   | `aliyun.oss.bucket-name` | `your-bucket` | OSS 存储桶名称（公共读，存产品图/视频/普通文档） |
+  | `aliyun.oss.private-bucket-name` | `your-private-bucket` | **私有** bucket，存含密钥/凭据的敏感文档。必须是独立且 ACL=private 的桶——OSS 的 ACL 是桶级的，公共读桶里换前缀并不私有。留空则敏感文档上传被拒绝 |
    | `aliyun.oss.access-key-id` | `LTAI...` | 阿里云 AK |
    | `aliyun.oss.access-key-secret` | `xxx` | 阿里云 SK |
    | `jwt.secret` | 至少 32 字符随机串 | JWT HMAC-SHA256 签名密钥 |

@@ -49,11 +49,13 @@ public class OssReconciliationRunner implements CommandLineRunner {
         List<String> samples = new ArrayList<>();
         for (FileRecord record : all) {
             String filePath = record.getFilePath();
+            // 敏感文件在私有 bucket：不带标记去公共桶查会一律"查不到"，把全部敏感文件误报成缺失
+            boolean sensitive = Boolean.TRUE.equals(record.getSensitive());
             try {
-                if (filePath != null && !aliOssUtil.exists(filePath)) {
+                if (filePath != null && !aliOssUtil.exists(filePath, sensitive)) {
                     missing++;
                     if (samples.size() < SAMPLE_LIMIT) {
-                        samples.add(filePath);
+                        samples.add(filePath + (sensitive ? " (私有)" : ""));
                     }
                 }
             } catch (Exception e) {
