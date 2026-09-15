@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 interface EmailCaptureModalProps {
   isOpen: boolean;
@@ -29,6 +30,10 @@ export default function EmailCaptureModal({
   // OP-54①：此前 catch 里也 setSubmitted(true)，提交失败伪装成功——销售永远收不到这条线索。
   // 现在仍然不阻塞下载（设计如此），但成功页会明确告知"信息未能保存"。
   const [saveFailed, setSaveFailed] = useState(false);
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // OP-60（焦点陷阱）/ OP-73 共用：把 Tab 焦点限制在弹窗内，关闭时还给打开者
+  useFocusTrap(dialogRef, isOpen);
 
   // ESC 关闭
   useEffect(() => {
@@ -99,7 +104,14 @@ export default function EmailCaptureModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label={resourceName}>
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={resourceName}
+    >
       <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="bg-gradient-to-r from-primary to-gray-800 p-6 text-white text-center">
