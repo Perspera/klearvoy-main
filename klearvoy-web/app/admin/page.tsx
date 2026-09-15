@@ -200,7 +200,7 @@ export default function AdminDashboard() {
         <div className="p-4 rounded-xl text-sm flex items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
           {error}
-          <button onClick={() => { setError(''); fetchDashboardData(); }} className="ml-auto text-xs underline cursor-pointer">重试</button>
+          <button onClick={() => { setError(''); fetchDashboardData(); }} className="ms-auto text-xs underline cursor-pointer">重试</button>
         </div>
       )}
       {/* Header — left-aligned, asymmetric */}

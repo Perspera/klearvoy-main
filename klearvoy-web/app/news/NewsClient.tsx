@@ -238,7 +238,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                       <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
                     </div>
                   )}
-                  <div className="absolute left-4 top-4">
+                  <div className="absolute start-4 top-4">
                     <span className="rounded-full bg-zinc-900 px-3 py-1 text-xs font-medium text-white">{t('news.featured')}</span>
                   </div>
                 </div>
@@ -397,7 +397,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                             <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
                           </div>
                         )}
-                        <div className="absolute left-3 top-3">{renderBadge(article)}</div>
+                        <div className="absolute start-3 top-3">{renderBadge(article)}</div>
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col justify-center p-6">
                         <div className="mb-2 flex flex-wrap items-center gap-3">
@@ -480,7 +480,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                 type="button"
                 onClick={closeModal}
                 aria-label={t('news.closeDialog')}
-                className={`absolute right-4 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                className={`absolute end-4 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   selectedHasImage ? 'bg-black/60 text-white hover:bg-black/80' : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
                 }`}>
                 <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

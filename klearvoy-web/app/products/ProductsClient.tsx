@@ -161,7 +161,7 @@ export default function ProductsClient({
 
             {materials.length > 1 && (
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.material')}>
-                <span className="mr-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
+                <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
                 <button
                   type="button"
                   onClick={() => selectMaterial(null)}

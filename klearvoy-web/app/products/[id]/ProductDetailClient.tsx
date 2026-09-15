@@ -98,7 +98,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       type="button"
                       onClick={() => setZoomed((v) => !v)}
                       aria-pressed={zoomed}
-                      className="absolute right-3 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-white hover:text-zinc-900"
+                      className="absolute end-3 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-white hover:text-zinc-900"
                       aria-label={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
                       title={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
                     >
@@ -117,20 +117,20 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                           type="button"
                           onClick={goPrev}
                           aria-label={t('productDetail.prevImage')}
-                          className="absolute left-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
+                          className="absolute start-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
                           <svg aria-hidden="true" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                         </button>
                         <button
                           type="button"
                           onClick={goNext}
                           aria-label={t('productDetail.nextImage')}
-                          className="absolute right-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
+                          className="absolute end-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
                           <svg aria-hidden="true" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
                         {/* 切图时读屏可听到当前进度；视觉上仍是一个安静的小角标。 */}
                         <span
                           aria-live="polite"
-                          className="absolute bottom-4 right-4 rounded-full bg-black/60 px-2.5 py-1 text-xs tabular-nums text-white">
+                          className="absolute bottom-4 end-4 rounded-full bg-black/60 px-2.5 py-1 text-xs tabular-nums text-white">
                           {formatCount(safeIndex + 1, lang)} / {formatCount(allImages.length, lang)}
                         </span>
                       </>

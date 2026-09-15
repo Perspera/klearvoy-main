@@ -68,7 +68,8 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
       style={{
         width: expanded ? '240px' : '64px',
         background: 'var(--admin-bg-card)',
-        borderRight: '1px solid var(--admin-border)',
+        // 逻辑属性：RTL 下侧栏在右侧，分隔线须落在"内联方向末端"而不是物理右边
+        borderInlineEnd: '1px solid var(--admin-border)',
       }}
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}>
@@ -105,10 +106,10 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
                   <span>{item.icon}</span>
                   {expanded && <span>{item.label}</span>}
                   {expanded && (item as { hasBadge?: boolean }).hasBadge && pendingCount > 0 && (
-                    <span className="ml-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full" style={{ background: '#ef4444', color: '#fff' }}>{pendingCount}</span>
+                    <span className="ms-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full" style={{ background: '#ef4444', color: '#fff' }}>{pendingCount}</span>
                   )}
                   {!expanded && (item as { hasBadge?: boolean }).hasBadge && pendingCount > 0 && (
-                    <span className="absolute top-1 right-1 w-2 h-2 rounded-full" style={{ background: '#ef4444' }} />
+                    <span className="absolute top-1 end-1 w-2 h-2 rounded-full" style={{ background: '#ef4444' }} />
                   )}
                   {isActive && !expanded && <span className="absolute w-1 h-1 rounded-full" style={{ background: 'var(--admin-blue)' }} />}
                 </Link>

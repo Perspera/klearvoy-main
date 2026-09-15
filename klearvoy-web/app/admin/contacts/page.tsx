@@ -40,7 +40,7 @@ export default function AdminContacts() {
     <div className="space-y-6">
       <div><h1 className="text-2xl font-bold" style={s}>联系表单管理</h1><p className="text-sm mt-0.5" style={sm}>管理客户提交的联系表单</p></div>
       {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card p-6">
         <div className="flex gap-2 mb-6 justify-between items-center flex-wrap">
@@ -51,7 +51,7 @@ export default function AdminContacts() {
         </div>
 
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无联系记录</p> :
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={sm}>{h}</th>)}</tr></thead>
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={sm}>{h}</th>)}</tr></thead>
             <tbody>{filtered.map(c => { const sc = stColor(c.status); return (
               <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)', background: c.status === 'PENDING' ? 'rgba(234,179,8,0.04)' : 'transparent' }} onMouseEnter={e => { e.currentTarget.style.background = c.status === 'PENDING' ? 'rgba(234,179,8,0.08)' : 'var(--admin-bg-hover)'; }} onMouseLeave={e => { e.currentTarget.style.background = c.status === 'PENDING' ? 'rgba(234,179,8,0.04)' : 'transparent'; }}>
                 <td className="py-2.5 px-3 text-sm font-medium" style={s}>{c.name}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.email}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.company || '-'}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.subject || '-'}</td>
