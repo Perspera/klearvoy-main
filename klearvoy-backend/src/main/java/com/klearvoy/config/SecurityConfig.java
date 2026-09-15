@@ -56,6 +56,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
+                // OP-59：API 契约面要求 ADMIN，且**不给 permitAll**。契约面会完整列出全部端点
+                // 与内部字段结构（含 /api/products/admin/** 这类管理端接口），permitAll 等于把
+                // 接口清单对全网公开；要求 ADMIN 让"将来有人在 prod 误开 springdoc"只影响
+                // 已登录管理员。prod 另有整体关闭（application-prod.yml），两层独立生效。
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .authenticationProvider(authenticationProvider())

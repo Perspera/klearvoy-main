@@ -1,0 +1,101 @@
+package com.klearvoy.config;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * OpenAPI 契约（OP-59）的**上下文级**回归测试。
+ *
+ * <p>背景：契约一旦只在开发机上"能打开"，它就随时可能因为一次 pom/配置改动而静默消失，
+ * 而没人会发现——直到有人真的去生成前端类型时才报错。这里把三件事钉住：
+ * <ol>
+ *   <li><b>契约面不公开</b>：未认证访问 {@code /v3/api-docs} 必须是 401，不能是 200；</li>
+ *   <li><b>契约确实生成</b>：ADMIN 能拿到文档，且文档里真的有端点和 schema；</li>
+ *   <li><b>契约能反映字段级改动</b>：OP-49 新增的 {@code version} 字段必须出现在
+ *       {@code ProductUpdateRequest} 的 schema 里——这正是"前端类型靠手工同步"要消灭的漂移，
+ *       如果它没进契约，这条链路就是假的安全感。</li>
+ * </ol>
+ *
+ * <p>数据源与 {@link PublicRateLimitIntegrationTest} 用同一组属性，以便复用同一个
+ * Spring 上下文缓存（属性不同会各起一套上下文，白白拉长测试时间）。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestPropertySource(properties = {
+        "jwt.secret=test-secret-key-at-least-32-bytes-long-for-hs256!!",
+        "spring.datasource.url=jdbc:h2:mem:klearvoy_ratelimit;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.flyway.enabled=false",
+        "spring.sql.init.mode=never",
+        "aliyun.oss.bucket-name=test-bucket",
+        "aliyun.oss.access-key-id=test-key",
+        "aliyun.oss.access-key-secret=test-secret"
+})
+class OpenApiContractTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("未认证访问 /v3/api-docs 返回 401——契约面不是公开文档站")
+    void apiDocsRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("普通 USER 访问 /v3/api-docs 返回 403——契约面会列出管理端接口，不能给登录用户")
+    void apiDocsRejectNonAdmin() throws Exception {
+        mockMvc.perform(get("/v3/api-docs").with(user("user@example.invalid").roles("USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("ADMIN 可读取契约：文档版本正确，且关键端点已登记")
+    void apiDocsAvailableToAdmin() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Klearvoy Backend API"))
+                .andExpect(jsonPath("$.paths['/api/auth/login']").exists())
+                .andExpect(jsonPath("$.paths['/api/products']").exists())
+                // 公开端点不得被登记为需要认证：契约必须描述真实行为，否则读文档的人会以为
+                // 产品列表要登录（SecurityConfig 里它是 permitAll）。
+                .andExpect(jsonPath("$.paths['/api/products'].get.security").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("契约能反映字段级改动：OP-49 的 version 出现在 ProductUpdateRequest schema 中")
+    void contractExposesVersionField() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.ProductUpdateRequest.properties.version").exists())
+                // 前端契约里必须也下发了版本号，否则"回传版本号"这条链路无从实现。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.version").exists());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("swagger-ui 变体确实启用（选 -ui 而非 -api 是为了本地可交互浏览）")
+    void swaggerUiIsEnabled() throws Exception {
+        mockMvc.perform(get("/v3/api-docs/swagger-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url").exists());
+    }
+}
