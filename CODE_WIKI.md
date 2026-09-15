@@ -538,6 +538,17 @@ MySQL 8.x
 
 > **SEO/SSR 语言范围（既定决策，合并自旧版维基 §5.5）**：服务端渲染与 SEO 仅覆盖 `zh`/`en`（`app/layout.tsx` 只把 Cookie 映射为 zh/en 的 `html lang`，sitemap/canonical/alternates 亦仅 en/zh，见 §6.8）；`ru/es/pt/ar/he/pl/uk/sr` 等其余语言为**客户端切换行为**，无独立 SSR/SEO 页面。该取舍为有意接受，如需多语言 SEO 再另行扩展。
 
+#### 6.5.1 RTL（阿语 / 希伯来语）
+
+- **RTL 语言**：`ar`、`he`（`lib/lang.ts` 的 `RTL_LANGS` + `isRtl()` 是唯一事实来源）。
+- **方向来源**：SSR 由 `app/layout.tsx` 输出 `<html lang dir>`；切换语言时由 `components/Providers.tsx` 运行时改 `document.documentElement.dir`。
+- **布局口径**：方向类**一律用逻辑属性**——`ms/me`、`ps/pe`、`start/end`、`text-start/text-end`、`border-s/border-e`，内联样式用 `borderInlineEnd` 这类。全仓 57 处物理类已于 2026-09-15 换完（`text-left`→`text-start` 等）。
+  - **唯一例外**：`components/admin/ProductForm.tsx` 的「主图」徽章用物理 `left-1/2 -translate-x-1/2` 居中（换 `start-1/2` 会在 RTL 偏半个元素宽），代码内已注释。
+  - **守卫**：`lib/rtl.test.ts` 扫描 `app/` + `components/` 源码（先剥注释），出现物理方向类或物理内联样式即失败；例外须在 `ALLOWED_CLASSES` 登记并写明理由。
+  - 已用 Tailwind v4.2.4 的 PostCSS 管道实测：负值逻辑类 `-start-4`/`-ms-1`/`-start-[9999px]` 会生成；而 `rounded-l/r`、`border-l/r`、`text-left` **仍是物理属性**，故必须被守卫拦下。
+- **图标方向**：方向性箭头用 `rtl:rotate-180`（含 hover 位移镜像 `rtl:group-hover:-translate-x-1`）——逻辑属性无法替代"把箭头掉头"，这类 `rtl:` 变体**不是**待清理的补丁，别和定位类的 `rtl:` 混在一起删。
+- **`manifest.ts` 的 `lang: 'en'` / `dir: 'ltr'` 保持不动**：按 Web App Manifest 规范，这两个字段描述的是**清单自身文字**（name/description 均为英文）的方向，不是站点 UI 方向；manifest 是静态路由、读不到 cookie，"站点支持 RTL"由 `<html dir>` 表达。文件内已加注释，避免被当成漏改。
+
 ### 6.6 管理后台
 
 #### 布局 (`app/admin/layout.tsx`)

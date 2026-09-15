@@ -156,6 +156,40 @@
 - 居中内容
 - 两个行动按钮
 
+## RTL 与方向（口径：一律用逻辑属性）
+
+站点 10 种语言里有 **ar（阿语）和 he（希伯来语）是 RTL**，两者的翻译包早已完整，
+根布局也按 cookie 输出 `<html dir>`。所以"方向"不是一个待办，而是已经生效的行为——
+**任何物理方向类都会在 RTL 下静默错位，而在 LTR 下看不出任何问题。**
+
+| 不要写 | 要写 | 含义 |
+|---|---|---|
+| `ml-*` / `mr-*` | `ms-*` / `me-*` | 内联方向的外边距 |
+| `pl-*` / `pr-*` | `ps-*` / `pe-*` | 内联方向的内边距 |
+| `left-*` / `right-*` | `start-*` / `end-*` | 绝对定位的内联边 |
+| `text-left` / `text-right` | `text-start` / `text-end` | 文本对齐到行首/行尾 |
+| `border-l` / `border-r` | `border-s` / `border-e` | 内联方向的边框 |
+| `rounded-l/r`、`rounded-tl/tr/bl/br` | `rounded-s/e`、`rounded-ss/se/es/ee` | 圆角 |
+| `style={{ borderRight }}` | `borderInlineEnd` | 内联样式同理 |
+
+**已实测的前提**（Tailwind v4.2.4）：负值逻辑类 `-start-4`、`-ms-1`、`-me-2`、
+`-start-[9999px]` 都会正常生成；而 `rounded-l/r`、`border-l/r`、`text-left`
+**确实仍是物理属性**（生成 `border-top-right-radius` / `border-left-width` /
+`text-align: left`），所以它们必须被拦下。
+
+**例外只有一处**：`left-1/2` + `-translate-x-1/2` 的**物理居中**（ProductForm 的
+「主图」徽章）。它是物理的，LTR/RTL 下都居中；换成 `start-1/2` 会先 `right:50%`
+再左移自身宽度，在 RTL 下偏掉半个元素宽。代码里有注释，别在清扫时顺手改掉。
+
+**有守卫**：`lib/rtl.test.ts` 会扫描 `app/` + `components/` 源码，出现物理方向类或物理
+内联样式即失败。确需保持物理的，必须在该文件的 `ALLOWED_CLASSES` 里登记并写明理由——
+**别直接把测试关掉**，那等于把这条口径退回成口头约定。
+
+**注释里的类名不算违规**：文档会用文字提到这些类名（例如解释某处为何保持物理），
+守卫会先剥掉注释再扫描。
+
+---
+
 ## 交互设计
 
 ### 悬停效果
