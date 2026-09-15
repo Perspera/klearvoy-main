@@ -483,6 +483,13 @@ MySQL 8.x
 > 见《[优化点跟踪表](./docx/优化点.md)》§11 与 §4（OP-09 / OP-14 / OP-73）。
 > 两页的**文章/案例都没有独立 URL**（后端无公开单条接口），因此不输出 `Article` 结构化数据。
 
+**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 244 用例（数据层正确性）互补。
+- 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
+- 覆盖页：首页 `/`、产品列表 `/products`、产品详情 `/products/1`、案例 `/cases`、新闻 `/news`、后台 `/admin`。
+- 断言：`status < 500` + `title` 非空 + `main/h1` 存在 + 真实运行时错误为 0。
+- **错误分级**（关键）：后端未起造成的 `fetch failed` / `ERR_CONNECTION_REFUSED` 等是"网络噪声"，标 ⚠ 警告、不判失败；`pageerror`（未捕获异常）与真实 `console.error` 才标 ! 判失败。这样后端缺席时仍能验证"页面没崩"，后端就绪时又能暴露真实问题。
+- 依赖 `puppeteer-core`（devDependency，**不打包浏览器、零下载**，只连本机已装 Chrome），不污染生产 bundle。
+
 ### 6.3 公共组件
 
 共 **13 个组件**。
