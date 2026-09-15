@@ -64,11 +64,11 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <li>
                 <Link href="/" className="transition-colors hover:text-zinc-900">{t('productDetail.home')}</Link>
               </li>
-              <li aria-hidden="true" className="text-zinc-400">/</li>
+              <li aria-hidden="true" className="text-zinc-300">/</li>
               <li>
                 <Link href="/products" className="transition-colors hover:text-zinc-900">{t('nav.products')}</Link>
               </li>
-              <li aria-hidden="true" className="text-zinc-400">/</li>
+              <li aria-hidden="true" className="text-zinc-300">/</li>
               <li aria-current="page" className="text-zinc-900">{productName}</li>
             </ol>
           </nav>

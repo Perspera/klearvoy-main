@@ -22,7 +22,7 @@ export default function PrivacyClient() {
   return (
     <div className="min-h-dvh bg-[#f9fafb]">
       <div className="max-w-3xl mx-auto px-6 py-20 lg:py-28">
-        <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-400 mb-4">
+        <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-500 mb-4">
           Klearvoy
         </p>
         <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">
