@@ -250,7 +250,7 @@ klearvoy-main/
 | **NewsController** | `/api/public/news`、`/api/admin/news` | 新闻 CMS，中英双语字段；管理端分页/CRUD |
 | **ContactController** | `/api/contacts` | 联系表单：`POST /`(访客提交)、`GET /`、`GET /{id}`、`PUT /{id}`(回复)、`DELETE /{id}`、`GET /status/{status}`、`GET /export`(CSV+UTF-8 BOM) |
 | **FileController** | `/api/files` | 文件上传/OSS 预签名/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /presigned-url`、`POST /confirm`、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type) |
-| **UserAdminController** | `/api/admin/users` | 用户管理（类级 `@PreAuthorize("hasRole('ADMIN')")`）：列表、`GET /{id}`、`PUT /{id}/status`、`PUT /{id}/role` |
+| **UserAdminController** | `/api/admin/users` | 用户管理（类级 `@PreAuthorize("hasRole('ADMIN')")`）：**列表分页**（`?page=&size=&search=`，search 在 DB 层按姓名/邮箱/公司过滤）、`GET /{id}`、`PUT /{id}/status`、`PUT /{id}/role` |
 | **OperationLogController** | `/api/admin/logs` | 审计日志分页查询，支持 `action`+`targetType` 过滤，按 `createdAt` 倒序 |
 | **SystemSettingController** | `/api/public/settings`、`/api/admin/settings` | 系统设置 KV。公开仅 SITE 分组；管理端按 group 查询/批量更新 |
 
