@@ -18,6 +18,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -197,5 +202,65 @@ public class AuthServiceTest {
 
         verify(userRepository, never()).save(any(User.class));
         verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("用户列表分页：返回 Page 而非全表 List，且按 createdAt 倒序")
+    void getAllUsers_returnsPage() {
+        User u = savedUser();
+        when(userRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(u), PageRequest.of(0, 10), 1));
+
+        Page<UserResponse> result = service().getAllUsers(0, 10, null);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("buyer@example.com", result.getContent().get(0).getEmail());
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAll(captor.capture());
+        assertEquals(0, captor.getValue().getPageNumber());
+        assertEquals(10, captor.getValue().getPageSize());
+        // 分页必须有确定顺序，否则翻页会重复/漏行
+        assertEquals(Sort.by("createdAt").descending(), captor.getValue().getSort());
+    }
+
+    @Test
+    @DisplayName("用户列表分页：负数页码与超大 size 经 QueryGuard 收敛，不透传给 PageRequest")
+    void getAllUsers_clampsPageAndSize() {
+        when(userRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(-3, 100000, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAll(captor.capture());
+        assertEquals(0, captor.getValue().getPageNumber());
+        assertEquals(500, captor.getValue().getPageSize());
+    }
+
+    @Test
+    @DisplayName("用户列表搜索：走 DB 层过滤并转义 LIKE 通配符，不再全表取回后前端过滤")
+    void getAllUsers_searchEscapesWildcards() {
+        when(userRepository.searchByKeyword(anyString(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(0, 10, "  100%_a  ");
+
+        ArgumentCaptor<String> kw = ArgumentCaptor.forClass(String.class);
+        verify(userRepository).searchByKeyword(kw.capture(), any(Pageable.class));
+        // 两端空白去掉、转小写，% 与 _ 按字面量匹配（否则 `%` 会让查询退化成全表扫描）
+        assertEquals("100\\%\\_a", kw.getValue());
+        verify(userRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("用户列表搜索：空白关键字退回全量分页，不做无谓的 LIKE 查询")
+    void getAllUsers_blankSearchFallsBackToFindAll() {
+        when(userRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(0, 10, "   ");
+
+        verify(userRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
     }
 }
