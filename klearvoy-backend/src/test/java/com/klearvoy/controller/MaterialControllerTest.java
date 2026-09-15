@@ -35,9 +35,9 @@ public class MaterialControllerTest {
     @BeforeEach
     void setUp() {
         testData = Arrays.asList(
-            new DictResponse(1L, "ZA", "锌合金", null, null, null),
-            new DictResponse(2L, "SS", "不锈钢", null, null, null),
-            new DictResponse(3L, "AL", "铝合金", null, null, null)
+            new DictResponse(1L, "ZA", "锌合金", null, null, null, 0L),
+            new DictResponse(2L, "SS", "不锈钢", null, null, null, 0L),
+            new DictResponse(3L, "AL", "铝合金", null, null, null, 0L)
         );
     }
 
@@ -61,7 +61,7 @@ public class MaterialControllerTest {
     @Test
     @DisplayName("创建 — 成功")
     void testCreate_Success() {
-        DictResponse resp = new DictResponse(4L, "BR", "黄铜", null, null, null);
+        DictResponse resp = new DictResponse(4L, "BR", "黄铜", null, null, null, 0L);
         when(service.create(any(DictCreateRequest.class))).thenReturn(resp);
         var response = controller.create(new DictCreateRequest("黄铜", "BR", null, null, null));
         assertEquals(HttpStatus.CREATED, response.getStatusCode());

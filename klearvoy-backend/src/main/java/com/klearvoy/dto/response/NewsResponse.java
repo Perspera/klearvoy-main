@@ -26,6 +26,8 @@ public class NewsResponse {
     private LocalDateTime publishedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。 */
+    private Long version;
 
     public static NewsResponse fromEntity(NewsEntity entity) {
         NewsResponse r = new NewsResponse();
@@ -44,6 +46,7 @@ public class NewsResponse {
         r.setPublishedAt(entity.getPublishedAt());
         r.setCreatedAt(entity.getCreatedAt());
         r.setUpdatedAt(entity.getUpdatedAt());
+        r.setVersion(entity.getVersion());
         return r;
     }
 }

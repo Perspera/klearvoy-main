@@ -3,6 +3,7 @@ package com.klearvoy.service;
 import com.klearvoy.dto.request.NewsRequest;
 import com.klearvoy.dto.response.NewsResponse;
 import com.klearvoy.entity.NewsEntity;
+import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.NewsRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +58,8 @@ class NewsServiceTest {
         e.setPublishedAt(publishedAt);
         e.setFeatured(false);
         e.setSortOrder(0);
+        // 乐观锁（OP-49）：已落库的实体版本号非 null，测试实体要如实建模
+        e.setVersion(0L);
         return e;
     }
 
@@ -64,6 +67,7 @@ class NewsServiceTest {
         NewsRequest r = new NewsRequest();
         r.setTitle(title);
         r.setStatus(status);
+        r.setVersion(0L);
         return r;
     }
 
@@ -176,6 +180,7 @@ class NewsServiceTest {
 
         NewsRequest req = new NewsRequest();
         req.setTitle("新标题"); // 其余字段为 null
+        req.setVersion(0L);
 
         NewsResponse resp = service.update(1L, req);
 
@@ -215,6 +220,36 @@ class NewsServiceTest {
         when(repository.findById(404L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.update(404L, request("x", null)));
+        verify(repository, never()).save(any(NewsEntity.class));
+    }
+
+    // ==================== 乐观锁（OP-49） ====================
+
+    @Test
+    @DisplayName("乐观锁：提交的版本落后于库中版本 → 409 冲突，且不落库（防后提交者覆盖前者）")
+    void updateStaleVersionConflicts() {
+        NewsEntity existing = news(1L, "原标题", "PUBLISHED", null);
+        existing.setVersion(3L); // 期间已被他人改过两次
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        NewsRequest req = request("我的改动", "PUBLISHED");
+        req.setVersion(1L); // 我读到的是旧版本
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.update(1L, req));
+        verify(repository, never()).save(any(NewsEntity.class));
+        assertEquals("原标题", existing.getTitle(), "冲突时不得改动实体");
+    }
+
+    @Test
+    @DisplayName("乐观锁：未回传版本号 → 拒绝（可选会让并发保护静默失效）")
+    void updateWithoutVersionRejected() {
+        NewsEntity existing = news(1L, "原标题", "PUBLISHED", null);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        NewsRequest req = request("我的改动", "PUBLISHED");
+        req.setVersion(null);
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.update(1L, req));
         verify(repository, never()).save(any(NewsEntity.class));
     }
 

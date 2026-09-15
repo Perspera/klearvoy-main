@@ -1,6 +1,7 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.CaseRequest;
 import com.klearvoy.dto.response.CaseResponse;
 import com.klearvoy.entity.CaseEntity;
@@ -63,6 +64,8 @@ public class CaseService {
     public CaseResponse update(Long id, CaseRequest request) {
         CaseEntity entity = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("案例", "id", id));
+        // OP-49 遗留：先比对版本再改字段，否则后提交者会静默覆盖前者的全部改动。
+        VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         if (request.getTitle() != null) entity.setTitle(request.getTitle());
         if (request.getTitleEn() != null) entity.setTitleEn(request.getTitleEn());
         if (request.getDescription() != null) entity.setDescription(request.getDescription());
