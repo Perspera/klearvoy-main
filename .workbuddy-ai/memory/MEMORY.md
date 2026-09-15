@@ -78,6 +78,10 @@
   `SMOKE_START_DEV=1` 自动起 `next dev -p 3210` 闭环、`SMOKE_CHROME` 指定浏览器。
   **错误分级口径**：后端未起造成的 `fetch failed`/`ERR_CONNECTION_REFUSED` 是网络噪声（⚠ 警告不判失败），
   `pageerror` 与真实 `console.error` 才判失败（!）——后端缺席也能验证页面不崩。与后端 244 用例（数据层）互补，不进 vitest。
+- **i18n 语言包按需加载（D7 / OP-11）**：`i18n/index.ts` **不得**静态 import 全部 10 个语言包（会让 ~269KB 全打进首屏、且非 en 用户首屏闪英文）。
+  现改为服务端（`app/layout.tsx`）按 cookie `loadLocale(lang)+loadLocale('en')` 取「当前语言+en」，经 `Providers` 的 `resources` props 交给 `ensureI18n(resources, lng)` **同步初始化**——首屏即正确语言、无闪烁。
+  切换语言时 `LanguageSwitcher` 才 `loadLocale`+`addResourceBundle`；`i18n/loadLocale.ts` 用动态 import（每包独立 lazy chunk）。
+  **别回退成静态全量 import**。改了 i18n 初始化路径后必须跑 `npm run smoke` + 一次 `language=zh` cookie 的 SSR 渲染验证（确认 `html.lang` 与目标语言一致、首屏见目标语言文案）。
 
 ## 接口契约（易踩）
 
