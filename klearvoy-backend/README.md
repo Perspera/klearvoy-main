@@ -19,14 +19,16 @@
 
 | 技术 | 版本 | 说明 |
 |------|------|------|
-| **Spring Boot** | 3.2.0 | 后端 REST 框架 (Parent POM) |
+| **Spring Boot** | 3.5.16 | 后端 REST 框架 (Parent POM)；构建统一走 `./mvnw`（Boot 3.3+ 要求 Maven ≥3.6.3） |
 | **Java** | 21 (LTS) | 运行环境 |
 | **Spring Web** | — | REST 控制器 |
 | **Spring Data JPA** | — | ORM 持久层 + Hibernate 6 |
 | **Spring Security** | 6.x | RBAC 认证授权 + Method Security |
-| **JJWT** | 0.12.3 | JWT HMAC-SHA256 签发 / 验证 |
+| **JJWT** | 0.12.6 | JWT HMAC-SHA256 签发 / 验证 |
 | **Spring Validation** | — | `@Valid` 参数校验 |
 | **MySQL Connector/J** | 8.x | JDBC 驱动 |
+| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V6） |
+| **springdoc-openapi** | 2.8.17 | OpenAPI 契约（`/v3/api-docs`，ADMIN + prod 关闭） |
 | **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
 | **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名 URL / 直传 |
 | **Spring Boot DevTools** | — | 开发时热重载 |
@@ -218,6 +220,26 @@ curl http://localhost:8080/api/auth/me
 > 统一响应格式：`{ success, message, data, code }`（`ApiResponse<T>`）
 > 认证：`Authorization: Bearer <token>` 或 HttpOnly Cookie `jwt`
 > 权限：`ADMIN` = 管理员，`PUBLIC` = 无需认证，`USER` = 任意登录用户
+
+### 0. 机器可读契约（OpenAPI，OP-59）
+
+下面的表格是**给人看的**，会漂移；机器读的是 `springdoc` 生成的 OpenAPI 文档：
+
+| 地址 | 说明 |
+|------|------|
+| `/v3/api-docs` | OpenAPI 3 JSON（契约本体） |
+| `/swagger-ui/index.html` | 可交互的接口浏览器 |
+
+**权限**：两者都要求 `ADMIN`（契约会列出全部端点与管理端字段结构，不是公开文档站）。
+
+**prod 下整体关闭**（`application-prod.yml` 的 `springdoc.api-docs.enabled=false` /
+`springdoc.swagger-ui.enabled=false`），生产环境访问会得到 404。需要临时排查时用
+环境变量 `SPRINGDOC_API_DOCS_ENABLED=true` 单次打开，排查完撤销。
+
+**为什么值得有**：前端 `lib/api.ts` 的请求/响应类型是手工跟随后端写的，后端加字段不会在
+前端产生任何报错。OP-49 加乐观锁 `version` 时，同一份契约要在后端 DTO、本 README、
+前端类型、跟踪表四处同步，漏一处无人察觉。契约可机读之后，"前端类型从契约生成"才成为可能
+（尚未做，见跟踪表 OP-77）。
 
 ---
 
@@ -427,6 +449,7 @@ src/main/java/com/klearvoy/
 ├── config/                                # 配置类
 │   ├── SecurityConfig.java               # Spring Security：无状态 JWT、禁用 CSRF、接口权限、Method Security
 │   ├── JwtAuthenticationFilter.java      # JWT 过滤器：解析 Header/Cookie → SecurityContext
+│   ├── OpenApiConfig.java                # OpenAPI 契约（ADMIN 可见，prod 关闭）
 │   └── WebConfig.java                    # Web MVC：CORS 跨域、静态资源
 │
 ├── security/
