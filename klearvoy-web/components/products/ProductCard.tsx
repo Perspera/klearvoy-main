@@ -73,7 +73,7 @@ export default function ProductCard({
             {images.length > 1 && (
               <span
                 aria-hidden="true"
-                className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-xs tabular-nums text-white"
+                className="absolute bottom-2 end-2 rounded-full bg-black/60 px-2 py-0.5 text-xs tabular-nums text-white"
               >
                 +{images.length - 1}
               </span>

@@ -129,7 +129,7 @@ const HomeClient: React.FC = () => {
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-center">
             <div className="lg:col-span-3 relative">
-              <div className="absolute -top-4 -left-4 w-full h-full border border-zinc-200 rounded-2xl" />
+              <div className="absolute -top-4 -start-4 w-full h-full border border-zinc-200 rounded-2xl" />
               <div className="relative h-[480px] rounded-2xl overflow-hidden">
                 {/* 原用 production-equipment-reference.png：它只有 618px 宽、且是竖版 618x1154，
                     放进这个约 704x480 的横版盒会 1.14 倍放大并丢掉约 64% 的画面高度。
@@ -202,7 +202,7 @@ const HomeClient: React.FC = () => {
             <button onClick={handlePlayPause} aria-label={isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')} className="w-8 h-8 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               <svg aria-hidden="true" className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">{isPlaying ? <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /> : <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />}</svg>
             </button>
-            <span className="text-white/60 text-xs font-mono w-10 text-right shrink-0">{fmt(currentTime)}</span>
+            <span className="text-white/60 text-xs font-mono w-10 text-end shrink-0">{fmt(currentTime)}</span>
             <div role="slider" tabIndex={0} aria-label={t('home.factoryVideo.title')} aria-valuemin={0} aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)} aria-valuenow={Math.round(currentTime)} aria-valuetext={fmt(currentTime)} className="flex-1 h-1 bg-white/10 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70" onClick={handleProgressClick} onKeyDown={handleProgressKeyDown}>
               <div className="h-full bg-white/60 rounded-full" style={{ width: `${progress}%` }} />
             </div>
@@ -213,9 +213,9 @@ const HomeClient: React.FC = () => {
           <div className="flex gap-3 mt-6">
             {videoList.map((v, i) => (
               <button key={v.key} onClick={() => switchVideo(i)}
-                className={`flex items-center gap-2 text-left px-4 py-2.5 rounded-xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
+                className={`flex items-center gap-2 text-start px-4 py-2.5 rounded-xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
                 <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${activeVideo === i ? 'bg-white text-zinc-900' : 'bg-white/10 text-white/60'}`}>
-                  <svg className="w-3 h-3 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
+                  <svg className="w-3 h-3 ms-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                 </span>
                 <span className={`font-medium ${activeVideo === i ? 'text-white' : 'text-white/70'}`}>{t(`download.videos.${v.key}`)}</span>
               </button>

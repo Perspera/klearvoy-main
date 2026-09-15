@@ -118,8 +118,8 @@ export default function AdminUsers() {
           </p>
         </div>
         <div className="relative w-56">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
       </div>
 
@@ -127,7 +127,7 @@ export default function AdminUsers() {
         <div className="p-4 rounded-xl text-sm flex items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}>
           {error}
-          <button onClick={() => setError('')} className="ml-auto text-xs underline cursor-pointer">关闭</button>
+          <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
       )}
 
@@ -144,7 +144,7 @@ export default function AdminUsers() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--admin-border)', background: 'rgba(255,255,255,0.02)' }}>
                 {['姓名', '邮箱', '公司', '国家', '角色', '状态', '注册时间', '操作'].map(h => (
-                  <th key={h} className="text-left py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={adminTextMuted}>{h}</th>
+                  <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={adminTextMuted}>{h}</th>
                 ))}
               </tr>
             </thead>

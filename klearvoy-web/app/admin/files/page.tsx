@@ -146,8 +146,8 @@ export default function AdminFiles() {
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
           className="px-3 py-2.5 rounded-xl text-sm outline-none cursor-pointer"
@@ -218,7 +218,7 @@ export default function AdminFiles() {
         ) : (
           /* List view */
           <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-            {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-left py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+            {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
           </tr></thead>
           <tbody>{files.map(f => {
             const tg = getTypeGroup(f.fileType);
@@ -232,7 +232,7 @@ export default function AdminFiles() {
               </td>
               <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>
                 {f.originalName}
-                {f.sensitive && <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] align-middle" style={{ background: 'var(--admin-amber-bg)', color: 'var(--admin-amber)' }} title="含密钥/凭据：存私有区，仅可通过限时链接下载">敏感</span>}
+                {f.sensitive && <span className="ms-2 px-1.5 py-0.5 rounded text-[10px] align-middle" style={{ background: 'var(--admin-amber-bg)', color: 'var(--admin-amber)' }} title="含密钥/凭据：存私有区，仅可通过限时链接下载">敏感</span>}
               </td>
               <td className="py-2 px-3 text-xs"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{f.suffix?.toUpperCase() || '-'}</span></td>
               <td className="py-2 px-3 text-xs" style={ss}>{formatSize(f.fileSize)}</td>

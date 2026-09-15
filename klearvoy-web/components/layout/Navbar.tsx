@@ -45,7 +45,7 @@ const Navbar: React.FC = () => {
   };
 
   return (
-    <nav aria-label="Main navigation" className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
+    <nav aria-label="Main navigation" className={`fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
       scrolled 
         ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3' 
         : 'bg-transparent py-5'
@@ -73,7 +73,7 @@ const Navbar: React.FC = () => {
                 }`}
               >
                 {link.name}
-                <span aria-hidden="true" className={`absolute -bottom-1 left-0 h-0.5 transition-all duration-300 bg-accent ${
+                <span aria-hidden="true" className={`absolute -bottom-1 start-0 h-0.5 transition-all duration-300 bg-accent ${
                   isActive(link.href) ? 'w-full' : 'w-0 group-hover:w-full'
                 }`}></span>
               </Link>
@@ -136,7 +136,7 @@ const Navbar: React.FC = () => {
                     href={link.href}
                     className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-lg ${
                       isActive(link.href)
-                        ? 'text-white bg-white/10 border-l-2 border-accent'
+                        ? 'text-white bg-white/10 border-s-2 border-accent'
                         : 'text-gray-300 hover:text-white hover:bg-white/10'
                     }`}
                     onClick={() => setIsMenuOpen(false)}

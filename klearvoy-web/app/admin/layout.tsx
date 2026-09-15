@@ -23,7 +23,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {sidebarOpen && (
           <>
             <div className="drawer-overlay lg:hidden" onClick={() => setSidebarOpen(false)} />
-            <div className="fixed top-0 left-0 h-full z-50 lg:hidden">
+            <div className="fixed top-0 start-0 h-full z-50 lg:hidden">
               <AdminSidebar isOpen={true} onClose={() => setSidebarOpen(false)} />
             </div>
           </>
@@ -37,7 +37,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Hamburger — mobile only */}
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg transition-colors cursor-pointer -ml-1 mr-2"
+              className="lg:hidden p-2 rounded-lg transition-colors cursor-pointer -ms-1 me-2"
               style={{ color: 'var(--admin-text-secondary)' }}>
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -54,7 +54,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
                 返回网站
               </Link>
-              <div className="hidden sm:block text-right">
+              <div className="hidden sm:block text-end">
                 <p className="text-sm font-medium leading-tight" style={{ color: 'var(--admin-text)' }}>{user?.name || '管理员'}</p>
                 <p className="text-xs" style={{ color: 'var(--admin-text-muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
               </div>

@@ -118,6 +118,10 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
                       style={{ border: i !== 0 ? '1px solid var(--admin-border)' : 'none' }}>
                       <img src={url} alt={`图片 ${i + 1}`} className="w-full h-full object-cover cursor-grab active:cursor-grabbing" loading="lazy" />
                     </div>
+                    {/* 居中徽章：这里**刻意**用物理 left-1/2 而不是 start-1/2。
+                        `left-1/2` + `-translate-x-1/2` 是物理居中，LTR/RTL 下都居中；
+                        换成 start-1/2 后 RTL 会变成 right:50% 再向左平移自身宽度，
+                        结果偏掉半个元素宽——方向类全量清扫时别把它一起改了。 */}
                     {i === 0 && <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-blue-500 text-white z-10">主图</div>}
                     <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
                       {i > 0 && <button type="button" onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer" style={{ background: '#2563eb', color: '#fff' }}>主图</button>}

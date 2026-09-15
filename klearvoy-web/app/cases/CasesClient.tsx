@@ -313,7 +313,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                       onClick={(e) => openCase(c, e.currentTarget)}
                       aria-haspopup="dialog"
                       aria-label={t('cases.viewDetailsLabel', { name })}
-                      className="flex w-full cursor-pointer flex-col text-left sm:flex-row">
+                      className="flex w-full cursor-pointer flex-col text-start sm:flex-row">
                       <div className="relative h-56 w-full shrink-0 overflow-hidden bg-zinc-50 sm:h-auto sm:w-60">
                         {c.image ? (
                           <Image src={c.image} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
@@ -322,7 +322,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                             <svg aria-hidden="true" className="h-12 w-12 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                           </div>
                         )}
-                        <div className="absolute left-3 top-3">
+                        <div className="absolute start-3 top-3">
                           <span className={`inline-block rounded-lg px-2.5 py-1 text-xs font-medium ${sectorStyle(c.sector)}`}>{sectorLabel(c.sector)}</span>
                         </div>
                       </div>
@@ -381,10 +381,10 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 type="button"
                 onClick={closeModal}
                 aria-label={t('cases.closeDialog')}
-                className="absolute right-4 top-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80">
+                className="absolute end-4 top-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80">
                 <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
-              <div className="absolute bottom-4 left-4">
+              <div className="absolute bottom-4 start-4">
                 <span className={`inline-block rounded-lg px-3 py-1 text-xs font-medium ${sectorStyle(selectedCase.sector)}`}>
                   {sectorLabel(selectedCase.sector)}
                 </span>
