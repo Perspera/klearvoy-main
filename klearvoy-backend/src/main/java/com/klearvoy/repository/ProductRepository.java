@@ -55,4 +55,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @EntityGraph(attributePaths = "series")
     List<Product> findBySeriesId(Long seriesId);
+
+    /**
+     * OP-71：详情页"相关产品"此前靠 findAll(size=500) 拉全量再内存按 seriesId 过滤——
+     * 产品数超 500 后同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
+     * 同 seriesId 的产品按 createdAt desc 排序（与公开列表默认一致），由调用方传入 Pageable。
+     */
+    @EntityGraph(attributePaths = "series")
+    Page<Product> findBySeriesId(Long seriesId, Pageable pageable);
 }

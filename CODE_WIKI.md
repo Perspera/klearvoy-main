@@ -252,7 +252,7 @@ klearvoy-main/
 | Controller | 路由前缀 | 职责与关键端点 |
 |---|---|---|
 | **AuthController** | `/api/auth` | `POST /register`(公开,`@Valid`)、`POST /login`(公开,写 httpOnly Cookie)、`POST /logout`(公开,清 Cookie)、`GET /me`(已认证) |
-| **ProductController** | `/api/products` | 产品主数据 CRUD + 复制 + 批量删 + CSV 导出。`GET /`(分页+sortBy/sortDir+search+category)、`GET /{id}`、`GET /code/{companyCode}`、`GET /search`、`GET /material/{material}`、`GET /status/{status}`、`GET /check-code/{companyCode}`、`GET /export`(CSV+UTF-8 BOM)；写操作 ADMIN |
+| **ProductController** | `/api/products` | 产品主数据 CRUD + 复制 + 批量删 + CSV 导出。`GET /`(分页+sortBy/sortDir+search+category+seriesId；OP-71 起 `seriesId` 可选参数走分页查询，详情页相关产品不再拉全量)、`GET /{id}`、`GET /code/{companyCode}`、`GET /search`、`GET /material/{material}`、`GET /status/{status}`、`GET /check-code/{companyCode}`、`GET /export`(CSV+UTF-8 BOM)；写操作 ADMIN |
 | **SeriesController** | `/api/series` | 系列字典 CRUD；`GET` 加 `@Cacheable(value="series",key="'all'")` |
 | **MaterialController** | `/api/materials` | 材质字典 CRUD；`GET` 加 `@Cacheable(value="materials",...)` |
 | **InstallationMethodController** | `/api/installation-methods` | 安装方式字典 CRUD；`GET` 加 `@Cacheable(value="installationMethods",...)` |
@@ -462,7 +462,7 @@ MySQL 8.x
 | `/` | Client | 首页：Hero、关于简介、6 产品分类卡片、3 段工厂视频播放器(自定义进度条+播放列表)、CTA |
 | `/about` | Client | 公司介绍：Hero + 故事 + 4 项优势 |
 | `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成） |
-| `/products/[id]` | Server+Client+Skeleton | 服务端取产品 + 同系列相关产品(最多 3)，`notFound()` 兜底；loading 为骨架屏 |
+| `/products/[id]` | Server+Client+Skeleton | 服务端取产品 + 同系列相关产品(`GET /api/products?seriesId={id}&size=8`，排除当前产品后取最多 4 条，OP-71 起不再拉全量 500)，`notFound()` 兜底；loading 为骨架屏 |
 | `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤、弹窗看详情 |
 | `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤、弹窗读全文；输出 `CollectionPage` + `ItemList` |
 | `/contact` | Client | 联系表单；支持 URL 参数预填(`?subject=&message=`)用于"定制"跳转 |
@@ -474,7 +474,7 @@ MySQL 8.x
 **布局行为**：`ClientLayout` 中 `standalonePaths = ['/admin','/login','/register']`，三类路径不渲染公共 Navbar/Footer。
 
 > **注（已核实，2026-09）**：旧版维基记载 `/products` 前台列表页提供「搜索 + 材质/系列/安装方式筛选 + 排序」，**与实现不符**，已核实并更正：该页实际只有**系列**与**材质**两组筛选，全部在客户端完成，筛选状态同步到地址栏 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退；**没有搜索框，也没有排序控件，也没有安装方式筛选**。后端 `GET /api/products` 虽然支持 `page`/`size`/`search`/`sortBy`/`sortDir`，但前台未接入前三个以外的用法（该页固定 `page=0&size=500`，筛选在客户端二次处理）。
-> 相关遗留项（产品页缓存口径、相关产品改按 `seriesId` 精确取数、搜索/排序未接入）见《[优化点跟踪表](./docx/优化点.md)》§11。
+> 相关遗留项（产品页缓存口径、搜索/排序未接入）见《[优化点跟踪表](./docx/优化点.md)》§11。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
 >
 > **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
 > 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（`/news` 另有 `ItemList`），
