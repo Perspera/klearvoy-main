@@ -7,11 +7,10 @@ import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.service.AuthService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/users")
@@ -24,9 +23,13 @@ public class UserAdminController {
         this.authService = authService;
     }
 
+    /** 用户列表分页（OP-49 遗留）：与其余后台列表同形，返回 Spring {@code Page}。 */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<UserResponse>>> listUsers() {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getAllUsers()));
+    public ResponseEntity<ApiResponse<Page<UserResponse>>> listUsers(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getAllUsers(page, size, search)));
     }
 
     @GetMapping("/{id}")

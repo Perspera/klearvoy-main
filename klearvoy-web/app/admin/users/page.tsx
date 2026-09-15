@@ -10,13 +10,20 @@ export default function AdminUsers() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
 
-  const fetchUsers = async () => {
+  const fetchUsers = async (p: number, keyword: string) => {
     setLoading(true);
     try {
-      const res = await apiClient.getUsers();
+      const res = await apiClient.getUsers(p, 20, keyword || undefined);
       if (res.success && res.data) {
-        setUsers(res.data as UserResponse[]);
+        setUsers(res.data.content ?? []);
+        setTotalPages(res.data.totalPages ?? 0);
+        setTotalElements(res.data.totalElements ?? 0);
+        setPage(p);
       }
     } catch {
       setError('获取用户列表失败');
@@ -25,10 +32,21 @@ export default function AdminUsers() {
     }
   };
 
+  // 搜索下沉到服务端：分页之后若仍在前端过滤"已加载的这一页"，搜不到就等于
+  // "没有这个用户"——那是静默的错答案，而不是空结果。输入停 300ms 再发请求，
+  // 且新关键词一律回到第 1 页（否则会停在一个过滤后可能为空的页码上）。
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
   // 放在 fetchUsers 之后：effect 里引用"后面才声明的 const 函数"会触发
   // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
   // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => { fetchUsers(page, debouncedSearch); }, [page, debouncedSearch]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -95,7 +113,9 @@ export default function AdminUsers() {
       <div className="flex justify-between items-center flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold" style={adminText}>用户管理</h1>
-          <p className="text-sm mt-0.5" style={adminTextMuted}>管理注册用户，审核启用/禁用，变更角色</p>
+          <p className="text-sm mt-0.5" style={adminTextMuted}>
+            管理注册用户，审核启用/禁用，变更角色{totalElements > 0 ? ` · 共 ${totalElements} 位` : ''}
+          </p>
         </div>
         <div className="relative w-56">
           <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
@@ -129,7 +149,7 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {users.filter(u => !search || u.name?.includes(search) || u.email?.includes(search) || u.company?.includes(search)).map(user => (
+              {users.map(user => (
                 <tr key={user.id}
                   className="transition-colors"
                   style={{ borderBottom: '1px solid var(--admin-border)' }}
@@ -192,12 +212,23 @@ export default function AdminUsers() {
               ))}
               {users.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-center py-16" style={adminTextMuted}>暂无注册用户</td>
+                  <td colSpan={8} className="text-center py-16" style={adminTextMuted}>
+                    {debouncedSearch ? `没有匹配「${debouncedSearch}」的用户` : '暂无注册用户'}
+                  </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
+            <span className="text-sm" style={adminTextMuted}>第 {page + 1}/{totalPages} 页</span>
+            <div className="flex items-center gap-2">
+              <button onClick={() => setPage(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-lg disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+              <button onClick={() => setPage(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-lg disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
