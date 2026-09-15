@@ -12,6 +12,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -128,5 +131,21 @@ public class ProductServiceTest {
         assertThrows(OptimisticLockConflictException.class,
                 () -> productService.updateProduct(1L, new ProductUpdateRequest()));
         verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("OP-71：getProductsBySeriesId 走分页重载（带 Pageable），不走拉全量的 findBySeriesId(Long)")
+    void getProductsBySeriesId_usesPaginatedOverload() {
+        Pageable pageable = PageRequest.of(0, 8);
+        // 用真实空 Page 而非裸 mock：service 会调用 .map(...)，裸 mock 的 map 默认返回 null
+        // 导致断言拿到 null。空 Page 的 map 会返回新的空 Page，链路完整可断言。
+        Page<Product> stubPage = new org.springframework.data.domain.PageImpl<>(Collections.emptyList(), pageable, 0);
+        when(productRepository.findBySeriesId(7L, pageable)).thenReturn(stubPage);
+
+        var result = productService.getProductsBySeriesId(7L, pageable);
+
+        // 关键断言：分页重载被调，无参（拉全量）重载未被调
+        verify(productRepository).findBySeriesId(7L, pageable);
+        verify(productRepository, never()).findBySeriesId(7L);
     }
 }

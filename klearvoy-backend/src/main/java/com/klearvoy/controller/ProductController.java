@@ -53,9 +53,10 @@ public class ProductController {
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir,
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) String category) {
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long seriesId) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category);
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId);
         stripInternal(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -180,9 +181,10 @@ public class ProductController {
             @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "desc") String sortDir,
             @RequestParam(required = false) String search,
-            @RequestParam(required = false) String category) {
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long seriesId) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category);
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -200,7 +202,7 @@ public class ProductController {
             Set.of("createdAt", "updatedAt", "nameCn", "nameEn", "companyCode");
 
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
-                                                String search, String category) {
+                                                String search, String category, Long seriesId) {
         String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         Sort sort = sortDir.equalsIgnoreCase("asc")
                 ? Sort.by(sortField).ascending()
@@ -212,6 +214,10 @@ public class ProductController {
         }
         if (category != null && !category.isEmpty() && !category.equals("all")) {
             return productService.getProductsByMaterial(category, pageable);
+        }
+        // OP-71：详情页"相关产品"走 seriesId 分页查询，不再拉全量 500 条后内存过滤。
+        if (seriesId != null) {
+            return productService.getProductsBySeriesId(seriesId, pageable);
         }
         return productService.getAllProducts(pageable);
     }

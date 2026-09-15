@@ -30,13 +30,17 @@ const getProduct = cache(async function getProduct(id: number): Promise<ProductR
   return fetchJson<ProductResponse>(`/api/products/${id}`);
 });
 
-async function getAllProducts(): Promise<ProductResponse[]> {
+// OP-71：此前拉 /api/products?size=500 全量再内存按 seriesId 过滤到 4 条——
+// 产品超 500 条后同系列推荐会静默变少。后端已支持 ?seriesId= 分页查询，
+// 这里只取同系列前 8 条，再排除当前产品，最终留 4 条。
+async function getRelatedProducts(seriesId: number | null): Promise<ProductResponse[]> {
+  if (seriesId == null) return [];
   try {
-    const res = await fetchApi('/api/products?page=0&size=500');
+    const res = await fetchApi(`/api/products?seriesId=${seriesId}&page=0&size=8`);
     if (!res.ok) return [];
     const json = await res.json();
     if (json.success && json.data?.content && Array.isArray(json.data.content)) {
-      return json.data.content;
+      return json.data.content as ProductResponse[];
     }
     return [];
   } catch {
@@ -101,10 +105,9 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  // 获取同系列相关产品
-  const allProducts = await getAllProducts();
-  const relatedProducts = allProducts
-    .filter((p) => p.id !== product.id && p.seriesId === product.seriesId)
+  // 获取同系列相关产品（OP-71：改为后端按 seriesId 分页查询，不再拉全量 500 条）
+  const relatedProducts = (await getRelatedProducts(product.seriesId))
+    .filter((p) => p.id !== product.id)
     .slice(0, 4);
 
   // 面包屑结构化数据：与页面实际可见的面包屑（ProductDetailClient 顶部 Home / Products / 产品名）
