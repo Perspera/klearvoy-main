@@ -16,7 +16,8 @@
 - `npm run build` 跑不通（Next 清理 `.next` 时撞 safe-delete 批量删除配额，报 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。
   前端验证用 `npx tsc --noEmit` → `npm run lint` → `npm run test`。
 - `backup/*` 分支引用会被环境清除（reflog 仍在，可 `git update-ref` 恢复）。
-- Maven 不可直接用，用 java 直启 `org.codehaus.plexus.classworlds.launcher.Launcher`（命令见当日日志）。
+- Maven：`mvn`（bash 脚本）会找不到 Launcher，**用 `mvn.cmd`**：
+  `/c/Users/Praspera/.m2/wrapper/dists/apache-maven-3.9.9-bin/33b4b2b4/apache-maven-3.9.9/bin/mvn.cmd -B test`。
 
 ## 仓库约定
 
@@ -47,6 +48,9 @@
 3. **不给带 `sensitive` 的方法留"便捷重载"**：少参重载只能把安全属性默认成 false，而且会让
    Mockito 桩在加参数时**既不匹配也不报编译错**。只留单一签名 → 同类漂移直接编译不过。
 4. **乐观锁版本号取"必填"**：可选会让"忘了传"静默退化成"没有并发保护"。
+5. **新过滤维度加到既有端点而非另开端点**（OP-71）：`/api/products?seriesId=` 走的是 `queryProducts`
+   里已有的 `SORTABLE_FIELDS` 白名单 + `QueryGuard` + `stripInternal`——另开端点等于把这套约束
+   再抄一遍，抄一遍就会漂移（改了白名单忘了同步另一个端点）。**凡是能复用既有收敛路径的，一律复用**。
 
 **推论（改代码时按这个来）**：
 - 给方法加参数时，**先看旧签名还有没有调用方**；没有就删掉旧签名，别加重载。
@@ -59,7 +63,7 @@
 - 后端：Spring Boot 3.5.16 / Java 21 / Flyway（`db/migration/V1~V6`，当前 6 个迁移）/ H2 用于测试。
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
-  （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **242 用例全绿**。
+  （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
 - 前端测试：`npm run test`（vitest），基线 **119 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - **验证 Tailwind 类是否真的生成**：不要凭印象。临时目录里放 `input.css`
   （`@import "tailwindcss" source(none);` + 若干 `@source inline("类名");`），用
@@ -79,6 +83,9 @@
   两者都**要求 ADMIN**；prod profile 下由 `application-prod.yml` **整体关闭**（访问得 404）。
   两层独立，别只靠一层。要临时打开用 `SPRINGDOC_API_DOCS_ENABLED=true`。
   前端类型生成（`openapi-typescript`）**有意未装**，见 OP-77。
+- **Mock `Page` 用 `PageImpl`，别用裸 `Mockito.mock(Page.class)`**：service 经常 `.map(...)` 链式调用，
+  裸 mock 的 `.map` 默认返回 null，断言拿到 null 而非 stubbed 的 Page。
+  `new PageImpl<>(emptyList(), pageable, 0)` 的 map 会返回新空 Page，链路完整。
 
 
 ## 业务口径

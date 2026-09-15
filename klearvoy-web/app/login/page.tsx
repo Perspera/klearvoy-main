@@ -73,7 +73,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.email')}</label>
               <div className="relative">
-                <Envelope className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
+                <Envelope className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" weight="regular" />
                 <input type="email" id="email" name="email" value={formData.email}
                   onChange={handleChange} autoComplete="email" disabled={isSubmitting}
                   aria-invalid={!!errors.email}
@@ -87,7 +87,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.password')}</label>
               <div className="relative">
-                <Lock className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" weight="regular" />
+                <Lock className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" weight="regular" />
                 <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password}
                   onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
                   aria-invalid={!!errors.password}
@@ -98,7 +98,7 @@ const LoginPage: React.FC = () => {
                 <button type="button" onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   aria-pressed={showPassword}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 p-1 cursor-pointer">
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700 p-1 cursor-pointer">
                   <span className="text-xs font-medium">{showPassword ? t('auth.hidePassword') : t('auth.showPassword')}</span>
                 </button>
               </div>
