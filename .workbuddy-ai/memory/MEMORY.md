@@ -32,6 +32,11 @@
 - 代码注释文化：几乎每个决策都写「为什么」+ 缺陷溯源（含已修缺陷编号）。改动时保持这个习惯。
 - 前端设计语言：zinc 单色 + 黄铜（brass）刻线 eyebrow；刻意避开 AI 三栏卡片。**设计类改动（配色/圆角/字重/
   徽章配色）属于需用户拍板的范畴**（跟踪表 §10-9），不要自行决定审美。
+- **方向类一律用逻辑属性**（不是审美，是正确性，可直接改）：`ml/mr`→`ms/me`、`pl/pr`→`ps/pe`、
+  `left/right`→`start/end`、`text-left/right`→`text-start/end`、`border-l/r`→`border-s/e`，
+  内联样式 `borderRight`→`borderInlineEnd`。`ar`/`he` 是真 RTL 且翻译已就绪，**物理类只在 RTL 下
+  错位、LTR 下看不出来**。守卫在 `klearvoy-web/lib/rtl.test.ts`，例外要在 `ALLOWED_CLASSES` 登记，
+  别关测试。例外只有 `ProductForm` 的 `left-1/2 -translate-x-1/2` 物理居中。
 
 ## loud 优于 silent（本项目反复出现的一条主线）
 
@@ -55,7 +60,11 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **242 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **115 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **119 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- **验证 Tailwind 类是否真的生成**：不要凭印象。临时目录里放 `input.css`
+  （`@import "tailwindcss" source(none);` + 若干 `@source inline("类名");`），用
+  `@tailwindcss/postcss` + postcss 跑一遍看输出 CSS。用它确认过：`-start-4`/`-ms-1`/
+  `-start-[9999px]` 会生成；`rounded-l/r`、`border-l/r`、`text-left` **仍是物理属性**。
 - ⚠️ **Flyway 迁移不在测试覆盖范围内**：测试是 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`，
   迁移 SQL 只经过人工审查（`AFTER` 等 MySQL 语法 H2 也不支持，无法干跑）。**改迁移后必须人工复核**，
   并在快照的部署注意事项里标出来。
