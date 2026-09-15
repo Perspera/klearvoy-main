@@ -54,13 +54,24 @@ export default function AdminEditProduct() {
   useEffect(() => { fetchProduct(); }, [fetchProduct]);
 
   const handleSubmit = async (data: ProductFormData, uploadedUrls: string[]) => {
+    // 乐观锁（OP-49）：必须回传读取时的版本号。取不到就明确失败，而不是发一个
+    // 假的版本号——那只会把"读不到版本"变成后端一句难懂的 409。
+    if (!product || product.version === undefined) {
+      setFetchError('未取得该产品的版本号，请刷新页面后重试');
+      return;
+    }
     setIsSubmitting(true);
+    setFetchError('');
     try {
-      const payload: ProductUpdateRequest = { ...data, imagePaths: uploadedUrls };
+      const payload: ProductUpdateRequest = { ...data, imagePaths: uploadedUrls, version: product.version };
       const response = await apiClient.updateProduct(numericId, payload);
       if (response.success) {
         router.push('/admin/products?updated=1');
       }
+    } catch (err) {
+      // 409 = 期间已被他人改过：把后端文案（"内容已被他人修改，请刷新后重试"）如实显示，
+      // 不能笼统报"保存失败"——用户会以为是网络问题而反复重试，每次都覆盖回去。
+      setFetchError(err instanceof Error ? err.message : '保存失败');
     } finally {
       setIsSubmitting(false);
     }

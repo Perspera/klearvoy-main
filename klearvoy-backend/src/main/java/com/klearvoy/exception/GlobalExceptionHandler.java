@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -48,6 +49,32 @@ public class GlobalExceptionHandler {
         ErrorCode matched = matchErrorCode(ex.getMessage());
         String description = matched != null ? matched.getZh() : ex.getMessage();
         return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, ex.getMessage(), description, request);
+    }
+
+    /**
+     * 乐观锁冲突（OP-49 遗留）：客户端提交的版本号落后于库中记录 → 409。
+     *
+     * <p>单独映射成 409 而不是 400：这不是"参数写错了"，而是"数据在你编辑期间变了"，
+     * 前端要提示用户刷新重取，而不是让用户去改输入。
+     */
+    @ExceptionHandler(OptimisticLockConflictException.class)
+    public ResponseEntity<ApiResponse<Object>> handleOptimisticLockConflict(
+            OptimisticLockConflictException ex, HttpServletRequest request) {
+        log.warn("Optimistic lock conflict: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
+        ErrorCode matched = matchErrorCode(ex.getMessage());
+        ErrorCode code = matched != null ? matched : ErrorCode.CONFLICT;
+        return build(code, HttpStatus.CONFLICT, ex.getMessage(), code.getZh(), request);
+    }
+
+    /**
+     * Hibernate 自己在 UPDATE 时发现的版本不一致（两个事务在同一窗口交错）。
+     * Spring 会把 JPA 的 OptimisticLockException 翻译成这个类型，若不接管就会落到 500。
+     */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiResponse<Object>> handleSpringOptimisticLockFailure(
+            ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+        log.warn("Optimistic lock failure [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return build(ErrorCode.CONFLICT, HttpStatus.CONFLICT, request);
     }
 
     private ErrorCode matchErrorCode(String message) {

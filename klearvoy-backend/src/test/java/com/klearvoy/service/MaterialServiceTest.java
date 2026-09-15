@@ -46,6 +46,8 @@ class MaterialServiceTest {
         m.setId(id);
         m.setCode(code);
         m.setName(name);
+        // 乐观锁（OP-49）：已落库的实体版本号非 null，测试实体要如实建模
+        m.setVersion(0L);
         return m;
     }
 
@@ -144,6 +146,7 @@ class MaterialServiceTest {
 
         DictUpdateRequest req = new DictUpdateRequest();
         req.setName("阳极氧化铝"); // code 为 null
+        req.setVersion(0L);
 
         DictResponse resp = service.update(1L, req);
 
@@ -157,7 +160,7 @@ class MaterialServiceTest {
         when(repository.findById(404L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.update(404L, new DictUpdateRequest("x", null, null, null, null)));
+                () -> service.update(404L, new DictUpdateRequest("x", null, null, null, null, 0L)));
         verify(repository, never()).save(any(Material.class));
     }
 

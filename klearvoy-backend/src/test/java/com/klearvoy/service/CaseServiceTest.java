@@ -3,6 +3,7 @@ package com.klearvoy.service;
 import com.klearvoy.dto.request.CaseRequest;
 import com.klearvoy.dto.response.CaseResponse;
 import com.klearvoy.entity.CaseEntity;
+import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.CaseRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,8 @@ class CaseServiceTest {
         e.setTitle(title);
         e.setStatus(status);
         e.setSortOrder(0);
+        // 乐观锁（OP-49）：已落库的实体版本号非 null，测试实体要如实建模
+        e.setVersion(0L);
         return e;
     }
 
@@ -54,6 +57,7 @@ class CaseServiceTest {
         CaseRequest r = new CaseRequest();
         r.setTitle(title);
         r.setStatus(status);
+        r.setVersion(0L);
         return r;
     }
 
@@ -122,6 +126,7 @@ class CaseServiceTest {
 
         CaseRequest req = new CaseRequest();
         req.setTitle("新标题");
+        req.setVersion(0L);
 
         CaseResponse resp = service.update(1L, req);
 
@@ -136,6 +141,33 @@ class CaseServiceTest {
         when(repository.findById(404L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.update(404L, request("x", null)));
+        verify(repository, never()).save(any(CaseEntity.class));
+    }
+
+    @Test
+    @DisplayName("乐观锁：提交的版本落后于库中版本 → 409 冲突，且不落库")
+    void updateStaleVersionConflicts() {
+        CaseEntity existing = caseEntity(1L, "原标题", "PUBLISHED");
+        existing.setVersion(3L);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CaseRequest req = request("我的改动", "PUBLISHED");
+        req.setVersion(1L);
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.update(1L, req));
+        verify(repository, never()).save(any(CaseEntity.class));
+    }
+
+    @Test
+    @DisplayName("乐观锁：未回传版本号 → 拒绝（可选会让并发保护静默失效）")
+    void updateWithoutVersionRejected() {
+        CaseEntity existing = caseEntity(1L, "原标题", "PUBLISHED");
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        CaseRequest req = request("我的改动", "PUBLISHED");
+        req.setVersion(null);
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.update(1L, req));
         verify(repository, never()).save(any(CaseEntity.class));
     }
 

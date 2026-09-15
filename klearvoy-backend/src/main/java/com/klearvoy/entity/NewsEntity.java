@@ -25,6 +25,11 @@ public class NewsEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 乐观锁版本号（OP-49 遗留）：更新请求须回传读取时的值，不一致即 409，防并发编辑互相覆盖。 */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
     @Column(nullable = false, length = 200)
     private String title;
 

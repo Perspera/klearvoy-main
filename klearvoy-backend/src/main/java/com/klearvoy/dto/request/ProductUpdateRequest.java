@@ -43,6 +43,12 @@ public class ProductUpdateRequest {
 
     private List<String> imagePaths;
 
+    /**
+     * 乐观锁版本号（OP-49 遗留）：必填，值为读取该产品时响应里的 {@code version}。
+     * 缺失或不一致都会被拒绝——可选的话，"忘了传"就静默退化成"没有并发保护"。
+     */
+    private Long version;
+
     public List<String> getImagePaths() {
         if ((imagePaths == null || imagePaths.isEmpty()) && imagePath != null && !imagePath.isEmpty()) {
             return java.util.Collections.singletonList(imagePath);

@@ -5,6 +5,7 @@ import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
 import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.repository.SeriesRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,8 @@ class SeriesServiceTest {
         s.setNameEn(nameEn);
         s.setSlug(slug);
         s.setDescription("");
+        // 乐观锁（OP-49）：已落库的实体版本号非 null，测试实体要如实建模
+        s.setVersion(0L);
         return s;
     }
 
@@ -115,7 +118,7 @@ class SeriesServiceTest {
         when(repository.findById(1L)).thenReturn(Optional.of(series(1L, "旋钮", "Knob", "knob")));
         when(repository.save(any(Series.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        DictResponse resp = service.update(1L, new DictUpdateRequest(null, null, "Knob Handle Series", null, null));
+        DictResponse resp = service.update(1L, new DictUpdateRequest(null, null, "Knob Handle Series", null, null, 0L));
 
         assertEquals("knob", resp.getSlug(), "没传 slug 不该被动");
         assertEquals("Knob Handle Series", resp.getNameEn());
@@ -128,7 +131,7 @@ class SeriesServiceTest {
         when(repository.findById(1L)).thenReturn(Optional.of(series(1L, "旋钮", "Knob", "knob")));
         when(repository.save(any(Series.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        DictResponse resp = service.update(1L, new DictUpdateRequest(null, null, null, "", null));
+        DictResponse resp = service.update(1L, new DictUpdateRequest(null, null, null, "", null, 0L));
 
         assertNull(resp.getSlug());
     }
@@ -139,10 +142,22 @@ class SeriesServiceTest {
         when(repository.findById(1L)).thenReturn(Optional.of(series(1L, "旋钮", "Knob", "knob")));
         when(repository.existsBySlugAndIdNot("taken", 1L)).thenReturn(true);
         assertThrows(BusinessException.class,
-                () -> service.update(1L, new DictUpdateRequest(null, null, null, "taken", null)));
+                () -> service.update(1L, new DictUpdateRequest(null, null, null, "taken", null, 0L)));
 
         when(repository.existsBySlugAndIdNot("knob", 1L)).thenReturn(false);
         when(repository.save(any(Series.class))).thenAnswer(inv -> inv.getArgument(0));
-        assertEquals("knob", service.update(1L, new DictUpdateRequest(null, null, null, "knob", null)).getSlug());
+        assertEquals("knob", service.update(1L, new DictUpdateRequest(null, null, null, "knob", null, 0L)).getSlug());
+    }
+
+    @Test
+    @DisplayName("乐观锁：字典更新同样比对版本，落后即 409（三个字典服务共用同一处守卫）")
+    void updateStaleVersionConflicts() {
+        Series existing = series(1L, "旋钮", "Knob", "knob");
+        existing.setVersion(2L);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        assertThrows(OptimisticLockConflictException.class,
+                () -> service.update(1L, new DictUpdateRequest("新名", null, null, null, null, 1L)));
+        verify(repository, never()).save(any(Series.class));
     }
 }
