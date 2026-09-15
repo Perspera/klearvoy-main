@@ -1,6 +1,8 @@
 
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
@@ -21,9 +23,11 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
 
 @Service
 public class AuthService {
@@ -160,10 +164,24 @@ public class AuthService {
         return convertToUserResponse(user);
     }
 
-    public List<UserResponse> getAllUsers() {
-        return userRepository.findAll().stream()
-                .map(this::convertToUserResponse)
-                .collect(java.util.stream.Collectors.toList());
+    /**
+     * 用户列表（OP-49 遗留：此前 {@code findAll()} 一次性返回全表）。
+     *
+     * <p>排序与其余后台列表口径一致（{@code createdAt} 倒序）——分页必须有**确定**的顺序，
+     * 否则翻页时同一行可能重复出现或被跳过。此处 {@code createdAt} 由 {@code @PrePersist}
+     * 写入，同一微秒内创建的并列概率可忽略。
+     *
+     * <p>{@code search} 非空时按姓名/邮箱/公司过滤，过滤在 DB 层完成（见
+     * {@link UserRepository#searchByKeyword}）。
+     */
+    public Page<UserResponse> getAllUsers(int page, int size, String search) {
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                Sort.by("createdAt").descending()) /* OP-44 */;
+        String keyword = search == null ? "" : search.trim();
+        Page<User> users = keyword.isEmpty()
+                ? userRepository.findAll(pageable)
+                : userRepository.searchByKeyword(LikePattern.escape(keyword.toLowerCase()), pageable);
+        return users.map(this::convertToUserResponse);
     }
 
     public UserResponse updateUserStatus(Long id, Boolean enabled) {

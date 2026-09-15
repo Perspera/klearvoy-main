@@ -606,8 +606,10 @@ class ApiClient {
 
   // ====== 用户管理 ======
 
-    async getUsers(): Promise<ApiResponse<UserResponse[]>> {
-        const r = await this.request(`${API_BASE_URL}/api/admin/users`, { method: 'GET', headers: this.getHeaders() });
+    async getUsers(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<UserResponse>>> {
+        const params = new URLSearchParams({ page: String(page), size: String(size) });
+        if (search) params.set('search', search);
+        const r = await this.request(`${API_BASE_URL}/api/admin/users?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
     async updateUserStatus(id: number, enabled: boolean): Promise<ApiResponse<UserResponse>> {

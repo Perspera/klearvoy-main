@@ -1,6 +1,7 @@
 
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ProductResponse;
@@ -208,13 +209,8 @@ public class ProductService {
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.searchByKeyword(escapeLike(keyword), pageable)
+        return productRepository.searchByKeyword(LikePattern.escape(keyword), pageable)
                 .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
-    }
-
-    /** OP-44：LIKE 通配符转义（配合 ProductRepository 的 ESCAPE '\'）——防 `%%%` 全表扫描放大。 */
-    private String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
@@ -287,7 +283,7 @@ public class ProductService {
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
         List<Product> products;
         if (search != null && !search.isEmpty()) {
-            products = productRepository.searchByKeyword(escapeLike(search), Pageable.unpaged()).getContent();
+            products = productRepository.searchByKeyword(LikePattern.escape(search), Pageable.unpaged()).getContent();
         } else if (category != null && !category.isEmpty() && !category.equals("all")) {
             products = productRepository.findByMaterial(category, Pageable.unpaged()).getContent();
         } else {

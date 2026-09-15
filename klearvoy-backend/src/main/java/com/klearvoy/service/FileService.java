@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
@@ -314,12 +315,7 @@ public class FileService {
             return null;
         }
         // OP-44：转义 LIKE 通配符（配合 FileRepository 的 ESCAPE '\'）——此前 `%%%` 会全表扫描放大
-        return escapeLike(search.toLowerCase());
-    }
-
-    /** LIKE 通配符转义：%/_/反斜杠按字面量匹配。 */
-    private String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return LikePattern.escape(search.toLowerCase());
     }
 
     private void validateFile(MultipartFile file, String businessType) {

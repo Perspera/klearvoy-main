@@ -110,7 +110,7 @@ export default function AdminDashboard() {
   const fetchDashboardData = useCallback(async () => {
     try {
       const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
-        apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(),
+        apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(0, 500),
       ]);
       const now = new Date();
       const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -149,8 +149,12 @@ export default function AdminDashboard() {
       }
       let ut = 0, um = 0;
       if (usersRes.success && usersRes.data) {
-        allUsers = usersRes.data as UserResponse[];
-        ut = allUsers.length; um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
+        // 用户列表已改分页：content 是本页数据，总数必须取 totalElements
+        // （此前按数组长度算，分页后会把"用户总数"静默变成"第一页条数"）。
+        const ud = usersRes.data as unknown as PageResponse<UserResponse>;
+        allUsers = ud.content ?? [];
+        ut = ud.totalElements ?? allUsers.length;
+        um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
       }
       setStats({ products: { total: pt, monthly: pm }, series: sc, contacts: { total: ct, monthly: cm }, users: { total: ut, monthly: um } });
 
