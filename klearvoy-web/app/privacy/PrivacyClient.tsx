@@ -21,7 +21,9 @@ export default function PrivacyClient() {
 
   return (
     <div className="min-h-dvh bg-[#f9fafb]">
-      <div className="max-w-3xl mx-auto px-6 py-20 lg:py-28">
+      {/* 顶部让位由 ClientLayout 的 <main> 统一负责（本页无深色 hero，导航栏是实底 fixed），
+          这里只留底部内边距，否则会叠出两倍空隙。 */}
+      <div className="max-w-3xl mx-auto px-6 pb-20 lg:pb-28">
         <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-500 mb-4">
           Klearvoy
         </p>
