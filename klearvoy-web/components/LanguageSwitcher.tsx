@@ -296,7 +296,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
                 role="option"
                 aria-selected={isSelected}
                 onClick={() => handleSelect(lang.code)}
-                className={`w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-accent/15 ${
+                className={`w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-accent/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-hover ${
                   isSelected
                     ? 'bg-accent/10 text-accent-hover font-semibold'
                     : 'text-zinc-700 hover:bg-zinc-50'

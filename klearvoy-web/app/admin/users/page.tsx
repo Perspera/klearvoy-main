@@ -165,7 +165,7 @@ export default function AdminUsers() {
                     <select
                       value={user.role || 'USER'}
                       onChange={e => changeRole(user, e.target.value)}
-                      className="px-2 py-1 rounded-2xl text-xs font-medium focus:outline-none cursor-pointer"
+                      className="px-2 py-1 rounded-2xl text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 cursor-pointer"
                       style={{
                         background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
                         color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',

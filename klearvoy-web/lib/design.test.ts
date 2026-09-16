@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { scan, stripComments } from './sourceScan';
+import { readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { PROJECT_ROOT, SCAN_DIRS, collectSourceFiles, scan, stripComments } from './sourceScan';
 import { BADGE_STYLE } from './design';
 
 /**
@@ -7,7 +9,7 @@ import { BADGE_STYLE } from './design';
  *
  * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
  * 只有一种图标字重（在 components/icons 内统一决定，调用点不得自传 weight）、只有一种标题字重（600）、
- * 以及黄铜底上不出现白字（对比度不达标）。
+ * 以及黄铜底上不出现白字（对比度不达标）、删了 outline 必须给焦点环。
  *
  * **为什么值得一个测试**：这批统一改了 200 多处类名，而"改完"和"守住"是两件事。
  * 混用是逐个文件累积出来的——每次单看一个文件都合理（`bg-gray-900` 和 `bg-zinc-900`
@@ -50,7 +52,6 @@ const WEIGHT_AT_CALLSITE = /\bweight=["{]/g;
 
 /** 已删除的 token / 类名，写出来就是漂移。 */
 const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
-
 /**
  * 黄铜底 + 白字。
  *
@@ -59,6 +60,73 @@ const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
  * 按行匹配：同一行里同时出现 `bg-accent` 与 `text-white` 即报（含 hover 变体）。
  */
 const BRASS_WITH_WHITE_TEXT = /[^\n]*(?:bg-accent[^\n]*text-white|text-white[^\n]*bg-accent)[^\n]*/g;
+
+/**
+ * `focus:outline-none` 必须配焦点环。
+ *
+ * 写 `focus:outline-none` 是一句**主动声明**——"我要接管焦点样式"。只写这一句、
+ * 不给替代，等于把键盘用户唯一的焦点指示抹掉（WCAG 2.4.7）；对可见的按钮来说，
+ * 效果就是"Tab 过去之后不知道焦点在哪"。OP-10 的导航栏汉堡按钮就是这么漏的
+ * （`.btn-*` 三档都内置了 focus-visible 环，但手写 className 的地方不受它保护）。
+ *
+ * **为什么按整个 className 值判、而不是按行**：className 可能是模板字符串
+ * （`focus:outline-none ${cond ? 'focus:ring-2' : ''}`），条件分支会落到不同行。
+ * 按行判会放过"ring 写在下一行"的写法。这里把 `className=` 后面的表达式原文抽出来
+ * （字符串字面量 + 括号配平），只要里面出现过 focus ring 就算数。
+ *
+ * 只认 `focus:ring-*` / `focus-visible:ring-*`：只在 hover 时出现的环不算焦点指示。
+ */
+const OUTLINE_NONE = /focus(-visible)?:outline-none/;
+const FOCUS_RING = /focus(-visible)?:ring(?!-offset)/;
+
+/**
+ * 抽出源码里所有 `className=` 后面的表达式原文。
+ *
+ * 支持两种形态：`className="…"`（引号串）与 `className={…}`（按花括号配平取整块）。
+ * 取不到的（例如 `className={someVar}` 变量间接引用）只拿到变量名，不匹配即跳过——
+ * 这是有意为之：静态扫不到的东西不该**假装**扫到了。
+ */
+function classNameExpressions(source: string): string[] {
+  const out: string[] = [];
+  const re = /className=(\{|"|'|`)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source))) {
+    const open = m[1];
+    const start = re.lastIndex;
+    if (open === '"' || open === "'") {
+      const end = source.indexOf(open, start);
+      out.push(end === -1 ? source.slice(start) : source.slice(start, end));
+      continue;
+    }
+    // `{…}`：按花括号配平（模板字符串里的 `${}` 也是花括号，配平天然处理）
+    let depth = 1;
+    let i = start;
+    while (i < source.length && depth > 0) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}') depth--;
+      i++;
+    }
+    out.push(source.slice(start, i - 1));
+  }
+  return out;
+}
+
+/** 扫出"删了 outline 又没给焦点环"的位置。 */
+function focusRingOffenders(): string[] {
+  const hits: string[] = [];
+  for (const dir of SCAN_DIRS) {
+    for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+      const source = stripComments(readFileSync(file, 'utf8'));
+      for (const expr of classNameExpressions(source)) {
+        if (!OUTLINE_NONE.test(expr)) continue;
+        if (FOCUS_RING.test(expr)) continue;
+        const line = source.slice(0, source.indexOf(expr)).split('\n').length;
+        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}`);
+      }
+    }
+  }
+  return hits;
+}
 
 describe('设计口径守卫', () => {
   it('不使用冷灰 gray-*（全站灰阶统一 zinc）', () => {
@@ -98,8 +166,17 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
-  it('不引用已删除的 accent-dark / font-heading', () => {
-    const offenders = scan(DEAD_TOKENS);
+  it('删了 outline 就必须给焦点环（focus:outline-none 不能裸奔）', () => {
+    const offenders = focusRingOffenders();
+    expect(
+      offenders,
+      `写 focus:outline-none 等于声明"我接管焦点样式"，那就必须给出替代。\n` +
+        `键盘用户 Tab 到这里会看不到焦点在哪（WCAG 2.4.7）。补 focus-visible:ring-2 即可\n` +
+        `（鼠标点击不显示、键盘导航显示）：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('不引用已删除的 accent-dark / font-heading', () => {    const offenders = scan(DEAD_TOKENS);
     expect(
       offenders,
       `--accent-dark 已收敛为 --accent-hover（同色相加深档）；--font-heading 与 --font-sans ` +
@@ -108,8 +185,7 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
-  it('黄铜底上不出现白字（对比度 2.34:1 不达标）', () => {
-    const offenders = scan(BRASS_WITH_WHITE_TEXT);
+  it('黄铜底上不出现白字（对比度 2.34:1 不达标）', () => {    const offenders = scan(BRASS_WITH_WHITE_TEXT);
     expect(
       offenders,
       `白字在 --accent (#C4A484) 上只有 2.34:1，低于 AA 文本 4.5:1 / 非文本 3:1。` +
@@ -159,6 +235,18 @@ describe('设计口径守卫', () => {
     expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-zinc-900"')).toEqual([]);
     expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-white"').length).toBe(1);
     expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="hover:bg-accent hover:text-white"').length).toBe(1);
+
+    // 焦点环：删了 outline 有 ring 才放过；只 hover 出现环不算焦点指示
+    const hasRing = (cls: string) => FOCUS_RING.test(cls);
+    expect(hasRing('focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70')).toBe(true);
+    expect(hasRing('focus:outline-none focus:ring-2')).toBe(true);
+    expect(hasRing('focus:outline-none cursor-pointer')).toBe(false);
+    // ring-offset 不是环本身
+    expect(hasRing('focus:outline-none focus:ring-offset-2')).toBe(false);
+    // hover 才出现的环不能当焦点指示
+    expect(hasRing('focus:outline-none hover:ring-2')).toBe(false);
+    // 没删 outline 的元素不受这条管（浏览器默认环还在）
+    expect(OUTLINE_NONE.test('w-full rounded-2xl outline-none focus:ring-2')).toBe(false);
   });
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {

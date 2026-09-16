@@ -17,8 +17,10 @@
  * ## 标题字重：600
  * base 层 `h1~h6` 就是 600（此前是 700，但六个主页面几乎每处都覆盖回 600）。
  *
- * ## 图标笔触：strokeWidth 2
- * 统一为 2（此前 1.5×22 处 / 2×73 处 / 2.5×1 处混用）。
+ * ## 图标字重：bold
+ * 内部包装 `@phosphor-icons/react/dist/ssr`，字重统一取 `bold`（最接近此前 2px/24 描边的视觉）。
+ * 调用点**不得自传 `weight`**——档位在 `components/icons` 内统一决定。
+ * （Phosphor 没有 `strokeWidth`，只有 weight 体系，所以"统一笔触"与"迁 Phosphor"是互斥的两套。）
  *
  * ## 灰阶：只有 zinc
  * 冷灰 `gray-*`（Tailwind 默认灰，偏蓝）整套已从 `globals.css` 删除。
