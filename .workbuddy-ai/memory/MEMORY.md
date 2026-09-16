@@ -37,7 +37,14 @@
   直接拿不同时间点/不同 dev 会话的截图比会被**环境噪声**骗（实测页脚曾出现 2% 差异，
   放大看是文字**抗锯齿模式**不同，不是代码改动）；③ 定位差异用**网格热力图**（24×12 单元），
   比只看总数有用得多（本次首页仅左下角 120×75 一处，是 Next.js 开发指示器徽章，dev-only）。
-- **无头量计算样式时，读数本身有四个坑**（都实测踩过，每次都差点把正确实现判成坏的）：
+- ⚠️ **改了 `globals.css` 后，必须确认新规则真在"被服务的 CSS"里**——踩过两次：
+  浏览器里量到的还是旧规则（`getComputedStyle` 给出的是 Chrome 的 UA 兜底环，不是自己写的那条）。
+  **根因是端口上还挂着上一个 dev server 进程**（Next 会提示 `Run taskkill /PID xxxx /F to stop it`），
+  不是 HMR 也不是 `.next` 缓存。排查方法：递归遍历 `document.styleSheets`（`@layer` 里的规则
+  顶层看不到）搜选择器文本。**改了 globals.css 就先重启 dev server**。
+- ⚠️ **别 `rm -rf .next`**：会撞 safe-delete 批量配额（`SAFE_DELETE_BULK_CONFIRM_REQUIRED`，
+  动辄上千个文件）。要清缓存用别的方式，或直接不删（重启 server 就够）。
+- **无头量计算样式时，读数本身有五个坑**（都实测踩过，每次都差点把正确实现判成坏的）：
   ① **程序化 `el.focus()` 不触发 `:focus-visible`** → 读到的焦点环是浏览器兜底环，**不可信**；
   必须用真实 `page.keyboard.press('Tab')` 走到目标。
   ② **Tab 之后不能立刻读**：控件普遍带 `transition-colors`/`transition-all`，而
@@ -48,6 +55,8 @@
   （**先 `DOM.enable` + `CSS.enable`**，否则报 "CSS agent was not enabled"）。
   ④ **对比度要按层合成**：`outline-offset > 0` 时环画在元素**外面**，衬的是**父级**背景，
   而父级背景常是半透明 `rgba(...)`——要沿祖先链从外往里合成，不能拿元素自身背景算。
+  ⑤ **要扫一段范围、别只采一个像素**：`outline-offset: 0` 的环画在边框盒**外侧**，
+     只采"边框那一列"会读到"无变化"（以为没生效）。扫 `left-4 … left+2` 取对比度最高的那个。
 
 ## 仓库约定
 
@@ -110,18 +119,27 @@
   **后台源码里不许写 `outline-none`/`outline-hidden`**——它们在 `@layer utilities`，
   层序 `theme→base→components→utilities` **后面的层赢、与选择器优先级无关**（实测：作用域规则
   特异性 (0,3,0) 也赢不过 utilities），写一个就盖掉规则。守卫同文件里，且**同时断言那条规则还在**。
-- ⚠️ **公开页还有 3 处弱焦点指示未修**：`login`/`register` 的 `inputClass` 用 JS `focused` 状态加
-  `ring-2 ring-zinc-50`（白底 **1.02:1**，等于没有）、`download/DownloadClient.tsx:91` 只有
-  `focus:border-zinc-400`（1px 边框变色）。机制与后台不同，需单独立项。
+- **公开页表单控件的焦点环也由一条作用域规则统一提供**（OP-81）：
+  `main :is(input, select, textarea):focus-visible { outline: 2px solid rgba(24,24,27,0.55) }`
+  （对白底 **3.87:1**）。改之前 17 个控件的焦点指示**全部**低于 3:1（login/register 1.41:1、
+  register 的 select 因**漏挂 onFocus/onBlur** 完全没有焦点态、contact/download 2.51–2.62:1）。
+  **别给表单控件写 `outline-none`**（utilities 层会盖掉它）。login/register 的 JS `focused` 状态
+  已删掉改纯 CSS——状态驱动要求每个控件都记得挂 handler，正是漏挂的来源。
+  `.btn-primary`/`.btn-secondary` 的焦点环外层是 `rgba(24,24,27,0.55)`（**3.89:1**，原 0.4 只有 2.51:1）。
+- **后台悬停一律用 CSS**（OP-82）：不得 `onMouseEnter`/`onMouseLeave` 直接改 `style`——
+  内联样式优先级最高、会挡住所有 CSS 状态。表格行由 `.admin-dark tbody tr:hover` 统一提供，
+  其余挂 `hover:bg-[var(--admin-bg-hover)]` 这类任意值类；**会改文字色的必须把基色从内联搬进
+  className**（不搬则内联优先、hover 类不起作用）。`Sidebar` 的 `setHovering` 是**布局逻辑**
+  （悬停展开）不是样式，**保留**。
 - **图标只有单一来源 `components/icons/index.tsx`**（38 个具名组件）：页面里**不再手写 `<svg>` 图标**，  守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"` 的内联 svg（**绝对规则，零白名单**——Phosphor 的
   viewBox 是 `0 0 256 256`，语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径图形天然不匹配）。
   尺寸走 `size` prop（不用 `w-4 h-4`）、颜色走父级 `text-*`、默认 `aria-hidden="true"`。
   **方向性图标内置 `rtl:rotate-180` 且用逻辑方向命名**（`ChevronStart`/`ChevronEnd`，不是 left/right）
   ——调用方**不要**自己写镜像类。`lib/rtl.test.ts` 抓不到"图标该不该镜像"（它只管物理类名），
   所以这条只能靠"收敛 + 内置"来保证。
-- **守卫**：`lib/design.test.ts`（13 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 调用点自传 weight /
+- **守卫**：`lib/design.test.ts`（15 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 调用点自传 weight /
   已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字 / 删了 outline 不给焦点环 /
-  后台写 `outline-none` + 作用域规则必须仍在；`lib/rtl.test.ts`（4）拦物理方向类；
+  后台写 `outline-none` + 作用域规则必须仍在 / **焦点指示色比 zinc-500 浅** / **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4）拦物理方向类；
   `lib/icon.test.ts`（3）拦手写图标（viewBox 24 绝对规则）；`lib/navTheme.test.ts`（6）拦导航栏名单↔源码脱节。
   前两者的扫描器共用 `lib/sourceScan.ts`。
   守卫含**防空转断言**（如 `scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
@@ -159,7 +177,7 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **164 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **166 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - **lint 基线是 `0 errors`**（约 38 warnings 是既有的，别去"修"）。⚠️ **CI 的门禁口径是 lint 0 errors**，
   所以"warning 涨了"不算事、"error 涨了"等于 CI 红。**每次改完前端必须真跑一遍 `npm run lint`**——
   曾有一个 `require()` 让 lint 长期带 1 个 error（`scripts/smoke.mjs`，D4 批引入时只跑了 smoke 没跑 lint），
