@@ -21,7 +21,6 @@ export default function RegisterPage() {
   const [sub, setSub] = useState(false);
   const [ok, setOk] = useState(false);
   const [showPw, setShowPw] = useState(false);
-  const [focused, setFocused] = useState<string | null>(null);
 
   const ch = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -55,8 +54,13 @@ export default function RegisterPage() {
     finally { setSub(false); }
   };
 
-  const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none
-    ${errs[name] ? 'border-red-300 ring-2 ring-red-50' : focused === name ? 'border-zinc-300 ring-2 ring-zinc-50' : 'border-zinc-200'} ${sub ? 'opacity-50' : ''}`;
+  /* 焦点样式改由 CSS 提供（`globals.css` 里 `main :is(input,select,textarea):focus-visible`
+     的默认 2px 深灰环，对白底 3.87:1）。此前用 `focused` 状态加
+     `border-zinc-300 ring-2 ring-zinc-50`，实测只有 **1.41:1**；更要紧的是它要求每个
+     控件都挂上 onFocus/onBlur —— 下面那个 `select#source` 就漏了，**完全没有焦点态**
+     （实测边框色不变、1.21:1）。改成 CSS 后漏挂不再可能。 */
+  const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200
+    ${errs[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200'} ${sub ? 'opacity-50' : ''}`;
 
   if (ok) {
     return (
@@ -88,20 +92,20 @@ export default function RegisterPage() {
           {errs.general && <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{errs.general}</div>}
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field id="name" label={t('auth.name')} req err={errs.name}><input type="text" id="name" name="name" value={fd.name} onChange={ch} aria-invalid={!!errs.name} aria-describedby={errs.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('auth.namePlaceholder')} disabled={sub} onFocus={()=>setFocused('name')} onBlur={()=>setFocused(null)} /></Field>
-              <Field id="company" label={t('auth.company')} req err={errs.company}><input type="text" id="company" name="company" value={fd.company} onChange={ch} aria-invalid={!!errs.company} aria-describedby={errs.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('auth.companyPlaceholder')} disabled={sub} onFocus={()=>setFocused('company')} onBlur={()=>setFocused(null)} /></Field>
+              <Field id="name" label={t('auth.name')} req err={errs.name}><input type="text" id="name" name="name" value={fd.name} onChange={ch} aria-invalid={!!errs.name} aria-describedby={errs.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('auth.namePlaceholder')} disabled={sub} /></Field>
+              <Field id="company" label={t('auth.company')} req err={errs.company}><input type="text" id="company" name="company" value={fd.company} onChange={ch} aria-invalid={!!errs.company} aria-describedby={errs.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('auth.companyPlaceholder')} disabled={sub} /></Field>
             </div>
-            <Field id="email" label={t('auth.email')} req err={errs.email}><input type="email" id="email" name="email" value={fd.email} onChange={ch} autoComplete="email" aria-invalid={!!errs.email} aria-describedby={errs.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} disabled={sub} onFocus={()=>setFocused('email')} onBlur={()=>setFocused(null)} /></Field>
+            <Field id="email" label={t('auth.email')} req err={errs.email}><input type="email" id="email" name="email" value={fd.email} onChange={ch} autoComplete="email" aria-invalid={!!errs.email} aria-describedby={errs.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} disabled={sub} /></Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field id="password" label={t('auth.password')} req err={errs.password}><div className="relative"><input type={showPw?'text':'password'} id="password" name="password" value={fd.password} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.password} aria-describedby={errs.password ? 'password-error' : undefined} className={ic('password')} placeholder={t('auth.passwordPlaceholder')} disabled={sub} onFocus={()=>setFocused('password')} onBlur={()=>setFocused(null)} /><button type="button" onClick={()=>setShowPw(!showPw)} aria-label={showPw ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={showPw} className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-500 hover:text-zinc-700 cursor-pointer">{showPw?t('auth.hidePassword'):t('auth.showPassword')}</button></div></Field>
-              <Field id="confirmPassword" label={t('auth.confirmPassword')} req err={errs.confirmPassword}><input type="password" id="confirmPassword" name="confirmPassword" value={fd.confirmPassword} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.confirmPassword} aria-describedby={errs.confirmPassword ? 'confirmPassword-error' : undefined} className={ic('confirmPassword')} placeholder={t('auth.confirmPasswordPlaceholder')} disabled={sub} onFocus={()=>setFocused('confirmPassword')} onBlur={()=>setFocused(null)} /></Field>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field id="country" label={t('auth.country')} err={null}><input type="text" id="country" name="country" value={fd.country} onChange={ch} list="country-list" autoComplete="country-name" className={ic('country')} placeholder={t('auth.countryPlaceholder')} disabled={sub} onFocus={()=>setFocused('country')} onBlur={()=>setFocused(null)} /><datalist id="country-list">{countries.map(c=><option key={c} value={c}/>)}</datalist></Field>
-              <Field id="phone" label={t('contact.phoneLabel')} err={errs.phone}><input type="tel" id="phone" name="phone" value={fd.phone} onChange={ch} aria-invalid={!!errs.phone} aria-describedby={errs.phone ? 'phone-error' : undefined} className={ic('phone')} placeholder="+86 138 0000 0000" disabled={sub} onFocus={()=>setFocused('phone')} onBlur={()=>setFocused(null)} /></Field>
+              <Field id="password" label={t('auth.password')} req err={errs.password}><div className="relative"><input type={showPw?'text':'password'} id="password" name="password" value={fd.password} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.password} aria-describedby={errs.password ? 'password-error' : undefined} className={ic('password')} placeholder={t('auth.passwordPlaceholder')} disabled={sub} /><button type="button" onClick={()=>setShowPw(!showPw)} aria-label={showPw ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={showPw} className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-500 hover:text-zinc-700 cursor-pointer">{showPw?t('auth.hidePassword'):t('auth.showPassword')}</button></div></Field>
+              <Field id="confirmPassword" label={t('auth.confirmPassword')} req err={errs.confirmPassword}><input type="password" id="confirmPassword" name="confirmPassword" value={fd.confirmPassword} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.confirmPassword} aria-describedby={errs.confirmPassword ? 'confirmPassword-error' : undefined} className={ic('confirmPassword')} placeholder={t('auth.confirmPasswordPlaceholder')} disabled={sub} /></Field>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field id="position" label={t('auth.position')} err={null}><input type="text" id="position" name="position" value={fd.position} onChange={ch} list="position-list" className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} onFocus={()=>setFocused('position')} onBlur={()=>setFocused(null)} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></Field>
+              <Field id="country" label={t('auth.country')} err={null}><input type="text" id="country" name="country" value={fd.country} onChange={ch} list="country-list" autoComplete="country-name" className={ic('country')} placeholder={t('auth.countryPlaceholder')} disabled={sub} /><datalist id="country-list">{countries.map(c=><option key={c} value={c}/>)}</datalist></Field>
+              <Field id="phone" label={t('contact.phoneLabel')} err={errs.phone}><input type="tel" id="phone" name="phone" value={fd.phone} onChange={ch} aria-invalid={!!errs.phone} aria-describedby={errs.phone ? 'phone-error' : undefined} className={ic('phone')} placeholder="+86 138 0000 0000" disabled={sub} /></Field>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field id="position" label={t('auth.position')} err={null}><input type="text" id="position" name="position" value={fd.position} onChange={ch} list="position-list" className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></Field>
               <Field id="source" label={t('auth.sourceChannel')} err={null}><select id="source" name="source" value={fd.source} onChange={ch} className={ic('source')} disabled={sub} style={{color:fd.source?'var(--admin-text)':'var(--admin-text-muted)'}}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k=><option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select></Field>
             </div>
             <button type="submit" disabled={sub} className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">{sub?t('auth.registering'):t('auth.registerButton')}</button>

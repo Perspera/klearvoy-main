@@ -19,7 +19,6 @@ const LoginPage: React.FC = () => {
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [focused, setFocused] = useState<string | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -47,8 +46,13 @@ const LoginPage: React.FC = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  const inputClass = (name: string) => `w-full ps-10 pe-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none
-    ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : focused === name ? 'border-zinc-300 ring-2 ring-zinc-50' : 'border-zinc-200'}
+  /* 焦点样式改由 CSS 提供（`globals.css` 里 `main :is(input,select,textarea):focus-visible`
+     的默认 2px 深灰环，对白底 3.87:1）。此前这里用 `focused` 状态加
+     `border-zinc-300 ring-2 ring-zinc-50`，实测只有 **1.41:1**（ring-zinc-50 在白底上
+     等于没有）；而且状态驱动还要每个输入框记得挂 onFocus/onBlur——register 的 select
+     就漏了，结果完全没有焦点态。 */
+  const inputClass = (name: string) => `w-full ps-10 pe-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200
+    ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200'}
     ${isSubmitting ? 'opacity-50' : ''}`;
 
   return (
@@ -78,7 +82,6 @@ const LoginPage: React.FC = () => {
                   onChange={handleChange} autoComplete="email" disabled={isSubmitting}
                   aria-invalid={!!errors.email}
                   aria-describedby={errors.email ? 'email-error' : undefined}
-                  onFocus={() => setFocused('email')} onBlur={() => setFocused(null)}
                   className={inputClass('email')} placeholder={t('auth.emailPlaceholder')} />
               </div>
               {errors.email && <p id="email-error" role="alert" className="mt-1.5 text-xs text-red-500">{errors.email}</p>}
@@ -92,7 +95,6 @@ const LoginPage: React.FC = () => {
                   onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
                   aria-invalid={!!errors.password}
                   aria-describedby={errors.password ? 'password-error' : undefined}
-                  onFocus={() => setFocused('password')} onBlur={() => setFocused(null)}
                   className={inputClass('password')} placeholder={t('auth.passwordPlaceholder')} />
                 {/* 键盘可达：此前 tabIndex={-1} 使读屏/键盘用户无法触达显隐；文案此前硬编码中文（OP-36/OP-37）。 */}
                 <button type="button" onClick={() => setShowPassword(!showPassword)}
