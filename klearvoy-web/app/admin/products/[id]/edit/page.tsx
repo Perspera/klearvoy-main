@@ -134,11 +134,7 @@ export default function AdminEditProduct() {
           </p>
         </div>
         <button onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 transition-colors cursor-pointer"
-          style={{ color: 'var(--admin-text-muted)' }}
-          onMouseEnter={e => { e.currentTarget.style.color = '#f1f1f3'; }}
-          onMouseLeave={e => { e.currentTarget.style.color = 'var(--admin-text-muted)'; }}
-        >
+          className="inline-flex items-center gap-2 transition-colors cursor-pointer hover:text-[#f1f1f3] text-[var(--admin-text-muted)]">
           <ArrowLeft size={20} />
           返回列表
         </button>

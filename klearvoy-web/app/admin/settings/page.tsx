@@ -115,8 +115,7 @@ export default function AdminSettings() {
               className="relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer flex-shrink-0"
               style={{
                 background: value === 'true' ? '#10b981' : '#d1d5db',
-              }}
-            >
+              }}>
               <span
                 className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200"
                 style={{
@@ -190,14 +189,11 @@ export default function AdminSettings() {
               <button
                 key={g}
                 onClick={() => setActiveGroup(g)}
-                className="w-full text-start px-3 py-2.5 rounded-2xl text-sm font-medium transition-colors cursor-pointer"
-                style={activeGroup === g
-                  ? { background: 'var(--admin-bg-hover)', color: 'var(--admin-blue)' }
-                  : { color: 'var(--admin-text-secondary)' }
-                }
-                onMouseEnter={e => { if (activeGroup !== g) e.currentTarget.style.color = 'var(--admin-text)'; }}
-                onMouseLeave={e => { if (activeGroup !== g) e.currentTarget.style.color = 'var(--admin-text-secondary)'; }}
-              >
+                className={`w-full text-start px-3 py-2.5 rounded-2xl text-sm font-medium transition-colors cursor-pointer ${
+                  activeGroup === g
+                    ? 'bg-[var(--admin-bg-hover)] text-[var(--admin-blue)]'
+                    : 'text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)]'
+                }`}>
                 {GROUP_LABELS[g]}
               </button>
             ))}
@@ -246,8 +242,7 @@ export default function AdminSettings() {
               onClick={handleSave}
               disabled={saving}
               className="px-6 py-2.5 text-sm font-medium rounded-2xl text-white active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-              style={{ background: '#18181b' }}
-            >
+              style={{ background: '#18181b' }}>
               {saving ? '保存中...' : '保存设置'}
             </button>
           </div>

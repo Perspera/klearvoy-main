@@ -90,9 +90,7 @@ export default function AdminLogs() {
           {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <button onClick={() => { setActionFilter(''); setTypeFilter(''); setPage(0); }}
-          className="px-3 py-2 text-xs rounded-2xl cursor-pointer" style={{ color: 'var(--admin-text-muted)' }}
-          onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+          className="px-3 py-2 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)]" style={{ color: 'var(--admin-text-muted)' }}>
           清除筛选
         </button>
       </div>
@@ -114,9 +112,7 @@ export default function AdminLogs() {
               {logs.map(log => {
                 const ac = ACTION_COLORS[log.action] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
                 return (
-                <tr key={log.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+                <tr key={log.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
                   <td className="py-2.5 px-3 text-xs whitespace-nowrap" style={sm}>
                     {new Date(log.createdAt).toLocaleString('zh-CN')}
                   </td>

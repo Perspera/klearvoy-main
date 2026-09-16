@@ -185,6 +185,51 @@ function adminOutlineKills(): string[] {
   return hits;
 }
 
+/**
+ * 后台不得用 `onMouseEnter` / `onMouseLeave` **直接改 `style`**。
+ *
+ * 改之前后台有 **32 处**这种写法（14 个文件），全是 `e.currentTarget.style.background = …`
+ * 这类命令式赋值。它的问题不是啰嗦：
+ * ① 内联样式优先级最高，会**挡住任何 CSS 状态**（`hover:` 类、`:focus-visible` 都改不动它）；
+ * ② 只在鼠标设备上有反馈，触屏与键盘拿不到同等提示；
+ * ③ 每个元素都要自己写一对 enter/leave 并把基色抄对——抄错就会"移开鼠标后颜色不对"。
+ *
+ * 判据是"表达式里出现 `.style.`"。这样 `onMouseEnter={() => setHovering(true)}`
+ * （`Sidebar` 的"悬停展开"是**布局逻辑**、不是样式）天然不匹配，**不需要白名单**。
+ */
+const MOUSE_HANDLER = /onMouse(?:Enter|Leave)=\{/g;
+
+/** 抽出 `{` 起、按花括号配平的表达式原文。 */
+function braceExpr(source: string, openIdx: number): string {
+  let depth = 0;
+  let i = openIdx;
+  for (; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) break;
+    }
+  }
+  return source.slice(openIdx + 1, i);
+}
+
+/** 扫出后台里"用鼠标事件直接改 style"的位置。 */
+function mouseStyleMutations(): string[] {
+  const hits: string[] = [];
+  for (const dir of ADMIN_DIRS) {
+    for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+      const source = stripComments(readFileSync(file, 'utf8'));
+      for (const m of source.matchAll(MOUSE_HANDLER)) {
+        const expr = braceExpr(source, m.index + m[0].length - 1);
+        if (!/\.style\./.test(expr)) continue;
+        const line = source.slice(0, m.index).split('\n').length;
+        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}  ${m[0]}…style…`);
+      }
+    }
+  }
+  return hits;
+}
+
 describe('设计口径守卫', () => {
   it('不使用冷灰 gray-*（全站灰阶统一 zinc）', () => {
     const offenders = scan(COLD_GRAY);
@@ -263,6 +308,16 @@ describe('设计口径守卫', () => {
         `zinc-300=1.41:1、zinc-400=2.56:1，都不达标；zinc-500=4.83:1 起才合格。\n` +
         `公开页表单控件现在有统一默认（globals.css 里 main :is(input,select,textarea):focus-visible），` +
         `一般**不需要**再写 focus: 类；要覆盖就用 zinc-500 或更深的：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('后台不得用 onMouseEnter/Leave 直接改 style（改用 hover: 类）', () => {
+    const offenders = mouseStyleMutations();
+    expect(
+      offenders,
+      `命令式改 style 有三个问题：内联样式优先级最高、会挡住任何 CSS 状态；触屏/键盘拿不到同等反馈；\n` +
+        `每处都要自己抄对基色，抄错就"移开鼠标后颜色不对"。改用 Tailwind 的 hover: 类\n` +
+        `（CSS 变量值写 hover:bg-[var(--admin-bg-hover)] 这种任意值）：\n${offenders.join('\n')}`,
     ).toEqual([]);
   });
 
@@ -358,6 +413,16 @@ describe('设计口径守卫', () => {
     expect(light('focus-visible:ring-white/70 focus:border-zinc-900')).toEqual([]);
     // 不带 focus 前缀的错误态着色不在这条规则管辖内
     expect(light('border-red-300 ring-2 ring-red-50')).toEqual([]);
+
+    // 鼠标 handler 改 style：抓得到；状态驱动（不改 style）不抓
+    const brace = (s: string) => {
+      const m = /onMouse(?:Enter|Leave)=\{/.exec(s)!;
+      return braceExpr(s, m.index + m[0].length - 1);
+    };
+    expect(/\.style\./.test(brace("onMouseEnter={e => { e.currentTarget.style.background = 'x'; }}"))).toBe(true);
+    expect(
+      /\.style\./.test(brace('onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}')),
+    ).toBe(false);
   });
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {

@@ -211,6 +211,19 @@
   }
 }
 
+/* ========== 后台表格行的悬停 ==========
+   8 个列表页此前各写一遍 `onMouseEnter/onMouseLeave` 手改 `style.background`，
+   合计 16 个 handler 只为做同一件事。一条作用域规则接管，新写的表格自动也有悬停。
+
+   为什么用规则而不是给每行挂 `hover:bg-…`：后台表格结构一致（`tbody > tr`），
+   挂类名要改 8 处、新表还会忘；规则让"默认就是对的"。
+   需要不同悬停色的行（如待处理行的琥珀底）仍可挂工具类覆盖——utilities 层在后，会赢。 */
+@layer components {
+  .admin-dark tbody tr:hover {
+    background: var(--admin-bg-hover);
+  }
+}
+
 /* ========== 后台控件的焦点环 ==========
    一条作用域规则覆盖整个后台，而不是给每个控件挂类名。
 
