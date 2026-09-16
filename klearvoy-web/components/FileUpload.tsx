@@ -4,6 +4,7 @@ import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, 
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { CloudUpload, Document, Refresh, XMark } from '@/components/icons';
 
 let _uidCounter = 0;
 function nextUid() { return 'f' + (++_uidCounter); }
@@ -297,20 +298,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
             className="w-12 h-12 rounded-full flex items-center justify-center"
             style={{ background: isDragging ? 'rgba(6,214,240,0.15)' : 'var(--admin-bg-hover)' }}
           >
-            <svg
-              className="w-6 h-6"
-              style={{ color: isDragging ? 'var(--admin-cyan)' : 'var(--admin-text-muted)' }}
-              fill="none" 
-              stroke="currentColor" 
-              viewBox="0 0 24 24"
-            >
-              <path 
-                strokeLinecap="round" 
-                strokeLinejoin="round" 
-                strokeWidth={2} 
-                d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" 
-              />
-            </svg>
+            <CloudUpload size={24} style={{ color: isDragging ? 'var(--admin-cyan)' : 'var(--admin-text-muted)' }} />
           </div>
           
           <div>
@@ -382,9 +370,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   className="aspect-square flex items-center justify-center"
                   style={{ background: 'var(--admin-bg-hover)' }}
                 >
-                  <svg className="w-12 h-12" style={{ color: 'var(--admin-text-muted)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
+                  <Document size={48} style={{ color: 'var(--admin-text-muted)' }} />
                 </div>
               )}
 
@@ -415,9 +401,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
                     title={t('upload.retry')}
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
+                    <Refresh size={16} />
                   </button>
                 )}
                 <button
@@ -425,9 +409,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
                   title={t('upload.delete')}
                 >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <XMark size={16} />
                 </button>
               </div>
 

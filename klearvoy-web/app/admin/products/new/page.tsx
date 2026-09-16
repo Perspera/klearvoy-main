@@ -6,6 +6,7 @@ import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
 import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import { ArrowLeft } from '@/components/icons';
 
 export default function AdminAddProduct() {
   const router = useRouter();
@@ -42,9 +43,7 @@ export default function AdminAddProduct() {
           onMouseEnter={e => { e.currentTarget.style.color = '#f1f1f3'; }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--admin-text-muted)'; }}
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
+          <ArrowLeft size={20} />
           返回列表
         </button>
       </div>

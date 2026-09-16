@@ -10,6 +10,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
+import { ArrowRight } from '@/components/icons';
 
 const videoList = [
   { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4' },
@@ -113,7 +114,7 @@ const HomeClient: React.FC = () => {
               <div className="flex gap-4">
                 <Link href="/products" className="btn-secondary">
                   {t('home.exploreProducts')}
-                  <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                  <ArrowRight size={16} />
                 </Link>
                 <Link href="/contact" className="btn-ghost-dark">
                   {t('home.contactUs')}
@@ -148,7 +149,7 @@ const HomeClient: React.FC = () => {
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
               <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
                 {t('home.learnMore')}
-                <svg className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </Link>
             </div>
           </div>
@@ -169,7 +170,7 @@ const HomeClient: React.FC = () => {
             </div>
             <Link href="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors group shrink-0">
               {t('home.viewAll')}
-              <svg className="w-4 h-4 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+              <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
             </Link>
           </div>
           <ProductShowcase />
@@ -237,7 +238,7 @@ const HomeClient: React.FC = () => {
           <div className="flex gap-4 justify-center">
             <Link href="/contact" className="btn-primary">
               {t('home.contactCTA.button')}
-              <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+              <ArrowRight size={16} />
             </Link>
             <Link href="/download" className="btn-secondary">{t('home.downloadCatalog')}</Link>
           </div>

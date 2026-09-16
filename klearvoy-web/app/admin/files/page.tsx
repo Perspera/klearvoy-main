@@ -5,6 +5,7 @@ import { apiClient, type FileResponse } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 import { InlineError, ListLoading } from '@/components/admin/ListState';
+import { Download, GridView, ListView, MagnifyingGlass, Trash } from '@/components/icons';
 
 const FILE_TYPE_GROUPS: Record<string, string> = {
   image: '图片', video: '视频', document: '文档',
@@ -106,7 +107,7 @@ export default function AdminFiles() {
   );
 
   const downloadIcon = (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+    <Download size={16} />
   );
 
   /**
@@ -146,7 +147,7 @@ export default function AdminFiles() {
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
           <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
@@ -157,10 +158,10 @@ export default function AdminFiles() {
         </select>
         <div className="flex rounded-2xl overflow-hidden" style={{ border: '1px solid var(--admin-border)' }}>
           <button onClick={() => setViewMode('grid')} className="px-3 py-2 cursor-pointer" style={{ background: viewMode === 'grid' ? 'var(--admin-bg-hover)' : 'transparent', color: 'var(--admin-text-secondary)' }}>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+            <GridView size={16} />
           </button>
           <button onClick={() => setViewMode('list')} className="px-3 py-2 cursor-pointer" style={{ background: viewMode === 'list' ? 'var(--admin-bg-hover)' : 'transparent', color: 'var(--admin-text-secondary)' }}>
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg>
+            <ListView size={16} />
           </button>
         </div>
       </div>
@@ -204,7 +205,7 @@ export default function AdminFiles() {
                     )}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
                       {renderDownloadAction(f, 'w-8 h-8 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer', downloadIcon)}
-                      <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                      <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><Trash size={16} /></button>
                     </div>
                   </div>
                   <div className="p-2.5">

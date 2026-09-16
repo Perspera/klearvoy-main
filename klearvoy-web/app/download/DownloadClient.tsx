@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import EmailCaptureModal from '@/components/EmailCaptureModal';
+import { ArrowRight, DocumentDuplicate, Download, MagnifyingGlass, XMark } from '@/components/icons';
 
 type ResourceCategory = 'catalog' | 'specsheet' | 'guide' | 'brochure' | 'video';
 interface DownloadItem { id: string; category: ResourceCategory; titleKey: string; descKey: string; fileUrl?: string; fileSize?: string; fileFormat?: string; isVideo?: boolean; thumbnail?: string; }
@@ -85,7 +86,7 @@ export default function DownloadClient() {
             ))}
           </div>
           <div className="relative w-full sm:w-56">
-            <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+            <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
               className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 transition-all" />
           </div>
@@ -130,7 +131,7 @@ export default function DownloadClient() {
                         ) : (
                           <button onClick={() => handleDownload(item)}
                             className="btn-primary">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                            <Download size={16} />
                             {t('download.download')}
                           </button>
                         )}
@@ -142,7 +143,7 @@ export default function DownloadClient() {
             </div>
           ) : (
             <div className="text-center py-20">
-              <svg className="w-16 h-16 text-zinc-200 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <DocumentDuplicate size={64} className="text-zinc-200 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('download.noResults')}</h3>
               <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="text-zinc-900 font-medium hover:underline cursor-pointer">{t('download.viewAllResources')}</button>
             </div>
@@ -183,7 +184,7 @@ export default function DownloadClient() {
           <p className="text-zinc-500 mb-8">{t('download.contactCTA')}</p>
           {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
               联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
-          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-primary">{t('download.requestCustom')} <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-primary">{t('download.requestCustom')} <ArrowRight size={16} /></Link>
         </div>
       </section>
 
@@ -192,7 +193,7 @@ export default function DownloadClient() {
       {previewVideo && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" onClick={() => setPreviewVideo(null)}>
           <div className="relative max-w-4xl w-full bg-black rounded-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setPreviewVideo(null)} className="absolute top-4 end-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+            <button onClick={() => setPreviewVideo(null)} className="absolute top-4 end-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><XMark size={20} /></button>
             <video src={previewVideo} controls autoPlay className="w-full max-h-[80vh]" />
           </div>
         </div>

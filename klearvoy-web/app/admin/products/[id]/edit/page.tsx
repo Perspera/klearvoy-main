@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { apiClient, type ProductResponse, type ProductUpdateRequest } from '@/lib/api';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { ArrowLeft, ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
 
 export default function AdminEditProduct() {
   const router = useRouter();
@@ -81,17 +82,13 @@ export default function AdminEditProduct() {
   if (isNaN(numericId)) {
     return (
       <div className="text-center py-20">
-        <svg className="w-16 h-16 mx-auto mb-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
+        <ExclamationCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>无效的产品 ID</h3>
         <p className="mb-6" style={adminTextMuted}>请通过产品列表访问编辑页面</p>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
           style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}>
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
+          <ArrowLeft size={20} />
           返回产品列表
         </button>
       </div>
@@ -116,9 +113,7 @@ export default function AdminEditProduct() {
   if (fetchError || !product) {
     return (
       <div className="text-center py-20">
-        <svg className="w-16 h-16 mx-auto mb-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
+        <QuestionMarkCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>{fetchError || '产品不存在'}</h3>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer mt-4"
@@ -144,9 +139,7 @@ export default function AdminEditProduct() {
           onMouseEnter={e => { e.currentTarget.style.color = '#f1f1f3'; }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--admin-text-muted)'; }}
         >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
+          <ArrowLeft size={20} />
           返回列表
         </button>
       </div>
