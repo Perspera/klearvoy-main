@@ -605,7 +605,8 @@ MySQL 8.x
 ### 6.9 设计系统
 
 **口径的事实源**：`klearvoy-web/app/globals.css`（token 与 `.btn-*` 档位）、
-`lib/design.ts`（复用取值）、`lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向守卫）。
+`lib/design.ts`（复用取值）、`lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向守卫）、
+`lib/navTheme.ts`（导航栏透明态路由名单）、`lib/navTheme.test.ts`（其守卫）。
 `klearvoy-web/DESIGN_SYSTEM.md` 是说明性文档（2026-09-16 已按 E 组设计统一批重写）。
 
 - **灰阶**：只有 `zinc` 一条色带。冷灰 `gray-*` 整套 token 与映射已删除（`gray-900` 与
@@ -636,6 +637,13 @@ MySQL 8.x
   （`.animate-float` / `.animate-pulse-slow` / `.gradient-text` / `.glass-effect` / 自定义
   `.text-balance` 等 0 引用类已清理。）
 - **Admin 工具类**：`.admin-dark`、`.admin-card`、`.drawer-overlay`。
+- **导航栏透明态**（`lib/navTheme.ts`）：导航栏未滚动时透明、白字，**只在"背后是深色 hero"
+  的页面成立**。`DARK_HERO_ROUTES` 列出这 7 个路由（`/`、`/about`、`/products`、`/cases`、
+  `/news`、`/contact`、`/download`），**实底是默认**——这样新页面忘了登记只会"不够飘逸"，
+  不会"导航栏看不见"（实测白字落 `#f9fafb` 上仅 1.03:1，`/privacy` 与 `/products/[id]` 都漏过）。
+  匹配**精确**不做前缀（`/products` 有 hero、`/products/[id]` 没有）。无 hero 的页面里
+  导航栏是 `fixed` 且不透明，`ClientLayout` 给 `<main>` 加 `pt-20` 让位
+  （= 实底高度 80px = `py-3`×2 + `h-14`；改高度要同步 `NAV_OFFSET_CLASS`）。
 - **响应式断点**：375 / 768 / 1024 / 1440。
 - **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
   禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
@@ -646,9 +654,10 @@ MySQL 8.x
   **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
   非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
   故守卫无需白名单。调用点不得自传 `weight`——档位在模块内统一决定（`lib/design.test.ts` 守卫拦）。
-- **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
-  调用点自传 weight / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类；
-  `lib/icon.test.ts`（3 用例）拦手写图标。三者的扫描器共用 `lib/sourceScan.ts`。
+- **守卫**：`lib/design.test.ts`（11 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
+  调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
+  `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
+  脱节。前两者的扫描器共用 `lib/sourceScan.ts`。
   **别把守卫关掉**——那等于把口径退回成口头约定。
 
 ### 6.10 组件依赖关系
