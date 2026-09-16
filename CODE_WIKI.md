@@ -637,6 +637,16 @@ MySQL 8.x
   （`.animate-float` / `.animate-pulse-slow` / `.gradient-text` / `.glass-effect` / 自定义
   `.text-balance` 等 0 引用类已清理。）
 - **Admin 工具类**：`.admin-dark`、`.admin-card`、`.drawer-overlay`。
+- **后台焦点环**：由 `globals.css` 一条作用域规则统一提供——
+  `.admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible` →
+  `outline: 2px solid var(--admin-blue); outline-offset: 1px`（`--admin-blue` #2563eb 落白底 5.16:1）。
+  **后台源码里不许写 `outline-none`/`outline-hidden`**：它们在 `@layer utilities`，
+  层序 `theme→base→components→utilities` **后面的层赢、与选择器优先级无关**，写一个就盖掉规则
+  （此前 29 处控件因此"Tab 过去看不到焦点"）。用作用域规则而非逐控件挂类名：后者要改 29 处、
+  且新控件照样会忘。
+- **后台 auth 水合**：`AdminRoute` 必须**等 `isLoading` 落地再判定**。React effect 子先父后，
+  `AdminRoute` 的 effect 跑在 `AuthProvider` 读 localStorage / 向后端查当前用户之前，
+  不等就会把有效会话硬刷新当成"未登录"踢回 `/login`（生产走 Cookie 需等网络请求，必然撞上）。
 - **导航栏透明态**（`lib/navTheme.ts`）：导航栏未滚动时透明、白字，**只在"背后是深色 hero"
   的页面成立**。`DARK_HERO_ROUTES` 列出这 7 个路由（`/`、`/about`、`/products`、`/cases`、
   `/news`、`/contact`、`/download`），**实底是默认**——这样新页面忘了登记只会"不够飘逸"，
@@ -654,8 +664,9 @@ MySQL 8.x
   **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
   非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
   故守卫无需白名单。调用点不得自传 `weight`——档位在模块内统一决定（`lib/design.test.ts` 守卫拦）。
-- **守卫**：`lib/design.test.ts`（11 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
-  调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
+- **守卫**：`lib/design.test.ts`（13 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
+  调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环** /
+  **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
   脱节。前两者的扫描器共用 `lib/sourceScan.ts`。
   **别把守卫关掉**——那等于把口径退回成口头约定。

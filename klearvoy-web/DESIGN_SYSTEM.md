@@ -231,6 +231,13 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
   ⚠️ **写了 `focus:outline-none` 就必须给焦点环**（补 `focus-visible:ring-2`）——
   只删不给等于把键盘用户唯一的焦点指示抹掉。`lib/design.test.ts` 有一条守卫盯着，
   它上线时就抓到过 `LanguageSwitcher` 下拉选项用 `bg-accent/15`（1.06:1）当焦点指示的漏网。
+- **后台（`.admin-dark`）的焦点环由一条作用域规则统一提供**：
+  `.admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible` →
+  `outline: 2px solid var(--admin-blue); outline-offset: 1px`。
+  **后台源码里不许再出现 `outline-none` / `outline-hidden`**——它们在 `@layer utilities`，
+  而层序是 `theme→base→components→utilities`，**后面的层赢、与选择器优先级无关**，
+  写一个就把那条例外盖掉（这正是后台 29 处控件"Tab 过去看不到焦点"的成因）。
+  用作用域规则而不是逐控件挂类名：逐控件要改 29 处，且新写的控件照样会忘。
 - **读屏**：语义化标签、装饰性 SVG `aria-hidden`、需要的地方补 ARIA。
 - **动效**：尊重 `prefers-reduced-motion`。
 
@@ -246,6 +253,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 8. **不写物理方向类** —— 用逻辑属性（见上）
 9. **不让导航栏浮在浅底上** —— 透明态只对 `DARK_HERO_ROUTES` 里的页面成立（见上）
 10. **不写 `focus:outline-none` 而不给替代** —— 必须补 `focus-visible:ring-2`（见「无障碍」）
+11. **后台不写 `outline-none`** —— 后台焦点环由 `.admin-dark` 作用域规则统一提供（见「无障碍」）
 
 ## 性能
 
