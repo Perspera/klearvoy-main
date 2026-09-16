@@ -5,15 +5,20 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
-import { ArrowRight } from '@/components/icons';
+import { ArrowRight, CheckCircle, CurrencyDollar, Globe, Sliders } from '@/components/icons';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
+/**
+ * 强项列表。图标存的是**组件引用**而不是 SVG 路径字符串——
+ * 存路径字符串时，那个 `<svg>` 只能写死在渲染处，换图标库得同时改数据和 JSX；
+ * 存组件引用则数据和图标实现解耦，渲染处 `<s.Icon />` 一行不用动。
+ */
 const strengths = [
-  { icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength1' },
-  { icon: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4', key: 'strength2' },
-  { icon: 'M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength3' },
-  { icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', key: 'strength4' },
+  { Icon: CheckCircle, key: 'strength1' },
+  { Icon: Sliders, key: 'strength2' },
+  { Icon: Globe, key: 'strength3' },
+  { Icon: CurrencyDollar, key: 'strength4' },
 ];
 
 const AboutClient: React.FC = () => {
@@ -102,7 +107,7 @@ const AboutClient: React.FC = () => {
             {strengths.map((s, i) => (
               <motion.div key={s.key} {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.08 }} data-reveal className="group p-8 rounded-2xl border border-zinc-100 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
                 <div className="w-12 h-12 rounded-2xl bg-zinc-50 flex items-center justify-center mb-5 group-hover:bg-zinc-100 transition-colors">
-                  <svg className="w-6 h-6 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={s.icon} /></svg>
+                  <s.Icon size={24} className="text-zinc-600" />
                 </div>
                 <h3 className="text-lg font-semibold text-zinc-900 mb-3">{t(`about.${s.key}.title`)}</h3>
                 <p className="text-sm text-zinc-500 leading-relaxed">{t(`about.${s.key}.description`)}</p>
