@@ -604,16 +604,44 @@ MySQL 8.x
 
 ### 6.9 设计系统
 
-详见 `DESIGN_SYSTEM.md` 与 `globals.css`。
+**口径的事实源**：`klearvoy-web/app/globals.css`（token 与 `.btn-*` 档位）、
+`lib/design.ts`（复用取值）、`lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向守卫）。
+`klearvoy-web/DESIGN_SYSTEM.md` 是说明性文档（2026-09-16 已按 E 组设计统一批重写）。
 
-- **配色**：主 `#171717`、次 `#4B5563`、背景 `#FFFFFF`、卡片 `#FAFAFA`、强调 `#C4A484`(暖米)、深强调 `#B8860B`、边框 `#E5E7EB` + gray-50~900。
-- **字体**：`Inter`/`Segoe UI`；H1 `text-5xl~8xl`、H2 `text-4xl~5xl`；字重 300/400/500/600/700。
-- **CSS 变量**：前台 `--background/foreground/primary/secondary/accent/cta/border/card-bg` + gray 序列；后台 `--admin-bg(#f9fafb)/--admin-bg-card(#fff)/--admin-text(#18181b)/...` + 状态色 `--admin-blue/green/amber/purple`(含 `-bg` 半透明变体)。
+- **灰阶**：只有 `zinc` 一条色带。冷灰 `gray-*` 整套 token 与映射已删除（`gray-900` 与
+  `zinc-900` 亮度对比度仅 1.0:1、只看得出色相差异，页脚曾因此单独"发蓝"）。`--secondary`
+  删除、`--border` 改 zinc-200。最深底 `zinc-950`、深色区块/页脚 `zinc-900`、
+  浅底 `zinc-50`、边框 `zinc-200`。
+- **强调色**：`--accent: #C4A484`（黄铜，用于 eyebrow 刻线 / 导航下划线）+
+  `--accent-hover: #A8895F`（同色相加深档）。此前的第二种金 `--accent-dark: #B8860B`
+  已删除。**黄铜底必须配 `text-zinc-900`**（白字仅 2.34:1 不达 AA；zinc-900 字 7.58:1）。
+- **语义色**：成功 `emerald-50/600`、警告 `amber-50/100/700`、错误 `red-50/100/700`。
+- **徽章/标签**：单色 `bg-zinc-100 text-zinc-700`，由 `lib/design.ts` 的 `BADGE_STYLE`
+  单一提供（案例页行业 + 新闻页分类共用）；六彩 pastel 配色表已删除。
+- **字体**：全站 Inter（`--font-sans`）。摆设性 `--font-heading`（与 sans 同值）已删除。
+  base 层 `h1~h6` 字重 **600**（后台 admin 的 `h1` 仍 700，属密集工具界面的另一套约定）；
+  `h1,h2` 直接生效 `text-wrap: balance`（自定义 `.text-balance` 与内置工具类重复，已删）。
+- **档位**：圆角**只有两档**——`rounded-full`（胶囊/圆形/徽章/小元素）与 `rounded-2xl`
+  （卡片/面板/输入框/按钮/缩略图）；图标笔触统一 `strokeWidth={2}`；视口单位统一 `min-h-dvh`。
+- **按钮档位**（`@layer components`，均带 44px 命中区与 focus-visible 焦点环）：
+  `.btn-primary`（深色实底）/ `.btn-secondary`（白底描边）/ `.btn-ghost-dark`（深色底上的透明描边）。
+  放在 components 层是有意的：Tailwind v4 层序为 `theme → base → components → utilities`，
+  所以 `className="btn-secondary bg-white"` 里的工具类仍可覆盖。
+- **CSS 变量**：前台 `--background/foreground/primary/accent/accent-hover/cta/border/card-bg`；
+  后台 `--admin-bg(#f9fafb)/--admin-bg-card(#fff)/--admin-text(#18181b)/...` + 状态色
+  `--admin-blue/green/amber/purple`(含 `-bg` 半透明变体)。
 - **`@theme inline`**：把 CSS 变量映射为 Tailwind color/font tokens。
-- **工具类**(`@layer utilities`)：`.transition-smooth`、`.animate-float/pulse-slow/pageEnter`、`.gradient-text`、`.glass-effect`、`.text-balance`、`.line-clamp-2/3`。
-- **Admin 工具类**：`.admin-dark`、`.admin-card`(hover 加深阴影)、`.drawer-overlay`、`.admin-glass-card`、`.admin-glow-cyan/emerald/purple`、`.chart-bar-*`、`.nav-indicator`、`.admin-badge`。
-- **响应式断点**：375/768/1024/1440。
-- **反模式**：禁 emoji 图标(用 SVG)、禁悬停布局偏移、禁不可见边框、禁低对比文本、禁方形按钮(用 `rounded-full`)。
+- **工具类**（`@layer utilities`）：`.transition-smooth`、`.animate-pageEnter`、`.line-clamp-2/3`、
+  `.skip-link`；`.btn-*` 三档在 `@layer components`。
+  （`.animate-float` / `.animate-pulse-slow` / `.gradient-text` / `.glass-effect` / 自定义
+  `.text-balance` 等 0 引用类已清理。）
+- **Admin 工具类**：`.admin-dark`、`.admin-card`、`.drawer-overlay`。
+- **响应式断点**：375 / 768 / 1024 / 1440。
+- **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
+  禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
+- **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
+  非 2 的 strokeWidth / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类。
+  两者的扫描器共用 `lib/sourceScan.ts`。**别把守卫关掉**——那等于把口径退回成口头约定。
 
 ### 6.10 组件依赖关系
 

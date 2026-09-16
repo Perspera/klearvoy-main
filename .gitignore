@@ -94,3 +94,7 @@ coverage/
 *.swo
 *~
 ~*
+
+# 助手的一次性工作目录（脚本、探针输出、截图）。.workbuddy-ai/memory/ 是长期工作记忆，
+# 那个要入仓；tmp/ 是随手产物，不该跟着提交（一次 `git add -A` 就会把截图塞进仓库）。
+.workbuddy-ai/tmp/

@@ -15,9 +15,17 @@
 **其它环境坑**：
 - `npm run build` 跑不通（Next 清理 `.next` 时撞 safe-delete 批量删除配额，报 `SAFE_DELETE_BULK_CONFIRM_REQUIRED`）。
   前端验证用 `npx tsc --noEmit` → `npm run lint` → `npm run test`。
+- **同一文件的多处编辑必须串行发**：一条消息里对同一文件发多个 Edit 会**丢更新**（后写的基于旧内容，
+  覆盖前一个）。已实测踩过（Navbar.tsx 3 个 Edit 只活下来 2 个）。要么串行，要么一次写成整块。
+- **JSX 属性位置不能放 `{/* */}`**：`<Link href="x" {/* 注释 */} className="y">` 是语法错误。
+  注释放元素上方，或放进 `{cond && ( /* 注释 */ <El/> )}` 的表达式括号里。
 - `backup/*` 分支引用会被环境清除（reflog 仍在，可 `git update-ref` 恢复）。
 - Maven：`mvn`（bash 脚本）会找不到 Launcher，**用 `mvn.cmd`**：
   `/c/Users/Praspera/.m2/wrapper/dists/apache-maven-3.9.9-bin/33b4b2b4/apache-maven-3.9.9/bin/mvn.cmd -B test`。
+- `postcss` 不在 web 的 devDependencies 里（是 `@tailwindcss/postcss` 的传递依赖）。脚本放项目外时要
+  `NODE_PATH=<web>/node_modules` 才解析得到。
+- **批量替换脚本的写法**：对每对 old→new 断言"在文件里**恰好出现 1 次**"，比 `sed -i` 安全得多——
+  漏匹配会立刻报错，而不是静默跳过（静默跳过正是这类改动最容易留的坑）。
 
 ## 仓库约定
 
@@ -31,17 +39,50 @@
 - 同理，**改了依赖版本/技术栈要同步三处**：`pom.xml`、`klearvoy-backend/README.md` 技术栈表、
   `CODE_WIKI.md` §3.1。OP-41 升级 Boot 3.2.0→3.5.16 时漏了后两处，留了两版漂移。
 - 代码注释文化：几乎每个决策都写「为什么」+ 缺陷溯源（含已修缺陷编号）。改动时保持这个习惯。
-- 前端设计语言：zinc 单色 + 黄铜（brass）刻线 eyebrow；刻意避开 AI 三栏卡片。**设计类改动（配色/圆角/字重/
-  徽章配色）属于需用户拍板的范畴**（跟踪表 §10-9），不要自行决定审美。
+- 前端设计语言：zinc 单色 + 黄铜（brass）刻线 eyebrow；刻意避开 AI 三栏卡片。
+  **档位已于 2026-09-16 拍板并落地（E 组设计统一批 / OP-52），见下节"设计档位"**——
+  档位内的事可以直接改（有守卫兜着）；**新增档位（换字体、加第三档圆角、加新强调色）仍属需用户拍板**。
 - **方向类一律用逻辑属性**（不是审美，是正确性，可直接改）：`ml/mr`→`ms/me`、`pl/pr`→`ps/pe`、
   `left/right`→`start/end`、`text-left/right`→`text-start/end`、`border-l/r`→`border-s/e`，
   内联样式 `borderRight`→`borderInlineEnd`。`ar`/`he` 是真 RTL 且翻译已就绪，**物理类只在 RTL 下
   错位、LTR 下看不出来**。守卫在 `klearvoy-web/lib/rtl.test.ts`，例外要在 `ALLOWED_CLASSES` 登记，
   别关测试。例外只有 `ProductForm` 的 `left-1/2 -translate-x-1/2` 物理居中。
 
+## 设计档位（2026-09-16 E 组设计统一批拍板，OP-52）
+
+档位的**事实源**：`klearvoy-web/app/globals.css`（token + `.btn-*`）、`lib/design.ts`（复用取值）、
+`lib/design.test.ts` + `lib/rtl.test.ts`（守卫）、`klearvoy-web/DESIGN_SYSTEM.md`（说明，已按本批重写）。
+
+- **灰阶只有 zinc**：冷灰 `gray-*` 整套已删（`gray-900` 与 `zinc-900` 亮度对比度仅 **1.0:1**，
+  "页脚变蓝"是色相问题不是亮度）。最深底 `zinc-950`、深色区块/页脚/Navbar `zinc-900`、
+  浅底 `zinc-50`、边框 `zinc-200`。**浅底不用 `zinc-400`**（白底 2.56:1 不达 AA），深底可用。
+- **强调色只有黄铜**：`--accent #C4A484` + `--accent-hover #A8895F`（同色相加深档）。
+  旧的第二种金 `--accent-dark #B8860B` 已删。
+  ⚠️ **黄铜底必须配 `text-zinc-900`，不能配白字**：白字 2.34:1 不达 AA（实测），zinc-900 字 7.58:1、
+  hover 到 accent-hover 仍有 5.41:1。**"保留黄铜 CTA"与"用白字"不可兼得。**
+- **圆角只有两档**：`rounded-full`（胶囊/圆形/徽章/小元素）+ `rounded-2xl`（卡片/面板/输入框/按钮/缩略图）。
+  弃用 xl/lg/sm。对 ≤32px 的小元素两者**渲染完全相同**（CSS 把超出半边的圆角按比例压回，
+  `border-radius:16px` 落在 20×14 盒子上实际用值 7px）——给它们写 `rounded-full` 只是写明意图。
+- **图标笔触统一 `strokeWidth={2}`**（曾 1.5/2/2.5 混用）。
+- **标题字重 600**（base 层已设，通常不必再写）。**后台 admin 的 `h1` 仍 700**——11 页口径一致，
+  是密集工具界面的另一套约定，**不是漏改**，别顺手"修"它。
+- **视口单位统一 `min-h-dvh`**（`min-h-screen`=100vh 在移动端会被地址栏遮底）。
+- **按钮三档**：`.btn-primary`（深色实底）/ `.btn-secondary`（白底描边）/ `.btn-ghost-dark`（深色底透明描边）。
+  定义在 `@layer components`——**这是有意的**：Tailwind v4 层序 `theme→base→components→utilities`，
+  工具类才能覆盖它（`className="btn-secondary bg-white"` 不会失效）；放 `@layer utilities` 会反过来。
+  三档都内置 44px 命中区与 focus-visible 焦点环（此前 33 处主 CTA 漏了焦点环）。
+- **徽章单色** `bg-zinc-100 text-zinc-700`，由 `lib/design.ts` 的 `BADGE_STYLE` 单一提供
+  （案例行业 + 新闻分类共用）；六彩 pastel 配色表已删。
+- **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 非 2 的 strokeWidth /
+  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字。扫描器与 RTL 守卫共用 `lib/sourceScan.ts`。
+  守卫含**防空转断言**（`scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
+  **别把守卫关掉**，那等于把口径退回成口头约定。
+
+
+
 ## loud 优于 silent（本项目反复出现的一条主线）
 
-同一个取舍在本项目出现过四次，四次都选了"宁可失败也不要静默降级"：
+同一个取舍在本项目出现过五次，五次都选了"宁可失败也不要静默降级"：
 
 1. **未配置私有桶时拒绝上传**敏感文档，不降级到公共桶（OP-48 后半）。
 2. **删掉旧方法而不是保留**（`NewsRepository` 退回旧排序口径从此是编译错误，D10）。
@@ -51,6 +92,11 @@
 5. **新过滤维度加到既有端点而非另开端点**（OP-71）：`/api/products?seriesId=` 走的是 `queryProducts`
    里已有的 `SORTABLE_FIELDS` 白名单 + `QueryGuard` + `stripInternal`——另开端点等于把这套约束
    再抄一遍，抄一遍就会漂移（改了白名单忘了同步另一个端点）。**凡是能复用既有收敛路径的，一律复用**。
+6. **配色表删掉而不是保留兜底**（E 组设计统一批）：徽章降为单色后，`categoryStyle(category)` 会退化成
+   "接一个参数、忽略它、永远返回同一个常量"——留着比删掉更容易误导（下一个人会以为改它能让分类各自
+   着色）。删掉后"未知分类渲染出 `className=undefined`"从"靠兜底值防"变成**结构上不可能**：
+   没有查表就没有查不到。**守卫也照这个来**：`lib/design.test.ts` 带一条"扫描器确实读到源码"的
+   防空转断言，否则"全绿"可能只是扫描器坏了（用探针文件反证过 5 条规则都会红）。
 
 **推论（改代码时按这个来）**：
 - 给方法加参数时，**先看旧签名还有没有调用方**；没有就删掉旧签名，别加重载。
@@ -64,11 +110,21 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **119 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **135 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- **lint 基线是 `0 errors`**（约 38 warnings 是既有的，别去"修"）。⚠️ **CI 的门禁口径是 lint 0 errors**，
+  所以"warning 涨了"不算事、"error 涨了"等于 CI 红。**每次改完前端必须真跑一遍 `npm run lint`**——
+  曾有一个 `require()` 让 lint 长期带 1 个 error（`scripts/smoke.mjs`，D4 批引入时只跑了 smoke 没跑 lint），
+  也就是说真门禁一直是红的，而记录里的基线还写着 0 errors。**基线数字要当场跑、不要抄上一批的。**
+- 新增测试或改 `package.json` 后顺手看一眼 lint 输出里有没有**自己文件**的条目（`grep <文件名>`），
+  比只看总数可靠。
 - **验证 Tailwind 类是否真的生成**：不要凭印象。临时目录里放 `input.css`
   （`@import "tailwindcss" source(none);` + 若干 `@source inline("类名");`），用
   `@tailwindcss/postcss` + postcss 跑一遍看输出 CSS。用它确认过：`-start-4`/`-ms-1`/
   `-start-[9999px]` 会生成；`rounded-l/r`、`border-l/r`、`text-left` **仍是物理属性**。
+  直接处理真实 `app/globals.css`（`from` 指向它，源码自动探测才会扫到项目）还能验证自定义类与层序：
+  `.btn-*` 确实产出、`@layer components` 块在 `@layer utilities` 之前、`text-balance`/`rounded-2xl`/
+  `min-h-dvh` 是内置工具类。**判断"工具类能否覆盖组件类"要看层声明顺序，不是看块在文件里的文本位置**
+  （Tailwind 会把各层块打散输出，文本位置会误导）。
 - ⚠️ **Flyway 迁移不在测试覆盖范围内**：测试是 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`，
   迁移 SQL 只经过人工审查（`AFTER` 等 MySQL 语法 H2 也不支持，无法干跑）。**改迁移后必须人工复核**，
   并在快照的部署注意事项里标出来。

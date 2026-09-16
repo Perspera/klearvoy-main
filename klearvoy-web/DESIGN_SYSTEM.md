@@ -1,160 +1,164 @@
 # Klearvoy 硬件 - 设计系统
 
+> **口径的事实源**：`app/globals.css`（token 与 `.btn-*` 档位）、`lib/design.ts`（复用取值）、
+> `lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向口径守卫）。
+> 本文档是**说明性**的：与源码不一致时以源码为准。
+> **最后同步**：2026-09-16（E 组设计统一批，OP-52 收官）。
+
 ## 设计理念
-专业、现代和简约的设计，专注于展示高质量的五金家具产品。灵感源自 topcent.com 的现代工业风格。
+
+专业、现代和简约，专注于展示高质量的五金家具产品。
+两条刻意的取舍，改动时别退回：
+
+1. **刻意避开"AI 三栏卡片"**：用左对齐 hero、3:2 分栏、zig-zag 双列等**非对称**布局，
+   而不是居中的三栏卡片网格。
+2. **单色 zinc + 黄铜刻线**：全站只有一条灰阶色带（zinc）和一种强调色（黄铜 `#C4A484`，
+   以"刻线 / eyebrow"的形式出现）。六彩 pastel、第二种金色、"深色底上的发光边框"都是
+   已清理掉的旧语言。
 
 ## 配色方案
 
-### 主色调
-- **主色**: `#171717` (深灰/黑色) - 用于标题、主要文本和行动按钮
-- **次要色**: `#4B5563` (中灰色) - 用于正文和描述
-- **背景色**: `#FFFFFF` (白色) - 主要背景颜色
-- **卡片背景**: `#FAFAFA` (浅灰色) - 卡片和区块背景
+### 灰阶：只有 zinc 一条色带
 
-### 强调色
-- **强调色**: `#C4A484` (暖米色) - 用于高亮和行动按钮
-- **深强调色**: `#B8860B` (深米色) - 用于悬停状态
+冷灰 `gray-*`（Tailwind 默认灰，偏蓝）整套已删除。混用的破绽很小但很显眼——
+`gray-900` (#111827) 与 `zinc-900` (#18181B) 的亮度对比度只有 **1.0:1**，
+并排看才看得出"页脚单独发蓝"。
 
-### 边框色
-- **边框**: `#E5E7EB` (浅灰色) - 用于边框和分隔线
+| 用途 | 取值 |
+|---|---|
+| 最深底（hero / 深色区块） | `zinc-950` `#09090B` |
+| 深色底 / 页脚 / Navbar | `zinc-900` `#18181B` |
+| 深色底上的抬升元素 | `zinc-800` `#27272A` |
+| 深色底上的次要文本 | `zinc-400` `#A1A1AA`（对 zinc-900 约 6.6:1） |
+| 正文 | `zinc-600` `#52525B` |
+| 次要文本 / 表单图标（浅底） | `zinc-500` `#71717A`（白底 4.83:1，过 AA） |
+| 浅底 / 卡片 | `zinc-50` `#FAFAFA` |
+| 边框 | `zinc-200` `#E4E4E7` |
+| 主色（按钮/标题） | `#18181B`（= zinc-900） |
 
-### 灰色系列
-- `#F9FAFB` (gray-50) - 极浅背景
-- `#F3F4F6` (gray-100) - 浅色背景
-- `#E5E7EB` (gray-200) - 边框
-- `#D1D5DB` (gray-300) - 禁用状态
-- `#9CA3AF` (gray-400) - 图标
-- `#6B7280` (gray-500) - 次要文本
-- `#4B5563` (gray-600) - 正文
-- `#374151` (gray-700) - 强调文本
-- `#1F2937` (gray-800) - 深色文本
-- `#111827` (gray-900) - 最深文本
+> ⚠️ 浅底上**不要**用 `zinc-400`（白底仅 2.56:1，不达 AA）。深底上可以用。
+
+### 强调色（黄铜）
+
+- `--accent: #C4A484` —— 黄铜。用于 eyebrow 刻线、导航下划线、hover 描边。
+- `--accent-hover: #A8895F` —— 同色相加深档，用于 hover。
+
+> **这里曾有两种金**：黄铜 `#C4A484` 与高饱和的 DarkGoldenrod `#B8860B` 并存，
+> 同屏出现像两套设计系统。已收敛为一个色相的加深档。
+
+**黄铜底上必须是深色字，不能是白字**（用 WCAG 公式实测）：
+
+| 组合 | 对比度 | 判定 |
+|---|---|---|
+| 白字 on `#C4A484` | **2.34:1** | ✗ 不达 AA（文本 4.5:1 / 非文本 3:1） |
+| 白字 on `#B8860B`（旧） | 3.25:1 | ✗ |
+| **zinc-900 字 on `#C4A484`** | **7.58:1** | ✓ |
+| zinc-900 字 on `#A8895F` | 5.41:1 | ✓ |
+
+### 语义色
+
+- 成功：`bg-emerald-50` + `text-emerald-600`
+- 警告：`bg-amber-50` + `border-amber-100` + `text-amber-700`
+- 错误：`bg-red-50` + `border-red-100` + `text-red-700`
+
+### 徽章 / 标签
+
+**单色**：`bg-zinc-100 text-zinc-700`（唯一取值，见 `lib/design.ts` 的 `BADGE_STYLE`，
+案例页行业标签与新闻页分类标签共用）。
+行业/分类信息由徽章**文字**承载，颜色不承载访客需要的信息——六彩 pastel 已删除。
 
 ## 字体系统
 
 ### 字体家族
-- **标题字体**: `Inter`, `Segoe UI` (无衬线体) - 现代、专业的标题外观
-- **正文字体**: `Inter`, `Segoe UI` (无衬线体) - 清晰、易读的正文
 
-### 字体大小
-- **H1**: `text-5xl md:text-6xl lg:text-7xl xl:text-8xl` (英雄标题)
-- **H2**: `text-4xl md:text-5xl` (区块标题)
-- **H3**: `text-xl` (卡片标题)
-- **正文**: `text-base` (常规文本)
-- **小字**: `text-sm` (标签、元数据)
+- **全站**：`Inter`（`next/font` 自托管），回退 `Segoe UI` / 系统栈。对应 `--font-sans`。
+- 这里曾有一个 `--font-heading`，取值与 `--font-sans` **完全相同**（即 `font-heading`
+  类名不改变任何东西）。已删除——摆设性 token 会让人以为改它能换标题字体。
 
-### 字体粗细
-- **细体**: `300` (微妙的文本)
-- **常规**: `400` (正文)
-- **中等**: `500` (强调文本)
-- **半粗**: `600` (强烈强调和标题)
-- **粗体**: `700` (重要标题)
+### 字号
 
-## 间距
+- **H1**：`text-4xl md:text-5xl`（内页）/ `text-5xl md:text-6xl lg:text-7xl`（hero）
+- **H2**：`text-3xl md:text-4xl`
+- **H3**：`text-xl` / `text-lg`
+- **正文**：`text-base`；**小字**：`text-sm` / `text-xs`
 
-### 容器宽度
-- **小**: `max-w-4xl` (窄区块)
-- **中**: `max-w-6xl` (标准区块)
-- **大**: `max-w-7xl` (宽区块)
+### 字重
 
-### 区块内边距
-- **紧凑**: `py-16` (小区块)
-- **标准**: `py-20` (常规区块)
-- **大**: `py-28` (英雄区块)
+- **标题：600**（`font-semibold`，base 层已设，通常不必再写）
+- 正文 400、强调 500、品牌字标 700（`KLEARVOY` 字标是例外，不是标题）
 
-### 网格间距
-- **小**: `gap-4` (紧凑网格)
-- **中**: `gap-6` (标准网格)
-- **大**: `gap-8` (宽网格)
-- **超大**: `gap-12` (分隔区块)
+> base 层曾写 700，但六个主页面几乎每处标题都又用 `font-semibold` 覆盖回 600——
+> 等于 base 只在"忘了写覆盖"的地方生效，那种地方恰好最难被发现。现在 base 就是事实标准。
+> 后台 admin 的 `h1` 仍用 700（11 个页面口径一致，是密集工具界面的另一套约定）。
+
+## 档位（改设计时先看这一节）
+
+| 维度 | 档位 | 说明 |
+|---|---|---|
+| 灰阶 | `zinc` 一条 | 冷灰 `gray-*` 已删 |
+| 圆角 | **只有两档** | `rounded-full`（胶囊/圆形/徽章/小元素）、`rounded-2xl`（卡片/面板/输入框/按钮/缩略图） |
+| 图标笔触 | `strokeWidth={2}` | 此前 1.5 / 2 / 2.5 混用 |
+| 标题字重 | 600 | 见上 |
+| 按钮 | `.btn-primary` / `.btn-secondary` / `.btn-ghost-dark` | 见下 |
+
+**关于圆角的一个实现细节**：对很小的元素（20×14 的旗帜、10×10 的图例点、32×32 的分页页码），
+`rounded-2xl` 与 `rounded-full` 的**渲染结果完全相同**——CSS 会把超出半边的圆角按比例压回去
+（`border-radius: 16px` 落在 20×14 的盒子上，实际用值就是 7px）。这类元素取 `rounded-full`
+只是把意图写明白，不是视觉改动。
 
 ## 组件
 
-### 产品卡片（现代风格）
+### 按钮
+
+三档工具类定义在 `app/globals.css` 的 `@layer components`，都带 **44px 最小命中区**
+（WCAG 2.5.5）与 **focus-visible 焦点环**——这两件事此前散落在各调用点，且 33 处主 CTA 漏了焦点环。
+
 ```tsx
-<div className="group cursor-pointer bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-2">
-  <div className="relative h-72 overflow-hidden">
-    <Image
-      src={product.image}
-      alt={product.title}
-      fill
-      className="object-cover group-hover:scale-110 transition-transform duration-700"
-      quality={85}
-    />
-    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-  </div>
-  <div className="p-6">
-    <h3 className="text-xl font-heading font-semibold text-primary">{product.title}</h3>
-    <p className="text-secondary text-sm leading-relaxed">{product.description}</p>
-    <Link href={product.link} className="inline-flex items-center text-sm font-medium text-primary hover:text-accent transition-colors">
-      View Details
-      <svg className="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-      </svg>
-    </Link>
-  </div>
-</div>
+// 主按钮：深色实底
+<Link href="/contact" className="btn-primary">联系我们</Link>
+
+// 次按钮：白底描边（浅色区块）
+<Link href="/download" className="btn-secondary">下载目录</Link>
+
+// 深色底上的次要动作：透明底 + 浅描边
+<Link href="/contact" className="btn-ghost-dark">联系我们</Link>
 ```
 
-### 导航栏（透明滚动效果）
-```tsx
-<nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-  scrolled ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3' : 'bg-transparent py-5'
-}`}>
-  {/* 导航内容 */}
-</nav>
-```
+放在 `@layer components` 是有意的：Tailwind v4 的层序是
+`theme → base → components → utilities`，所以 `className="btn-secondary bg-white"` 里的
+`bg-white` 仍能覆盖组件类，不会出现"工具类改不动组件类"。
 
-### 按钮（主按钮 - 圆角）
-```tsx
-<button className="bg-accent text-white px-10 py-4 text-sm font-semibold tracking-wider hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25">
-  按钮文本
-</button>
-```
+### 产品卡片
 
-### 按钮（次按钮 - 轮廓）
-```tsx
-<button className="border-2 border-white/30 text-white px-10 py-4 text-sm font-semibold tracking-wider hover:bg-white/10 hover:border-white/50 transition-all duration-300 cursor-pointer rounded-full backdrop-blur-sm">
-  按钮文本
-</button>
-```
+整卡可点（stretched link 铺满卡片，"定制"按钮 `relative z-10` 压在其上）；
+文本列**不加** `justify-center`，CTA 行用 `mt-auto` 钉到底部——否则栅格里一行卡片的
+CTA 会随描述长短高低不齐。
+
+### 弹窗
+
+统一口径：`bg-white rounded-2xl` 容器 + `useFocusTrap`（焦点陷阱 + 关闭归还焦点）+
+ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
+`EmailCaptureModal` 与 `CasesClient` 的案例弹窗共用同一套实现，不要各写一份。
 
 ## 布局模式
 
-### 英雄区块（全屏）
-- 全屏高度背景图片带渐变遮罩
-- 居中内容，白色文字
-- 动态背景光晕效果
-- 两个行动按钮（主按钮和次按钮）
-- 高度: `min-h-screen`
+### 英雄区块
 
-### 统计区块
-- 深色背景 (`bg-primary`)
-- 白色文字，强调色数字
-- 四列网格展示统计数据
-- 居中内容
-- 悬停颜色变化效果
+- 全屏高度背景图 + 深色遮罩，左对齐内容、白色文字
+- 黄铜刻线 eyebrow（`h-[3px] w-12 bg-accent`）作为视觉起点
+- 两个行动按钮：`btn-secondary` + `btn-ghost-dark`
+- 高度用 **`min-h-dvh`**（不是 `min-h-screen`——`100vh` 在移动端会被地址栏遮住底部）
 
-### 产品网格
-- 响应式网格: `grid-cols-1 md:grid-cols-2 lg:grid-cols-3`
-- 带悬停效果的产品卡片（缩放、阴影、上移）
-- 一致的间距和对齐
+### 区块
 
-### 关于区块
-- 桌面端双列布局
-- 右侧文字，左侧图片（带装饰性背景偏移）
-- 清晰的排版和间距
-- 功能亮点图标
+- 容器 `max-w-7xl`；区块内边距 `py-16` / `py-20` / `py-28`
+- 非对称：3:2 图文分栏、zig-zag 双列；刻意不用居中三栏卡片
 
-### 视频展示区块
-- 深色背景带光晕效果
-- 左侧文字，右侧视频/图片
-- 播放按钮覆盖层
+### 过渡
 
-### CTA 区块
-- 渐变背景
-- 居中内容
-- 两个行动按钮
+- 标准 `transition-smooth`（0.3s cubic-bezier）；颜色变化 `transition-colors`
+- 只用 `transform` / `opacity` 做动效；hover 不产生布局偏移
+- `prefers-reduced-motion` 双层支持（CSS 关装饰动画 + 组件内 `useReducedMotion()`）
 
 ## RTL 与方向（口径：一律用逻辑属性）
 
@@ -188,139 +192,67 @@
 **注释里的类名不算违规**：文档会用文字提到这些类名（例如解释某处为何保持物理），
 守卫会先剥掉注释再扫描。
 
----
-
-## 交互设计
-
-### 悬停效果
-- **产品卡片**: 图片缩放 1.1 倍，增加阴影，向上移动 8px
-- **导航链接**: 从左到右的下划线动画
-- **按钮**: 颜色变化，阴影效果
-- **统计数字**: 悬停时颜色变为强调色
-- **所有交互元素**: `cursor-pointer` 类
-
-### 过渡效果
-- **标准**: `transition-smooth` (0.3秒 cubic-bezier)
-- **快速**: `transition-colors duration-200`
-- **慢速**: `duration-500` 用于图片缩放
-- **超慢**: `duration-700` 用于卡片悬停
-
-### 动画效果
-- **脉冲光晕**: `animate-pulse` 背景装饰
-- **弹跳箭头**: `animate-bounce` 滚动提示
-- **浮动动画**: `animate-float` 悬浮效果
-
 ## 响应式设计
 
 ### 断点
-- **移动端**: `375px` - 单列，堆叠布局
-- **平板**: `768px` - 双列，调整间距
-- **桌面端**: `1024px` - 三列，完整布局
-- **大桌面**: `1440px` - 最大宽度容器
 
-### 移动端考虑
-- 堆叠式导航菜单（深色背景）
-- 单列网格
-- 触摸友好的按钮尺寸（最小 44px 高度）
-- 移动端优化图片
-- 汉堡菜单动画
+- **移动端**：`375px` 单列堆叠
+- **平板**：`768px` 双列
+- **桌面端**：`1024px` 完整布局
+- **大桌面**：`1440px` 最大宽度容器（`max-w-7xl`）
 
-## 无障碍设计
+### 移动端
 
-### 颜色对比度
-- 所有文本符合 WCAG AA 标准（最小 4.5:1）
-- 交互元素有清晰的视觉反馈
-- 颜色不是状态的唯一指示器
+- 堆叠式导航菜单（深色背景）；汉堡按钮带 `aria-expanded`/`aria-controls`
+- 触摸命中区最小 44px
+- 移动端优化图片（`sizes` + 懒加载）
 
-### 键盘导航
-- 所有交互元素可通过键盘访问
-- 可见的焦点状态
-- 逻辑的 Tab 顺序
+## 无障碍
 
-### 屏幕阅读器
-- 所有图片都有正确的 alt 文本
-- 语义化 HTML 结构
-- 需要的地方添加 ARIA 标签
+- **对比度**：正文达 WCAG AA（4.5:1）；非文本（图标/边框/焦点环）达 3:1。
+  浅底不用 `zinc-400`，黄铜底不用白字。
+- **键盘**：skip-link、可见焦点环（`.btn-*` 内置）、弹窗焦点陷阱与归还、
+  隐藏态元素移出 Tab 序列（`invisible` + `tabIndex={-1}`）。
+- **读屏**：语义化标签、装饰性 SVG `aria-hidden`、需要的地方补 ARIA。
+- **动效**：尊重 `prefers-reduced-motion`。
 
 ## 避免的反模式
 
-1. **不使用表情符号图标** - 使用 SVG 图标（Heroicons、Lucide）
-2. **悬停时不产生布局偏移** - 使用颜色/不透明度过渡，不使用缩放变换影响布局
-3. **不使用不可见边框** - 在浅色模式下使用 `border-gray-200`
-4. **不使用低对比度文本** - 静音文本最小使用 `#4B5563` (gray-600)
-5. **不使用不一致的间距** - 使用一致的最大宽度和内边距
-6. **不使用方形按钮** - 使用圆角按钮（`rounded-full`）
+1. **不用 emoji 当图标** —— 用 SVG（手写或 Phosphor，笔触统一 `strokeWidth={2}`）
+2. **hover 不产生布局偏移** —— 用颜色/阴影/transform，不用影响布局的属性
+3. **不用冷灰 `gray-*`** —— 全站 zinc 单色带
+4. **浅底不用低对比文本** —— 最小 `zinc-500`（白底 4.83:1）
+5. **黄铜底不用白字** —— 2.34:1，必须用 `zinc-900` 字
+6. **不混用圆角档位** —— 只有 `rounded-full` 与 `rounded-2xl`
+7. **不用 `min-h-screen`** —— 用 `min-h-dvh`
+8. **不写物理方向类** —— 用逻辑属性（见上）
 
-## 性能指南
+## 性能
 
-1. **图片优化**
-   - 使用 Next.js Image 组件
-   - 设置适当的质量（80-90）
-   - 对非关键图片使用 `loading="lazy"`
-   - 使用 `sizes` 属性优化响应式图片
-   - 对折叠以下内容实现懒加载
-
-2. **代码分割**
-   - 对重型组件使用动态导入
-   - 懒加载非关键区块
-   - 优化包大小
-
-3. **CSS 优化**
-   - 使用 Tailwind 工具类
-   - 最小化自定义 CSS
-   - 在 Next.js 中启用 CSS 优化
-   - 使用 `@layer` 组织样式
-
-4. **交互优化**
-   - 使用 `will-change` 优化动画
-   - 使用 GPU 加速属性（transform, opacity）
-   - 避免布局抖动
+1. **图片**：`next/image`；质量 80–90；非关键图 `loading="lazy"`；声明 `sizes`；
+   远程 OSS 图走 `unoptimized`（服务端优化远程图有 7s 超时风险）
+2. **代码分割**：重型组件动态导入；**语言包按需加载**（服务端按 cookie 只加载
+   「当前语言 + en」，见 `i18n/loadLocale.ts`，别退回静态全量 import）
+3. **CSS**：优先 Tailwind 工具类；自定义 CSS 集中在 `globals.css` 并用 `@layer` 组织
+4. **交互**：只用 GPU 加速属性（transform / opacity），避免布局抖动
 
 ## 品牌指南
 
 ### Logo
-- **文本**: "KLEARVOY"
-- **字体**: Inter，粗体
-- **颜色**: 主色 (#171717) 或白色（深色背景）
-- **字间距**: 宽 (tracking-widest)
 
-### 品牌语调
-- 专业且权威
-- 清晰简洁
-- 专注于质量和可靠性
-- 国际化吸引力（B2B 受众）
+- **文本**："KLEARVOY"
+- **字体**：Inter 700，字间距 `tracking-widest`
+- **颜色**：主色（`#18181B`）或深色底上的白色
+
+### 语调
+
+专业且权威、清晰简洁、聚焦质量与可靠性、面向国际 B2B 受众。
 
 ### 摄影
-- 高质量产品图片
-- 干净、极简的背景
-- 一致的灯光和角度
-- 专业的呈现
-- 工业风格的工厂展示
+
+高质量产品图、干净极简背景、一致的灯光角度、工业风格工厂展示。
 
 ### 图标
-- 使用 Heroicons 或 Lucide 图标库
-- 统一的描边宽度
-- 一致的尺寸和间距
 
-## 新增功能
-
-### 玻璃拟态效果
-```css
-.glass-effect {
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-```
-
-### 背景光晕
-- 使用 `blur-3xl` 创建柔和的光晕效果
-- 配合 `animate-pulse` 实现动态效果
-- 增强视觉层次感
-
-### 平滑滚动
-```css
-html {
-  scroll-behavior: smooth;
-}
-```
+- 手写 SVG 或 Phosphor（包已装，目前仅在 login 用 2 处）
+- **统一描边宽度 2**、尺寸与间距一致
