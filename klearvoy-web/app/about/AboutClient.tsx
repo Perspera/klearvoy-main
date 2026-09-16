@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
+import { ArrowRight } from '@/components/icons';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
@@ -126,7 +127,7 @@ const AboutClient: React.FC = () => {
           <div className="flex flex-wrap gap-4 justify-center">
             <Link href="/contact" className="bg-white text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-100 transition-all active:scale-[0.98] inline-flex items-center gap-2">
               {t('about.ctaButton')}
-              <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+              <ArrowRight size={16} />
             </Link>
             <Link href="/download" className="border border-white/20 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-white/10 transition-all">{t('home.downloadCatalog')}</Link>
           </div>

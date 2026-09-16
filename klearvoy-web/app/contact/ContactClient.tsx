@@ -8,6 +8,7 @@ import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { CheckCircle, ChevronDown } from '@/components/icons';
 
 type SubjectKey = 'inquiry' | 'custom' | 'order' | 'partnership' | 'other';
 const subjectKeys: SubjectKey[] = ['inquiry', 'custom', 'order', 'partnership', 'other'];
@@ -149,7 +150,7 @@ const ContactClient: React.FC = () => {
             <div className="lg:col-span-3">
               {submitStatus === 'success' ? (
                 <div className="bg-zinc-50 p-10 rounded-2xl text-center">
-                  <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6"><svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
+                  <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6"><CheckCircle size={32} className="text-emerald-600" /></div>
                   <h3 className="text-2xl font-semibold text-zinc-900 mb-3">{t('contact.successTitle')}</h3>
                   <p className="text-zinc-500 mb-8">{t('contact.successMessage')}</p>
                   <button onClick={resetForm} className="btn-primary">{t('contact.sendAnother')}</button>
@@ -201,7 +202,7 @@ const ContactClient: React.FC = () => {
                           <option value="">{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>
-                        <svg className="absolute end-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                        <ChevronDown size={16} className="absolute end-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                       </div>
                     </div>
                     <div>

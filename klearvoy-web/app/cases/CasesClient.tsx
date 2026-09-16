@@ -8,6 +8,7 @@ import { apiClient } from '@/lib/api';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
 import { useFocusTrap } from '@/lib/useFocusTrap';
+import { ArrowRight, Document, Photo, Warning, XMark } from '@/components/icons';
 
 /**
  * 案例展示页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
@@ -234,7 +235,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           {/* 加载失败 */}
           {error && !hasCases && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+              <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.errorTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('cases.errorHint')}</p>
               <button
@@ -253,7 +254,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           {/* 暂无数据：与"该行业无案例"分开表述，且没有筛选时不显示"查看全部"（点了没有效果） */}
           {!error && !hasCases && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              <Document size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.emptyTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('cases.emptyHint')}</p>
               <Link href="/contact" className="btn-primary">{t('cases.contactUs')}</Link>
@@ -263,7 +264,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           {/* 该筛选下无结果 */}
           {hasCases && filteredCases.length === 0 && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+              <Document size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('cases.noCasesInFilter')}</h3>
               <button
                 type="button"
@@ -296,7 +297,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                           <Image src={c.image} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <svg aria-hidden="true" className="h-12 w-12 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            <Photo size={48} className="text-zinc-300" />
                           </div>
                         )}
                         <div className="absolute start-3 top-3">
@@ -308,7 +309,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                         {desc && <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-zinc-600">{desc}</p>}
                         <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
                           {t('cases.viewDetails')}
-                          <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                          <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                         </span>
                       </div>
                     </button>
@@ -326,7 +327,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('cases.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('cases.ctaDescription')}</p>
           <div className="flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/contact" className="btn-primary">{t('cases.contactUs')} <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+            <Link href="/contact" className="btn-primary">{t('cases.contactUs')} <ArrowRight size={16} /></Link>
             <Link href="/products" className="btn-secondary">{t('cases.browseProducts')}</Link>
           </div>
         </div>
@@ -350,7 +351,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 <Image src={selectedCase.image} alt={t('cases.imageN', { name: getName(selectedCase) })} fill className="rounded-t-2xl object-cover" sizes="(min-width: 768px) 768px, 100vw" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center rounded-t-2xl bg-zinc-100">
-                  <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                  <Photo size={64} className="text-zinc-300" />
                 </div>
               )}
               <button
@@ -358,7 +359,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 onClick={closeModal}
                 aria-label={t('cases.closeDialog')}
                 className="absolute end-4 top-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80">
-                <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                <XMark size={20} />
               </button>
               <div className="absolute bottom-4 start-4">
                 <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${BADGE_STYLE}`}>

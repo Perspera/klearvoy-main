@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { apiClient, ContactResponse } from '@/lib/api';
+import { XMark } from '@/components/icons';
 
 export default function AdminContacts() {
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
@@ -67,7 +68,7 @@ export default function AdminContacts() {
       {showModal && selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowModal(false)}>
           <div className="admin-card p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4"><h3 className="text-lg font-semibold" style={s}>联系详情</h3><button onClick={() => setShowModal(false)} className="p-1 rounded-2xl cursor-pointer" style={sm}><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button></div>
+            <div className="flex justify-between items-center mb-4"><h3 className="text-lg font-semibold" style={s}>联系详情</h3><button onClick={() => setShowModal(false)} className="p-1 rounded-2xl cursor-pointer" style={sm}><XMark size={20} /></button></div>
             <div className="grid grid-cols-2 gap-3 mb-4">{['name','email','phone','company','subject'].map(k => <div key={k}><label className="text-xs block mb-0.5" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={s}>{(selected as unknown as Record<string, string>)[k] || '-'}</p></div>)}<div><label className="text-xs block mb-0.5" style={sm}>提交时间</label><p className="text-sm" style={ss}>{new Date(selected.createdAt).toLocaleString('zh-CN')}</p></div></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>留言内容</label><p className="text-sm p-3 rounded-2xl" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{selected.message}</p></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>管理员回复</label><textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} className="w-full px-3 py-2.5 rounded-2xl text-sm outline-none resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>

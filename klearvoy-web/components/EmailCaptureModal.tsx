@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 import { useFocusTrap } from '@/lib/useFocusTrap';
+import { Check, Download } from '@/components/icons';
 
 interface EmailCaptureModalProps {
   isOpen: boolean;
@@ -142,9 +143,7 @@ export default function EmailCaptureModal({
         <div className="relative bg-zinc-900 p-6 text-center text-white">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-accent" />
           <div className="w-14 h-14 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-3">
-            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
+            <Download size={28} />
           </div>
           <h3 className="text-lg font-semibold">
             {t('emailCapture.startDownload')}
@@ -160,9 +159,7 @@ export default function EmailCaptureModal({
               {/* 成功色统一到 emerald（与 ContactClient 成功态同款），
                   不再用 green-100/green-500 —— 那是旧设计系统里的另一条绿。 */}
               <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
+                <Check size={32} className="text-emerald-600" />
               </div>
               <p className="text-zinc-900 font-medium mb-4">
                 {t('emailCapture.downloadStarting')}
