@@ -120,7 +120,7 @@ export default function AdminUsers() {
         </div>
         <div className="relative w-56">
           <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
       </div>
 
@@ -165,7 +165,7 @@ export default function AdminUsers() {
                     <select
                       value={user.role || 'USER'}
                       onChange={e => changeRole(user, e.target.value)}
-                      className="px-2 py-1 rounded-2xl text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400 cursor-pointer"
+                      className="px-2 py-1 rounded-2xl text-xs font-medium cursor-pointer"
                       style={{
                         background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
                         color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',

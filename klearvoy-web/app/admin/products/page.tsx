@@ -86,9 +86,9 @@ export default function AdminProducts() {
       <form onSubmit={handleSearch} className="admin-card p-4 flex flex-col md:flex-row gap-3">
         <div className="flex-1 relative">
           <MagnifyingGlass size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2" style={sm} />
-          <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
-        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); fetchProducts(0, searchTerm, e.target.value, sortBy, sortDir); }} className="px-4 py-2.5 rounded-2xl text-sm outline-none cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); fetchProducts(0, searchTerm, e.target.value, sortBy, sortDir); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="all">全部分类</option>
           {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
         </select>

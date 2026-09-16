@@ -78,13 +78,13 @@ export default function AdminLogs() {
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <select value={actionFilter} onChange={e => { setActionFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-2xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2 rounded-2xl text-sm cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部动作</option>
           {Object.entries(ACTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-2xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2 rounded-2xl text-sm cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部类型</option>
           {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
