@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { fetchSeriesGroups, seriesDisplayName, seriesKeyFromGroup, type SeriesGroup } from '@/lib/catalog';
-import { Envelope, LinkedinLogo, Phone, WhatsappLogo } from '@/components/icons';
+import { Envelope, LinkedinLogo, MapPin, Phone, WhatsappLogo } from '@/components/icons';
 
 const Footer: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -112,10 +112,7 @@ const Footer: React.FC = () => {
             <h2 className="text-sm font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.contactInfo').toUpperCase()}</h2>
             <ul className="space-y-4 text-sm text-zinc-400">
               <li className="flex items-start gap-3">
-                <svg className="w-5 h-5 text-accent mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
+                <MapPin size={20} className="text-accent mt-0.5 flex-shrink-0" />
                 <span>Block B, No.168, Yihe Industrial Zone, Lishui Town, Nanhai District, Foshan</span>
               </li>
               <li className="flex items-center gap-3">
