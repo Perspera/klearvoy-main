@@ -97,7 +97,7 @@
 |---|---|---|
 | 灰阶 | `zinc` 一条 | 冷灰 `gray-*` 已删 |
 | 圆角 | **只有两档** | `rounded-full`（胶囊/圆形/徽章/小元素）、`rounded-2xl`（卡片/面板/输入框/按钮/缩略图） |
-| 图标笔触 | `strokeWidth={2}` | 此前 1.5 / 2 / 2.5 混用 |
+| 图标笔触 | `strokeWidth={2}` | 统一在 `components/icons` 里，页面不再手写图标 |
 | 标题字重 | 600 | 见上 |
 | 按钮 | `.btn-primary` / `.btn-secondary` / `.btn-ghost-dark` | 见下 |
 
@@ -254,5 +254,19 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 
 ### 图标
 
-- 手写 SVG 或 Phosphor（包已装，目前仅在 login 用 2 处）
-- **统一描边宽度 2**、尺寸与间距一致
+- **唯一来源**：`components/icons/index.tsx`。页面/组件里**不再手写 `<svg>` 图标**——
+  守卫 `lib/icon.test.ts` 会拦住。
+- 用法：`<ArrowRight size={16} className="text-zinc-500" />`。尺寸走 `size`（px），
+  颜色走父级 `text-*`（图标用 `currentColor`）。
+- **方向性图标内置 RTL 镜像**，且用逻辑方向命名：`ChevronStart` / `ChevronEnd`
+  （不是 left/right）。调用方**不要**自己写 `rtl:rotate-180`。
+- 默认 `aria-hidden="true"`：这些图标都是装饰性的（旁边有文字，或父级按钮/链接自带
+  `aria-label`）。
+- 笔触统一 `strokeWidth={2}`。
+- **非图标的手写 `<svg>` 可以留在原地**：语言旗帜（`viewBox 0 0 30 20`）、
+  播放键与进度环（`0 0 20 20` 的圆形图形）、多路径插图。守卫按"单路径 + `0 0 24 24`"
+  判定，天然不误伤它们，所以**没有白名单**。
+- **要不要换 Phosphor**：包已装（`@phosphor-icons/react`），但**没有迁**。
+  它是填充路径 + 字重（weight）体系，**没有 `strokeWidth`**——迁过去是换一套图标造型语言，
+  不是换写法，属需单独拍板的取舍。收敛到本地模块后，将来要换库只改这一个文件。
+
