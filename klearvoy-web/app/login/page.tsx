@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
 import { apiClient } from '@/lib/api';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
-import { Lock, Envelope } from '@phosphor-icons/react';
+import { Envelope, Lock } from '@/components/icons';
 
 interface FormErrors { email?: string; password?: string; general?: string; [key: string]: string | undefined; }
 
@@ -73,7 +73,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.email')}</label>
               <div className="relative">
-                <Envelope className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" weight="regular" />
+                <Envelope size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input type="email" id="email" name="email" value={formData.email}
                   onChange={handleChange} autoComplete="email" disabled={isSubmitting}
                   aria-invalid={!!errors.email}
@@ -87,7 +87,7 @@ const LoginPage: React.FC = () => {
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-zinc-700 mb-2">{t('auth.password')}</label>
               <div className="relative">
-                <Lock className="absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" weight="regular" />
+                <Lock size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={formData.password}
                   onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
                   aria-invalid={!!errors.password}

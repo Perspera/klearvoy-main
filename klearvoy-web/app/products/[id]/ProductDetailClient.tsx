@@ -9,7 +9,7 @@ import type { ProductResponse } from '@/lib/api';
 import { productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
-import { ChevronEnd, ChevronStart, Download, Photo } from '@/components/icons';
+import { ChartPie, ChevronEnd, ChevronStart, Download, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
 
 /**
  * 产品详情页（客户端壳）。
@@ -103,13 +103,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       aria-label={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
                       title={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
                     >
-                      <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        {zoomed ? (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0zM8 11h6" />
-                        ) : (
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0zM11 8v6M8 11h6" />
-                        )}
-                      </svg>
+                      {zoomed ? <MagnifyingGlassMinus size={20} /> : <MagnifyingGlassPlus size={20} />}
                     </button>
 
                     {showPager && (
@@ -193,7 +187,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               {/* Customization banner */}
               <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5">
                 <div className="flex items-start gap-3">
-                  <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" /></svg>
+                  <ChartPie size={20} className="mt-0.5 shrink-0 text-amber-700" />
                   <div>
                     <p className="mb-1 text-sm font-semibold text-zinc-900">{t('productDetail.customizationAvailable')}</p>
                     <p className="text-xs leading-relaxed text-zinc-700">{t('productDetail.customizationDescription')}</p>

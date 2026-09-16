@@ -2,6 +2,7 @@
 import React from 'react';
 import { describe, expect, it, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { Check as PhCheck } from '@phosphor-icons/react/dist/ssr';
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,7 +14,7 @@ import {
 } from './index';
 
 /**
- * 图标集的行为断言。
+ * 图标集的行为断言（基于 Phosphor）。
  *
  * 重点是**方向性图标内置 RTL 镜像**：这是把 86 处手写 svg 收敛成一个模块的主要动机。
  * 收敛之前，每份箭头都要调用方自己记得写 `rtl:rotate-180`，实测有 5 处漏了
@@ -73,11 +74,34 @@ describe('图标集', () => {
     expect(container.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('笔触档位统一为 2，且描边用 currentColor（颜色交给父级 text-*）', () => {
+  it('颜色交给父级 text-*：填充用 currentColor', () => {
     const { container } = render(<Check />);
+    expect(container.querySelector('svg')!.getAttribute('fill')).toBe('currentColor');
+  });
+
+  it('渲染的是 Phosphor（viewBox 256），不再是那套 24 视口的手写图标', () => {
+    const { container } = render(<Check />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 256 256');
+  });
+
+  it('字重档位是 bold，且不在调用点逐个传 weight', () => {
+    // 直接和 Phosphor 的 bold 变体比路径数据：这比断言某个 CSS 值更硬——
+    // 它同时锁住"用的是 bold"和"档位在模块里统一决定"两件事。
+    const { container } = render(<Check />);
+    const ours = container.querySelector('path')!.getAttribute('d');
+    cleanup();
+    const { container: c2 } = render(<PhCheck weight="bold" />);
+    expect(ours).toBe(c2.querySelector('path')!.getAttribute('d'));
+    // 反证：regular 的路径必须不同，否则这条断言其实什么都没验
+    cleanup();
+    const { container: c3 } = render(<PhCheck weight="regular" />);
+    expect(ours).not.toBe(c3.querySelector('path')!.getAttribute('d'));
+  });
+
+  it('方向性图标靠 CSS 类镜像，不用 Phosphor 的 mirrored（它是静态的，不认 RTL）', () => {
+    const { container } = render(<ArrowRight />);
     const svg = container.querySelector('svg')!;
-    expect(svg.getAttribute('stroke-width')).toBe('2');
-    expect(svg.getAttribute('stroke')).toBe('currentColor');
-    expect(svg.getAttribute('fill')).toBe('none');
+    expect(svg.getAttribute('transform')).toBeNull();
+    expect(svg.getAttribute('class')).toContain('rtl:rotate-180');
   });
 });
