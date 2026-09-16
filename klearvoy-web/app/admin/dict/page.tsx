@@ -50,7 +50,7 @@ export default function AdminDict() {
   const startAdd = () => { resetForm(); setAdding(true); };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
-  const inp = "w-full px-3 py-2.5 rounded-2xl text-sm outline-none border transition-colors";
+  const inp = "w-full px-3 py-2.5 rounded-2xl text-sm border transition-colors";
   const inpStyle = { background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' };
 
   return (
