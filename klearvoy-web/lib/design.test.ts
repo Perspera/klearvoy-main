@@ -6,7 +6,7 @@ import { BADGE_STYLE } from './design';
  * 设计口径守卫（E 组设计统一批，2026-09-16）。
  *
  * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
- * 只有一种图标笔触（strokeWidth 2）、只有一种标题字重（600）、
+ * 只有一种图标字重（在 components/icons 内统一决定，调用点不得自传 weight）、只有一种标题字重（600）、
  * 以及黄铜底上不出现白字（对比度不达标）。
  *
  * **为什么值得一个测试**：这批统一改了 200 多处类名，而"改完"和"守住"是两件事。
@@ -35,8 +35,18 @@ const OFF_TIER_RADIUS = /\brounded-(?:xl|lg|sm|md|3xl|none)\b(?![\w-])|\brounded
 /** 视口单位：`min-h-screen`（100vh）在移动端浏览器里会被地址栏遮住底部，用 `min-h-dvh`。 */
 const SCREEN_UNIT = /\bmin-h-screen\b/g;
 
-/** 图标笔触统一 2。用负向先行断言只放过 `{2}`，`{1.5}`/`{2.5}` 一律报。 */
-const ODD_STROKE = /strokeWidth=\{(?!2\})[^}]*\}/g;
+/**
+ * 图标字重档位在 `components/icons` 里统一决定，调用点不得自己传 `weight`。
+ *
+ * 这条规则是迁到 Phosphor 之后才成立的：Phosphor **没有 `strokeWidth`**，笔画粗细由
+ * `weight`（thin/light/regular/bold/fill/duotone）决定，所以旧的"笔触统一 2"规则
+ * 已经无处生效——留着只会让人以为它还在管着什么。档位换成"字重"后，真正要防的是
+ * 调用点各自传 weight 把档位打散（那等于回到 86 个各自为政的决定）。
+ *
+ * 只匹配 JSX 的 `weight="…"` / `weight={…}`；图标模块内部用的是对象字面量
+ * `weight: WEIGHT`（冒号），天然不匹配，所以**无需例外**。
+ */
+const WEIGHT_AT_CALLSITE = /\bweight=["{]/g;
 
 /** 已删除的 token / 类名，写出来就是漂移。 */
 const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
@@ -78,12 +88,13 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
-  it('图标 strokeWidth 统一为 2', () => {
-    const offenders = scan(ODD_STROKE);
+  it('图标字重档位在模块内决定，调用点不得自传 weight', () => {
+    const offenders = scan(WEIGHT_AT_CALLSITE);
     expect(
       offenders,
-      `全站图标笔触统一 2（此前 1.5/2/2.5 混用）。确有需要按尺寸分档时，` +
-        `应先把档位写进 lib/design.ts 并在这里登记例外：\n${offenders.join('\n')}`,
+      `迁到 Phosphor 后笔画粗细由 weight 决定（无 strokeWidth）。档位在 components/icons ` +
+        `里统一取值，调用点自传 weight 等于把 86 处各自为政的决定又散回去：\n` +
+        offenders.join('\n'),
     ).toEqual([]);
   });
 
@@ -137,12 +148,12 @@ describe('设计口径守卫', () => {
     expect(tokens(OFF_TIER_RADIUS, 'rounded-2xl')).toEqual([]);
     expect(tokens(OFF_TIER_RADIUS, '<rect rounded="4" />')).toEqual([]);
 
-    // 笔触：{2} 放过，{1.5} / {2.5} 报
-    expect(tokens(ODD_STROKE, 'strokeWidth={2}')).toEqual([]);
-    expect(tokens(ODD_STROKE, 'strokeWidth={1.5} strokeWidth={2.5}')).toEqual([
-      'strokeWidth={1.5}',
-      'strokeWidth={2.5}',
+    // 字重：调用点自传 weight 要报；模块内部的对象字面量 weight: 不报
+    expect(tokens(WEIGHT_AT_CALLSITE, 'weight="bold" weight={2}')).toEqual([
+      'weight="',
+      'weight={',
     ]);
+    expect(tokens(WEIGHT_AT_CALLSITE, 'weight: WEIGHT')).toEqual([]);
 
     // 黄铜配白字：同行才算
     expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-zinc-900"')).toEqual([]);
