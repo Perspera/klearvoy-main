@@ -98,10 +98,8 @@ export default function AdminFiles() {
 
   /** 敏感文件没有任何可直接访问的地址，取链接是异步的——同一个按钮承载两种语义。 */
   const renderDownloadAction = (f: FileResponse, cls: string, content: ReactNode) => (
-    <button onClick={() => handleDownload(f)} className={cls} title={f.sensitive ? '获取限时下载链接' : '下载'}
-      style={sm}
-      onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }}
-      onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>
+    <button onClick={() => handleDownload(f)} title={f.sensitive ? '获取限时下载链接' : '下载'}
+      className={`${cls} hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)]`}>
       {content}
     </button>
   );
@@ -194,9 +192,7 @@ export default function AdminFiles() {
               const tg = getTypeGroup(f.fileType);
               const isImage = tg === 'image';
               return (
-                <div key={f.id} className="group rounded-2xl overflow-hidden transition-all duration-200" style={{ border: '1px solid var(--admin-border)' }}
-                  onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--admin-text-muted)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}>
+                <div key={f.id} className="group rounded-2xl overflow-hidden transition-all duration-200 border border-[var(--admin-border)] hover:border-[var(--admin-text-muted)]">
                   <div className="relative aspect-square flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}>
                     {isImage && f.fileUrl ? (
                       <img src={f.fileUrl} alt={f.originalName} className="w-full h-full object-cover" loading="lazy" />
@@ -204,7 +200,7 @@ export default function AdminFiles() {
                       <span className="text-3xl">{TYPE_ICONS[tg] || '📁'}</span>
                     )}
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-                      {renderDownloadAction(f, 'w-8 h-8 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer', downloadIcon)}
+                      {renderDownloadAction(f, 'w-8 h-8 bg-white rounded-full flex items-center justify-center text-[var(--admin-text-muted)] transition-colors cursor-pointer', downloadIcon)}
                       <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><Trash size={16} /></button>
                     </div>
                   </div>
@@ -225,9 +221,7 @@ export default function AdminFiles() {
             const tg = getTypeGroup(f.fileType);
             const isImage = tg === 'image';
             return (
-            <tr key={f.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}
-              onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+            <tr key={f.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
               <td className="py-2 px-3">
                 {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-2xl object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
               </td>
@@ -241,8 +235,8 @@ export default function AdminFiles() {
               <td className="py-2 px-3 text-xs" style={ss}>{f.uploaderName || '-'}</td>
               <td className="py-2 px-3 text-xs whitespace-nowrap" style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
               <td className="py-2 px-3"><div className="flex gap-1">
-                {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-2xl cursor-pointer', f.sensitive ? '获取链接' : '下载')}
-                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button>
+                {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-2xl cursor-pointer text-[var(--admin-text-muted)]', f.sensitive ? '获取链接' : '下载')}
+                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
               </div></td>
             </tr>
           );})}</tbody></table></div>

@@ -47,10 +47,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
             {/* User info */}
             <div className="flex items-center gap-3">
-              <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-2xl transition-colors"
-                style={{ color: 'var(--admin-text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+              <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)]"
+                style={{ color: 'var(--admin-text-muted)' }}>
                 返回网站
               </Link>
               <div className="hidden sm:block text-end">
@@ -62,10 +60,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {(user?.name || 'A')[0].toUpperCase()}
               </div>
               <button onClick={() => setConfirmLogout(true)}
-                className="text-xs px-3 py-1.5 rounded-2xl transition-colors cursor-pointer hidden sm:inline-flex"
-                style={{ color: 'var(--admin-text-muted)' }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+                className="text-xs px-3 py-1.5 rounded-2xl transition-colors cursor-pointer hidden sm:inline-flex hover:bg-[var(--admin-bg-hover)]"
+                style={{ color: 'var(--admin-text-muted)' }}>
                 退出
               </button>
             </div>

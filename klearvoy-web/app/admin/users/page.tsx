@@ -153,10 +153,7 @@ export default function AdminUsers() {
               {users.map(user => (
                 <tr key={user.id}
                   className="transition-colors"
-                  style={{ borderBottom: '1px solid var(--admin-border)' }}
-                  onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
-                >
+                  style={{ borderBottom: '1px solid var(--admin-border)' }}>
                   <td className="py-3 px-4 text-sm font-medium" style={adminText}>{user.name}</td>
                   <td className="py-3 px-4 text-sm" style={adminTextSecondary}>{user.email}</td>
                   <td className="py-3 px-4 text-sm" style={adminTextSecondary}>{user.company || '-'}</td>
@@ -170,8 +167,7 @@ export default function AdminUsers() {
                         background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
                         color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',
                         border: `1px solid ${user.role === 'ADMIN' ? 'rgba(168,85,247,0.3)' : 'rgba(6,214,240,0.2)'}`,
-                      }}
-                    >
+                      }}>
                       <option value="USER" style={{ background: '#111118', color: '#f1f1f3' }}>USER</option>
                       <option value="ADMIN" style={{ background: '#111118', color: '#f1f1f3' }}>ADMIN</option>
                     </select>
@@ -183,8 +179,7 @@ export default function AdminUsers() {
                       style={user.enabled
                         ? { background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.2)' }
                         : { background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }
-                      }
-                    >
+                      }>
                       {user.enabled ? '已启用' : '待审核'}
                     </button>
                   </td>
@@ -196,15 +191,13 @@ export default function AdminUsers() {
                       <button
                         onClick={() => resetPassword(user)}
                         className="text-xs font-medium transition-colors cursor-pointer"
-                        style={{ color: 'var(--admin-cyan)' }}
-                      >
+                        style={{ color: 'var(--admin-cyan)' }}>
                         重置密码
                       </button>
                       <button
                         onClick={() => toggleStatus(user)}
                         className="text-xs font-medium transition-colors cursor-pointer"
-                        style={{ color: user.enabled ? '#f87171' : '#10b981' }}
-                      >
+                        style={{ color: user.enabled ? '#f87171' : '#10b981' }}>
                         {user.enabled ? '禁用' : '启用'}
                       </button>
                     </div>

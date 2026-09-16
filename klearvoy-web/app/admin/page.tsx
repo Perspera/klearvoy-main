@@ -66,9 +66,7 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
                 transition={{ delay: i * 0.04 }}>
                 {item.href ? (
                   <Link href={item.href}
-                    className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group"
-                    onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+                    className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group hover:bg-[var(--admin-bg-hover)]">
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium truncate" style={{ color: 'var(--admin-text)' }}>{item.label}</p>
@@ -77,9 +75,7 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
                     <span className="text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--admin-text-muted)' }}>{item.time}</span>
                   </Link>
                 ) : (
-                  <div className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group"
-                    onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
+                  <div className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group hover:bg-[var(--admin-bg-hover)]">
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium truncate" style={{ color: 'var(--admin-text)' }}>{item.label}</p>
