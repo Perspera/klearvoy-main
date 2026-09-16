@@ -88,7 +88,7 @@ export default function DownloadClient() {
           <div className="relative w-full sm:w-56">
             <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
-              className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 transition-all" />
+              className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm transition-all" />
           </div>
         </div>
       </section>

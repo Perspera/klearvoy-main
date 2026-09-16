@@ -78,7 +78,7 @@ const ContactClient: React.FC = () => {
     finally { setIsSubmitting(false); }
   };
 
-  const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50'}`;
+  const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200'}`;
 
   // 传组件引用而不是 SVG 路径字符串：换图标库时只改 import，调用点一行不动。
   const infoIcon = (Icon: React.ComponentType<IconProps>) => (
@@ -194,17 +194,17 @@ const ContactClient: React.FC = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label htmlFor="phone" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.phoneLabel')}</label>
-                        <input type="tel" id="phone" name="phone" value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50 transition-all" placeholder="+86 138 0000 0000" />
+                        <input type="tel" id="phone" name="phone" value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all" placeholder="+86 138 0000 0000" />
                       </div>
                       <div>
                         <label htmlFor="company" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.company')}</label>
-                        <input type="text" id="company" name="company" value={formData.company} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50 transition-all" placeholder={t('contact.company')} />
+                        <input type="text" id="company" name="company" value={formData.company} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all" placeholder={t('contact.company')} />
                       </div>
                     </div>
                     <div>
                       <label htmlFor="subjectSelect" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.subject')}</label>
                       <div className="relative">
-                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm appearance-none cursor-pointer outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50 transition-all" style={{ color: subjectKey ? 'var(--admin-text)' : 'var(--admin-text-muted)' }}>
+                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm appearance-none cursor-pointer transition-all" style={{ color: subjectKey ? 'var(--admin-text)' : 'var(--admin-text-muted)' }}>
                           <option value="">{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>

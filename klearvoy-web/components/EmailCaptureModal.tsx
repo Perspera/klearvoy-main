@@ -202,10 +202,11 @@ export default function EmailCaptureModal({
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError(''); }}
                   aria-invalid={!!error}
-                  /* 焦点环用 zinc-900：ContactClient 的 `focus:ring-zinc-50`（#FAFAFA）在白底上
-                     几乎不可见，只剩 border 由 #E4E4E7 变 #A1A1AA（对白底 2.56:1），不达
-                     非文本对比度 3:1。这里不复制那个口径。 */
-                  className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm outline-none transition-all focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                  /* 焦点环不在这里写：`globals.css` 给 `main :is(input,select,textarea)`
+                     一条默认的 2px 深灰环（对白底 3.87:1），公开页表单共用同一条口径。
+                     此前这里手写过 focus:border-zinc-900，是因为当时 ContactClient 的
+                     `focus:ring-zinc-50` 在白底上等于没有；那个弱口径已移除。 */
+                  className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all"
                   placeholder="your@email.com"
                   autoFocus
                 />
@@ -220,7 +221,7 @@ export default function EmailCaptureModal({
                   id={companyId}
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm outline-none transition-all focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10"
+                  className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all"
                   placeholder={t('emailCapture.companyPlaceholder')}
                 />
               </div>
