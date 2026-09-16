@@ -8,10 +8,8 @@ import {
   articleTitle,
   categoryKeys,
   categoryLabel,
-  categoryStyle,
   featuredArticle,
   NEWS_CATEGORY_ORDER,
-  CATEGORY_STYLE_FALLBACK,
   type NewsArticle,
 } from './news';
 
@@ -133,17 +131,9 @@ describe('categoryLabel（未知分类不得把 i18n key 渲染给访客）', ()
   });
 });
 
-describe('categoryStyle（未知分类不得产出 undefined）', () => {
-  it('已知分类有配色', () => {
-    expect(categoryStyle('product')).toBe('bg-blue-50 text-blue-700');
-  });
-
-  it('未知分类落中性灰兜底', () => {
-    expect(categoryStyle('logistics')).toBe(CATEGORY_STYLE_FALLBACK);
-    expect(categoryStyle('')).toBe(CATEGORY_STYLE_FALLBACK);
-    expect(categoryStyle('logistics')).not.toContain('undefined');
-  });
-});
+// 徽章配色的断言已移到 lib/design.test.ts：配色表连同 categoryStyle() 一起删除了
+// （设计统一批把徽章降为单色系），配色值现在由 lib/design.ts 的 BADGE_STYLE 单一提供，
+// 案例页与新闻页共用同一个常量。
 
 describe('categoryKeys（固定顺序 + 数据里的新分类）', () => {
   it('没有额外分类时就是固定清单', () => {

@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { scan, stripComments } from './sourceScan';
+import { BADGE_STYLE } from './design';
+
+/**
+ * 设计口径守卫（E 组设计统一批，2026-09-16）。
+ *
+ * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
+ * 只有一种图标笔触（strokeWidth 2）、只有一种标题字重（600）、
+ * 以及黄铜底上不出现白字（对比度不达标）。
+ *
+ * **为什么值得一个测试**：这批统一改了 200 多处类名，而"改完"和"守住"是两件事。
+ * 混用是逐个文件累积出来的——每次单看一个文件都合理（`bg-gray-900` 和 `bg-zinc-900`
+ * 差 1.0:1 的亮度，肉眼几乎分不出），只有跨页面并排看才发现页脚单独"发蓝"。
+ * 没有守卫的话，下一个新页面里写一句 `text-gray-300` 不会有任何东西提醒他，
+ * 而下一次全量清扫可能是一年后。
+ *
+ * **例外必须在下面登记**，并写清为什么。
+ *
+ * 与 `lib/rtl.test.ts` 共用 `lib/sourceScan.ts` 的扫描器（去注释 / 遍历源码），
+ * 免得那两个坑（行内 `//` 不能截断、长前缀要单独一支）要修两遍。
+ */
+
+/** 冷灰 Tailwind 默认灰（偏蓝）。全站灰阶统一 zinc。 */
+const COLD_GRAY = /\bgray-\d{2,3}\b/g;
+
+/**
+ * 非档位圆角。
+ *
+ * 档位只有 `rounded-full`（胶囊/圆形/徽章）与 `rounded-2xl`（容器与控件）两个。
+ * `rounded-l` / `rounded-t` 这类**方向性**圆角不在这里管——它们是 RTL 守卫的职责。
+ */
+const OFF_TIER_RADIUS = /\brounded-(?:xl|lg|sm|md|3xl|none)\b(?![\w-])|\brounded\b(?![-=])/g;
+
+/** 视口单位：`min-h-screen`（100vh）在移动端浏览器里会被地址栏遮住底部，用 `min-h-dvh`。 */
+const SCREEN_UNIT = /\bmin-h-screen\b/g;
+
+/** 图标笔触统一 2。用负向先行断言只放过 `{2}`，`{1.5}`/`{2.5}` 一律报。 */
+const ODD_STROKE = /strokeWidth=\{(?!2\})[^}]*\}/g;
+
+/** 已删除的 token / 类名，写出来就是漂移。 */
+const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
+
+/**
+ * 黄铜底 + 白字。
+ *
+ * 白字落在 `--accent` (#C4A484) 上是 **2.34:1**，远低于 WCAG AA 的 4.5:1
+ * （非文本图标要求 3:1）。换成 zinc-900 是 7.58:1。
+ * 按行匹配：同一行里同时出现 `bg-accent` 与 `text-white` 即报（含 hover 变体）。
+ */
+const BRASS_WITH_WHITE_TEXT = /[^\n]*(?:bg-accent[^\n]*text-white|text-white[^\n]*bg-accent)[^\n]*/g;
+
+describe('设计口径守卫', () => {
+  it('不使用冷灰 gray-*（全站灰阶统一 zinc）', () => {
+    const offenders = scan(COLD_GRAY);
+    expect(
+      offenders,
+      `冷灰 gray-* 偏蓝，与全站 zinc 中性灰混用会让同一块界面出现两种底色。` +
+        `改用同档 zinc（gray-900→zinc-900、gray-300→zinc-300…）：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('圆角只用 full / 2xl 两档', () => {
+    const offenders = scan(OFF_TIER_RADIUS);
+    expect(
+      offenders,
+      `圆角档位只有 rounded-full（胶囊/圆形/徽章）与 rounded-2xl（容器与控件）。` +
+        `小元素（≤32px）取 rounded-full —— 对它们两者渲染结果相同，取 full 只是把意图写明白：\n` +
+        offenders.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('不使用 min-h-screen（移动端会被地址栏遮底）', () => {
+    const offenders = scan(SCREEN_UNIT);
+    expect(
+      offenders,
+      `改用 min-h-dvh（动态视口高度，随地址栏收放变化）：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('图标 strokeWidth 统一为 2', () => {
+    const offenders = scan(ODD_STROKE);
+    expect(
+      offenders,
+      `全站图标笔触统一 2（此前 1.5/2/2.5 混用）。确有需要按尺寸分档时，` +
+        `应先把档位写进 lib/design.ts 并在这里登记例外：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('不引用已删除的 accent-dark / font-heading', () => {
+    const offenders = scan(DEAD_TOKENS);
+    expect(
+      offenders,
+      `--accent-dark 已收敛为 --accent-hover（同色相加深档）；--font-heading 与 --font-sans ` +
+        `取值完全相同、属摆设性 token，已删除。引用它们只会让下一个人以为改这里能换字体/换金色：\n` +
+        offenders.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('黄铜底上不出现白字（对比度 2.34:1 不达标）', () => {
+    const offenders = scan(BRASS_WITH_WHITE_TEXT);
+    expect(
+      offenders,
+      `白字在 --accent (#C4A484) 上只有 2.34:1，低于 AA 文本 4.5:1 / 非文本 3:1。` +
+        `黄铜底改用 text-zinc-900（7.58:1，hover 到 --accent-hover 仍有 5.41:1）：\n` +
+        offenders.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('徽章配色是中性单色（案例行业 / 新闻分类共用同一常量）', () => {
+    expect(BADGE_STYLE).toContain('bg-zinc-100');
+    expect(BADGE_STYLE).toContain('text-zinc-700');
+    // 曾经是 6 彩 + 4 彩 pastel，与「zinc 单色 + 黄铜刻线」的品牌语言冲突
+    expect(BADGE_STYLE).not.toMatch(/blue|amber|emerald|violet|rose|cyan/);
+  });
+
+  it('守卫自身有效：越界取值被识别，档位内的不被误报', () => {
+    const tokens = (re: RegExp, s: string) => [...s.matchAll(re)].map(m => m[0]);
+
+    // 冷灰：gray-* 全档都要报；zinc-* 一个都不能报
+    expect(tokens(COLD_GRAY, 'bg-gray-900 text-gray-300 border-gray-200')).toEqual([
+      'gray-900',
+      'gray-300',
+      'gray-200',
+    ]);
+    expect(tokens(COLD_GRAY, 'bg-zinc-900 text-zinc-300')).toEqual([]);
+
+    // 圆角：档位内的两个不报；裸 rounded 与 lg/xl/sm 要报；SVG 属性 rounded="x" 不报
+    expect(tokens(OFF_TIER_RADIUS, 'rounded-full rounded-2xl rounded-s-2 rounded-t')).toEqual([]);
+    expect(tokens(OFF_TIER_RADIUS, 'rounded rounded-lg rounded-xl rounded-sm')).toEqual([
+      'rounded',
+      'rounded-lg',
+      'rounded-xl',
+      'rounded-sm',
+    ]);
+    // `rounded-2xl` 不能因为"含 rounded"被裸 rounded 那条误报
+    expect(tokens(OFF_TIER_RADIUS, 'rounded-2xl')).toEqual([]);
+    expect(tokens(OFF_TIER_RADIUS, '<rect rounded="4" />')).toEqual([]);
+
+    // 笔触：{2} 放过，{1.5} / {2.5} 报
+    expect(tokens(ODD_STROKE, 'strokeWidth={2}')).toEqual([]);
+    expect(tokens(ODD_STROKE, 'strokeWidth={1.5} strokeWidth={2.5}')).toEqual([
+      'strokeWidth={1.5}',
+      'strokeWidth={2.5}',
+    ]);
+
+    // 黄铜配白字：同行才算
+    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-zinc-900"')).toEqual([]);
+    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-white"').length).toBe(1);
+    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="hover:bg-accent hover:text-white"').length).toBe(1);
+  });
+
+  it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {
+    // 上面几条规则"全绿"有两种可能：源码真的干净，或者扫描器根本没读到文件
+    // （SCAN_DIRS 写错、路径解析错、遍历断掉…）。后者会让守卫永远绿着而不自知。
+    // 这里用一个**必然存在**的类名反证扫描器在工作。
+    const sanity = scan(/bg-zinc-900/g);
+    expect(sanity.length).toBeGreaterThan(0);
+    expect(sanity.some(hit => hit.includes(':'))).toBe(true);
+  });
+
+  it('守卫自身有效：注释里提到的类名不算违规', () => {
+    // 文档里会解释"为什么把 gray-900 换成 zinc-900"，那不是违规
+    expect(stripComments('/* 页脚此前用 bg-gray-900，已改 zinc-900 */')).not.toContain('gray-900');
+    expect(stripComments('{/* 别用 rounded-lg */}')).not.toContain('rounded-lg');
+  });
+});
