@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import LanguageSwitcher from '../LanguageSwitcher';
 import { Menu, XMark } from '@/components/icons';
 import { useAuth } from '@/lib/auth';
+import { hasDarkHero } from '@/lib/navTheme';
 
 const Navbar: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -29,6 +30,12 @@ const Navbar: React.FC = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  /* 透明态的前提是"背后有深色 hero"，否则白字落在浅底上不可见
+     （实测 /privacy 与 /products/[id] 上只有 1.03:1）。
+     所以实底是**默认**，透明是登记在 lib/navTheme.ts 里的那几个路由的特权——
+     反过来写（默认透明、浅色页开例外）会让新页面"忘了登记"直接坏掉。 */
+  const solid = scrolled || !hasDarkHero(pathname);
+
   const navLinks = [
     { name: t('nav.home'), href: '/' },
     { name: t('nav.about'), href: '/about' },
@@ -47,15 +54,13 @@ const Navbar: React.FC = () => {
 
   return (
     <nav aria-label="Main navigation" className={`fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
-      scrolled 
+      solid
         ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3' 
         : 'bg-transparent py-5'
     }`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex justify-between items-center h-14">
-          <Link href="/" className={`text-xl font-bold tracking-widest transition-colors duration-300 ${
-            scrolled ? 'text-white' : 'text-white'
-          }`}>
+          <Link href="/" className="text-xl font-bold tracking-widest transition-colors duration-300 text-white">
             KLEARVOY
           </Link>
 
@@ -68,7 +73,7 @@ const Navbar: React.FC = () => {
                 className={`text-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
                   isActive(link.href)
                     ? 'text-white'
-                    : scrolled
+                    : solid
                       ? 'text-zinc-300 hover:text-white'
                       : 'text-white/90 hover:text-white'
                 }`}
@@ -86,7 +91,7 @@ const Navbar: React.FC = () => {
 
             {isAuthenticated && (
               <div className="flex items-center gap-4">
-                <span className={`text-sm ${scrolled ? 'text-zinc-400' : 'text-white/80'}`}>
+                <span className={`text-sm ${solid ? 'text-zinc-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
                 </span>
                 {isAdmin && (
@@ -111,9 +116,13 @@ const Navbar: React.FC = () => {
             )}
           </div>
 
+          {/* 汉堡按钮此前是 `focus:outline-none` 且**没有任何替代**——键盘用户 Tab 到这里
+              看不到焦点在哪（WCAG 2.4.7）。这里补 `focus-visible:ring-2`：鼠标点击不显示、
+              键盘导航显示。同时把命中区从 40px（p-2 + 24px 图标）提到 44px（WCAG 2.5.5），
+              与 `.btn-*` 三档口径一致。 */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden text-white focus:outline-none cursor-pointer p-2"
+            className="md:hidden text-white cursor-pointer p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             aria-label="Toggle menu"
             aria-expanded={isMenuOpen}
             aria-controls="mobile-menu"
