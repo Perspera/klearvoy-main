@@ -173,12 +173,41 @@
   .btn-primary:focus-visible,
   .btn-secondary:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 24, 27, 0.4);
+    /* 外层环取 0.55 而不是 0.4：0.4 落白底只有 rgb(163,163,164) = **2.51:1**，
+       不达 WCAG 非文本 3:1（实测像素采样，不是估的）。0.55 是 rgb(125,125,126)
+       = **3.87:1**。这一条覆盖全站所有 .btn-primary/.btn-secondary。 */
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 24, 27, 0.55);
   }
 
   .btn-ghost-dark:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px #09090b, 0 0 0 4px rgba(255, 255, 255, 0.7);
+  }
+}
+
+/* ========== 公开页表单控件的默认焦点指示 ==========
+   改之前：公开页 **17 个**表单控件的焦点指示全部低于 WCAG 非文本 3:1，而它们各自
+   手写的 focus: 类很难逐个盯住：
+     · login / register 用 JS `focused` 状态加 `border-zinc-300 ring-2 ring-zinc-50`
+       → 对白底 **1.41:1**（ring-zinc-50 #FAFAFA 在白底上等于没有）
+     · register 的 `select#source` 干脆漏了 onFocus/onBlur → **完全没有焦点态**（1.21:1）
+     · contact / download 的 `focus:border-zinc-400` → **2.51 / 2.62:1**
+   以上都是无头浏览器逐像素采样测出来的。
+
+   所以给一个够强的**默认值**，而不是逐个控件补类名：任何 input/select/textarea
+   聚焦时都有 2px 深灰环（`rgba(24,24,27,0.55)` 落白底 **3.87:1**）。
+   个别控件想覆盖仍可以——工具类在 utilities 层、排在本层之后，会赢
+   （`EmailCaptureModal` 的 `focus:border-zinc-900` 就是这么写的）。
+
+   后台不受影响：`.admin-dark :is(...)` 那条规则特异性 (0,3,0) 高于本条的 (0,1,2)，
+   同层内它赢。
+
+   ⚠️ 所以**别再给这些控件写 `outline-none`** —— 它在 utilities 层，会盖掉这条规则
+   （正是后台那 29 处控件"Tab 过去看不到焦点"的成因）。 */
+@layer components {
+  main :is(input, select, textarea):focus-visible {
+    outline: 2px solid rgba(24, 24, 27, 0.55);
+    outline-offset: 0;
   }
 }
 

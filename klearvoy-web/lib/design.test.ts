@@ -81,6 +81,23 @@ const OUTLINE_NONE = /focus(-visible)?:outline-none/;
 const FOCUS_RING = /focus(-visible)?:ring(?!-offset)/;
 
 /**
+ * 焦点指示色不得比 `zinc-500` 浅。
+ *
+ * 实测（无头浏览器逐像素采样，对白底）：
+ * `zinc-50` #FAFAFA = **1.04:1**、`zinc-200` #E4E4E7 = 1.21:1、
+ * `zinc-300` #D4D4D8 = **1.41:1**、`zinc-400` #A1A1AA = **2.56:1** —— 全部低于
+ * WCAG 非文本 3:1；`zinc-500` #71717A 是第一个达标的（**4.83:1**），门槛定在这里。
+ *
+ * 这不是审美偏好：公开页 17 个表单控件的焦点指示原本全部低于 3:1，其中
+ * login/register 用的正是 `border-zinc-300 ring-2 ring-zinc-50`（1.41:1），
+ * contact/download 用 `focus:border-zinc-400`（2.51–2.62:1）。
+ *
+ * 只匹配**带 focus 前缀**的 ring/border：`ring-red-50` 那种不带前缀的错误态着色
+ * 不在这条规则管辖内（它由 `errors[...]` 三元决定，不是焦点指示）。
+ */
+const TOO_LIGHT_FOCUS = /focus(-visible)?:(?:ring|border)-(?:zinc-)?(?:50|100|200|300|400)\b/g;
+
+/**
  * 抽出源码里所有 `className=` 后面的表达式原文。
  *
  * 支持两种形态：`className="…"`（引号串）与 `className={…}`（按花括号配平取整块）。
@@ -238,6 +255,17 @@ describe('设计口径守卫', () => {
     );
   });
 
+  it('焦点指示色不得比 zinc-500 浅（zinc-400 落白底只有 2.56:1）', () => {
+    const offenders = scan(TOO_LIGHT_FOCUS);
+    expect(
+      offenders,
+      `焦点指示色要达 WCAG 非文本 3:1。实测（对白底）：zinc-50=1.04:1、zinc-200=1.21:1、` +
+        `zinc-300=1.41:1、zinc-400=2.56:1，都不达标；zinc-500=4.83:1 起才合格。\n` +
+        `公开页表单控件现在有统一默认（globals.css 里 main :is(input,select,textarea):focus-visible），` +
+        `一般**不需要**再写 focus: 类；要覆盖就用 zinc-500 或更深的：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
   it('不引用已删除的 accent-dark / font-heading', () => {    const offenders = scan(DEAD_TOKENS);
     expect(
       offenders,
@@ -318,6 +346,18 @@ describe('设计口径守卫', () => {
     expect(kills('focus-visible:outline-none')).toEqual(['focus-visible:outline-none']);
     // 不误伤：outline-offset / outline-blue-500 之类
     expect(kills('focus-visible:outline-offset-2 focus-visible:outline-blue-600')).toEqual([]);
+
+    // 焦点指示色：比 zinc-500 浅的要报；zinc-500 及更深的不报
+    const light = (s: string) => [...s.matchAll(TOO_LIGHT_FOCUS)].map((m) => m[0]);
+    expect(light('focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50')).toEqual([
+      'focus:border-zinc-400',
+      'focus:ring-zinc-50',
+    ]);
+    expect(light('focus-visible:ring-zinc-300')).toEqual(['focus-visible:ring-zinc-300']);
+    expect(light('focus:border-zinc-500 focus:ring-2 focus:ring-zinc-900')).toEqual([]);
+    expect(light('focus-visible:ring-white/70 focus:border-zinc-900')).toEqual([]);
+    // 不带 focus 前缀的错误态着色不在这条规则管辖内
+    expect(light('border-red-300 ring-2 ring-red-50')).toEqual([]);
   });
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {
