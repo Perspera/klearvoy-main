@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { stripComments, scan } from './sourceScan';
 
 /**
  * 方向类口径守卫（OP-29 二阶段）。
@@ -16,10 +14,9 @@ import { fileURLToPath } from 'node:url';
  * 只要十几分钟，但下一次有人顺手写 `ml-2` 时没有任何东西会提醒他。这个测试就是那个提醒。
  *
  * **例外必须在这里登记**（`ALLOWED_CLASSES`），并写清为什么它该保持物理。
+ *
+ * 去注释 / 遍历源码的扫描器已抽到 `lib/sourceScan.ts`（与设计口径守卫共用）。
  */
-
-const PROJECT_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-const SCAN_DIRS = ['app', 'components'];
 
 /**
  * 物理方向工具类。
@@ -45,48 +42,6 @@ const PHYSICAL_STYLE = /\b(?:marginLeft|marginRight|paddingLeft|paddingRight|bor
  * 位置：`components/admin/ProductForm.tsx` 的「主图」徽章。
  */
 const ALLOWED_CLASSES = new Set(['left-1/2']);
-
-/**
- * 去掉注释再扫描：文档里会**用文字提到**这些类名（例如解释某处为何保持物理），
- * 那不是在写代码，不该被判违规。
- *
- * 只去块注释与整行 `//`，**不**去行内的 `//`——仓里有 27 行含 `https://` 的代码，
- * 按 `//` 截断会把那些行后面的真实类名一起吞掉，反而让守卫漏报。
- */
-function stripComments(source: string): string {
-  return source
-    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
-}
-
-function collectSourceFiles(dir: string): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...collectSourceFiles(full));
-    } else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
-      files.push(full);
-    }
-  }
-  return files;
-}
-
-function scan(matcher: RegExp, skip?: (token: string) => boolean): string[] {
-  const hits: string[] = [];
-  for (const dir of SCAN_DIRS) {
-    for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
-      const source = stripComments(readFileSync(file, 'utf8'));
-      for (const match of source.matchAll(matcher)) {
-        if (skip?.(match[0])) continue;
-        const line = source.slice(0, match.index).split('\n').length;
-        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}  ${match[0]}`);
-      }
-    }
-  }
-  return hits;
-}
 
 describe('方向类口径（RTL 守卫）', () => {
   it('源码里不出现物理方向工具类', () => {
@@ -126,7 +81,12 @@ describe('方向类口径（RTL 守卫）', () => {
     expect(tokens('copyright-notice')).toEqual([]);
     // `rounded-lg` 不能被当成 `rounded-l`（lg 极常用，误报会逼着人把守卫关掉）；
     // 但 `rounded-r-xl` 确实是物理类（实测生成 border-top-right-radius），必须报出来。
-    expect(tokens('rounded-lg rounded-full border-t border-b')).toEqual([]);
+    //
+    // ⚠️ `rounded-lg` 现在**全仓已不再使用**（E 组设计统一批把圆角收敛为 2xl + full），
+    // 但这里必须继续留着它：它才是真正走到 `(?![\w-])` 那条分支的样本 ——
+    // `rounded-2xl` 在 `rounded-` 之后是 `2`，根本匹配不上 `rounded-l` 前缀，
+    // 删掉 `rounded-lg` 等于把"长前缀不误报"的防线悄悄拆掉（守卫照样全绿）。
+    expect(tokens('rounded-lg rounded-2xl rounded-full border-t border-b')).toEqual([]);
     expect(tokens('rounded-r-xl rounded-tl-md')).toEqual(['rounded-r-xl', 'rounded-tl-md']);
     // 英文单词 left / right 本身不是类名
     expect(tokens('align left and right edges')).toEqual([]);
