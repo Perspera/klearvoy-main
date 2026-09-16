@@ -26,6 +26,17 @@
   `NODE_PATH=<web>/node_modules` 才解析得到。
 - **批量替换脚本的写法**：对每对 old→new 断言"在文件里**恰好出现 1 次**"，比 `sed -i` 安全得多——
   漏匹配会立刻报错，而不是静默跳过（静默跳过正是这类改动最容易留的坑）。
+- **批量替换有两个 tsc 抓不到的坑**（都踩过）：① 正则 `[^}]*` 抓 `style={{...}}` 会在第一个 `}`
+  就截断 → 少一个大括号（这个 tsc 能抓）；② **模板字符串 className**（`` className={`... ${cond} ...`} ``）
+  会被降级成普通字符串，条件类变成字面量——**tsc 抓不到，只有人工看 diff 才能发现**
+  （LanguageSwitcher 的下拉箭头因此不再旋转）。**批量替换后必须逐文件看 diff，别只看测试绿不绿。**
+- **改样式的"逐像素回归"验证法**（改图标/改 CSS 类之后值得跑）：改前改后各拍同一批页面，
+  用浏览器 canvas 逐像素比对（PIL 没装，用 puppeteer 算）。
+  ① **先做对照实验**：同一份代码连拍两次必须是 0 差异，否则说明渲染不确定、比对不可信；
+  ② **再用 `git stash` 做受控 A/B**（临时还原改前状态拍一次、pop 后拍一次）——
+  直接拿不同时间点/不同 dev 会话的截图比会被**环境噪声**骗（实测页脚曾出现 2% 差异，
+  放大看是文字**抗锯齿模式**不同，不是代码改动）；③ 定位差异用**网格热力图**（24×12 单元），
+  比只看总数有用得多（本次首页仅左下角 120×75 一处，是 Next.js 开发指示器徽章，dev-only）。
 
 ## 仓库约定
 
@@ -73,9 +84,17 @@
   三档都内置 44px 命中区与 focus-visible 焦点环（此前 33 处主 CTA 漏了焦点环）。
 - **徽章单色** `bg-zinc-100 text-zinc-700`，由 `lib/design.ts` 的 `BADGE_STYLE` 单一提供
   （案例行业 + 新闻分类共用）；六彩 pastel 配色表已删。
+- **图标只有单一来源 `components/icons/index.tsx`**（38 个具名组件）：页面里**不再手写 `<svg>` 图标**，
+  守卫 `lib/icon.test.ts` 拦"单路径 + `viewBox 0 0 24 24`"的内联 svg（**零白名单**——语言旗帜
+  `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径图形天然不满足判定，共 22 处原样保留）。
+  尺寸走 `size` prop（不用 `w-4 h-4`）、颜色走父级 `text-*`、默认 `aria-hidden="true"`。
+  **方向性图标内置 `rtl:rotate-180` 且用逻辑方向命名**（`ChevronStart`/`ChevronEnd`，不是 left/right）
+  ——调用方**不要**自己写镜像类。`lib/rtl.test.ts` 抓不到"图标该不该镜像"（它只管物理类名），
+  所以这条只能靠"收敛 + 内置"来保证。
 - **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 非 2 的 strokeWidth /
-  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字。扫描器与 RTL 守卫共用 `lib/sourceScan.ts`。
-  守卫含**防空转断言**（`scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
+  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字；`lib/rtl.test.ts`（4）拦物理方向类；
+  `lib/icon.test.ts`（3）拦手写图标。三者扫描器共用 `lib/sourceScan.ts`。
+  守卫含**防空转断言**（如 `scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
   **别把守卫关掉**，那等于把口径退回成口头约定。
 
 
@@ -110,7 +129,7 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **135 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **152 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - **lint 基线是 `0 errors`**（约 38 warnings 是既有的，别去"修"）。⚠️ **CI 的门禁口径是 lint 0 errors**，
   所以"warning 涨了"不算事、"error 涨了"等于 CI 红。**每次改完前端必须真跑一遍 `npm run lint`**——
   曾有一个 `require()` 让 lint 长期带 1 个 error（`scripts/smoke.mjs`，D4 批引入时只跑了 smoke 没跑 lint），

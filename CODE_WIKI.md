@@ -639,9 +639,17 @@ MySQL 8.x
 - **响应式断点**：375 / 768 / 1024 / 1440。
 - **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
   禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
+- **图标**：唯一来源 `components/icons/index.tsx`（38 个具名组件）。页面/组件里不再手写
+  `<svg>` 图标——守卫 `lib/icon.test.ts` 拦"单路径 + `viewBox 0 0 24 24`"的内联 svg。
+  尺寸走 `size` prop、颜色走父级 `text-*`、默认 `aria-hidden="true"`；
+  **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
+  非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
+  故守卫无需白名单。`@phosphor-icons/react` 已装但**有意未迁**（它是字重体系、没有
+  `strokeWidth`，迁移等于换造型语言，属待拍板项，见 OP-78）。
 - **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
-  非 2 的 strokeWidth / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类。
-  两者的扫描器共用 `lib/sourceScan.ts`。**别把守卫关掉**——那等于把口径退回成口头约定。
+  非 2 的 strokeWidth / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类；
+  `lib/icon.test.ts`（3 用例）拦手写图标。三者的扫描器共用 `lib/sourceScan.ts`。
+  **别把守卫关掉**——那等于把口径退回成口头约定。
 
 ### 6.10 组件依赖关系
 
