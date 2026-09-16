@@ -136,7 +136,7 @@ export default function AdminSettings() {
             type="number"
             value={value}
             onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
-            className="w-full max-w-xs px-4 py-2.5 rounded-2xl text-sm outline-none transition-colors"
+            className="w-full max-w-xs px-4 py-2.5 rounded-2xl text-sm transition-colors"
             style={{
               background: 'var(--admin-bg)',
               border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',
@@ -151,7 +151,7 @@ export default function AdminSettings() {
             type="text"
             value={value}
             onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
-            className="w-full max-w-md px-4 py-2.5 rounded-2xl text-sm outline-none transition-colors"
+            className="w-full max-w-md px-4 py-2.5 rounded-2xl text-sm transition-colors"
             style={{
               background: 'var(--admin-bg)',
               border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',

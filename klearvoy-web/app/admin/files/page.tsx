@@ -148,10 +148,10 @@ export default function AdminFiles() {
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
-          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2.5 rounded-2xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2.5 rounded-2xl text-sm cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部类型</option>
           {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

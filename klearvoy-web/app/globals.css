@@ -182,6 +182,32 @@
   }
 }
 
+/* ========== 后台控件的焦点环 ==========
+   一条作用域规则覆盖整个后台，而不是给每个控件挂类名。
+
+   为什么：后台原有 **29 处**控件写了 `outline-none`（= `outline-style: none`，
+   把浏览器默认焦点环删掉）却**不给任何替代**——键盘用户 Tab 过去完全看不到焦点
+   在哪（WCAG 2.4.7）。逐个补类名要改 29 处，而且下一个新写的控件照样会忘；
+   作用域规则让"默认就是对的"，与导航栏那次的取向一致（默认安全，例外显式登记）。
+
+   为什么必须删掉那些 `outline-none`：它在 `@layer utilities`，而层序是
+   theme → base → components → utilities，**后面的层赢，与选择器优先级无关**。
+   留着它就会盖掉这条规则。`lib/design.test.ts` 有守卫拦后台再写 `outline-none`。
+
+   为什么用 `--admin-blue`：它是后台的主强调色（#2563eb），落白底 **5.16:1**、
+   落 `--admin-bg`(#f9fafb) 约 5.0:1，都超过 WCAG 非文本 3:1。
+   不用 `--admin-text-muted`(#a1a1aa)：白底只有 2.56:1，不达标。
+
+   注意 `:focus-visible` 对 input/textarea 在**鼠标点击**时也会命中（它们接受键盘
+   输入，规范如此），对 button/select 则只在键盘导航时命中——这正是想要的：
+   输入框点进去有环、按钮点一下不闪环。 */
+@layer components {
+  .admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--admin-blue);
+    outline-offset: 1px;
+  }
+}
+
 @layer utilities {
   .transition-smooth {
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);

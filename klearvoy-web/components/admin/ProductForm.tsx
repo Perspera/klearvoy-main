@@ -139,22 +139,22 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品编码 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="companyCode" value={formData.companyCode} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('companyCode')} placeholder="请输入产品编码" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => { handleCompanyCodeBlur(); e.currentTarget.style.borderColor = errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }} />
+            <input type="text" name="companyCode" value={formData.companyCode} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('companyCode')} placeholder="请输入产品编码" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => { handleCompanyCodeBlur(); e.currentTarget.style.borderColor = errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }} />
             {errors.companyCode && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.companyCode}</p>}
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>中文名称 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="nameCn" value={formData.nameCn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('nameCn')} placeholder="请输入中文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameCn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
+            <input type="text" name="nameCn" value={formData.nameCn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('nameCn')} placeholder="请输入中文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameCn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
             {errors.nameCn && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameCn}</p>}
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>英文名称 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="nameEn" value={formData.nameEn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('nameEn')} placeholder="请输入英文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameEn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
+            <input type="text" name="nameEn" value={formData.nameEn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('nameEn')} placeholder="请输入英文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameEn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
             {errors.nameEn && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameEn}</p>}
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>安装方式 <span style={{ color: '#f87171' }}>*</span></label>
-            <select name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('installationMethod')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('installationMethod')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
               <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择安装方式</option>
               {installOptions.map(o => <option key={o.code} value={o.code} style={{ background: '#111118', color: '#f1f1f3' }}>{o.name} ({o.code})</option>)}
             </select>
@@ -162,7 +162,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>材质 <span style={{ color: '#f87171' }}>*</span></label>
-            <select name="material" value={formData.material} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('material')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.material ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select name="material" value={formData.material} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('material')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.material ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
               <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择材质</option>
               {materialOptions.map(o => <option key={o.code} value={o.code} style={{ background: '#111118', color: '#f1f1f3' }}>{o.name} ({o.code})</option>)}
             </select>
@@ -170,7 +170,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品系列 <span style={{ color: '#f87171' }}>*</span></label>
-            <select name="seriesId" value={formData.seriesId} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('seriesId')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select name="seriesId" value={formData.seriesId} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('seriesId')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
               <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择产品系列</option>
               {seriesOptions.map(o => <option key={o.id} value={o.id} style={{ background: '#111118', color: '#f1f1f3' }}>{o.name}</option>)}
             </select>
@@ -178,12 +178,12 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>子类型 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="subtype" value={formData.subtype} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={inputStyle('subtype')} placeholder="请输入子类型" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
+            <input type="text" name="subtype" value={formData.subtype} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('subtype')} placeholder="请输入子类型" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
             {errors.subtype && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.subtype}</p>}
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>状态</label>
-            <select name="status" value={formData.status} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} disabled={isSubmitting}>
+            <select name="status" value={formData.status} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} disabled={isSubmitting}>
               <option value="正常" style={{ background: '#111118', color: '#f1f1f3' }}>正常</option>
               <option value="停用" style={{ background: '#111118', color: '#f1f1f3' }}>停用</option>
             </select>
@@ -191,7 +191,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
         </div>
         <div>
           <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>备注</label>
-          <textarea name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none focus:ring-2 transition-all duration-300 resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} placeholder="请输入备注信息" disabled={isSubmitting} />
+          <textarea name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300 resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} placeholder="请输入备注信息" disabled={isSubmitting} />
         </div>
         <div className="flex justify-end gap-4 pt-4">
           <button type="button" onClick={() => window.history.back()} className="px-6 py-3 rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
