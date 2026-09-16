@@ -622,7 +622,7 @@ MySQL 8.x
   base 层 `h1~h6` 字重 **600**（后台 admin 的 `h1` 仍 700，属密集工具界面的另一套约定）；
   `h1,h2` 直接生效 `text-wrap: balance`（自定义 `.text-balance` 与内置工具类重复，已删）。
 - **档位**：圆角**只有两档**——`rounded-full`（胶囊/圆形/徽章/小元素）与 `rounded-2xl`
-  （卡片/面板/输入框/按钮/缩略图）；图标笔触统一 `strokeWidth={2}`；视口单位统一 `min-h-dvh`。
+  （卡片/面板/输入框/按钮/缩略图）；图标字重统一 `bold`（在 `components/icons` 内决定，调用点不得自传 `weight`）；视口单位统一 `min-h-dvh`。
 - **按钮档位**（`@layer components`，均带 44px 命中区与 focus-visible 焦点环）：
   `.btn-primary`（深色实底）/ `.btn-secondary`（白底描边）/ `.btn-ghost-dark`（深色底上的透明描边）。
   放在 components 层是有意的：Tailwind v4 层序为 `theme → base → components → utilities`，
@@ -639,15 +639,15 @@ MySQL 8.x
 - **响应式断点**：375 / 768 / 1024 / 1440。
 - **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
   禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
-- **图标**：唯一来源 `components/icons/index.tsx`（38 个具名组件）。页面/组件里不再手写
-  `<svg>` 图标——守卫 `lib/icon.test.ts` 拦"单路径 + `viewBox 0 0 24 24`"的内联 svg。
+- **图标**：唯一来源 `components/icons/index.tsx`（38 个具名组件），**内部包装 `@phosphor-icons/react/dist/ssr`**，
+  字重统一取 `bold`。页面/组件里不再手写 `<svg>` 图标——守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"`
+  的内联 svg（Phosphor viewBox 是 256，手写 24 视口图标已归零，守卫为绝对规则）。
   尺寸走 `size` prop、颜色走父级 `text-*`、默认 `aria-hidden="true"`；
   **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
   非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
-  故守卫无需白名单。`@phosphor-icons/react` 已装但**有意未迁**（它是字重体系、没有
-  `strokeWidth`，迁移等于换造型语言，属待拍板项，见 OP-78）。
+  故守卫无需白名单。调用点不得自传 `weight`——档位在模块内统一决定（`lib/design.test.ts` 守卫拦）。
 - **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
-  非 2 的 strokeWidth / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类；
+  调用点自传 weight / 已删 token / 黄铜底白字；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标。三者的扫描器共用 `lib/sourceScan.ts`。
   **别把守卫关掉**——那等于把口径退回成口头约定。
 
