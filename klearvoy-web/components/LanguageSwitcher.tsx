@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { persistLanguage, resolveLang } from '@/lib/lang';
 import { loadLocale } from '@/i18n/loadLocale';
+import { Check, ChevronDown } from '@/components/icons';
 
 interface LanguageOption {
   code: string;
@@ -272,15 +273,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
         <span className="uppercase tracking-wider text-xs leading-none">
           {currentLanguage.code}
         </span>
-        <svg
-          className={`w-3 h-3 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        <ChevronDown size={12} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {/* 下拉菜单 */}
@@ -312,20 +305,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
                 <span className="flex-shrink-0">{lang.flag}</span>
                 <span>{lang.label}</span>
                 {isSelected && (
-                  <svg
-                    className="w-4 h-4 ms-auto text-accent-hover flex-shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M5 13l4 4L19 7"
-                    />
-                  </svg>
+                  <Check size={16} className="ms-auto text-accent-hover flex-shrink-0" />
                 )}
               </button>
             );

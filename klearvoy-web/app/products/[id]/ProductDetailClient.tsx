@@ -9,6 +9,7 @@ import type { ProductResponse } from '@/lib/api';
 import { productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
+import { ChevronEnd, ChevronStart, Download, Photo } from '@/components/icons';
 
 /**
  * 产品详情页（客户端壳）。
@@ -118,14 +119,14 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                           onClick={goPrev}
                           aria-label={t('productDetail.prevImage')}
                           className="absolute start-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
-                          <svg aria-hidden="true" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                          <ChevronStart size={20} />
                         </button>
                         <button
                           type="button"
                           onClick={goNext}
                           aria-label={t('productDetail.nextImage')}
                           className="absolute end-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-lg transition-colors hover:bg-white hover:text-zinc-900">
-                          <svg aria-hidden="true" className="h-5 w-5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                          <ChevronEnd size={20} />
                         </button>
                         {/* 切图时读屏可听到当前进度；视觉上仍是一个安静的小角标。 */}
                         <span
@@ -138,7 +139,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   </>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center">
-                    <svg aria-hidden="true" className="h-20 w-20 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    <Photo size={80} className="text-zinc-200" />
                   </div>
                 )}
               </div>
@@ -205,7 +206,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
                 <button type="button" onClick={handleCustomize} className={`${secondaryButton} bg-white`}>{t('products.customize')}</button>
                 <Link href="/download" className={`${secondaryButton} bg-white`}>
-                  <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                  <Download size={16} />
                   {t('productDetail.downloads')}
                 </Link>
               </div>

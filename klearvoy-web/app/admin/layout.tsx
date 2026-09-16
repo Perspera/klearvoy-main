@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/lib/auth';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
+import { Menu } from '@/components/icons';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -39,9 +40,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               onClick={() => setSidebarOpen(true)}
               className="lg:hidden p-2 rounded-2xl transition-colors cursor-pointer -ms-1 me-2"
               style={{ color: 'var(--admin-text-secondary)' }}>
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
+              <Menu size={20} />
             </button>
 
             <div className="flex-1" />

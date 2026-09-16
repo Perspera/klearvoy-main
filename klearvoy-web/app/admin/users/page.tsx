@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiClient, type UserResponse } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { MagnifyingGlass } from '@/components/icons';
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<UserResponse[]>([]);
@@ -118,7 +119,7 @@ export default function AdminUsers() {
           </p>
         </div>
         <div className="relative w-56">
-          <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+          <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
           <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
       </div>

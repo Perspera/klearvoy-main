@@ -19,6 +19,7 @@ import {
   featuredArticle as pickFeaturedArticle,
   type NewsArticle,
 } from '@/lib/news';
+import { ArrowDown, ArrowRight, DocumentDuplicate, Warning, XMark } from '@/components/icons';
 
 /**
  * 新闻动态页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
@@ -235,7 +236,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-100">
-                      <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                      <DocumentDuplicate size={64} className="text-zinc-300" />
                     </div>
                   )}
                   <div className="absolute start-4 top-4">
@@ -251,7 +252,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                   <p className="mb-6 leading-relaxed text-zinc-600 line-clamp-3">{articleSummary(featured, lang)}</p>
                   <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700">
                     {t('news.readFullArticle')}
-                    <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                    <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                   </span>
                 </div>
               </div>
@@ -321,7 +322,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           {/* 加载失败：与"没有数据"分开，并给原地重试与联系入口 */}
           {error && !hasArticles && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
+              <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.errorTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('news.errorHint')}</p>
               <button
@@ -340,7 +341,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           {/* 一条新闻都没有：与"该分类无结果"分开表述，且这时不显示"查看全部新闻"（点了没有效果） */}
           {!error && !hasArticles && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <DocumentDuplicate size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.emptyTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('news.emptyHint')}</p>
               <Link href="/contact" className="btn-primary">{t('news.contactUs')}</Link>
@@ -351,7 +352,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
               listed 会因为是空的而误报"该分类暂无新闻" */}
           {hasArticles && hasFilter && filtered.length === 0 && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <DocumentDuplicate size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('news.noNewsInCategory')}</h3>
               <button
                 type="button"
@@ -394,7 +395,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                            <DocumentDuplicate size={40} className="text-zinc-300" />
                           </div>
                         )}
                         <div className="absolute start-3 top-3">{renderBadge(article)}</div>
@@ -410,7 +411,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                         {summary && <p className="mb-3 text-sm leading-relaxed text-zinc-600 line-clamp-2">{summary}</p>}
                         <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
                           {t('news.readMore')}
-                          <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180 transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                          <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                         </span>
                       </div>
                     </div>
@@ -427,7 +428,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                 onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
                 className="btn-primary">
                 {t('news.loadMore')}
-                <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
+                <ArrowDown size={16} />
               </button>
             </div>
           )}
@@ -441,7 +442,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           <p className="mb-8 text-zinc-600">{t('news.ctaDescription')}</p>
           <Link href="/contact" className="btn-primary">
             {t('news.contactUs')}
-            <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+            <ArrowRight size={16} />
           </Link>
         </div>
       </section>
@@ -483,7 +484,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                 className={`absolute end-4 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors ${
                   selectedHasImage ? 'bg-black/60 text-white hover:bg-black/80' : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
                 }`}>
-                <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                <XMark size={20} />
               </button>
             </div>
             <div className="p-8">

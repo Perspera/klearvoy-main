@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
+import { Check } from '@/components/icons';
 
 interface FormData { name: string; email: string; password: string; confirmPassword: string; phone: string; company: string; country: string; position: string; source: string; }
 interface FormErrors { [key: string]: string | undefined; general?: string; }
@@ -62,7 +63,7 @@ export default function RegisterPage() {
       <div className="min-h-dvh flex items-center justify-center bg-[#f9fafb] p-6">
         <div className="max-w-sm text-center">
           <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6">
-            <svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+            <Check size={32} className="text-emerald-600" />
           </div>
           <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t('auth.approvalTitle')}</h2>
           <p className="text-zinc-500 text-sm mb-4">{t('auth.approvalMessage')}</p>

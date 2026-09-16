@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import FileUpload, { FileUploadRef, type UploadedFile } from '@/components/FileUpload';
 import { apiClient } from '@/lib/api';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { QuestionMarkCircle } from '@/components/icons';
 
 export interface ProductFormData {
   companyCode: string; nameCn: string; nameEn: string; installationMethod: string;
@@ -98,7 +99,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
 
   return (
     <div className="admin-card p-6">
-      {errors.general && <div className="p-4 rounded-2xl text-sm flex items-center gap-2 mb-6" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}><svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>{errors.general}</div>}
+      {errors.general && <div className="p-4 rounded-2xl text-sm flex items-center gap-2 mb-6" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}><QuestionMarkCircle size={16} className="flex-shrink-0" />{errors.general}</div>}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Image Upload — drag-reorder + primary marker */}
