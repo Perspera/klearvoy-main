@@ -10,7 +10,7 @@ export function ListLoading({ rows = 5 }: { rows?: number }) {
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="h-10 rounded-lg animate-pulse"
+          className="h-10 rounded-2xl animate-pulse"
           style={{ background: 'var(--admin-bg-hover)' }}
         />
       ))}
@@ -29,7 +29,7 @@ export function InlineError({
 }) {
   return (
     <div
-      className="p-3 rounded-xl text-sm flex items-center gap-2"
+      className="p-3 rounded-2xl text-sm flex items-center gap-2"
       style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}
     >
       <span className="flex-1">{message}</span>

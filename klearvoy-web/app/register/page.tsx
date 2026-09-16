@@ -59,7 +59,7 @@ export default function RegisterPage() {
 
   if (ok) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-[#f9fafb] p-6">
+      <div className="min-h-dvh flex items-center justify-center bg-[#f9fafb] p-6">
         <div className="max-w-sm text-center">
           <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
@@ -69,14 +69,14 @@ export default function RegisterPage() {
           <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 mb-6 text-start">
             <p className="text-sm text-amber-700">{t('auth.approvalNotice')}</p>
           </div>
-          <Link href="/login" className="inline-flex items-center bg-zinc-900 text-white px-8 py-3.5 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98]">{t('nav.login')}</Link>
+          <Link href="/login" className="btn-primary">{t('nav.login')}</Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] flex bg-[#f9fafb]">
+    <div className="min-h-dvh flex bg-[#f9fafb]">
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
         <div className="w-full max-w-lg">
           <div className="flex justify-end mb-4"><LanguageSwitcher variant="light" /></div>
@@ -103,7 +103,7 @@ export default function RegisterPage() {
               <Field id="position" label={t('auth.position')} err={null}><input type="text" id="position" name="position" value={fd.position} onChange={ch} list="position-list" className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} onFocus={()=>setFocused('position')} onBlur={()=>setFocused(null)} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></Field>
               <Field id="source" label={t('auth.sourceChannel')} err={null}><select id="source" name="source" value={fd.source} onChange={ch} className={ic('source')} disabled={sub} style={{color:fd.source?'var(--admin-text)':'var(--admin-text-muted)'}}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k=><option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select></Field>
             </div>
-            <button type="submit" disabled={sub} className="w-full py-3.5 text-sm font-semibold rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer mt-2" style={{background:sub?'#a1a1aa':'#18181b',color:'#fff'}}>{sub?t('auth.registering'):t('auth.registerButton')}</button>
+            <button type="submit" disabled={sub} className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">{sub?t('auth.registering'):t('auth.registerButton')}</button>
           </form>
           {/* OP-39：privacyNotice 此前是不可点的死文本，现把"Privacy Policy"部分挂上 /privacy 链接 */}
           <p className="mt-4 text-xs text-zinc-500 text-center">

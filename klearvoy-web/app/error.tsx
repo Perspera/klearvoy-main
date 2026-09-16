@@ -22,7 +22,7 @@ export default function RouteError({
   }, [error]);
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] flex items-center justify-center">
+    <div className="min-h-dvh bg-[#f9fafb] flex items-center justify-center">
       <div className="text-center px-6">
         <h1 className="text-8xl md:text-9xl font-semibold text-zinc-200 select-none">
           500
@@ -37,7 +37,7 @@ export default function RouteError({
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <button
               onClick={reset}
-              className="inline-flex items-center bg-zinc-900 text-white px-8 py-3 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] cursor-pointer"
+              className="btn-primary"
             >
               {t('error.tryAgain')}
             </button>
@@ -45,7 +45,7 @@ export default function RouteError({
                 既丢掉客户端路由状态，也被 @next/next/no-html-link-for-pages 判为错误。 */}
             <Link
               href="/"
-              className="inline-flex items-center border border-zinc-200 text-zinc-900 px-8 py-3 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all"
+              className="btn-secondary"
             >
               {t('error.backHome')}
             </Link>

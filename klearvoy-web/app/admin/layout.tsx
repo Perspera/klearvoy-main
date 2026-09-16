@@ -13,7 +13,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <AdminRoute>
-      <div className="admin-dark min-h-screen flex">
+      <div className="admin-dark min-h-dvh flex">
         {/* Desktop sidebar — in flex flow, doesn't cover content */}
         <div className="hidden lg:block shrink-0">
           <AdminSidebar isOpen={true} onClose={() => {}} />
@@ -37,7 +37,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {/* Hamburger — mobile only */}
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg transition-colors cursor-pointer -ms-1 me-2"
+              className="lg:hidden p-2 rounded-2xl transition-colors cursor-pointer -ms-1 me-2"
               style={{ color: 'var(--admin-text-secondary)' }}>
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -48,7 +48,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
             {/* User info */}
             <div className="flex items-center gap-3">
-              <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-lg transition-colors"
+              <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-2xl transition-colors"
                 style={{ color: 'var(--admin-text-muted)' }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
@@ -63,7 +63,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {(user?.name || 'A')[0].toUpperCase()}
               </div>
               <button onClick={() => setConfirmLogout(true)}
-                className="text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer hidden sm:inline-flex"
+                className="text-xs px-3 py-1.5 rounded-2xl transition-colors cursor-pointer hidden sm:inline-flex"
                 style={{ color: 'var(--admin-text-muted)' }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
@@ -86,12 +86,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <p className="text-sm mb-6" style={{ color: 'var(--admin-text-secondary)' }}>确定要退出登录吗？</p>
               <div className="flex justify-end gap-3">
                 <button onClick={() => setConfirmLogout(false)}
-                  className="px-4 py-2 text-sm rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 text-sm rounded-2xl transition-colors cursor-pointer"
                   style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                   取消
                 </button>
                 <button onClick={() => { logout(); window.location.href = '/'; }}
-                  className="px-4 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer"
                   style={{ background: '#ef4444', color: '#fff' }}>
                   确认退出
                 </button>

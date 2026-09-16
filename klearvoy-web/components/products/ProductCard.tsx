@@ -55,7 +55,7 @@ export default function ProductCard({
 
   return (
     <article className="group relative flex flex-col gap-5 rounded-2xl border border-zinc-100 bg-white p-4 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] sm:flex-row">
-      <div className="relative h-52 w-full shrink-0 overflow-hidden rounded-xl bg-zinc-50 sm:h-52 sm:w-52 lg:w-56">
+      <div className="relative h-52 w-full shrink-0 overflow-hidden rounded-2xl bg-zinc-50 sm:h-52 sm:w-52 lg:w-56">
         {images.length > 0 ? (
           <>
             <Image
@@ -82,13 +82,18 @@ export default function ProductCard({
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
           </div>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-center py-1">
+      {/* 文本列去掉 justify-center：栅格里同一行的卡片等高，`justify-center` 会让
+          "描述长短不同"直接变成"CTA 高低不齐"。改成默认顶部对齐 + CTA 上 `mt-auto`
+          （与详情页 ProductDetailClient 的操作区同一口径）后，一行卡片的 CTA 对齐在同一条线上。
+          注：flex 里 auto margin 会先吸走全部剩余空间，`justify-*` 随之失效——两者同时写
+          只会让人以为是 `justify-center` 在生效，故删掉。 */}
+      <div className="flex min-w-0 flex-1 flex-col py-1">
         {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。
             悬停时给一点颜色变化，保持"可点"的视觉引导。 */}
         <h3 className="mb-2 line-clamp-2 text-lg font-semibold text-zinc-900 transition-colors group-hover:text-zinc-700">
@@ -98,7 +103,7 @@ export default function ProductCard({
         {meta.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {(product.seriesName || '').trim() !== '' && (
-              <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
+              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
                 {product.seriesName}
               </span>
             )}
@@ -108,12 +113,12 @@ export default function ProductCard({
 
         <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-zinc-600">{description}</p>
 
-        <div className="flex items-center gap-2">
+        <div className="mt-auto flex items-center gap-2">
           {/* 视觉上是"查看详情"按钮，真实交互由覆盖整卡的 stretched link 提供（见下方）。
               保持 aria-hidden：链接的可访问名来自其 aria-label，避免读屏重复念一遍。 */}
           <span
             aria-hidden="true"
-            className="min-h-11 flex-1 rounded-xl border border-zinc-200 py-2.5 text-center text-sm font-medium text-zinc-700 transition-colors group-hover:border-zinc-900 group-hover:bg-zinc-900 group-hover:text-white"
+            className="min-h-11 flex-1 rounded-2xl border border-zinc-200 py-2.5 text-center text-sm font-medium text-zinc-700 transition-colors group-hover:border-zinc-900 group-hover:bg-zinc-900 group-hover:text-white"
           >
             {t('products.viewDetails')}
           </span>
@@ -123,7 +128,7 @@ export default function ProductCard({
               onClick={() => onCustomize(product)}
               aria-label={`${t('products.customize')} — ${name}`}
               /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。 */
-              className="relative z-10 min-h-11 cursor-pointer rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-zinc-700"
+              className="btn-primary relative z-10"
             >
               {t('products.customize')}
             </button>

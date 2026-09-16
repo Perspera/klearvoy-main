@@ -89,10 +89,10 @@ export default function AdminSettings() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-48 rounded-lg animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
+        <div className="h-8 w-48 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
         <div className="admin-card p-6">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-lg mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
+            <div key={i} className="h-12 rounded-2xl mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
           ))}
         </div>
       </div>
@@ -136,7 +136,7 @@ export default function AdminSettings() {
             type="number"
             value={value}
             onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
-            className="w-full max-w-xs px-4 py-2.5 rounded-xl text-sm outline-none transition-colors"
+            className="w-full max-w-xs px-4 py-2.5 rounded-2xl text-sm outline-none transition-colors"
             style={{
               background: 'var(--admin-bg)',
               border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',
@@ -151,7 +151,7 @@ export default function AdminSettings() {
             type="text"
             value={value}
             onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
-            className="w-full max-w-md px-4 py-2.5 rounded-xl text-sm outline-none transition-colors"
+            className="w-full max-w-md px-4 py-2.5 rounded-2xl text-sm outline-none transition-colors"
             style={{
               background: 'var(--admin-bg)',
               border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',
@@ -170,12 +170,12 @@ export default function AdminSettings() {
       </div>
 
       {successMsg && (
-        <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>
+        <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>
           {successMsg}
         </div>
       )}
       {error && (
-        <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
+        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
           {error}
           <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
@@ -190,7 +190,7 @@ export default function AdminSettings() {
               <button
                 key={g}
                 onClick={() => setActiveGroup(g)}
-                className="w-full text-start px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+                className="w-full text-start px-3 py-2.5 rounded-2xl text-sm font-medium transition-colors cursor-pointer"
                 style={activeGroup === g
                   ? { background: 'var(--admin-bg-hover)', color: 'var(--admin-blue)' }
                   : { color: 'var(--admin-text-secondary)' }
@@ -245,7 +245,7 @@ export default function AdminSettings() {
             <button
               onClick={handleSave}
               disabled={saving}
-              className="px-6 py-2.5 text-sm font-medium rounded-xl text-white active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+              className="px-6 py-2.5 text-sm font-medium rounded-2xl text-white active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
               style={{ background: '#18181b' }}
             >
               {saving ? '保存中...' : '保存设置'}

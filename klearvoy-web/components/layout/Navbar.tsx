@@ -52,7 +52,7 @@ const Navbar: React.FC = () => {
     }`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex justify-between items-center h-14">
-          <Link href="/" className={`text-xl font-heading font-bold tracking-widest transition-colors duration-300 ${
+          <Link href="/" className={`text-xl font-bold tracking-widest transition-colors duration-300 ${
             scrolled ? 'text-white' : 'text-white'
           }`}>
             KLEARVOY
@@ -68,7 +68,7 @@ const Navbar: React.FC = () => {
                   isActive(link.href)
                     ? 'text-white'
                     : scrolled
-                      ? 'text-gray-300 hover:text-white'
+                      ? 'text-zinc-300 hover:text-white'
                       : 'text-white/90 hover:text-white'
                 }`}
               >
@@ -85,13 +85,17 @@ const Navbar: React.FC = () => {
 
             {isAuthenticated && (
               <div className="flex items-center gap-4">
-                <span className={`text-sm ${scrolled ? 'text-gray-400' : 'text-white/80'}`}>
+                <span className={`text-sm ${scrolled ? 'text-zinc-400' : 'text-white/80'}`}>
                   {t('nav.welcome', { name: user?.name })}
                 </span>
                 {isAdmin && (
+                  /* 黄铜底上的文字必须是深色：白字落在 --accent (#C4A484) 上只有 2.34:1，
+                     远低于 WCAG AA 的 4.5:1（用 WCAG 公式实测，不是估的）；换成 zinc-900
+                     后是 7.58:1，hover 到 --accent-hover (#A8895F) 时仍有 5.41:1。
+                     这也正是把高饱和的 --accent-dark 收敛成同色相加深档的原因之一。 */
                   <Link
                     href="/admin"
-                    className="bg-accent text-white px-4 py-2 text-sm font-medium tracking-wide hover:bg-accent-dark transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
+                    className="bg-accent text-zinc-900 px-4 py-2 text-sm font-semibold tracking-wide hover:bg-accent-hover transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
                   >
                     {t('nav.admin')}
                   </Link>
@@ -134,10 +138,10 @@ const Navbar: React.FC = () => {
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-lg ${
+                    className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-2xl ${
                       isActive(link.href)
                         ? 'text-white bg-white/10 border-s-2 border-accent'
-                        : 'text-gray-300 hover:text-white hover:bg-white/10'
+                        : 'text-zinc-300 hover:text-white hover:bg-white/10'
                     }`}
                     onClick={() => setIsMenuOpen(false)}
                   >
@@ -153,13 +157,14 @@ const Navbar: React.FC = () => {
 
               {isAuthenticated && (
                 <div className="space-y-3">
-                  <p className="text-sm text-gray-400 px-4">
+                  <p className="text-sm text-zinc-400 px-4">
                     {t('nav.welcome', { name: user?.name })}
                   </p>
                   {isAdmin && (
+                    /* 同桌面端：黄铜底配深色字（白字 2.34:1 → zinc-900 7.58:1） */
                     <Link
                       href="/admin"
-                      className="w-full text-center bg-accent text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-accent-dark"
+                      className="w-full text-center bg-accent text-zinc-900 px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-accent-hover"
                       onClick={() => setIsMenuOpen(false)}
                     >
                       {t('nav.admin')}
