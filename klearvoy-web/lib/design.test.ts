@@ -9,7 +9,8 @@ import { BADGE_STYLE } from './design';
  *
  * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
  * 只有一种图标字重（在 components/icons 内统一决定，调用点不得自传 weight）、只有一种标题字重（600）、
- * 以及黄铜底上不出现白字（对比度不达标）、删了 outline 必须给焦点环。
+ * 以及黄铜底上不出现白字（对比度不达标）、删了 outline 必须给焦点环
+ * （非后台）/ 后台一律不许删 outline（焦点环由一条作用域规则统一提供）。
  *
  * **为什么值得一个测试**：这批统一改了 200 多处类名，而"改完"和"守住"是两件事。
  * 混用是逐个文件累积出来的——每次单看一个文件都合理（`bg-gray-900` 和 `bg-zinc-900`
@@ -128,6 +129,45 @@ function focusRingOffenders(): string[] {
   return hits;
 }
 
+/**
+ * 后台不得出现 `outline-none`。
+ *
+ * 后台的焦点环由 `app/globals.css` 里**一条作用域规则**统一提供：
+ * `.admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: … }`。
+ *
+ * **为什么任何一个 `outline-none` 都会破坏它**：`outline-none` 是工具类，在 `@layer utilities`；
+ * 层序是 theme → base → components → utilities，**后面的层赢、与选择器优先级无关**。
+ * 所以哪怕作用域规则的选择器权重更高，一个 `outline-none` 也会把它盖掉，
+ * 让那个控件重新变回"键盘 Tab 过去看不到焦点"（WCAG 2.4.7）。
+ *
+ * **为什么是作用域规则而不是逐控件补类名**：改之前后台有 **29 处**控件写了 `outline-none`
+ * 却不给替代。逐个补类名要改 29 处，而且下一个新写的控件照样会忘；作用域规则让
+ * "默认就是对的"——与导航栏那次的取向一致（默认安全，例外显式登记）。
+ *
+ * `outline-hidden` 一并拦：它同样把 `outline-style` 设成 `none`。
+ */
+const ADMIN_DIRS = [join('app', 'admin'), join('components', 'admin')];
+const KILLS_OUTLINE = /(?:focus(-visible)?:)?outline-(?:none|hidden)/g;
+
+/** 作用域焦点环规则的两段判据（分开断言，免得被格式调整搞红）。 */
+const ADMIN_FOCUS_SELECTOR = '.admin-dark :is(';
+const ADMIN_FOCUS_OUTLINE = 'outline: 2px solid var(--admin-blue)';
+
+/** 扫出后台里"会把作用域焦点环盖掉"的 outline 删除类。 */
+function adminOutlineKills(): string[] {
+  const hits: string[] = [];
+  for (const dir of ADMIN_DIRS) {
+    for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+      const source = stripComments(readFileSync(file, 'utf8'));
+      for (const m of source.matchAll(KILLS_OUTLINE)) {
+        const line = source.slice(0, m.index).split('\n').length;
+        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}  ${m[0]}`);
+      }
+    }
+  }
+  return hits;
+}
+
 describe('设计口径守卫', () => {
   it('不使用冷灰 gray-*（全站灰阶统一 zinc）', () => {
     const offenders = scan(COLD_GRAY);
@@ -174,6 +214,28 @@ describe('设计口径守卫', () => {
         `键盘用户 Tab 到这里会看不到焦点在哪（WCAG 2.4.7）。补 focus-visible:ring-2 即可\n` +
         `（鼠标点击不显示、键盘导航显示）：\n${offenders.join('\n')}`,
     ).toEqual([]);
+  });
+
+  it('后台不得写 outline-none（会盖掉作用域焦点环）', () => {
+    const offenders = adminOutlineKills();
+    expect(
+      offenders,
+      `后台的焦点环由 globals.css 的 .admin-dark :is(...):focus-visible 一条作用域规则统一提供。\n` +
+        `outline-none / outline-hidden 在 @layer utilities，而层序是 theme→base→components→utilities，\n` +
+        `后面的层赢、与选择器优先级无关——所以写一个就会把那条例外盖掉，控件重新变成"看不到焦点"。\n` +
+        `直接删掉这些类即可，后台控件默认就有环：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('后台作用域焦点环规则仍在 globals.css 里（防误删）', () => {
+    // 上一条只保证"没人盖掉它"，这条保证"它本身还在"。少一条都是半个守卫。
+    const css = readFileSync(join(PROJECT_ROOT, 'app', 'globals.css'), 'utf8');
+    expect(css, `globals.css 里找不到后台焦点环规则的选择器「${ADMIN_FOCUS_SELECTOR}」`).toContain(
+      ADMIN_FOCUS_SELECTOR,
+    );
+    expect(css, `globals.css 里找不到后台焦点环的描边「${ADMIN_FOCUS_OUTLINE}」`).toContain(
+      ADMIN_FOCUS_OUTLINE,
+    );
   });
 
   it('不引用已删除的 accent-dark / font-heading', () => {    const offenders = scan(DEAD_TOKENS);
@@ -247,6 +309,15 @@ describe('设计口径守卫', () => {
     expect(hasRing('focus:outline-none hover:ring-2')).toBe(false);
     // 没删 outline 的元素不受这条管（浏览器默认环还在）
     expect(OUTLINE_NONE.test('w-full rounded-2xl outline-none focus:ring-2')).toBe(false);
+
+    // 后台：outline-none / outline-hidden 连同 focus 前缀都要被抓到
+    const kills = (s: string) => [...s.matchAll(KILLS_OUTLINE)].map((m) => m[0]);
+    expect(kills('w-full rounded-2xl text-sm outline-none border')).toEqual(['outline-none']);
+    expect(kills('text-sm outline-hidden')).toEqual(['outline-hidden']);
+    expect(kills('focus:outline-none focus:ring-2')).toEqual(['focus:outline-none']);
+    expect(kills('focus-visible:outline-none')).toEqual(['focus-visible:outline-none']);
+    // 不误伤：outline-offset / outline-blue-500 之类
+    expect(kills('focus-visible:outline-offset-2 focus-visible:outline-blue-600')).toEqual([]);
   });
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {
