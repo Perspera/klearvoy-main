@@ -37,6 +37,17 @@
   直接拿不同时间点/不同 dev 会话的截图比会被**环境噪声**骗（实测页脚曾出现 2% 差异，
   放大看是文字**抗锯齿模式**不同，不是代码改动）；③ 定位差异用**网格热力图**（24×12 单元），
   比只看总数有用得多（本次首页仅左下角 120×75 一处，是 Next.js 开发指示器徽章，dev-only）。
+- **无头量计算样式时，读数本身有四个坑**（都实测踩过，每次都差点把正确实现判成坏的）：
+  ① **程序化 `el.focus()` 不触发 `:focus-visible`** → 读到的焦点环是浏览器兜底环，**不可信**；
+  必须用真实 `page.keyboard.press('Tab')` 走到目标。
+  ② **Tab 之后不能立刻读**：控件普遍带 `transition-colors`/`transition-all`，而
+  `outline-color`/`outline-width`/`outline-offset` **都是可过渡属性**，立刻读拿到的是中间值
+  （看起来像"规则没生效"）。等 >300ms（本项目用 420ms）再读。
+  ③ **`@layer` 里的规则在 `document.styleSheets` 顶层看不到**，必须递归进
+  `CSSLayerBlockRule`；要看权威的级联胜出者用 CDP `CSS.getMatchedStylesForNode`
+  （**先 `DOM.enable` + `CSS.enable`**，否则报 "CSS agent was not enabled"）。
+  ④ **对比度要按层合成**：`outline-offset > 0` 时环画在元素**外面**，衬的是**父级**背景，
+  而父级背景常是半透明 `rgba(...)`——要沿祖先链从外往里合成，不能拿元素自身背景算。
 
 ## 仓库约定
 
@@ -93,16 +104,24 @@
 - **写了 `focus:outline-none` 就必须给焦点环**（`focus-visible:ring-2`）。守卫在
   `lib/design.test.ts`，**按整个 className 表达式判**（花括号配平），不是按行——
   按行会放过"ring 写在下一行"。这条守卫上线时就抓到过 `LanguageSwitcher` 下拉选项
-  用 `bg-accent/15`（1.06:1）当焦点指示的漏网。⚠️ **后台 admin 整体没有焦点环**
-  （~40 处裸 `outline-none` 无替代），属已接受的内部工具口径，**未修**，别误以为全站都达标。
+  用 `bg-accent/15`（1.06:1）当焦点指示的漏网。
+- **后台（`.admin-dark`）焦点环由一条作用域规则统一提供**：`globals.css` 的
+  `.admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--admin-blue) }`。
+  **后台源码里不许写 `outline-none`/`outline-hidden`**——它们在 `@layer utilities`，
+  层序 `theme→base→components→utilities` **后面的层赢、与选择器优先级无关**（实测：作用域规则
+  特异性 (0,3,0) 也赢不过 utilities），写一个就盖掉规则。守卫同文件里，且**同时断言那条规则还在**。
+- ⚠️ **公开页还有 3 处弱焦点指示未修**：`login`/`register` 的 `inputClass` 用 JS `focused` 状态加
+  `ring-2 ring-zinc-50`（白底 **1.02:1**，等于没有）、`download/DownloadClient.tsx:91` 只有
+  `focus:border-zinc-400`（1px 边框变色）。机制与后台不同，需单独立项。
 - **图标只有单一来源 `components/icons/index.tsx`**（38 个具名组件）：页面里**不再手写 `<svg>` 图标**，  守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"` 的内联 svg（**绝对规则，零白名单**——Phosphor 的
   viewBox 是 `0 0 256 256`，语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径图形天然不匹配）。
   尺寸走 `size` prop（不用 `w-4 h-4`）、颜色走父级 `text-*`、默认 `aria-hidden="true"`。
   **方向性图标内置 `rtl:rotate-180` 且用逻辑方向命名**（`ChevronStart`/`ChevronEnd`，不是 left/right）
   ——调用方**不要**自己写镜像类。`lib/rtl.test.ts` 抓不到"图标该不该镜像"（它只管物理类名），
   所以这条只能靠"收敛 + 内置"来保证。
-- **守卫**：`lib/design.test.ts`（11 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 调用点自传 weight /
-  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字 / 删了 outline 不给焦点环；`lib/rtl.test.ts`（4）拦物理方向类；
+- **守卫**：`lib/design.test.ts`（13 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 调用点自传 weight /
+  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字 / 删了 outline 不给焦点环 /
+  后台写 `outline-none` + 作用域规则必须仍在；`lib/rtl.test.ts`（4）拦物理方向类；
   `lib/icon.test.ts`（3）拦手写图标（viewBox 24 绝对规则）；`lib/navTheme.test.ts`（6）拦导航栏名单↔源码脱节。
   前两者的扫描器共用 `lib/sourceScan.ts`。
   守卫含**防空转断言**（如 `scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
@@ -140,7 +159,7 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **162 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **164 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - **lint 基线是 `0 errors`**（约 38 warnings 是既有的，别去"修"）。⚠️ **CI 的门禁口径是 lint 0 errors**，
   所以"warning 涨了"不算事、"error 涨了"等于 CI 红。**每次改完前端必须真跑一遍 `npm run lint`**——
   曾有一个 `require()` 让 lint 长期带 1 个 error（`scripts/smoke.mjs`，D4 批引入时只跑了 smoke 没跑 lint），
@@ -164,6 +183,17 @@
   `SMOKE_START_DEV=1` 自动起 `next dev -p 3210` 闭环、`SMOKE_CHROME` 指定浏览器。
   **错误分级口径**：后端未起造成的 `fetch failed`/`ERR_CONNECTION_REFUSED` 是网络噪声（⚠ 警告不判失败），
   `pageerror` 与真实 `console.error` 才判失败（!）——后端缺席也能验证页面不崩。与后端 244 用例（数据层）互补，不进 vitest。
+- **无头渲染"需要登录的后台页"的可行做法**（2026-09-16 打通，不用起后端）：
+  `.env.local` 的 `NEXT_PUBLIC_API_URL=http://localhost:8080` 是**绝对地址** → 前端走
+  localStorage Bearer 模式（`lib/authMode.ts`）。所以只要先 `page.evaluate` 写入
+  `localStorage.authToken` + `localStorage.authUser`（`{id:number,email,name,role:'ADMIN'}`，
+  必须满足 `lib/auth.tsx` 的 `isValidUser` 形状）再 `page.goto`，后台页就能渲染
+  （数据请求会失败，但表单/控件都在）。**别再以为"必须先登录后台"**——`/admin/*` 的
+  hover、焦点、间距类改动都可以这样无头验证。
+- **`AdminRoute` 必须等 `isLoading` 再判定**（OP-80）：React effect 子先父后，
+  `AdminRoute` 的 effect 跑在 `AuthProvider` 读凭证之前，`isAuthenticated` 那一瞬间必为
+  `false` → 会把有效会话的硬刷新当成"未登录"踢回 `/login`（生产走 Cookie 需等网络请求，
+  必然撞上）。改这块时**别把 `isLoading` 判断删掉**。
 - **i18n 语言包按需加载（D7 / OP-11）**：`i18n/index.ts` **不得**静态 import 全部 10 个语言包（会让 ~269KB 全打进首屏、且非 en 用户首屏闪英文）。
   现改为服务端（`app/layout.tsx`）按 cookie `loadLocale(lang)+loadLocale('en')` 取「当前语言+en」，经 `Providers` 的 `resources` props 交给 `ensureI18n(resources, lng)` **同步初始化**——首屏即正确语言、无闪烁。
   切换语言时 `LanguageSwitcher` 才 `loadLocale`+`addResourceBundle`；`i18n/loadLocale.ts` 用动态 import（每包独立 lazy chunk）。
