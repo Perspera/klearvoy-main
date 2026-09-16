@@ -74,7 +74,7 @@
 - **圆角只有两档**：`rounded-full`（胶囊/圆形/徽章/小元素）+ `rounded-2xl`（卡片/面板/输入框/按钮/缩略图）。
   弃用 xl/lg/sm。对 ≤32px 的小元素两者**渲染完全相同**（CSS 把超出半边的圆角按比例压回，
   `border-radius:16px` 落在 20×14 盒子上实际用值 7px）——给它们写 `rounded-full` 只是写明意图。
-- **图标笔触统一 `strokeWidth={2}`**（曾 1.5/2/2.5 混用）。
+- **图标字重统一 `weight="bold"`**（内部包装 `@phosphor-icons/react/dist/ssr`；调用点不得自传 `weight`）。
 - **标题字重 600**（base 层已设，通常不必再写）。**后台 admin 的 `h1` 仍 700**——11 页口径一致，
   是密集工具界面的另一套约定，**不是漏改**，别顺手"修"它。
 - **视口单位统一 `min-h-dvh`**（`min-h-screen`=100vh 在移动端会被地址栏遮底）。
@@ -84,16 +84,27 @@
   三档都内置 44px 命中区与 focus-visible 焦点环（此前 33 处主 CTA 漏了焦点环）。
 - **徽章单色** `bg-zinc-100 text-zinc-700`，由 `lib/design.ts` 的 `BADGE_STYLE` 单一提供
   （案例行业 + 新闻分类共用）；六彩 pastel 配色表已删。
-- **图标只有单一来源 `components/icons/index.tsx`**（38 个具名组件）：页面里**不再手写 `<svg>` 图标**，
-  守卫 `lib/icon.test.ts` 拦"单路径 + `viewBox 0 0 24 24`"的内联 svg（**零白名单**——语言旗帜
-  `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径图形天然不满足判定，共 22 处原样保留）。
+- **导航栏透明态是"按路由登记"的**（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，7 个路由）：
+  **实底是默认**，透明是名单里的特权——反过来写（默认透明、浅色页开例外）会让新页面
+  忘了登记就"导航栏看不见"（实测白字落 `#f9fafb` 上 1.03:1，`/privacy` 与 `/products/[id]` 漏过）。
+  **匹配精确不做前缀**（`/products` 有深色 hero、`/products/[id]` 没有）。无 hero 的页面由
+  `ClientLayout` 给 `<main>` 加 `pt-20` 让位（= 实底高 80px = `py-3`×2 + `h-14`，改高度要同步
+  `NAV_OFFSET_CLASS`）。守卫 `lib/navTheme.test.ts`（6）双向盯名单↔源码。
+- **写了 `focus:outline-none` 就必须给焦点环**（`focus-visible:ring-2`）。守卫在
+  `lib/design.test.ts`，**按整个 className 表达式判**（花括号配平），不是按行——
+  按行会放过"ring 写在下一行"。这条守卫上线时就抓到过 `LanguageSwitcher` 下拉选项
+  用 `bg-accent/15`（1.06:1）当焦点指示的漏网。⚠️ **后台 admin 整体没有焦点环**
+  （~40 处裸 `outline-none` 无替代），属已接受的内部工具口径，**未修**，别误以为全站都达标。
+- **图标只有单一来源 `components/icons/index.tsx`**（38 个具名组件）：页面里**不再手写 `<svg>` 图标**，  守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"` 的内联 svg（**绝对规则，零白名单**——Phosphor 的
+  viewBox 是 `0 0 256 256`，语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径图形天然不匹配）。
   尺寸走 `size` prop（不用 `w-4 h-4`）、颜色走父级 `text-*`、默认 `aria-hidden="true"`。
   **方向性图标内置 `rtl:rotate-180` 且用逻辑方向命名**（`ChevronStart`/`ChevronEnd`，不是 left/right）
   ——调用方**不要**自己写镜像类。`lib/rtl.test.ts` 抓不到"图标该不该镜像"（它只管物理类名），
   所以这条只能靠"收敛 + 内置"来保证。
-- **守卫**：`lib/design.test.ts`（10 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 非 2 的 strokeWidth /
-  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字；`lib/rtl.test.ts`（4）拦物理方向类；
-  `lib/icon.test.ts`（3）拦手写图标。三者扫描器共用 `lib/sourceScan.ts`。
+- **守卫**：`lib/design.test.ts`（11 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` / 调用点自传 weight /
+  已删 token（`accent-dark`/`font-heading`）/ 黄铜底白字 / 删了 outline 不给焦点环；`lib/rtl.test.ts`（4）拦物理方向类；
+  `lib/icon.test.ts`（3）拦手写图标（viewBox 24 绝对规则）；`lib/navTheme.test.ts`（6）拦导航栏名单↔源码脱节。
+  前两者的扫描器共用 `lib/sourceScan.ts`。
   守卫含**防空转断言**（如 `scan(/bg-zinc-900/)` 必须非空）——否则"全绿"可能只是扫描器没读到文件。
   **别把守卫关掉**，那等于把口径退回成口头约定。
 
@@ -129,7 +140,7 @@
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`java -classpath ... Launcher -B test`（命令见当日日志）；改实体或派生查询名后**必须跑全量**
   （`@SpringBootTest` 会校验派生查询能否解析）。当前基线 **244 用例全绿**。
-- 前端测试：`npm run test`（vitest），基线 **152 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
+- 前端测试：`npm run test`（vitest），基线 **162 用例**。组件测试用 jsdom 环境（按文件 `@vitest-environment jsdom`）。
 - **lint 基线是 `0 errors`**（约 38 warnings 是既有的，别去"修"）。⚠️ **CI 的门禁口径是 lint 0 errors**，
   所以"warning 涨了"不算事、"error 涨了"等于 CI 红。**每次改完前端必须真跑一遍 `npm run lint`**——
   曾有一个 `require()` 让 lint 长期带 1 个 error（`scripts/smoke.mjs`，D4 批引入时只跑了 smoke 没跑 lint），

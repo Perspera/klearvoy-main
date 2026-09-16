@@ -154,6 +154,21 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 - 容器 `max-w-7xl`；区块内边距 `py-16` / `py-20` / `py-28`
 - 非对称：3:2 图文分栏、zig-zag 双列；刻意不用居中三栏卡片
 
+### 导航栏的透明态（按路由登记）
+
+导航栏未滚动时透明、内容全是白字，这套写法**只在"背后是深色 hero"时成立**。
+
+- 事实源：`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`（7 个路由：`/`、`/about`、`/products`、
+  `/cases`、`/news`、`/contact`、`/download`）。**实底是默认**，透明是登记在名单里的特权。
+- **为什么默认实底**：反过来写（默认透明、浅色页开例外）的话，新页面忘了登记就会坏
+  ——而且是"导航栏看不见"这种不报错、只在特定页面出现的坏法。默认实底后，忘了登记
+  只是"不够飘逸"。实测白字落 `#f9fafb` 上只有 **1.03:1**（`/privacy`、`/products/[id]` 都漏过）。
+- **匹配必须精确**：`/products` 有深色 hero，`/products/[id]` 没有——前缀匹配正是那个 bug 的成因。
+- 无深色 hero 的页面里导航栏是 `fixed` 且不透明，由 `ClientLayout` 给 `<main>` 加
+  `pt-20`（= 实底高度 80px = `py-3`×2 + `h-14`）让位。**改导航栏高度要同步 `NAV_OFFSET_CLASS`**。
+- 守卫 `lib/navTheme.test.ts` 双向盯住名单与源码：登记为深色的页面必须真的有 `bg-zinc-950`
+  （否则 hero 被删而名单残留 → 导航栏隐形），登记为浅色的必须真的没有。
+
 ### 过渡
 
 - 标准 `transition-smooth`（0.3s cubic-bezier）；颜色变化 `transition-colors`
@@ -213,6 +228,9 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
   浅底不用 `zinc-400`，黄铜底不用白字。
 - **键盘**：skip-link、可见焦点环（`.btn-*` 内置）、弹窗焦点陷阱与归还、
   隐藏态元素移出 Tab 序列（`invisible` + `tabIndex={-1}`）。
+  ⚠️ **写了 `focus:outline-none` 就必须给焦点环**（补 `focus-visible:ring-2`）——
+  只删不给等于把键盘用户唯一的焦点指示抹掉。`lib/design.test.ts` 有一条守卫盯着，
+  它上线时就抓到过 `LanguageSwitcher` 下拉选项用 `bg-accent/15`（1.06:1）当焦点指示的漏网。
 - **读屏**：语义化标签、装饰性 SVG `aria-hidden`、需要的地方补 ARIA。
 - **动效**：尊重 `prefers-reduced-motion`。
 
@@ -226,6 +244,8 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 6. **不混用圆角档位** —— 只有 `rounded-full` 与 `rounded-2xl`
 7. **不用 `min-h-screen`** —— 用 `min-h-dvh`
 8. **不写物理方向类** —— 用逻辑属性（见上）
+9. **不让导航栏浮在浅底上** —— 透明态只对 `DARK_HERO_ROUTES` 里的页面成立（见上）
+10. **不写 `focus:outline-none` 而不给替代** —— 必须补 `focus-visible:ring-2`（见「无障碍」）
 
 ## 性能
 
