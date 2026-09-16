@@ -15,7 +15,7 @@ export default function AdminError({
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center"
+      className="min-h-dvh flex items-center justify-center"
       style={{ background: 'var(--admin-bg)', color: 'var(--admin-text)' }}
     >
       <div className="text-center px-6">

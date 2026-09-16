@@ -4,22 +4,21 @@
   --background: #FFFFFF;
   --foreground: #171717;
   --primary: #171717;
-  --secondary: #4B5563;
   --accent: #C4A484;
-  --accent-dark: #B8860B;
+  /* 黄铜 hover 档（比 --accent 深一档，同色相）。
+     这里原本是 --accent-dark: #B8860B（DarkGoldenrod）——一个高饱和的"第二种金"，
+     与黄铜 #C4A484 完全不在一个色相/饱和度上，同屏出现时像两套设计系统。
+     收敛为一个色相的加深档后，"金"只剩一条色带。
+     取值不是随手挑的：白字落在 #C4A484 上只有 2.34:1、落在 #B8860B 上 3.25:1，
+     两者都不达 WCAG AA；#A8895F 上放 zinc-900 字为 5.41:1（黄铜底上放 zinc-900
+     为 7.58:1），所以黄铜 CTA 的文字色必须是深色而不是白色——见 Navbar 的用法。 */
+  --accent-hover: #A8895F;
   --cta: #171717;
-  --border: #E5E7EB;
+  /* 原来是 #E5E7EB（Tailwind 冷灰 gray-200），偏蓝；统一到 zinc-200 保持中性。
+     冷灰的 --gray-* 整套 token（含 --secondary: #4B5563）已随之删除——全站灰阶只有
+     zinc 一条色带，混用会让同一块界面出现"偏蓝的灰"和"中性的灰"两种底色。 */
+  --border: #E4E4E7;
   --card-bg: #FAFAFA;
-  --gray-50: #F9FAFB;
-  --gray-100: #F3F4F6;
-  --gray-200: #E5E7EB;
-  --gray-300: #D1D5DB;
-  --gray-400: #9CA3AF;
-  --gray-500: #6B7280;
-  --gray-600: #4B5563;
-  --gray-700: #374151;
-  --gray-800: #1F2937;
-  --gray-900: #111827;
 
   /* Admin — Bento 2.0 Palette (taste-skill) */
   --admin-bg: #f9fafb;
@@ -53,27 +52,19 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
-  --color-secondary: var(--secondary);
   --color-accent: var(--accent);
-  --color-accent-dark: var(--accent-dark);
+  --color-accent-hover: var(--accent-hover);
   --color-cta: var(--cta);
   --color-border: var(--border);
   --color-card-bg: var(--card-bg);
-  --color-gray-50: var(--gray-50);
-  --color-gray-100: var(--gray-100);
-  --color-gray-200: var(--gray-200);
-  --color-gray-300: var(--gray-300);
-  --color-gray-400: var(--gray-400);
-  --color-gray-500: var(--gray-500);
-  --color-gray-600: var(--gray-600);
-  --color-gray-700: var(--gray-700);
-  --color-gray-800: var(--gray-800);
-  --color-gray-900: var(--gray-900);
   /* --font-inter 由 app/layout.tsx 的 next/font(Inter) 挂在 <html> 上（自托管，构建期注入）。
      此前这里声明了 'Inter' 却从未加载，全站实际渲染 Segoe UI/系统字体（OP-30 已修）。
      var(--font-inter) 未注入（如某些静态导出场景）时回退系统栈，不会出现空字体族。 */
   --font-sans: var(--font-inter), 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-heading: var(--font-inter), 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* 这里原本还有一个 --font-heading，值与 --font-sans **完全相同**——即
+     `font-heading` 这个类名不改变任何东西，却让 7 处调用点看起来"标题用了另一种字体"。
+     摆设性 token 比没有 token 更糟：它会让下一个人以为改这里能换标题字体。
+     已删除，标题字体统一走 --font-sans。要换品牌字体（OP-30 的备选）时再引入真值。 */
   /* 这里原本是 `--font-mono: var(--font-geist-mono);`，但 `--font-geist-mono` 全仓从未定义
      （项目没有用 next/font 载入 Geist Mono），于是 `font-mono` 解析成空值、直接继承 Inter ——
      后台字典代码 / 日志 IP / 产品编码那几列号称等宽，实际并不是。
@@ -94,9 +85,100 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-heading);
-    font-weight: 700;
+    font-family: var(--font-sans);
+    /* 600 而非 700：base 里写 700，但六个主页面几乎每一处标题都又用 `font-semibold`
+       覆盖回 600（设计稿也是 600 占多数），等于 base 只在"忘了写覆盖"的地方生效——
+       那种地方恰好最难被发现。现在 base 就是事实标准，覆盖变可选。 */
+    font-weight: 600;
     letter-spacing: -0.02em;
+  }
+
+  /* 大标题按行均衡断行。
+     此前仓里有一条自定义 `.text-balance { text-wrap: balance }`，与 Tailwind v4 内置的
+     同名工具类完全重复，且全仓 0 使用——"定义了但没人用"的摆设。删掉重复定义之后，
+     与其等 28 个大标题逐个手动挂类（挂漏了没人会发现），不如在 base 里对 h1/h2 直接生效：
+     它们就是平衡断行的目标（短、字号大、居中或左对齐都怕最后一行只剩一个词）。
+     浏览器对 balance 有行数上限（Chrome 约 6 行），超长标题会自动退回普通断行，不会出错；
+     不支持的浏览器直接忽略这条声明。h3 以下不加——平衡断行是为展示型大字号准备的。 */
+  h1, h2 {
+    text-wrap: balance;
+  }
+}
+
+/* ========== 按钮档位 ==========
+   为什么抽出来：主 CTA 此前在 12 个文件里各写一遍同一串类名，其中 33 处**漏了
+   focus-visible ring**（键盘用户按 Tab 到主按钮时看不到任何焦点指示）。类名抄一遍
+   就会漂移一次，焦点环这种"看不见的缺陷"最不容易在 review 里被发现。
+   放在 @layer components：Tailwind v4 声明的层级顺序是 theme → base → components →
+   utilities，所以 `className="btn-secondary bg-white"` 里的 bg-white 仍能覆盖这里的
+   background，不会出现"工具类改不动组件类"。 */
+@layer components {
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost-dark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    /* 44px 命中区（WCAG 2.5.5）——与全站 min-h-11 一致 */
+    min-height: 2.75rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s, transform 0.2s;
+  }
+
+  .btn-primary {
+    background: #18181b;
+    color: #ffffff;
+  }
+
+  .btn-primary:hover {
+    background: #27272a;
+  }
+
+  .btn-secondary {
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+    color: #18181b;
+  }
+
+  .btn-secondary:hover {
+    background: #fafafa;
+  }
+
+  /* 深色底上的次要动作（首页 hero 的"联系我们"）：透明底 + 浅描边。
+     与 .btn-secondary 的区别只在底色/描边方向，单独一档是因为白底按钮放在
+     zinc-950 hero 上会抢走主 CTA 的注意力。 */
+  .btn-ghost-dark {
+    background: transparent;
+    border: 1px solid #52525b;
+    color: #ffffff;
+  }
+
+  .btn-ghost-dark:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  /* 按压反馈与焦点环：此前散落在各调用点，且大量缺失（33 处主 CTA 没有焦点环）。
+     写在这里后新增按钮自动获得。深色底上的焦点环用白色，否则在 zinc-950 上看不见。 */
+  .btn-primary:active,
+  .btn-secondary:active,
+  .btn-ghost-dark:active {
+    transform: scale(0.98);
+  }
+
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 24, 27, 0.4);
+  }
+
+  .btn-ghost-dark:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px #09090b, 0 0 0 4px rgba(255, 255, 255, 0.7);
   }
 }
 
@@ -110,9 +192,9 @@
      —— 前两个是旧设计的漂浮与慢脉冲，后两个是浅色页时代的渐变字与毛玻璃。
      `@keyframes float` 随之删除；`@keyframes pulse` 保留（Tailwind 的 animate-pulse 在用）。 */
 
-  .text-balance {
-    text-wrap: balance;
-  }
+  /* 这里原本还有一条自定义 `.text-balance { text-wrap: balance; }`——与 Tailwind v4
+     内置的 `text-balance` 工具类**完全重复**，属于"定义了但 0 使用"的摆设（没人用大概
+     是因为有人以为得自己写）。删掉自定义那条，直接用内置工具类。 */
 
   .line-clamp-2 {
     display: -webkit-box;

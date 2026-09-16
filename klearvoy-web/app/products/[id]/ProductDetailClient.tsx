@@ -52,10 +52,10 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
   };
 
-  const secondaryButton = 'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-zinc-200 px-6 py-3.5 text-sm font-semibold text-zinc-900 transition-colors hover:bg-zinc-50 cursor-pointer';
+  const secondaryButton = 'btn-secondary flex-1';
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       <section className="bg-white">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           {/* Breadcrumb — 与 page.tsx 输出的 BreadcrumbList JSON-LD 一一对应 */}
@@ -138,7 +138,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   </>
                 ) : (
                   <div className="flex h-full w-full items-center justify-center">
-                    <svg aria-hidden="true" className="h-20 w-20 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                    <svg aria-hidden="true" className="h-20 w-20 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                   </div>
                 )}
               </div>
@@ -152,7 +152,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         onClick={() => goTo(i)}
                         aria-current={i === safeIndex ? 'true' : undefined}
                         aria-label={t('productDetail.imageN', { name: productName, index: i + 1 })}
-                        className={`relative block h-16 w-16 cursor-pointer overflow-hidden rounded-xl transition-all ${i === safeIndex ? 'ring-2 ring-zinc-900 ring-offset-2' : 'opacity-60 hover:opacity-100'}`}>
+                        className={`relative block h-16 w-16 cursor-pointer overflow-hidden rounded-2xl transition-all ${i === safeIndex ? 'ring-2 ring-zinc-900 ring-offset-2' : 'opacity-60 hover:opacity-100'}`}>
                         <Image src={url} alt="" fill className="object-cover" sizes="64px" unoptimized={url.startsWith('http')} />
                       </button>
                     </li>
@@ -167,7 +167,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 <Link
                   // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
                   href={`/products?series=${encodeURIComponent(seriesKeyFromProduct(product))}`}
-                  className="mb-4 inline-flex min-h-11 w-fit items-center rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                  className="mb-4 inline-flex min-h-11 w-fit items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
                   {seriesLabelFromProduct(product, lang)}
                 </Link>
               )}
@@ -180,7 +180,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   <h2 className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.specsTitle')}</h2>
                   <dl className="grid grid-cols-2 gap-3">
                     {specs.map((spec) => (
-                      <div key={spec.key} className="rounded-xl bg-zinc-50 p-4">
+                      <div key={spec.key} className="rounded-2xl bg-zinc-50 p-4">
                         <dt className="mb-1 text-xs text-zinc-600">{spec.label}</dt>
                         <dd className="text-sm font-semibold tabular-nums text-zinc-800">{spec.value}</dd>
                       </div>
@@ -202,7 +202,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
               {/* Actions — 三个动作在窄屏各占一行，命中区统一 ≥44px */}
               <div className="mt-auto flex flex-col gap-3 sm:flex-row">
-                <Link href="/contact" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-3.5 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">{t('products.getQuote')}</Link>
+                <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
                 <button type="button" onClick={handleCustomize} className={`${secondaryButton} bg-white`}>{t('products.customize')}</button>
                 <Link href="/download" className={`${secondaryButton} bg-white`}>
                   <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>

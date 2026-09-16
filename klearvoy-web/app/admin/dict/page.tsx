@@ -50,29 +50,29 @@ export default function AdminDict() {
   const startAdd = () => { resetForm(); setAdding(true); };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
-  const inp = "w-full px-3 py-2.5 rounded-xl text-sm outline-none border transition-colors";
+  const inp = "w-full px-3 py-2.5 rounded-2xl text-sm outline-none border transition-colors";
   const inpStyle = { background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' };
 
   return (
     <div className="space-y-6">
       <div><h1 className="text-2xl font-bold" style={s}>字典管理</h1><p className="text-sm mt-0.5" style={sm}>管理系统中的字典数据</p></div>
-      {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
+      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card p-6">
-        <div className="flex gap-2 mb-6">{tabs.map(t => <button key={t.key} onClick={() => { setActiveTab(t.key); resetForm(); }} className={`px-4 py-2 text-sm font-medium rounded-xl transition-colors ${activeTab === t.key ? '' : ''}`} style={activeTab === t.key ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.label}</button>)}</div>
+        <div className="flex gap-2 mb-6">{tabs.map(t => <button key={t.key} onClick={() => { setActiveTab(t.key); resetForm(); }} className={`px-4 py-2 text-sm font-medium rounded-2xl transition-colors ${activeTab === t.key ? '' : ''}`} style={activeTab === t.key ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.label}</button>)}</div>
 
         {/* Add button */}
-        {!adding && !editing && <button onClick={startAdd} className="px-4 py-2 text-sm font-medium rounded-xl text-white mb-4 active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>+ 新增</button>}
+        {!adding && !editing && <button onClick={startAdd} className="px-4 py-2 text-sm font-medium rounded-2xl text-white mb-4 active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>+ 新增</button>}
 
         {/* Form */}
         {(adding || editing) && (
-          <div className="flex flex-wrap gap-3 mb-6 p-4 rounded-xl" style={{ background: 'var(--admin-bg-hover)' }}>
+          <div className="flex flex-wrap gap-3 mb-6 p-4 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }}>
             {activeTab !== 'series' && <input type="text" placeholder="编码" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className={inp} style={inpStyle} />}
             <input type="text" placeholder="名称" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={inp} style={inpStyle} />
             {activeTab === 'series' && <input type="text" placeholder="描述(可选)" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className={inp} style={inpStyle} />}
-            <button onClick={editing ? handleUpdate : handleCreate} className="px-4 py-2 text-sm font-medium rounded-xl text-white cursor-pointer" style={{ background: '#18181b' }}>{editing ? '保存' : '创建'}</button>
-            <button onClick={resetForm} className="px-4 py-2 text-sm rounded-xl cursor-pointer" style={sm}>取消</button>
+            <button onClick={editing ? handleUpdate : handleCreate} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer" style={{ background: '#18181b' }}>{editing ? '保存' : '创建'}</button>
+            <button onClick={resetForm} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={sm}>取消</button>
           </div>
         )}
 
@@ -84,7 +84,7 @@ export default function AdminDict() {
                 {activeTab !== 'series' && <td className="py-2.5 px-3 text-sm font-mono" style={s}>{item.code}</td>}
                 <td className="py-2.5 px-3 text-sm" style={s}>{item.name}</td>
                 {activeTab === 'series' && <td className="py-2.5 px-3 text-sm" style={ss}>{item.description || '-'}</td>}
-                <td className="py-2.5 px-3 text-end"><div className="flex justify-end gap-1"><button onClick={() => startEdit(item)} className="px-2.5 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>编辑</button><button onClick={() => handleDelete(item.id)} className="px-2.5 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button></div></td>
+                <td className="py-2.5 px-3 text-end"><div className="flex justify-end gap-1"><button onClick={() => startEdit(item)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; e.currentTarget.style.color = 'var(--admin-text)'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>编辑</button><button onClick={() => handleDelete(item.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button></div></td>
               </tr>
             ))}</tbody>
           </table>}

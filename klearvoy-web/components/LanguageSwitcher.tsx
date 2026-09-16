@@ -13,7 +13,7 @@ interface LanguageOption {
 
 /** 中国国旗 SVG - 红色底 + 黄色五角星 */
 const FlagCN = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#DE2910" />
     <path
       d="M5 3l.8 2.5H8.5L6.3 7l.8 2.5L5 8l-2.1 1.5.8-2.5L1.5 5.5h2.7L5 3z"
@@ -28,7 +28,7 @@ const FlagCN = () => (
 
 /** 英国国旗 SVG - 米字旗 */
 const FlagGB = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#012169" />
     <path d="M0 0l30 20M30 0L0 20" stroke="#fff" strokeWidth="4" />
     <path d="M0 0l30 20M30 0L0 20" stroke="#C8102E" strokeWidth="2" />
@@ -39,7 +39,7 @@ const FlagGB = () => (
 
 /** 俄罗斯国旗 — 白蓝红三色 */
 const FlagRU = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect y="0" width="30" height="6.67" fill="#fff" />
     <rect y="6.67" width="30" height="6.67" fill="#0039A6" />
     <rect y="13.33" width="30" height="6.67" fill="#D52B1E" />
@@ -48,7 +48,7 @@ const FlagRU = () => (
 
 /** 西班牙国旗 — 红黄红 */
 const FlagES = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#C60B1E" />
     <rect y="5" width="30" height="10" fill="#FFC400" />
   </svg>
@@ -56,7 +56,7 @@ const FlagES = () => (
 
 /** 巴西国旗 — 绿底黄菱形蓝球 */
 const FlagBR = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#009B3A" />
     <polygon points="15,2 25,10 15,18 5,10" fill="#FEDF00" />
     <circle cx="15" cy="10" r="5" fill="#002776" />
@@ -65,7 +65,7 @@ const FlagBR = () => (
 
 /** 沙特阿拉伯国旗 — 绿底白字 */
 const FlagSA = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#006C35" />
     <text x="15" y="14" textAnchor="middle" fontSize="8" fill="#fff" fontWeight="bold">الله</text>
   </svg>
@@ -73,7 +73,7 @@ const FlagSA = () => (
 
 /** 以色列国旗 — 白底蓝条+大卫星 */
 const FlagIL = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect width="30" height="20" fill="#fff" />
     <rect y="0" width="30" height="3.5" fill="#0038B8" />
     <rect y="16.5" width="30" height="3.5" fill="#0038B8" />
@@ -83,7 +83,7 @@ const FlagIL = () => (
 
 /** 波兰国旗 — 白红双色 */
 const FlagPL = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect y="0" width="30" height="10" fill="#fff" />
     <rect y="10" width="30" height="10" fill="#DC143C" />
   </svg>
@@ -91,7 +91,7 @@ const FlagPL = () => (
 
 /** 塞尔维亚国旗 — 红蓝白三色 */
 const FlagRS = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect y="0" width="30" height="6.67" fill="#C6363C" />
     <rect y="6.67" width="30" height="6.67" fill="#0C4076" />
     <rect y="13.33" width="30" height="6.67" fill="#fff" />
@@ -100,7 +100,7 @@ const FlagRS = () => (
 
 /** 乌克兰国旗 — 蓝黄双色 */
 const FlagUA = () => (
-  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-sm shadow-sm flex-shrink-0">
+  <svg viewBox="0 0 30 20" aria-hidden="true" className="w-5 h-3.5 rounded-full shadow-sm flex-shrink-0">
     <rect y="0" width="30" height="10" fill="#0057B7" />
     <rect y="10" width="30" height="10" fill="#FFD700" />
   </svg>
@@ -258,10 +258,10 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
         ref={triggerRef}
         onClick={() => setIsOpen(!isOpen)}
         onKeyDown={handleTriggerKeyDown}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium transition-colors cursor-pointer rounded-lg ${
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium transition-colors cursor-pointer rounded-2xl ${
           isDark
             ? 'text-white/90 hover:text-white hover:bg-white/10'
-            : 'text-gray-600 hover:text-primary hover:bg-gray-100'
+            : 'text-zinc-600 hover:text-primary hover:bg-zinc-100'
         }`}
         aria-label="Switch language"
         aria-haspopup="listbox"
@@ -290,7 +290,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
           role="listbox"
           aria-label="Switch language"
           onKeyDown={handleListKeyDown}
-          className="absolute top-full end-0 mt-2 w-44 bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden z-50 animate-in fade-in duration-150"
+          className="absolute top-full end-0 mt-2 w-44 bg-white rounded-2xl shadow-xl border border-zinc-100 overflow-hidden z-50 animate-in fade-in duration-150"
         >
           {languages.map((lang, index) => {
             const isSelected = lang.code === i18n.language;
@@ -305,15 +305,15 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
                 onClick={() => handleSelect(lang.code)}
                 className={`w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-accent/15 ${
                   isSelected
-                    ? 'bg-accent/10 text-accent-dark font-semibold'
-                    : 'text-gray-700 hover:bg-gray-50'
+                    ? 'bg-accent/10 text-accent-hover font-semibold'
+                    : 'text-zinc-700 hover:bg-zinc-50'
                 }`}
               >
                 <span className="flex-shrink-0">{lang.flag}</span>
                 <span>{lang.label}</span>
                 {isSelected && (
                   <svg
-                    className="w-4 h-4 ms-auto text-accent-dark flex-shrink-0"
+                    className="w-4 h-4 ms-auto text-accent-hover flex-shrink-0"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -322,7 +322,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      strokeWidth={2.5}
+                      strokeWidth={2}
                       d="M5 13l4 4L19 7"
                     />
                   </svg>

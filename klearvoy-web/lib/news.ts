@@ -39,16 +39,14 @@ export interface NewsArticle {
  */
 export const NEWS_CATEGORY_ORDER = ['product', 'exhibition', 'company', 'industry'] as const;
 
-/** 未知分类的徽章兜底配色；没有它会渲染出 className="... undefined"。 */
-export const CATEGORY_STYLE_FALLBACK = 'bg-zinc-100 text-zinc-700';
-
-/** 分类徽章配色。 */
-export const CATEGORY_STYLES: Record<string, string> = {
-  product: 'bg-blue-50 text-blue-700',
-  exhibition: 'bg-amber-50 text-amber-700',
-  company: 'bg-emerald-50 text-emerald-700',
-  industry: 'bg-violet-50 text-violet-700',
-};
+/* 徽章配色不再放在这里：案例页（行业）与新闻页（分类）共用 `@/lib/design` 的 BADGE_STYLE，
+   两侧各留一份同值常量就是"改一边忘一边"的漂移源。
+   这里原本还有一张 `CATEGORY_STYLES` 表（product=blue / exhibition=amber /
+   company=emerald / industry=violet）+ 一个"未知分类落中性灰"的兜底值，2026-09-16
+   设计统一批连同 `categoryStyle(category)` 一起删除：全站品牌语言是「zinc 单色 + 黄铜刻线」，
+   六彩 pastel 是那套语言里唯一的例外；而分类信息本来就由徽章**文字**承载。
+   顺带的结构性收益：配色表消失后，"未知分类渲染出 `className="undefined"`"
+   从"靠兜底值防"变成"结构上不可能"——没有查表就没有查不到。 */
 
 /** 是否中文侧：`zh` / `zh-CN` / `zh-TW` 都按中文处理。 */
 function isZhLang(lang: string): boolean {
@@ -123,10 +121,9 @@ export function categoryLabel(category: string, translate: (key: string) => stri
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-/** 分类徽章配色；未知分类落中性灰，绝不返回 undefined。 */
-export function categoryStyle(category: string): string {
-  return CATEGORY_STYLES[category] ?? CATEGORY_STYLE_FALLBACK;
-}
+/* `categoryStyle(category)` 已删除：它按分类查表返回配色，而配色表已收敛为唯一一个值，
+   于是这个函数会变成"接一个参数、忽略它、永远返回同一个常量"——留着比删掉更容易误导
+   （下一个人会以为改它能让分类各自着色）。调用方直接用 CATEGORY_BADGE_STYLE。 */
 
 /**
  * 筛选项：固定顺序的 4 个分类 + 数据里额外出现的分类。

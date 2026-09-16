@@ -96,9 +96,9 @@ const HomeClient: React.FC = () => {
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative min-h-[100dvh] flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative min-h-dvh flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
@@ -111,11 +111,11 @@ const HomeClient: React.FC = () => {
               <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold text-white tracking-tight leading-none mb-6">{t('home.heroTitle')}</h1>
               <p className="text-lg text-zinc-400 leading-relaxed mb-10 max-w-lg">{t('home.heroSubtitle')}</p>
               <div className="flex gap-4">
-                <Link href="/products" className="bg-white text-zinc-900 px-8 py-4 text-sm font-semibold tracking-wide rounded-2xl hover:bg-zinc-100 transition-all active:scale-[0.98] inline-flex items-center gap-2">
+                <Link href="/products" className="btn-secondary">
                   {t('home.exploreProducts')}
                   <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                 </Link>
-                <Link href="/contact" className="border border-zinc-600 text-white px-8 py-4 text-sm font-semibold tracking-wide rounded-2xl hover:bg-white/5 transition-all">
+                <Link href="/contact" className="btn-ghost-dark">
                   {t('home.contactUs')}
                 </Link>
               </div>
@@ -213,7 +213,7 @@ const HomeClient: React.FC = () => {
           <div className="flex gap-3 mt-6">
             {videoList.map((v, i) => (
               <button key={v.key} onClick={() => switchVideo(i)}
-                className={`flex items-center gap-2 text-start px-4 py-2.5 rounded-xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
+                className={`flex items-center gap-2 text-start px-4 py-2.5 rounded-2xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
                 <span className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${activeVideo === i ? 'bg-white text-zinc-900' : 'bg-white/10 text-white/60'}`}>
                   <svg className="w-3 h-3 ms-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                 </span>
@@ -235,11 +235,11 @@ const HomeClient: React.FC = () => {
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.contactCTA.title')}</h2>
           <p className="text-zinc-500 leading-relaxed mb-8">{t('home.contactCTA.subtitle')}</p>
           <div className="flex gap-4 justify-center">
-            <Link href="/contact" className="bg-zinc-900 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] inline-flex items-center gap-2">
+            <Link href="/contact" className="btn-primary">
               {t('home.contactCTA.button')}
               <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
             </Link>
-            <Link href="/download" className="border border-zinc-200 text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-50 transition-all">{t('home.downloadCatalog')}</Link>
+            <Link href="/download" className="btn-secondary">{t('home.downloadCatalog')}</Link>
           </div>
         </div>
       </section>

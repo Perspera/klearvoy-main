@@ -27,7 +27,7 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
               样式在 globals.css 的 .skip-link（默认移出屏幕，:focus 时固定在左上角）。 */}
           <a
             href="#main-content"
-            className="skip-link rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow-lg"
+            className="skip-link rounded-2xl bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow-lg"
           >
             {t('a11y.skipToContent')}
           </a>

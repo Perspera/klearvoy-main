@@ -66,7 +66,7 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
                 transition={{ delay: i * 0.04 }}>
                 {item.href ? (
                   <Link href={item.href}
-                    className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-xl transition-colors group"
+                    className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group"
                     onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
@@ -77,7 +77,7 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
                     <span className="text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--admin-text-muted)' }}>{item.time}</span>
                   </Link>
                 ) : (
-                  <div className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-xl transition-colors group"
+                  <div className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group"
                     onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
                     onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
                     <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
@@ -181,9 +181,9 @@ export default function AdminDashboard() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-40 rounded-lg animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
+        <div className="h-8 w-40 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1,2,3,4].map(i => <div key={i} className="admin-card p-6 animate-pulse"><div className="h-4 w-16 rounded mb-4" style={{ background: 'var(--admin-bg-hover)' }} /><div className="h-8 w-20 rounded" style={{ background: 'var(--admin-bg-hover)' }} /></div>)}
+          {[1,2,3,4].map(i => <div key={i} className="admin-card p-6 animate-pulse"><div className="h-4 w-16 rounded-2xl mb-4" style={{ background: 'var(--admin-bg-hover)' }} /><div className="h-8 w-20 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} /></div>)}
         </div>
       </div>
     );
@@ -197,7 +197,7 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-6">
       {error && (
-        <div className="p-4 rounded-xl text-sm flex items-center gap-2"
+        <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
           {error}
           <button onClick={() => { setError(''); fetchDashboardData(); }} className="ms-auto text-xs underline cursor-pointer">重试</button>
@@ -240,9 +240,9 @@ export default function AdminDashboard() {
             {trend.map((t, i) => <div key={i} className="flex-1 text-center"><span className="text-[10px]" style={{ color: 'var(--admin-text-muted)' }}>{t.month}</span></div>)}
           </div>
           <div className="flex items-center justify-center gap-6 mt-4">
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#2563eb' }} /> 产品</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#059669' }} /> 联系</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: '#d97706' }} /> 用户</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#2563eb' }} /> 产品</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#059669' }} /> 联系</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#d97706' }} /> 用户</span>
           </div>
         </div>
       )}

@@ -86,7 +86,7 @@ export default function ProductShowcase() {
           <Link
             href={tile.href}
             className="group flex flex-col sm:flex-row gap-6 bg-white rounded-2xl border border-zinc-100 p-4 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
-            <div className="sm:w-48 h-48 sm:h-auto shrink-0 rounded-xl overflow-hidden bg-zinc-100">
+            <div className="sm:w-48 h-48 sm:h-auto shrink-0 rounded-2xl overflow-hidden bg-zinc-100">
               <Image
                 src={tile.image}
                 alt={tile.title}

@@ -140,22 +140,22 @@ export default function AdminFiles() {
         <p className="text-sm mt-0.5" style={adminTextMuted}>浏览和管理所有上传的文件</p>
       </div>
 
-      {successMsg && <div className="p-3 rounded-xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
+      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={() => { setError(''); fetchFiles(); }} />}
 
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <input type="text" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} placeholder="搜索文件名..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2.5 rounded-xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2.5 rounded-2xl text-sm outline-none cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部类型</option>
           {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
-        <div className="flex rounded-xl overflow-hidden" style={{ border: '1px solid var(--admin-border)' }}>
+        <div className="flex rounded-2xl overflow-hidden" style={{ border: '1px solid var(--admin-border)' }}>
           <button onClick={() => setViewMode('grid')} className="px-3 py-2 cursor-pointer" style={{ background: viewMode === 'grid' ? 'var(--admin-bg-hover)' : 'transparent', color: 'var(--admin-text-secondary)' }}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
           </button>
@@ -176,7 +176,7 @@ export default function AdminFiles() {
           含密钥/凭据（存私有区，仅可生成限时链接）
         </label>
         <button onClick={handleUpload} disabled={!pendingFile || uploading}
-          className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-40"
+          className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-40"
           style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>
           {uploading ? '上传中…' : '上传'}
         </button>
@@ -193,7 +193,7 @@ export default function AdminFiles() {
               const tg = getTypeGroup(f.fileType);
               const isImage = tg === 'image';
               return (
-                <div key={f.id} className="group rounded-xl overflow-hidden transition-all duration-200" style={{ border: '1px solid var(--admin-border)' }}
+                <div key={f.id} className="group rounded-2xl overflow-hidden transition-all duration-200" style={{ border: '1px solid var(--admin-border)' }}
                   onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--admin-text-muted)'; }}
                   onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--admin-border)'; }}>
                   <div className="relative aspect-square flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}>
@@ -228,11 +228,11 @@ export default function AdminFiles() {
               onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
               onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
               <td className="py-2 px-3">
-                {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-lg object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-lg flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
+                {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-2xl object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
               </td>
               <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>
                 {f.originalName}
-                {f.sensitive && <span className="ms-2 px-1.5 py-0.5 rounded text-[10px] align-middle" style={{ background: 'var(--admin-amber-bg)', color: 'var(--admin-amber)' }} title="含密钥/凭据：存私有区，仅可通过限时链接下载">敏感</span>}
+                {f.sensitive && <span className="ms-2 px-1.5 py-0.5 rounded-full text-[10px] align-middle" style={{ background: 'var(--admin-amber-bg)', color: 'var(--admin-amber)' }} title="含密钥/凭据：存私有区，仅可通过限时链接下载">敏感</span>}
               </td>
               <td className="py-2 px-3 text-xs"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{f.suffix?.toUpperCase() || '-'}</span></td>
               <td className="py-2 px-3 text-xs" style={ss}>{formatSize(f.fileSize)}</td>
@@ -240,8 +240,8 @@ export default function AdminFiles() {
               <td className="py-2 px-3 text-xs" style={ss}>{f.uploaderName || '-'}</td>
               <td className="py-2 px-3 text-xs whitespace-nowrap" style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
               <td className="py-2 px-3"><div className="flex gap-1">
-                {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-lg cursor-pointer', f.sensitive ? '获取链接' : '下载')}
-                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-lg cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button>
+                {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-2xl cursor-pointer', f.sensitive ? '获取链接' : '下载')}
+                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={sm} onMouseEnter={e => { e.currentTarget.style.background = 'rgba(239,68,68,0.08)'; e.currentTarget.style.color = '#ef4444'; }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--admin-text-muted)'; }}>删除</button>
               </div></td>
             </tr>
           );})}</tbody></table></div>
@@ -253,9 +253,9 @@ export default function AdminFiles() {
             <span className="text-xs" style={adminTextMuted}>第 {page + 1} / {totalPages} 页</span>
             <div className="flex gap-1">
               <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0}
-                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
               <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
-                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
             </div>
           </div>
         )}

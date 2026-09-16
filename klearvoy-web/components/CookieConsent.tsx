@@ -56,13 +56,13 @@ export default function CookieConsent() {
       <div className="flex gap-3 mt-4">
         <button
           onClick={() => decide('granted')}
-          className="inline-flex items-center bg-zinc-900 text-white px-5 py-2 text-sm font-semibold rounded-xl hover:bg-zinc-800 transition-all active:scale-[0.98] cursor-pointer"
+          className="btn-primary"
         >
           {t('cookieConsent.accept')}
         </button>
         <button
           onClick={() => decide('denied')}
-          className="inline-flex items-center border border-zinc-200 text-zinc-900 px-5 py-2 text-sm font-semibold rounded-xl hover:bg-zinc-50 transition-all cursor-pointer"
+          className="btn-secondary"
         >
           {t('cookieConsent.decline')}
         </button>

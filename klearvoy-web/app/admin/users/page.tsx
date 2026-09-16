@@ -98,10 +98,10 @@ export default function AdminUsers() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-48 rounded-lg animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
+        <div className="h-8 w-48 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
         <div className="admin-card p-6">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-lg mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
+            <div key={i} className="h-12 rounded-2xl mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
           ))}
         </div>
       </div>
@@ -119,12 +119,12 @@ export default function AdminUsers() {
         </div>
         <div className="relative w-56">
           <svg className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4" style={adminTextMuted} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm outline-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl text-sm flex items-center gap-2"
+        <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}>
           {error}
           <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
@@ -132,7 +132,7 @@ export default function AdminUsers() {
       )}
 
       {successMsg && (
-        <div className="p-3 rounded-xl text-sm"
+        <div className="p-3 rounded-2xl text-sm"
           style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', color: '#6ee7b7' }}>
           {successMsg}
         </div>
@@ -164,7 +164,7 @@ export default function AdminUsers() {
                     <select
                       value={user.role || 'USER'}
                       onChange={e => changeRole(user, e.target.value)}
-                      className="px-2 py-1 rounded text-xs font-medium focus:outline-none cursor-pointer"
+                      className="px-2 py-1 rounded-2xl text-xs font-medium focus:outline-none cursor-pointer"
                       style={{
                         background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
                         color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',
@@ -224,8 +224,8 @@ export default function AdminUsers() {
           <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
             <span className="text-sm" style={adminTextMuted}>第 {page + 1}/{totalPages} 页</span>
             <div className="flex items-center gap-2">
-              <button onClick={() => setPage(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-lg disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
-              <button onClick={() => setPage(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-lg disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+              <button onClick={() => setPage(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+              <button onClick={() => setPage(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
             </div>
           </div>
         )}
