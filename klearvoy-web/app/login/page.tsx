@@ -52,7 +52,7 @@ const LoginPage: React.FC = () => {
     ${isSubmitting ? 'opacity-50' : ''}`;
 
   return (
-    <div className="min-h-[100dvh] flex bg-[#f9fafb]">
+    <div className="min-h-dvh flex bg-[#f9fafb]">
       {/* Left — form */}
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
         <div className="w-full max-w-md">
@@ -106,8 +106,7 @@ const LoginPage: React.FC = () => {
             </div>
 
             <button type="submit" disabled={isSubmitting}
-              className="w-full py-3.5 text-sm font-semibold tracking-wide rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer mt-2"
-              style={{ background: isSubmitting ? '#a1a1aa' : '#18181b', color: '#fff' }}>
+              className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">
               {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
             </button>
           </form>

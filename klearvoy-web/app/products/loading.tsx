@@ -12,12 +12,12 @@
  */
 export default function ProductsLoading() {
   return (
-    <div className="min-h-screen bg-white" aria-busy="true">
+    <div className="min-h-dvh bg-white" aria-busy="true">
       {/* Hero */}
       <div className="flex min-h-[50vh] items-center bg-zinc-950">
         <div className="mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
-          <div className="h-10 w-64 animate-pulse rounded-lg bg-zinc-800 motion-reduce:animate-none md:h-12" />
-          <div className="mt-4 h-4 w-full max-w-2xl animate-pulse rounded bg-zinc-800 motion-reduce:animate-none" />
+          <div className="h-10 w-64 animate-pulse rounded-2xl bg-zinc-800 motion-reduce:animate-none md:h-12" />
+          <div className="mt-4 h-4 w-full max-w-2xl animate-pulse rounded-2xl bg-zinc-800 motion-reduce:animate-none" />
         </div>
       </div>
 
@@ -28,7 +28,7 @@ export default function ProductsLoading() {
             {['w-24', 'w-28', 'w-24', 'w-32'].map((w, i) => (
               <div
                 key={i}
-                className={`h-11 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none ${w}`}
+                className={`h-11 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none ${w}`}
               />
             ))}
           </div>
@@ -38,20 +38,20 @@ export default function ProductsLoading() {
       {/* Heading + count */}
       <div className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
         <div className="mb-12">
-          <div className="mb-3 h-3 w-24 animate-pulse rounded bg-zinc-100 motion-reduce:animate-none" />
-          <div className="h-9 w-80 animate-pulse rounded-lg bg-zinc-100 motion-reduce:animate-none" />
+          <div className="mb-3 h-3 w-24 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+          <div className="h-9 w-80 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
         </div>
 
         {/* Cards */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex flex-col gap-5 rounded-2xl border border-zinc-100 bg-white p-4 sm:flex-row">
-              <div className="h-52 w-full shrink-0 animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none sm:w-52 lg:w-56" />
+              <div className="h-52 w-full shrink-0 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none sm:w-52 lg:w-56" />
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
-                <div className="h-5 w-3/4 animate-pulse rounded bg-zinc-100 motion-reduce:animate-none" />
-                <div className="h-4 w-24 animate-pulse rounded bg-zinc-100 motion-reduce:animate-none" />
-                <div className="h-4 w-full animate-pulse rounded bg-zinc-100 motion-reduce:animate-none" />
-                <div className="h-11 w-full animate-pulse rounded-xl bg-zinc-100 motion-reduce:animate-none" />
+                <div className="h-5 w-3/4 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+                <div className="h-4 w-24 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+                <div className="h-4 w-full animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+                <div className="h-11 w-full animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
               </div>
             </div>
           ))}

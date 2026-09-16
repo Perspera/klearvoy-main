@@ -22,7 +22,7 @@ export default function AdminRoute({ children }: AdminRouteProps) {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
+      <div className="min-h-dvh flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
         <div className="text-center">
           <div
             className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4"
@@ -36,9 +36,9 @@ export default function AdminRoute({ children }: AdminRouteProps) {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
+      <div className="min-h-dvh flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
         <div className="text-center">
-          <h2 className="text-2xl font-heading font-bold mb-4" style={{ color: 'var(--admin-text)' }}>权限不足</h2>
+          <h2 className="text-2xl font-semibold mb-4" style={{ color: 'var(--admin-text)' }}>权限不足</h2>
           <p className="mb-6" style={{ color: 'var(--admin-text-secondary)' }}>您没有权限访问此页面</p>
           <button
             onClick={logout}

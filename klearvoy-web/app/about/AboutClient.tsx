@@ -19,7 +19,7 @@ const AboutClient: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero — left aligned on dark image */}
       <section className="relative min-h-[80dvh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
@@ -100,8 +100,8 @@ const AboutClient: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {strengths.map((s, i) => (
               <motion.div key={s.key} {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.08 }} data-reveal className="group p-8 rounded-2xl border border-zinc-100 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
-                <div className="w-12 h-12 rounded-xl bg-zinc-50 flex items-center justify-center mb-5 group-hover:bg-zinc-100 transition-colors">
-                  <svg className="w-6 h-6 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={s.icon} /></svg>
+                <div className="w-12 h-12 rounded-2xl bg-zinc-50 flex items-center justify-center mb-5 group-hover:bg-zinc-100 transition-colors">
+                  <svg className="w-6 h-6 text-zinc-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={s.icon} /></svg>
                 </div>
                 <h3 className="text-lg font-semibold text-zinc-900 mb-3">{t(`about.${s.key}.title`)}</h3>
                 <p className="text-sm text-zinc-500 leading-relaxed">{t(`about.${s.key}.description`)}</p>

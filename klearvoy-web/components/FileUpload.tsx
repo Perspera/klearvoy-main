@@ -273,7 +273,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   return (
     <div className="w-full">
       <div
-        className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all"
+        className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all"
         style={{
           borderColor: isDragging ? 'rgba(6,214,240,0.5)' : 'var(--admin-border)',
           background: isDragging ? 'rgba(6,214,240,0.05)' : 'transparent',
@@ -329,7 +329,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           {files.map((file, index) => (
             <div
               key={file.uid}
-              className="relative group rounded-lg overflow-hidden transition-shadow"
+              className="relative group rounded-2xl overflow-hidden transition-shadow"
               style={{
                 background: 'var(--admin-bg-card)',
                 border: '1px solid var(--admin-border)',
@@ -436,7 +436,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   href={file.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-2 start-2 end-2 py-1 text-white text-xs text-center rounded transition-colors"
+                  className="absolute bottom-2 start-2 end-2 py-1 text-white text-xs text-center rounded-2xl transition-colors"
                   style={{ background: 'rgba(6,214,240,0.8)' }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}

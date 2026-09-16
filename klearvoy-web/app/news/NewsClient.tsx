@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { BADGE_STYLE } from '@/lib/design';
 import { formatCount, formatDate, isoDatePart } from '@/lib/format';
 import {
   articleBody,
@@ -15,7 +16,6 @@ import {
   articleTitle,
   categoryKeys,
   categoryLabel,
-  categoryStyle,
   featuredArticle as pickFeaturedArticle,
   type NewsArticle,
 } from '@/lib/news';
@@ -177,13 +177,13 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
     const category = articleCategory(article);
     if (!category) return null;
     return (
-      <span className={`inline-block rounded-lg px-2.5 py-1 text-xs font-medium ${categoryStyle(category)} ${className}`}>
+      <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE} ${className}`}>
         {categoryLabel(category, t)}
       </span>
     );
   };
 
-  const chipBase = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
+  const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
   const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
 
@@ -192,7 +192,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
   const selectedHasImage = selected ? articleHasImage(selected) : false;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero */}
       <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
         <div className="absolute inset-0">
@@ -235,7 +235,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-100">
-                      <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                      <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
                     </div>
                   )}
                   <div className="absolute start-4 top-4">
@@ -328,11 +328,11 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                 type="button"
                 onClick={retry}
                 disabled={retrying}
-                className="mx-auto mb-3 inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50">
+                className="btn-primary mx-auto mb-3 disabled:cursor-default disabled:opacity-50">
                 {retrying ? t('news.loading') : t('news.retry')}
               </button>
               <div>
-                <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl border border-zinc-200 px-8 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50">{t('news.contactUs')}</Link>
+                <Link href="/contact" className="btn-secondary">{t('news.contactUs')}</Link>
               </div>
             </div>
           )}
@@ -340,10 +340,10 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           {/* 一条新闻都没有：与"该分类无结果"分开表述，且这时不显示"查看全部新闻"（点了没有效果） */}
           {!error && !hasArticles && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.emptyTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('news.emptyHint')}</p>
-              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('news.contactUs')}</Link>
+              <Link href="/contact" className="btn-primary">{t('news.contactUs')}</Link>
             </div>
           )}
 
@@ -351,7 +351,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
               listed 会因为是空的而误报"该分类暂无新闻" */}
           {hasArticles && hasFilter && filtered.length === 0 && (
             <div className="py-20 text-center">
-              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+              <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
               <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('news.noNewsInCategory')}</h3>
               <button
                 type="button"
@@ -359,7 +359,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                   setActiveCategory(null);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                className="mx-auto inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                className="btn-primary mx-auto">
                 {t('news.viewAllNews')}
               </button>
             </div>
@@ -394,7 +394,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
+                            <svg aria-hidden="true" className="h-10 w-10 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" /></svg>
                           </div>
                         )}
                         <div className="absolute start-3 top-3">{renderBadge(article)}</div>
@@ -425,7 +425,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
               <button
                 type="button"
                 onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-2xl bg-zinc-900 px-10 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">
+                className="btn-primary">
                 {t('news.loadMore')}
                 <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
               </button>
@@ -439,7 +439,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
         <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('news.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('news.ctaDescription')}</p>
-          <Link href="/contact" className="inline-flex min-h-11 items-center gap-2 rounded-2xl bg-zinc-900 px-10 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">
+          <Link href="/contact" className="btn-primary">
             {t('news.contactUs')}
             <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
           </Link>
@@ -502,7 +502,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                     文章没有独立 URL，沟通时必须把标题带过去，否则销售不知道访客在看什么。 */}
                 <Link
                   href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('news.inquireMessage', { name: selectedName }))}`}
-                  className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                  className="btn-primary">
                   {t('news.inquire')}
                 </Link>
               </div>

@@ -102,10 +102,10 @@ export default function AdminEditProduct() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-48 rounded-lg animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
+        <div className="h-8 w-48 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
         <div className="admin-card p-6 space-y-6 animate-pulse">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-lg" style={{ background: 'var(--admin-bg-hover)' }} />
+            <div key={i} className="h-12 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />
           ))}
         </div>
       </div>

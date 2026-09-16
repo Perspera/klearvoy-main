@@ -111,13 +111,13 @@ export default function ProductsClient({
     typeof totalElements === 'number' && Number.isFinite(totalElements) && totalElements > products.length
       ? totalElements
       : null;
-  const chipBase = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
+  const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
   // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
   const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero — left aligned */}
       <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
         <div className="absolute inset-0">
@@ -220,7 +220,7 @@ export default function ProductsClient({
                 <button
                   type="button"
                   onClick={() => selectSeries(null)}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
                   aria-label={t('products.clearSeries')}>
                   {activeSeries}
                   <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -230,7 +230,7 @@ export default function ProductsClient({
                 <button
                   type="button"
                   onClick={() => selectMaterial(null)}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
                   aria-label={t('products.clearMaterial')}>
                   {materials.find((m) => m.code === activeMaterial)?.label ?? activeMaterial}
                   <svg aria-hidden="true" className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -240,7 +240,7 @@ export default function ProductsClient({
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="inline-flex min-h-11 cursor-pointer items-center rounded-xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded-2xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
                   {t('products.clearFilters')}
                 </button>
               )}
@@ -253,7 +253,7 @@ export default function ProductsClient({
               <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" /></svg>
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('products.loadError')}</h3>
               <p className="mb-6 text-zinc-600">{t('products.loadErrorHint')}</p>
-              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('home.contactCTA.button')}</Link>
+              <Link href="/contact" className="btn-primary">{t('home.contactCTA.button')}</Link>
             </div>
           )}
 
@@ -267,11 +267,11 @@ export default function ProductsClient({
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="mx-auto mb-3 inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                  className="btn-primary mx-auto mb-3">
                   {t('products.clearFilters')}
                 </button>
               )}
-              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl border border-zinc-200 px-8 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50">{t('home.contactCTA.button')}</Link>
+              <Link href="/contact" className="btn-secondary">{t('home.contactCTA.button')}</Link>
             </div>
           )}
 
@@ -295,7 +295,7 @@ export default function ProductsClient({
         <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('home.contactCTA.title')}</h2>
           <p className="mb-8 text-zinc-600">{t('home.contactCTA.subtitle')}</p>
-          <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-900 px-10 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">{t('home.contactCTA.button')}</Link>
+          <Link href="/contact" className="btn-primary">{t('home.contactCTA.button')}</Link>
         </div>
       </section>
     </div>

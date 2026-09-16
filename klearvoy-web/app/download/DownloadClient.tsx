@@ -62,7 +62,7 @@ export default function DownloadClient() {
   }, [activeCategory, searchQuery, t]);
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero */}
       <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
@@ -81,7 +81,7 @@ export default function DownloadClient() {
           <div className="flex flex-wrap gap-2">
             {filters.map(f => (
               <button key={f.key} onClick={() => setActiveCategory(f.key)}
-                className={`px-4 py-2 text-sm font-medium rounded-xl transition-all ${activeCategory === f.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{f.label}</button>
+                className={`px-4 py-2 text-sm font-medium rounded-2xl transition-all ${activeCategory === f.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{f.label}</button>
             ))}
           </div>
           <div className="relative w-full sm:w-56">
@@ -123,13 +123,13 @@ export default function DownloadClient() {
                       <div>
                         {item.isVideo ? (
                           <button onClick={() => setPreviewVideo(videoFiles[item.id])}
-                            className="inline-flex items-center gap-2 text-sm font-medium text-zinc-900 border border-zinc-200 rounded-xl px-5 py-2 hover:bg-zinc-50 transition-colors cursor-pointer">
+                            className="btn-secondary">
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                             {t('download.preview')}
                           </button>
                         ) : (
                           <button onClick={() => handleDownload(item)}
-                            className="inline-flex items-center gap-2 text-sm font-medium bg-zinc-900 text-white rounded-xl px-5 py-2 hover:bg-zinc-800 transition-colors cursor-pointer">
+                            className="btn-primary">
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
                             {t('download.download')}
                           </button>
@@ -155,7 +155,7 @@ export default function DownloadClient() {
       {fetchError && (
         <section className="py-10 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <p role="alert" className="p-4 bg-amber-50 border border-amber-200 text-amber-700 text-sm rounded-xl">
+            <p role="alert" className="p-4 bg-amber-50 border border-amber-200 text-amber-700 text-sm rounded-2xl">
               {t('download.seriesLoadFailed')}
             </p>
           </div>
@@ -169,8 +169,8 @@ export default function DownloadClient() {
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link href="/products" className="inline-flex items-center gap-2 bg-zinc-900 text-white px-5 py-2.5 text-sm font-medium rounded-xl hover:bg-zinc-800 transition-colors">{t('download.viewAllProducts')}</Link>
-              {productSeries.map(s => <Link key={s.id} href="/products" className="inline-flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 text-sm font-medium rounded-xl hover:bg-zinc-50 transition-colors">{s.name}</Link>)}
+              <Link href="/products" className="btn-primary">{t('download.viewAllProducts')}</Link>
+              {productSeries.map(s => <Link key={s.id} href="/products" className="inline-flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 text-sm font-medium rounded-2xl hover:bg-zinc-50 transition-colors">{s.name}</Link>)}
             </div>
           </div>
         </section>
@@ -183,7 +183,7 @@ export default function DownloadClient() {
           <p className="text-zinc-500 mb-8">{t('download.contactCTA')}</p>
           {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
               联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
-          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="inline-flex items-center bg-zinc-900 text-white px-10 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] gap-2">{t('download.requestCustom')} <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-primary">{t('download.requestCustom')} <svg className="w-4 h-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
         </div>
       </section>
 

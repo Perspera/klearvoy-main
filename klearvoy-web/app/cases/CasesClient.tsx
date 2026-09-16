@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 
@@ -48,16 +49,17 @@ interface CasesClientProps {
 /** 后端 CaseEntity 注释里声明的行业口径（office/hotel/hospital/education/residential/retail）。 */
 const SECTOR_ORDER = ['office', 'hotel', 'hospital', 'education', 'residential', 'retail'] as const;
 
-/** 行业标签配色；未知 sector 落到中性灰，避免渲染出 className="undefined"。 */
-const SECTOR_STYLES: Record<string, string> = {
-  office: 'bg-blue-50 text-blue-700',
-  hotel: 'bg-amber-50 text-amber-700',
-  hospital: 'bg-emerald-50 text-emerald-700',
-  education: 'bg-violet-50 text-violet-700',
-  residential: 'bg-rose-50 text-rose-700',
-  retail: 'bg-cyan-50 text-cyan-700',
-};
-const SECTOR_STYLE_FALLBACK = 'bg-zinc-100 text-zinc-700';
+/**
+ * 行业标签配色走 `@/lib/design` 的 BADGE_STYLE（与新闻页分类徽章同一个值——
+ * 两个页面的标签本来就该长得一样）。
+ *
+ * 这里原本是 6 套 pastel（office=blue / hotel=amber / hospital=emerald /
+ * education=violet / residential=rose / retail=cyan）+ 中性灰兜底。2026-09-16 设计统一批
+ * 降为**单色系**：全站品牌语言是「zinc 单色 + 黄铜刻线」，六彩徽章是这套语言里唯一的例外；
+ * 而且行业信息本来就由徽章**文字**承载（`sectorLabel`），颜色不承载访客需要的信息。
+ * 随配色表一起删掉的还有 `sectorStyle(sector)`——单色系下它会退化成
+ * "接一个参数、忽略它、永远返回同一个常量"，留着比删掉更容易误导。
+ */
 
 export default function CasesClient({ initialCases, initialError = false }: CasesClientProps) {
   const { t, i18n } = useTranslation();
@@ -139,7 +141,9 @@ export default function CasesClient({ initialCases, initialError = false }: Case
     if (translated !== key) return translated;
     return sector.charAt(0).toUpperCase() + sector.slice(1);
   };
-  const sectorStyle = (sector: string) => SECTOR_STYLES[sector] ?? SECTOR_STYLE_FALLBACK;
+
+  // 此处原有一个 sectorStyle(sector) 查表函数，随配色表一起删除：单色系下它会变成
+  // "接一个参数、忽略它、永远返回同一个常量"。两处调用点直接用 SECTOR_BADGE_STYLE。
 
   // 筛选按钮：以固定顺序的行业为准，再补上数据里出现、但不在固定清单里的新行业 ——
   // 否则后台新增一个行业后，前台既看不到它的筛选项、也无法把列表收窄到它。
@@ -158,12 +162,12 @@ export default function CasesClient({ initialCases, initialError = false }: Case
   /** 当前打开的案例在（已筛选的）列表里的序号，用于弹窗里的位置播报。 */
   const selectedIndex = selectedCase ? filteredCases.findIndex((c) => c.id === selectedCase.id) : -1;
 
-  const chipBase = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
+  const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
   const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero */}
       <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
         <div className="absolute inset-0">
@@ -237,11 +241,11 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 type="button"
                 onClick={retry}
                 disabled={retrying}
-                className="mx-auto mb-3 inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 disabled:cursor-default disabled:opacity-50">
+                className="btn-primary mx-auto mb-3 disabled:cursor-default disabled:opacity-50">
                 {retrying ? t('cases.loading') : t('cases.retry')}
               </button>
               <div>
-                <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl border border-zinc-200 px-8 py-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50">{t('cases.contactUs')}</Link>
+                <Link href="/contact" className="btn-secondary">{t('cases.contactUs')}</Link>
               </div>
             </div>
           )}
@@ -252,7 +256,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
               <svg aria-hidden="true" className="mx-auto mb-4 h-16 w-16 text-zinc-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.emptyTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('cases.emptyHint')}</p>
-              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('cases.contactUs')}</Link>
+              <Link href="/contact" className="btn-primary">{t('cases.contactUs')}</Link>
             </div>
           )}
 
@@ -264,7 +268,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
               <button
                 type="button"
                 onClick={() => setActiveFilter(null)}
-                className="mx-auto inline-flex min-h-11 cursor-pointer items-center rounded-2xl bg-zinc-900 px-8 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">
+                className="btn-primary mx-auto">
                 {t('cases.clearFilter')}
               </button>
             </div>
@@ -292,11 +296,11 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                           <Image src={c.image} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <svg aria-hidden="true" className="h-12 w-12 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                            <svg aria-hidden="true" className="h-12 w-12 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                           </div>
                         )}
                         <div className="absolute start-3 top-3">
-                          <span className={`inline-block rounded-lg px-2.5 py-1 text-xs font-medium ${sectorStyle(c.sector)}`}>{sectorLabel(c.sector)}</span>
+                          <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE}`}>{sectorLabel(c.sector)}</span>
                         </div>
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col justify-center p-6">
@@ -322,8 +326,8 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('cases.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('cases.ctaDescription')}</p>
           <div className="flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/contact" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-zinc-900 px-8 py-4 text-sm font-semibold text-white transition-all hover:bg-zinc-800 active:scale-[0.98]">{t('cases.contactUs')} <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
-            <Link href="/products" className="inline-flex min-h-11 items-center justify-center rounded-2xl border border-zinc-200 px-8 py-4 text-sm font-semibold text-zinc-900 transition-all hover:bg-zinc-100">{t('cases.browseProducts')}</Link>
+            <Link href="/contact" className="btn-primary">{t('cases.contactUs')} <svg aria-hidden="true" className="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg></Link>
+            <Link href="/products" className="btn-secondary">{t('cases.browseProducts')}</Link>
           </div>
         </div>
       </section>
@@ -346,7 +350,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 <Image src={selectedCase.image} alt={t('cases.imageN', { name: getName(selectedCase) })} fill className="rounded-t-2xl object-cover" sizes="(min-width: 768px) 768px, 100vw" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center rounded-t-2xl bg-zinc-100">
-                  <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                  <svg aria-hidden="true" className="h-16 w-16 text-zinc-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                 </div>
               )}
               <button
@@ -357,7 +361,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
               <div className="absolute bottom-4 start-4">
-                <span className={`inline-block rounded-lg px-3 py-1 text-xs font-medium ${sectorStyle(selectedCase.sector)}`}>
+                <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${BADGE_STYLE}`}>
                   {sectorLabel(selectedCase.sector)}
                 </span>
               </div>
@@ -380,7 +384,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                         等于这条预填链路从来没有真正生效过。 */}
                     <Link
                       href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('cases.inquireMessage', { name: getName(selectedCase), sector: sectorLabel(selectedCase.sector) }))}`}
-                      className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-zinc-900 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800">{t('cases.inquireSimilarProject')}</Link>
+                      className="btn-primary">{t('cases.inquireSimilarProject')}</Link>
               </div>
             </div>
           </div>

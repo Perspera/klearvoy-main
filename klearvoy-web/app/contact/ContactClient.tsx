@@ -78,10 +78,10 @@ const ContactClient: React.FC = () => {
 
   const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 outline-none ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200 focus:border-zinc-400 focus:ring-2 focus:ring-zinc-50'}`;
 
-  const infoIcon = (d: string) => <div className="w-11 h-11 bg-zinc-50 rounded-xl flex items-center justify-center shrink-0"><svg className="w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={d} /></svg></div>;
+  const infoIcon = (d: string) => <div className="w-11 h-11 bg-zinc-50 rounded-2xl flex items-center justify-center shrink-0"><svg className="w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} /></svg></div>;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-dvh bg-white">
       {/* Hero */}
       <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
@@ -134,7 +134,7 @@ const ContactClient: React.FC = () => {
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 mb-3">{t('contact.whatsapp')}</h3>
                     <div className="flex items-start gap-4">
-                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt="WhatsApp QR Code" width={100} height={100} className="rounded-xl border border-zinc-100" loading="lazy" />
+                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt="WhatsApp QR Code" width={100} height={100} className="rounded-2xl border border-zinc-100" loading="lazy" />
                       <div className="text-sm text-zinc-500 space-y-1">
                         <p>{t('contact.whatsappScan')}</p>
                         <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 transition-colors">{t('contact.openWhatsapp')} &rarr;</a>
@@ -152,7 +152,7 @@ const ContactClient: React.FC = () => {
                   <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6"><svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></div>
                   <h3 className="text-2xl font-semibold text-zinc-900 mb-3">{t('contact.successTitle')}</h3>
                   <p className="text-zinc-500 mb-8">{t('contact.successMessage')}</p>
-                  <button onClick={resetForm} className="inline-flex items-center bg-zinc-900 text-white px-8 py-3 text-sm font-medium rounded-2xl hover:bg-zinc-800 transition-all cursor-pointer gap-2">{t('contact.sendAnother')}</button>
+                  <button onClick={resetForm} className="btn-primary">{t('contact.sendAnother')}</button>
                 </div>
               ) : (
                 <div className="bg-zinc-50 p-8 lg:p-10 rounded-2xl">
@@ -210,7 +210,7 @@ const ContactClient: React.FC = () => {
                       {errors.message && <p className="mt-1.5 text-xs text-red-500">{errors.message === 'required' ? t('contact.messageRequired') : t('contact.messageTooShort')}</p>}
                     </div>
                     <button type="submit" disabled={isSubmitting}
-                      className={`w-full py-3.5 text-sm font-semibold rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : 'bg-zinc-900 text-white hover:bg-zinc-800'}`}>
+                      className={`btn-primary w-full ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : ''}`}>
                       {isSubmitting ? t('contact.sending') : t('contact.send')}
                     </button>
                   </form>

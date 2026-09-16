@@ -78,19 +78,19 @@ export default function AdminLogs() {
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
         <select value={actionFilter} onChange={e => { setActionFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2 rounded-2xl text-sm outline-none cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部动作</option>
           {Object.entries(ACTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-xl text-sm outline-none cursor-pointer"
+          className="px-3 py-2 rounded-2xl text-sm outline-none cursor-pointer"
           style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="">全部类型</option>
           {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <button onClick={() => { setActionFilter(''); setTypeFilter(''); setPage(0); }}
-          className="px-3 py-2 text-xs rounded-xl cursor-pointer" style={{ color: 'var(--admin-text-muted)' }}
+          className="px-3 py-2 text-xs rounded-2xl cursor-pointer" style={{ color: 'var(--admin-text-muted)' }}
           onMouseEnter={e => { e.currentTarget.style.background = 'var(--admin-bg-hover)'; }}
           onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}>
           清除筛选
@@ -148,12 +148,12 @@ export default function AdminLogs() {
             <span className="text-xs" style={adminTextMuted}>第 {page + 1} / {totalPages} 页</span>
             <div className="flex gap-1">
               <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0}
-                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30"
+                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30"
                 style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                 上一页
               </button>
               <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
-                className="px-3 py-1.5 text-xs rounded-lg cursor-pointer disabled:opacity-30"
+                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30"
                 style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                 下一页
               </button>

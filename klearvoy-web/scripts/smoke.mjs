@@ -23,7 +23,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 
 const BASE = (process.env.SMOKE_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -65,8 +65,10 @@ function findChrome() {
     if (c && fs.existsSync(c)) return c;
   }
   try {
-    return require('node:child_process')
-      .execSync('which google-chrome || which chromium || which chromium-browser 2>/dev/null')
+    // 用顶层 import 的 execSync，不用 `require()`：本文件是 ESM（.mjs），
+    // 混用 require 会让 eslint 的 @typescript-eslint/no-require-imports 报 error，
+    // 而 CI 的门禁口径是 "lint 0 errors" —— 也就是说这一行会让 CI 一直是红的。
+    return execSync('which google-chrome || which chromium || which chromium-browser 2>/dev/null')
       .toString()
       .trim();
   } catch {
