@@ -550,4 +550,15 @@ export default {
     specsTitle: 'Specyfikacja',
     relatedHint: 'Więcej produktów z tej samej serii',
   },
+  seriesPage: {
+    metaDescription: 'Poznaj kolekcję {{series}} od Klearvoy — okucia i komponenty meblowe prosto z fabryki, z możliwością personalizacji i cenami hurtowymi.',
+    productCount: '{{count}} modeli',
+    empty: 'W tej serii nie ma jeszcze produktów.',
+    backToAll: 'Wszystkie produkty',
+  },
+  latestNews: {
+    title: 'Najnowsze aktualności',
+    subtitle: 'Premiery produktów, targi i aktualności firmy Klearvoy.',
+    viewAll: 'Zobacz wszystkie aktualności',
+  },
 };

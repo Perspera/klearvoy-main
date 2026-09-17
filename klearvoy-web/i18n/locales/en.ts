@@ -549,4 +549,15 @@ export default {
     specsTitle: 'Specifications',
     relatedHint: 'More from the same series',
   },
+  seriesPage: {
+    metaDescription: 'Explore the {{series}} collection from Klearvoy — factory-direct hardware furniture components, custom finishes and trade pricing.',
+    productCount: '{{count}} models',
+    empty: 'No products in this series yet.',
+    backToAll: 'Browse all products',
+  },
+  latestNews: {
+    title: 'Latest News',
+    subtitle: 'Product launches, exhibitions and company updates from Klearvoy.',
+    viewAll: 'View all news',
+  },
 };
