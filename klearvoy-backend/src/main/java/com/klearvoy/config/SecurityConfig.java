@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -39,9 +40,23 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
+            // CORS 交给安全链处理（OP-84）：`WebConfig` 提供 `CorsConfigurationSource` bean，
+            // 这里启用后 Spring Security 会把 CorsFilter 插到**授权之前**——预检被短路放行，
+            // 且**被拒绝的响应（401/403）也带 CORS 头**。此前 CORS 由 `WebConfig` 里独立的
+            // CorsFilter bean 提供，它排在安全链之后：401 是安全链直接返回的、根本走不到它，
+            // 于是响应不带 CORS 头，浏览器只报 "blocked by CORS policy"，把真正的 401 盖住。
+            .cors(Customizer.withDefaults())
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // CORS 预检规则**保持排在最前**（防空转的兜底，别往下挪）。
+                // 上面的 `.cors()` 已经会在授权之前短路放行预检，所以这条不是唯一防线了；
+                // 但 `authorizeHttpRequests` 是"先匹配先赢"，预检按规范**不带** Authorization，
+                // 只要有人把这条挪到某条"要求认证/角色"的规则之后、又恰好关掉 `.cors()`，
+                // 预检就会被判 401。实测过这个组合：`/api/files/admin/**`（不限方法）曾排在本行之前，
+                // 导致本地跨端口开发（:3000/:3211 → :8080）时后台"文件库"整页取不到数据（OP-83）。
+                // 回归测试：CorsPreflightIntegrationTest（真实容器，覆盖 10 条路径 + 被拒响应带 CORS 头）。
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")  // 管理端读取（含内部字段）
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
@@ -55,7 +70,6 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
                 // OP-59：API 契约面要求 ADMIN，且**不给 permitAll**。契约面会完整列出全部端点
                 // 与内部字段结构（含 /api/products/admin/** 这类管理端接口），permitAll 等于把
                 // 接口清单对全网公开；要求 ADMIN 让"将来有人在 prod 误开 springdoc"只影响

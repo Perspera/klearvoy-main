@@ -14,7 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * CORS 白名单配置化——配置收敛后非白名单 Origin 被拒，白名单/通配放行；
  * prod 下通配/缺失白名单拒绝启动（OP-32 fail-fast）。
- * 纯单元测试：直接构造 WebConfig 并运行其 CorsFilter。
+ * 纯单元测试：直接构造 WebConfig 并运行其 CORS 配置源。
+ *
+ * <p>OP-84 后 WebConfig 提供的是 {@code CorsConfigurationSource}（交给安全链在授权前处理），
+ * 不再自己注册 {@code CorsFilter} bean；这里手工包一层 {@code CorsFilter} 来执行，
+ * 语义与 Spring Security 的 {@code .cors()} 内部完全一致（它就是拿这个 source 建 CorsFilter）。
  */
 public class WebConfigCorsTest {
 
@@ -25,7 +29,7 @@ public class WebConfigCorsTest {
     private CorsFilter filterWithPatterns(String patterns, MockEnvironment env) {
         WebConfig webConfig = new WebConfig(env);
         ReflectionTestUtils.setField(webConfig, "allowedOriginPatterns", patterns);
-        return webConfig.corsFilter();
+        return new CorsFilter(webConfig.corsConfigurationSource());
     }
 
     private MockHttpServletRequest preflight(String origin) {
