@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,6 +61,23 @@ public class CacheEvictionAnnotationTest {
                             () -> "读缓存名与写方法不一致：" + entry.getKey().getSimpleName() + "#" + method.getName());
                 }
             }
+        }
+    }
+
+    @Test
+    @DisplayName("守卫自身有效：确实扫到了 3 个控制器 × 3 个写方法 × 1 个读方法（防空转）")
+    void guardActuallySeesEveryControllerAndMapping() {
+        // 上面两条是"对每个扫到的方法断言"——扫不到就全绿。这里把覆盖面本身钉住：
+        // 控制器改名/迁移包、或写方法被合并时，守卫的覆盖面变了，必须显式确认而不是静默变窄。
+        assertEquals(3, CACHE_BY_CONTROLLER.size(), "字典控制器数量变了：新增/改名后要同步这张表，否则本守卫会空转");
+        for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
+            long writes = Arrays.stream(entry.getKey().getDeclaredMethods()).filter(this::isWriteMapping).count();
+            long reads = Arrays.stream(entry.getKey().getDeclaredMethods())
+                    .filter(m -> m.isAnnotationPresent(GetMapping.class))
+                    .count();
+            assertEquals(3, writes, entry.getKey().getSimpleName() + " 的写方法不是 3 个（POST/PUT/DELETE）——"
+                    + "数量变化本身不一定错，但守卫的覆盖面变了，必须显式确认");
+            assertEquals(1, reads, entry.getKey().getSimpleName() + " 的读方法不是 1 个");
         }
     }
 
