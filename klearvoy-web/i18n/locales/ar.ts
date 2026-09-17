@@ -526,6 +526,9 @@ export default {
     home: 'الرئيسية',
     customize: 'تخصيص',
     customizeMessage: 'أرغب في تخصيص: {{name}}\nالكود: {{code}}\n\nيرجى إخباري بمزيد من التفاصيل...',
+    // 「咨询此系列」入口：正文预填系列显示名与 slug（slug 各语言一致，销售据此定位型号）。
+    inquireSeries: 'اسأل عن هذه المجموعة',
+    seriesInquiryMessage: 'أود معرفة المزيد عن مجموعة {{series}} ({{slug}}).\n\nيرجى إرسال الطرازات المتاحة والأسعار ومدة التسليم.',
     code: 'الكود',
     installation: 'التركيب',
     subtype: 'النوع الفرعي',

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { resolveContactPrefill, resolveContactPrefillFromSearch } from './contact-prefill';
+import { PROJECT_ROOT, SCAN_DIRS, collectSourceFiles, stripComments } from './sourceScan';
 
 /**
  * 联系表单预填的解析规则。
@@ -82,5 +85,59 @@ describe('resolveContactPrefill（预填类型判定）', () => {
     expect(() => resolveContactPrefillFromSearch('%%%')).not.toThrow();
     expect(resolveContactPrefillFromSearch('%%%').kind).toBe('none');
     expect(resolveContactPrefillFromSearch('?type=custom').kind).toBe('custom');
+  });
+});
+
+/**
+ * 发起页的接线守卫：**凡是带查询串的 /contact 链接都必须显式声明 `type=`**。
+ *
+ * 上面那组用例证明的是"解析器认得 type"；这一组证明的是"调用方真的传了 type"。
+ * 两者是同一件事的两半，只测解析器的话，下一个新入口照抄旧写法（只传 subject + message）
+ * 照样全绿——而它在非中英文下是静默失效的，正是这个模块诞生的原因。
+ *
+ * 只查带 `?` 的链接：`href="/contact"` 这种纯入口链接没有预填意图，不该被拦。
+ */
+describe('/contact 预填链接必须显式传 type（调用方接线）', () => {
+  /**
+   * 取出 `/contact?` 所在的**那个字符串字面量**再判断，而不是"往后看 N 个字符"：
+   * 窗口式判断会漏掉"type= 恰好排在窗口外"的写法，也会把相邻的另一条链接算进来。
+   */
+  function prefillLinksMissingType(source: string): string[] {
+    const missing: string[] = [];
+    for (const match of source.matchAll(/\/contact\?/g)) {
+      const tail = source.slice(match.index);
+      const end = tail.slice(1).search(/[`"'\n]/);
+      const literal = end === -1 ? tail : tail.slice(0, end + 1);
+      if (!literal.includes('type=')) missing.push(literal.split('\n')[0]);
+    }
+    return missing;
+  }
+
+  it('源码里每个 `/contact?…` 都带 type=', () => {
+    const offenders: string[] = [];
+    let total = 0;
+    for (const dir of SCAN_DIRS) {
+      for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+        const source = stripComments(readFileSync(file, 'utf8'));
+        total += source.match(/\/contact\?/g)?.length ?? 0;
+        for (const bad of prefillLinksMissingType(source)) {
+          offenders.push(`${file} → ${bad}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    // 防空转：确认扫描器真的读到了这些链接（否则"零违规"只说明它没在看）。
+    expect(total).toBeGreaterThanOrEqual(5);
+  });
+
+  it('反证：漏传 type 的链接会被抓出来（旧写法的真实形态）', () => {
+    const legacy = "router.push(`/contact?subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=hi`);";
+    expect(prefillLinksMissingType(legacy)).toHaveLength(1);
+
+    const good = "router.push(`/contact?type=custom&subject=x&message=y`);";
+    expect(prefillLinksMissingType(good)).toEqual([]);
+
+    // 纯入口链接（没有查询串）不该被这条规则误伤。
+    expect(prefillLinksMissingType('<Link href="/contact" className="btn-primary">联系我们</Link>')).toEqual([]);
   });
 });
