@@ -45,7 +45,7 @@ const Footer: React.FC = () => {
     series.length > 0
       ? series.slice(0, 6).map((group) => ({
           name: seriesDisplayName(group, lang),
-          href: `/products?series=${encodeURIComponent(seriesKeyFromGroup(group))}`,
+          href: `/series/${encodeURIComponent(seriesKeyFromGroup(group))}`,
         }))
       : [{ name: t('nav.products'), href: '/products' }];
 

@@ -11,8 +11,8 @@ import { fetchSeriesGroups, seriesDisplayName, seriesKeyFromGroup, type SeriesGr
  * 首页「Featured Products」网格。
  *
  * 行为契约：
- * - 真实后端数据优先：按系列展示，链接到 `/products?series=<slug>`（该参数真的会筛选；
- *   没有 slug 的旧数据回退用中文系列名，与前台 ProductsClient 的匹配口径一致）。
+ * - 真实后端数据优先：按系列展示，链接到 `/series/<slug>` 系列落地页（OP-24：只有独立路径
+ *   才能被单独收录）；没有 slug 的旧数据回退用中文系列名，与 findSeriesByKey 同一套匹配口径。
  * - 后端不可用 / 系列不足 6 个时，用静态营销分类补足；卡片数量**恒为 6**，避免数据到达后的布局抖动（CLS）。
  * - 静态回退的链接只指向 /products —— 不再带此前那个后端不认识、前端也不读的 ?category= 假参数。
  * - 首帧（含 SSR）渲染的就是这 6 张静态卡，因此首页 HTML 里始终有可抓取的产品内链。
@@ -56,8 +56,8 @@ export default function ProductShowcase() {
 
   const seriesTiles: Tile[] = groups.slice(0, TILE_COUNT).map((group) => ({
     image: group.image || '/assets/images/products/wardrobe-handle-butterfly.png',
-    // URL 用 slug（各语言一致）；没有 slug 的旧数据回退中文名，ProductsClient 两条都认。
-    href: `/products?series=${encodeURIComponent(seriesKeyFromGroup(group))}`,
+    // URL 用 slug（各语言一致）；没有 slug 的旧数据回退中文名，系列页两条都认。
+    href: `/series/${encodeURIComponent(seriesKeyFromGroup(group))}`,
     title: seriesDisplayName(group, lang),
     meta: t('home.seriesCount', { total: group.count }),
     unoptimized: (group.image || '').startsWith('http'),
