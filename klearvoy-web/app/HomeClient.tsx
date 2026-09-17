@@ -18,7 +18,13 @@ const videoList = [
   { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4' },
 ];
 
-const HomeClient: React.FC = () => {
+/**
+ * `latestNews` 是一个**服务端组件插槽**：首页的「最新动态」区块要在首屏 HTML 里就有内容，
+ * 因此它必须由服务端取数（`components/home/LatestNews.tsx`），而本组件是客户端组件。
+ * 把服务端组件作为 prop 传进来渲染，是让两者共存的标准做法 —— 本组件不关心它取什么数、
+ * 取不到时是什么（那边返回 null，这里什么都不渲染）。
+ */
+const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) => {
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
   const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -176,6 +182,9 @@ const HomeClient: React.FC = () => {
           <ProductShowcase />
         </div>
       </section>
+
+      {/* ===== Latest news（服务端渲染，见 app/page.tsx 的插槽） ===== */}
+      {latestNews}
 
       {/* ===== Video ===== */}
       <section className="py-32 bg-zinc-950 relative overflow-hidden">
