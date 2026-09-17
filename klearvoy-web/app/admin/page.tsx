@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, memo } from 'react';
+import { memo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { apiClient, type PageResponse, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
 
 interface DashboardStats {
@@ -13,6 +14,18 @@ interface DashboardStats {
 }
 interface RecentItem { label: string; detail: string; time: string; href?: string; }
 type TrendData = { month: string; products: number; contacts: number; users: number }[];
+
+/** 仪表盘一次取数产出的全部数据（4 个接口 + 派生出的趋势/最近列表）。 */
+interface DashboardData {
+  stats: DashboardStats;
+  trend: TrendData;
+  recentProducts: RecentItem[];
+  recentContacts: RecentItem[];
+}
+
+const EMPTY_STATS: DashboardStats = {
+  products: { total: 0, monthly: 0 }, series: 0, contacts: { total: 0, monthly: 0 }, users: { total: 0, monthly: 0 },
+};
 
 const statDefs = [
   { key: 'products' as const, label: '产品总数', color: '#2563eb', bg: 'rgba(37,99,235,0.06)' },
@@ -96,83 +109,94 @@ const RecentList = memo(function RecentList({ title, href, items, color, empty }
 export default function AdminDashboard() {
   const { user } = useAuth();
   const router = useRouter();
-  const [error, setError] = useState('');
-  const [stats, setStats] = useState<DashboardStats>({ products: { total: 0, monthly: 0 }, series: 0, contacts: { total: 0, monthly: 0 }, users: { total: 0, monthly: 0 } });
-  const [recentProducts, setRecentProducts] = useState<RecentItem[]>([]);
-  const [recentContacts, setRecentContacts] = useState<RecentItem[]>([]);
-  const [trend, setTrend] = useState<TrendData>([]);
-  const [loading, setLoading] = useState(true);
 
-  const fetchDashboardData = useCallback(async () => {
-    try {
-      const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
-        apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(0, 500),
-      ]);
-      const now = new Date();
-      const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      let pt = 0, pm = 0;
-      let allProducts: ProductResponse[] = [];
-      let allContacts: ContactResponse[] = [];
-      let allUsers: UserResponse[] = [];
-      if (productsRes.success && productsRes.data) {
-        const pd = productsRes.data as unknown as PageResponse<ProductResponse>;
-        pt = pd.totalElements ?? 0;
-        if (pt > 0) {
-          const ar = await apiClient.getAdminProducts(0, Math.min(pt, 500));
-          if (ar.success && ar.data) {
-            allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
-            pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
-            setRecentProducts(allProducts.slice(0, 5).map(p => ({
-              label: p.nameCn || p.nameEn || p.companyCode || '未命名',
-              detail: `${p.seriesName || ''}  ${p.material || ''}`,
-              time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
-              href: `/admin/products/${p.id}/edit`,
-            })));
+  // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
+  // 4 个接口 + 由它们派生的趋势/最近列表一起产出，页面只负责渲染。
+  const { data, loading, error, reload } = useAdminFetch<DashboardData>(
+    async () => {
+      try {
+        const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
+          apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(0, 500),
+        ]);
+        const now = new Date();
+        const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        let pt = 0, pm = 0;
+        let allProducts: ProductResponse[] = [];
+        let allContacts: ContactResponse[] = [];
+        let allUsers: UserResponse[] = [];
+        let recentProducts: RecentItem[] = [];
+        let recentContacts: RecentItem[] = [];
+        if (productsRes.success && productsRes.data) {
+          const pd = productsRes.data as unknown as PageResponse<ProductResponse>;
+          pt = pd.totalElements ?? 0;
+          if (pt > 0) {
+            const ar = await apiClient.getAdminProducts(0, Math.min(pt, 500));
+            if (ar.success && ar.data) {
+              allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
+              pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
+              recentProducts = allProducts.slice(0, 5).map(p => ({
+                label: p.nameCn || p.nameEn || p.companyCode || '未命名',
+                detail: `${p.seriesName || ''}  ${p.material || ''}`,
+                time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
+                href: `/admin/products/${p.id}/edit`,
+              }));
+            }
           }
         }
-      }
-      let sc = 0;
-      if (seriesRes.success && seriesRes.data) sc = (seriesRes.data as unknown as Array<{id:number}>).length;
-      let ct = 0, cm = 0;
-      if (contactsRes.success && contactsRes.data) {
-        allContacts = (contactsRes.data as unknown as PageResponse<ContactResponse>).content ?? [];
-        ct = (contactsRes.data as unknown as PageResponse<ContactResponse>).totalElements ?? allContacts.length;
-        cm = allContacts.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
-        setRecentContacts(allContacts.slice(0, 5).map(x => ({
-          label: x.name || x.email || '-', detail: `${x.company || ''}  ${x.subject || ''}`,
-          time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
-        })));
-      }
-      let ut = 0, um = 0;
-      if (usersRes.success && usersRes.data) {
-        // 用户列表已改分页：content 是本页数据，总数必须取 totalElements
-        // （此前按数组长度算，分页后会把"用户总数"静默变成"第一页条数"）。
-        const ud = usersRes.data as unknown as PageResponse<UserResponse>;
-        allUsers = ud.content ?? [];
-        ut = ud.totalElements ?? allUsers.length;
-        um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
-      }
-      setStats({ products: { total: pt, monthly: pm }, series: sc, contacts: { total: ct, monthly: cm }, users: { total: ut, monthly: um } });
+        let sc = 0;
+        if (seriesRes.success && seriesRes.data) sc = (seriesRes.data as unknown as Array<{id:number}>).length;
+        let ct = 0, cm = 0;
+        if (contactsRes.success && contactsRes.data) {
+          allContacts = (contactsRes.data as unknown as PageResponse<ContactResponse>).content ?? [];
+          ct = (contactsRes.data as unknown as PageResponse<ContactResponse>).totalElements ?? allContacts.length;
+          cm = allContacts.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
+          recentContacts = allContacts.slice(0, 5).map(x => ({
+            label: x.name || x.email || '-', detail: `${x.company || ''}  ${x.subject || ''}`,
+            time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
+          }));
+        }
+        let ut = 0, um = 0;
+        if (usersRes.success && usersRes.data) {
+          // 用户列表已改分页：content 是本页数据，总数必须取 totalElements
+          // （此前按数组长度算，分页后会把"用户总数"静默变成"第一页条数"）。
+          const ud = usersRes.data as unknown as PageResponse<UserResponse>;
+          allUsers = ud.content ?? [];
+          ut = ud.totalElements ?? allUsers.length;
+          um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
+        }
 
-      // Build 6-month trend
-      const months: { label: string; start: Date; end: Date }[] = [];
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        months.push({ label: `${d.getMonth() + 1}月`, start: d, end: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59) });
-      }
-      const trendData: TrendData = months.map(m => {
-        const pCount = (allProducts ?? []).filter(p => p.createdAt && new Date(p.createdAt) >= m.start && new Date(p.createdAt) <= m.end).length;
-        const cCount = (allContacts ?? []).filter(c => c.createdAt && new Date(c.createdAt) >= m.start && new Date(c.createdAt) <= m.end).length;
-        const uCount = (allUsers ?? []).filter(u => u.createdAt && new Date(u.createdAt) >= m.start && new Date(u.createdAt) <= m.end).length;
-        return { month: m.label, products: pCount, contacts: cCount, users: uCount };
-      });
-      setTrend(trendData);
-    } catch (err) { setError('加载仪表盘数据失败，请刷新重试'); console.error('Dashboard error:', err); }
-    finally { setLoading(false); }
-  }, []);
+        // Build 6-month trend
+        const months: { label: string; start: Date; end: Date }[] = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          months.push({ label: `${d.getMonth() + 1}月`, start: d, end: new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59) });
+        }
+        const trend: TrendData = months.map(m => ({
+          month: m.label,
+          products: (allProducts ?? []).filter(p => p.createdAt && new Date(p.createdAt) >= m.start && new Date(p.createdAt) <= m.end).length,
+          contacts: (allContacts ?? []).filter(c => c.createdAt && new Date(c.createdAt) >= m.start && new Date(c.createdAt) <= m.end).length,
+          users: (allUsers ?? []).filter(u => u.createdAt && new Date(u.createdAt) >= m.start && new Date(u.createdAt) <= m.end).length,
+        }));
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchDashboardData(); }, [fetchDashboardData]);
+        return {
+          stats: { products: { total: pt, monthly: pm }, series: sc, contacts: { total: ct, monthly: cm }, users: { total: ut, monthly: um } },
+          trend,
+          recentProducts,
+          recentContacts,
+        };
+      } catch (err) {
+        // 保留控制台日志：横幅只给一句人话，排查还是得看真实异常
+        console.error('Dashboard error:', err);
+        throw err;
+      }
+    },
+    [],
+    '加载仪表盘数据失败，请刷新重试',
+  );
+  const stats = data?.stats ?? EMPTY_STATS;
+  const trend = data?.trend ?? [];
+  const recentProducts = data?.recentProducts ?? [];
+  const recentContacts = data?.recentContacts ?? [];
 
   if (loading) {
     return (
@@ -196,7 +220,7 @@ export default function AdminDashboard() {
         <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
           style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
           {error}
-          <button onClick={() => { setError(''); fetchDashboardData(); }} className="ms-auto text-xs underline cursor-pointer">重试</button>
+          <button onClick={reload} className="ms-auto text-xs underline cursor-pointer">重试</button>
         </div>
       )}
       {/* Header — left-aligned, asymmetric */}

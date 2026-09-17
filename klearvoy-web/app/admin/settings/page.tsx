@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { apiClient, type SettingsResponse, type SettingItem } from '@/lib/api';
+import { useMemo, useState } from 'react';
+import { apiClient, type SettingItem } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 const GROUP_LABELS: Record<string, string> = {
@@ -13,43 +14,39 @@ const GROUP_LABELS: Record<string, string> = {
 const GROUP_ORDER = ['SITE', 'UPLOAD', 'SECURITY'];
 
 export default function AdminSettings() {
-  const [settings, setSettings] = useState<SettingsResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [activeGroup, setActiveGroup] = useState('SITE');
-  const [editing, setEditing] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const fetchSettings = async () => {
-    setLoading(true);
-    try {
+  // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
+  const { data: settings, loading, error, setError, mutate } = useAdminFetch(
+    async () => {
       const res = await apiClient.getSettings();
-      if (res.success && res.data) {
-        setSettings(res.data);
-        // Initialize editing state
-        const initial: Record<string, string> = {};
-        const groups = res.data.groups || {};
-        for (const items of Object.values(groups)) {
-          for (const item of items) {
-            initial[item.key] = item.value;
-          }
-        }
-        setEditing(initial);
-      }
-    } catch {
-      setError('获取设置失败');
-    } finally {
-      setLoading(false);
-    }
-  };
+      if (!res.success || !res.data) throw new Error(res.message || '获取设置失败');
+      return res.data;
+    },
+    [],
+    '获取设置失败',
+  );
 
-  // 放在 fetchSettings 之后：effect 里引用"后面才声明的 const 函数"会触发
-  // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-    fetchSettings();
-  }, []);
+  /**
+   * 编辑态改成"草稿为空时以服务端值为初值"的派生写法。
+   *
+   * 旧写法在 effect 里 `setEditing(initial)`：既触发 set-state-in-effect，又必须保证
+   * "取数成功"和"初始化表单"两件事永远成对出现。派生之后，基线由数据自己算出来，
+   * 没有"忘了初始化"这种可能——改完保存只需把草稿清空即回到新基线。
+   */
+  const baseline = useMemo(() => {
+    const initial: Record<string, string> = {};
+    for (const items of Object.values(settings?.groups || {})) {
+      for (const item of items) initial[item.key] = item.value;
+    }
+    return initial;
+  }, [settings]);
+
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const editing = draft ?? baseline;
+  const updateField = (key: string, value: string) => setDraft({ ...editing, [key]: value });
 
   const handleSave = async () => {
     setSaving(true);
@@ -73,7 +70,12 @@ export default function AdminSettings() {
       }
       const res = await apiClient.updateSettings(changed);
       if (res.success && res.data) {
-        setSettings(res.data);
+        // 收进局部常量：闭包里 TS 才会保住非空收窄（属性访问的收窄不进回调）。
+        const updated = res.data;
+        // 用响应里的最新值就地替换，不再多发一次取数（也不会闪一次骨架），
+        // 然后清空草稿——编辑态随即回到新基线。
+        mutate(() => updated);
+        setDraft(null);
         setSuccessMsg('设置已保存');
         setTimeout(() => setSuccessMsg(''), 2000);
       }
@@ -111,7 +113,7 @@ export default function AdminSettings() {
         return (
           <div className="flex items-center gap-3" key={item.key}>
             <button
-              onClick={() => setEditing(prev => ({ ...prev, [item.key]: value === 'true' ? 'false' : 'true' }))}
+              onClick={() => updateField(item.key, value === 'true' ? 'false' : 'true')}
               className="relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer flex-shrink-0"
               style={{
                 background: value === 'true' ? '#10b981' : '#d1d5db',
@@ -134,7 +136,7 @@ export default function AdminSettings() {
           <input
             type="number"
             value={value}
-            onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
+            onChange={e => updateField(item.key, e.target.value)}
             className="w-full max-w-xs px-4 py-2.5 rounded-2xl text-sm transition-colors"
             style={{
               background: 'var(--admin-bg)',
@@ -149,7 +151,7 @@ export default function AdminSettings() {
           <input
             type="text"
             value={value}
-            onChange={e => setEditing(prev => ({ ...prev, [item.key]: e.target.value }))}
+            onChange={e => updateField(item.key, e.target.value)}
             className="w-full max-w-md px-4 py-2.5 rounded-2xl text-sm transition-colors"
             style={{
               background: 'var(--admin-bg)',

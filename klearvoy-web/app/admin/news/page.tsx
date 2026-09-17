@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 interface NewsItem {
@@ -17,25 +18,26 @@ const CAT_LABELS: Record<string, string> = {
 };
 
 export default function AdminNews() {
-  const [news, setNews] = useState<NewsItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [editing, setEditing] = useState<Partial<NewsItem> | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(0);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
+  // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
+  const { data, loading, error, setError, reload } = useAdminFetch(
+    async () => {
       const r = await apiClient.getNews(page, 20);
-      if (r.success && r.data) { setNews((r.data.content as NewsItem[] | undefined) ?? []); setTotalPages(r.data.totalPages || 0); }
-    } catch { setError('获取列表失败'); }
-    finally { setLoading(false); }
-  };
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchData(); }, [page]);
+      if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
+      return {
+        items: (r.data.content as NewsItem[] | undefined) ?? [],
+        totalPages: r.data.totalPages || 0,
+      };
+    },
+    [page],
+    '获取列表失败',
+  );
+  const news = data?.items ?? [];
+  const totalPages = data?.totalPages ?? 0;
 
   const msg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
@@ -53,7 +55,7 @@ export default function AdminNews() {
         await apiClient.createNews(editing);
         msg('创建成功');
       }
-      setShowForm(false); fetchData();
+      setShowForm(false); reload();
     } catch (err) {
       // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
       setError(err instanceof Error ? err.message : '保存失败');
@@ -62,7 +64,7 @@ export default function AdminNews() {
 
   const handleDelete = async (id: number) => {
     if (!confirm('确定删除?')) return;
-    try { await apiClient.deleteNews(id); fetchData(); msg('删除成功'); } catch { setError('删除失败'); }
+    try { await apiClient.deleteNews(id); reload(); msg('删除成功'); } catch { setError('删除失败'); }
   };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' };

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient, type ProductResponse, type PageResponse } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE = 10;
@@ -14,12 +15,7 @@ export default function AdminProducts() {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [products, setProducts] = useState<ProductResponse[]>([]);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
   const [successMsg, setSuccessMsg] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
@@ -29,40 +25,80 @@ export default function AdminProducts() {
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortDir, setSortDir] = useState('desc');
 
-  const fetchProducts = useCallback(async (page: number, search: string, category: string, sb?: string, sd?: string) => {
-    setLoading(true); setError('');
-    try {
-      const response = await apiClient.getAdminProducts(page, PAGE_SIZE, search || undefined, category, sb, sd);
-      if (response.success && response.data) {
-        const pageData = response.data as unknown as PageResponse<ProductResponse>;
-        setProducts(pageData.content ?? []); setTotalPages(pageData.totalPages ?? 0); setTotalElements(pageData.totalElements ?? 0); setCurrentPage(page);
-      } else { setProducts([]); setTotalPages(0); setTotalElements(0); }
-    } catch { setError('获取产品列表失败'); }
-    finally { setLoading(false); }
+  /**
+   * 取数走 lib/useAdminFetch（OP-12）。
+   *
+   * 旧写法把 page/search/category/sort 当**参数**传给 `fetchProducts`，于是 5 个触发器
+   * 各自拼一遍同样的 5 个实参；现在它们只改状态，由 deps 驱动取数——少一处"改了筛选忘了
+   * 传参"的可能，也顺带拿到过期响应丢弃（旧写法连点翻页会被慢响应覆盖）。
+   */
+  const { data, loading, error, setError, reload } = useAdminFetch(
+    async () => {
+      const response = await apiClient.getAdminProducts(
+        page, PAGE_SIZE, searchTerm || undefined, selectedCategory, sortBy, sortDir,
+      );
+      if (!response.success || !response.data) throw new Error(response.message || '获取产品列表失败');
+      const pageData = response.data as unknown as PageResponse<ProductResponse>;
+      return {
+        products: pageData.content ?? [],
+        totalPages: pageData.totalPages ?? 0,
+        totalElements: pageData.totalElements ?? 0,
+      };
+    },
+    [page, searchTerm, selectedCategory, sortBy, sortDir],
+    '获取产品列表失败',
+  );
+  const products = data?.products ?? [];
+  const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
+
+  // 材质下拉的选项：失败就静默留空（与旧行为一致，不因为下拉取不到而打断列表）。
+  // setState 在 .then 回调里（不是 effect 同步体），因此无需 disable。
+  useEffect(() => {
+    apiClient.getMaterials()
+      .then(res => { if (res.success && res.data) setMaterials(res.data as { code: string; name: string }[]); })
+      .catch(() => {});
   }, []);
+
+  // 从新建/编辑页重定向回来的一次性提示（?created=1 / ?updated=1）：
+  // 首帧就算出来（派生，不占 effect），到点由定时器清掉——清空发生在定时器回调里。
+  const [urlFlash, setUrlFlash] = useState(() =>
+    searchParams.get('created') === '1' ? '产品创建成功'
+      : searchParams.get('updated') === '1' ? '产品更新成功' : '',
+  );
+  useEffect(() => {
+    if (!urlFlash) return;
+    const t = setTimeout(() => setUrlFlash(''), 2000);
+    return () => clearTimeout(t);
+  }, [urlFlash]);
 
   const showMsg = (msg: string) => { setSuccessMsg(msg); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  // 放在 fetchProducts / showMsg 之后：effect 里引用"后面才声明的 const 函数"会触发
-  // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
-  // 后台"进入页面即取数"是这个页面的既有交互，改造成编译器友好写法需要把 loading 标志挪进各触发器，
-  // 属后台批量重构（需登录后台做回归），已记入 docx/优化点.md 的待办项。
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchProducts(0, '', 'all', sortBy, sortDir); apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterials(res.data as { code: string; name: string }[]); }).catch(() => {}); if (searchParams.get('created') === '1') showMsg('产品创建成功'); else if (searchParams.get('updated') === '1') showMsg('产品更新成功'); }, [fetchProducts]);
-
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); fetchProducts(0, searchInput, selectedCategory, sortBy, sortDir); setSearchTerm(searchInput); };
-  const handlePageChange = (page: number) => fetchProducts(page, searchTerm, selectedCategory, sortBy, sortDir);
-  const handleSort = (field: string) => { const newDir = sortBy === field && sortDir === 'asc' ? 'desc' : 'asc'; setSortBy(field); setSortDir(newDir); fetchProducts(0, searchTerm, selectedCategory, field, newDir); };
+  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setPage(0); };
+  const handlePageChange = (next: number) => setPage(next);
+  const handleSort = (field: string) => {
+    const newDir = sortBy === field && sortDir === 'asc' ? 'desc' : 'asc';
+    setSortBy(field); setSortDir(newDir); setPage(0);
+  };
 
   const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? new Set(products.map(p => p.id!)) : new Set());
   const handleSelectOne = (id: number, checked: boolean) => setSelectedIds(prev => { const n = new Set(prev); checked ? n.add(id) : n.delete(id); return n; });
 
-  const handleBatchDelete = async () => { setBatchDeleting(true); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); setSelectedIds(new Set()); fetchProducts(0, searchTerm, selectedCategory, sortBy, sortDir); showMsg(`成功删除 ${selectedIds.size} 个产品`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
+  const handleBatchDelete = async () => { setBatchDeleting(true); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); setSelectedIds(new Set()); setPage(0); reload(); showMsg(`成功删除 ${selectedIds.size} 个产品`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
 
-  const handleDelete = async (id: number) => { try { await apiClient.deleteProduct(id); setShowDeleteConfirm(null); fetchProducts(products.length === 1 && currentPage > 0 ? currentPage - 1 : currentPage, searchTerm, selectedCategory, sortBy, sortDir); showMsg('产品删除成功'); } catch { setError('删除产品失败'); } };
+  const handleDelete = async (id: number) => {
+    try {
+      await apiClient.deleteProduct(id);
+      setShowDeleteConfirm(null);
+      // 删掉的是本页最后一条时退回上一页（否则会停在空页上）
+      setPage(products.length === 1 && page > 0 ? page - 1 : page);
+      reload();
+      showMsg('产品删除成功');
+    } catch { setError('删除产品失败'); }
+  };
   const handleCopy = async (id: number) => { try { const res = await apiClient.copyProduct(id); if (res.success && res.data) { showMsg('产品复制成功'); router.push(`/admin/products/${res.data.id}/edit`); } } catch { setError('复制失败'); } };
 
-  const pages = () => { const p: (number | string)[] = []; const s = Math.max(0, currentPage - 2), e = Math.min(totalPages - 1, currentPage + 2); if (s > 0) { p.push(0); if (s > 1) p.push('...'); } for (let i = s; i <= e; i++) p.push(i); if (e < totalPages - 1) { if (e < totalPages - 2) p.push('...'); p.push(totalPages - 1); } return p; };
+  const pages = () => { const p: (number | string)[] = []; const s = Math.max(0, page - 2), e = Math.min(totalPages - 1, page + 2); if (s > 0) { p.push(0); if (s > 1) p.push('...'); } for (let i = s; i <= e; i++) p.push(i); if (e < totalPages - 1) { if (e < totalPages - 2) p.push('...'); p.push(totalPages - 1); } return p; };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
 
@@ -70,7 +106,7 @@ export default function AdminProducts() {
 
   return (
     <div className="space-y-6">
-      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
+      {(successMsg || urlFlash) && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg || urlFlash}</div>}
       {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       {/* Header */}
@@ -88,12 +124,12 @@ export default function AdminProducts() {
           <MagnifyingGlass size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2" style={sm} />
           <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
-        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); fetchProducts(0, searchTerm, e.target.value, sortBy, sortDir); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="all">全部分类</option>
           {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
         </select>
         <button type="submit" className="px-5 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>搜索</button>
-        {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); fetchProducts(0, '', 'all', sortBy, sortDir); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}
+        {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); setPage(0); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}
       </form>
 
       {/* Batch bar */}
@@ -127,11 +163,11 @@ export default function AdminProducts() {
         </div>
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
-            <span className="text-sm" style={sm}>第 {currentPage + 1}/{totalPages} 页</span>
+            <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页</span>
             <div className="flex items-center gap-1">
-              <button onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
-              {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === currentPage ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
-              <button onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+              <button onClick={() => handlePageChange(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+              {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === page ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
+              <button onClick={() => handlePageChange(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
             </div>
           </div>
         )}
