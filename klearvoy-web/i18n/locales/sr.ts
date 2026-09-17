@@ -526,6 +526,9 @@ export default {
     home: 'Početna',
     customize: 'Prilagodi',
     customizeMessage: 'Želeo/la bih da prilagodim: {{name}}\nKod: {{code}}\n\nRecite mi više detalja...',
+    // 「咨询此系列」入口：正文预填系列显示名与 slug（slug 各语言一致，销售据此定位型号）。
+    inquireSeries: 'Pitaj o ovu seriju',
+    seriesInquiryMessage: 'Želeo/la bih da saznam više o seriji „{{series}}” ({{slug}}).\n\nMolim vas pošaljite dostupne modele, cene i rokove isporuke.',
     code: 'Kod',
     installation: 'Ugradnja',
     subtype: 'Podtip',

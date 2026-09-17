@@ -1,0 +1,128 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { render, screen, cleanup } from '@testing-library/react';
+import ProductDetailClient from './ProductDetailClient';
+import type { ProductResponse } from '@/lib/api';
+import en from '@/i18n/locales/en';
+import zh from '@/i18n/locales/zh';
+
+/**
+ * 产品详情页的「咨询此系列」入口（OP-26）。
+ *
+ * 断言的是**链接真的能用**，而不只是"页面上多了个按钮"：
+ * <ol>
+ *   <li>必须显式带 `?type=project`。联系页的预填解析（`lib/contact-prefill.ts`）此前靠嗅探
+ *       预填文案的语言判类型，除中英文外 9 种语言静默失效——这条链路最容易在"抄旧写法"时退回。</li>
+ *   <li>正文里要同时有**访客语言的系列显示名**（销售看人话）与 **slug**（语言无关，能唯一定位型号）。</li>
+ * </ol>
+ *
+ * `t` 用真实的 en 语言包 + 插值实现，而不是"返回 key 的假替身"——否则 `{{series}}`/`{{slug}}`
+ * 永远不会被替换，断言只能退化成"字符串里有个占位符"，等于没测。
+ */
+
+const { tMock, i18nMock } = vi.hoisted(() => ({
+  tMock: vi.fn(),
+  i18nMock: { language: 'en' },
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: tMock, i18n: i18nMock }),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}));
+
+vi.mock('next/image', () => ({
+  default: (props: Record<string, unknown>) => {
+    const { fill, quality, sizes, preload, priority, unoptimized, ...rest } = props;
+    void fill; void quality; void sizes; void preload; void priority; void unoptimized;
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身
+    return <img {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)} />;
+  },
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
+
+/** 按 `a.b.c` 路径取**当前语言**的真实文案并做 `{{x}}` 插值（与 i18next 的行为一致到够用）。 */
+const LOCALES: Record<string, typeof en> = { en, zh };
+
+function resolve(key: string, options?: Record<string, unknown>): string {
+  const dict = LOCALES[i18nMock.language] ?? en;
+  const raw = key
+    .split('.')
+    .reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), dict);
+  if (typeof raw !== 'string') return key;
+  if (!options) return raw;
+  return Object.entries(options).reduce((text, [name, value]) => text.replaceAll(`{{${name}}}`, String(value)), raw);
+}
+
+tMock.mockImplementation(resolve);
+
+afterEach(cleanup);
+
+const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
+  id: 5,
+  companyCode: 'KV-001',
+  nameCn: '1条形拉手',
+  nameEn: '1-Bar Handle',
+  installationMethod: 'screw',
+  material: 'steel',
+  seriesId: 3,
+  seriesName: '1条形',
+  seriesNameEn: '1-Bar Handle Series',
+  seriesSlug: 'one-bar',
+  subtype: '',
+  imagePath: '/assets/images/products/handle.jpg',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  ...over,
+});
+
+describe('产品详情页「咨询此系列」（OP-26）', () => {
+  it('链接显式带 type=project，正文预填访客语言的系列名与 slug', () => {
+    render(<ProductDetailClient product={product()} relatedProducts={[]} />);
+
+    const link = screen.getByRole('link', { name: /Ask about this series/ });
+    const href = decodeURIComponent(link.getAttribute('href') ?? '');
+
+    expect(href.startsWith('/contact?')).toBe(true);
+    // 显式类型：退回"嗅探文案"的话，其余 9 种语言下下拉框与提示条都不生效。
+    expect(href).toContain('type=project');
+    expect(href).toContain('subject=');
+    expect(href).toContain('message=');
+    // 显示名（访客语言）+ slug（语言无关）都要带过去。
+    expect(href).toContain('1-Bar Handle Series');
+    expect(href).toContain('one-bar');
+  });
+
+  it('中文访客拿到中文系列名，URL 里的 slug 不变', () => {
+    i18nMock.language = 'zh';
+    try {
+      render(<ProductDetailClient product={product()} relatedProducts={[]} />);
+      const href = decodeURIComponent(
+        screen.getByRole('link', { name: /咨询此系列/ }).getAttribute('href') ?? '',
+      );
+      expect(href).toContain('1条形');
+      expect(href).toContain('one-bar');
+      expect(href).toContain('type=project');
+    } finally {
+      i18nMock.language = 'en';
+    }
+  });
+
+  it('没有系列的产品不渲染该入口（不产生空系列名/空 slug 的链接）', () => {
+    render(
+      <ProductDetailClient
+        product={product({ seriesName: '', seriesNameEn: '', seriesSlug: '' })}
+        relatedProducts={[]}
+      />,
+    );
+    expect(screen.queryByRole('link', { name: /Ask about this series/ })).toBeNull();
+  });
+});

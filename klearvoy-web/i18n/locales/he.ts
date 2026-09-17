@@ -526,6 +526,9 @@ export default {
     home: 'דף הבית',
     customize: 'התאמה אישית',
     customizeMessage: 'אני רוצה להתאים אישית: {{name}}\nקוד: {{code}}\n\nאנא ספר לי פרטים נוספים...',
+    // 「咨询此系列」入口：正文预填系列显示名与 slug（slug 各语言一致，销售据此定位型号）。
+    inquireSeries: 'לשאול על הסדרה הזו',
+    seriesInquiryMessage: 'אשמח לקבל מידע נוסף על הסדרה {{series}} ({{slug}}).\n\nאנא שלחו דגמים זמינים, מחירים וזמני אספקה.',
     code: 'קוד',
     installation: 'התקנה',
     subtype: 'תת-סוג',
