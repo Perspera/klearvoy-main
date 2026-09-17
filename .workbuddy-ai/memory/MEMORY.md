@@ -166,6 +166,17 @@
 - **验证 Tailwind 类是否真的生成**：不要凭印象。临时目录放 `input.css`
   （`@import "tailwindcss" source(none);` + `@source inline("类名");`），用 `@tailwindcss/postcss` 跑一遍看输出。
   判断"工具类能否覆盖组件类"看**层声明顺序**，不是看块在文件里的文本位置。
+- **Next 生成物与 tsconfig（OP-66 实测，别再折腾）**：`tsconfig.json` 里那两条 `.next/types` 与
+  `.next/dev/types` 是 **Next 自己维护**的（用 `NEXT_DIST_DIR` 构建会被追加对应的条目），**别手删**——会被加回来。
+  两套并存**无害**（`routes.d.ts`/`cache-life.d.ts` 逐字节相同，`validator.ts` 只差相对路径深度，且都是模块）；
+  Next 16.2.4 下 build+dev 后 `tsc` 实测 0 错误（条目的 TS2344 复现不出来）。`next-env.d.ts` 的 import 会随模式切换，
+  但它**未被 git 跟踪**；标准目录下 build+dev 之后工作区是干净的（Next 只在需要新增 include 条目时才重写该文件）。
+- **测 LCP 的两个坑（OP-67 实测）**：① **无头 Chrome 取不到 LCP 条目**（`largest-contentful-paint` 为 0，
+  而 FP/FCP 都在、页面也 visible）→ lab 里用"**最大图片完成时间**"当代理，真实 LCP 以 CrUX/GA 为准；
+  ② **跨域资源在页面内 `performance` 的 `transferSize` 被归零**（OSS 没发 `Timing-Allow-Origin`）→
+  图片字节数只能从 puppeteer 的响应头 `content-length` 取。工具：`npm run lcp`（`scripts/lcp-probe.mjs`，
+  支持 `--runs=N`、`--throttle=mobile`，冷缓存每轮独立 context）。另：`images.minimumCacheTTL` 在 Next 16
+  默认 **14400s（4h）**，不是旧文档的 60s；Next 抓远程图的超时**硬编码 7s 不可配**。
 - **`AdminRoute` 必须等 `isLoading` 再判定**（OP-80）：React effect 子先父后，`AdminRoute` 的 effect 跑在
   `AuthProvider` 读凭证之前，`isAuthenticated` 那一瞬间必为 `false` → 把有效会话的硬刷新当成"未登录"踢回
   `/login`（生产走 Cookie 必然撞上）。改这块时别把 `isLoading` 判断删掉。

@@ -12,7 +12,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:admin": "node scripts/admin-smoke.mjs"
+    "smoke:admin": "node scripts/admin-smoke.mjs",
+    "lcp": "node scripts/lcp-probe.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
