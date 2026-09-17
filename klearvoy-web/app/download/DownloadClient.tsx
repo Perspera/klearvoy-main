@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import { seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import EmailCaptureModal from '@/components/EmailCaptureModal';
 import { ArrowRight, DocumentDuplicate, Download, MagnifyingGlass, XMark } from '@/components/icons';
 
@@ -22,12 +23,14 @@ const resources: DownloadItem[] = [
 const videoFiles: Record<string, string> = { 'factory-overview': '/assets/videos/factory-overview.mp4', 'production-line': '/assets/videos/factory-production-line.mp4', 'factory-showcase': '/assets/videos/factory-showcase-20260422.mp4' };
 
 export default function DownloadClient() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // 与 ProductsClient 同一口径：显示名按当前语言取（seriesDisplayName），链接键优先 slug。
+  const lang = i18n.language;
   const [activeCategory, setActiveCategory] = useState<ResourceCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewVideo, setPreviewVideo] = useState<string | null>(null);
   const [emailCapture, setEmailCapture] = useState<{ name: string; url: string } | null>(null);
-  const [productSeries, setProductSeries] = useState<{ id: number; name: string }[]>([]);
+  const [productSeries, setProductSeries] = useState<SeriesItem[]>([]);
   const [productCount, setProductCount] = useState(0);
   const [fetchError, setFetchError] = useState(false);
 
@@ -35,7 +38,7 @@ export default function DownloadClient() {
     const fetchData = async () => {
       try {
         const [seriesRes, productsRes] = await Promise.all([apiClient.getSeries(), apiClient.getProducts(0, 1)]);
-        if (seriesRes.success && seriesRes.data) setProductSeries(seriesRes.data as unknown as { id: number; name: string }[]);
+        if (seriesRes.success && seriesRes.data) setProductSeries(seriesRes.data);
         if (productsRes.success && productsRes.data) setProductCount((productsRes.data as { totalElements?: number }).totalElements || 0);
         setFetchError(false);
       } catch {
@@ -169,9 +172,25 @@ export default function DownloadClient() {
               <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-2">{t('download.productResources')}</p>
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
-            <div className="flex flex-wrap gap-2">
+            {/* 按系列列出入口：每个系列链到**该系列筛选后的**产品列表。
+                此前这里是一排都指向 `/products`（未筛选）的按钮——点了"1条形"却落到全部产品，
+                等于这个区块没起作用。链接键优先 slug（`?series=one-bar`），旧数据没 slug 才回退中文名；
+                显示名按当前语言取（seriesDisplayName），与 /products 的筛选条同一口径。
+                资料（PDF）本身没法按系列拆：catalogs 下只有整本目录与一份衣柜配件目录，
+                后者不对应任何系列——所以系列在这里是"产品入口"，不是"目录分册"。 */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {productSeries.map(s => (
+                <Link
+                  key={s.id}
+                  href={`/products?series=${encodeURIComponent(seriesKeyFromGroup(s))}`}
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-5 py-4 transition-colors hover:border-zinc-300 hover:bg-zinc-100">
+                  <span className="text-sm font-medium text-zinc-900">{seriesDisplayName(s, lang)}</span>
+                  <ArrowRight size={16} className="shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              ))}
+            </div>
+            <div className="mt-8">
               <Link href="/products" className="btn-primary">{t('download.viewAllProducts')}</Link>
-              {productSeries.map(s => <Link key={s.id} href="/products" className="inline-flex items-center gap-2 bg-white border border-zinc-200 text-zinc-700 px-5 py-2.5 text-sm font-medium rounded-2xl hover:bg-zinc-50 transition-colors">{s.name}</Link>)}
             </div>
           </div>
         </section>
