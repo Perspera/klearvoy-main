@@ -99,16 +99,21 @@
   `Sidebar` 的 `setHovering` 是**布局逻辑**（悬停展开）不是样式，保留。
 - **别把守卫关掉**——那等于把口径退回成口头约定。守卫都含防空转断言（否则"全绿"可能只是扫描器没读到文件）。
 
-## 前端路由：段级 loading.tsx 与 404（OP-86 实测）
+## 前端路由：段级 loading.tsx 与 404（OP-86，已修）
 
-- **段级 `loading.tsx` 会让 `notFound()` 变成 200（软 404）**：它会先把 shell 以 200 flush 出去，
-  之后页面里再调 `notFound()` 就改不动状态码（内容对、状态码错）。对照探针实测：同一路由去掉 loading.tsx
-  → 不存在 id 正常 **404**；留着 → **200**。
+- **任何祖先段**的 `loading.tsx` 都会形成 Suspense 边界并罩住子路由：边界让 shell 先以 200 flush，
+  页面里的 `notFound()` 随后就改不动状态码（内容对、状态码 200 = 软 404）。实测 `/products/[id]` 上方
+  **有两道**（`app/products/[id]/loading.tsx` + `app/products/loading.tsx`），**两道都去掉**才恢复 404
+  ——只删叶子那道没用。
+- **要骨架又要 404 的做法**：把骨架放进**页面内部**的 `<Suspense>`（`/products` 即如此：
+  `ProductsSkeleton.tsx` + `page.tsx` 里的 `<Suspense>` 包住取数子组件）。段级文件不要再放。
 - **`generateMetadata` 不是解**：Next 16 元数据是流式化的，在那里 `notFound()` 同样是 200（试过并回退）。
-- 口径：新路由**要么别放段级 `loading.tsx`，要么接受"不存在的资源返回 200"**（`/products/[id]` 目前是后者，
-  靠 not-found 页自带的 `noindex` 挡住索引风险；取舍见跟踪表 OP-86，待拍板）。
-- **`_` 前缀目录在 App Router 里是私有文件夹、不参与路由**——写探针路由别用下划线开头（第一版探针全 404，白跑一轮）。
-- 探针方法论：**一次构建 + 一组最小路由**问清多个假设（plain / withloading / withmeta），比逐个改真页面再构建快得多。
+- **`_` 前缀目录在 App Router 里是私有文件夹、不参与路由**——写探针路由别用下划线开头。
+- 探针方法论：**一次构建 + 一组最小路由**问清多个假设（plain / withloading / withmeta），
+  比逐个改真页面再构建快得多。
+- dev 下 404 页会多一条 React `Encountered a script tag` 警告（dev 回退路径重建根布局内联脚本的产物，
+  **生产实测没有**）；冒烟脚本为此有一处例外 `isDevOnlyNotFoundNoise`（只在 status===404 时生效）。
+  登记为 OP-87，建议不修。
 
 ## 前端取数（OP-12，2026-09-17 收敛）
 
