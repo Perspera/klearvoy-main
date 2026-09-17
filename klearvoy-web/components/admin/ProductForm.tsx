@@ -195,7 +195,7 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
         </div>
         <div className="flex justify-end gap-4 pt-4">
           <button type="button" onClick={() => window.history.back()} className="px-6 py-3 rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="submit" disabled={isSubmitting} className="px-6 py-3 rounded-2xl font-medium transition-all duration-300 cursor-pointer" style={isSubmitting ? { background: 'rgba(255,255,255,0.04)', color: 'var(--admin-text-muted)', cursor: 'not-allowed' } : { background: '#18181b', color: '#fff' }}>{isSubmitting ? '提交中...' : submitLabel}</button>
+          <button type="submit" disabled={isSubmitting} className="px-6 py-3 rounded-2xl font-medium transition-all duration-300 cursor-pointer" style={isSubmitting ? { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)', cursor: 'not-allowed' } : { background: '#18181b', color: '#fff' }}>{isSubmitting ? '提交中...' : submitLabel}</button>
         </div>
       </form>
     </div>
