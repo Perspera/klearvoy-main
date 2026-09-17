@@ -176,7 +176,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                 <div className="mb-4 flex flex-wrap items-center gap-2">
                   <Link
                     // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
-                    href={`/products?series=${encodeURIComponent(seriesKey)}`}
+                    href={`/series/${encodeURIComponent(seriesKey)}`}
                     className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
                     {seriesLabelFromProduct(product, lang)}
                   </Link>

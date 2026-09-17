@@ -148,6 +148,30 @@ export function seriesKeyFromGroup(group: Pick<SeriesGroup, 'name' | 'slug'>): s
 }
 
 /**
+ * 按 URL 键在系列字典里找系列（系列落地页 `/series/<key>` 用）。
+ *
+ * 匹配口径必须与 `seriesKeyFromGroup`（生成链接键）**互为逆运算**，否则会出现
+ * "磁贴点得进去、直接把 URL 发给客户却 404"：先按 slug 精确匹配，再按系列名回退
+ * （旧数据没有 slug，链接里带的是中文名）。
+ *
+ * 不做大小写归一、不做模糊匹配：URL 键是外部可见的标识，静默地把 `/series/One-Bar`
+ * 认成 `one-bar` 会掩盖"链接拼错了"这件事，而错链接正是要靠 404 暴露出来。
+ * 参数由 Next 路由解码后传入（`params.slug` 已是明文），这里不再二次解码。
+ */
+export function findSeriesByKey<T extends { name: string; slug?: string | null }>(
+  series: readonly T[],
+  key: string
+): T | null {
+  const target = (key ?? '').trim();
+  if (target === '') return null;
+  return (
+    series.find((s) => (s.slug ?? '').trim() === target) ??
+    series.find((s) => (s.name ?? '').trim() === target) ??
+    null
+  );
+}
+
+/**
  * 按系列聚合产品：系列名 + 产品数 + 代表图（首个有图产品的第一张图）。
  * 聚合键优先用 slug：否则同一系列在中文站（key = 1条形）与英文站（key = one-bar）
  * 会聚成两个组，语言切换时磁贴数量会变。
