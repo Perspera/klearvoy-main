@@ -236,7 +236,9 @@ export default function EmailCaptureModal({
                 >
                   {isSubmitting ? (
                     <span className="inline-flex items-center gap-2">
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
+                      {/* 用 <span> 而不是 <div>：<button> 的内容模型是 phrasing content，
+                          块级元素嵌在里面是无效结构（`lib/a11y.test.ts` 守卫）。inline-block 保住尺寸。 */}
+                      <span className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
                       {t('emailCapture.submitting')}
                     </span>
                   ) : (
