@@ -5,6 +5,18 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
 export const revalidate = 3600;
 
+/**
+ * 语言口径（OP-23）：**sitemap 里只出现一套 URL，且不含 `alternates.languages`（hreflang）**。
+ *
+ * 原因：站点不存在 `/en`、`/zh` 这类语言路由——语言是客户端 cookie 切换的，同一个 URL
+ * 会按访客的 cookie 返回不同语言。爬虫不带 cookie，`lib/lang.ts` 的 `DEFAULT_LANG = 'en'`
+ * 决定了它们永远拿到英文页面。给一个"只有一套 URL"的站点声明 hreflang 等于告诉搜索引擎
+ * 去抓根本不存在的路径，只会污染索引。
+ *
+ * 要让 9 种语言可被单独收录，需要 `/[lang]/` 真实路由 + hreflang + 各自 canonical（OP-38），
+ * 属改动全部现有路由的独立工程。**口径守卫在 `lib/seo.test.ts`。**
+ */
+
 // OP-55：sitemap 改为异步——此前只有 7 个静态页，全部 /products/[id] 详情页可索引
 // 却不在 sitemap 里。产品列表 size=500（与 /products SSR 同一上限）；后端不可达时
 // 优雅降级为静态页列表，绝不让 sitemap 路由 500。
