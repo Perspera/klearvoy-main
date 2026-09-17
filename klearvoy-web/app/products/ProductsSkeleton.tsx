@@ -1,16 +1,19 @@
 /**
- * /products 的加载骨架。
+ * /products 列表的加载骨架（列表页内 `<Suspense>` 的 fallback）。
  *
- * 此前列表页没有 loading.tsx：服务端要等后端全量拉取（cache:'no-store'）才吐出 HTML，
- * 期间页面完全空白。这里补上骨架，且类名与尺寸刻意与 ProductsClient 的真实版式对齐
- * （50vh Hero / 吸附筛选条 / lg 起两列卡片 / 卡片是"图 208px + 文案"的横排），
- * 这样数据到达时不会出现版式跳变。
+ * 此前它是**段级** `app/products/loading.tsx`：服务端要等后端全量拉取（`cache:'no-store'`）
+ * 才吐出 HTML，期间不能白屏。但段级边界会被**所有子路由继承**——`/products/[id]` 也套在它下面，
+ * shell 先以 200 flush，页面里的 `notFound()` 就改不动状态码，不存在的产品 URL 全部返回 200
+ * （软 404，OP-86 实测）。所以把骨架**搬进列表页内部**：列表照样有骨架，详情页头上没有边界。
+ *
+ * 类名与尺寸刻意与 `ProductsClient` 的真实版式对齐（50vh Hero / 吸附筛选条 / lg 起两列卡片 /
+ * 卡片是"图 208px + 文案"的横排），数据到达时不出现版式跳变。
  *
  * 纯服务端组件、无状态：不增加任何客户端 JS。
  * motion-reduce:animate-none —— globals.css 的 prefers-reduced-motion 只关了具名动画类，
  * animate-pulse 是 Tailwind 自带的，需要在这里显式处理。
  */
-export default function ProductsLoading() {
+export default function ProductsSkeleton() {
   return (
     <div className="min-h-dvh bg-white" aria-busy="true">
       {/* Hero */}

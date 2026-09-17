@@ -32,10 +32,14 @@ const DEV_PORT = 3210; // 自动起 server 时用的端口，避免覆盖用户�
 const DEV_URL = `http://localhost:${DEV_PORT}`;
 
 // OP-13 点名的关键页 + 详情页 + /admin（验证前端 auth guard 不崩、能落到登录页）
+//
+// 详情页固定用 id=1：后端没起（SSR 取不到数 → notFound()）或该 id 在库里不存在时，它会**正确地 404**，
+// 那也算 PASS（见下面的判据）——所以这个用例在后端缺席时仍能跑，只是覆盖的是"not-found 页渲染不崩"。
+// 想覆盖真实详情页内容，得让后端起着且库里真有这个 id（用 `SMOKE_PRODUCT_ID` 换一个存在的 id 更稳）。
 const PAGES = [
   { path: '/', name: '首页' },
   { path: '/products', name: '产品列表' },
-  { path: '/products/1', name: '产品详情' },
+  { path: `/products/${process.env.SMOKE_PRODUCT_ID || '1'}`, name: '产品详情' },
   { path: '/cases', name: '案例' },
   { path: '/news', name: '新闻' },
   { path: '/admin', name: '后台（应重定向到登录页）' },
@@ -48,6 +52,19 @@ const PAGES = [
 // 又能暴露真实问题。
 function isNetworkNoise(s) {
   return /ERR_CONNECTION_REFUSED|fetch failed|Failed to load resource|Failed to fetch/i.test(s);
+}
+
+/**
+ * dev 模式下 **404 页面**多出来的那条 React 警告：`Encountered a script tag while rendering React component`。
+ *
+ * 来源是 dev 专用的回退路径（服务端渲染出错 → 回退客户端渲染），它会把根布局的内联 `<script>`
+ * （语言注入 / JSON-LD）在客户端重新创建一遍，React 于是警告"脚本不会执行"。
+ * **生产模式下实测不存在**：同一批 404 URL 在生产构建里只有 resource 404（已归入上面的网络噪声），
+ * 没有任何 React 警告。所以只在"响应本身就是 404"时把它算作噪声——**不是**把警告静音，
+ * 200 页面上一旦出现它仍然判失败。
+ */
+function isDevOnlyNotFoundNoise(s, status) {
+  return status === 404 && /Encountered a script tag while rendering React component/.test(s);
 }
 
 function findChrome() {
@@ -128,18 +145,18 @@ async function main() {
   for (const p of PAGES) {
     const page = await browser.newPage();
     const errors = [];
-    const realErrors = [];
+    const pageErrors = [];
+    const consoleErrors = [];
     page.on('pageerror', (e) => {
       const s = 'pageerror: ' + e.message;
       errors.push(s);
-      realErrors.push(s);
+      pageErrors.push(s);
     });
     page.on('console', (m) => {
       if (m.type() === 'error') {
         const s = 'console.error: ' + m.text();
         errors.push(s);
-        // 后端未起造成的取数失败是网络噪声（警告），不算渲染崩溃
-        if (!isNetworkNoise(s)) realErrors.push(s);
+        consoleErrors.push(s);
       }
     });
     try {
@@ -150,8 +167,16 @@ async function main() {
       const status = resp.status();
       const title = await page.title();
       const hasContent = await page.$('main, h1');
-      // 200 且能渲染主体 → PASS；3xx 重定向（如 /admin → /login）视为 auth guard 生效 → PASS；500 → FAIL；
-      // 存在非网络噪声的运行时错误（pageerror / 真实 console.error）→ FAIL（页面崩了）
+      // 噪声判定要等拿到 status 之后再做：404 页在 dev 下多出的那条 script 警告只在 404 时算噪声
+      // （见 isDevOnlyNotFoundNoise 的注释——生产模式下实测没有它）。
+      // pageerror 永不静音。
+      const realErrors = [
+        ...pageErrors,
+        ...consoleErrors.filter((s) => !isNetworkNoise(s) && !isDevOnlyNotFoundNoise(s, status)),
+      ];
+      // 200 且能渲染主体 → PASS；3xx 重定向（如 /admin → /login）视为 auth guard 生效 → PASS；
+      // 404（资源不存在，页面自身渲染 not-found）→ PASS；500 → FAIL；
+      // 存在非噪声的运行时错误（pageerror / 真实 console.error）→ FAIL（页面崩了）
       const ok = status < 500 && (status !== 200 || (title && hasContent)) && realErrors.length === 0;
       results.push({ ...p, status, title, ok, errors });
     } catch (e) {
@@ -169,7 +194,7 @@ async function main() {
     if (!r.ok) failed++;
     console.log(`[${tag}] ${r.name} ${r.path} — status=${r.status} title=${JSON.stringify(r.title)}`);
     r.errors.forEach((e) => {
-      const warn = isNetworkNoise(e);
+      const warn = isNetworkNoise(e) || isDevOnlyNotFoundNoise(e, r.status);
       console.log(`     ${warn ? '⚠' : '! '} ${e}`);
     });
   }
