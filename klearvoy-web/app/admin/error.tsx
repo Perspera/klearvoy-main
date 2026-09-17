@@ -37,9 +37,9 @@ export default function AdminError({
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <button
               onClick={reset}
-              className="inline-flex items-center px-8 py-3 text-sm font-semibold rounded-full transition-all duration-300 cursor-pointer hover:shadow-[0_0_20px_rgba(6,214,240,0.3)]"
+              className="inline-flex items-center px-8 py-3 text-sm font-semibold rounded-full transition-all duration-300 cursor-pointer active:scale-[0.98]"
               style={{
-                background: 'linear-gradient(135deg, #06d6f0, #a855f7)',
+                background: '#18181b',
                 color: '#fff',
               }}>
               重试

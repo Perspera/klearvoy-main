@@ -53,6 +53,20 @@ const WEIGHT_AT_CALLSITE = /\bweight=["{]/g;
 
 /** 已删除的 token / 类名，写出来就是漂移。 */
 const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
+
+/**
+ * 青紫渐变残留（早期脚手架期的"第三套配色"，OP-40）。
+ *
+ * 这套 `linear-gradient(135deg, #06d6f0, #a855f7)` 是 2026-06 引入后台深色主题时带进来的，
+ * 与全站主色冲突：`#18181b` 才是全站主 CTA 的颜色（`globals.css` 的 `.btn-primary` 就是它，
+ * 后台另有 13 处主 CTA 用它），而白字落在这套渐变上**对比度不达标**——
+ * 青端 **1.77:1**、渐变中点 3.28:1、紫端 **3.96:1**（AA 文本需 4.5:1，青端连非文本 3:1 都够不着），
+ * 换成 `#18181b` 是 **17.72:1**。`error.tsx` 那处已于 2026-09-14 换掉，后台四处 + 一个死导出本轮清掉。
+ *
+ * **只禁字面量，不禁 token**：`--admin-cyan` / `--admin-purple` 是后台调色板里的合法取值
+ * （`admin/users` 用它们区分 ADMIN / USER 角色色），禁 token 会误伤。
+ */
+const GRADIENT_RESIDUE = /#(?:06d6f0|a855f7)\b/gi;
 /**
  * 黄铜底 + 白字。
  *
@@ -346,6 +360,16 @@ describe('设计口径守卫', () => {
     expect(BADGE_STYLE).not.toMatch(/blue|amber|emerald|violet|rose|cyan/);
   });
 
+  it('不出现青紫渐变残留（#06d6f0 / #a855f7 字面量）', () => {
+    const offenders = scan(GRADIENT_RESIDUE);
+    expect(
+      offenders,
+      '这是早期脚手架期的第三套配色，与全站主色冲突且白字对比度不达标（青端 1.77:1 / 紫端 3.96:1，' +
+        'AA 需 4.5:1；全站主色 #18181b 是 17.72:1）。主 CTA 请用 #18181b（或 --admin-blue，5.17:1）：\n' +
+        offenders.join('\n'),
+    ).toEqual([]);
+  });
+
   it('守卫自身有效：越界取值被识别，档位内的不被误报', () => {
     const tokens = (re: RegExp, s: string) => [...s.matchAll(re)].map(m => m[0]);
 
@@ -375,6 +399,14 @@ describe('设计口径守卫', () => {
       'weight={',
     ]);
     expect(tokens(WEIGHT_AT_CALLSITE, 'weight: WEIGHT')).toEqual([]);
+
+    // 青紫残留：两个 hex 都要报（含大小写、含渐变写法）；后台调色板 token 一个都不能报
+    expect(tokens(GRADIENT_RESIDUE, "linear-gradient(135deg, #06d6f0, #a855f7)")).toEqual([
+      '#06d6f0',
+      '#a855f7',
+    ]);
+    expect(tokens(GRADIENT_RESIDUE, 'color: #06D6F0')).toEqual(['#06D6F0']);
+    expect(tokens(GRADIENT_RESIDUE, 'color: var(--admin-cyan) var(--admin-purple) #7c3aed')).toEqual([]);
 
     // 黄铜配白字：同行才算
     expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-zinc-900"')).toEqual([]);
