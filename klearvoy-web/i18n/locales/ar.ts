@@ -549,4 +549,15 @@ export default {
     specsTitle: 'المواصفات',
     relatedHint: 'المزيد من المنتجات في السلسلة نفسها',
   },
+  seriesPage: {
+    metaDescription: 'استكشف مجموعة {{series}} من Klearvoy — مكونات وأدوات أثاث مباشرة من المصنع، مع إمكانية التخصيص وأسعار الجملة.',
+    productCount: '{{count}} موديل',
+    empty: 'لا توجد منتجات في هذه المجموعة بعد.',
+    backToAll: 'تصفح جميع المنتجات',
+  },
+  latestNews: {
+    title: 'آخر الأخبار',
+    subtitle: 'إصدارات المنتجات والمعارض وأخبار شركة Klearvoy.',
+    viewAll: 'عرض كل الأخبار',
+  },
 };

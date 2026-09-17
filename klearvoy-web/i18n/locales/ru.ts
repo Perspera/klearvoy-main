@@ -549,4 +549,15 @@ export default {
     specsTitle: 'Характеристики',
     relatedHint: 'Другие товары этой серии',
   },
+  seriesPage: {
+    metaDescription: 'Коллекция {{series}} от Klearvoy — фурнитура и комплектующие напрямую с завода, под заказ и оптовые цены.',
+    productCount: '{{count}} моделей',
+    empty: 'В этой серии пока нет товаров.',
+    backToAll: 'Все товары',
+  },
+  latestNews: {
+    title: 'Новости',
+    subtitle: 'Новинки продукции, выставки и новости компании Klearvoy.',
+    viewAll: 'Все новости',
+  },
 };

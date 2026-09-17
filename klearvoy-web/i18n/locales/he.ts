@@ -549,4 +549,15 @@ export default {
     specsTitle: 'מפרט',
     relatedHint: 'מוצרים נוספים מאותה סדרה',
   },
+  seriesPage: {
+    metaDescription: 'גלו את קולקציית {{series}} של Klearvoy — חלקי חומרה ורהיטים ישירות מהיצרן, עם התאמה אישית ומחירי סיטונאות.',
+    productCount: '{{count}} דגמים',
+    empty: 'אין עדיין מוצרים בסדרה זו.',
+    backToAll: 'לכל המוצרים',
+  },
+  latestNews: {
+    title: 'חדשות אחרונות',
+    subtitle: 'השקות מוצרים, תערוכות ועדכוני חברה מ-Klearvoy.',
+    viewAll: 'לכל החדשות',
+  },
 };
