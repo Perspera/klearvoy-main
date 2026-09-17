@@ -100,10 +100,15 @@ export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
 
 export interface SeriesGroup {
   name: string;
-  /** 英文名（可能缺失）。 */
-  nameEn?: string;
+  /**
+   * 英文名（可能缺失）。
+   * 与 `SeriesItem` 对齐写成 `string | null`：后端 `DictResponse` 的这两个字段本就可为 null，
+   * 而下面两个取值函数一直用 `?? ''` 兜着——类型不写 null 只是"看着更安全"，实际会把
+   * 已经正确处理 null 的调用方（如拿 `SeriesItem` 直接调 seriesKeyFromGroup）挡在编译期。
+   */
+  nameEn?: string | null;
   /** URL 标识（可能缺失 → 调用方回退用 name 拼链接）。 */
-  slug?: string;
+  slug?: string | null;
   count: number;
   image?: string;
 }

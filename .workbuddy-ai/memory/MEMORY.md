@@ -218,6 +218,13 @@
 
 ## 业务口径
 
+- **系列（6 个）**：1条形 `one-bar` / 2条形 `two-bar` / Gola C型 `gola-c` / 旋钮 `knob` / 嵌入式 `recessed` /
+  隐藏式 `concealed`。`?series=` 用 **slug**（各语言一致），旧链接可能用中文名 → 两边都兼容
+  （`matchesSeries`）。**显示名与链接键一律用 `lib/catalog.ts` 的 `seriesDisplayName(group, lang)` /
+  `seriesKeyFromGroup(group)`**，别在页面里再写一套（前端类型 `SeriesItem`/`SeriesGroup` 的
+  `nameEn`/`slug` 是**可空**的，取值函数内部已 `?? ''` 兜底）。
 - 多语言 10 种，**SEO 只做 en**（爬虫不带 cookie 永远拿 en）；`/[lang]/` 路由化与 hreflang 未拍板（OP-38）。
 - 敏感文件口径：**含密钥/凭据的文档算敏感**（用户 2026-09-15 确认），走私有存储 + 预签名下载。
 - 新闻前台排序：`sortOrder asc → publishedAt desc → createdAt desc`（页面显示 publishedAt，别退回 createdAt）。
+- `/download` 的两份 PDF（整本 2026 目录 + `closet-accessories.pdf`）**都不对应任何系列**——
+  "按系列拆分目录"缺素材，要做得先有分册 PDF（OP-17 的这半已登记）。

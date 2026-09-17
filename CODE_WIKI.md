@@ -491,7 +491,7 @@ MySQL 8.x
 | `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤、弹窗看详情 |
 | `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤、弹窗读全文；输出 `CollectionPage` + `ItemList` |
 | `/contact` | Client | 联系表单；支持 URL 参数预填(`?subject=&message=`)用于"定制"跳转 |
-| `/download` | Client | 资源下载 + 视频预览 + EmailCaptureModal 邮箱采集 |
+| `/download` | Client | 资源下载 + 视频预览 + EmailCaptureModal 邮箱采集；系列区块**每系列一张卡片**链到该系列筛选后的列表（`/products?series=<slug>`，OP-17；显示名与链接键复用 `lib/catalog.ts` 的 `seriesDisplayName` / `seriesKeyFromGroup`） |
 | `/login` | Client | 贸易买家登录，成功后按角色跳转(ADMIN→`/admin`，否则 `/`) |
 | `/register` | Client | 注册申请(含 country/position/source 选项) |
 | `/admin/*` | Client | 后台管理(独立布局，无 Navbar/Footer) |
