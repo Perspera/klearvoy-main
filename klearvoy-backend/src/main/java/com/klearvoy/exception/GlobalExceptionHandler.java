@@ -22,6 +22,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -118,6 +119,27 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Object>> handleMissingParam(
             MissingServletRequestParameterException ex, HttpServletRequest request) {
         log.warn("Missing param '{}' [{} {}]", ex.getParameterName(), request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, request);
+    }
+
+    /**
+     * 路径变量 / 查询参数的**类型**不匹配（`/api/products/abc`、`?page=abc`）→ 400。
+     *
+     * <p>此前没有这一条，异常落到兜底的 {@code Exception} 分支 → **500 且 log.error**。
+     * 实测（本地真实后端，2026-09-17）13 处参数都能被一串非数字打成 500：
+     * `/api/products/{id}`、`/api/products?page|size|seriesId=`、`/api/products/admin/{id}`、
+     * `/api/files/{id}/download-url`、`/api/admin/{cases,news}/{id}`、
+     * `PUT /api/{series,materials,installation-methods}/{id}`、`/api/admin/users/{id}/status`。
+     *
+     * <p>两个后果：① 调用方看到的是"服务器内部错误，请稍后重试"——**误导**，这明明是请求形状不对；
+     * ② 5xx 是错误率与告警的输入，任何人都能凭构造 URL 灌噪声，真实的 500 会被淹掉。
+     * 类型转换失败属于客户端错误，一律 4xx。
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        // 只记参数名，不记取值：查询串里的值可能是凭据类参数，而路径变量的值本就在 URI 里。
+        log.warn("Type mismatch for '{}' [{} {}]", ex.getName(), request.getMethod(), request.getRequestURI());
         return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, request);
     }
 
