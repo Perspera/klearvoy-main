@@ -514,7 +514,11 @@ class ApiClient {
     return this.handleResponse<DownloadUrlResponse>(response);
   }
 
-  async getSeries(): Promise<ApiResponse<{ id: number; name: string; description?: string }[]>> {
+  // nameEn/slug 来自后端 DictResponse（V2 迁移新增，OP-06）：`?series=<slug>` 过滤与
+  // 多语言标签都要用它们。此前类型只声明了 id/name/description，调用方只能靠 unknown 双重断言绕过。
+  async getSeries(): Promise<
+    ApiResponse<{ id: number; name: string; nameEn?: string | null; slug?: string | null; description?: string }[]>
+  > {
     const response = await this.request(`${API_BASE_URL}/api/series`, {
       method: 'GET',
       headers: this.getHeaders(),
