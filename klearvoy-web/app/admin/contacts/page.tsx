@@ -1,26 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { apiClient, ContactResponse } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { XMark } from '@/components/icons';
 
+/** 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。 */
+async function loadContacts(): Promise<ContactResponse[]> {
+  const r = await apiClient.getContacts(0, 100);
+  if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
+  const d = r.data as { content?: ContactResponse[] } | ContactResponse[];
+  return Array.isArray(d) ? d : d.content && Array.isArray(d.content) ? d.content : [];
+}
+
 export default function AdminContacts() {
-  const [contacts, setContacts] = useState<ContactResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [selected, setSelected] = useState<ContactResponse | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
 
-  const fetchContacts = async () => {
-    setLoading(true); setError('');
-    try { const r = await apiClient.getContacts(0, 100); if (r.success && r.data) { const d = r.data as { content?: ContactResponse[] } | ContactResponse[]; setContacts(Array.isArray(d) ? d : d.content && Array.isArray(d.content) ? d.content : []); } } catch { setError('获取列表失败'); }
-    finally { setLoading(false); }
-  };
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchContacts(); }, []);
+  const { data, loading, error, setError, reload: fetchContacts } = useAdminFetch(
+    loadContacts,
+    [],
+    '获取列表失败',
+  );
+  const contacts = data ?? [];
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 

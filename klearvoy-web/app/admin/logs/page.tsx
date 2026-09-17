@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 interface LogEntry {
@@ -40,29 +41,25 @@ const ACTION_COLORS: Record<string, { bg: string; color: string }> = {
 };
 
 export default function AdminLogs() {
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
   const [actionFilter, setActionFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true); setError('');
-    try {
+  // 取数走 lib/useAdminFetch（OP-12）：页码 / 筛选一变即重新取数，effect 里不再直接 setState。
+  const { data, loading, error, setError, reload } = useAdminFetch(
+    async () => {
       const r = await apiClient.getOperationLogs(page, 20, actionFilter || undefined, typeFilter || undefined);
-      if (r.success && r.data) {
-        setLogs((r.data.content as LogEntry[] | undefined) ?? []);
-        setTotalPages(r.data.totalPages || 0);
-      }
-    } catch {
-      setError('获取日志失败');
-    } finally { setLoading(false); }
-  }, [page, actionFilter, typeFilter]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchLogs(); }, [fetchLogs]);
+      if (!r.success || !r.data) throw new Error(r.message || '获取日志失败');
+      return {
+        items: (r.data.content as LogEntry[] | undefined) ?? [],
+        totalPages: r.data.totalPages || 0,
+      };
+    },
+    [page, actionFilter, typeFilter],
+    '获取日志失败',
+  );
+  const logs = data?.items ?? [];
+  const totalPages = data?.totalPages ?? 0;
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' };
 
@@ -73,7 +70,7 @@ export default function AdminLogs() {
         <p className="text-sm mt-0.5" style={adminTextMuted}>查看管理员操作记录和审计追踪</p>
       </div>
 
-      {error && <InlineError message={error} onClose={() => setError('')} onRetry={() => { setError(''); fetchLogs(); }} />}
+      {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}
 
       {/* Filters */}
       <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
