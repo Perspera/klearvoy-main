@@ -172,9 +172,9 @@ export default function DownloadClient() {
               <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-2">{t('download.productResources')}</p>
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
-            {/* 按系列列出入口：每个系列链到**该系列筛选后的**产品列表。
+            {/* 按系列列出入口：每个系列链到该系列的落地页（独立路径 + 自己的 metadata）。
                 此前这里是一排都指向 `/products`（未筛选）的按钮——点了"1条形"却落到全部产品，
-                等于这个区块没起作用。链接键优先 slug（`?series=one-bar`），旧数据没 slug 才回退中文名；
+                等于这个区块没起作用。链接键优先 slug（`/series/one-bar`），旧数据没 slug 才回退中文名；
                 显示名按当前语言取（seriesDisplayName），与 /products 的筛选条同一口径。
                 资料（PDF）本身没法按系列拆：catalogs 下只有整本目录与一份衣柜配件目录，
                 后者不对应任何系列——所以系列在这里是"产品入口"，不是"目录分册"。 */}
@@ -182,7 +182,7 @@ export default function DownloadClient() {
               {productSeries.map(s => (
                 <Link
                   key={s.id}
-                  href={`/products?series=${encodeURIComponent(seriesKeyFromGroup(s))}`}
+                  href={`/series/${encodeURIComponent(seriesKeyFromGroup(s))}`}
                   className="group flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-5 py-4 transition-colors hover:border-zinc-300 hover:bg-zinc-100">
                   <span className="text-sm font-medium text-zinc-900">{seriesDisplayName(s, lang)}</span>
                   <ArrowRight size={16} className="shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5" />

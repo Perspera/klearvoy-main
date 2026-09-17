@@ -11,6 +11,7 @@ import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 import type { CatalogProduct } from './catalog';
 import {
+  findSeriesByKey,
   groupBySeries,
   productDisplayName,
   productImages,
@@ -603,5 +604,52 @@ describe('productSpecs（参数表顺序与空槽）', () => {
   it('label 走传入的 t 函数（文案语言由调用方决定）', () => {
     const specs = productSpecs(p({ seriesName: 'x' }), fakeT);
     expect(specs[0].label).toBe('label:productDetail.series');
+  });
+});
+
+/**
+ * 系列落地页的 URL 键匹配（OP-24）。
+ *
+ * 这套匹配必须与 `seriesKeyFromGroup`（生成链接键）**互为逆运算** —— 否则会出现
+ * "首页磁贴点得进去，把同一个 URL 发给客户却 404"这种只在某一条路径上复现的坏法。
+ */
+describe('findSeriesByKey（系列页 URL 键匹配）', () => {
+  const dict = [
+    { id: 1, name: '1条形', nameEn: '1-Bar Handle Series', slug: 'one-bar' },
+    { id: 2, name: 'Gola C型', nameEn: 'Gola C Profile', slug: 'gola-c' },
+    // 旧数据：V2 迁移之前建的系列没有 slug / 英文名
+    { id: 3, name: '隐藏式拉手', nameEn: null, slug: null },
+  ];
+
+  it('按 slug 命中', () => {
+    expect(findSeriesByKey(dict, 'one-bar')?.id).toBe(1);
+    expect(findSeriesByKey(dict, 'gola-c')?.id).toBe(2);
+  });
+
+  it('没有 slug 的旧数据按系列名命中（中文名进 URL 也要能打开）', () => {
+    expect(findSeriesByKey(dict, '隐藏式拉手')?.id).toBe(3);
+  });
+
+  it('前后空白不影响命中（URL 里带进来的是编码后的值）', () => {
+    expect(findSeriesByKey(dict, '  one-bar  ')?.id).toBe(1);
+  });
+
+  it('找不到 / 空键返回 null，由调用方决定 404', () => {
+    expect(findSeriesByKey(dict, 'not-a-series')).toBeNull();
+    expect(findSeriesByKey(dict, '')).toBeNull();
+    expect(findSeriesByKey(dict, '   ')).toBeNull();
+    expect(findSeriesByKey([], 'one-bar')).toBeNull();
+  });
+
+  it('不做大小写归一（URL 拼错必须 404，而不是静默命中另一个系列）', () => {
+    expect(findSeriesByKey(dict, 'One-Bar')).toBeNull();
+  });
+
+  it('与 seriesKeyFromGroup 互为逆运算：字典里每个系列都能用它生成的键找回自己', () => {
+    for (const item of dict) {
+      const key = seriesKeyFromGroup(item);
+      expect(key).not.toBe('');
+      expect(findSeriesByKey(dict, key)?.id, `键 ${key} 找不回自己`).toBe(item.id);
+    }
   });
 });

@@ -1,0 +1,257 @@
+import { cache } from 'react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
+import SeriesProducts from './SeriesProducts';
+import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
+import type { ProductResponse } from '@/lib/api';
+import { findSeriesByKey, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
+import { resolveLang, type SupportedLang } from '@/lib/lang';
+import { dictFor } from '@/lib/locale-dict';
+import { fetchApi } from '@/lib/server-api';
+
+/**
+ * 系列落地页 `/series/<slug>`（OP-24）。
+ *
+ * 为什么需要它：`/products?series=one-bar` 是一个**筛选参数页**——查询串不同但路径相同，
+ * 搜索引擎只认 `/products` 这一个 URL，系列永远无法被单独收录；页面标题也只能是"我们的产品"。
+ * 系列页把同一批产品搬到独立路径上，给出自己的 title/description/canonical 与 ItemList，
+ * 于是"1-Bar Handle Series"可以作为一个词条被检索到。
+ *
+ * **为什么路由挂在 `/series/` 而不是 `/products/<slug>`**：`app/products/[id]` 是一个
+ * 动态段，`/products/one-bar` 会先落进它、再因为 `Number('one-bar')` 是 NaN 而 404。
+ * 两个同级动态段（`[id]` 与 `[slug]`）在同一个路径层级上无法共存。守卫见
+ * `lib/series-page.test.ts`。
+ *
+ * **本段下不要放 `loading.tsx`**（OP-86 的教训）：段级 loading 会形成 Suspense 边界并罩住
+ * 子路由，shell 先以 200 flush，页面里的 `notFound()` 随后就改不动状态码——不存在的系列
+ * 会变成"内容是对的、状态码 200"的软 404。
+ */
+
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
+
+/** 按 cookie 语言取服务端文案。Next 16 的 cookies() 是异步的。 */
+async function currentLang(): Promise<SupportedLang> {
+  const store = await cookies();
+  return resolveLang(store.get('language')?.value);
+}
+
+async function fetchJson<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetchApi(path);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json.success && json.data !== undefined) return json.data as T;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 系列字典（GET /api/series，后端 permitAll）。
+ *
+ * 用 React 的 `cache()` 而不是模块级变量：`generateMetadata` 与页面正文都要用它，
+ * 各取一次就是两次接口调用。`cache()` 的作用域是**单次请求**，不会像模块级 promise
+ * 那样把结果带到下一个请求（`lib/catalog.ts` 的 `seriesPromise` 是浏览器端的，那边可以）。
+ */
+const getSeriesList = cache(async function getSeriesList(): Promise<SeriesItem[]> {
+  return (await fetchJson<SeriesItem[]>('/api/series')) ?? [];
+});
+
+/** 该系列的产品。按 `seriesId` 精确查（后端自 OP-71 起支持），不拉全量再内存过滤。 */
+const getSeriesProducts = cache(async function getSeriesProducts(seriesId: number) {
+  const data = await fetchJson<{ content?: ProductResponse[]; totalElements?: number }>(
+    `/api/products?seriesId=${seriesId}&page=0&size=500`
+  );
+  return {
+    products: Array.isArray(data?.content) ? data.content : [],
+    // 用 totalElements 而不是数组长度：真被 size=500 截断时计数仍然是真实的
+    totalElements: typeof data?.totalElements === 'number' ? data.totalElements : undefined,
+  };
+});
+
+/** 按 URL 键找系列；找不到返回 null（由调用方决定 404）。 */
+async function resolveSeries(slug: string): Promise<SeriesItem | null> {
+  return findSeriesByKey(await getSeriesList(), slug);
+}
+
+/**
+ * canonical 用**系列自己的 key**（slug 优先、没有才回退中文名）而不是请求里的 slug：
+ * 旧数据可能没有 slug，链接里带的是中文名（`/series/1条形`），而字典补上 slug 后同一个系列
+ * 会有两个可访问 URL。canonical 归一化到稳定键上，避免同一内容被收录两次。
+ */
+function canonicalKey(series: SeriesItem): string {
+  return seriesKeyFromGroup(series);
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const series = await resolveSeries(slug);
+  // 找不到时**不在这里 notFound()**：metadata 与页面各调一次，在这里抛会让错误路径重复一遍；
+  // 由页面正文统一 notFound()（Next 16 的元数据是流式化的，在这里 notFound 也不会改状态码）。
+  if (!series) return {};
+
+  const lang = await currentLang();
+  const dict = dictFor(lang);
+  const name = seriesDisplayName(series, lang);
+  const description =
+    (series.description ?? '').trim() || dict.seriesPage.metaDescription.replace('{{series}}', name);
+
+  return {
+    title: name,
+    description,
+    alternates: { canonical: `/series/${encodeURIComponent(canonicalKey(series))}` },
+    openGraph: {
+      ...OPEN_GRAPH_SHARED,
+      url: `${SITE_URL}/series/${encodeURIComponent(canonicalKey(series))}`,
+      title: name,
+      description,
+    },
+    // twitter 与 openGraph 一样是整体替换：不写这块，分享到 X 会沿用首页文案。
+    twitter: {
+      ...TWITTER_SHARED,
+      title: name,
+      description,
+    },
+  };
+}
+
+export default async function SeriesPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  // 语言与系列字典互不依赖，并行取；产品要等拿到 seriesId 之后才能查。
+  const [series, lang] = await Promise.all([resolveSeries(slug), currentLang()]);
+
+  if (!series) notFound();
+
+  const dict = dictFor(lang);
+  const name = seriesDisplayName(series, lang);
+  const { products, totalElements } = await getSeriesProducts(series.id);
+  const count = totalElements ?? products.length;
+  const description =
+    (series.description ?? '').trim() || dict.seriesPage.metaDescription.replace('{{series}}', name);
+
+  // 面包屑结构化数据：与页面可见的面包屑一一对应（Home / Products / 系列名），
+  // 文案按 cookie 语言取，避免与可见文案不一致。
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: dict.productDetail.home, item: SITE_URL },
+      { '@type': 'ListItem', position: 2, name: dict.nav.products, item: `${SITE_URL}/products` },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name,
+        item: `${SITE_URL}/series/${encodeURIComponent(canonicalKey(series))}`,
+      },
+    ],
+  };
+
+  // ItemList 只在真的取到产品时输出（与 /cases 同一口径）：空列表上声明 ItemList
+  // 等于告诉搜索引擎"这里有一个列表"，而页面上只有空态。
+  const itemListJsonLd =
+    products.length > 0
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name,
+          numberOfItems: products.length,
+          itemListElement: products.map((p, i) => ({
+            '@type': 'ListItem',
+            position: i + 1,
+            name: (lang === 'zh' ? p.nameCn || p.nameEn : p.nameEn || p.nameCn) || '',
+            url: `${SITE_URL}/products/${p.id}`,
+          })),
+        }
+      : null;
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      {itemListJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
+        />
+      )}
+
+      <div className="min-h-dvh bg-white">
+        <section className="bg-white">
+          <div className="mx-auto max-w-7xl px-6 lg:px-8">
+            {/* 面包屑 — 与上面输出的 BreadcrumbList JSON-LD 一一对应 */}
+            <nav aria-label="Breadcrumb" className="py-6 text-sm text-zinc-600">
+              <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <li>
+                  <Link href="/" className="transition-colors hover:text-zinc-900">
+                    {dict.productDetail.home}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="text-zinc-300">
+                  /
+                </li>
+                <li>
+                  <Link href="/products" className="transition-colors hover:text-zinc-900">
+                    {dict.nav.products}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="text-zinc-300">
+                  /
+                </li>
+                <li aria-current="page" className="text-zinc-900">
+                  {name}
+                </li>
+              </ol>
+            </nav>
+
+            <header className="pb-10">
+              <h1 className="mb-3 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">
+                {name}
+              </h1>
+              <p className="max-w-2xl text-zinc-600">{description}</p>
+              {count > 0 && (
+                <p className="mt-4 text-sm text-zinc-500">
+                  {dict.seriesPage.productCount.replace('{{count}}', String(count))}
+                </p>
+              )}
+            </header>
+
+            {products.length > 0 ? (
+              <div className="pb-16">
+                <SeriesProducts products={products} lang={lang} />
+              </div>
+            ) : (
+              <div className="pb-16 text-center">
+                <h2 className="mb-3 text-lg font-medium text-zinc-700">{dict.seriesPage.empty}</h2>
+                <Link href="/products" className="btn-primary">
+                  {dict.seriesPage.backToAll}
+                </Link>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 与 /products 同一套收尾 CTA：系列页也是"看货"页面，看完了就该有下一步 */}
+        <section className="bg-zinc-50 py-24">
+          <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
+            <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">
+              {dict.home.contactCTA.title}
+            </h2>
+            <p className="mb-8 text-zinc-600">{dict.home.contactCTA.subtitle}</p>
+            <Link href="/contact" className="btn-primary">
+              {dict.home.contactCTA.button}
+            </Link>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

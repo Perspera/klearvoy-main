@@ -78,27 +78,58 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // 而 sitemap 里同时出现"请收录"和"不要收录"是自相矛盾的信号。
   ];
 
-  // 产品详情页（/products/[id]）。取数失败静默降级：只返回静态页。
+  // 产品详情页（/products/[id]）与系列落地页（/series/<key>，OP-24）都是动态条目。
+  // 两者**各自**静默降级：某一类取不到时另一类照常输出，且绝不让 sitemap 路由 500
+  // （后端重启窗口里爬虫仍能拿到静态页列表）。
+  const dynamicPages: MetadataRoute.Sitemap = [];
+
   try {
     const res = await fetchApi('/api/products?page=0&size=500');
     if (res.ok) {
       const data: unknown = await res.json();
       const content = (data as { data?: { content?: { id?: number }[] } })?.data?.content;
       if (Array.isArray(content)) {
-        const productPages: MetadataRoute.Sitemap = content
-          .filter((p): p is { id: number } => typeof p?.id === 'number')
-          .map((p) => ({
-            url: `${baseUrl}/products/${p.id}`,
-            lastModified,
-            changeFrequency: 'weekly' as const,
-            priority: 0.7,
-          }));
-        return [...staticPages, ...productPages];
+        dynamicPages.push(
+          ...content
+            .filter((p): p is { id: number } => typeof p?.id === 'number')
+            .map((p) => ({
+              url: `${baseUrl}/products/${p.id}`,
+              lastModified,
+              changeFrequency: 'weekly' as const,
+              priority: 0.7,
+            }))
+        );
       }
     }
   } catch {
     // 后端不可达（构建/启动早期、后端重启窗口）：sitemap 仍输出静态页
   }
 
-  return staticPages;
+  // 系列落地页（OP-24）：只收录**有 URL 键**的系列，键优先 slug（各语言一致），
+  // 旧数据没有 slug 时回退中文名 —— 那种 URL 是带百分号编码的中文，能收录但不美观；
+  // 后台补齐 slug 后这里会自动变成干净路径，不需要改代码。
+  try {
+    const res = await fetchApi('/api/series');
+    if (res.ok) {
+      const data: unknown = await res.json();
+      const list = (data as { data?: { name?: string; slug?: string | null }[] })?.data;
+      if (Array.isArray(list)) {
+        dynamicPages.push(
+          ...list
+            .map((s) => (s?.slug ?? '').trim() || (s?.name ?? '').trim())
+            .filter((key) => key !== '')
+            .map((key) => ({
+              url: `${baseUrl}/series/${encodeURIComponent(key)}`,
+              lastModified,
+              changeFrequency: 'weekly' as const,
+              priority: 0.7,
+            }))
+        );
+      }
+    }
+  } catch {
+    // 同上：系列字典不可达时只是少几个条目，静态页与产品页照常输出
+  }
+
+  return [...staticPages, ...dynamicPages];
 }
