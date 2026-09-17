@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import HomeClient from './HomeClient';
+import LatestNews from '@/components/home/LatestNews';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
 /**
@@ -50,5 +51,8 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <HomeClient />;
+  // 「最新动态」区块（OP-25）作为插槽传给客户端组件：它本身是服务端组件（要在首屏 HTML
+  // 里就有内容），而首页正文是客户端组件。服务端取数失败或没有已发布新闻时它返回 null，
+  // 于是这里什么都不渲染 —— 首页不会出现空的区块占位。
+  return <HomeClient latestNews={<LatestNews />} />;
 }
