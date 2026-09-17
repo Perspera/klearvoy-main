@@ -83,7 +83,7 @@ export default function AdminEditProduct() {
         <p className="mb-6" style={adminTextMuted}>请通过产品列表访问编辑页面</p>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
-          style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}>
+          style={{ background: '#18181b', color: '#fff' }}>
           <ArrowLeft size={20} />
           返回产品列表
         </button>
@@ -113,7 +113,7 @@ export default function AdminEditProduct() {
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>{fetchError || '产品不存在'}</h3>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer mt-4"
-          style={{ background: 'linear-gradient(135deg, #06d6f0, #a855f7)', color: '#fff' }}>
+          style={{ background: '#18181b', color: '#fff' }}>
           返回产品列表
         </button>
       </div>

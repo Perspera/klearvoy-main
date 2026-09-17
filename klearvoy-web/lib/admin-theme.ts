@@ -6,11 +6,6 @@ export const adminText: CSSProperties = { color: 'var(--admin-text)' };
 export const adminTextSecondary: CSSProperties = { color: 'var(--admin-text-secondary)' };
 export const adminTextMuted: CSSProperties = { color: 'var(--admin-text-muted)' };
 
-export const gradientBtn: CSSProperties = {
-  background: 'linear-gradient(135deg, #06d6f0, #a855f7)',
-  color: '#fff',
-};
-
 export const adminInputStyle: CSSProperties = {
   background: 'var(--admin-bg-hover)',
   border: '1px solid var(--admin-border)',
