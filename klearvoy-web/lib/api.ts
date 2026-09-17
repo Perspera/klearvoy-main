@@ -61,6 +61,16 @@ interface ProductResponse {
   materialName?: string;
   seriesId: number;
   seriesName: string;
+  /**
+   * 系列的英文名与 slug（OP-06 起后端 `ProductResponse` 就返回了，这里此前漏声明）。
+   *
+   * 漏声明的代价不是报错而是**绕过类型**：调用方想按 slug 过滤/拼链接时编译不过，
+   * 只能写 `as unknown as` 双重断言（`getSeries` 那处就发生过），于是类型系统在最需要
+   * 它的地方被关掉了。两者都可空——旧数据没有 slug，取值一律走 `lib/catalog.ts` 的
+   * `seriesKeyFromProduct` / `seriesLabelFromProduct`（内部已 `?? ''` 兜底）。
+   */
+  seriesNameEn?: string | null;
+  seriesSlug?: string | null;
   subtype: string;
   /** 内部字段：仅管理端接口返回（公开接口不包含） */
   status?: string;

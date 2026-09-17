@@ -83,6 +83,8 @@ const REQUIRED_PRODUCT_DETAIL_KEYS = [
   'zoomOut',
   'specsTitle',
   'relatedHint',
+  'inquireSeries',
+  'seriesInquiryMessage',
 ] as const;
 
 describe('i18n 文案完整性（10 种语言）', () => {
@@ -118,6 +120,31 @@ describe('i18n 文案完整性（10 种语言）', () => {
       for (const key of ['galleryCount', 'imageN'] as const) {
         expect(detail[key], `${lang}.productDetail.${key} 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
       }
+    }
+  });
+
+  /**
+   * 「咨询此系列」的预填正文（OP-26）。
+   *
+   * 三件事都会静默坏掉，所以逐条钉住：
+   * 1. **两个占位符缺一不可**——`{{series}}` 是访客语言的显示名（销售看人话），
+   *    `{{slug}}` 是语言无关的键（销售定位型号）；少一个，正文里就会留下
+   *    `{{slug}}` 字面量或只剩一个读不出型号的名字。
+   * 2. **`\n` 必须是两个字符的转义**，不能被写成真实换行（新闻页的 `inquireMessage`
+   *    踩过同一个坑，正文会挤成一行）。
+   * 3. **非中文语言里不得有中文残留**（`inquireSeries` 是按钮文字，会直接显示在页面上）。
+   */
+  it('「咨询此系列」的文案：占位符齐备、带换行、无中文残留', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const detail = dict.productDetail as Record<string, string>;
+      const message = detail.seriesInquiryMessage;
+      expect(message, `${lang}.productDetail.seriesInquiryMessage`).toContain('{{series}}');
+      expect(message, `${lang}.productDetail.seriesInquiryMessage`).toContain('{{slug}}');
+      expect(message.split('\n').length, `${lang}.productDetail.seriesInquiryMessage 缺换行`).toBeGreaterThan(1);
+      expect(detail.inquireSeries.trim().length, `${lang}.productDetail.inquireSeries 为空`).toBeGreaterThan(0);
+      if (lang === 'zh') continue;
+      expect(detail.inquireSeries, `${lang}.productDetail.inquireSeries 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(message, `${lang}.productDetail.seriesInquiryMessage 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
     }
   });
 });

@@ -9,7 +9,7 @@ import type { ProductResponse } from '@/lib/api';
 import { productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
-import { ChartPie, ChevronEnd, ChevronStart, Download, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
+import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
 
 /**
  * 产品详情页（客户端壳）。
@@ -52,6 +52,20 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
     // type=custom 显式声明预填类型（同 ProductsClient：靠嗅探文案的旧做法只在中文/英文下生效）。
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
   };
+
+  /**
+   * 「咨询此系列」：系列 chip 旁边直接开一条询价路径，落到联系页并预填系列名与 slug。
+   *
+   * 为什么显式传 `?type=project`：联系页的预填解析（`lib/contact-prefill.ts`）此前靠**嗅探
+   * 预填文案的语言**判断类型，于是只有中文/英文能命中，其余 8 种语言下"咨询类型"下拉框
+   * 与提示条都不生效——案例页发的 'Project Inquiry'（英文）也从来没命中过。现在类型由发起页
+   * 显式声明，文案嗅探只作旧链接兜底。**别再退回嗅探**。
+   *
+   * 为什么把 slug 也带上：slug 各语言一致（`one-bar`/`gola-c`…），销售据此能唯一定位系列，
+   * 而正文里的显示名会随访客语言变化（中文访客看到"1条形"，俄语访客看到 "1-Bar Handle Series"）。
+   */
+  const seriesKey = seriesKeyFromProduct(product);
+  const seriesInquiryHref = `/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('productDetail.seriesInquiryMessage', { series: seriesLabelFromProduct(product, lang), slug: seriesKey }))}`;
 
   const secondaryButton = 'btn-secondary flex-1';
 
@@ -159,12 +173,22 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             {/* Info — 2/5 on desktop */}
             <div className="flex flex-col lg:col-span-2">
               {product.seriesName && (
-                <Link
-                  // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
-                  href={`/products?series=${encodeURIComponent(seriesKeyFromProduct(product))}`}
-                  className="mb-4 inline-flex min-h-11 w-fit items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  {seriesLabelFromProduct(product, lang)}
-                </Link>
+                <div className="mb-4 flex flex-wrap items-center gap-2">
+                  <Link
+                    // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
+                    href={`/products?series=${encodeURIComponent(seriesKey)}`}
+                    className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                    {seriesLabelFromProduct(product, lang)}
+                  </Link>
+                  {/* 系列 chip 只负责"看该系列的产品"，这里补一条"直接问该系列"——
+                      两条路紧挨着，访客不必先跳到列表页再找联系方式。 */}
+                  <Link
+                    href={seriesInquiryHref}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-zinc-200 px-3 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:text-zinc-900">
+                    <Envelope size={14} />
+                    {t('productDetail.inquireSeries')}
+                  </Link>
+                </div>
               )}
               <h1 className="mb-2 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{productName}</h1>
               <p className="mb-8 text-sm text-zinc-600">{t('productDetail.code')}: <span className="tabular-nums text-zinc-900">{product.companyCode}</span></p>

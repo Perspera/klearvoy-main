@@ -526,6 +526,9 @@ export default {
     home: 'Início',
     customize: 'Personalizar',
     customizeMessage: "Gostaria de personalizar: {{name}}\nCódigo: {{code}}\n\nPor favor, me diga mais detalhes...",
+    // 「咨询此系列」入口：正文预填系列显示名与 slug（slug 各语言一致，销售据此定位型号）。
+    inquireSeries: 'Falar sobre esta série',
+    seriesInquiryMessage: 'Gostaria de saber mais sobre a série «{{series}}» ({{slug}}).\n\nEnviem, por favor, os modelos disponíveis, preços e prazos de entrega.',
     code: 'Código',
     installation: 'Instalação',
     subtype: 'Subtipo',
