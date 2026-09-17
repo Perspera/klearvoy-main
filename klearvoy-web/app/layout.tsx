@@ -63,8 +63,19 @@ export const metadata: Metadata = {
 
   // ===== URL 信息 =====
   metadataBase: new URL(SITE_URL),
-  // 全站只有一套 URL（语言由客户端 cookie/localStorage 切换），不存在 /en、/zh 路由，
-  // 因此不声明 languages alternates —— 指向不存在路径会污染索引。
+  /**
+   * 全站只有一套 URL（语言由客户端 cookie/localStorage 切换），不存在 /en、/zh 路由，
+   * 因此**不声明** `languages` alternates —— 指向不存在路径会污染索引。
+   *
+   * **SEO 只做 en（OP-23 的拍板口径）**：`lib/lang.ts` 的 `DEFAULT_LANG = 'en'`，
+   * 而爬虫不带 cookie，所以它们拿到的永远是英文页面（`html lang="en"` + 英文 title/description）。
+   * zh 及其余 9 种语言对搜索引擎**不可见**，这是有意接受的取舍：
+   * 要做多语言 SEO 需要 `/[lang]/` 真实路由 + hreflang + 各自的 canonical（OP-38），
+   * 那会改动全部现有路由与所有内链，按当前市场优先级不值得。
+   *
+   * ⚠️ 这条口径与 `lib/seo.test.ts` 的守卫是**双向**的：一旦真的加了 `/[lang]/` 路由，
+   * 守卫会要求同时补上 hreflang —— 免得"加了路由却忘了声明"这种半成品上线。
+   */
   alternates: {
     canonical: SITE_URL,
   },
