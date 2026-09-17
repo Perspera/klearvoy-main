@@ -283,15 +283,20 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 const name = getName(c);
                 const desc = getDesc(c);
                 return (
-                  <article key={c.id} className="group overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
-                    {/* 卡片主体是真正的 <button>：此前是带 onClick 的 <div>，键盘完全不可用。
-                        可点击范围收敛到卡片主体（没有嵌套交互元素），命中区远超 44px。 */}
+                  <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+                    {/* 整卡可点：铺满卡片的原生 <button>（内容为空，可访问名来自 aria-label）。
+                        为什么不用"按钮包住内容"：<button> 里放 <h3>/<div> 既是无效的 phrasing content，
+                        读屏也**不会**把按钮内部的 h3 当标题暴露出来 —— 于是"标题层级"与"整卡可点"两者都要不到。
+                        覆盖式按钮让标题保持真标题，整卡命中区与键盘可达性照旧（与新闻页 NewsClient 同一口径）。
+                        注：本文件的"按钮内不得嵌块级/标题元素"由 lib/a11y.test.ts 守卫。 */}
                     <button
                       type="button"
                       onClick={() => openCase(c)}
                       aria-haspopup="dialog"
                       aria-label={t('cases.viewDetailsLabel', { name })}
-                      className="flex w-full cursor-pointer flex-col text-start sm:flex-row">
+                      className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
+                    />
+                    <div className="flex flex-col sm:flex-row">
                       <div className="relative h-56 w-full shrink-0 overflow-hidden bg-zinc-50 sm:h-auto sm:w-60">
                         {c.image ? (
                           <Image src={c.image} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
@@ -312,7 +317,7 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                           <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                         </span>
                       </div>
-                    </button>
+                    </div>
                   </article>
                 );
               })}
