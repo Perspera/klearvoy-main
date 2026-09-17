@@ -486,8 +486,8 @@ MySQL 8.x
 |---|---|---|
 | `/` | Client | 首页：Hero、关于简介、6 产品分类卡片、3 段工厂视频播放器(自定义进度条+播放列表)、CTA |
 | `/about` | Client | 公司介绍：Hero + 故事 + 4 项优势 |
-| `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成） |
-| `/products/[id]` | Server+Client+Skeleton | 服务端取产品 + 同系列相关产品(`GET /api/products?seriesId={id}&size=8`，排除当前产品后取最多 4 条，OP-71 起不再拉全量 500)，`notFound()` 兜底；loading 为骨架屏 |
+| `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成）；骨架由**页面内** `<Suspense>` 提供（`ProductsSkeleton.tsx`，OP-86 起不再用段级 `loading.tsx`） |
+| `/products/[id]` | Server+Client | 服务端取产品 + 同系列相关产品(`GET /api/products?seriesId={id}&size=8`，排除当前产品后取最多 4 条，OP-71 起不再拉全量 500)，`notFound()` 兜底给 404；**上方不能有段级 `loading.tsx`**（否则软 404，见下方 ⚠️） |
 | `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤、弹窗看详情 |
 | `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤、弹窗读全文；输出 `CollectionPage` + `ItemList` |
 | `/contact` | Client | 联系表单；支持 URL 参数预填(`?subject=&message=`)用于"定制"跳转 |
@@ -498,13 +498,15 @@ MySQL 8.x
 
 **布局行为**：`ClientLayout` 中 `standalonePaths = ['/admin','/login','/register']`，三类路径不渲染公共 Navbar/Footer。
 
-> ⚠️ **段级 `loading.tsx` 会让 `notFound()` 变成 200（软 404）**——写新路由时的口径（OP-86 实测）。
-> 段级 `loading.tsx` 会在页面数据就绪前先把 shell 以 **200** flush 出去，之后页面里再调 `notFound()`
-> 就改不动状态码了（内容是对的 not-found UI，但状态码是 200）。对照探针实测：同一路由**去掉 loading.tsx
-> → 不存在 id 正常 404**；留着 → 200。**`generateMetadata` 不是解**（Next 16 元数据是流式化的，
-> 在那里 `notFound()` 同样是 200）。
-> 所以：**要么别在这个段放 `loading.tsx`，要么接受"不存在的资源返回 200"**（`/products/[id]` 当前是后者，
-> 响应带 not-found 页自带的 `noindex`，索引风险被挡住；取舍见跟踪表 OP-86）。
+> ⚠️ **段级 `loading.tsx` 会让 `notFound()` 变成 200（软 404）**——写新路由时的口径（OP-86 实测，已修）。
+> **任何祖先段**的 `loading.tsx` 都会形成 Suspense 边界并罩住所有子路由：边界让 shell 先以 **200**
+> flush 出去，之后页面里再调 `notFound()` 就改不动状态码（内容是对的 not-found UI，状态码是 200）。
+> 实测：`/products/[id]` 上方有两道边界（`app/products/[id]/loading.tsx` 与 `app/products/loading.tsx`），
+> **两道都去掉**后才恢复 404——只删叶子那道没用。
+> **所以**：要 `notFound()` 生效，页面上方不能有任何段级 `loading.tsx`。需要骨架时把它放进**页面内部**
+> 的 `<Suspense>`（`/products` 就是这么做的：`ProductsSkeleton.tsx` + `page.tsx` 里的 `<Suspense>`，
+> 列表照样有骨架、详情页恢复 404）。
+> `generateMetadata` 不是解：Next 16 元数据是流式化的，在那里 `notFound()` 同样是 200。
 > 另：`_` 前缀的目录在 App Router 里是**私有文件夹、不参与路由**——写探针路由别用下划线开头。
 
 > **注（已核实，2026-09）**：旧版维基记载 `/products` 前台列表页提供「搜索 + 材质/系列/安装方式筛选 + 排序」，**与实现不符**，已核实并更正：该页实际只有**系列**与**材质**两组筛选，全部在客户端完成，筛选状态同步到地址栏 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退；**没有搜索框，也没有排序控件，也没有安装方式筛选**。后端 `GET /api/products` 虽然支持 `page`/`size`/`search`/`sortBy`/`sortDir`，但前台未接入前三个以外的用法（该页固定 `page=0&size=500`，筛选在客户端二次处理）。

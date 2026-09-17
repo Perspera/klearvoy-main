@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import ProductsClient from './ProductsClient';
+import ProductsSkeleton from './ProductsSkeleton';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
@@ -86,13 +88,18 @@ function firstParam(value: string | string[] | undefined): string | null {
   return value ?? null;
 }
 
-export default async function ProductsPage({
-  searchParams,
-}: {
-  // Next 16：searchParams 是 Promise，必须 await。
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
-}) {
-  const params = await searchParams;
+/**
+ * 列表页的数据部分。
+ *
+ * **为什么把它单独拆出来放进页面内的 `<Suspense>`**（OP-86）：服务端要等后端全量拉取
+ * （`size=500`、`cache:'no-store'`）才吐 HTML，期间不能白屏，所以要有一个骨架兜着。
+ * 以前这个骨架放在**段级** `app/products/loading.tsx` 里 —— 段级边界会被**所有子路由继承**，
+ * 于是 `/products/[id]` 也套在这道边界下：shell 先以 200 flush，页面里再调 `notFound()`
+ * 就改不动状态码，不存在的产品 URL 全部返回 200（软 404，实测确认）。
+ * 骨架挪进页面内之后：列表照样有骨架，而详情页头上没有边界、`notFound()` 能正常给出 404。
+ * （详情页自己的 `app/products/[id]/loading.tsx` 同理已删除，否则那道边界又会罩住它。）
+ */
+async function ProductsContent({ params }: { params: { [key: string]: string | string[] | undefined } }) {
   const { products, totalElements, error } = await getProducts();
 
   return (
@@ -105,5 +112,20 @@ export default async function ProductsPage({
       initialSeries={firstParam(params.series)}
       initialMaterial={firstParam(params.category)}
     />
+  );
+}
+
+export default async function ProductsPage({
+  searchParams,
+}: {
+  // Next 16：searchParams 是 Promise，必须 await。
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+
+  return (
+    <Suspense fallback={<ProductsSkeleton />}>
+      <ProductsContent params={params} />
+    </Suspense>
   );
 }
