@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { apiClient, type ProductResponse, type ProductUpdateRequest } from '@/lib/api';
+import { apiClient, type ProductUpdateRequest } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 import { ArrowLeft, ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
@@ -13,46 +14,41 @@ export default function AdminEditProduct() {
   const productId = params.id as string;
   const numericId = parseInt(productId);
 
-  const [product, setProduct] = useState<ProductResponse | null>(null);
-  const [initialData, setInitialData] = useState<ProductFormData | undefined>();
-  const [existingImages, setExistingImages] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const fetchProduct = useCallback(async () => {
-    setLoading(true);
-    try {
+  /**
+   * 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
+   * 表单初值与已有图片都由取数结果派生——旧写法用两个 state 承接，等于把同一份数据存了两遍。
+   * `fetchError` 同时承载"取不到产品"和"保存失败（含 409）"，与旧写法一致。
+   */
+  const { data, loading, error: fetchError, setError: setFetchError } = useAdminFetch(
+    async () => {
       const response = await apiClient.getAdminProductById(numericId);
-      if (response.success && response.data) {
-        const p = response.data;
-        setProduct(p);
-        setInitialData({
-          companyCode: p.companyCode,
-          nameCn: p.nameCn,
-          nameEn: p.nameEn,
-          installationMethod: p.installationMethod,
-          material: p.material,
-          seriesId: p.seriesId,
-          subtype: p.subtype,
-          status: p.status ?? '正常',
-          remark: p.remark ?? '',
-        });
-        if (p.images && p.images.length > 0) {
-          setExistingImages(p.images);
-        } else if (p.imagePath) {
-          setExistingImages([p.imagePath]);
-        }
-      }
-    } catch {
-      setFetchError('获取产品信息失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [productId]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchProduct(); }, [fetchProduct]);
+      if (!response.success || !response.data) throw new Error(response.message || '获取产品信息失败');
+      const p = response.data;
+      const initialData: ProductFormData = {
+        companyCode: p.companyCode,
+        nameCn: p.nameCn,
+        nameEn: p.nameEn,
+        installationMethod: p.installationMethod,
+        material: p.material,
+        seriesId: p.seriesId,
+        subtype: p.subtype,
+        status: p.status ?? '正常',
+        remark: p.remark ?? '',
+      };
+      return {
+        product: p,
+        initialData,
+        existingImages: p.images && p.images.length > 0 ? p.images : p.imagePath ? [p.imagePath] : [],
+      };
+    },
+    [numericId],
+    '获取产品信息失败',
+  );
+  const product = data?.product ?? null;
+  const initialData = data?.initialData;
+  const existingImages = data?.existingImages ?? [];
 
   const handleSubmit = async (data: ProductFormData, uploadedUrls: string[]) => {
     // 乐观锁（OP-49）：必须回传读取时的版本号。取不到就明确失败，而不是发一个

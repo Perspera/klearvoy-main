@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
+import { useState, useRef, type ReactNode } from 'react';
 import { apiClient, type FileResponse } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 import { InlineError, ListLoading } from '@/components/admin/ListState';
@@ -30,12 +31,8 @@ const TYPE_ICONS: Record<string, string> = {
 };
 
 export default function AdminFiles() {
-  const [files, setFiles] = useState<FileResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -44,20 +41,19 @@ export default function AdminFiles() {
   const [uploading, setUploading] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
 
-  const fetchFiles = useCallback(async () => {
-    setLoading(true); setError('');
-    try {
+  // 取数走 lib/useAdminFetch（OP-12）：页码 / 搜索词 / 类型一变即重新取数，
+  // effect 里不再直接 setState，也不需要白条 disable。
+  const { data, loading, error, setError, reload: fetchFiles } = useAdminFetch(
+    async () => {
       const r = await apiClient.getAllFiles(page, 20, search || undefined, typeFilter || undefined);
-      if (r.success && r.data) {
-        setFiles(r.data.content || []);
-        setTotalPages(r.data.totalPages || 0);
-      }
-    } catch { setError('获取文件列表失败'); }
-    finally { setLoading(false); }
-  }, [page, search, typeFilter]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchFiles(); }, [fetchFiles]);
+      if (!r.success || !r.data) throw new Error(r.message || '获取文件列表失败');
+      return { files: r.data.content || [], totalPages: r.data.totalPages || 0 };
+    },
+    [page, search, typeFilter],
+    '获取文件列表失败',
+  );
+  const files = data?.files ?? [];
+  const totalPages = data?.totalPages ?? 0;
 
   const handleDelete = async (f: FileResponse) => {
     if (!confirm(`确定删除 ${f.originalName}？`)) return;

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { apiClient } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 
 type DictItem = { id: number; code?: string; name: string; description?: string; version?: number };
 type TabKey = 'series' | 'material' | 'install';
@@ -15,22 +16,22 @@ const api: Record<TabKey, { list: () => Promise<{ success: boolean; data?: unkno
 
 export default function AdminDict() {
   const [activeTab, setActiveTab] = useState<TabKey>('series');
-  const [items, setItems] = useState<DictItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [editing, setEditing] = useState<DictItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ code: '', name: '', description: '' });
 
-  const fetch = useCallback(async () => {
-    setLoading(true);
-    try { const r = await api[activeTab].list(); if (r.success && Array.isArray(r.data)) setItems(r.data as DictItem[]); } catch { setError('获取数据失败'); }
-    finally { setLoading(false); }
-  }, [activeTab]);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetch(); }, [fetch]);
+  // 取数走 lib/useAdminFetch（OP-12）：切 tab 即重新取数，effect 里不再直接 setState。
+  const { data, loading, error, setError, reload: fetch } = useAdminFetch(
+    async () => {
+      const r = await api[activeTab].list();
+      if (!r.success || !Array.isArray(r.data)) throw new Error('获取数据失败');
+      return r.data as DictItem[];
+    },
+    [activeTab],
+    '获取数据失败',
+  );
+  const items = data ?? [];
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
   const resetForm = () => { setForm({ code: '', name: '', description: '' }); setAdding(false); setEditing(null); };

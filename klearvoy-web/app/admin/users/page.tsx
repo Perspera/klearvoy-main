@@ -2,40 +2,39 @@
 
 import { useState, useEffect } from 'react';
 import { apiClient, type UserResponse } from '@/lib/api';
+import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 import { MagnifyingGlass } from '@/components/icons';
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState<UserResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [totalElements, setTotalElements] = useState(0);
 
-  const fetchUsers = async (p: number, keyword: string) => {
-    setLoading(true);
-    try {
-      const res = await apiClient.getUsers(p, 20, keyword || undefined);
-      if (res.success && res.data) {
-        setUsers(res.data.content ?? []);
-        setTotalPages(res.data.totalPages ?? 0);
-        setTotalElements(res.data.totalElements ?? 0);
-        setPage(p);
-      }
-    } catch {
-      setError('获取用户列表失败');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // 取数走 lib/useAdminFetch（OP-12）：页码 / 关键词一变即重新取数，
+  // effect 里不再直接 setState，也不需要白条 disable。
+  const { data, loading, error, setError, mutate } = useAdminFetch(
+    async () => {
+      const res = await apiClient.getUsers(page, 20, debouncedSearch || undefined);
+      if (!res.success || !res.data) throw new Error(res.message || '获取用户列表失败');
+      return {
+        users: res.data.content ?? [],
+        totalPages: res.data.totalPages ?? 0,
+        totalElements: res.data.totalElements ?? 0,
+      };
+    },
+    [page, debouncedSearch],
+    '获取用户列表失败',
+  );
+  const users = data?.users ?? [];
+  const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
 
   // 搜索下沉到服务端：分页之后若仍在前端过滤"已加载的这一页"，搜不到就等于
   // "没有这个用户"——那是静默的错答案，而不是空结果。输入停 300ms 再发请求，
   // 且新关键词一律回到第 1 页（否则会停在一个过滤后可能为空的页码上）。
+  // setState 发生在定时器回调里（不是 effect 同步体），因此无需 disable。
   useEffect(() => {
     const t = setTimeout(() => {
       setDebouncedSearch(search.trim());
@@ -43,11 +42,6 @@ export default function AdminUsers() {
     }, 300);
     return () => clearTimeout(t);
   }, [search]);
-
-  // 放在 fetchUsers 之后：effect 里引用"后面才声明的 const 函数"会触发
-  // React Compiler 的 react-hooks/immutability（"accessed before it is declared"）。
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- 后台「进入页面即取数」的既有交互（fetch 里会同步 setLoading(true)）；改成编译器友好写法需要把 loading 标志挪进各触发器，属后台批量重构、需登录后台回归，已记入 docx/优化点.md 的 OP-12
-  useEffect(() => { fetchUsers(page, debouncedSearch); }, [page, debouncedSearch]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -58,7 +52,11 @@ export default function AdminUsers() {
     try {
       const res = await apiClient.updateUserStatus(user.id, !user.enabled);
       if (res.success) {
-        setUsers(prev => prev.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u));
+        // 乐观更新只影响一行，不必重新取整页（mutate 是 useAdminFetch 提供的就地改写）
+        mutate(prev => ({
+          ...prev,
+          users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),
+        }));
         showSuccess(`已${user.enabled ? '禁用' : '启用'}用户 ${user.name}`);
       }
     } catch {
@@ -70,7 +68,10 @@ export default function AdminUsers() {
     try {
       const res = await apiClient.updateUserRole(user.id, role);
       if (res.success) {
-        setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role } : u));
+        mutate(prev => ({
+          ...prev,
+          users: prev.users.map(u => u.id === user.id ? { ...u, role } : u),
+        }));
         showSuccess(`已将 ${user.name} 的角色更改为 ${role}`);
       }
     } catch {
