@@ -549,4 +549,15 @@ export default {
     specsTitle: 'Especificaciones',
     relatedHint: 'Más productos de la misma serie',
   },
+  seriesPage: {
+    metaDescription: 'Descubra la colección {{series}} de Klearvoy: herrajes y componentes directos de fábrica, con personalización y precios mayoristas.',
+    productCount: '{{count}} modelos',
+    empty: 'Aún no hay productos en esta serie.',
+    backToAll: 'Ver todos los productos',
+  },
+  latestNews: {
+    title: 'Últimas noticias',
+    subtitle: 'Novedades de producto, ferias y noticias de Klearvoy.',
+    viewAll: 'Ver todas las noticias',
+  },
 };

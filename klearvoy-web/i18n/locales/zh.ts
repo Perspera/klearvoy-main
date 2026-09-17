@@ -548,4 +548,15 @@ export default {
     specsTitle: '产品参数',
     relatedHint: '同系列的其他产品',
   },
+  seriesPage: {
+    metaDescription: '浏览 Klearvoy {{series}} 系列——工厂直供五金家具配件，支持定制与批量采购。',
+    productCount: '{{count}} 款产品',
+    empty: '该系列暂无产品。',
+    backToAll: '浏览全部产品',
+  },
+  latestNews: {
+    title: '最新动态',
+    subtitle: '来自 Klearvoy 的产品发布、展会与公司动态。',
+    viewAll: '查看全部动态',
+  },
 };

@@ -549,4 +549,15 @@ export default {
     specsTitle: 'Specifikacija',
     relatedHint: 'Još proizvoda iz iste serije',
   },
+  seriesPage: {
+    metaDescription: 'Istražite kolekciju {{series}} kompanije Klearvoy — okovi i komponente za nameštaj direktno iz fabrike, uz mogućnost prilagođavanja i veleprodajne cene.',
+    productCount: '{{count}} modela',
+    empty: 'U ovoj seriji još nema proizvoda.',
+    backToAll: 'Svi proizvodi',
+  },
+  latestNews: {
+    title: 'Najnovije vesti',
+    subtitle: 'Novi proizvodi, sajmovi i novosti kompanije Klearvoy.',
+    viewAll: 'Sve vesti',
+  },
 };

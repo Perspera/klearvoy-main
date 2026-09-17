@@ -549,4 +549,15 @@ export default {
     specsTitle: 'Especificações',
     relatedHint: 'Mais produtos da mesma série',
   },
+  seriesPage: {
+    metaDescription: 'Conheça a coleção {{series}} da Klearvoy — ferragens e componentes direto de fábrica, com personalização e preços de atacado.',
+    productCount: '{{count}} modelos',
+    empty: 'Ainda não há produtos nesta série.',
+    backToAll: 'Ver todos os produtos',
+  },
+  latestNews: {
+    title: 'Últimas notícias',
+    subtitle: 'Lançamentos de produtos, feiras e novidades da Klearvoy.',
+    viewAll: 'Ver todas as notícias',
+  },
 };

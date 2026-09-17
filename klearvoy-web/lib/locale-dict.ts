@@ -20,7 +20,7 @@ import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 
 export interface ServerLabels {
-  nav: { home: string; products: string };
+  nav: { home: string; products: string; news: string };
   productDetail: { home: string; customizationDescription: string };
   about: { title: string; heroSubtitle: string; storyDescription2: string };
   products: { title: string; metaDescription: string };
@@ -29,6 +29,12 @@ export interface ServerLabels {
   contact: { title: string; metaDescription: string };
   download: { title: string; subtitle: string };
   auth: { loginTitle: string; registerTitle: string };
+  /** 系列落地页（OP-24）：服务端要出 metadata 与可见文案，因此四个 key 都在这里声明。 */
+  seriesPage: { metaDescription: string; productCount: string; empty: string; backToAll: string };
+  /** 系列页收尾 CTA 复用首页那一套（与 /products 页底部同一个区块）。 */
+  home: { contactCTA: { title: string; subtitle: string; button: string } };
+  /** 首页「最新动态」区块（OP-25）：服务端渲染，文案也从这里取。 */
+  latestNews: { title: string; subtitle: string; viewAll: string };
 }
 
 export const LOCALE_DICT: Record<string, ServerLabels> = { en, zh, ru, es, pt, ar, he, pl, sr, uk };
