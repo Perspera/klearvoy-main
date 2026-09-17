@@ -3,7 +3,15 @@
 import { useState, useEffect } from 'react';
 import { apiClient, type UserResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import {
+  adminErrorStyle,
+  adminInputStyle,
+  adminSuccessStyle,
+  adminText,
+  adminTextMuted,
+  adminTextSecondary,
+} from '@/lib/admin-theme';
+import AdminDialog from '@/components/admin/AdminDialog';
 import { MagnifyingGlass } from '@/components/icons';
 
 export default function AdminUsers() {
@@ -11,6 +19,13 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
+  // 重置密码弹窗（OP-18）：此前用 window.prompt 收新密码——原生弹窗不可样式化、做不了
+  // "两次输入一致"的校验，还可能被浏览器当垃圾弹窗拦掉。
+  const [resetTarget, setResetTarget] = useState<UserResponse | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
 
   // 取数走 lib/useAdminFetch（OP-12）：页码 / 关键词一变即重新取数，
   // effect 里不再直接 setState，也不需要白条 disable。
@@ -79,21 +94,53 @@ export default function AdminUsers() {
     }
   };
 
-  const resetPassword = async (user: UserResponse) => {
-    const pw = window.prompt(`为 ${user.name}（${user.email}）设置新密码（至少 6 位）`);
-    if (pw === null) return;
-    const trimmed = pw.trim();
-    if (trimmed.length < 6) {
-      setError('新密码至少 6 位');
+  const openResetDialog = (user: UserResponse) => {
+    setResetTarget(user);
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetError('');
+  };
+
+  const closeResetDialog = () => {
+    setResetTarget(null);
+    setNewPassword('');
+    setConfirmPassword('');
+    setResetError('');
+  };
+
+  /**
+   * 管理员代重置密码（采购商忘记密码 / 账号被锁时的人工兜底）。
+   *
+   * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 6, max = 100)` 对齐：
+   * 前端只做"早失败"，真正的边界仍由后端把关（两边都写，是为了别让用户提交后才看到 400）。
+   * 后端成功后会把该用户的 `tokenVersion + 1` —— 重置密码必须同时撤销已签发的会话，
+   * 否则被重置的人拿着旧 token 还能继续用 24 小时。
+   */
+  const submitResetPassword = async () => {
+    if (!resetTarget) return;
+    const trimmed = newPassword.trim();
+    if (trimmed.length < 6 || trimmed.length > 100) {
+      setResetError('新密码长度需在 6-100 位之间');
       return;
     }
+    if (trimmed !== confirmPassword.trim()) {
+      setResetError('两次输入的密码不一致');
+      return;
+    }
+    setResetting(true);
+    setResetError('');
     try {
-      const res = await apiClient.resetUserPassword(user.id, trimmed);
+      const res = await apiClient.resetUserPassword(resetTarget.id, trimmed);
       if (res.success) {
-        showSuccess(`已重置 ${user.name} 的密码`);
+        showSuccess(`已重置 ${resetTarget.name} 的密码`);
+        closeResetDialog();
+      } else {
+        setResetError(res.message || '重置密码失败');
       }
     } catch {
-      setError('重置密码失败');
+      setResetError('重置密码失败');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -125,17 +172,18 @@ export default function AdminUsers() {
         </div>
       </div>
 
+      {/* 反馈条颜色走 lib/admin-theme 的 token：此前这里是深色后台留下的**浅色字**
+          （#fca5a5 / #6ee7b7），后台改成浅色系之后落到浅底上只有 1.66:1 / 1.39:1 ——
+          等于看不见（WCAG AA 文本需 4.5:1）。token 里已换成深色字，全后台同批生效。 */}
       {error && (
-        <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
-          style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}>
+        <div className="p-4 rounded-2xl text-sm flex items-center gap-2" style={adminErrorStyle}>
           {error}
           <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
       )}
 
       {successMsg && (
-        <div className="p-3 rounded-2xl text-sm"
-          style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', color: '#6ee7b7' }}>
+        <div className="p-3 rounded-2xl text-sm" style={adminSuccessStyle}>
           {successMsg}
         </div>
       )}
@@ -144,7 +192,7 @@ export default function AdminUsers() {
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--admin-border)', background: 'rgba(255,255,255,0.02)' }}>
+              <tr style={{ borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-bg-hover)' }}>
                 {['姓名', '邮箱', '公司', '国家', '角色', '状态', '注册时间', '操作'].map(h => (
                   <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={adminTextMuted}>{h}</th>
                 ))}
@@ -169,8 +217,10 @@ export default function AdminUsers() {
                         color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',
                         border: `1px solid ${user.role === 'ADMIN' ? 'rgba(168,85,247,0.3)' : 'rgba(6,214,240,0.2)'}`,
                       }}>
-                      <option value="USER" style={{ background: '#111118', color: '#f1f1f3' }}>USER</option>
-                      <option value="ADMIN" style={{ background: '#111118', color: '#f1f1f3' }}>ADMIN</option>
+                      {/* 原生下拉的选项面板由操作系统绘制，必须显式给色：此前是深色后台的
+                          #111118 + 浅字，在浅色后台里会变成"深底浅字"的孤岛。 */}
+                      <option value="USER" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>USER</option>
+                      <option value="ADMIN" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>ADMIN</option>
                     </select>
                   </td>
                   <td className="py-3 px-4">
@@ -190,7 +240,7 @@ export default function AdminUsers() {
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-3">
                       <button
-                        onClick={() => resetPassword(user)}
+                        onClick={() => openResetDialog(user)}
                         className="text-xs font-medium transition-colors cursor-pointer"
                         style={{ color: 'var(--admin-cyan)' }}>
                         重置密码
@@ -225,6 +275,74 @@ export default function AdminUsers() {
           </div>
         )}
       </div>
+
+      {/* 重置密码弹窗（OP-18）。管理员代重置是采购商忘记密码/账号被锁时的**人工兜底**：
+          自助重置（邮件验证码）需要引入邮件服务与可发信域名，属业务决策，暂不做。 */}
+      <AdminDialog
+        open={resetTarget !== null}
+        title="重置密码"
+        busy={resetting}
+        onClose={closeResetDialog}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeResetDialog}
+              disabled={resetting}
+              className="cursor-pointer rounded-2xl px-4 py-2.5 text-sm disabled:cursor-default disabled:opacity-50"
+              style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={submitResetPassword}
+              disabled={resetting}
+              className="cursor-pointer rounded-2xl px-4 py-2.5 text-sm font-medium text-white active:scale-[0.98] disabled:cursor-default disabled:opacity-50"
+              style={{ background: '#18181b' }}>
+              {resetting ? '重置中...' : '确认重置'}
+            </button>
+          </>
+        }>
+        <p className="mb-4 text-sm" style={adminTextSecondary}>
+          为 <span className="font-medium" style={adminText}>{resetTarget?.name}</span>
+          （{resetTarget?.email}）设置新密码。重置后该用户的登录状态会立即失效。
+        </p>
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="reset-new-password" className="mb-1.5 block text-xs" style={adminTextMuted}>
+              新密码（6-100 位）
+            </label>
+            <input
+              id="reset-new-password"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+              className="w-full rounded-2xl px-3 py-2.5 text-sm"
+              style={adminInputStyle}
+            />
+          </div>
+          <div>
+            <label htmlFor="reset-confirm-password" className="mb-1.5 block text-xs" style={adminTextMuted}>
+              确认新密码
+            </label>
+            <input
+              id="reset-confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              className="w-full rounded-2xl px-3 py-2.5 text-sm"
+              style={adminInputStyle}
+            />
+          </div>
+          {resetError && (
+            <p className="rounded-2xl p-3 text-sm" style={adminErrorStyle}>
+              {resetError}
+            </p>
+          )}
+        </div>
+      </AdminDialog>
     </div>
   );
 }
