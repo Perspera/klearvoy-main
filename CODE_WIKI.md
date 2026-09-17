@@ -179,7 +179,7 @@ klearvoy-main/
 │   │   └── sitemap.ts / robots.ts / manifest.ts
 │   ├── components/                   # 13 个组件：Navbar / Footer / AdminRoute / Providers / ...
 │   ├── i18n/{index.ts,loadLocale.ts,locales/}  # 10 种语言翻译（loadLocale 负责按需动态 import）
-│   ├── lib/                          # api.ts / auth.tsx / analytics.ts / admin-theme.ts / contact-form.ts
+│   ├── lib/                          # api.ts / useAdminFetch.ts / auth.tsx / analytics.ts / admin-theme.ts / contact-form.ts
 │   ├── public/assets/{images,videos}/
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
 │   └── README.md / DESIGN_SYSTEM.md / AGENTS.md / CLAUDE.md
@@ -211,6 +211,16 @@ klearvoy-main/
   - **契约面需 `ROLE_ADMIN`**（OP-59）：`/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html`。契约会完整列出端点与管理端字段结构，故不给 `permitAll`；prod 另在 `application-prod.yml` 整体关闭，两层独立。
 - 注册 `JwtAuthenticationFilter` 于 `UsernamePasswordAuthenticationFilter` 之前。
 - 提供 Bean：`BCryptPasswordEncoder`、`DaoAuthenticationProvider`（关联 `CustomUserDetailsService`）、`AuthenticationManager`。
+- **CORS 在安全链里处理**（OP-84）：`.cors(Customizer.withDefaults())` + `WebConfig` 的 `CorsConfigurationSource` bean
+  → CorsFilter 被插到**授权之前**：预检在授权前短路放行，且**被拒响应（401/403）也带 CORS 头**
+  （否则浏览器只报 `blocked by CORS policy`，把真正的 401 盖住）。
+  ⚠️ **CORS 只能有一处**：不要再注册独立的 `CorsFilter` bean，两处叠加会让响应带两个
+  `Access-Control-Allow-Origin`，浏览器直接拒绝（测试断言该头**恰好出现一次**）。
+- `OPTIONS /**` 的 `permitAll` **保持排在所有具体规则之前**（现在是兜底而非唯一防线）：
+  `authorizeHttpRequests` 先匹配先赢，预检按规范**不带** `Authorization`，一旦有"要求认证/角色"的规则先命中它
+  就会被判 401。实测过这个组合：`/api/files/admin/**`（不限方法）曾排在它之前 → 本地跨端口开发时后台"文件库"
+  整页取不到数据（OP-83）。回归测试 `CorsPreflightIntegrationTest`（真实容器 `RANDOM_PORT`，10 条路径预检 +
+  "被拒响应带 CORS 头" + "ACAO 恰好 1 个" + "不带凭证仍 401"）。
 
 #### OpenApiConfig (`config/OpenApiConfig.java`)
 - OP-59：springdoc 生成的机器可读契约，落在 `/v3/api-docs`（UI 在 `/swagger-ui/index.html`）。
@@ -228,6 +238,12 @@ klearvoy-main/
 #### WebConfig (`config/WebConfig.java`)
 - Web MVC 配置：CORS 跨域、静态资源映射。
 - CORS 细节（合并自旧版维基 §4.3）：`allowCredentials=true`，允许所有 Origin/Header/Method，并暴露 `X-New-Token` 响应头；生产环境应限制允许的 Origin（见 §9.2 第 3 条）。
+- **提供的是 `CorsConfigurationSource` bean，不是 `CorsFilter`**（OP-84）：CORS 交给 Spring Security
+  在**授权之前**处理（见上方 `SecurityConfig`），这样被拒的响应也带 CORS 头。
+  **别改回独立的 `CorsFilter` bean**——它排在安全链之后，401/403 走不到它，
+  浏览器会把"被鉴权拒绝"显示成"CORS 错误"；而且与安全链的 CORS 叠加会输出重复的
+  `Access-Control-Allow-Origin`（浏览器直接拒绝）。`WebConfigCorsTest`（6 用例）现在手工把 source
+  包成 `CorsFilter` 执行，语义与 `.cors()` 内部一致。
 
 #### LoginRateLimiter (`security/LoginRateLimiter.java`)
 - 基于 `ConcurrentHashMap` 的内存级 IP 限流。
@@ -345,7 +361,16 @@ klearvoy-main/
 | `RateLimitException` | 429 | 含 `Retry-After` 响应头 |
 | `DataIntegrityViolationException` | 400 | "数据冲突，可能存在关联数据无法删除" |
 | `ConstraintViolationException` | 400 | VALIDATION_ERROR |
+| `MethodArgumentTypeMismatchException` | 400 | BAD_REQUEST（路径/查询参数**类型**不对，OP-85） |
 | `Exception`（兜底） | 500 | INTERNAL_ERROR |
+
+> ⚠️ **凡是"请求形状不对"都必须 4xx，不能落 500**（OP-85）。实测过一整类漏网：路径变量 / 查询参数
+> 类型转换失败（`/api/products/abc`、`?page=abc`）抛的 `MethodArgumentTypeMismatchException`
+> 一度没有 handler → 落兜底分支变 500 + `log.error`，13 处参数都能被一串非数字打成 500。
+> 代价是双重的：调用方被"服务器内部错误"误导；而 5xx 是错误率与告警的输入，任何人都能凭构造 URL
+> 灌噪声、淹掉真实的 500。**新增 handler 后请顺手确认它没有被兜底分支抢走**——
+> 回归测试 `RequestShapeIntegrationTest`（真实容器）就是为此，只测 handler 本身的话少写一条
+> `@ExceptionHandler` 也照样绿。
 
 #### 自定义异常（4 个类）
 - `BusinessException`：通用业务异常（仅 message）。
@@ -490,6 +515,20 @@ MySQL 8.x
 - **错误分级**（关键）：后端未起造成的 `fetch failed` / `ERR_CONNECTION_REFUSED` 等是"网络噪声"，标 ⚠ 警告、不判失败；`pageerror`（未捕获异常）与真实 `console.error` 才标 ! 判失败。这样后端缺席时仍能验证"页面没崩"，后端就绪时又能暴露真实问题。
 - 依赖 `puppeteer-core`（devDependency，**不打包浏览器、零下载**，只连本机已装 Chrome），不污染生产 bundle。
 
+**后台页面回归冒烟（admin smoke runner）**：`klearvoy-web/scripts/admin-smoke.mjs`（OP-12，v2.27 落地），命令 `npm run smoke:admin`（`SMOKE_START_DEV=1` 时自动起 `next dev -p 3211`）。
+- 用途：后台 11 个页面的取数统一走 `lib/useAdminFetch.ts` 之后，坏法都在"页面接线"上（取数没有终态、改了筛选不再重新取数、分页点了没反应），`tsc` 与单测都抓不到。
+- 做法：`page.evaluateOnNewDocument` 注入 localStorage 假 ADMIN 凭证（`NEXT_PUBLIC_API_URL` 是绝对地址 → 前端走 localStorage Bearer 模式，不需要后端），再在**网络层**拦截 `/api/**` 返回固定 fixture（含 CORS 预检响应）——于是不需要后端、也不需要管理员密码，渲染的仍是**真实**页面代码。
+- 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/1/edit`、`/admin/cases`、`/admin/news`、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`。
+- 断言：渲染不崩（无 `pageerror` / 无真实 `console.error`）+ **取数有终态**（骨架 `.animate-pulse` 与"加载中"最终消失）+ 数据真渲染出来 + 分页页点「下一页」能取到第 2 页。
+- 错误分级口径与 `smoke.mjs` 一致；两者端口错开（3210 / 3211），可同时跑。
+- **两种模式**（缺一不可）：
+  - **打桩模式（默认）**：拦 `/api/**` 返回手写 fixture → 不需要后端、不需要管理员密码，验的是**页面接线**。
+  - **联调模式**（`SMOKE_ADMIN_LIVE=1 SMOKE_ADMIN_TOKEN=<管理员 JWT>`）：不拦请求、直接打真实后端 → 验的是
+    **真实响应形状**（fixture 是手写的，字段写错了打桩模式照样绿）。断言切换为"无失败文案 + 列表有数据行或明确空态"。
+  - **联调模式的 token 怎么来**（本地 dev，不写库、不建账号）：用 `klearvoy-backend/config/application-dev.yml`
+    里的 `jwt.secret` 自签一个 HS256 token（`sub` = 库里某个 `enabled=1` 的 ADMIN 邮箱、`ver` = 该行
+    `token_version`），前端走 localStorage Bearer 模式直接可用。**联调模式已抓到过打桩模式看不见的真缺陷（OP-83）。**
+
 ### 6.3 公共组件
 
 共 **13 个组件**。
@@ -525,6 +564,14 @@ MySQL 8.x
 - state：`user`/`token`/`isLoading`；初始化从 localStorage 读 `authToken`/`authUser`，`isValidUser()` 类型守卫。
 - `login(token,user)` 写 state+localStorage；`logout()` 先 `apiClient.logout()`(清后端 cookie) 再 clearAuth；`checkAuth()` 调 `getCurrentUser` 刷新。
 - 派生：`isAdmin = user.role === 'ADMIN' && !!token`；`isAuthenticated = !!user && !!token && isValidUser(user)`。
+
+#### lib/useAdminFetch.ts
+- 后台"进入页面即取数"的统一取数原语（OP-12）：`useAdminFetch(load, deps, failureMessage)` → `{ data, loading, error, setError, reload, mutate }`。
+- **为什么需要它**：此前 11 个后台页各自手写 `useEffect(() => { fetchX() }, [deps])` + 带 setState 的取数函数，每处挂一条 `eslint-disable react-hooks/set-state-in-effect`。实测（探针验证）"只把 `setLoading` 挪进触发器"与"把 setState 全挪到 `await` 之后"**都过不了**该规则——规则看的是"effect 回调（及其同步调用到的函数）里有没有 setState 调用"，不区分 `await` 前后。正解是**让 effect 回调本身不含 setState**：取数整体放进 effect 内新建的 async 闭包（React 官方"effect + 异步取数"的形状）。
+- **`deps` 只放原始值**（页码 / 筛选词 / id…），内部 `JSON.stringify` 折成依赖键（effect 依赖必须是字面量数组，不能展开调用方给的数组）；`load` 允许是每次渲染新建的闭包，由 ref 转存最新值，因此调用方不必套 `useCallback`。
+- **`cancelled` 守卫**：deps 变化或卸载后，上一次请求的结果（成功或失败）一律丢弃——修掉旧写法"连点翻页时慢响应覆盖新页数据"的竞态。
+- **`mutate`** 供乐观更新（改一行状态不必重取整页）；**`setError`** 供页面自己的操作失败（删除/保存失败）复用同一条横幅。
+- 守卫：`lib/useAdminFetch.test.tsx`（6 用例）+ `lib/noEffectSetState.test.ts`（4 用例，全仓不得再出现该规则的 disable）。
 
 #### lib/admin-theme.ts
 共享内联样式常量(基于 `var(--admin-*)`)：`adminText`/`adminTextSecondary`/`adminTextMuted`/`gradientBtn`(135deg `#06d6f0`→`#a855f7`)/`adminInputStyle`/`adminErrorStyle`/`adminSuccessStyle`。
@@ -580,6 +627,12 @@ MySQL 8.x
 | `/admin/news` | 列表 + 编辑表单(featured/sortOrder/publishedAt/category) |
 | `/admin/files` | 分页+搜索+类型过滤(image/video/document)，grid/list 视图切换 |
 | `/admin/settings` | 分组(SITE/UPLOAD/SECURITY)编辑+保存 |
+
+> **取数口径（OP-12，v2.27）**：上表 11 个页面的"进入页面即取数"**一律走 `lib/useAdminFetch.ts`**——
+> `loading` / `error` / 过期响应丢弃 / `reload` 由该原语统一提供，页面只描述"取什么"（`load`）与
+> "什么时候该重新取"（`deps` 原始值数组）。**不要再在页面里手写 `useEffect` + 带 setState 的取数函数**
+> （那会重新需要 `eslint-disable react-hooks/set-state-in-effect`，守卫 `lib/noEffectSetState.test.ts` 会拦）。
+> 列表数据的编辑态尽量**派生**而不是再存一份 state（settings 的编辑态、产品编辑页的初值都已按此改）。
 
 ### 6.7 前端认证机制
 
@@ -675,7 +728,8 @@ MySQL 8.x
   调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环** /
   **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在** / **焦点指示色比 zinc-500 浅** / **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
-  脱节。前两者的扫描器共用 `lib/sourceScan.ts`。
+  脱节；`lib/noEffectSetState.test.ts`（4 用例）拦"取数又走回 `set-state-in-effect` 白条"（含"11 个后台页必须仍引用 `useAdminFetch`"）。
+  前两者的扫描器共用 `lib/sourceScan.ts`（`noEffectSetState` 刻意**不**去注释——要抓的东西就在注释里）。
   **别把守卫关掉**——那等于把口径退回成口头约定。
 
 ### 6.10 组件依赖关系
