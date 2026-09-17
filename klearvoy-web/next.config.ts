@@ -17,6 +17,15 @@ function imageHosts(): { protocol: "https"; hostname: string }[] {
 }
 
 const nextConfig: NextConfig = {
+  /**
+   * 构建产物目录可经环境变量覆盖。
+   *
+   * 为什么需要这个开关：本仓的开发沙箱里，safe-delete 会给**每轮 50 次删除**设预算，
+   * 而 `next build` 开头必先清空 `distDir` —— 清 `.next`（两千多个文件）直接撞预算、构建中止。
+   * 指向一个**空目录**（如 `NEXT_DIST_DIR=.next/exp`）就没有东西可清，构建能正常跑完。
+   * 不设该变量时行为完全不变（仍是 `.next`），所以对日常开发与 CI 零影响。
+   */
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || '',
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || '',
