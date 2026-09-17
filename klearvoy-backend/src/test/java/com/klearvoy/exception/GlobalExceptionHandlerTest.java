@@ -25,6 +25,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.Map;
 import java.util.Set;
@@ -221,6 +222,37 @@ class GlobalExceptionHandlerTest {
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
         assertEnvelope(body, HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "/api/news");
+    }
+
+    @Test
+    @DisplayName("路径/查询参数类型不匹配 → 400（此前落兜底 500，见 OP-85）")
+    void typeMismatchMapsTo400() throws Exception {
+        MethodParameter parameter = new MethodParameter(
+                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummyEndpoint", Object.class), 0);
+        MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException(
+                "abc", Long.class, "id", parameter, new IllegalArgumentException("For input string: \"abc\""));
+
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleTypeMismatch(ex, request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        // message 用 ErrorCode 的 code（前端按它做 i18n），description 用其中文文案
+        assertEnvelope(body, HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "/api/news");
+    }
+
+    @Test
+    @DisplayName("类型不匹配的 4xx 与兜底 500 的分界：异常原文不得出现在响应里")
+    void typeMismatchDoesNotLeakCause() throws Exception {
+        MethodParameter parameter = new MethodParameter(
+                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummyEndpoint", Object.class), 0);
+        MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException(
+                "abc", Long.class, "id", parameter, new IllegalArgumentException("For input string: \"abc\""));
+
+        ApiResponse<Object> body = handler.handleTypeMismatch(ex, request).getBody();
+
+        assertNotNull(body);
+        assertFalse(String.valueOf(body.getDescription()).contains("For input string"));
     }
 
     @Test
