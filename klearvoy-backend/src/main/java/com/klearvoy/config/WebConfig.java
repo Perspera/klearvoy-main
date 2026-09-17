@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.filter.CorsFilter;
 
 import java.util.Arrays;
 import java.util.List;
@@ -30,8 +30,22 @@ public class WebConfig {
         this.env = env;
     }
 
+    /**
+     * CORS 配置源——交给 **Spring Security 过滤链**在**授权之前**处理
+     * （{@code SecurityConfig} 的 {@code .cors(Customizer.withDefaults())} 会按类型取到这个 bean）。
+     *
+     * <p><b>为什么不注册成独立的 {@code CorsFilter} bean（OP-84）</b>：那样它排在安全链**之后**，
+     * 被安全链拒绝的请求（401/403）根本走不到它，响应不带 CORS 头 → 浏览器只报一句
+     * {@code blocked by CORS policy: No 'Access-Control-Allow-Origin' header}，
+     * 把真正的 401 盖住（OP-83 排查时就走了一次这个弯路：先怀疑 CORS 白名单，实际是被鉴权拒了）。
+     * 交给安全链之后，预检在授权前就被短路放行，被拒响应也带 CORS 头。
+     *
+     * <p>⚠️ <b>CORS 只能有一处</b>：安全链已处理时若再留一个 {@code CorsFilter} bean，
+     * 响应会带两个 {@code Access-Control-Allow-Origin}，浏览器直接拒绝（比不修更坏）。
+     * 回归测试 {@code CorsPreflightIntegrationTest} 断言该响应头**恰好出现一次**。
+     */
     @Bean
-    public CorsFilter corsFilter() {
+    public CorsConfigurationSource corsConfigurationSource() {
         List<String> patterns = resolveOriginPatterns();
 
         // OP-32：prod 下白名单缺失或仍为通配时拒绝启动（此前回退 * + allowCredentials，
@@ -52,7 +66,7 @@ public class WebConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
 
-        return new CorsFilter(source);
+        return source;
     }
 
     /** 逗号分隔字符串 → origin 模式列表；空白/缺省回退为通配（仅应出现在 dev）。 */
