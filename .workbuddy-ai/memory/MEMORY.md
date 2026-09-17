@@ -147,7 +147,14 @@
 - 后端：Spring Boot 3.5.16 / Java 21 / Flyway（`db/migration/V1~V6`）/ H2 用于测试。
 - 前端：Next 16 App Router / React 19 / Tailwind v4 / vitest（`lib/` 层单测）。
 - 后端测试：`mvn.cmd -B test`；改实体或派生查询名后**必须跑全量**（`@SpringBootTest` 会校验派生查询能否解析）。
-  当前基线 **244 用例全绿**。
+  当前基线 **277 用例全绿**。
+- **后端集成测试的写法**（本轮定型）：`@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`，
+  并**复制同一组 `@TestPropertySource`**（`jdbc:h2:mem:klearvoy_cors` 等）以复用同一个 Spring 上下文缓存。
+  为什么不用 MockMvc：过滤器顺序、安全链、参数绑定这些"接线"问题在 MockMvc 下装配顺序不同，容易测出假的绿。
+  需要真凭证时用 `config/AuthTestSupport`（造用户 + 按运行时 claim 结构签 token + 造过期/坏签名）。
+  ⚠️ **验证"某个东西没有测试"之前，先 `find src/test -name '*.java'` 列全测试树**——本轮我只看
+  `grep SpringBootTest|MockMvc` 的清单就断言"缓存契约零测试"，实际 `CacheEvictionAnnotationTest`
+  与 `DictCacheTtlSchedulerTest` 早就存在，白写了一份重复测试。**"没有"是检索式推断最不可靠的结论。**
 - 前端测试：`npm run test`（vitest），基线 **176 用例**。组件测试按文件 `@vitest-environment jsdom`
   （vitest 没开 globals，RTL 的自动 cleanup 不生效，用 `screen` 的用例要自己 `afterEach(cleanup)`）。
 - **lint 基线 `0 errors`**（34 warnings 是既有的，别去"修"）。⚠️ **CI 门禁口径是 lint 0 errors**，
