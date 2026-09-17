@@ -602,7 +602,7 @@ MySQL 8.x
 - **locale 命名空间**：`nav`、`auth`(含 positions/sources/errors)、`home`、`about`、`products`、`productDetail`、`productCategories`、`categories`、`cases`、`news`、`contact`、`download`(含 videos/catalog)、`emailCapture`、`footer`、`notFound`、`upload`。
 - **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 经 `ensureI18n` 初始化（取代原先的 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。
 
-> **SEO/SSR 语言范围（既定决策，合并自旧版维基 §5.5）**：服务端渲染与 SEO 仅覆盖 `zh`/`en`（`app/layout.tsx` 只把 Cookie 映射为 zh/en 的 `html lang`，sitemap/canonical/alternates 亦仅 en/zh，见 §6.8）；`ru/es/pt/ar/he/pl/uk/sr` 等其余语言为**客户端切换行为**，无独立 SSR/SEO 页面。该取舍为有意接受，如需多语言 SEO 再另行扩展。
+> **SEO/SSR 语言范围（OP-23，2026-09-17 拍板）**：**SEO 只做 en**。`layout.tsx` 服务端按 cookie 解析语言（`lib/lang.ts` 的 `resolveLang`，`DEFAULT_LANG = 'en'`），10 种语言都能拿到正确的 SSR 首屏；但**爬虫不带 cookie，因此只会拿到英文页面**，且站点不存在 `/en`、`/zh` 路由，`alternates` 里也就没有 `languages`（hreflang）可声明。结论：`zh/ru/es/pt/ar/he/pl/uk/sr` 对搜索引擎不可见，属**有意接受的取舍**（要做多语言 SEO 需 `/[lang]/` 真实路由 + hreflang，见 §6.8 与 OP-38）。口径由 `lib/seo.test.ts` 双向守卫。
 
 #### 6.5.1 RTL（阿语 / 希伯来语）
 
@@ -658,13 +658,23 @@ MySQL 8.x
 
 ### 6.8 SEO 与结构化数据
 
-- **metadata**(`layout.tsx`)：`title.template='%s | Klearvoy'`、多语言 description、14 keywords、`metadataBase`、`alternates.canonical`+`languages:{en,zh}`、`robots`(index/follow+googleBot)、`openGraph`(1200x630)、`twitter`(summary_large_image)、`icons`、`verification`(Google/Bing 预留)。`viewport` 单独导出含 `themeColor`。
+> **语言口径（OP-23，2026-09-17 拍板）**：**SEO 只做 en**。站点不存在 `/en`、`/zh` 这类语言路由
+> —— 语言由客户端 cookie 切换，同一个 URL 按 cookie 返回不同语言；爬虫不带 cookie，而
+> `lib/lang.ts` 的 `DEFAULT_LANG = 'en'`，所以搜索引擎**永远只拿到英文页面**（`html lang="en"`
+> + 英文 title/description）。zh 及其余 9 种语言对搜索引擎不可见，这是有意接受的取舍。
+> 因此 `layout.tsx` 的 `alternates` **只有 `canonical`，没有 `languages`（hreflang）**——
+> 给"只有一套 URL"的站点声明 hreflang 等于让爬虫去抓不存在的路径。
+> 要让多语言可被单独收录需 `/[lang]/` 真实路由 + hreflang + 各自 canonical（**OP-38，记为不采纳**）。
+> 口径由 `lib/seo.test.ts` **双向**守卫：没有 `app/[lang]/` 就不许出现 hreflang，
+> 有了就必须出现——免得"加了路由忘了声明"这种半成品上线。
+
+- **metadata**(`layout.tsx`)：`title.template='%s | Klearvoy'`、description、14 keywords、`metadataBase`、`alternates.canonical`（**无 `languages`**，见上）、`robots`(index/follow+googleBot)、`openGraph`(1200x630)、`twitter`(summary_large_image)、`icons`、`verification`(Google/Bing 预留)。`viewport` 单独导出含 `themeColor`。跨页共享的 `openGraph`/`twitter` 片段在 `app/shared-metadata.ts`（Next 对 metadata 是**浅层合并**，页面自己写了 `openGraph` 就会整块覆盖父级）。
 - **内联 JSON-LD**(`layout.tsx` head)：`Organization`(logo/foundingDate 2010/contactPoint 佛山/+86-198-7859-9413/sameAs LinkedIn+Twitter)、`WebSite`(SearchAction→`/products?search=`)、`BreadcrumbList`(Home/Products/Contact)。
-- **JsonLd 组件**：5 种 type 供各页动态注入(Organization/Product/BreadcrumbList/Article/FAQPage)。
-- **sitemap.ts**：静态页面列表 + `alternates.languages:{en,zh}`，优先级递减。
-- **robots.ts**：`userAgent:*` allow `/`、disallow `['/admin/','/demo/','/api/']`；**单独禁止 `GPTBot` 全站**；`sitemap`+`host` 指向 SITE_URL。
+- **JSON-LD 输出点**：7 处内联（layout×2、about、cases、news、products/[id]×2），各自带页面级条件。**`components/JsonLd.tsx` 已删除**（OP-16：0 引用，且 `Article`/`FAQPage` 两个变体没有合法数据源）。
+- **sitemap.ts**：静态页面列表 + 全部 `/products/[id]` 详情页（`size=500`，后端不可达时降级为静态页）；**不声明 `alternates.languages`**（同上）。
+- **robots.ts**：`userAgent:*` allow `/`、disallow `['/admin/','/api/']`；**单独禁止 `GPTBot` 全站**；`sitemap`+`host` 指向 SITE_URL。
 - **manifest.ts**：PWA，name `Klearvoy Hardware Furniture`、`display:standalone`、theme_color `#171717`、3 icons(48/192/512)、categories `['business','manufacturing']`。
-- **其他**：`template.tsx` 每次路由切换 `trackPageView`(GA SPA 上报)；`next.config` compress+optimizeCss+removeConsole；`<meta name="google" content="notranslate">` 防自动翻译。
+- **其他**：`template.tsx` 每次路由切换 `trackPageView`(GA SPA 上报)；`next.config` `compress: true` + `removeConsole`（**`experimental.optimizeCss` 已于 OP-42 移除**，它依赖停止维护的 critters）；`<meta name="google" content="notranslate">` 防自动翻译。
 
 ### 6.9 设计系统
 
