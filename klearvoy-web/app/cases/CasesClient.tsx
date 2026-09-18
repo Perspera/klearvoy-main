@@ -5,10 +5,18 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
+import {
+  caseDescription,
+  caseDetailPath,
+  caseHasImage,
+  caseTitle,
+  sectorKeys,
+  sectorLabel,
+  type CaseProject,
+} from '@/lib/cases';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
-import { useFocusTrap } from '@/lib/useFocusTrap';
-import { ArrowRight, Document, Photo, Warning, XMark } from '@/components/icons';
+import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
 
 /**
  * 案例展示页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
@@ -17,28 +25,18 @@ import { ArrowRight, Document, Photo, Warning, XMark } from '@/components/icons'
  * - 错误文案硬编码中文（`'加载案例失败，请刷新重试'`），其余 9 种语言的访客会看到中文报错，
  *   且"刷新"按钮走 window.location.reload() 会整页重载。现改为走语言包 + 原地重试。
  * - 卡片是带 onClick 的 <div>：键盘完全不可用、读屏不认为可交互，整卡点击区也不足 44px。
- * - 弹窗没有 Escape 关闭、没有焦点管理（打开后焦点留在背景、关闭后不归还）、
- *   关闭按钮是无标签的图标按钮、背景可滚动、也没有 aria-labelledby。
- * - 行业标签在前台硬编码了中英双语文案（sectorLabels），与语言包里的 cases.sectors.* 重复，
- *   且弹窗里直接 `t(cases.sectors.<sector>)` 没有兜底——数据里出现列表外的 sector 时
- *   会把 "cases.sectors.xxx" 这样的 key 字面量渲染给访客。
+ * - 行业标签在前台硬编码了中英双语文案（sectorLabels），与语言包里的 cases.sectors.* 重复。
  * - sectorBg 没有兜底色，未知 sector 会得到 className="undefined"。
  * - 筛选条 sticky top-16 会被固定导航栏压住（导航栏滚动后约 80px）。
- * - 空态把"还没发布任何案例"与"该行业暂无案例"当成同一种，且在没有筛选时也显示
- *   "查看全部案例"按钮（点了没有任何效果）。
+ * - 空态把"还没发布任何案例"与"该行业暂无案例"当成同一种。
  * - 筛选按钮高度约 38px、非激活态灰底灰字对比度不足，且缺 aria-pressed / 分组语义。
+ *
+ * 再本轮的改动（OP-09 前端半边）：卡片从"覆盖式按钮 + 弹窗"改为**覆盖式链接**，
+ * 指向 `/cases/<id>` 详情页。弹窗连同它的 Escape / 滚动锁 / 焦点陷阱三套逻辑一起删除 ——
+ * 案例此前没有独立 URL、不能被单独收录，而这个弹窗是唯一原因。
  */
 
-export interface CaseProject {
-  id: number;
-  /** 中文（后端主语言）；titleEn 为空时用它兜底 */
-  title: string;
-  titleEn?: string | null;
-  description?: string | null;
-  descriptionEn?: string | null;
-  sector: string;
-  image?: string | null;
-}
+export type { CaseProject };
 
 interface CasesClientProps {
   /** 服务端取回的已发布案例。取数失败时为空数组。 */
@@ -47,35 +45,14 @@ interface CasesClientProps {
   initialError?: boolean;
 }
 
-/** 后端 CaseEntity 注释里声明的行业口径（office/hotel/hospital/education/residential/retail）。 */
-const SECTOR_ORDER = ['office', 'hotel', 'hospital', 'education', 'residential', 'retail'] as const;
-
-/**
- * 行业标签配色走 `@/lib/design` 的 BADGE_STYLE（与新闻页分类徽章同一个值——
- * 两个页面的标签本来就该长得一样）。
- *
- * 这里原本是 6 套 pastel（office=blue / hotel=amber / hospital=emerald /
- * education=violet / residential=rose / retail=cyan）+ 中性灰兜底。2026-09-16 设计统一批
- * 降为**单色系**：全站品牌语言是「zinc 单色 + 黄铜刻线」，六彩徽章是这套语言里唯一的例外；
- * 而且行业信息本来就由徽章**文字**承载（`sectorLabel`），颜色不承载访客需要的信息。
- * 随配色表一起删掉的还有 `sectorStyle(sector)`——单色系下它会退化成
- * "接一个参数、忽略它、永远返回同一个常量"，留着比删掉更容易误导。
- */
-
 export default function CasesClient({ initialCases, initialError = false }: CasesClientProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const isZh = lang === 'zh';
 
   const [cases, setCases] = React.useState<CaseProject[]>(initialCases);
   const [error, setError] = React.useState(initialError);
   const [retrying, setRetrying] = React.useState(false);
   const [activeFilter, setActiveFilter] = React.useState<string | null>(null);
-  const [selectedCase, setSelectedCase] = React.useState<CaseProject | null>(null);
-
-  const dialogRef = React.useRef<HTMLDivElement>(null);
-
-  const closeModal = React.useCallback(() => setSelectedCase(null), []);
 
   /** 客户端重试：服务端已经取过一次并失败（或成功但为空）时，允许用户原地重来，不整页重载。 */
   const retry = React.useCallback(async () => {
@@ -95,73 +72,10 @@ export default function CasesClient({ initialCases, initialError = false }: Case
     }
   }, []);
 
-  // 弹窗键盘可达性：Escape 关闭。
-  React.useEffect(() => {
-    if (!selectedCase) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeModal();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selectedCase, closeModal]);
-
-  // 弹窗打开期间锁定背景滚动，避免背景跟着滚（视觉上像是两层页面在动）。
-  React.useEffect(() => {
-    if (!selectedCase) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [selectedCase]);
-
-  // 焦点陷阱交给共享原语：打开时聚焦首个可聚焦元素（弹窗里即关闭按钮），
-  // Tab/Shift+Tab 在首尾循环，关闭时把焦点归还给打开时的活动元素（触发它的那张卡）。
-  // 复用 EmailCaptureModal 同一套逻辑，避免两个弹窗各写一份产生漂移（OP-73）。
-  useFocusTrap(dialogRef, !!selectedCase);
-
-  const openCase = (c: CaseProject) => {
-    setSelectedCase(c);
-  };
-
-  const getName = (c: CaseProject) => (isZh ? c.title || c.titleEn : c.titleEn || c.title) || '';
-  const getDesc = (c: CaseProject) =>
-    (isZh ? c.description || c.descriptionEn : c.descriptionEn || c.description) || '';
-
-  /**
-   * 行业标签。
-   *
-   * 注意 i18next 的行为：**key 不存在时它会返回 key 本身**（这里会返回 "cases.sectors.xxx"），
-   * 所以不能像元数据那样直接 `t(...)` 就用 —— 那会把 key 字面量渲染给访客（本轮实测复现过）。
-   * 数据里出现清单外的行业时，退回原始代码并首字母大写（"logistics" → "Logistics"）。
-   */
-  const sectorLabel = (sector: string) => {
-    if (!sector) return '';
-    const key = `cases.sectors.${sector}`;
-    const translated = t(key);
-    if (translated !== key) return translated;
-    return sector.charAt(0).toUpperCase() + sector.slice(1);
-  };
-
-  // 此处原有一个 sectorStyle(sector) 查表函数，随配色表一起删除：单色系下它会变成
-  // "接一个参数、忽略它、永远返回同一个常量"。两处调用点直接用 SECTOR_BADGE_STYLE。
-
-  // 筛选按钮：以固定顺序的行业为准，再补上数据里出现、但不在固定清单里的新行业 ——
-  // 否则后台新增一个行业后，前台既看不到它的筛选项、也无法把列表收窄到它。
-  // 这里刻意不用 useMemo：过滤数组本身很便宜，而把"数据里出现过的行业"折进依赖数组
-  // 反而容易写出漏依赖的缓存 Bug。
-  const dataSectors = Array.from(new Set(cases.map((c) => c.sector).filter(Boolean)));
-  const filterKeys: string[] = [
-    ...SECTOR_ORDER,
-    ...dataSectors.filter((s) => !(SECTOR_ORDER as readonly string[]).includes(s)),
-  ];
-
-  const filteredCases = activeFilter ? cases.filter((c) => c.sector === activeFilter) : cases;
   const hasCases = cases.length > 0;
   const hasFilter = activeFilter !== null;
 
-  /** 当前打开的案例在（已筛选的）列表里的序号，用于弹窗里的位置播报。 */
-  const selectedIndex = selectedCase ? filteredCases.findIndex((c) => c.id === selectedCase.id) : -1;
+  const filteredCases = activeFilter ? cases.filter((c) => c.sector === activeFilter) : cases;
 
   const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
@@ -194,14 +108,14 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 className={`${chipBase} ${!hasFilter ? chipOn : chipOff}`}>
                 {t('cases.allCases')}
               </button>
-              {filterKeys.map((key) => (
+              {sectorKeys(cases).map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setActiveFilter(key)}
                   aria-pressed={activeFilter === key}
                   className={`${chipBase} ${activeFilter === key ? chipOn : chipOff}`}>
-                  {sectorLabel(key)}
+                  {sectorLabel(key, t)}
                 </button>
               ))}
             </div>
@@ -280,33 +194,33 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           {filteredCases.length > 0 && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {filteredCases.map((c) => {
-                const name = getName(c);
-                const desc = getDesc(c);
+                const name = caseTitle(c, lang);
+                const desc = caseDescription(c, lang);
                 return (
                   <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
-                    {/* 整卡可点：铺满卡片的原生 <button>（内容为空，可访问名来自 aria-label）。
-                        为什么不用"按钮包住内容"：<button> 里放 <h3>/<div> 既是无效的 phrasing content，
-                        读屏也**不会**把按钮内部的 h3 当标题暴露出来 —— 于是"标题层级"与"整卡可点"两者都要不到。
-                        覆盖式按钮让标题保持真标题，整卡命中区与键盘可达性照旧（与新闻页 NewsClient 同一口径）。
-                        注：本文件的"按钮内不得嵌块级/标题元素"由 lib/a11y.test.ts 守卫。 */}
-                    <button
-                      type="button"
-                      onClick={() => openCase(c)}
-                      aria-haspopup="dialog"
+                    {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
+                        为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
+                        于是标题层级与"整卡可点"两者都要不到；覆盖式链接让 <h3> 保持真标题，
+                        整卡命中区与键盘可达性照旧（与新闻页 NewsClient 同一口径）。
+                        这里**没有** aria-haspopup：它已经不是弹窗触发器，而是指向详情页的导航。
+                        注：这个"覆盖式而非包住内容"的形状由 lib/a11y.test.ts 与
+                        lib/detail-pages.test.ts 两处守卫（前者守 a11y 形状，后者守 href 指向详情页）。 */}
+                    <Link
+                      href={caseDetailPath(c.id)}
                       aria-label={t('cases.viewDetailsLabel', { name })}
                       className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
                     />
                     <div className="flex flex-col sm:flex-row">
                       <div className="relative h-56 w-full shrink-0 overflow-hidden bg-zinc-50 sm:h-auto sm:w-60">
-                        {c.image ? (
-                          <Image src={c.image} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
+                        {caseHasImage(c) ? (
+                          <Image src={c.image as string} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
                             <Photo size={48} className="text-zinc-300" />
                           </div>
                         )}
                         <div className="absolute start-3 top-3">
-                          <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE}`}>{sectorLabel(c.sector)}</span>
+                          <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE}`}>{sectorLabel(c.sector, t)}</span>
                         </div>
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col justify-center p-6">
@@ -337,65 +251,6 @@ export default function CasesClient({ initialCases, initialError = false }: Case
           </div>
         </div>
       </section>
-
-      {/* 弹窗 */}
-      {selectedCase && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="case-dialog-title"
-          onClick={closeModal}>
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white"
-            onClick={(e) => e.stopPropagation()}>
-            <div className="relative h-72 md:h-96">
-              {selectedCase.image ? (
-                <Image src={selectedCase.image} alt={t('cases.imageN', { name: getName(selectedCase) })} fill className="rounded-t-2xl object-cover" sizes="(min-width: 768px) 768px, 100vw" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center rounded-t-2xl bg-zinc-100">
-                  <Photo size={64} className="text-zinc-300" />
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label={t('cases.closeDialog')}
-                className="absolute end-4 top-4 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80">
-                <XMark size={20} />
-              </button>
-              <div className="absolute bottom-4 start-4">
-                <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${BADGE_STYLE}`}>
-                  {sectorLabel(selectedCase.sector)}
-                </span>
-              </div>
-            </div>
-            <div className="p-8">
-              <h2 id="case-dialog-title" className="mb-4 text-2xl font-semibold tracking-tight text-zinc-900">{getName(selectedCase)}</h2>
-              {selectedIndex >= 0 && filteredCases.length > 1 && (
-                <p className="sr-only">
-                  {t('cases.caseMeta', {
-                    index: formatCount(selectedIndex + 1, lang),
-                    total: formatCount(filteredCases.length, lang),
-                  })}
-                </p>
-              )}
-              <p className="mb-6 leading-relaxed text-zinc-600">{getDesc(selectedCase)}</p>
-              <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
-                <button type="button" onClick={closeModal} className="inline-flex min-h-11 cursor-pointer items-center justify-center px-6 py-3 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900">{t('cases.close')}</button>
-                    {/* type=project 让联系表单把"咨询类型"预选为产品咨询。
-                        此前只传 subject（且旧实现在联系页靠嗅探中文文案判断类型），英文页面也命中不了，
-                        等于这条预填链路从来没有真正生效过。 */}
-                    <Link
-                      href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('cases.inquireMessage', { name: getName(selectedCase), sector: sectorLabel(selectedCase.sector) }))}`}
-                      className="btn-primary">{t('cases.inquireSimilarProject')}</Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

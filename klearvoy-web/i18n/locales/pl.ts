@@ -365,6 +365,8 @@ export default {
     closeDialog: 'Zamknij szczegóły realizacji',
     imageN: '{{name}} — zdjęcie realizacji',
     caseMeta: 'Realizacja {{index}} z {{total}}',
+    backToList: 'Powrót do realizacji',
+
     sectors: {
       office: 'Biuro',
       hotel: 'Hotel',
@@ -404,6 +406,8 @@ export default {
     closeDialog: 'Zamknij aktualność',
     imageN: '{{name}} — zdjęcie aktualności',
     inquireMessage: 'Chciałbym dowiedzieć się więcej o: {{name}}\n\nProszę o więcej szczegółów...',
+    backToList: 'Powrót do aktualności',
+
     categories: {
       product: 'Produkt',
       exhibition: 'Targi',

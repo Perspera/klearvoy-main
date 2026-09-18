@@ -365,6 +365,8 @@ export default {
     closeDialog: 'Закрыть детали проекта',
     imageN: '{{name}} — изображение проекта',
     caseMeta: 'Проект {{index}} из {{total}}',
+    backToList: 'Назад к проектам',
+
     sectors: {
       office: 'Офис',
       hotel: 'Отель',
@@ -404,6 +406,8 @@ export default {
     closeDialog: 'Закрыть новость',
     imageN: '{{name}} — изображение новости',
     inquireMessage: 'Хочу узнать больше о: {{name}}\n\nРасскажите подробнее...',
+    backToList: 'Назад к новостям',
+
     categories: {
       product: 'Продукция',
       exhibition: 'Выставка',

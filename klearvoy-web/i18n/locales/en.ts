@@ -365,6 +365,8 @@ export default {
     closeDialog: 'Close case details',
     imageN: '{{name}} — image',
     caseMeta: 'Case {{index}} of {{total}}',
+    backToList: 'Back to Cases',
+
     sectors: {
       office: 'Office',
       hotel: 'Hotel',
@@ -404,6 +406,8 @@ export default {
     closeDialog: 'Close article',
     imageN: '{{name}} — image',
     inquireMessage: 'I\'d like to know more about: {{name}}\n\nPlease share more details...',
+    backToList: 'Back to News',
+
     categories: {
       product: 'Product',
       exhibition: 'Exhibition',

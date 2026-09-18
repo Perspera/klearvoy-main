@@ -12,7 +12,12 @@ import { PROJECT_ROOT, SCAN_DIRS, collectSourceFiles, stripComments } from './so
  * 既是无效 HTML（浏览器会按自己的猜测修正 DOM），更要命的是**读屏不会把按钮内部的 `<h3>`
  * 当成标题暴露** —— 于是"卡片可点"与"标题层级"这两件事同时要不到：标题在无障碍树里消失，
  * 只剩一个名字很长的按钮。案例页与新闻页此前都写成"按钮包住内容"，新闻页改成了覆盖式按钮
- * （空内容按钮 + `aria-label` 铺满卡片），案例页是这一轮统一过来的。
+ * （空内容按钮 + `aria-label` 铺满卡片），案例页是那一轮统一过来的。
+ *
+ * 同一类缺陷在链接上也存在（读屏会把链接内部的整段文案算进可访问名），所以本文件末尾
+ * 另有一条"整卡入口必须是覆盖式元素"的守卫。OP-09 之后整卡入口从弹窗触发器 `<button>`
+ * 换成了指向详情页的 `<Link>`，那条守卫跟着改成看 `<Link>`；`<button>` 的内容模型规则本身
+ * 一字未改，下面三条断言仍然守着全仓每一个按钮。
  *
  * **为什么值得一个测试**：这个写法"看起来完全正常"——渲染出来像素一样、点击一样、
  * 键盘也能用，只有读屏用户与 HTML 校验器能发现。没有守卫的话，下一个卡片照抄旧写法
@@ -131,12 +136,19 @@ describe('可访问结构：<button> 不得包住块级/标题元素', () => {
     expect(scanButtons(withGt)).toEqual({ total: 1, violations: [] });
   });
 
-  it('案例页与新闻页的整卡入口都是覆盖式按钮', () => {
+  it('案例页与新闻页的整卡入口都是覆盖式元素（空内容 + aria-label 铺满）', () => {
     for (const rel of ['app/cases/CasesClient.tsx', 'app/news/NewsClient.tsx']) {
       const source = readFileSync(join(PROJECT_ROOT, rel), 'utf8');
-      // 整卡按钮：绝对定位铺满 + 可访问名来自 aria-label + 自闭合（无内容）。
-      expect(source).toMatch(/<button[\s\S]{0,400}?className="absolute inset-0[^"]*"/);
-      expect(source).toMatch(/<button[\s\S]{0,400}?aria-label=\{/);
+      // OP-09 起整卡入口是指向详情页的 `<Link>`（此前是弹窗触发器 `<button>`）。
+      // 关键不在标签名，而在**形状**：绝对定位铺满 + 名字来自 aria-label + **自闭合**。
+      // 自闭合这一条才是真正守 a11y 的那条：写成"链接包住内容"时 children 存在，
+      // 读屏会把整段文案算进可访问名，标题层级随之消失。
+      expect(source, `${rel} 的整卡入口应是覆盖式 <Link>（绝对定位 + 自闭合）`).toMatch(
+        /<Link[\s\S]{0,400}?className="absolute inset-0[^"]*"\s*\/>/
+      );
+      expect(source, `${rel} 的整卡入口必须有可访问名（aria-label）`).toMatch(
+        /<Link[\s\S]{0,400}?aria-label=\{/
+      );
     }
   });
 });

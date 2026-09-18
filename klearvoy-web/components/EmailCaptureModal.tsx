@@ -23,9 +23,10 @@ interface EmailCaptureModalProps {
  * 「zinc 单色 + 黄铜刻线」：暗色块用 zinc-900、成功态用 emerald-600、控件用 rounded-2xl。
  * 现在按 ContactClient 成功态的同一套口径重写，两个"提交后成功"的界面不再各说一套。
  *
- * 无障碍：焦点陷阱 + 焦点归还走共享原语 `useFocusTrap`（与案例弹窗同一份实现，
- * OP-73）；ESC 关闭；打开期间锁定背景滚动（与 CasesClient 同口径——此前漏了这条，
- * 弹窗里滚鼠标会让背后的整页跟着动，看起来像两层页面在打架）。
+ * 无障碍：焦点陷阱 + 焦点归还走共享原语 `useFocusTrap`（OP-73 起三个弹窗共用一份，
+ * 另两处是 AdminDialog 与下载页的视频预览）；ESC 关闭；打开期间锁定背景滚动
+ * （与 AdminDialog 同口径——此前漏了这条，弹窗里滚鼠标会让背后的整页跟着动，
+ * 看起来像两层页面在打架）。
  */
 export default function EmailCaptureModal({
   isOpen,
@@ -59,7 +60,7 @@ export default function EmailCaptureModal({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // 打开期间锁定背景滚动（与 CasesClient 同一口径）。
+  // 打开期间锁定背景滚动（与 AdminDialog 同一口径）。
   // 保存原值再还原：别直接写回 ''，那会把别的组件（或路由切换前的状态）设的值抹掉。
   useEffect(() => {
     if (!isOpen) return;

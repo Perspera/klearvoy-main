@@ -20,13 +20,31 @@ import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 
 export interface ServerLabels {
-  nav: { home: string; products: string; news: string };
+  nav: { home: string; products: string; cases: string; news: string };
   productDetail: { home: string; customizationDescription: string };
   about: { title: string; heroSubtitle: string; storyDescription2: string };
   products: { title: string; metaDescription: string };
-  cases: { title: string; heroSubtitle: string };
-  news: { title: string; heroSubtitle: string };
-  contact: { title: string; metaDescription: string };
+  cases: {
+    title: string;
+    heroSubtitle: string;
+    /** 详情页（OP-09）：返回列表 + 咨询入口 + 行业标签查表。 */
+    backToList: string;
+    inquireSimilarProject: string;
+    inquireMessage: string;
+    browseProducts: string;
+    /** 行业标签是动态键（`cases.sectors.<code>`），只能按查表暴露，不能逐个声明。 */
+    sectors: Record<string, string>;
+  };
+  news: {
+    title: string;
+    heroSubtitle: string;
+    /** 详情页（OP-09）：返回列表 + 咨询入口 + 分类标签查表。 */
+    backToList: string;
+    inquire: string;
+    inquireMessage: string;
+    categories: Record<string, string>;
+  };
+  contact: { title: string; metaDescription: string; subjects: { inquiry: string } };
   download: { title: string; subtitle: string };
   auth: { loginTitle: string; registerTitle: string };
   /** 系列落地页（OP-24）：服务端要出 metadata 与可见文案，因此四个 key 都在这里声明。 */

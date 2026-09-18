@@ -5,7 +5,7 @@ import { ArrowRight, DocumentDuplicate } from '@/components/icons';
 import { formatDate } from '@/lib/format';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
-import { articleDateValue, articleHasImage, articleSummary, articleTitle, type NewsArticle } from '@/lib/news';
+import { articleDateValue, articleHasImage, articleSummary, articleTitle, newsDetailPath, type NewsArticle } from '@/lib/news';
 import { fetchApi } from '@/lib/server-api';
 
 /**
@@ -28,9 +28,8 @@ import { fetchApi } from '@/lib/server-api';
  * 缓存口径与 /news、/cases、/products 一致：`no-store`（后台发新闻 → 前台立即生效）。
  * 触发重新评估的条件：首页 QPS 高到这次回源成为瓶颈，或该接口 P95 明显变慢。
  *
- * 卡片链接指向 `/news` 列表页而不是文章详情页：新闻的公开单条接口还没做（OP-09），
- * 现在没有详情页可指。做成死链或者"看起来能点却没反应"都更糟，指向列表页至少
- * 让访客落在能读到全文的地方。OP-09 落地后把 href 换成详情页即可。
+ * 卡片链接指向文章详情页 `/news/<id>`（OP-09 落地后改的）。此前指向 `/news` 列表页，
+ * 因为那时公开单条接口还没做、没有详情页可指；现在有了，指向列表页反而多绕一步。
  */
 export default async function LatestNews() {
   const store = await cookies();
@@ -79,7 +78,7 @@ export default async function LatestNews() {
               >
                 {/* 覆盖式链接：整卡可点、键盘可达，标题仍是真 <h3>（与案例页/新闻页同一套做法） */}
                 <Link
-                  href="/news"
+                  href={newsDetailPath(article.id)}
                   aria-label={title}
                   className="absolute inset-0 z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
                 />

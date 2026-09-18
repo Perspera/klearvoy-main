@@ -1,4 +1,6 @@
 import type { MetadataRoute } from 'next';
+import { caseDetailPath } from '@/lib/cases';
+import { newsDetailPath } from '@/lib/news';
 import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
@@ -129,6 +131,37 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {
     // 同上：系列字典不可达时只是少几个条目，静态页与产品页照常输出
+  }
+
+  // 新闻与案例详情页（OP-09）：这两个公开单条接口落地之前，文章与案例没有独立 URL，
+  // 只能靠弹窗展示，因此**从来没进过 sitemap** —— 它们是本站唯一一类"内容不少、却
+  // 完全不可被单独收录"的页面。现在补上。
+  //
+  // 用 `newsDetailPath` / `caseDetailPath` 而不是就地拼字符串：路径口径只能有一处，
+  // 拼错了 sitemap 会交出一批 404 的 URL，而这件事**不会有任何报错**。
+  for (const [path, buildPath, priority] of [
+    ['/api/public/news', newsDetailPath, 0.6],
+    ['/api/public/cases', caseDetailPath, 0.7],
+  ] as const) {
+    try {
+      const res = await fetchApi(path);
+      if (!res.ok) continue;
+      const data: unknown = await res.json();
+      const list = (data as { data?: { id?: number }[] })?.data;
+      if (!Array.isArray(list)) continue;
+      dynamicPages.push(
+        ...list
+          .filter((row): row is { id: number } => typeof row?.id === 'number' && row.id > 0)
+          .map((row) => ({
+            url: `${baseUrl}${buildPath(row.id)}`,
+            lastModified,
+            changeFrequency: 'weekly' as const,
+            priority,
+          }))
+      );
+    } catch {
+      // 各自独立降级：新闻取不到时案例照常输出，且绝不让 sitemap 路由 500
+    }
   }
 
   return [...staticPages, ...dynamicPages];

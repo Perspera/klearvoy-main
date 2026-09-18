@@ -10,6 +10,7 @@ import {
   categoryLabel,
   featuredArticle,
   NEWS_CATEGORY_ORDER,
+  newsDetailPath,
   type NewsArticle,
 } from './news';
 
@@ -167,5 +168,17 @@ describe('featuredArticle（取后端顺序里的第一篇）', () => {
 
   it('featured 为 null/undefined 时不误判', () => {
     expect(featuredArticle([a({ featured: null }), a({ id: 2, featured: undefined })])).toBeNull();
+  });
+});
+
+describe('newsDetailPath（列表卡片 / 首页区块 / sitemap 共用的唯一路径口径）', () => {
+  it('形如 /news/<id>', () => {
+    expect(newsDetailPath(1)).toBe('/news/1');
+    expect(newsDetailPath(11)).toBe('/news/11');
+  });
+
+  it('反证：不是列表页本身（卡片曾指向 /news，点进去原地打转）', () => {
+    expect(newsDetailPath(7)).not.toBe('/news');
+    expect(newsDetailPath(7).startsWith('/news/')).toBe(true);
   });
 });
