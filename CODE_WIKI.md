@@ -481,7 +481,7 @@ MySQL 8.x
 
 ### 6.2 路由结构
 
-采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **22 个页面**（11 前台 + 11 后台）。
+采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **24 个页面**（13 前台 + 11 后台）。
 
 | 路由 | 类型 | 职责 |
 |---|---|---|
@@ -489,8 +489,10 @@ MySQL 8.x
 | `/about` | Client | 公司介绍：Hero + 故事 + 4 项优势 |
 | `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成）；骨架由**页面内** `<Suspense>` 提供（`ProductsSkeleton.tsx`，OP-86 起不再用段级 `loading.tsx`） |
 | `/products/[id]` | Server+Client | 服务端取产品 + 同系列相关产品(`GET /api/products?seriesId={id}&size=8`，排除当前产品后取最多 4 条，OP-71 起不再拉全量 500)，`notFound()` 兜底给 404；**上方不能有段级 `loading.tsx`**（否则软 404，见下方 ⚠️） |
-| `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤、弹窗看详情 |
-| `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤、弹窗读全文；输出 `CollectionPage` + `ItemList` |
+| `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤；输出 `CollectionPage` + `ItemList`（每条带 `url`）。卡片是**覆盖式链接**指向 `/cases/<id>`，弹窗已删（OP-09） |
+| `/cases/[id]` | Server | 案例详情页（OP-09）：服务端取单条（`/api/public/cases/{id}`，只返 PUBLISHED），草稿/不存在/非数字 id 一律 `notFound()`；输出 `BreadcrumbList` + `Article`（行业放 `about`）。**纯服务端组件**（正文零客户端 JS），**上方不能有段级 `loading.tsx`**（否则软 404） |
+| `/news` | Server+Client | 服务端取已发布新闻（`/api/public/news`），按分类过滤；输出 `CollectionPage` + `ItemList`（每条带 `url`）。卡片是**覆盖式链接**指向 `/news/<id>`，弹窗已删（OP-09） |
+| `/news/[id]` | Server | 新闻详情页（OP-09）：服务端取单条（`/api/public/news/{id}`，只返 PUBLISHED），草稿/不存在/非数字 id 一律 `notFound()`；输出 `BreadcrumbList` + `Article`（分类放 `articleSection`）。**纯服务端组件**，**上方不能有段级 `loading.tsx`** |
 | `/contact` | Client | 联系表单；支持 URL 参数预填(`?subject=&message=`)用于"定制"跳转 |
 | `/download` | Client | 资源下载 + 视频预览 + EmailCaptureModal 邮箱采集；系列区块**每系列一张卡片**链到该系列筛选后的列表（`/products?series=<slug>`，OP-17；显示名与链接键复用 `lib/catalog.ts` 的 `seriesDisplayName` / `seriesKeyFromGroup`） |
 | `/login` | Client | 贸易买家登录，成功后按角色跳转(ADMIN→`/admin`，否则 `/`) |
@@ -514,15 +516,21 @@ MySQL 8.x
 > 相关遗留项（产品页缓存口径、搜索/排序未接入）见《[优化点跟踪表](./docx/优化点.md)》§11。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
 >
 > **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
-> 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（`/news` 另有 `ItemList`），
-> 弹窗详情、筛选与"按语言本地化日期"留在客户端。两页的排序都**尊重后端的 `sortOrder`**，
-> 前台不再二次排序。相关遗留项（案例弹窗焦点原语、新闻详情页与 `Article`、后端 `publishedAt` 排序口径）
-> 见《[优化点跟踪表](./docx/优化点.md)》§11 与 §4（OP-09 / OP-14 / OP-73）。
-> 两页的**文章/案例都没有独立 URL**（后端无公开单条接口），因此不输出 `Article` 结构化数据。
+> 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（两页都带 `ItemList`），
+> 筛选与"按语言本地化日期"留在客户端。两页的排序都**尊重后端的 `sortOrder`**，前台不再二次排序。
+> 相关遗留项见《[优化点跟踪表](./docx/优化点.md)》§11 与 §4（OP-14 / OP-73）。
+>
+> **OP-09 起（2026-09-18）文章与案例各自有独立 URL 与详情页**：列表卡片整体链到
+> `/news/<id>` / `/cases/<id>`，原来的弹窗（连同 Escape / 滚动锁 / 焦点陷阱）整套删除——
+> 弹窗是它们"没有独立 URL、不能被单独收录"的唯一原因。`Article` 结构化数据由**详情页**输出
+> （列表页仍是 `CollectionPage`，不该输出 `Article`）；`app/sitemap.ts` 补两类动态条目，
+> 各自独立降级、并过滤 `id <= 0` 的脏数据。路径口径只有一处：`lib/news.ts` 的 `newsDetailPath`
+> 与 `lib/cases.ts` 的 `caseDetailPath`（列表卡片与 sitemap 共用）。接线守卫在
+> `lib/detail-pages.test.ts`。
 
 **无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 244 用例（数据层正确性）互补。
 - 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
-- 覆盖页：首页 `/`、产品列表 `/products`、产品详情 `/products/1`、案例 `/cases`、新闻 `/news`、后台 `/admin`。
+- 覆盖页：首页 `/`、产品列表 `/products`、产品详情 `/products/1`、案例 `/cases`、案例详情 `/cases/1`、新闻 `/news`、新闻详情 `/news/1`、后台 `/admin`（共 8 页）。详情页 id 可用 `SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 换成库里真实存在的记录，以覆盖"真实内容"而不只是"正确地 404"。
 - 断言：`status < 500` + `title` 非空 + `main/h1` 存在 + 真实运行时错误为 0。
 - **错误分级**（关键）：后端未起造成的 `fetch failed` / `ERR_CONNECTION_REFUSED` 等是"网络噪声"，标 ⚠ 警告、不判失败；`pageerror`（未捕获异常）与真实 `console.error` 才标 ! 判失败。这样后端缺席时仍能验证"页面没崩"，后端就绪时又能暴露真实问题。
 - 依赖 `puppeteer-core`（devDependency，**不打包浏览器、零下载**，只连本机已装 Chrome），不污染生产 bundle。
@@ -750,7 +758,11 @@ MySQL 8.x
   调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环** /
   **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在** / **焦点指示色比 zinc-500 浅** / **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
-  脱节；`lib/noEffectSetState.test.ts`（4 用例）拦"取数又走回 `set-state-in-effect` 白条"（含"11 个后台页必须仍引用 `useAdminFetch`"）。
+  脱节；`lib/noEffectSetState.test.ts`（4 用例）拦"取数又走回 `set-state-in-effect` 白条"（含"11 个后台页必须仍引用 `useAdminFetch`"）；
+  `lib/a11y.test.ts`（4 用例）拦"`<button>` 包住块级/标题元素"以及**整卡入口的覆盖式形状**
+  （绝对定位铺满 + `aria-label` + 自闭合——**关键在形状不在标签名**，OP-09 起整卡入口是 `<Link>`）；
+  `lib/detail-pages.test.ts`（8 用例）拦详情页接线四件事（路由存在 / 段下无段级 `loading.tsx` /
+  详情页非客户端组件且必须 `notFound()` / 覆盖式链接数 == 详情路径调用数）。
   前两者的扫描器共用 `lib/sourceScan.ts`（`noEffectSetState` 刻意**不**去注释——要抓的东西就在注释里）。
   **别把守卫关掉**——那等于把口径退回成口头约定。
 
