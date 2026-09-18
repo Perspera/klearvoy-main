@@ -206,7 +206,8 @@ klearvoy-main/
 - `@EnableWebSecurity` + `@EnableMethodSecurity`（启用 `@PreAuthorize`）。
 - 关闭 CSRF（无状态 API）；Session 策略 `STATELESS`。
 - URL 鉴权规则（来自 `securityFilterChain`）：
-  - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases`、`GET /api/public/news`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
+  - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases` 与 `/api/public/cases/{id}`、`GET /api/public/news` 与 `/api/public/news/{id}`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
+    ⚠️ 这些规则是**精确路径**，不覆盖子路径：加子路径端点必须同批登记，否则匿名访客 401（而带 token 自测正常）。
   - `/api/files/**` GET 需 `authenticated()`；`/api/files/admin/**` 需 `ROLE_ADMIN`；其余 `anyRequest().authenticated()`。
   - **契约面需 `ROLE_ADMIN`**（OP-59）：`/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html`。契约会完整列出端点与管理端字段结构，故不给 `permitAll`；prod 另在 `application-prod.yml` 整体关闭，两层独立。
 - 注册 `JwtAuthenticationFilter` 于 `UsernamePasswordAuthenticationFilter` 之前。
@@ -272,8 +273,8 @@ klearvoy-main/
 | **SeriesController** | `/api/series` | 系列字典 CRUD；`GET` 加 `@Cacheable(value="series",key="'all'")` |
 | **MaterialController** | `/api/materials` | 材质字典 CRUD；`GET` 加 `@Cacheable(value="materials",...)` |
 | **InstallationMethodController** | `/api/installation-methods` | 安装方式字典 CRUD；`GET` 加 `@Cacheable(value="installationMethods",...)` |
-| **CaseController** | `/api/public/cases`、`/api/admin/cases` | 案例 CMS。公开仅返回 PUBLISHED；管理端分页/CRUD |
-| **NewsController** | `/api/public/news`、`/api/admin/news` | 新闻 CMS，中英双语字段；管理端分页/CRUD |
+| **CaseController** | `/api/public/cases`、`/api/public/cases/{id}`、`/api/admin/cases` | 案例 CMS。公开仅返回 PUBLISHED（单条走 `findByIdAndStatus`，草稿/不存在一律 404）；管理端分页/CRUD |
+| **NewsController** | `/api/public/news`、`/api/public/news/{id}`、`/api/admin/news` | 新闻 CMS，中英双语字段；管理端分页/CRUD。单条公开接口同案例，是 `/news/<id>` 详情页与 `Article` JSON-LD 的前置 |
 | **ContactController** | `/api/contacts` | 联系表单：`POST /`(访客提交)、`GET /`、`GET /{id}`、`PUT /{id}`(回复)、`DELETE /{id}`、`GET /status/{status}`、`GET /export`(CSV+UTF-8 BOM) |
 | **FileController** | `/api/files` | 文件上传/OSS 预签名/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /presigned-url`、`POST /confirm`、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type) |
 | **UserAdminController** | `/api/admin/users` | 用户管理（类级 `@PreAuthorize("hasRole('ADMIN')")`）：**列表分页**（`?page=&size=&search=`，search 在 DB 层按姓名/邮箱/公司过滤）、`GET /{id}`、`PUT /{id}/status`、`PUT /{id}/role` |

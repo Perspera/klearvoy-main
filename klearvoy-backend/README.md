@@ -341,14 +341,16 @@ POST /api/auth/login
 | 方法 | 路径 | 描述 | 权限 |
 |------|------|------|------|
 | GET | `/api/public/cases` | 前台：获取已发布案例列表 | PUBLIC |
+| GET | `/api/public/cases/{id}` | 前台：获取单条已发布案例（草稿 / 不存在一律 **404**） | PUBLIC |
 | GET | `/api/admin/cases` | 管理端：分页案例列表 | ADMIN |
 | GET | `/api/admin/cases/{id}` | 获取单条案例详情 | ADMIN |
 | POST | `/api/admin/cases` | 创建案例 | ADMIN |
 | PUT | `/api/admin/cases/{id}` | 更新案例（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/admin/cases/{id}` | 删除案例 | ADMIN |
 
-> ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：前台没有单条公开接口，因此 `/cases` 只能用弹窗展示详情，
-> 案例无法有独立 URL、不能被单独收录。计划补 `GET /api/public/cases/{id}`（仅 `PUBLISHED`）。
+> 单条公开接口的"只看已发布"落在派生查询名里（`CaseRepository#findByIdAndStatus`），不是取回来再判。
+> ⚠ 它的路径是列表路径的**子路径**，而 `SecurityConfig` 的公开读规则是精确路径、不覆盖子路径——
+> 已单独登记 `"/api/public/cases/*"`。加同类端点时别忘了这一步，否则匿名访客 401。
 
 ---
 
@@ -357,14 +359,16 @@ POST /api/auth/login
 | 方法 | 路径 | 描述 | 权限 |
 |------|------|------|------|
 | GET | `/api/public/news` | 前台：获取已发布新闻列表 | PUBLIC |
+| GET | `/api/public/news/{id}` | 前台：获取单条已发布新闻（草稿 / 不存在一律 **404**） | PUBLIC |
 | GET | `/api/admin/news` | 管理端：分页新闻列表 | ADMIN |
 | GET | `/api/admin/news/{id}` | 获取单条新闻详情 | ADMIN |
 | POST | `/api/admin/news` | 创建新闻 | ADMIN |
 | PUT | `/api/admin/news/{id}` | 更新新闻（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/admin/news/{id}` | 删除新闻 | ADMIN |
 
-> ⚠ **缺口（已排入后续计划，见 §后续计划 P1）**：同上 —— 计划补 `GET /api/public/news/{id}`（仅 `PUBLISHED`），
-> 它同时也是前台给出 `Article` 结构化数据与 `/news/<id>` 详情页的前置。
+> 单条公开接口已落地（OP-09）：`GET /api/public/news/{id}` 只返回 `PUBLISHED`，草稿与不存在的 id
+> **故意不可区分**（都 404；回 403 等于告诉对方"这条稿子存在，只是没发布"，未发布清单可被枚举）。
+> 它同时是前台 `Article` 结构化数据与 `/news/<id>` 详情页的前置（前端尚未做，见 §后续计划 P1）。
 
 ---
 
@@ -632,31 +636,38 @@ location /api/ {
 > 与 `docx/优化点.md`（前端跟踪表）互为索引：这里只记录**需要动后端**的事项，
 > 每项都带"为什么现在没做"与"验收标准"，便于直接开工。
 
-### P1 — 公开单条接口（CMS 详情页的前置）
+### P1 — 公开单条接口（CMS 详情页的前置）✅ 已完成（2026-09-18）
 
 | 项 | 内容 |
 |---|---|
-| 新增端点 | `GET /api/public/news/{id}`、`GET /api/public/cases/{id}` |
+| 端点 | `GET /api/public/news/{id}`、`GET /api/public/cases/{id}` |
 | 契约 | 返回 `ApiResponse<NewsResponse>` / `ApiResponse<CaseResponse>`；**只返回 `status = PUBLISHED`**，草稿与不存在一律 404（不能借单条接口泄漏未发布内容）；`SecurityConfig` 里与列表接口同批 `permitAll` |
-| 为什么现在没做 | 前端当前用弹窗展示详情，功能上不缺；而"做详情页"要先有它，属于一次跨层改动（后端 + 前端路由 + sitemap + 结构化数据），不适合和前端批次混在一起 |
-| 验收 | ① 已发布 id → 200 且字段与列表一致；② 草稿 id → 404；③ 未认证可访问（`permitAll`）；④ `SeriesControllerTest` 那种 MockMvc/单元测试覆盖"草稿不可见"这一条 |
-| 做完之后解锁（前端） | `/news/<id>` 与 `/cases/<id>` 详情页（可分享、可收录）、`Article` JSON-LD、sitemap 增加动态条目；届时再决定"弹窗保留为快速预览"还是"列表直接跳详情页" |
+| 落地方式 | 「只看已发布」写进**派生查询名**（`NewsRepository#findByIdAndStatus` / `CaseRepository#findByIdAndStatus`），而不是 `findById` 取回来再由 service 判一次——后者会多出一条"忘了判"的路径，详情接口一旦漏判草稿正文就直接公开，而列表接口的过滤写在另一个查询里、**兜不住**详情 |
+| ⚠️ 接线陷阱 | `SecurityConfig` 的公开读规则是**精确路径**（`"/api/public/news"`），**不覆盖**子路径，详情路径必须单独列出。漏登记的症状很隐蔽：匿名访客 401，而本地带 token 自测（或已登录的浏览器）完全正常，只在无痕窗口/线上暴露。这里用**单段通配 `*`** 而非 `**`：只放行 `/{id}` 这一层，将来若在该路径下加子资源会**默认拒绝**、要求显式登记 |
+| 验收 | ① 已发布 id → 200 且字段与列表一致 ✅；② 草稿 id → 404 ✅；③ 未认证可访问（`permitAll`）✅；④ 单测覆盖"草稿不可见" ✅ |
+| 验收怎么做的 | `PublicContentIntegrationTest`（真实容器 `RANDOM_PORT` + `TestRestTemplate`，**全程不带凭证**）新增 5 条：详情字段集合与列表**逐键比对**（换 DTO 导致少字段/多字段会红，只查 title 的断言看不出来）、草稿 → 404、不存在 → 404、非数字 id → 400（不是 500）、草稿与不存在**响应同形**（否则可用来枚举未发布清单）。`NewsServiceTest` / `CaseServiceTest` 各 +2 条，含 `verify(repository, never()).findById(anyLong())` 的反证——把"改成 findById 再手工判状态"这种写法直接判红 |
+| 仍未做（前端） | `/news/<id>` 与 `/cases/<id>` 详情页（可分享、可收录）、`Article` JSON-LD、sitemap 增加动态条目；届时再决定"弹窗保留为快速预览"还是"列表直接跳详情页" |
 
 ### P2 — 需要业务决策后才好动
 
 | 项 | 内容 | 卡在哪 |
 |---|---|---|
-| 新闻/案例标题的**非空约束** | `NewsRequest` / `CaseRequest` 建议加 `@NotBlank`（后台表单已经拦了，但 API 层没拦；库里若出现两侧标题都空的记录，前台卡片标题与可访问名会退化成空） | 需确认存量数据里有没有这种记录，否则迁移会打到脏数据上 |
-| 新闻排序口径 | `NewsService.getPublished()` 目前是 `sortOrder asc, createdAt desc`，而前台显示的是 `publishedAt`（"先建草稿、后发布"的文章会按创建时间落位） | 需确认业务上以哪个时间为准；改动是一行 `ORDER BY`，但要连带评估前台列表顺序的变化 |
 | 限流的多实例语义 | `PublicRateLimitFilter` / `LoginRateLimiter` 是**进程内**计数，多实例部署时每个实例各算一份；且 `AuthService` 直接取 `X-Forwarded-For` 首值 | 取决于部署拓扑（单实例 vs 多实例）；多实例需换 Redis 计数 + Nginx 强制覆盖 XFF |
 | 监控与版本 | `pom.xml` 无 actuator（无 health/metrics 指标面）；路由无 `/api/v1` 前缀 | 需确认是否有外部监控平台；`/api/public/health` 已是自建探活端点，可先接 Nginx 探活 |
+
+> 本表此前有两行已随其他批次落地、**描述的是旧现状**，已移除（留一句以免有人照着旧描述再改一遍）：
+> - **新闻/案例标题非空约束**：OP-15 已给 `NewsRequest` / `CaseRequest` 的 `title` 加上
+>   `@NotBlank` + `@Size(max = 200)`，并有 `ContentRequestValidationTest` 守着（含 null / 纯空白 / 201 字三条）。
+> - **新闻排序口径**：OP-14 已把 `NewsService.getPublished()` 改成
+>   `sortOrder asc → publishedAt desc → createdAt desc`，与前台**显示**的字段对齐；旧的
+>   `createdAt` 版派生方法已从 `NewsRepository` 删除，"退回旧口径"现在直接编译不过。
 
 ### P3 — 纯工程债
 
 | 项 | 内容 |
 |---|---|
 | `ddl-auto` 切 `validate` | 目前仍是 `${JPA_DDL_AUTO:update}`。现网确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1` 后即可切换（手顺见 [Flyway 现网核验与 ddl-auto 切换手顺](../docx/Flyway现网核验与ddl-auto切换手顺.md)）；切完之后**迁移脚本与实体必须严格对应** |
-| 测试覆盖 | `test/java` 覆盖面仍偏薄（缺 ProductService / CaseService / NewsService / ContactService / SystemSettingService 的针对性用例）；建议随各批改动补 MockMvc + Mockito 回归 |
+| 测试覆盖 | `test/java` 现为 **39 个类**，各 service 已有针对性用例（`ProductServiceTest` / `CaseServiceTest` / `NewsServiceTest` / `ContactServiceTest` / `MaterialServiceTest` / `SeriesServiceTest` 等），并有真实容器的接线测试（`PublicContentIntegrationTest` / `CorsPreflightIntegrationTest` / `RequestShapeIntegrationTest`）。**仍缺** `SystemSettingService` 的针对性用例，随该模块下次改动补 |
 
 ---
 
