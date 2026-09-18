@@ -24,8 +24,13 @@ spring:
     open-in-view: false
     hibernate:
       # Flyway 已接管表结构演进（见 db/migration）。
-      # TODO(待现网验证后切换)：现网确认 flyway_schema_history 写入 V1/BASELINE/success=1 后，
-      # 将默认值改为 validate，彻底关闭 Hibernate 改表能力；在此之前保留 update 以免启动失败。
+      # TODO(等现网核验)：本地验证已全部做完（V1 与真实库结构一致；干跑演练四场景 + 一个对照实验全过，
+      # 见 docx/Flyway现网核验与ddl-auto切换手顺.md §2.3 与 §四），**只剩"现网 flyway_schema_history
+      # 是否写入 V1/BASELINE/success=1"这一件必须连现网才能做的核验**（手顺 §2.1）。通过后即可把默认值
+      # 改为 validate，彻底关闭 Hibernate 改表能力；在那之前保留 update 以免现网启动失败。
+      # 临时切换（不动本文件、可随时回滚）：给进程设 JPA_DDL_AUTO=validate。
+      # 过渡期内"忘了设这个环境变量"不会静默：DdlAutoProductionCheck 在 prod profile 下发现该项不是
+      # validate 就打一条 ERROR（只报错、不中断启动）。切完默认值之后这条自检仍保留，见手顺 §七。
       ddl-auto: ${JPA_DDL_AUTO:update}
     show-sql: false
     properties:
