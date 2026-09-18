@@ -64,8 +64,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()  // 文件查询需登录
                 .requestMatchers("/api/files/admin/**").hasRole("ADMIN")  // 文件管理需ADMIN
                 .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()  // 允许公开读取网站设置
-                .requestMatchers(HttpMethod.GET, "/api/public/cases").permitAll()  // 允许公开读取案例
-                .requestMatchers(HttpMethod.GET, "/api/public/news").permitAll()  // 允许公开读取新闻
+                // OP-09：上面的匹配是**精确路径**，不会自动覆盖子路径，所以单条端点必须单独列出。
+                // 少写这一条的症状很隐蔽：匿名访客 401，而本地带 token 自测（或已登录的浏览器）
+                // 一切正常——只在无痕窗口/线上才暴露。回归测试：PublicContentIntegrationTest。
+                // 用单段通配 `*` 而不是 `**`：只放行 `/api/public/news/{id}` 这一层，
+                // 将来若在该路径下加子资源（如 `/{id}/attachments`），会**默认拒绝**并要求显式登记。
+                .requestMatchers(HttpMethod.GET, "/api/public/cases", "/api/public/cases/*").permitAll()  // 允许公开读取案例（列表 + 单条）
+                .requestMatchers(HttpMethod.GET, "/api/public/news", "/api/public/news/*").permitAll()  // 允许公开读取新闻（列表 + 单条）
                 .requestMatchers(HttpMethod.GET, "/api/public/health", "/api/public/health/readiness").permitAll()  // 健康检查（liveness + readiness，Nginx/探活/发布流程）
                 .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
