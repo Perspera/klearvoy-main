@@ -99,6 +99,12 @@ ssh <SSH_USER>@<SERVER_IP> "systemctl is-active klearvoy-backend; ls -l --time-s
 
 # ③ 确认现网是否已显式设置过 JPA_DDL_AUTO（应无输出）
 ssh <SSH_USER>@<SERVER_IP> "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || echo 0"
+
+# ④ 确认现网 env 里有 CORS 白名单（**应为 1**；0 = 缺失，新 jar 会直接起不来）
+#    application-prod.yml 里 app.cors.allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS} 没有默认值。
+#    注意变量名就是 CORS_ALLOWED_ORIGINS —— Spring 松散绑定只认 APP_CORS_ALLOWED_ORIGIN_PATTERNS，
+#    写成那个虽然也能起来，但与文档不一致（2026-09-18 修，见 OP-32）。
+ssh <SSH_USER>@<SERVER_IP> "sudo grep -c '^CORS_ALLOWED_ORIGINS=' /etc/klearvoy/env || echo 0"
 ```
 
 ### 2.1 一条命令看全貌（部署后执行）
