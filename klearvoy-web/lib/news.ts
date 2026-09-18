@@ -30,6 +30,19 @@ export interface NewsArticle {
   sortOrder?: number | null;
   publishedAt?: string | null;
   createdAt?: string | null;
+  /** 详情页的 `Article.dateModified` 用它；后端 `NewsResponse.updatedAt` 一直在返回。 */
+  updatedAt?: string | null;
+}
+
+/**
+ * 详情页路径（OP-09 落地后文章有了独立 URL）。
+ *
+ * 抽成函数是为了让"列表卡片指向哪里"可被守卫断言，而不是散在 JSX 里：
+ * 详情页路由与卡片 href 一旦各写一份字符串，改名时必然漏一处，
+ * 而漏了的症状是**列表点进去 404**（页面本身不报错）。
+ */
+export function newsDetailPath(id: number): string {
+  return `/news/${id}`;
 }
 
 /**

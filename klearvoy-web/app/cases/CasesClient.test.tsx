@@ -5,16 +5,25 @@ import { render, screen, cleanup } from '@testing-library/react';
 import CasesClient, { type CaseProject } from './CasesClient';
 
 /**
- * 案例卡片的可访问结构（OP-22）。
+ * 案例卡片的可访问结构（OP-22）与"整卡指向哪里"（OP-09 前端半边）。
  *
- * **断言的是读屏看到的东西，不是像素**：此前卡片是"按钮包住内容"——
+ * **断言的是读屏看到的东西，不是像素**：卡片曾经是"按钮包住内容"——
  * `<button>` 里放 `<h3>`/`<div>`，渲染与点击都正常，但
  * <ol>
- *   <li>`<h3>` 不再是 `<button>` 的子节点意义上的标题，无障碍树里**标题消失**；</li>
+ *   <li>`<h3>` 在无障碍树里**不再是标题**；</li>
  *   <li>整张卡片变成"一个名字很长的按钮"，标题层级与卡片可点两者都要不到。</li>
  * </ol>
- * 现在改成覆盖式按钮（空内容 + `aria-label` 铺满卡片），所以这里钉住三条：
- * 标题必须是真的 h3、标题不能在按钮内部、整卡按钮必须"空且有名字"。
+ * 后来改成覆盖式按钮（空内容 + `aria-label` 铺满卡片），本轮（OP-09）再改成
+ * **覆盖式链接**：卡片现在导航到 `/cases/<id>` 详情页，弹窗已删。
+ *
+ * 所以这里钉住四条：
+ * <ol>
+ *   <li>标题必须是真的 h3，且**不在按钮或链接内部**；</li>
+ *   <li>整卡链接必须"空且有名字"（内容为空、名字来自 `aria-label`、铺满卡片）；</li>
+ *   <li>整卡链接的 `href` 必须指向详情页 —— 这条是**最容易静默坏掉**的：写回 `/cases`
+ *       页面照样渲染、点击照样有反应，只是原地打转；</li>
+ *   <li>它**不再**带 `aria-haspopup`（已经不是弹窗触发器，留着会让读屏播报"有弹出层"）。</li>
+ * </ol>
  *
  * 用 jsdom + mock 掉 i18n 与 next/image、next/link：被测的是 DOM 结构，不需要真实渲染。
  */
@@ -36,7 +45,7 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+  default: ({ href, children, ...rest }: { href: string; children?: React.ReactNode }) => (
     <a href={href} {...rest}>{children}</a>
   ),
 }));
@@ -48,12 +57,16 @@ const CASES: CaseProject[] = [
   { id: 2, title: 'Case Two', sector: 'hotel' },
 ];
 
-/** 整卡按钮：`aria-haspopup="dialog"` 是它唯一的身份标记（筛选条按钮没有这个属性）。 */
-const cardButtons = () =>
-  screen.getAllByRole('button').filter((b) => b.getAttribute('aria-haspopup') === 'dialog');
+/**
+ * 整卡链接：`aria-label` 是它唯一的身份标记（页面上其余链接是 CTA 与筛选按钮，
+ * 都带可见文字、没有 `aria-label`）。`tMock` 原样返回 key，所以名字就是
+ * `'cases.viewDetailsLabel'`。
+ */
+const cardLinks = () =>
+  screen.getAllByRole('link').filter((a) => (a.getAttribute('aria-label') ?? '').startsWith('cases.viewDetailsLabel'));
 
-describe('案例卡片：覆盖式按钮（OP-22）', () => {
-  it('标题是真正的 h3，且不在按钮内部', () => {
+describe('案例卡片：覆盖式链接（OP-22 + OP-09）', () => {
+  it('标题是真正的 h3，且不在按钮或链接内部', () => {
     render(<CasesClient initialCases={CASES} />);
 
     const headings = screen.getAllByRole('heading', { level: 3 });
@@ -62,23 +75,40 @@ describe('案例卡片：覆盖式按钮（OP-22）', () => {
 
     for (const heading of headings) {
       expect(heading.closest('button')).toBeNull();
+      // 覆盖式链接是**兄弟节点**（absolute inset-0），不是祖先。
+      // 一旦有人改回"链接包住内容"，读屏会把整段文案算进链接名，标题层级随之消失。
+      expect(heading.closest('a')).toBeNull();
     }
   });
 
-  it('每张卡片一个整卡按钮：内容为空、名字来自 aria-label、铺满卡片', () => {
+  it('每张卡片一个整卡链接：内容为空、名字来自 aria-label、铺满卡片', () => {
     render(<CasesClient initialCases={CASES} />);
 
-    const buttons = cardButtons();
-    expect(buttons).toHaveLength(CASES.length);
+    const links = cardLinks();
+    expect(links).toHaveLength(CASES.length);
 
-    for (const button of buttons) {
-      expect(button.textContent).toBe('');
-      expect(button.getAttribute('aria-label')).toBeTruthy();
-      expect(button.className).toContain('absolute inset-0');
+    for (const link of links) {
+      expect(link.textContent).toBe('');
+      expect(link.getAttribute('aria-label')).toBeTruthy();
+      expect(link.className).toContain('absolute inset-0');
     }
   });
 
-  it('标题仍出现在卡片里（覆盖式按钮没有把内容挤掉）', () => {
+  it('整卡链接指向 /cases/<id> 详情页，且不再声明 aria-haspopup', () => {
+    render(<CasesClient initialCases={CASES} />);
+
+    const hrefs = cardLinks().map((a) => a.getAttribute('href'));
+    // 顺序与 CASES 一致，所以直接按位置比对（比对函数 caseDetailPath 自己的形状
+    // 由 lib/cases.test.ts 守；这里用字面量才能抓到"改了函数但没改卡片"）。
+    expect(hrefs).toEqual(['/cases/1', '/cases/2']);
+
+    for (const link of cardLinks()) {
+      // 弹窗已删。留着 aria-haspopup 会让读屏预告一个不存在的弹出层。
+      expect(link.getAttribute('aria-haspopup')).toBeNull();
+    }
+  });
+
+  it('标题仍出现在卡片里（覆盖式链接没有把内容挤掉）', () => {
     render(<CasesClient initialCases={CASES} />);
     expect(screen.getByText('Case One')).toBeTruthy();
     expect(screen.getByText('Case Two')).toBeTruthy();

@@ -365,6 +365,8 @@ export default {
     closeDialog: 'إغلاق تفاصيل المشروع',
     imageN: '{{name}} — صورة المشروع',
     caseMeta: 'المشروع {{index}} من {{total}}',
+    backToList: 'العودة إلى المشاريع',
+
     sectors: {
       office: 'مكتب',
       hotel: 'فندق',
@@ -404,6 +406,8 @@ export default {
     closeDialog: 'إغلاق الخبر',
     imageN: '{{name}} — صورة الخبر',
     inquireMessage: 'أود معرفة المزيد عن: {{name}}\n\nيرجى تزويدي بمزيد من التفاصيل...',
+    backToList: 'العودة إلى الأخبار',
+
     categories: {
       product: 'منتج',
       exhibition: 'معرض',

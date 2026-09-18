@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import CasesClient, { type CaseProject } from './CasesClient';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
+import { caseDetailPath, caseTitle } from '@/lib/cases';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
@@ -74,6 +75,8 @@ export default async function CasesPage() {
   //   "BreadcrumbList 由具体页面按各自真实可见的面包屑输出"的既定口径一致）。
   // - CollectionPage + ItemList：只有真的取到案例时才输出 —— 空列表上声明 ItemList
   //   等于告诉搜索引擎"这里有一个列表"，而页面上只有空态。
+  //   条目带 `url`（OP-09 之后案例有了详情页）与按语言的标题；标题走 `lib/cases.ts`，
+  //   与卡片显示的是同一套回退口径（此前这里内联了同样的三元表达式，是漂移源）。
   const collectionJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -88,7 +91,8 @@ export default async function CasesPage() {
             itemListElement: cases.map((c, i) => ({
               '@type': 'ListItem',
               position: i + 1,
-              name: (lang === 'zh' ? c.title || c.titleEn : c.titleEn || c.title) || '',
+              name: caseTitle(c, lang),
+              url: `${SITE_URL}${caseDetailPath(c.id)}`,
               ...(c.image ? { image: c.image } : {}),
             })),
           },

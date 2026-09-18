@@ -32,12 +32,29 @@ const SERIES = [
 
 const PRODUCTS = { success: true, data: { content: [{ id: 7 }, { id: 8 }], totalElements: 2 } };
 
-function mockApi({ seriesFails = false }: { seriesFails?: boolean } = {}) {
+/** 新闻与案例的公开列表（OP-09）。案例里故意放一个 `id: 0` —— 主键从 1 起，
+ *  0 是"形状对但无意义"的那种脏数据，收录它只会产出一条 404 的 URL。 */
+const NEWS = { success: true, data: [{ id: 11 }, { id: 12 }] };
+const CASES = { success: true, data: [{ id: 3 }, { id: 0 }] };
+
+function mockApi({
+  seriesFails = false,
+  newsFails = false,
+  casesFails = false,
+}: { seriesFails?: boolean; newsFails?: boolean; casesFails?: boolean } = {}) {
   vi.mocked(fetchApi).mockImplementation(async (path: string) => {
     if (path.startsWith('/api/products')) return ok(PRODUCTS);
     if (path.startsWith('/api/series')) {
       if (seriesFails) throw new Error('服务端取数超时（10s）：/api/series');
       return ok({ success: true, data: SERIES });
+    }
+    if (path.startsWith('/api/public/news')) {
+      if (newsFails) throw new Error('服务端取数超时（10s）：/api/public/news');
+      return ok(NEWS);
+    }
+    if (path.startsWith('/api/public/cases')) {
+      if (casesFails) throw new Error('服务端取数超时（10s）：/api/public/cases');
+      return ok(CASES);
     }
     return httpError();
   });
@@ -77,5 +94,65 @@ describe('sitemap 收录（OP-24）', () => {
 
     expect(urls.some((u) => u.endsWith('/products'))).toBe(true);
     expect(urls.some((u) => u.includes('/series/'))).toBe(false);
+    expect(urls.some((u) => u.includes('/news/'))).toBe(false);
+    expect(urls.some((u) => u.includes('/cases/'))).toBe(false);
+  });
+});
+
+/**
+ * 新闻与案例详情页的收录（OP-09）。
+ *
+ * 这两个页面在此前**从来没进过 sitemap**，原因不是漏写：那时文章与案例没有独立 URL
+ * （只有弹窗），压根没有可收录的地址。公开单条接口落地后才补上。
+ *
+ * 这里守的是"补上了但补错"的三种形态：路径拼错（产出一批 404 的 URL）、
+ * 脏数据（`id: 0`）被收录、以及某一类取数失败把另一类也拖没。
+ */
+describe('sitemap 收录：新闻与案例详情页（OP-09）', () => {
+  beforeEach(() => {
+    vi.mocked(fetchApi).mockReset();
+  });
+
+  it('新闻与案例详情页都进 sitemap，路径形如 /news/<id> 与 /cases/<id>', async () => {
+    mockApi();
+    const urls = (await sitemap()).map((e) => e.url);
+
+    expect(urls.some((u) => u.endsWith('/news/11')), '新闻详情页必须被收录').toBe(true);
+    expect(urls.some((u) => u.endsWith('/news/12'))).toBe(true);
+    expect(urls.some((u) => u.endsWith('/cases/3')), '案例详情页必须被收录').toBe(true);
+
+    // 列表页本身仍在（静态页那一半没被这次改动弄丢）
+    expect(urls.some((u) => u.endsWith('/news'))).toBe(true);
+    expect(urls.some((u) => u.endsWith('/cases'))).toBe(true);
+  });
+
+  it('id 为 0（或非数字）的脏数据不收录 —— 收录它只会交出一条 404', async () => {
+    mockApi();
+    const urls = (await sitemap()).map((e) => e.url);
+    expect(urls.some((u) => u.endsWith('/cases/0'))).toBe(false);
+  });
+
+  it('新闻取数失败时案例照常收录（各自独立降级）', async () => {
+    mockApi({ newsFails: true });
+    const urls = (await sitemap()).map((e) => e.url);
+
+    expect(urls.some((u) => u.includes('/news/')), '取不到的新闻自然不出现').toBe(false);
+    expect(urls.some((u) => u.endsWith('/cases/3')), '一半取数失败不该拖垮另一半').toBe(true);
+    expect(urls.some((u) => u.endsWith('/products/7')), '产品页也不受影响').toBe(true);
+  });
+
+  it('非 2xx 响应（后端在但接口报错）同样只是少几个条目，不抛异常', async () => {
+    vi.mocked(fetchApi).mockImplementation(async (path: string) => {
+      if (path.startsWith('/api/public/news')) return httpError();
+      if (path.startsWith('/api/public/cases')) return httpError();
+      if (path.startsWith('/api/products')) return ok(PRODUCTS);
+      return ok({ success: true, data: SERIES });
+    });
+    const urls = (await sitemap()).map((e) => e.url);
+
+    expect(urls.some((u) => u.includes('/news/'))).toBe(false);
+    expect(urls.some((u) => u.includes('/cases/'))).toBe(false);
+    expect(urls.some((u) => u.endsWith('/products/7'))).toBe(true);
+    expect(urls.some((u) => u.endsWith('/series/one-bar'))).toBe(true);
   });
 });

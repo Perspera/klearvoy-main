@@ -6,7 +6,7 @@ import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { isoDatePart } from '@/lib/format';
 import { fetchApi } from '@/lib/server-api';
-import { articleDateValue, articleHasImage, articleTitle, type NewsArticle } from '@/lib/news';
+import { articleDateValue, articleHasImage, articleTitle, newsDetailPath, type NewsArticle } from '@/lib/news';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
@@ -75,11 +75,12 @@ export default async function NewsPage() {
   // 结构化数据：与页面可见内容一一对应。
   // - 面包屑：本页没有可见面包屑，因此**不输出** BreadcrumbList（与 app/layout.tsx 里
   //   "BreadcrumbList 由具体页面按各自真实可见的面包屑输出"的既定口径一致）。
-  // - Article：**刻意不输出**。文章目前没有独立 URL（只有弹窗），而 Article 缺
-  //   url/mainEntityOfPage 属于无效结构化数据；等后端提供公开单条接口、页面有了
-  //   /news/<id> 之后再补（见 docx/新闻动态页优化-未完成与待决清单.md）。
+  // - Article：本页**不输出**（它是列表页，不是文章）。每篇文章的 Article 由
+  //   /news/<id> 详情页各自输出 —— OP-09 之后文章有了独立 URL，
+  //   Article 缺 url/mainEntityOfPage 属于无效结构化数据，这条前置条件已满足。
   // - CollectionPage + ItemList：只有真的取到文章时才输出 —— 空列表上声明 ItemList
   //   等于告诉搜索引擎"这里有一个列表"，而页面上只有空态。
+  //   条目带 `url`：列表卡片现在就链到详情页，不写 url 等于让爬虫自己猜。
   const collectionJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -97,6 +98,7 @@ export default async function NewsPage() {
                 '@type': 'ListItem',
                 position: i + 1,
                 name: articleTitle(article, lang),
+                url: `${SITE_URL}${newsDetailPath(article.id)}`,
                 ...(articleHasImage(article) ? { image: article.image as string } : {}),
                 ...(published ? { datePublished: published } : {}),
               };
