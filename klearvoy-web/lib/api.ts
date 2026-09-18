@@ -1,6 +1,9 @@
 import i18n from '../i18n';
 import { resolveLocalAuthMode } from './authMode';
 import type { ContactFormData } from './contact-form';
+// 类型来源：后端 OpenAPI 契约的生成产物（OP-77）。改契约后跑 `npm run contract:pull`
+// 再 `npm run contract:gen`；`lib/api-contract.test.ts` 会拦住"改了快照忘了重生成"。
+import type { components } from './api-types';
 
 // 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost。
 // **本模块是浏览器端的**（相对路径正是浏览器需要的）；服务端组件取数请用
@@ -15,76 +18,87 @@ export function isLocalAuthMode(): boolean {
   return resolveLocalAuthMode(API_BASE_URL, typeof window !== 'undefined');
 }
 
-interface ApiResponse<T> {
-  success: boolean;
-  message: string;
+/**
+ * 以下这些类型**不再手写**：字段名与字段类型全部来自后端 OpenAPI 契约
+ * （`contract/openapi.json` → `lib/api-types.ts`，由 `npm run contract:gen` 生成）。
+ *
+ * 换来的东西是**漂移变成编译错误**：后端改名或删字段时 `tsc` 会红，而不是运行时读到
+ * `undefined`，也不再需要调用方写 `as unknown as` 把类型系统关掉（`getSeries` 那处就发生过）。
+ *
+ * 但契约**表达不了全部约束**，所以下面还做两件本地的事：
+ *
+ * 1. **补必填**（`Contract` 的第二个参数）：springdoc 的 `required` 来自 Jakarta 校验注解，
+ *    而"运行时一定在"与"服务层才会拒绝"的字段它都表达不了——例如
+ *    `ProductUpdateRequest.version` 在契约里是可选的，但后端缺了它一律 409
+ *    （`common/VersionGuard`）。这类字段逐个列出并就地写明理由。
+ * 2. **补可空**：契约把 `FileResponse.fileUrl` 说成 `string`，而敏感文件实际返回 `null`
+ *    （它存私有桶，只能换取限时链接）。照抄契约会得到一个**会骗人的**类型。
+ *
+ * 取舍：宁可在这里显式声明"契约没说清的那几处"，也不要把整个接口手抄一遍——
+ * 手抄一遍就会漂移，而漂移是静默的。
+ *
+ * ⚠️ **契约还有一处已知缺口**（本轮未修，见跟踪表 OP-77 的备注）：`UserResponse.phone`、
+ * `adminReply` 等字段契约写 `string`、实际可以是 `null`。本轮**不扩大可空范围**是为了保持
+ * 这次替换"行为等价"，但这个缺口正是 `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts`
+ * 那三份 DTO 镜像**暂时不能**一起迁移的原因——它们到处依赖 `| null` 语义。
+ */
+type Schemas = components['schemas'];
+
+/** 契约类型 + "运行时一定在"的字段（契约漏标的必填，见上面第 1 条）。 */
+type Contract<T extends object, AlwaysPresent extends keyof T> = Omit<T, AlwaysPresent> &
+  Required<Pick<T, AlwaysPresent>>;
+
+/**
+ * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
+ * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
+ */
+type AssertTrue<T extends true> = T;
+type IsAssignable<A, B> = A extends B ? true : false;
+
+/**
+ * 统一响应信封。字段取自契约里的 `ApiResponse*`（除 `success`/`message` 外还有
+ * `description`/`timestamp`/`path`，它们确实在响应里）。
+ *
+ * `data` 保持可选：后端在 `data` 为 null 时不会输出该字段。
+ */
+type ApiResponse<T> = Contract<Schemas['ApiResponseProductResponse'], 'success' | 'message'> & {
   data?: T;
-}
+};
 
-interface LoginRequest {
-  email: string;
-  password: string;
-}
+/** 契约里 `email`/`password` 已是必填（`@NotBlank` + `@Email`），直接用。 */
+type LoginRequest = Schemas['LoginRequest'];
 
-interface RegisterRequest {
-  email: string;
-  password: string;
-  name: string;
-  phone?: string;
-  company?: string;
-  country?: string;
-  position?: string;
-  source?: string;
-}
+type RegisterRequest = Schemas['RegisterRequest'];
 
-interface UserResponse {
-  id: number;
-  email: string;
-  name: string;
-  phone?: string;
-  company?: string;
-  country?: string;
-  position?: string;
-  role: string;
-  enabled?: boolean;
-  createdAt: string;
-}
+type UserResponse = Contract<
+  Schemas['UserResponse'],
+  'id' | 'email' | 'name' | 'role' | 'createdAt'
+>;
 
-interface ProductResponse {
-  id: number;
-  companyCode: string;
-  nameCn: string;
-  nameEn: string;
-  installationMethod: string;
-  installationMethodName?: string;
-  material: string;
-  materialName?: string;
-  seriesId: number;
-  seriesName: string;
-  /**
-   * 系列的英文名与 slug（OP-06 起后端 `ProductResponse` 就返回了，这里此前漏声明）。
-   *
-   * 漏声明的代价不是报错而是**绕过类型**：调用方想按 slug 过滤/拼链接时编译不过，
-   * 只能写 `as unknown as` 双重断言（`getSeries` 那处就发生过），于是类型系统在最需要
-   * 它的地方被关掉了。两者都可空——旧数据没有 slug，取值一律走 `lib/catalog.ts` 的
-   * `seriesKeyFromProduct` / `seriesLabelFromProduct`（内部已 `?? ''` 兜底）。
-   */
-  seriesNameEn?: string | null;
-  seriesSlug?: string | null;
-  subtype: string;
-  /** 内部字段：仅管理端接口返回（公开接口不包含） */
-  status?: string;
-  creator?: string;
-  remark?: string;
-  imagePath: string;
-  images?: string[];
-  createdAt: string;
-  updatedAt: string;
-  /** 乐观锁版本号（仅管理端接口返回）：更新时必须原样回传，见 ProductUpdateRequest.version */
-  version?: number;
-}
+type ProductResponse = Contract<
+  Schemas['ProductResponse'],
+  | 'id'
+  | 'companyCode'
+  | 'nameCn'
+  | 'nameEn'
+  | 'installationMethod'
+  | 'material'
+  | 'seriesId'
+  | 'seriesName'
+  | 'subtype'
+  | 'imagePath'
+  | 'createdAt'
+  | 'updatedAt'
+>;
 
-interface PageResponse<T> {
+/**
+ * Spring `Page<T>` 的通用形状。
+ *
+ * **契约给不了泛型**：springdoc 会为每个被分页的类型各生成一个 `PageXxxResponse`
+ * （`PageProductResponse` / `PageUserResponse` / …），没有"泛型 Page"。所以这里手写，
+ * 并用下面两条编译期断言把它钉在契约上——契约改了分页字段（改名/改类型/删字段）就会红。
+ */
+type PageResponse<T> = {
   content: T[];
   totalElements: number;
   totalPages: number;
@@ -93,120 +107,100 @@ interface PageResponse<T> {
   first: boolean;
   last: boolean;
   empty: boolean;
-}
+};
 
-interface ProductCreateRequest {
-  companyCode: string;
-  nameCn: string;
-  nameEn: string;
-  installationMethod: string;
-  material: string;
-  seriesId: number;
-  subtype: string;
-  status?: string;
-  creator?: string;
-  remark?: string;
-  imagePath?: string;
-  imagePaths?: string[];
-}
+/**
+ * 分页口径的**编译期锚点**。
+ *
+ * `tsc --noEmit` 会检查这两个断言（⚠️ **`vitest run` 不做类型检查**，所以这类断言不能只写在
+ * 测试文件里 —— 那里跑绿不代表类型对）。两条各守一个方向：
+ *
+ *   [0] 我们依赖的分页字段确实还在契约里（契约删字段/改类型 → 红）
+ *   [1] 我们**只**用契约里有的分页字段（契约改名 → 红，而不是悄悄变成 `undefined`）
+ *
+ * 之所以 `export`：类型断言需要一个引用点，否则 ESLint 的 `no-unused-vars` 会把它当垃圾。
+ * 业务代码**不需要** import 它。
+ */
+export type PaginationContractAnchor = [
+  AssertTrue<IsAssignable<PageResponse<ProductResponse>, Schemas['PageProductResponse']>>,
+  AssertTrue<
+    IsAssignable<keyof PageResponse<ProductResponse>, keyof Schemas['PageProductResponse']>
+  >,
+];
 
-interface ProductUpdateRequest {
-  /** 读取该产品时响应里的 version，必填（后端缺失或不一致一律 409） */
-  version: number;
-  companyCode?: string;
-  nameCn?: string;
-  nameEn?: string;
-  installationMethod?: string;
-  material?: string;
-  seriesId?: number;
-  subtype?: string;
-  status?: string;
-  remark?: string;
-  imagePath?: string;
-  imagePaths?: string[];
-}
+/** 契约已标出 `companyCode`/`nameCn`/`nameEn`/`installationMethod`/`material`/`seriesId`/`creator` 必填。 */
+type ProductCreateRequest = Schemas['ProductCreateRequest'];
 
-interface ContactResponse {
-  id: number;
-  name: string;
-  email: string;
-  phone?: string;
-  company?: string;
-  subject?: string;
-  message: string;
-  status: string;
-  adminReply?: string;
-  createdAt: string;
-  updatedAt: string;
-}
+/**
+ * `version` 在契约里是**可选**的（它不是校验注解能表达的约束，服务层才判），但后端缺了它一律
+ * 409 `VERSION_REQUIRED` —— 照抄契约会让"忘了回传版本号"重新变成静默失败，正是 OP-49 要消灭的东西。
+ */
+type ProductUpdateRequest = Contract<Schemas['ProductUpdateRequest'], 'version'>;
 
-interface ContactCreateRequest {
-  name: string;
-  email: string;
-  phone?: string;
-  company?: string;
-  subject?: string;
-  message: string;
-}
+type ContactResponse = Contract<
+  Schemas['ContactResponse'],
+  'id' | 'name' | 'email' | 'message' | 'status' | 'createdAt' | 'updatedAt'
+>;
 
-interface ContactReplyRequest {
-  adminReply?: string;
-  status?: string;
-}
+/** 含蜜罐字段 `website`（OP-50）——此前手写类型漏声明，调用方只能绕过类型传它。 */
+type ContactCreateRequest = Schemas['ContactCreateRequest'];
 
-interface FileResponse {
-  id: number;
-  originalName: string;
-  fileName: string;
-  /** 敏感文件为 null——它存私有区，只能通过 `getDownloadUrl` 换取限时链接。 */
+/** 契约已标 `status` 必填（后端 `@Pattern` 三态）；两个调用点本就都传了它。 */
+type ContactReplyRequest = Schemas['ContactReplyRequest'];
+
+type FileResponse = Omit<
+  Contract<
+    Schemas['FileResponse'],
+    | 'id'
+    | 'originalName'
+    | 'fileName'
+    | 'filePath'
+    | 'fileType'
+    | 'businessType'
+    | 'fileSize'
+    | 'suffix'
+    | 'createdAt'
+  >,
+  'fileUrl'
+> & {
+  /** 敏感文件为 null——它存私有区，只能通过 `getDownloadUrl` 换取限时链接。契约写的是 `string`，会骗人。 */
   fileUrl: string | null;
-  filePath: string;
-  fileType: string;
-  businessType: string;
-  businessId?: string;
-  fileSize: number;
-  suffix: string;
-  uploaderId?: number;
-  uploaderName?: string;
-  /** 是否敏感（含密钥/凭据的文档）。 */
-  sensitive?: boolean;
-  createdAt: string;
-  updatedAt?: string;
-}
+};
 
-interface DownloadUrlResponse {
-  url: string;
-  /** true = 限时预签名链接，过期即失效。 */
-  presigned: boolean;
-  expiresInSeconds?: number;
-}
+type DownloadUrlResponse = Contract<Schemas['DownloadUrlResponse'], 'url' | 'presigned'>;
 
-interface BatchUploadResponse {
-  successCount: number;
-  failCount: number;
-  successFiles: FileResponse[];
-  failFiles: string[];
-}
+type SettingItem = Contract<
+  Schemas['SettingItem'],
+  'key' | 'value' | 'type' | 'group' | 'label' | 'description' | 'updatedAt'
+>;
 
-interface SettingsResponse {
+/**
+ * ⚠️ **嵌套引用必须显式换成本地的严格版**：生成产物里嵌套位置写的是
+ * `components["schemas"]["UserResponse"]`，指向**原始 schema**（全可选）——直接沿用的话，
+ * "必填"只在外层生效、**嵌套一层就静默退化成可选**。
+ *
+ * 这种"一半严一半松"比"全可选"更难发现：全可选会立刻炸一片，而它只在你真去用那个字段时才炸
+ * （`admin/settings` 页是在 `item.key` 被当索引用时才暴露的，报错信息也指向索引而不是类型）。
+ *
+ * 判据很简单：**凡是 `$ref` 到我们收窄过的类型的位置，都要覆盖一次**。当前共三处。
+ */
+type SettingsResponse = Omit<Schemas['SettingsResponse'], 'groups'> & {
   groups: Record<string, SettingItem[]>;
-}
+};
 
-interface SettingItem {
-  key: string;
-  value: string;
-  type: string;
-  group: string;
-  label: string;
-  description: string;
-  updatedAt: string;
-}
+type BatchUploadResponse = Omit<
+  Contract<Schemas['BatchUploadResponse'], 'successCount' | 'failCount' | 'failFiles'>,
+  'successFiles'
+> & {
+  successFiles: FileResponse[];
+};
 
-interface LoginResponse {
-  accessToken: string;
-  tokenType: string;
+type LoginResponse = Omit<
+  Contract<Schemas['LoginResponse'], 'accessToken' | 'tokenType'>,
+  'user'
+> & {
   user: UserResponse;
-}
+};
 
 class ApiClient {
   private getHeaders(): Record<string, string> {
