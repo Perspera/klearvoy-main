@@ -12,13 +12,28 @@ export default function AdminAddProduct() {
   const router = useRouter();
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (data: ProductFormData, uploadedUrls: string[]) => {
+    // 契约里 `creator` 是 `@NotBlank`（后端文案「创建人不能为空」），而表单没有这一项，
+    // 取当前登录管理员的名字。此前写的是 `data.creator || user?.name`，它可能是 `undefined`
+    // —— `JSON.stringify` 会把值为 undefined 的键**整个丢掉**，后端于是返回 400。
+    // 这条路径是 OP-77 把类型换成契约派生后 `tsc` 暴露出来的（手写类型当时声明的是可选）。
+    //
+    // 取"显式中断"而不是兜一个占位名：占位名会把"不知道是谁创建的"静默写进数据里，
+    // 而这类脏数据事后无法还原。
+    const creator = data.creator || user?.name;
+    if (!creator) {
+      setError('无法确定创建人（登录信息缺失），请重新登录后再试');
+      return;
+    }
+
     setIsSubmitting(true);
+    setError('');
     try {
       const payload: ProductCreateRequest = {
         ...data,
-        creator: data.creator || user?.name,
+        creator,
         imagePaths: uploadedUrls,
       };
       const response = await apiClient.createProduct(payload);
@@ -43,6 +58,8 @@ export default function AdminAddProduct() {
           返回列表
         </button>
       </div>
+
+      {error && <div className="p-3 rounded-2xl text-sm" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}</div>}
 
       <ProductForm
         onSubmit={handleSubmit}
