@@ -62,7 +62,7 @@ jobs:
 
       # 该步骤现在是**真门禁**：仓库的 75 个既有 ESLint error 已全部清理（2026-09），
       # 其中 20 处代码问题按规则修掉、10 处后台 set-state-in-effect 以带理由的
-      # eslint-disable 收敛并在 docx/优化点.md 的 OP-41 跟踪。剩余的 37 条 warning 不阻断。
+      # eslint-disable 收敛并在 docs/handbook/优化点.md 的 OP-41 跟踪。剩余的 37 条 warning 不阻断。
       # 新增 error 会让 CI 红，这正是目的。
       - name: ESLint
         run: npm run lint
@@ -92,3 +92,21 @@ jobs:
         env:
           GITLEAKS_CONFIG: .gitleaks.toml
           GITLEAKS_ENABLE_COMMENTS: false
+
+  docs:
+    name: 文档表格检查 (docs/handbook)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # 跟踪表（docs/handbook/优化点.md）是唯一事实源，但它的表格一直靠手工核对，
+      # 已经连续漏过 3 次。手工核对的失效方式是"内容落到了错的表头下面，而眼睛读成正常"，
+      # 所以固化成脚本门禁：裸竖线截行 + 行格数与表头不符，两类都拦。
+      # 该脚本零依赖，不需要 npm ci。
+      - name: 表格一致性
+        run: node scripts/check-doc-tables.mjs

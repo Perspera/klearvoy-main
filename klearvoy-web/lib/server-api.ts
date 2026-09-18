@@ -2,7 +2,7 @@
  * 服务端取数的唯一入口。
  *
  * 为什么需要它：生产环境让**浏览器**走相对路径 `/api`（Nginx 同域反代，见
- * `docx/部署手顺.md` §7.1：`.env.production` 里 `NEXT_PUBLIC_API_URL=`
+ * `docs/handbook/部署手顺.md` §7.1：`.env.production` 里 `NEXT_PUBLIC_API_URL=`
  * 留空，"IP/域名随便换都不用重构建"）。这对浏览器是正确的，但**服务端 `fetch()` 不接受相对 URL** ——
  * 实测 `fetch('/api/public/news')` 直接抛 `TypeError: Failed to parse URL from /api/public/news`。
  * 于是在"空 base"的生产构建下，/products、/products/[id]、/cases、/news 四个路由的**服务端取数全部失败**
