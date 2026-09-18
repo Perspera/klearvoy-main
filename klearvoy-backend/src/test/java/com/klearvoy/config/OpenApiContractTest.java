@@ -9,6 +9,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,6 +89,45 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.ProductUpdateRequest.properties.version").exists())
                 // 前端契约里必须也下发了版本号，否则"回传版本号"这条链路无从实现。
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.version").exists());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("契约能表达可空（OP-77 遗留）：DB 允许 NULL 的列必须含 null 类型，NOT NULL 的必须不标")
+    void contractExpressesNullability() throws Exception {
+        // ⚠️ 本契约是 **OpenAPI 3.1.0**（springdoc 2.8 的默认），而 3.1 **删掉了 `nullable` 关键字**——
+        // 可空改用"类型数组里带 "null""表达。所以断言的是 type 里有没有 "null"，
+        // 而不是 `nullable: true`（写成后者会永远找不到路径，而失败信息只报 PathNotFound，
+        // 看起来像"注解没生效"，其实注解一直是生效的）。
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                // ① 该标的：列允许 NULL。漏标会让前端类型生成出一个"这里不会是 null"的假保证，
+                //    而前端恰恰是靠它决定要不要写空值分支的（三份手写 DTO 镜像就是被这个卡住的）。
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.titleEn.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.content.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.image.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.publishedAt.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.description.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.titleEn.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.code.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.nameEn.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.slug.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesSlug.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.imagePath.type", hasItem("null")))
+                // 可空字段同时必须保住 format，否则日期/长整型的语义会丢（前端只拿到 string）
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.publishedAt.format").value("date-time"))
+                // ② 不该标的：列是 NOT NULL，type 必须是**单个字符串**（不是数组）。
+                //    多标会同时坏两件事——调用方被迫写永远走不到的空值分支，
+                //    以及"这个字段一定在"这件事在契约里被抹掉。
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.title.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.category.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.sector.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.name.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.companyCode.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesName.type").value("string"))
+                // ③ 特别容易标错的一个：images 恒为数组——parseImagePaths 把 null/空串折成空数组，
+                //    "空数组"与"null"是两件事，标成可空会让前端去防一个不存在的 null。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.images.type").value("array"));
     }
 
     @Test

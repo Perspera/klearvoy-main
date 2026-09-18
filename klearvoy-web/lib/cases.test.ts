@@ -12,7 +12,15 @@ import {
 } from './cases';
 
 /** 只想补几个字段时用它兜上 id/title/sector，避免每个用例都写一遍。 */
-const c = (fields: Partial<CaseProject>): CaseProject => ({ id: 1, title: 'Case', sector: 'office', ...fields });
+const c = (fields: Partial<CaseProject>): CaseProject => ({
+  id: 1,
+  title: 'Case',
+  sector: 'office',
+  // createdAt 是 DB NOT NULL 列（V1__baseline.sql 的 case_projects），契约里被标成可选，
+  // 故由 `CaseProject` 的必填清单补回；用例不读日期，给空串即可。
+  createdAt: '',
+  ...fields,
+});
 
 /**
  * 案例数据层（本轮新建）。

@@ -3,7 +3,9 @@ import { resolveLocalAuthMode } from './authMode';
 import type { ContactFormData } from './contact-form';
 // 类型来源：后端 OpenAPI 契约的生成产物（OP-77）。改契约后跑 `npm run contract:pull`
 // 再 `npm run contract:gen`；`lib/api-contract.test.ts` 会拦住"改了快照忘了重生成"。
-import type { components } from './api-types';
+// `Schemas`/`Contract` 这些公共原语在 `lib/contract.ts`（那个模块**只有类型**，
+// 见其文件头：三份 DTO 镜像也要用，而它们不能被拖进本模块的运行时副作用里）。
+import type { AssertTrue, Contract, IsAssignable, Schemas } from './contract';
 
 // 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost。
 // **本模块是浏览器端的**（相对路径正是浏览器需要的）；服务端组件取数请用
@@ -37,23 +39,17 @@ export function isLocalAuthMode(): boolean {
  * 取舍：宁可在这里显式声明"契约没说清的那几处"，也不要把整个接口手抄一遍——
  * 手抄一遍就会漂移，而漂移是静默的。
  *
- * ⚠️ **契约还有一处已知缺口**（本轮未修，见跟踪表 OP-77 的备注）：`UserResponse.phone`、
- * `adminReply` 等字段契约写 `string`、实际可以是 `null`。本轮**不扩大可空范围**是为了保持
- * 这次替换"行为等价"，但这个缺口正是 `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts`
- * 那三份 DTO 镜像**暂时不能**一起迁移的原因——它们到处依赖 `| null` 语义。
+ * 契约原语（`Schemas`/`Contract`/`AssertTrue`/`IsAssignable`）已抽到 `lib/contract.ts`，
+ * 因为 `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` 三份 DTO 镜像也要用它们
+ * ——那些模块被服务端组件 import，不能反过来依赖本模块（本模块顶层 `import i18n`
+ * 并 `new ApiClient()`，有运行时副作用）。
+ *
+ * ⚠️ **契约表达可空的能力仍不完整**：本轮给 `NewsResponse`/`CaseResponse`/`DictResponse`/
+ * `ProductResponse` 四个 DTO 补了 `@Schema(nullable = true)`（依据是数据库约束），
+ * 但 `UserResponse` / `ContactResponse` 还**没有**——契约仍把 `phone`/`adminReply` 这类
+ * 字段写成 `string`，而实际可以是 `null`。所以下面这两个类型仍带本地兜底；
+ * 哪天后端把它们也标了，这里的兜底应当**删掉**而不是留着（留着就变成两层口径）。
  */
-type Schemas = components['schemas'];
-
-/** 契约类型 + "运行时一定在"的字段（契约漏标的必填，见上面第 1 条）。 */
-type Contract<T extends object, AlwaysPresent extends keyof T> = Omit<T, AlwaysPresent> &
-  Required<Pick<T, AlwaysPresent>>;
-
-/**
- * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
- * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
- */
-type AssertTrue<T extends true> = T;
-type IsAssignable<A, B> = A extends B ? true : false;
 
 /**
  * 统一响应信封。字段取自契约里的 `ApiResponse*`（除 `success`/`message` 外还有
@@ -75,6 +71,25 @@ type UserResponse = Contract<
   'id' | 'email' | 'name' | 'role' | 'createdAt'
 >;
 
+/**
+ * 产品条目（公开读与管理端共用）。
+ *
+ * 第二个类型参数列的是**"键一定在响应里"**的字段——与"值可能为 null"是两件事：
+ * `subtype`/`imagePath`/`seriesNameEn`/`seriesSlug`/`updatedAt` 都在列表里，
+ * 因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失。
+ *
+ * 依据是数据库约束（`V1__baseline.sql` 的 products 建表语句 + V2 给 series 加的两列）：
+ * - NOT NULL → 一定是字符串：`companyCode`/`nameCn`/`nameEn`/`installationMethod`/`material`；
+ * - `installationMethodName`/`materialName` 也一定在：`fromEntity` 查不到字典时回退成代码本身，
+ *   而代码列是 NOT NULL；
+ * - `images` 也一定在且恒为数组：`parseImagePaths` 把 null/空串折成 `[]`；
+ * - 其余（`subtype`/`remark`/`imagePath`/`seriesNameEn`/`seriesSlug`/`updatedAt`）**可空但键在**。
+ *
+ * ⚠️ 这份清单与 `lib/catalog.ts` 的 `CatalogProduct` 必须一致（后者是公开读的子集，
+ * 只是去掉了 `status`/`creator`/`remark`/`version` 与两个时间戳）。两边不一致的症状是
+ * "同一个后端字段在管理端是必填、在前台是可空"，而且只在把一份对象传给另一边的函数时才报错，
+ * 很难一眼看出根因——本轮就是靠 `tsc` 撞出来的。
+ */
 type ProductResponse = Contract<
   Schemas['ProductResponse'],
   | 'id'
@@ -82,11 +97,16 @@ type ProductResponse = Contract<
   | 'nameCn'
   | 'nameEn'
   | 'installationMethod'
+  | 'installationMethodName'
   | 'material'
+  | 'materialName'
   | 'seriesId'
   | 'seriesName'
+  | 'seriesNameEn'
+  | 'seriesSlug'
   | 'subtype'
   | 'imagePath'
+  | 'images'
   | 'createdAt'
   | 'updatedAt'
 >;
