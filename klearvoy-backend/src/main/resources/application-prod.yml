@@ -21,6 +21,16 @@ jwt:
 app:
   jwt:
     cookie-secure: true
+  # CORS 白名单（逗号分隔的 origin 模式），必须注入。
+  # 这一行是"接线"而不是"默认值"：WebConfig 读的属性是 app.cors.allowed-origin-patterns，
+  # 而三份文档与 klearvoy-web/.env.example 一直让部署人写 CORS_ALLOWED_ORIGINS —— Spring 的
+  # 松散绑定**不会**把后者映射到前者（它只认 APP_CORS_ALLOWED_ORIGIN_PATTERNS），此前本文件
+  # 又没有这一项，于是"按文档部署"的结果是 prod 起不来，报的还是"必须配置白名单"，看起来
+  # 像是没配白名单、实际是名字没接上（实测 A/B：只换这一个变量名，前者失败、后者启动）。
+  # 不给默认值：缺失时以 Could not resolve placeholder 'CORS_ALLOWED_ORIGINS' 失败并点名变量，
+  # 比默默回退 * 好；变量给了但为空/通配时，仍由 WebConfig 的 prod fail-fast 拦下。
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS}
 
 # OP-59：契约面在 prod 整体关闭。它是开发/对接用的内部工具，生产环境没有消费方
 # （前端类型生成在构建期读取，走的是本地或 CI 起的实例），却会完整暴露端点清单与字段结构。
