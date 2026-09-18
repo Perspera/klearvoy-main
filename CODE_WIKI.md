@@ -51,7 +51,7 @@
 - **业务领域与目标用户**：高端五金家具（衣柜五金、拉手、铰链、滑轨等）制造与销售；目标用户为全球采购商（前台 10 语言浏览、注册后需审核）与企业管理员（后台 CMS）。**核心定位**：企业品牌官网 + 采购商门户 + 内容管理后台。（合并自旧版维基 §1）
 - **架构形态**：Next.js 16（SSR/SSG）+ Spring Boot 3（REST API）+ MySQL 8 + 阿里云 OSS。
 - **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docs/handbook/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
-- **代码规模**：后端 11 张实体表 / 12 个 Controller / 12 个 Service / 11 个 Repository / 13 对请求-响应 DTO；前端 22 个页面（11 前台 + 11 后台）/ 13 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单（11 实体、12 控制器唯一行）相矛盾；本稿按实际清单计数为准。）
+- **代码规模**：后端 11 张实体表 / **13** 个 Controller / **14** 个 Service / 11 个 Repository / **14 对**请求-响应 DTO；前端 **26** 个页面（**14 前台 + 12 后台**）/ **19** 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单（11 实体、12 控制器唯一行）相矛盾；本稿按实际清单计数为准。⚠️ 2026-09-18 全量复核时把计数**按目录实际文件重新数过**：旧稿的 12/12/22/13 都落后了——Controller 多出 `PublicHealthController`，Service 多出 `DictLookupService`/`OssCleanupService`，页面多出 `/privacy`、`/series/[slug]`、`/admin/logs`，组件多出 7 个（见 §6.3）。）
 
 ---
 
@@ -156,36 +156,47 @@ klearvoy-main/
 ├── klearvoy-backend/                # Spring Boot 后端服务
 │   ├── src/main/java/com/klearvoy/
 │   │   ├── KlearvoyBackendApplication.java   # 启动入口 (@EnableCaching)
-│   │   ├── common/ErrorCode.java            # 错误码枚举（18 项）
+│   │   ├── common/                          # ErrorCode（20 项）/ LikePattern / QueryGuard / VersionGuard
 │   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
-│   │   ├── controller/                      # 12 个 REST 控制器
-│   │   ├── dto/{request,response}/          # 13 请求 DTO / 13 响应 DTO
+│   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / PublicRateLimitFilter
+│   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / DictCacheTtlScheduler / CacheNames
+│   │   ├── controller/                      # 13 个 REST 控制器
+│   │   ├── dto/{request,response}/          # 14 请求 DTO / 14 响应 DTO
 │   │   ├── entity/                          # 11 个 JPA 实体
-│   │   ├── exception/                       # 4 个异常类（含 GlobalExceptionHandler）
+│   │   ├── exception/                       # 5 个异常类（含 GlobalExceptionHandler）
 │   │   ├── repository/                      # 11 个 JPA Repository
-│   │   ├── security/LoginRateLimiter.java   # 登录限流
-│   │   ├── service/                         # 12 个业务服务
-│   │   └── util/                            # JwtUtils / AliOssUtil
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/         # JUnit 5 测试（5 个测试类）
+│   │   ├── security/                        # LoginRateLimiter（登录限流）/ IpRateLimiter（公开接口限流）
+│   │   ├── service/                         # 14 个业务服务
+│   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
+│   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V6) / logback-spring.xml
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（40 个测试类 / 299 用例）
 │   ├── pom.xml
 │   └── README.md
 │
 ├── klearvoy-web/                    # Next.js 前端应用
 │   ├── app/                          # App Router 页面与布局
-│   │   ├── (前台路由: / about cases contact download login news products register)
-│   │   ├── admin/                    # 后台管理 (暗色/Bento 主题)
+│   │   ├── (前台路由 14 个: / about series/[slug] products products/[id] cases cases/[id] news news/[id] contact download privacy login register)
+│   │   ├── admin/                    # 后台管理 12 页 (Bento 浅色主题)
 │   │   ├── layout.tsx / template.tsx / globals.css / error.tsx / not-found.tsx
 │   │   └── sitemap.ts / robots.ts / manifest.ts
-│   ├── components/                   # 13 个组件：Navbar / Footer / AdminRoute / Providers / ...
+│   ├── components/                   # 19 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState}
+│   │                                 #   home/{LatestNews,ProductShowcase} products/ProductCard icons/ + 顶层 9 个
+│   ├── contract/openapi.json         # 后端契约快照（**入仓**，见 §7「API 契约类型」）
 │   ├── i18n/{index.ts,loadLocale.ts,locales/}  # 10 种语言翻译（loadLocale 负责按需动态 import）
-│   ├── lib/                          # api.ts / useAdminFetch.ts / auth.tsx / analytics.ts / admin-theme.ts / contact-form.ts
-│   ├── public/assets/{images,videos}/
+│   ├── lib/                          # api.ts / api-types.ts / contract.ts / useAdminFetch.ts / auth.tsx / authMode.ts
+│   │                                 #   server-api.ts / lang.ts / locale-dict.ts / navTheme.ts / design.ts / format.ts
+│   │                                 #   news.ts / cases.ts / catalog.ts / contact-form.ts / contact-prefill.ts / analytics.ts / admin-theme.ts / sourceScan.ts
+│   ├── public/assets/{images,videos,catalogs}/
+│   ├── scripts/                      # smoke.mjs / admin-smoke.mjs / lcp-probe.mjs / pull-contract.mjs / gen-api-types.mjs
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
 │   └── README.md / DESIGN_SYSTEM.md / AGENTS.md / CLAUDE.md
 │
+├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md）
+├── deploy/                          # systemd/klearvoy-backend.service + nginx/klearvoy.conf + README.md
+├── scripts/check-doc-tables.mjs     # 文档表格一致性守卫（CI 的 docs job）
 ├── memory/                          # 项目记忆 (server-environment.md)
-├── 工作目录/                         # 中文内部文档（技术选型/部署/上线手顺）
+├── logs/                            # 本地排查产物（**不该进仓库**，见 §10）
 ├── .gitignore
 └── README.md                        # 项目总览
 ```
@@ -206,8 +217,9 @@ klearvoy-main/
 - `@EnableWebSecurity` + `@EnableMethodSecurity`（启用 `@PreAuthorize`）。
 - 关闭 CSRF（无状态 API）；Session 策略 `STATELESS`。
 - URL 鉴权规则（来自 `securityFilterChain`）：
-  - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases` 与 `/api/public/cases/{id}`、`GET /api/public/news` 与 `/api/public/news/{id}`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
+  - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases` 与 `/api/public/cases/*`、`GET /api/public/news` 与 `/api/public/news/*`、`GET /api/public/health` 与 `/api/public/health/readiness`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
     ⚠️ 这些规则是**精确路径**，不覆盖子路径：加子路径端点必须同批登记，否则匿名访客 401（而带 token 自测正常）。
+  - `GET /api/products/admin/**` 需 `ROLE_ADMIN`（管理端读取，含内部字段）——**它必须排在 `GET /api/products/**` 之前**，否则先赢的是公开规则。
   - `/api/files/**` GET 需 `authenticated()`；`/api/files/admin/**` 需 `ROLE_ADMIN`；其余 `anyRequest().authenticated()`。
   - **契约面需 `ROLE_ADMIN`**（OP-59）：`/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html`。契约会完整列出端点与管理端字段结构，故不给 `permitAll`；prod 另在 `application-prod.yml` 整体关闭，两层独立。
 - 注册 `JwtAuthenticationFilter` 于 `UsernamePasswordAuthenticationFilter` 之前。
@@ -276,10 +288,11 @@ klearvoy-main/
 | **CaseController** | `/api/public/cases`、`/api/public/cases/{id}`、`/api/admin/cases` | 案例 CMS。公开仅返回 PUBLISHED（单条走 `findByIdAndStatus`，草稿/不存在一律 404）；管理端分页/CRUD |
 | **NewsController** | `/api/public/news`、`/api/public/news/{id}`、`/api/admin/news` | 新闻 CMS，中英双语字段；管理端分页/CRUD。单条公开接口同案例，是 `/news/<id>` 详情页与 `Article` JSON-LD 的前置 |
 | **ContactController** | `/api/contacts` | 联系表单：`POST /`(访客提交)、`GET /`、`GET /{id}`、`PUT /{id}`(回复)、`DELETE /{id}`、`GET /status/{status}`、`GET /export`(CSV+UTF-8 BOM) |
-| **FileController** | `/api/files` | 文件上传/OSS 预签名/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /presigned-url`、`POST /confirm`、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type) |
+| **FileController** | `/api/files` | 文件上传/OSS 预签名/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /presigned-url`、`POST /confirm`、`GET /{id}/download-url`（预签名 GET，供前端下载）、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type) |
 | **UserAdminController** | `/api/admin/users` | 用户管理（类级 `@PreAuthorize("hasRole('ADMIN')")`）：**列表分页**（`?page=&size=&search=`，search 在 DB 层按姓名/邮箱/公司过滤）、`GET /{id}`、`PUT /{id}/status`、`PUT /{id}/role` |
 | **OperationLogController** | `/api/admin/logs` | 审计日志分页查询，支持 `action`+`targetType` 过滤，按 `createdAt` 倒序 |
 | **SystemSettingController** | `/api/public/settings`、`/api/admin/settings` | 系统设置 KV。公开仅 SITE 分组；管理端按 group 查询/批量更新 |
+| **PublicHealthController** | `/api/public/health`、`/api/public/health/readiness` | 探活端点（liveness / readiness），供 Nginx 与发布流程使用；两者都在 `SecurityConfig` 里 `permitAll`。⚠️ 旧稿的控制器清单漏了它（所以总数是 **13** 不是 12） |
 
 ### 5.4 Service 业务逻辑层
 
@@ -289,11 +302,13 @@ klearvoy-main/
 | **ProductService** | 最复杂。`createProduct`(companyCode 唯一性+Series 关联+imagePaths JSON)、`copyProduct`(自动生成 `-副本`/`-副本2` 唯一编码)、`updateProduct`(partial 仅非 null 更新)、`getAllProducts/getProductById/getProductByCompanyCode/searchProducts/getProductsByMaterial/getProductsByStatus/checkCompanyCodeExists/batchDeleteProducts`、`exportProductsCsv`(流式+`csvEscape`)；辅助 `getMaterialNameMap/getInstallationMethodNameMap` 供 `ProductResponse.fromEntity` 装配 |
 | **FileService** | 文件类型白名单：图片(jpg/png/gif/webp,10MB)、视频(mp4/avi/mov/wmv/flv,500MB)、文档(pdf/doc/xls/ppt/txt,50MB)；`uploadFile/batchUpload`(校验→AliOssUtil→落 FileRecord)、`getPresignedUrl`(1h 直传)、`confirmFileUpload`(前端直传后落库)、`validateFile`(按 businessType 选扩展名与最大尺寸) |
 | **ContactService** | `createContact`(公开)、`getAllContacts/getContactById/updateContactStatus(含 adminReply)/deleteContact/getContactsByStatus/getAllContactsForExport` |
-| **CaseService / NewsService** | 模式相似：`getPublished`(公开，sortOrder asc + createdAt desc)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()` |
+| **CaseService / NewsService** | 模式相似：`getPublished`(公开)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()`。<br>⚠️ **公开排序两者不同，别写成一样**：案例是 `sortOrder asc → createdAt desc`（表里没有 `publishedAt` 列）；**新闻是 `sortOrder asc → publishedAt desc → createdAt desc`**——多出来的 `publishedAt` 是 OP-14 加的对齐项，因为前台显示的就是 `publishedAt`，只按 `createdAt` 排会出现「显示的日期不是排序依据」。派生查询名因此长得不一样（见 §5.6） |
 | **SystemSettingService** | `@PostConstruct initDefaultSettings()` 首次启动注入默认配置(site_name/contact_email/upload_max_size_mb/registration_approval/jwt_expiration_hours 等，分 SITE/UPLOAD/SECURITY)；`getAll(group)`、`getByKey/getValue(key,defaultValue)`、`batchUpdate(Map)` |
 | **SeriesService / MaterialService / InstallationMethodService** | 字典类，结构一致：`getAll/getById/create/update/delete`，写校验名称/编码非空与唯一，写 OperationLog |
 | **OperationLogService** | `log(action,targetType,targetId,targetName,detail)`：从 SecurityContext 取操作人、从请求头取 IP，落 OperationLog；`getLogs(action,targetType,page,size)` 通过 `findByFilters` 动态查询 |
 | **CustomUserDetailsService** | 实现 `UserDetailsService.loadUserByUsername(email)`，委托 `UserRepository.findByEmail`，未找到抛 `UsernameNotFoundException` |
+| **DictLookupService** | 字典查名：把 `seriesId` / 材质码 / 安装方式码翻成**显示名**，供 `ProductResponse.fromEntity` 装配 `seriesName` / `materialName` / `installationMethodName`。查不到时**回退成代码本身**（所以这几个字段在契约里是 NOT NULL，见 §7） |
+| **OssCleanupService** | OSS 侧清理：删除文件记录时回收对象、按 `OssReconciliationRunner` 的结果清理孤儿对象（DB 与 OSS 对账） |
 
 ### 5.5 Entity 实体层与数据库设计
 
@@ -335,12 +350,16 @@ klearvoy-main/
   - `ProductRepository`：`findByCompanyCode` / `existsByCompanyCode` / `findByStatus` / `findByMaterial` / `findBySeriesId`
   - `FileRepository`：`findByBusinessType` / `findByBusinessTypeAndBusinessId`（支持分页）
   - `SystemSettingRepository`：`findBySettingGroup`
-  - `CaseRepository` / `NewsRepository`：`findByStatus`（前台公开数据）
+  - `CaseRepository`：`findByStatusOrderBySortOrderAscCreatedAtDesc`（前台公开列表）、`findByIdAndStatus`（公开单条，草稿/不存在一律 404）
+  - `NewsRepository`：`findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc`（前台公开列表，比案例多一个 `publishedAt`）、`findByIdAndStatus`（同案例）、`findAllByOrderBySortOrderAscCreatedAtDesc`（后台列表）
+  - ⚠️ **可见性过滤写进派生查询名**（`findByIdAndStatus`）而不是 `findById` 取回来再判：后者会多出一条「忘了判」的路径，详情接口漏判就等于把草稿正文公开出去
 
 ### 5.7 DTO 数据传输对象
 
-- **request/**（共 13 个，带 `@Valid` 校验）：`LoginRequest`、`RegisterRequest`、`ProductCreateRequest`、`ProductUpdateRequest`、`DictCreateRequest`(系列/材质/安装方式通用)、`DictUpdateRequest`、`NewsRequest`、`CaseRequest`、`ContactCreateRequest`、`ContactReplyRequest`、`UserRoleRequest`、`UserStatusRequest`、`SettingsUpdateRequest`。
-- **response/**（共 13 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`DictResponse`、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`PresignedUrlResponse`(OSS 预签名 PUT URL)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`。
+- **request/**（共 **14** 个，带 `@Valid` 校验）：`LoginRequest`、`RegisterRequest`、`ProductCreateRequest`、`ProductUpdateRequest`、`DictCreateRequest`(系列/材质/安装方式通用)、`DictUpdateRequest`、`NewsRequest`、`CaseRequest`、`ContactCreateRequest`、`ContactReplyRequest`、`UserRoleRequest`、`UserStatusRequest`、`SettingsUpdateRequest`、`AdminResetPasswordRequest`。
+- **response/**（共 **14** 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`DictResponse`、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`PresignedUrlResponse`(OSS 预签名 PUT URL)、`DownloadUrlResponse`(预签名 GET URL，供下载)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`。
+
+> ⚠️ **更新类请求必须带 `version`**（V6 起的乐观锁）：缺失或与库中不一致一律 409。契约里它被标成**可选**（springdoc 的 `required` 只来自 Jakarta 校验注解），所以前端用 `Contract<…>` 把它显式加回必填——见 §7。
 
 > 前端 `lib/api.ts` 中的 `ApiResponse<T>` 是简化版，仅 `success/message/data?` 三字段（见 §6.4）。
 
@@ -360,7 +379,14 @@ klearvoy-main/
 | `ExpiredJwtException` | 401 | TOKEN_EXPIRED |
 | `JwtException` | 401 | INVALID_TOKEN |
 | `RateLimitException` | 429 | 含 `Retry-After` 响应头 |
-| `DataIntegrityViolationException` | 400 | "数据冲突，可能存在关联数据无法删除" |
+| `OptimisticLockConflictException` | 409 | CONFLICT（乐观锁版本落后） |
+| `ObjectOptimisticLockingFailureException` | 409 | CONFLICT（JPA 层并发冲突） |
+| `HttpRequestMethodNotSupportedException` | 405 | METHOD_NOT_ALLOWED |
+| `HttpMediaTypeNotSupportedException` | 415 | BAD_REQUEST（`UNSUPPORTED_MEDIA_TYPE`） |
+| `HttpMessageNotReadableException` | 400 | BAD_REQUEST（请求体读不出来 / JSON 坏了） |
+| `MissingServletRequestParameterException` | 400 | BAD_REQUEST |
+| `AuthenticationException`（兜底认证异常） | 401 | INVALID_CREDENTIALS |
+| `DataIntegrityViolationException` | 400 | 「数据冲突，可能存在关联数据无法删除」 |
 | `ConstraintViolationException` | 400 | VALIDATION_ERROR |
 | `MethodArgumentTypeMismatchException` | 400 | BAD_REQUEST（路径/查询参数**类型**不对，OP-85） |
 | `Exception`（兜底） | 500 | INTERNAL_ERROR |
@@ -373,18 +399,21 @@ klearvoy-main/
 > 回归测试 `RequestShapeIntegrationTest`（真实容器）就是为此，只测 handler 本身的话少写一条
 > `@ExceptionHandler` 也照样绿。
 
-#### 自定义异常（4 个类）
+#### 异常类（`exception/` 下 5 个文件）
 - `BusinessException`：通用业务异常（仅 message）。
 - `ResourceNotFoundException`：多种构造器，自动拼装 "xxx not found with ..."。
 - `RateLimitException`：携带 `retryAfterSeconds`，转 429。
-- `GlobalExceptionHandler`：`@RestControllerAdvice` 总入口。
+- `OptimisticLockConflictException`：乐观锁冲突（V6 起），转 409。
+- `GlobalExceptionHandler`：`@RestControllerAdvice` 总入口（严格说不是异常类，只是同目录）。
 
 #### ErrorCode 枚举 (`common/ErrorCode.java`)
-共 **18 项**错误码，集中维护中英文描述（`getZh()/getEn()`）+ 机器码（`getCode()` 返回 `name()`），覆盖四大类：
-- **Authentication**：`INVALID_CREDENTIALS`、`ACCOUNT_DISABLED`、`TOKEN_EXPIRED`、`INVALID_TOKEN`、`ACCESS_DENIED`
-- **Business**：`EMAIL_ALREADY_EXISTS`
-- **Validation**：`VALIDATION_ERROR`、`EMAIL_REQUIRED`、`EMAIL_INVALID`、`PASSWORD_REQUIRED`、`PASSWORD_TOO_SHORT`、`NAME_REQUIRED`、`NAME_TOO_LONG`
+共 **20 项**错误码，集中维护中英文描述（`getZh()/getEn()`）+ 机器码（`getCode()` 返回 `name()`），覆盖四大类：
+- **Authentication**：`INVALID_CREDENTIALS`、`ACCOUNT_DISABLED`、`UNAUTHORIZED`、`TOKEN_EXPIRED`、`INVALID_TOKEN`、`ACCESS_DENIED`
+- **Business**：`EMAIL_ALREADY_EXISTS`、`CONFLICT`（乐观锁冲突）
+- **Validation**：`VALIDATION_ERROR`、`VERSION_REQUIRED`、`EMAIL_REQUIRED`、`EMAIL_INVALID`、`PASSWORD_REQUIRED`、`PASSWORD_TOO_SHORT`、`NAME_REQUIRED`、`NAME_TOO_LONG`
 - **Generic**：`BAD_REQUEST`、`NOT_FOUND`、`METHOD_NOT_ALLOWED`、`INTERNAL_ERROR`
+
+⚠️ 旧稿记 18 项，漏了 `UNAUTHORIZED` / `CONFLICT` / `VERSION_REQUIRED`（后两项是乐观锁那批加的）。
 
 ### 5.9 工具类
 
@@ -392,6 +421,12 @@ klearvoy-main/
 - jjwt 0.12.x API，HS256 签名。
 - `generateTokenWithRole`：claims 中放 `role`。
 - `extractUsername` / `extractExpiration` / `validateToken` / `getJwtExpiration`。
+
+#### Csv (`util/Csv.java`)
+- CSV 导出/转义的单一来源：`csvEscape` 处理逗号/引号/换行，并加 UTF-8 BOM（否则 Excel 打开中文乱码）。产品与联系表单的导出共用它。
+
+#### FileMagicValidator (`util/FileMagicValidator.java`)
+- 按**文件头魔数**校验真实类型，不只信扩展名（改后缀绕过白名单是最常见的上传绕过手法）。
 
 #### AliOssUtil (`util/AliOssUtil.java`)
 - 阿里云 OSS 客户端封装。
@@ -422,23 +457,27 @@ klearvoy-main/
 
 ### 5.11 测试结构
 
-- **位置**：`src/test/java/com/klearvoy/{controller,service}/`。
+- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(18) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/`(1) / `exception/`(1) / `security/`(1)。
+- **规模**：**40 个测试类 / 299 用例**（2026-09-18 实测）。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
-- **特点**：全 `@Mock + @InjectMocks` 单元隔离，无 Spring 上下文启动；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
-- **已有测试类（5 个）**：`FileServiceTest`(13 用例，覆盖单/批上传、预签名 URL、查询、删除、空文件、超限、不支持类型、OSS 删除失败)、`FileControllerTest`、`InstallationMethodControllerTest`、`MaterialControllerTest`、`SeriesControllerTest`。
-- **覆盖盲区**：Auth/Security/JWT 集成测试、ProductService、CaseService、NewsService、ContactService、SystemSettingService 暂无测试。
+- **两类测试，别混为一谈**：
+  - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
+  - **真实容器**（5 个类标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`FileConfirmIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`。
+- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 5 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）这几类只在真实链路上才暴露的问题。
+- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（7 个类通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
+- **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、以及运维侧（systemd / Nginx / 证书）。
 
 ### 5.12 依赖关系总览
 
-（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 12 控制器 / 12 服务 / 11 仓库 / 11 实体）
+（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 **13 控制器 / 14 服务 / 11 仓库 / 11 实体**）
 
 **后端分层依赖**：
 
 ```
-Controller (12)
+Controller (13)
     │  依赖
     ▼
-Service (12) ──── 依赖 ────► OperationLogService (日志横切)
+Service (14) ──── 依赖 ────► OperationLogService (日志横切)
     │                            ▲
     ▼                            │
 Repository (11) ── JPA ──► Entity (11)
@@ -467,7 +506,7 @@ MySQL 8.x
 
 | 文件 | 关键配置 |
 |---|---|
-| `next.config.ts` | `compress: true`、`poweredByHeader: false`；`images.formats: ['image/avif','image/webp']`，自定义 `deviceSizes/imageSizes`，`remotePatterns` 允许任意 https；`experimental.optimizeCss: true`；`compiler.removeConsole` 仅生产 |
+| `next.config.ts` | `compress: true`、`poweredByHeader: false`；`images.formats: ['image/avif','image/webp']`，自定义 `deviceSizes/imageSizes`，`remotePatterns` 允许任意 https；`compiler.removeConsole` 仅生产（**保留 `error`**）。⚠️ **`experimental.optimizeCss` 已在 OP-42 移除**——它依赖的 `critters` 上游 2024-10 起停止维护；旧稿写它仍是 `true` 是错的（`next.config.ts` 里留了注释说明为什么删） |
 | `tsconfig.json` | `target: ES2017`、`strict: true`、`noEmit`、`moduleResolution: bundler`、`jsx: react-jsx`、`isolatedModules`、`incremental`；路径别名 `@/*` → `./*` |
 | `eslint.config.mjs` | flat config，继承 `eslint-config-next/core-web-vitals` 与 `/typescript`，globalIgnores `.next/out/build`、`next-env.d.ts` |
 | `postcss.config.mjs` | 仅启用 `@tailwindcss/postcss`（Tailwind v4 集成方式） |
@@ -477,11 +516,11 @@ MySQL 8.x
 - `NEXT_PUBLIC_SITE_URL`（默认 `https://www.klearvoy.com`）
 - `NEXT_PUBLIC_GA_ID`（Google Analytics，可空）
 
-> 注：`klearvoy-web/env` 无扩展名文件**含敏感密钥**（OSS AK/SK、DB 凭据、JWT_SECRET），用于生产部署注入，不应提交至公开仓库。
+> 注：历史上有过一个**无扩展名**的 `klearvoy-web/env`（含 OSS AK/SK、DB 凭据、JWT_SECRET）。**该文件已不存在**：现在统一为 `.env.example`（占位符模板，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 规则排除；`.gitignore` 里还留着 `/env` 这条历史规则）。
 
 ### 6.2 路由结构
 
-采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **24 个页面**（13 前台 + 11 后台）。
+采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **26 个页面**（**14 前台 + 12 后台**，按 `find app -name page.tsx` 数出）。⚠️ 旧稿两处自相矛盾（§1 写 22 = 11+11，本节写 24 = 13+11），实际是 26——漏了 `/privacy`、`/series/[slug]`、`/admin/logs`。
 
 | 路由 | 类型 | 职责 |
 |---|---|---|
@@ -497,7 +536,9 @@ MySQL 8.x
 | `/download` | Client | 资源下载 + 视频预览 + EmailCaptureModal 邮箱采集；系列区块**每系列一张卡片**链到该系列筛选后的列表（`/products?series=<slug>`，OP-17；显示名与链接键复用 `lib/catalog.ts` 的 `seriesDisplayName` / `seriesKeyFromGroup`） |
 | `/login` | Client | 贸易买家登录，成功后按角色跳转(ADMIN→`/admin`，否则 `/`) |
 | `/register` | Client | 注册申请(含 country/position/source 选项) |
-| `/admin/*` | Client | 后台管理(独立布局，无 Navbar/Footer) |
+| `/privacy` | Client | 隐私政策（正文为草稿，上线前建议法务复核） |
+| `/series/[slug]` | Server+Client | 系列落地页（OP-24）：`/products?series=` 之外的**独立可收录路径**，首页系列磁贴与 `ProductShowcase` 都链到这里。slug 由 `lib/catalog.ts` 的 `seriesKeyFromGroup` 产出，反查用 `findSeriesByKey`（互为逆运算，有守卫） |
+| `/admin/*` | Client | 后台管理(独立布局，无 Navbar/Footer)，**12 个页面**（见 §6.6） |
 
 **布局行为**：`ClientLayout` 中 `standalonePaths = ['/admin','/login','/register']`，三类路径不渲染公共 Navbar/Footer。
 
@@ -528,7 +569,7 @@ MySQL 8.x
 > 与 `lib/cases.ts` 的 `caseDetailPath`（列表卡片与 sitemap 共用）。接线守卫在
 > `lib/detail-pages.test.ts`。
 
-**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 244 用例（数据层正确性）互补。
+**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **299** 用例（数据层正确性）互补。
 - 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
 - 覆盖页：首页 `/`、产品列表 `/products`、产品详情 `/products/1`、案例 `/cases`、案例详情 `/cases/1`、新闻 `/news`、新闻详情 `/news/1`、后台 `/admin`（共 8 页）。详情页 id 可用 `SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 换成库里真实存在的记录，以覆盖"真实内容"而不只是"正确地 404"。
 - 断言：`status < 500` + `title` 非空 + `main/h1` 存在 + 真实运行时错误为 0。
@@ -565,29 +606,38 @@ MySQL 8.x
 - **为什么要有**：`docs/handbook/优化点.md` 是**唯一事实源**，但它的表格一直靠手工核对，已经**连续漏过 3 次**（v2.48 结尾声称"改完用脚本复核全表 0 处未转义"，随后又查出 3 处裸竖线 + 12 处缺格）。手工核对的失效方式很隐蔽：**内容落到错的表头下面，而眼睛会读成正常**。
 - 查两类缺陷：① 单元格里的**裸竖线**（GFM 里 `\|` 才转义，**反引号内的 `|` 也一样会截行**）；② 行的格数与表头不符。
 - 判据是"按**未转义**竖线切格、再比对格数"，不是数竖线个数；带**防空转断言**（扫不到 10 张表即失败，否则路径写错也会静默通过）。
-- 跑法：`node scripts/check-doc-tables.mjs [目录…]`（默认 `docs/`），退出码非 0 即失败。
+- 跑法：`node scripts/check-doc-tables.mjs [目录或 .md 文件…]`（默认 `docs/`），退出码非 0 即失败。CI 里跑的是 `docs CODE_WIKI.md`——**本文件也在门禁内**（它同样是手维护的大文档，17 张表，以前不在任何检查里）。
+- **改表格后不用记着跑**：本地手动跑一次即可，CI 会兜。但**别用 `grep` 数格**——判据是"按未转义竖线切"，不是数竖线个数。
 - ⚠️ **行尾必须钉死 LF**：根 `.gitattributes` 给两个产物写了 `text eol=lf`。同步守卫是**逐字节**比对"现场生成结果 vs 入仓文件"，而 Windows 默认 `core.autocrlf=true` 会在 checkout 时把它们转成 CRLF → 守卫在**新 clone 上直接变红**（只有写下它们的机器是绿的，实测新检出是 4580/3207 行 CRLF）。
 - **三份 DTO 镜像已迁移**（2026-09-18，OP-77 遗留收口）：`NewsArticle` / `CaseProject` / `SeriesItem` / `CatalogProduct` 与 `lib/catalog.ts` 的本地 `ApiEnvelope` 全部改为从契约派生，**"哪些字段一定在"来自数据库约束**（`Contract<…>` 第二个参数，与 `lib/api.ts` 同一套口径）。镜像**只声明前台消费的字段**——`status` / `creator` / `remark` / `version` 这类内部字段不声明，等于声明"前台只消费这些"，后端改它们的名字不会误伤。⚠️ `CatalogProduct` 的必填清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致：不一致的症状是"同一字段在管理端必填、在前台可空"，而它只在把一份对象传给另一边的函数时才报错，很难一眼看出根因。
 
 ### 6.3 公共组件
 
-共 **13 个组件**。
+共 **19 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。
 
 | 组件 | 职责 |
 |---|---|
 | **Providers** | 顶层 Provider 组合：`AuthProvider > I18nextProvider`；接收 `initialLang` + `resources`（服务端按 cookie 加载的「当前语言 + en 回退」），经 `ensureI18n(resources, initialLang)` 同步初始化 i18n，首屏即正确语言、避免 SSR/CSR hydration mismatch |
 | **ClientLayout** | 根布局主体：按 `pathname` 决定是否渲染 Navbar/Footer，始终渲染 BackToTop，包 `<main id="main-content">` |
-| **AdminRoute** | 后台路由守卫：未认证→`/login`；非 ADMIN→`/`；过渡态 spinner / "权限不足"卡片 |
+| **AdminRoute** | 后台路由守卫：未认证→`/login`；非 ADMIN→`/`；过渡态 spinner / "权限不足"卡片。⚠️ **必须等 `isLoading` 落地再判定**（见 §6.9 的"后台 auth 水合"） |
 | **BackToTop** | 滚动 > 400px 显示的返回顶部按钮，`scrollTo({behavior:'smooth'})` |
+| **CookieConsent** | Cookie 同意条（`CONSENT_KEY = 'cookie-consent'`），用户选择落 localStorage |
 | **EmailCaptureModal** | 下载前邮箱采集模态：验证邮箱、调 `submitContact` 上报线索、`trackEvent('email_capture')`、ESC 关闭、失败不阻塞下载 |
 | **FileUpload** | `forwardRef` 拖拽上传：drag&drop+点击、进度条(XHR `upload.onprogress`)、预览(Blob URL)、删除、卸载清理、`useImperativeHandle` 暴露 `uploadFiles()` |
-| **JsonLd** | 可复用 Schema.org 组件，支持 Organization/Product/BreadcrumbList/Article/FAQPage，渲染 `<script type="application/ld+json">` |
+| **GoogleAnalytics** | GA 脚本加载（仅在配了 `NEXT_PUBLIC_GA_ID` 时注入），`lib/analytics.ts` 的 `window.gtag` 调用依赖它 |
 | **LanguageSwitcher** | 10 语言下拉，每语言自绘 SVG 国旗；切换写 localStorage + `language` cookie(max-age 1 年,SameSite=Lax) 同步 SSR |
-| **LazyLoad** | 基于 `IntersectionObserver` 的懒加载容器，`threshold=0.1`、`once=true` |
+| **admin/AdminDialog** | 后台弹窗原语（OP-18 抽出）：`role="dialog"` + `aria-modal`、Escape 关闭、**焦点管理**（打开后 Tab 不会跑到背景、关闭后焦点归位）。抽出来之前后台有 3 个手写弹窗，都只有"点遮罩关闭 + 停止冒泡" |
+| **admin/ListState** | 后台列表共用的加载/错误状态：`ListLoading`（骨架条，替代"加载中…"文字）+ `InlineError`（错误条 + 重试/关闭）。**后台列表页一律用它**，别各写一份 |
 | **admin/ProductForm** | 产品新增/编辑表单：companyCode 失焦校验、多图上传/排序/设主图、`FileUploadRef` 触发 pending 上传，导出 `ProductFormData` |
-| **admin/Sidebar** | 后台侧边栏：10 项菜单、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息 |
-| **layout/Navbar** | 公共顶部导航：滚动 > 50px 切背景、7 链接、下划线动画、已登录显示欢迎语 + ADMIN 入口 + 退出、移动端汉堡 |
+| **admin/Sidebar** | 后台侧边栏：12 项菜单（含 `/admin/logs`）、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息。⚠️ 悬停展开的 `setHovering` 是**布局逻辑不是样式**，不要按"后台悬停一律用 CSS"那条把它删掉 |
+| **home/LatestNews** | 首页「最新动态」区块（OP-25）。**服务端组件**——这一块要出现在首屏 HTML 里才有意义，所以它直接 import `lib/news.ts`（纯数据模块），而不是走客户端 `lib/api.ts` |
+| **home/ProductShowcase** | 首页 Featured Products 网格：真实后端数据优先，按系列展示、链到 `/series/<slug>`；后端不可达时降级为静态回退 |
+| **products/ProductCard** | 前台产品卡片（产品中心网格与详情页"相关产品"共用）：抽出来之前两边各写一份，取名/取图/缺图兜底/尺寸声明会各自漂移 |
+| **layout/Navbar** | 公共顶部导航：滚动 > 50px 切背景、7 链接、下划线动画、已登录显示欢迎语 + ADMIN 入口 + 退出、移动端汉堡。透明态见 `lib/navTheme.ts` |
 | **layout/Footer** | 公共页脚：品牌描述 + 社交(Email/WhatsApp/LinkedIn) + 快速链接 + 产品分类 + 联系信息 |
+| **icons/index.tsx** | 图标唯一来源（**47 个具名组件**），内部包装 `@phosphor-icons/react/dist/ssr`、字重统一 `bold`。页面/组件里不得手写 `<svg>` 图标，守卫 `lib/icon.test.ts` 拦 |
+
+> ⚠️ **已删除的两个组件**（旧稿仍列着，别照抄）：`JsonLd`（OP-16：0 引用，且 `Article`/`FAQPage` 两个变体没有合法数据源——现在 JSON-LD 是各页面内联输出，见 §6.8）；`LazyLoad`（`IntersectionObserver` 包装，随内容区重构被移除）。
 
 ### 6.4 库层 (lib)
 
@@ -622,6 +672,24 @@ MySQL 8.x
 #### lib/contact-form.ts
 `ContactFormData`/`FormErrors` 接口；`validateForm`(name≥2/email 正则/message≥10)；`isFormValid()`。
 
+#### 其余模块（旧稿没有，按需查阅）
+
+| 模块 | 职责 |
+|---|---|
+| `lib/contract.ts` | 契约原语（`Schemas`/`Contract`/`AssertTrue`/`IsAssignable`）。**只有类型、零运行时值**——服务端组件 import 它不会把 `i18n` 与 `new ApiClient()` 拖进 SSR。见 §6.2「API 契约类型」 |
+| `lib/api-types.ts` | 由契约快照**生成**的类型（入仓，别手改） |
+| `lib/server-api.ts` | **服务端取数唯一入口** `fetchApi`。SSR 页面都走它，不要在页面里裸 `fetch` |
+| `lib/lang.ts` | 语言事实源：`LANGS` / `DEFAULT_LANG='en'` / `RTL_LANGS` / `isRtl()` / `resolveLang()` |
+| `lib/locale-dict.ts` | 语言元数据（各语言的本地名、国旗等） |
+| `lib/navTheme.ts` | 导航栏透明态路由名单 `DARK_HERO_ROUTES`（**实底是默认**，名单是特权） |
+| `lib/design.ts` | 设计档位复用取值（`BADGE_STYLE` 等），事实源是 `app/globals.css` |
+| `lib/format.ts` | 日期/数字本地化格式化（按当前语言） |
+| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错 |
+| `lib/contact-prefill.ts` | 联系表单预填：发起页**显式传 `?type=custom\|project`**，文案嗅探只作旧链接兜底 |
+| `lib/authMode.ts` | 鉴权模式判定（生产同源走 Cookie / 本地跨端口走 localStorage Bearer） |
+| `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y` 等守卫复用 |
+| `lib/useFocusTrap.ts` | 焦点陷阱 hook（弹窗用） |
+
 ### 6.5 国际化 (i18n)
 
 - **实现**：客户端 i18n(`'use client'`)，`i18next`+`initReactI18next`。`i18n/index.ts` 导出 `ensureI18n(resources, lng)`——首次同步 `init`、后续增量 `addResourceBundle` 补齐（避免重复 init 报错、也避免跨请求语言包互相污染）；语言包**按需加载**，详见下条。
@@ -652,7 +720,7 @@ MySQL 8.x
 - 顶部 sticky header：汉堡菜单、返回网站链接、用户名/角色、头像(首字母)、退出(二次确认 modal)。
 - 主内容区 `max-w-[1440px]` + `animate-pageEnter`。
 
-#### 各管理页面（共 11 个）
+#### 各管理页面（共 12 个）
 
 | 路由 | 职责 |
 |---|---|
@@ -667,8 +735,9 @@ MySQL 8.x
 | `/admin/news` | 列表 + 编辑表单(featured/sortOrder/publishedAt/category) |
 | `/admin/files` | 分页+搜索+类型过滤(image/video/document)，grid/list 视图切换 |
 | `/admin/settings` | 分组(SITE/UPLOAD/SECURITY)编辑+保存 |
+| `/admin/logs` | 操作日志：分页 + `action` / `targetType` 过滤，按 `createdAt` 倒序。⚠️ 旧稿的 §10 曾记"该路由缺失、侧边栏悬空链接"——**已修复** |
 
-> **取数口径（OP-12，v2.27）**：上表 11 个页面的"进入页面即取数"**一律走 `lib/useAdminFetch.ts`**——
+> **取数口径（OP-12，v2.27）**：上表 12 个页面的"进入页面即取数"**一律走 `lib/useAdminFetch.ts`**——
 > `loading` / `error` / 过期响应丢弃 / `reload` 由该原语统一提供，页面只描述"取什么"（`load`）与
 > "什么时候该重新取"（`deps` 原始值数组）。**不要再在页面里手写 `useEffect` + 带 setState 的取数函数**
 > （那会重新需要 `eslint-disable react-hooks/set-state-in-effect`，守卫 `lib/noEffectSetState.test.ts` 会拦）。
@@ -697,10 +766,10 @@ MySQL 8.x
 > 口径由 `lib/seo.test.ts` **双向**守卫：没有 `app/[lang]/` 就不许出现 hreflang，
 > 有了就必须出现——免得"加了路由忘了声明"这种半成品上线。
 
-- **metadata**(`layout.tsx`)：`title.template='%s | Klearvoy'`、description、14 keywords、`metadataBase`、`alternates.canonical`（**无 `languages`**，见上）、`robots`(index/follow+googleBot)、`openGraph`(1200x630)、`twitter`(summary_large_image)、`icons`、`verification`(Google/Bing 预留)。`viewport` 单独导出含 `themeColor`。跨页共享的 `openGraph`/`twitter` 片段在 `app/shared-metadata.ts`（Next 对 metadata 是**浅层合并**，页面自己写了 `openGraph` 就会整块覆盖父级）。
+- **metadata**(`layout.tsx`)：`title.template='%s | Klearvoy'`、description、**15 个** keywords、`metadataBase`、`alternates.canonical`（**无 `languages`**，见上）、`robots`(index/follow+googleBot)、`openGraph`(1200x630)、`twitter`(summary_large_image)、`icons`、`verification`(Google/Bing 预留)。`viewport` 单独导出含 `themeColor`。跨页共享的 `openGraph`/`twitter` 片段在 `app/shared-metadata.ts`（Next 对 metadata 是**浅层合并**，页面自己写了 `openGraph` 就会整块覆盖父级）。
 - **内联 JSON-LD**(`layout.tsx` head)：`Organization`(logo/foundingDate 2010/contactPoint 佛山/+86-198-7859-9413/sameAs LinkedIn+Twitter)、`WebSite`(SearchAction→`/products?search=`)、`BreadcrumbList`(Home/Products/Contact)。
-- **JSON-LD 输出点**：7 处内联（layout×2、about、cases、news、products/[id]×2），各自带页面级条件。**`components/JsonLd.tsx` 已删除**（OP-16：0 引用，且 `Article`/`FAQPage` 两个变体没有合法数据源）。
-- **sitemap.ts**：静态页面列表 + 全部 `/products/[id]` 详情页（`size=500`，后端不可达时降级为静态页）；**不声明 `alternates.languages`**（同上）。
+- **JSON-LD 输出点**：**13 个 `<script type="application/ld+json">` 块，分布在 8 个文件**（`layout`×2、`about`、`cases`、`cases/[id]`×2、`news`、`news/[id]`×2、`products/[id]`×2、`series/[slug]`×2），各自带页面级条件。实际用到的 `@type`：Organization×5、BreadcrumbList×5、ItemList×3、CollectionPage×2、Article×2、WebPage×2，以及 Product / WebSite / Brand / ContactPoint / PostalAddress / QuantitativeValue / Thing 各 1。<br>⚠️ 旧稿记"7 处内联"且断言 `Article` 变体"没有合法数据源"——**两句都过期了**：OP-09 之后 `/news/<id>`、`/cases/<id>` 有了真实正文与独立 URL，`Article` 由这两个详情页输出（列表页仍是 `CollectionPage`，不该输出 `Article`）；`/series/[slug]`（OP-24）也补了 2 块。**`components/JsonLd.tsx` 确已删除**（OP-16：0 引用；`FAQPage` 至今没有合法数据源）。
+- **sitemap.ts**：静态页面列表 + 三类动态条目——全部 `/products/[id]` 与 `/series/<key>`（`size=500`）、`/news/<id>`、`/cases/<id>`。**每类各自独立降级**（后端不可达时只丢那一类，静态页照出），并过滤 `id <= 0` 的脏数据。路径用 `newsDetailPath` / `caseDetailPath` 产出而**不是就地拼字符串**——口径只能有一处，拼错会交出一批 404 URL 而完全不报错。**不声明 `alternates.languages`**（同上）。
 - **robots.ts**：`userAgent:*` allow `/`、disallow `['/admin/','/api/']`；**单独禁止 `GPTBot` 全站**；`sitemap`+`host` 指向 SITE_URL。
 - **manifest.ts**：PWA，name `Klearvoy Hardware Furniture`、`display:standalone`、theme_color `#171717`、3 icons(48/192/512)、categories `['business','manufacturing']`。
 - **其他**：`template.tsx` 每次路由切换 `trackPageView`(GA SPA 上报)；`next.config` `compress: true` + `removeConsole`（**`experimental.optimizeCss` 已于 OP-42 移除**，它依赖停止维护的 critters）；`<meta name="google" content="notranslate">` 防自动翻译。
@@ -769,14 +838,14 @@ MySQL 8.x
 - **响应式断点**：375 / 768 / 1024 / 1440。
 - **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
   禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
-- **图标**：唯一来源 `components/icons/index.tsx`（38 个具名组件），**内部包装 `@phosphor-icons/react/dist/ssr`**，
+- **图标**：唯一来源 `components/icons/index.tsx`（**47 个具名组件**），**内部包装 `@phosphor-icons/react/dist/ssr`**，
   字重统一取 `bold`。页面/组件里不再手写 `<svg>` 图标——守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"`
   的内联 svg（Phosphor viewBox 是 256，手写 24 视口图标已归零，守卫为绝对规则）。
   尺寸走 `size` prop、颜色走父级 `text-*`、默认 `aria-hidden="true"`；
   **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
   非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
   故守卫无需白名单。调用点不得自传 `weight`——档位在模块内统一决定（`lib/design.test.ts` 守卫拦）。
-- **守卫**：`lib/design.test.ts`（15 用例）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
+- **守卫**：`lib/design.test.ts`（**16 用例**）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
   调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环** /
   **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在** / **焦点指示色比 zinc-500 浅** / **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
@@ -787,6 +856,11 @@ MySQL 8.x
   详情页非客户端组件且必须 `notFound()` / 覆盖式链接数 == 详情路径调用数）。
   前两者的扫描器共用 `lib/sourceScan.ts`（`noEffectSetState` 刻意**不**去注释——要抓的东西就在注释里）。
   **别把守卫关掉**——那等于把口径退回成口头约定。
+
+  > ⚠️ **上列用例数是 2026-09-18 实跑 `vitest` 得到的**（design 16 / rtl 4 / icon 3 / navTheme 6 /
+  > noEffectSetState 4 / a11y 4 / detail-pages 8 / useAdminFetch 6）。**不要用 `grep -c "it("` 数**——
+  > 同样的文件用 grep 会数出 26 / 4 / 5 / 6 / 10 / 5 / 16 / 6：`it(` 也出现在注释、字符串与
+  > 表格驱动的用例名里。**用例数一律以实跑输出为准。**
 
 ### 6.10 组件依赖关系
 
@@ -847,7 +921,7 @@ app/layout.tsx
 
 ### 文件类型限制
 
-（旧版维基 §7.2 完整表并入；扩展名清单与新版 FileService 白名单不一致，见下方注）
+（旧版维基 §7.2 完整表并入；**2026-09-18 已按代码收敛**，见下方注）
 
 | 业务类型 | 允许类型 | 最大 |
 |----------|----------|------|
@@ -855,7 +929,13 @@ app/layout.tsx
 | videos | mp4/avi/mov/wmv/flv | 500MB |
 | document | pdf/doc/docx/xls/xlsx/ppt/pptx/txt | 50MB |
 
-> **注（两版说法不一致，需人工复核）**：新版维基 §5.4 记 FileService 白名单为「图片 jpg/png/gif/webp(10MB)、视频 mp4/avi/mov/wmv/flv(500MB)、文档 pdf/doc/xls/ppt/txt(50MB)」，缺 `jpeg` 及文档类 `docx/xlsx/pptx`（旧版含）；大小限制两版一致。实际允许扩展名以 `FileService.validateFile` 代码为准。
+> **注（2026-09-18 已核实，不再是"两版说法不一致"）**：以 `FileService` 的常量为准——
+> `ALLOWED_IMAGE_TYPES = {jpg, jpeg, png, gif, webp}`（10MB）、
+> `ALLOWED_VIDEO_TYPES = {mp4, avi, mov, wmv, flv}`（500MB）、
+> `ALLOWED_DOC_TYPES = {pdf, doc, docx, xls, xlsx, ppt, pptx, txt}`（50MB）。
+> 即**上表是对的**；§5.4 旧稿那句括号里漏掉的 `jpeg` / `docx` / `xlsx` / `pptx` 是错的（已在 §5.4 更正）。
+> 另外 `businessType` 为其他/缺省时走"三组合并"分支，**上限按图片的 10MB**——这条旧稿两版都没写。
+> 扩展名只是第一道；真实类型还要过 `util/FileMagicValidator` 的魔数校验。
 
 ---
 
@@ -878,7 +958,7 @@ mysql -u root -p
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V4`）自动完成——V1 基线建表、V4 种子化字典/演示数据（INSERT IGNORE 幂等）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V6`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
 
 ### 8.3 启动后端
 
@@ -886,8 +966,12 @@ CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 cd klearvoy-backend
 
 # 1) 复制开发配置
-cp src/main/resources/application-dev.example.yml src/main/resources/application-dev.yml
-# 编辑 application-dev.yml 填入：spring.datasource.url/username/password、aliyun.oss.*、jwt.secret(≥32 字符)、jwt.expiration(默认 86400000=24h)
+#    ⚠️ 目标是 klearvoy-backend/config/application-dev.yml，**不是** src/main/resources/ 下
+#    （application.yml 用 `spring.config.import: optional:file:./config/application-dev.yml` 导入；
+#      放进 resources/ 既不生效、又会被打进 jar）
+mkdir -p config
+cp src/main/resources/application-dev.example.yml config/application-dev.yml
+# 编辑 config/application-dev.yml 填入：spring.datasource.url/username/password、aliyun.oss.*、jwt.secret(≥32 字符)、jwt.expiration(默认 86400000=24h)
 
 # 2) 运行（首次下载依赖）
 mvn spring-boot:run
@@ -938,7 +1022,8 @@ npm run start
 | 前端官网 | http://localhost:3000 | Next.js 开发服务器 |
 | 后台管理 | http://localhost:3000/admin | 需 ADMIN 账号登录 |
 | 后端 API | http://localhost:8080 | Spring Boot 服务 |
-| API 健康检查 | http://localhost:8080/api/auth/me | 无需认证 |
+| API 健康检查（无需认证） | http://localhost:8080/api/public/health | 探活；`/readiness` 带依赖检查 |
+| API 受保护示例 | http://localhost:8080/api/auth/me | ⚠️ **需要认证**：未带凭证时**返回 401 才是正常的**（旧稿写"无需认证"是错的） |
 
 ### 8.6 测试与质量
 
@@ -1042,18 +1127,29 @@ location /api/ {
 
 ## 10. 已知问题与注意事项
 
-> 以下为代码审查中发现的待改进点，供后续维护参考（本次文档生成未做修改）。
+> 本节原为"代码审查中发现的待改进点"清单（写于 2026-09-07）。**2026-09-18 全量复核时逐条实测**，10 条里 **7 条已经解决**——旧稿的"已知问题"已不能直接当待办用，故按实测状态重排。
 
-1. **`application.yml` 含真实凭据且未 gitignore**：`klearvoy-backend/src/main/resources/application.yml` 第 30 行写入真实 DB 密码（原文为实际口令，已按维护规范脱敏为 `<redacted-db-password>`），第 41 行写入 JWT secret base64 字符串。`.gitignore` 仅排除 `application-dev.yml`，未排除 `application.yml`，存在凭据提交风险。建议将敏感值移至 `application-dev.yml`/`application-prod.yml`，或注入环境变量。
-2. **`/admin/logs` 路由缺失**：`Sidebar` 菜单含 `/admin/logs`，但 `app/admin/logs/` 目录不存在；`apiClient.getOperationLogs` 接口已就绪但前端无页面消费——悬空链接，点击触发 admin `not-found`。
-3. **download 页 PDF 资源缺失**：`app/download/page.tsx` 引用 `/assets/catalogs/*.pdf`，但 `public/assets/` 下只有 `images/` 与 `videos/`，下载会 404。
-4. **react-hook-form 声明未使用（已解决）**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖。
-5. **`--admin-cyan` 命名漂移**：变量名仍为 cyan，数值已改为 `#2563eb`(蓝)；`emerald→green` 同属色彩重命名遗留；`FileUpload`/`ProductForm` 仍引用 `var(--admin-cyan)`。
-6. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与组件类名 `admin-dark`/`admin-glow-cyan` 沿用旧暗色语义，CSS 变量已是 Bento 2.0 浅色调色板。
-7. **`env` 文件无扩展名且含敏感密钥**：`klearvoy-web/env` 含 OSS AK/SK、DB 凭据、JWT_SECRET，需确认 `.gitignore` 规则覆盖（当前 `.gitignore` 未显式排除该路径），避免提交。
-8. **测试覆盖盲区**：Auth/Security/JWT 集成测试、ProductService、CaseService、NewsService、ContactService、SystemSettingService 暂无测试。
-9. **Cookie secure 标志**：`JwtAuthenticationFilter` 中 `setSecure(false)`，生产 HTTPS 环境应改为 `true`。
-10. **管理员账号注入路径不一致（已解决）**：新增 `AdminBootstrapInitializer`，启动时依环境变量 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号；README/CODE_WIKI 已同步（`data.sql` 不含账号）。
+### 10.1 仍在的（实测 2026-09-18）
+
+1. **`--admin-cyan` 命名漂移**：`app/globals.css` 里仍以 alias 形式保留 `--admin-cyan: #2563eb`（注释写明"旧名映射到新值，供后台仍在用的读取"），`app/admin/users/page.tsx` 仍引用它。**能跑、只是名字骗人**（叫 cyan 实际是蓝）。
+2. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与类名 `admin-dark` / `admin-glow-cyan` 沿用旧暗色语义，CSS 变量早已是 Bento 2.0 浅色调色板。改名的代价（几十处类名 + 文档）大于收益，**有意保留**。
+3. **`lib/api.ts` 里两处本地可空兜底**：`UserResponse` / `ContactResponse` 尚未按数据库约束补 `@Schema(nullable = true)`（`phone` / `adminReply` 等），所以前端这两处还不能从契约派生。
+4. **本地仓库卫生**：`logs/`（约 2MB 排查产物）与 `klearvoy-backend/*.sql`（两份含哈希/真实联系方式的备份）**仍在工作区**，应移出仓库目录。属"动本地文件"的人工事项，不由代理执行。
+5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身、`OssCleanupService` 的真实 OSS 交互、运维侧（systemd / Nginx / 证书续期）。
+6. **敏感文件功能需私有桶**：未配 `aliyun.oss.private-bucket-name` 时敏感文档上传会被**拒绝**（有意为之，避免静默存进公共桶）。
+
+### 10.2 已解决的（旧稿仍列着，别照抄）
+
+| 旧稿条目 | 实测结论 |
+|---|---|
+| ① `application.yml` 含真实 DB 密码 / JWT secret | ✅ **已解决**：现在全是 `${DB_PASSWORD:}` / `${JWT_SECRET:}` 环境变量占位，真实值放 gitignore 的 `config/application-dev.yml`（由 `optional:file:` 导入） |
+| ② `/admin/logs` 路由缺失、侧边栏悬空链接 | ✅ **已解决**：`app/admin/logs/page.tsx` 存在，后台冒烟 13 页里包含它（且带分页断言） |
+| ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
+| ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
+| ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 40 个测试类 / 299 用例，含 5 个真实容器集成测试 |
+| ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `JWT_COOKIE_SECURE` 覆盖 |
+| ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
 
 ---
 
@@ -1069,4 +1165,4 @@ location /api/ {
 
 ---
 
-*文档生成时间：2026-09-07｜基于代码仓库实际状态编写（后端 11 实体 / 12 控制器 / 12 服务 / 11 仓库 / 13+13 DTO；前端 22 页面 / 13 组件 / 10 语言）。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
+*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。当前基线：后端 11 实体 / **13** 控制器 / **14** 服务 / 11 仓库 / **14+14** DTO / **40 测试类 299 用例**；前端 **26 页面 / 19 组件** / 10 语言 / **265 用例（29 文件）**。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
