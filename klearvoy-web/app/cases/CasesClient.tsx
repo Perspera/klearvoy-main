@@ -21,7 +21,7 @@ import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
 /**
  * 案例展示页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
  *
- * 本轮修掉的缺陷（详见 docx/案例展示页优化-未完成与待决清单.md）：
+ * 本轮修掉的缺陷（原《案例展示页优化-未完成与待决清单》已归档进 docs/handbook/优化点.md §11）：
  * - 错误文案硬编码中文（`'加载案例失败，请刷新重试'`），其余 9 种语言的访客会看到中文报错，
  *   且"刷新"按钮走 window.location.reload() 会整页重载。现改为走语言包 + 原地重试。
  * - 卡片是带 onClick 的 <div>：键盘完全不可用、读屏不认为可交互，整卡点击区也不足 44px。

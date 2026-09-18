@@ -24,7 +24,7 @@ import { ArrowDown, ArrowRight, DocumentDuplicate, Warning } from '@/components/
 /**
  * 新闻动态页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
  *
- * 本轮修掉的缺陷（详见 docx/新闻动态页优化-未完成与待决清单.md）：
+ * 本轮修掉的缺陷（原《新闻动态页优化-未完成与待决清单》已归档进 docs/handbook/优化点.md §11）：
  * - 整页在 useEffect 里取数 → 首屏 HTML 只有一个 spinner，一条新闻正文都没有。
  * - 报错文案硬编码中文（`'加载新闻失败，请刷新重试'`），其余 9 种语言的访客会看到中文，
  *   且"刷新"按钮走 window.location.reload() 会整页重载并丢掉当前筛选。
