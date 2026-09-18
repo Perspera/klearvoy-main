@@ -554,10 +554,13 @@ MySQL 8.x
 - 两个产物**都入仓**：`klearvoy-web/contract/openapi.json`（契约快照）+ `klearvoy-web/lib/api-types.ts`（生成类型）。
 - 命令：`npm run contract:pull`（连**运行中的**后端拉快照，需 ADMIN——`/v3/api-docs` 在 `SecurityConfig` 里要求 ADMIN、prod 还整体关闭）→ `npm run contract:gen`（**纯离线**，从快照生成类型，不需要后端与口令）。
 - **为什么快照要入仓**：新 clone / CI 都没有后端。若"生成"依赖连后端，就等于把"能不能通过 `tsc`"绑死在"本机有没有起后端 + 有没有管理员口令"上。
-- **契约表达不了的两件事**（在 `lib/api.ts` 里用 `Contract<…>` 显式声明一次，理由就地注释）：① `required` 只来自 Jakarta 校验注解——`ProductUpdateRequest.version` 在契约里是**可选**的，但后端缺它一律 409；② 契约写 `FileResponse.fileUrl: string`，而敏感文件实际返回 `null`。
+- **契约表达不了的两件事**（用 `Contract<…>` 显式声明一次，理由就地注释）：① `required` 只来自 Jakarta 校验注解——`ProductUpdateRequest.version` 在契约里是**可选**的，但后端缺它一律 409；② 契约写 `FileResponse.fileUrl: string`，而敏感文件实际返回 `null`。
+- **契约原语在 `lib/contract.ts`**（`Schemas` / `Contract` / `AssertTrue` / `IsAssignable`）：那个模块**只有类型、零运行时副作用**。三份 DTO 镜像（`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts`）也要用它们，而那三个模块被**服务端组件** import（新闻/案例详情页、`sitemap.ts`、首页 `LatestNews`），不能反过来依赖 `lib/api.ts`（它顶层 `import i18n` 并 `new ApiClient()`）。
 - ⚠️ **嵌套引用必须显式换成本地严格版**：生成产物里嵌套位置写的是 `components["schemas"]["XxxResponse"]`（**全可选**），直接沿用会让"必填"只在外层生效、嵌套一层静默退化。
-- 守卫：`lib/api-contract.test.ts`（产物↔快照同步 + 前端依赖的字段必须在场 + 防空转反证）；分页形状由 `lib/api.ts` 的 `PaginationContractAnchor` 在**编译期**锚定——⚠️ `vitest run` **不做**类型检查，所以这类断言不能只写在测试文件里。
-- **已知未迁移**：`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` 里还有三份 DTO 镜像类型，它们到处依赖 `| null` 语义，需等契约能表达可空之后再迁。
+- **可空性由后端 `@Schema(nullable = true)` 表达**（OP-77 遗留，2026-09-18）：`NewsResponse` / `CaseResponse` / `DictResponse` / `ProductResponse` 四个 DTO 已按**数据库约束**标注（列 NOT NULL 就不标，不写防御性注解）。⚠️ 本契约是 **OpenAPI 3.1.0**，而 3.1 **删掉了 `nullable` 关键字**，可空表现为 `"type": ["string","null"]`——断言 `.nullable` 会永远报 PathNotFound，看起来像"注解没生效"（后端侧那条断言当初就这么走偏过）。**仍未标**：`UserResponse` / `ContactResponse`（`phone` / `adminReply` 等），所以 `lib/api.ts` 里那两处本地兜底还在。
+- 守卫：`lib/api-contract.test.ts`（产物↔快照同步 + 前端依赖的字段必须在场 + **快照必须表达可空** + 防空转反证）；分页形状由 `lib/api.ts` 的 `PaginationContractAnchor` 在**编译期**锚定——⚠️ `vitest run` **不做**类型检查，所以这类断言不能只写在测试文件里。
+- ⚠️ **行尾必须钉死 LF**：根 `.gitattributes` 给两个产物写了 `text eol=lf`。同步守卫是**逐字节**比对"现场生成结果 vs 入仓文件"，而 Windows 默认 `core.autocrlf=true` 会在 checkout 时把它们转成 CRLF → 守卫在**新 clone 上直接变红**（只有写下它们的机器是绿的，实测新检出是 4580/3207 行 CRLF）。
+- **三份 DTO 镜像已迁移**（2026-09-18，OP-77 遗留收口）：`NewsArticle` / `CaseProject` / `SeriesItem` / `CatalogProduct` 与 `lib/catalog.ts` 的本地 `ApiEnvelope` 全部改为从契约派生，**"哪些字段一定在"来自数据库约束**（`Contract<…>` 第二个参数，与 `lib/api.ts` 同一套口径）。镜像**只声明前台消费的字段**——`status` / `creator` / `remark` / `version` 这类内部字段不声明，等于声明"前台只消费这些"，后端改它们的名字不会误伤。⚠️ `CatalogProduct` 的必填清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致：不一致的症状是"同一字段在管理端必填、在前台可空"，而它只在把一份对象传给另一边的函数时才报错，很难一眼看出根因。
 
 ### 6.3 公共组件
 
