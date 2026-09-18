@@ -94,7 +94,7 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: false
 
   docs:
-    name: 文档表格检查 (docs/handbook)
+    name: 文档表格检查 (docs + CODE_WIKI)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -107,6 +107,7 @@ jobs:
       # 跟踪表（docs/handbook/优化点.md）是唯一事实源，但它的表格一直靠手工核对，
       # 已经连续漏过 3 次。手工核对的失效方式是"内容落到了错的表头下面，而眼睛读成正常"，
       # 所以固化成脚本门禁：裸竖线截行 + 行格数与表头不符，两类都拦。
+      # CODE_WIKI.md 同样是手维护的大文档（17 张表），一并纳入——它以前不在任何门禁里。
       # 该脚本零依赖，不需要 npm ci。
       - name: 表格一致性
-        run: node scripts/check-doc-tables.mjs
+        run: node scripts/check-doc-tables.mjs docs CODE_WIKI.md
