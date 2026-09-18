@@ -8,7 +8,6 @@ import { apiClient } from '@/lib/api';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount, formatDate, isoDatePart } from '@/lib/format';
 import {
-  articleBody,
   articleCategory,
   articleDateValue,
   articleHasImage,
@@ -17,9 +16,10 @@ import {
   categoryKeys,
   categoryLabel,
   featuredArticle as pickFeaturedArticle,
+  newsDetailPath,
   type NewsArticle,
 } from '@/lib/news';
-import { ArrowDown, ArrowRight, DocumentDuplicate, Warning, XMark } from '@/components/icons';
+import { ArrowDown, ArrowRight, DocumentDuplicate, Warning } from '@/components/icons';
 
 /**
  * 新闻动态页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
@@ -31,14 +31,16 @@ import { ArrowDown, ArrowRight, DocumentDuplicate, Warning, XMark } from '@/comp
  * - `let arts = articles; ... arts.sort()` 在无筛选时**就地排序了 state 数组**，
  *   同时把后台的 sortOrder 排序权丢掉了（后端是 sortOrder asc + createdAt desc）。
  * - 卡片是带 onClick 的 <div>：键盘完全打不开弹窗、读屏不认为可交互；精选卡也一样。
- * - 弹窗没有 Escape 关闭、没有焦点管理（打开后焦点留在背景、关闭后不归还）、
- *   背景可滚动、也没有 aria-modal / aria-labelledby；关闭按钮是无标签的 40px 图标按钮。
  * - 分类徽章配色 `badgeColors[category]` 无兜底 → 未知分类渲染成 className="... undefined"；
  *   筛选项只来自前台硬编码的 4 项 → 数据里的新分类既无筛选项也无法收窄。
  * - 日期只用 `isZh ? 'zh-CN' : 'en-US'`：其余 8 种语言一律看到英文月份。
- * - 三种空态混同（"一条都没发布"也说"该分类暂无新闻"），且无筛选时"查看全部新闻"点了没效果。
- * - 筛选条 `sticky top-16`(64px) 被滚动后的固定导航栏(80px)压住；筛选按钮约 40px 高、
+ * - 三种空态混同（"一条都没发布"也说"该分类暂无新闻"）。
+ * - 筛选条 `sticky top-16`(64px) 被滚动后的固定导航栏(80px) 压住；筛选按钮约 40px 高、
  *   非激活态对比度不足、缺 aria-pressed 与分组语义。
+ *
+ * 再本轮的改动（OP-09 前端半边）：卡片从"覆盖式按钮 + 弹窗"改为**覆盖式链接**，
+ * 指向 `/news/<id>` 详情页。弹窗连同它自己的 Escape / 滚动锁 / 焦点管理与自写的 Tab 循环
+ * 一起删除 —— 文章此前没有独立 URL、不能被单独收录，而这个弹窗是唯一原因。
  */
 
 export type { NewsArticle };
@@ -61,14 +63,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
   const [error, setError] = React.useState(initialError);
   const [retrying, setRetrying] = React.useState(false);
   const [activeCategory, setActiveCategory] = React.useState<string | null>(null);
-  const [selected, setSelected] = React.useState<NewsArticle | null>(null);
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
-
-  const dialogRef = React.useRef<HTMLDivElement>(null);
-  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
-  const triggerRef = React.useRef<HTMLElement | null>(null);
-
-  const closeModal = React.useCallback(() => setSelected(null), []);
 
   /** 客户端重试：服务端已经取过一次并失败时，允许用户原地重来，不整页重载。 */
   const retry = React.useCallback(async () => {
@@ -87,61 +82,6 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
       setRetrying(false);
     }
   }, []);
-
-  // 弹窗键盘可达性：Escape 关闭。
-  React.useEffect(() => {
-    if (!selected) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeModal();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, closeModal]);
-
-  // 弹窗打开期间锁定背景滚动，避免背景跟着滚（视觉上像是两层页面在动）。
-  React.useEffect(() => {
-    if (!selected) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [selected]);
-
-  // 焦点管理：打开时把焦点移进弹窗（否则读屏与键盘还停在背景文档上），
-  // 关闭时归还到触发它的那张卡（否则焦点掉回 <body>，键盘用户要重新 Tab 一遍）。
-  React.useEffect(() => {
-    if (!selected) return;
-    closeButtonRef.current?.focus();
-    return () => {
-      triggerRef.current?.focus();
-      triggerRef.current = null;
-    };
-  }, [selected]);
-
-  const openArticle = (article: NewsArticle, trigger: HTMLElement) => {
-    triggerRef.current = trigger;
-    setSelected(article);
-  };
-
-  /** Tab / Shift+Tab 焦点循环，避免键盘用户 Tab 到弹窗背后的页面内容。 */
-  const onDialogKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusables.length === 0) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    const active = document.activeElement;
-    if (e.shiftKey && active === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
 
   const hasArticles = articles.length > 0;
   const hasFilter = activeCategory !== null;
@@ -188,10 +128,6 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
   const chipOn = 'bg-zinc-900 text-white';
   const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
 
-  const selectedName = selected ? articleTitle(selected, lang) : '';
-  const selectedBody = selected ? articleBody(selected, lang) : '';
-  const selectedHasImage = selected ? articleHasImage(selected) : false;
-
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
@@ -212,14 +148,12 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
         <section className="bg-white py-16">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <article className="group relative overflow-hidden rounded-2xl border border-zinc-100 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
-              {/* 整卡可点：铺满卡片的原生 <button>（内容为空，可访问名来自 aria-label）。
-                  为什么不用"按钮包住内容"：<button> 里放 <h2>/<div> 既是无效的 phrasing content，
-                  读屏也**不会**把按钮内部的 h2 当标题暴露出来 —— 于是标题层级与卡片可点两者都要不了。
-                  覆盖式按钮让标题保持真标题，整卡命中区与键盘可达性照旧。 */}
-              <button
-                type="button"
-                onClick={(e) => openArticle(featured, e.currentTarget)}
-                aria-haspopup="dialog"
+              {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
+                  为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
+                  于是标题层级与"整卡可点"两者都要不到。覆盖式链接让 <h2> 保持真标题。
+                  这里**没有** aria-haspopup：它已不是弹窗触发器，而是指向详情页的导航。 */}
+              <Link
+                href={newsDetailPath(featured.id)}
                 aria-label={t('news.viewDetailsLabel', { name: articleTitle(featured, lang) })}
                 className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
               />
@@ -374,11 +308,9 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
                 const summary = articleSummary(article, lang);
                 return (
                   <article key={article.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
-                    {/* 覆盖式原生按钮：键盘可达、读屏可交互、命中区整卡，且标题仍是真标题 */}
-                    <button
-                      type="button"
-                      onClick={(e) => openArticle(article, e.currentTarget)}
-                      aria-haspopup="dialog"
+                    {/* 覆盖式链接：键盘可达、命中区整卡，且标题仍是真标题 */}
+                    <Link
+                      href={newsDetailPath(article.id)}
                       aria-label={t('news.viewDetailsLabel', { name })}
                       className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900"
                     />
@@ -446,71 +378,6 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           </Link>
         </div>
       </section>
-
-      {/* 弹窗 */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="news-dialog-title"
-          onClick={closeModal}>
-          <div
-            ref={dialogRef}
-            onKeyDown={onDialogKeyDown}
-            className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white"
-            onClick={(e) => e.stopPropagation()}>
-            <div className="relative">
-              {selectedHasImage ? (
-                <div className="relative h-64 md:h-80">
-                  <Image
-                    src={selected.image as string}
-                    alt={t('news.imageN', { name: selectedName })}
-                    fill
-                    className="rounded-t-2xl object-cover"
-                    sizes="(min-width: 768px) 768px, 100vw"
-                    quality={85}
-                  />
-                </div>
-              ) : (
-                /* 无封面图时不放一大块灰占位，只留出关闭按钮的位置 */
-                <div className="h-16" />
-              )}
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={closeModal}
-                aria-label={t('news.closeDialog')}
-                className={`absolute end-4 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full transition-colors ${
-                  selectedHasImage ? 'bg-black/60 text-white hover:bg-black/80' : 'border border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
-                }`}>
-                <XMark size={20} />
-              </button>
-            </div>
-            <div className="p-8">
-              <div className="mb-4 flex flex-wrap items-center gap-3">
-                {renderBadge(selected)}
-                {renderDate(selected)}
-              </div>
-              <h2 id="news-dialog-title" className="mb-6 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{selectedName}</h2>
-              {articleSummary(selected, lang) && (
-                <p className="mb-6 text-lg leading-relaxed text-zinc-600">{articleSummary(selected, lang)}</p>
-              )}
-              {selectedBody && <div className="whitespace-pre-line text-base leading-relaxed text-zinc-600">{selectedBody}</div>}
-              <div className="mt-8 flex flex-col-reverse justify-end gap-3 border-t border-zinc-100 pt-6 sm:flex-row">
-                <button type="button" onClick={closeModal} className="inline-flex min-h-11 cursor-pointer items-center justify-center px-6 py-3 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900">{t('news.close')}</button>
-                {/* type=project 让联系表单把"咨询类型"预选为"产品咨询"，与案例弹窗的咨询入口完全一致。
-                    文章没有独立 URL，沟通时必须把标题带过去，否则销售不知道访客在看什么。 */}
-                <Link
-                  href={`/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('news.inquireMessage', { name: selectedName }))}`}
-                  className="btn-primary">
-                  {t('news.inquire')}
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -364,6 +364,8 @@ export default {
     closeDialog: '关闭案例详情',
     imageN: '{{name}} — 案例图片',
     caseMeta: '第 {{index}} 个案例，共 {{total}} 个',
+    backToList: '返回案例列表',
+
     sectors: {
       office: '办公空间',
       hotel: '酒店',
@@ -403,6 +405,8 @@ export default {
     closeDialog: '关闭新闻详情',
     imageN: '{{name}} — 新闻图片',
     inquireMessage: '我想进一步了解：{{name}}\n\n请介绍更多相关信息...',
+    backToList: '返回新闻列表',
+
     categories: {
       product: '产品发布',
       exhibition: '展会动态',

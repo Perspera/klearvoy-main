@@ -36,12 +36,18 @@ const DEV_URL = `http://localhost:${DEV_PORT}`;
 // 详情页固定用 id=1：后端没起（SSR 取不到数 → notFound()）或该 id 在库里不存在时，它会**正确地 404**，
 // 那也算 PASS（见下面的判据）——所以这个用例在后端缺席时仍能跑，只是覆盖的是"not-found 页渲染不崩"。
 // 想覆盖真实详情页内容，得让后端起着且库里真有这个 id（用 `SMOKE_PRODUCT_ID` 换一个存在的 id 更稳）。
+//
+// 案例详情与新闻详情是 OP-09 新增的两条路由：它们同属"后端缺席时正确地 404"那一类，
+// 所以判据不用改，但**必须进这张表** —— 段级 `loading.tsx` 造成的软 404（OP-86）
+// 恰好是"页面看着正常、状态码却是 200"，只有真的发一次请求才看得出来。
 const PAGES = [
   { path: '/', name: '首页' },
   { path: '/products', name: '产品列表' },
   { path: `/products/${process.env.SMOKE_PRODUCT_ID || '1'}`, name: '产品详情' },
   { path: '/cases', name: '案例' },
+  { path: `/cases/${process.env.SMOKE_CASE_ID || '1'}`, name: '案例详情' },
   { path: '/news', name: '新闻' },
+  { path: `/news/${process.env.SMOKE_NEWS_ID || '1'}`, name: '新闻详情' },
   { path: '/admin', name: '后台（应重定向到登录页）' },
 ];
 

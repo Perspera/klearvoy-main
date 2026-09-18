@@ -365,6 +365,8 @@ export default {
     closeDialog: 'Zatvori detalje projekta',
     imageN: '{{name}} — slika projekta',
     caseMeta: 'Projekat {{index}} od {{total}}',
+    backToList: 'Nazad na projekte',
+
     sectors: {
       office: 'Kancelarije',
       hotel: 'Hoteli',
@@ -404,6 +406,8 @@ export default {
     closeDialog: 'Zatvori vest',
     imageN: '{{name}} — slika vesti',
     inquireMessage: 'Želeo bih da saznam više o: {{name}}\n\nMolim vas za više detalja...',
+    backToList: 'Nazad na vesti',
+
     categories: {
       product: 'Proizvod',
       exhibition: 'Sajam',
