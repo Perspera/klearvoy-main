@@ -8,6 +8,10 @@
 > 因此**现网当前没有 `flyway_schema_history`**——本手顺的核验是**部署之后**的动作，不是部署前的。
 > 部署前的核对是另一件事：**V1 基线脚本与真实库结构是否一致**，已用本地演练完成（见 §2.3）。
 >
+> ✅ **进度（2026-09-18）**：两件能在本地做的事都已做完 —— §2.3（V1 脚本 vs 真实库结构）与
+> §四（干跑演练：四个场景 + 一个对照实验，见该节的表格）。**现在只剩 §2.1 这一件必须连现网才能做的核验**；
+> 它通过后按 §五 切换即可。
+>
 > **关联文档**：[Flyway-迁移准备报告](./Flyway-迁移准备报告.md) · [Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
 > **凭证安全**：本文档不含任何真实口令；密码一律现场从服务器 `/etc/klearvoy/env` 读取。
 
@@ -137,19 +141,59 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 
 ---
 
-## 四、切换前必做：本地干跑演练（强烈建议）
+## 四、切换前必做：本地干跑演练（✅ 已完成，2026-09-18）
 
-`validate` 的风险是"启动失败"，所以**先在本地用真实库干跑一次**，成本 1 分钟：
+`validate` 的风险是"启动失败"，所以必须先在本地用真实库干跑。**本节已不再是"建议"，而是已执行的记录**：
+四个场景全部跑过，其中一个是对照实验（故意制造漂移，确认校验真的会拦）。
+
+| # | 场景 | 怎么造的 | 结果 |
+|---|---|---|---|
+| R1 | **已有库 + validate**（现网首次部署后的形态） | 直接用本机 `klearvoy_db`（`V1/BASELINE/success=1` + V2~V6，13 张表） | ✅ `Started KlearvoyBackendApplication`，无 schema 异常 |
+| R2 | **全新空库 → Flyway 建全 → validate**（灾备重建 / 新环境） | `CREATE DATABASE kv_drill_fresh`（空），Flyway 执行 V1~V6 | ✅ 6 条迁移全部 `type=SQL`、13 张表、validate 通过 |
+| R3 | **对照实验：漂移库 + validate（期望失败）** | 在 R2 的库上 `ALTER TABLE news_articles DROP COLUMN title_en` | ✅ **如预期启动失败**：`SchemaManagementException: Schema-validation: missing column [title_en] in table [news_articles]`，端口未监听 |
+| R4 | **V1 结构 + 首次开 Flyway + validate，且在同一次重启里完成**（现网首启路径 + 最激进的部署顺序） | 空库只灌 `V1__baseline.sql`（12 张表、无 `flyway_schema_history`） | ✅ `Successfully baselined schema with version: 1` → `applied 5 migrations` → validate 通过 |
+
+**R3 是这批演练里最重要的一步**：没有它，"R1/R2 启动成功"可能只是**校验压根没跑**（例如配置写错、
+校验被跳过），那结论就是假的。它证明 `validate` 确实在逐列比对，于是 R1/R2/R4 的"启动成功"才有意义。
+
+**R4 的额外收获**：现网不必"先部署新 jar → 核验 → 再切 validate"分两次重启。
+**部署 + 切 `validate` 放在同一次重启里也是安全的**（Flyway 会先打 BASELINE、再补 V2~V6，然后才轮到
+Hibernate 校验），所以切换窗口可以更短。当然 §2.1 的核验仍然值得做——它验的是**现网真实结构**，
+而本节验的是**仓库里的迁移脚本与实体**，两者不能互相替代。
+
+复现命令（本机，任意时刻可重跑；用完记得删库）：
 
 ```powershell
+# R1：已有库 + validate（不动 application.yml，只覆盖本次进程）
 cd klearvoy-backend
-mvn -B spring-boot:run "-Dspring-boot.run.arguments=--spring.jpa.hibernate.ddl-auto=validate"
+$env:JAVA_HOME='D:\Developmenttools\jdk-21'
+./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081 --spring.jpa.hibernate.ddl-auto=validate"
+
+# R2：空库由 Flyway 建全 + validate
+mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_drill_fresh; CREATE DATABASE kv_drill_fresh CHARACTER SET utf8mb4;"
+./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8082 --spring.datasource.url=jdbc:mysql://localhost:3306/kv_drill_fresh?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8 --spring.jpa.hibernate.ddl-auto=validate"
+
+# R4：V1 结构 + 首次开 Flyway + validate（现网首启路径）
+mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_drill_legacy; CREATE DATABASE kv_drill_legacy CHARACTER SET utf8mb4;"
+mysql -uroot -p<密码> kv_drill_legacy -e "source <仓库>/klearvoy-backend/src/main/resources/db/migration/V1__baseline.sql"
+./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8084 --spring.datasource.url=jdbc:mysql://localhost:3306/kv_drill_legacy?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8 --spring.jpa.hibernate.ddl-auto=validate"
+
+# 用完清理
+mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill_legacy;"
 ```
 
-- 看到 `Started KlearvoyBackendApplication` → 本地库与实体一致，切换风险低；
-- 看到 `SchemaManagementException` / `missing column` / `wrong column type` → **先别切生产**，把报错贴出来定位（通常是实体有、库里没有的列，或类型不一致）。
+> ⚠️ **端口必须显式给**：本机环境里 `spring-boot:run` 会把 `server.port` 解析成进程环境里的某个值
+> （实测 52753），仓库 `application.yml` 的 8080 被盖掉，直接报 `Port 52753 was already in use`。
+> 用 `--server.port=808x` 显式指定即可绕开。
+>
+> ⚠️ **`--spring.datasource.url` 要显式覆盖**：`config/application-dev.yml` 里的 `spring.datasource.url`
+> 优先级高于 `application.yml`（它由 `spring.config.import` 引入），所以演练指向别的库必须走命令行参数
+> （命令行参数优先级最高）。
 
-> 演练只影响本机进程，不修改 `application.yml`，也不动现网。
+**每次新增 `V{n}__*.sql` 之后都应该重跑 R2**（空库建全 + validate）。这条最便宜、也最容易漏：
+迁移脚本与实体一旦漂移，`validate` 会在**下次部署启动时**才报出来，而那时是生产环境。
+
+> 演练只影响本机进程与临时库，不修改 `application.yml`，也不动现网。
 
 ---
 
@@ -166,6 +210,19 @@ ssh <SSH_USER>@<SERVER_IP> "mkdir -p /root/backup && sudo grep -E '^DB_(USERNAME
 ```powershell
 ssh <SSH_USER>@<SERVER_IP> "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klearvoy/env && sudo systemctl restart klearvoy-backend"
 ```
+
+> 部署新 jar 与切 `validate` **可以放在同一次重启里**（§四 R4 已演练：Flyway 先打 BASELINE、再补 V2~V6，
+> 之后才轮到 Hibernate 校验）。但 §2.1 的核验仍建议先做一遍 —— 它验的是现网真实结构，与 §四 验的
+> "仓库脚本 ↔ 实体"是两件事。若想更稳，也可以先只部署（`ddl-auto` 仍是 `update`）、确认服务正常，
+> 再单独切 —— 代价是多一次重启。
+
+> ⚠️ **"忘了设环境变量"不会再静默**：`application.yml` 的默认值仍是 `update`（新 clone 与 CI 都要能起来），
+> 但后端启动时会跑一条自检 `DdlAutoProductionCheck` —— **prod profile 下若 `spring.jpa.hibernate.ddl-auto`
+> 不是 `validate`，就打一条 ERROR**（落 `logs/klearvoy-backend-error.log`）。
+> 因此 §5.3 看日志时可以把这条当**判读信号**：**切换后仍看到它 = 环境变量没生效**（`/etc/klearvoy/env`
+> 没写进去、或服务没真正重启），此时 `ddl-auto` 其实还是 `update`，属于"以为切了其实没切"。
+> 它**只报错、不中断启动**：漏设一个环境变量不该把线上服务拒之门外，但必须被看见（真正该 fail-fast 的
+> 是"实体与库不一致"，那由 `validate` 自己负责）。
 
 ### 5.3 观察启动（关键）
 
@@ -216,6 +273,10 @@ cd ..; git add -A
 git commit -m "config(backend): 现网 Flyway 基线确认后将 ddl-auto 默认值切为 validate"
 git push origin main
 ```
+
+> **切完默认值之后，`DdlAutoProductionCheck` 仍然留着**——它从"补默认值不安全的缺口"变成一条常驻守卫：
+> 之后只要有人在服务器上把 `JPA_DDL_AUTO` 设回 `update`（或 `none`、`create-drop`），prod 启动仍会打 ERROR。
+> 这条不需要额外维护，也别顺手删掉。
 
 > 生产仍由 `/etc/klearvoy/env` 的 `JPA_DDL_AUTO` 显式控制，仓库默认值只影响新环境与本地。
 
