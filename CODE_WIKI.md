@@ -50,7 +50,7 @@
 - **业务定位**：B2B 制造商门户，支持多语言国际营销、产品目录展示、买家注册审核、联系线索管理。
 - **业务领域与目标用户**：高端五金家具（衣柜五金、拉手、铰链、滑轨等）制造与销售；目标用户为全球采购商（前台 10 语言浏览、注册后需审核）与企业管理员（后台 CMS）。**核心定位**：企业品牌官网 + 采购商门户 + 内容管理后台。（合并自旧版维基 §1）
 - **架构形态**：Next.js 16（SSR/SSG）+ Spring Boot 3（REST API）+ MySQL 8 + 阿里云 OSS。
-- **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docx/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
+- **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docs/handbook/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
 - **代码规模**：后端 11 张实体表 / 12 个 Controller / 12 个 Service / 11 个 Repository / 13 对请求-响应 DTO；前端 22 个页面（11 前台 + 11 后台）/ 13 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单（11 实体、12 控制器唯一行）相矛盾；本稿按实际清单计数为准。）
 
 ---
@@ -513,12 +513,12 @@ MySQL 8.x
 > 另：`_` 前缀的目录在 App Router 里是**私有文件夹、不参与路由**——写探针路由别用下划线开头。
 
 > **注（已核实，2026-09）**：旧版维基记载 `/products` 前台列表页提供「搜索 + 材质/系列/安装方式筛选 + 排序」，**与实现不符**，已核实并更正：该页实际只有**系列**与**材质**两组筛选，全部在客户端完成，筛选状态同步到地址栏 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退；**没有搜索框，也没有排序控件，也没有安装方式筛选**。后端 `GET /api/products` 虽然支持 `page`/`size`/`search`/`sortBy`/`sortDir`，但前台未接入前三个以外的用法（该页固定 `page=0&size=500`，筛选在客户端二次处理）。
-> 相关遗留项（产品页缓存口径、搜索/排序未接入）见《[优化点跟踪表](./docx/优化点.md)》§11。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
+> 相关遗留项（产品页缓存口径、搜索/排序未接入）见《[优化点跟踪表](./docs/handbook/优化点.md)》§11。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
 >
 > **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
 > 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（两页都带 `ItemList`），
 > 筛选与"按语言本地化日期"留在客户端。两页的排序都**尊重后端的 `sortOrder`**，前台不再二次排序。
-> 相关遗留项见《[优化点跟踪表](./docx/优化点.md)》§11 与 §4（OP-14 / OP-73）。
+> 相关遗留项见《[优化点跟踪表](./docs/handbook/优化点.md)》§11 与 §4（OP-14 / OP-73）。
 >
 > **OP-09 起（2026-09-18）文章与案例各自有独立 URL 与详情页**：列表卡片整体链到
 > `/news/<id>` / `/cases/<id>`，原来的弹窗（连同 Escape / 滚动锁 / 焦点陷阱）整套删除——
@@ -559,6 +559,13 @@ MySQL 8.x
 - ⚠️ **嵌套引用必须显式换成本地严格版**：生成产物里嵌套位置写的是 `components["schemas"]["XxxResponse"]`（**全可选**），直接沿用会让"必填"只在外层生效、嵌套一层静默退化。
 - **可空性由后端 `@Schema(nullable = true)` 表达**（OP-77 遗留，2026-09-18）：`NewsResponse` / `CaseResponse` / `DictResponse` / `ProductResponse` 四个 DTO 已按**数据库约束**标注（列 NOT NULL 就不标，不写防御性注解）。⚠️ 本契约是 **OpenAPI 3.1.0**，而 3.1 **删掉了 `nullable` 关键字**，可空表现为 `"type": ["string","null"]`——断言 `.nullable` 会永远报 PathNotFound，看起来像"注解没生效"（后端侧那条断言当初就这么走偏过）。**仍未标**：`UserResponse` / `ContactResponse`（`phone` / `adminReply` 等），所以 `lib/api.ts` 里那两处本地兜底还在。
 - 守卫：`lib/api-contract.test.ts`（产物↔快照同步 + 前端依赖的字段必须在场 + **快照必须表达可空** + 防空转反证）；分页形状由 `lib/api.ts` 的 `PaginationContractAnchor` 在**编译期**锚定——⚠️ `vitest run` **不做**类型检查，所以这类断言不能只写在测试文件里。
+
+**文档表格守卫**：`scripts/check-doc-tables.mjs`（仓库根，零依赖），CI 里是独立的 `docs` job。
+
+- **为什么要有**：`docs/handbook/优化点.md` 是**唯一事实源**，但它的表格一直靠手工核对，已经**连续漏过 3 次**（v2.48 结尾声称"改完用脚本复核全表 0 处未转义"，随后又查出 3 处裸竖线 + 12 处缺格）。手工核对的失效方式很隐蔽：**内容落到错的表头下面，而眼睛会读成正常**。
+- 查两类缺陷：① 单元格里的**裸竖线**（GFM 里 `\|` 才转义，**反引号内的 `|` 也一样会截行**）；② 行的格数与表头不符。
+- 判据是"按**未转义**竖线切格、再比对格数"，不是数竖线个数；带**防空转断言**（扫不到 10 张表即失败，否则路径写错也会静默通过）。
+- 跑法：`node scripts/check-doc-tables.mjs [目录…]`（默认 `docs/`），退出码非 0 即失败。
 - ⚠️ **行尾必须钉死 LF**：根 `.gitattributes` 给两个产物写了 `text eol=lf`。同步守卫是**逐字节**比对"现场生成结果 vs 入仓文件"，而 Windows 默认 `core.autocrlf=true` 会在 checkout 时把它们转成 CRLF → 守卫在**新 clone 上直接变红**（只有写下它们的机器是绿的，实测新检出是 4580/3207 行 CRLF）。
 - **三份 DTO 镜像已迁移**（2026-09-18，OP-77 遗留收口）：`NewsArticle` / `CaseProject` / `SeriesItem` / `CatalogProduct` 与 `lib/catalog.ts` 的本地 `ApiEnvelope` 全部改为从契约派生，**"哪些字段一定在"来自数据库约束**（`Contract<…>` 第二个参数，与 `lib/api.ts` 同一套口径）。镜像**只声明前台消费的字段**——`status` / `creator` / `remark` / `version` 这类内部字段不声明，等于声明"前台只消费这些"，后端改它们的名字不会误伤。⚠️ `CatalogProduct` 的必填清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致：不一致的症状是"同一字段在管理端必填、在前台可空"，而它只在把一份对象传给另一边的函数时才报错，很难一眼看出根因。
 
@@ -956,7 +963,7 @@ npm run build
 
 - Vultr 法兰克福单实例 VPS（1 vCPU / 1 GB RAM / 25 GB SSD），Ubuntu 26.04 LTS x64。
 - Nginx 反向代理 + HTTPS 终止（certbot 托管证书）。
-- 详细拓扑与操作见 docx/部署手顺.md（唯一部署手顺）。
+- 详细拓扑与操作见 docs/handbook/部署手顺.md（唯一部署手顺）。
 
 ### 9.2 后端生产建议
 
@@ -1057,7 +1064,7 @@ location /api/ {
 - 前端详细：[klearvoy-web/README.md](./klearvoy-web/README.md)
 - 设计系统：[klearvoy-web/DESIGN_SYSTEM.md](./klearvoy-web/DESIGN_SYSTEM.md)
 - AI 编码规则：[klearvoy-web/AGENTS.md](./klearvoy-web/AGENTS.md)、[klearvoy-web/CLAUDE.md](./klearvoy-web/CLAUDE.md)
-- 中文深度文档：[docx/](./docx/)（技术选型方案、项目架构与启停手顺、本地启动与测试手顺、Flyway 三篇、部署手顺、DBX 连接线上数据库手顺、Git 提交推送手顺）
+- 中文深度文档：[docs/handbook/](./docs/handbook/)（技术选型方案、项目架构与启停手顺、本地启动与测试手顺、Flyway 三篇、部署手顺、DBX 连接线上数据库手顺、Git 提交推送手顺）
 - 服务器环境：[memory/server-environment.md](./memory/server-environment.md)
 
 ---

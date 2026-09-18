@@ -224,18 +224,20 @@ klearvoy-main/
 │   ├── .env.example            # 环境变量模板（只含占位符）
 │   └── README.md              # 👉 前端详细文档
 │
-├── docs/                       # 评审报告
-│   └── Klearvoy-项目优化审核报告.md
-│
-├── docx/                       # 项目内部文档 (中文手顺)
-│   ├── 技术选型方案.md
-│   ├── 项目架构与启停手顺.md
-│   ├── 本地启动与测试手顺.md
-│   ├── 架构评估与改进建议.md
-│   ├── Flyway-迁移准备报告.md
-│   ├── 部署手顺.md               # 唯一部署手册（Ubuntu 26.04）
-│   ├── DBX连接线上数据库手顺.md
-│   └── Git提交推送手顺.md
+├── docs/                       # 项目文档
+│   ├── Klearvoy-项目优化审核报告.md
+│   ├── Klearvoy-项目深度审查报告-2026-09-14.md
+│   ├── design/                 # 设计稿（products-redesign-mockup.html）
+│   └── handbook/               # 中文手顺与跟踪表（原 docx/，2026-09-18 改名）
+│       ├── 优化点.md             # 唯一跟踪表（OP-nn）
+│       ├── 技术选型方案.md
+│       ├── 项目架构与启停手顺.md
+│       ├── 本地启动与测试手顺.md
+│       ├── 架构评估与改进建议.md
+│       ├── Flyway-迁移准备报告.md
+│       ├── 部署手顺.md           # 唯一部署手册（Ubuntu 26.04）
+│       ├── DBX连接线上数据库手顺.md
+│       └── Git提交推送手顺.md
 │
 ├── .gitleaks.toml              # 凭据扫描规则（防密钥入仓）
 ├── .pre-commit-config.yaml     # 提交前钩子
@@ -250,9 +252,9 @@ klearvoy-main/
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
 - **[评审报告](./docs/Klearvoy-项目优化审核报告.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
-- **[架构评估与改进建议](./docx/架构评估与改进建议.md)** — 现状架构、S0–S6 改进清单、路线图与开放项
-- **[本地启动与测试手顺](./docx/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
-- **[Flyway 迁移准备报告](./docx/Flyway-迁移准备报告.md)** — 建表策略迁移演练与上线窗口执行清单
+- **[架构评估与改进建议](./docs/handbook/架构评估与改进建议.md)** — 现状架构、S0–S6 改进清单、路线图与开放项
+- **[本地启动与测试手顺](./docs/handbook/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
+- **[Flyway 迁移准备报告](./docs/handbook/Flyway-迁移准备报告.md)** — 建表策略迁移演练与上线窗口执行清单
 
 ---
 
@@ -314,4 +316,4 @@ docs: update backend API endpoint descriptions
 ## 📞 联系
 
 - 官网：<https://www.klearvoy.com>
-- 项目文档：见 [docs/](./docs/)（评审报告）与 [docx/](./docx/)（中文手顺）
+- 项目文档：见 [docs/](./docs/)（评审报告与设计稿）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）
