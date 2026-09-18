@@ -52,9 +52,10 @@ vi.mock('next/link', () => ({
 
 afterEach(cleanup);
 
+// `createdAt` 是 DB NOT NULL 列，由 `CaseProject` 的必填清单补回（用例不读日期）。
 const CASES: CaseProject[] = [
-  { id: 1, title: 'Case One', sector: 'office', description: 'A description' },
-  { id: 2, title: 'Case Two', sector: 'hotel' },
+  { id: 1, title: 'Case One', sector: 'office', description: 'A description', createdAt: '' },
+  { id: 2, title: 'Case Two', sector: 'hotel', createdAt: '' },
 ];
 
 /**

@@ -33,7 +33,11 @@ export default function AdminEditProduct() {
         installationMethod: p.installationMethod,
         material: p.material,
         seriesId: p.seriesId,
-        subtype: p.subtype,
+        // subtype 是 DB 可空列（V1__baseline.sql 的 products.subtype），表单初值必须是字符串。
+        // 此前契约把可空性丢了（DTO 上没标 @Schema(nullable = true)），所以这处漏了兜底
+        // 而 `tsc` 一路放行——现在契约如实表达可空，它变成了编译错误。同批的 status/remark
+        // 本来就写了兜底，这里补齐成同一口径。
+        subtype: p.subtype ?? '',
         status: p.status ?? '正常',
         remark: p.remark ?? '',
       };

@@ -8,25 +8,36 @@
  * **为什么必须共用而不是两页各写一份**：列表卡片与详情页展示的是同一条记录，
  * 两处各写一遍"中英双向回退 + 空值兜底"，就等于留了一个"改一边忘一边"的漂移源。
  *
- * 后端契约：`GET /api/public/cases`、`GET /api/public/cases/{id}` → `ApiResponse<CaseResponse>`。
- * 字段名与 `CaseResponse.java` 一一对应，**中文字段是主语言**（`title`/`description`），
- * 英文是可选副语言（`titleEn`/`descriptionEn`）。后端允许返回 `null`（例如只填了中文），
- * 因此这里全部按可空处理。
+ * 后端契约：`GET /api/public/cases`、`GET /api/public/cases/{id}` → `ApiResponse<CaseResponse>`，
+ * 字段形状见下面的 `CaseProject`（**从契约派生，不再手写**）。**中文字段是主语言**
+ * （`title`/`description`），英文是可选副语言（`titleEn`/`descriptionEn`）；
+ * 后台可以只填中文，所以副语言字段在类型里是 `| null`。
  */
 
-export interface CaseProject {
-  id: number;
-  /** 中文（后端主语言）；titleEn 为空时用它兜底 */
-  title: string;
-  titleEn?: string | null;
-  description?: string | null;
-  descriptionEn?: string | null;
-  sector: string;
-  image?: string | null;
-  /** 详情页的 `Article.datePublished` / `dateModified` 用它；后端 `CaseResponse` 一直在返回。 */
-  createdAt?: string | null;
-  updatedAt?: string | null;
-}
+import type { Contract, Schemas } from './contract';
+
+/**
+ * 案例条目（`GET /api/public/cases` 与 `GET /api/public/cases/{id}` 的返回体）。
+ *
+ * **字段名与字段类型来自后端契约**（`CaseResponse`，经 `npm run contract:gen` 生成），
+ * **"哪些字段一定在"来自数据库约束**——`V1__baseline.sql` 的 `case_projects` 建表语句里
+ * 列 `NOT NULL` 的字段列在第二个类型参数里。契约本身把它们全标成可选，因为
+ * `CaseResponse` 上没有 Jakarta 校验注解，springdoc 推不出 `required`。
+ *
+ * 与 `NewsArticle` 同一套口径：
+ * - **`status` / `sortOrder` 不在这个镜像里**——公开读接口只返回 `PUBLISHED`，
+ *   排序由后端负责，前台不消费这两个字段；
+ * - **可空字段一律 `| null`**（`titleEn` / `description` / `descriptionEn` / `image` /
+ *   `updatedAt`），因为后台可以只填中文；
+ *   `title` / `sector` / `createdAt` 是 NOT NULL，故不标。
+ *
+ * ⚠️ **不要退回手写 interface**：手写的镜像与后端漂移时没有任何报错，只会在运行时
+ * 表现为渲染出字面量 "undefined"。这份镜像此前把 NOT NULL 的 `createdAt` 写成了可空。
+ */
+export type CaseProject = Contract<
+  Schemas['CaseResponse'],
+  'id' | 'title' | 'sector' | 'createdAt'
+>;
 
 /**
  * 后端 `CaseEntity` 注释里声明的行业口径。

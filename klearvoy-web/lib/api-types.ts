@@ -866,11 +866,11 @@ export interface components {
         DictResponse: {
             /** Format: int64 */
             id?: number;
-            code?: string;
+            code?: string | null;
             name?: string;
-            nameEn?: string;
-            slug?: string;
-            description?: string;
+            nameEn?: string | null;
+            slug?: string | null;
+            description?: string | null;
             /** Format: int64 */
             version?: number;
         };
@@ -911,20 +911,20 @@ export interface components {
             /** Format: int64 */
             seriesId?: number;
             seriesName?: string;
-            seriesNameEn?: string;
-            seriesSlug?: string;
-            subtype?: string;
+            seriesNameEn?: string | null;
+            seriesSlug?: string | null;
+            subtype?: string | null;
             status?: string;
             creator?: string;
-            remark?: string;
+            remark?: string | null;
             /** Format: int64 */
             version?: number;
-            imagePath?: string;
+            imagePath?: string | null;
             images?: string[];
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt?: string | null;
         };
         ContactReplyRequest: {
             adminReply?: string;
@@ -1042,23 +1042,23 @@ export interface components {
             /** Format: int64 */
             id?: number;
             title?: string;
-            titleEn?: string;
-            summary?: string;
-            summaryEn?: string;
-            content?: string;
-            contentEn?: string;
+            titleEn?: string | null;
+            summary?: string | null;
+            summaryEn?: string | null;
+            content?: string | null;
+            contentEn?: string | null;
             category?: string;
-            image?: string;
+            image?: string | null;
             status?: string;
             featured?: boolean;
             /** Format: int32 */
             sortOrder?: number;
             /** Format: date-time */
-            publishedAt?: string;
+            publishedAt?: string | null;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt?: string | null;
             /** Format: int64 */
             version?: number;
         };
@@ -1087,18 +1087,18 @@ export interface components {
             /** Format: int64 */
             id?: number;
             title?: string;
-            titleEn?: string;
-            description?: string;
-            descriptionEn?: string;
+            titleEn?: string | null;
+            description?: string | null;
+            descriptionEn?: string | null;
             sector?: string;
-            image?: string;
+            image?: string | null;
             status?: string;
             /** Format: int32 */
             sortOrder?: number;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt?: string | null;
             /** Format: int64 */
             version?: number;
         };
@@ -1261,20 +1261,20 @@ export interface components {
             path?: string;
         };
         PageProductResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["ProductResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1282,11 +1282,11 @@ export interface components {
             /** Format: int64 */
             offset?: number;
             sort?: components["schemas"]["SortObject"];
+            paged?: boolean;
             /** Format: int32 */
             pageNumber?: number;
             /** Format: int32 */
             pageSize?: number;
-            paged?: boolean;
             unpaged?: boolean;
         };
         SortObject: {
@@ -1349,20 +1349,20 @@ export interface components {
             path?: string;
         };
         PageFileResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["FileResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1375,20 +1375,20 @@ export interface components {
             path?: string;
         };
         PageContactResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["ContactResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1401,20 +1401,20 @@ export interface components {
             path?: string;
         };
         PageUserResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["UserResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1427,20 +1427,20 @@ export interface components {
             path?: string;
         };
         PageNewsResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["NewsResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1469,20 +1469,20 @@ export interface components {
             createdAt?: string;
         };
         PageOperationLogResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["OperationLogResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };
@@ -1495,20 +1495,20 @@ export interface components {
             path?: string;
         };
         PageCaseResponse: {
-            /** Format: int64 */
-            totalElements?: number;
             /** Format: int32 */
             totalPages?: number;
+            /** Format: int64 */
+            totalElements?: number;
             /** Format: int32 */
             size?: number;
             content?: components["schemas"]["CaseResponse"][];
             /** Format: int32 */
             number?: number;
             sort?: components["schemas"]["SortObject"];
-            first?: boolean;
-            last?: boolean;
             /** Format: int32 */
             numberOfElements?: number;
+            first?: boolean;
+            last?: boolean;
             pageable?: components["schemas"]["PageableObject"];
             empty?: boolean;
         };

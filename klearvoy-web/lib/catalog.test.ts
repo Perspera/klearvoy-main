@@ -22,8 +22,40 @@ import {
   seriesLabelFromProduct,
 } from './catalog';
 
-/** 只想测某个字段时用它补上一个占位 id，避免每个用例都写一遍。 */
-const p = (fields: Omit<Partial<CatalogProduct>, 'id'>): CatalogProduct => ({ id: 1, ...fields });
+/**
+ * 必填字段的空白默认值：空串 / 空数组，而不是编造内容。
+ * 取值函数（`text()` 的 `?? ''`、`productImages` 的 `Array.isArray`）对"空值"与
+ * "字段缺失"的处理一致，所以补默认值不改变断言的含义——但 `CatalogProduct` 现在要求
+ * 这些字段一定在（依据是数据库的 NOT NULL 约束），不补就编译不过。
+ */
+const BLANK_PRODUCT: Omit<CatalogProduct, 'id'> = {
+  companyCode: '',
+  nameCn: '',
+  nameEn: '',
+  installationMethod: '',
+  installationMethodName: '',
+  material: '',
+  materialName: '',
+  seriesId: 1,
+  seriesName: '',
+  seriesNameEn: null,
+  seriesSlug: null,
+  subtype: null,
+  imagePath: null,
+  images: [],
+};
+
+/**
+ * 只想测某个字段时用它补上其余必填项，避免每个用例都写一遍。
+ *
+ * ⚠️ 结尾的 `as` 是**有意**的：`CatalogProduct` 从契约派生，类型层面承诺"NOT NULL 的列
+ * 一定在、一定是字符串"；但运行时这些值来自 `json.data as CatalogProduct[]` ——
+ * 那是**类型断言、不是校验**。下面有用例要守的恰恰是取值函数对 `null` 的兜底
+ * （那是取值函数的职责，不是 DTO 的），所以夹具必须能喂进类型不允许的值。
+ * 键名仍受检查（字段名拼错会红），只放开值的类型。
+ */
+const p = (fields: Partial<Record<Exclude<keyof CatalogProduct, 'id'>, unknown>>): CatalogProduct =>
+  ({ ...BLANK_PRODUCT, id: 1, ...fields }) as CatalogProduct;
 
 /**
  * 产品列表/详情页共用的数据层（本轮回归）。
@@ -406,12 +438,14 @@ describe('seriesKeyFromProduct / seriesLabelFromProduct（回退链）', () => {
 
   it('没有 slug 时回退中文系列名（兼容 ?series=1条形 这类旧链接）', () => {
     expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: null })).toBe('1条形');
-    expect(seriesKeyFromProduct({ seriesName: '1条形' })).toBe('1条形');
+    // 这两个字段在响应里**一定存在**（可能为 null），所以"字段整个缺失"不是真实形态；
+    // 这里用"存在但为空"覆盖同一条回退分支。
+    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: '' })).toBe('1条形');
     expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: '   ' })).toBe('1条形');
   });
 
   it('两边都没有时返回空串（调用方跳过，不产生空键）', () => {
-    expect(seriesKeyFromProduct({})).toBe('');
+    expect(seriesKeyFromProduct({ seriesName: '', seriesSlug: null })).toBe('');
   });
 
   it('中文侧显示中文名，其余语言优先英文名', () => {
@@ -423,18 +457,20 @@ describe('seriesKeyFromProduct / seriesLabelFromProduct（回退链）', () => {
   });
 
   it('英文名缺失时非中文语言回退中文名（宁可显示中文，也不能空白）', () => {
-    expect(seriesLabelFromProduct({ seriesName: '旋钮' }, 'en')).toBe('旋钮');
+    expect(seriesLabelFromProduct({ seriesName: '旋钮', seriesNameEn: null }, 'en')).toBe('旋钮');
     expect(seriesLabelFromProduct({ seriesName: '旋钮', seriesNameEn: '  ' }, 'en')).toBe('旋钮');
   });
 
   it('中文名缺失时中文侧回退英文名；两侧都空返回空串', () => {
     expect(seriesLabelFromProduct({ seriesName: '', seriesNameEn: 'Knob' }, 'zh')).toBe('Knob');
-    expect(seriesLabelFromProduct({}, 'en')).toBe('');
+    expect(seriesLabelFromProduct({ seriesName: '', seriesNameEn: null }, 'en')).toBe('');
   });
 });
 
 describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', () => {
-  const cp = (fields: Partial<CatalogProduct> & { id: number }): CatalogProduct => fields;
+  /** 同 `p`，但允许指定 `id`（聚合用例需要不同 id 才能验证"聚成一组"）。 */
+  const cp = (fields: Partial<CatalogProduct> & { id: number }): CatalogProduct =>
+    ({ ...BLANK_PRODUCT, ...fields }) as CatalogProduct;
 
   it('同一个系列的两条产品聚成一组，并带上 slug 与英文名', () => {
     const groups = groupBySeries([

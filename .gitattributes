@@ -1,0 +1,15 @@
+# 行尾策略：**只**钉住契约产物，不动其余文件。
+#
+# 为什么需要它：`klearvoy-web/lib/api-contract.test.ts` 的同步守卫是**逐字节**比对
+# "现场重新生成的结果"与入仓的 `lib/api-types.ts`。Windows 上 Git 默认
+# `core.autocrlf=true`，checkout 时会把这两个文件转成 CRLF，而生成器只输出 LF ——
+# 于是守卫在**新 clone 上直接变红**，只有"写下这两个文件的机器"是绿的。
+# 这种"守卫只在作者机器上成立"的绿比没有守卫更糟：它让人相信链路是锁住的。
+#
+# 实测（`git checkout-index` 走一遍 smudge 转换）：未加本文件时，新检出得到的
+# `contract/openapi.json` 与 `lib/api-types.ts` 分别是 4580 / 3207 行 CRLF。
+#
+# 用 `text eol=lf` 而不是 `-text`：前者连"编辑器写回 CRLF 再 add"也会被归一成 LF，
+# 后者只关掉转换、脏行尾会原样入库。两者都保留文本 diff 能力。
+klearvoy-web/contract/openapi.json text eol=lf
+klearvoy-web/lib/api-types.ts text eol=lf

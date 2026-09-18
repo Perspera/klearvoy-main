@@ -5,34 +5,41 @@
  * （渲染出字面量 "undefined"、破图、或者把 i18n key 当文案显示给访客），
  * 只有单测能稳定守住。
  *
- * 后端契约：`GET /api/public/news` → `ApiResponse<NewsResponse[]>`。字段名与
- * `NewsResponse.java` 一一对应，**中文字段是主语言**（`title`/`summary`/`content`），
- * 英文是可选副语言（`titleEn`/`summaryEn`/`contentEn`）。
- * 注意后端可以返回 `null`（例如只填了中文标题），因此这里全部按可空处理。
+ * 后端契约：`GET /api/public/news` → `ApiResponse<NewsResponse[]>`，字段形状见下面的
+ * `NewsArticle`（**从契约派生，不再手写**）。**中文字段是主语言**（`title`/`summary`/`content`），
+ * 英文是可选副语言（`titleEn`/`summaryEn`/`contentEn`）；后台可以只填中文，
+ * 所以副语言字段在类型里是 `| null`，下面所有取值函数都按"两侧都可能缺"处理。
  *
  * 排序口径：**前台不再排序**。后端 `NewsService.getPublished()` 用的是
  * `findByStatusOrderBySortOrderAscCreatedAtDesc`，`sortOrder` 是运营在后台的排序权；
  * 前台曾按 `publishedAt` 重排（还会就地改 state 数组），等于把后台设置丢掉。
  */
 
-export interface NewsArticle {
-  id: number;
-  /** 中文（后端主语言） */
-  title?: string | null;
-  titleEn?: string | null;
-  summary?: string | null;
-  summaryEn?: string | null;
-  content?: string | null;
-  contentEn?: string | null;
-  category?: string | null;
-  image?: string | null;
-  featured?: boolean | null;
-  sortOrder?: number | null;
-  publishedAt?: string | null;
-  createdAt?: string | null;
-  /** 详情页的 `Article.dateModified` 用它；后端 `NewsResponse.updatedAt` 一直在返回。 */
-  updatedAt?: string | null;
-}
+import type { Contract, Schemas } from './contract';
+
+/**
+ * 新闻条目（`GET /api/public/news` 与 `GET /api/public/news/{id}` 的返回体）。
+ *
+ * **字段名与字段类型来自后端契约**（`NewsResponse`，经 `npm run contract:gen` 生成），
+ * **"哪些字段一定在"来自数据库约束**——`V1__baseline.sql` 的 `news_articles` 建表语句里
+ * 列 `NOT NULL` 的字段列在第二个类型参数里。契约本身把它们全标成可选，因为
+ * `NewsResponse` 上没有 Jakarta 校验注解，springdoc 推不出 `required`。
+ *
+ * 两处刻意的口径：
+ * - **`status` / `version` 不在这个镜像里**。它们确实是后端返回的字段，但公开读接口
+ *   只返回 `PUBLISHED`，所以 `status` 恒为同一个值、没有信息量；`version` 是乐观锁令牌、
+ *   前台不消费。不声明它们等于声明"前台只消费这些"，后端改它们的名字不会误伤这里。
+ * - **可空字段一律 `| null`**：后台可以只填中文，后端就真的返回 `null`。
+ *   （`title`/`category`/`featured`/`sortOrder`/`createdAt` 是 NOT NULL，故不标。）
+ *
+ * ⚠️ **不要退回手写 interface**：手写的镜像与后端漂移时没有任何报错，只会在运行时
+ * 表现为渲染出字面量 "undefined"。这份镜像此前就漏了 `status`/`version`，
+ * 还把 NOT NULL 的 `title`/`category` 写成了可空。
+ */
+export type NewsArticle = Contract<
+  Schemas['NewsResponse'],
+  'id' | 'title' | 'category' | 'featured' | 'sortOrder' | 'createdAt'
+>;
 
 /**
  * 详情页路径（OP-09 落地后文章有了独立 URL）。
