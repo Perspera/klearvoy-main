@@ -139,11 +139,11 @@
 | Tailwind CSS | 4.x | CSS 框架（`@tailwindcss/postcss`，零配置 `@theme`） |
 | framer-motion | ^12.38.0 | 页面动效与过渡动画 |
 | i18next / react-i18next | ^26.0.7 / ^17.0.4 | 10 语言国际化 |
-| react-hook-form | ^7.73.1 | 表单处理（依赖已声明，实际未使用，见 §10） |
 | @phosphor-icons/react | ^2.1.10 | 矢量图标库 |
-| critters | ^0.0.23 | 关键 CSS 内联（配合 `experimental.optimizeCss`） |
 
-devDependencies：`@types/node ^20`、`@types/react ^19`、`@types/react-dom ^19`、`eslint ^9`、`eslint-config-next 16.2.4`、`typescript ^5`。
+devDependencies：`@types/node ^20`、`@types/react ^19`、`@types/react-dom ^19`、`eslint ^9`、`eslint-config-next 16.2.4`、`typescript ^5`、`@tailwindcss/postcss ^4`、`tailwindcss ^4`、`vitest ^3.2.7`、`jsdom ^30`、`@testing-library/react ^16`（+ `dom` / `user-event`）、`puppeteer-core ^25`（无头冒烟，**零浏览器下载**）、`openapi-typescript ^7`（后端契约 → 前端类型，见 §7「API 契约类型」）。
+
+> **已移除，别照旧文档写**：`react-hook-form`（OP-53：全站零 `import`，已删依赖）、`critters`（OP-42：已停止维护，`experimental.optimizeCss` 一并移除）。
 
 > 注：`AGENTS.md` 显式警告 Next.js 16 存在破坏性变更，编码前需参考 `node_modules/next/dist/docs/`。
 
@@ -536,9 +536,9 @@ MySQL 8.x
 - 依赖 `puppeteer-core`（devDependency，**不打包浏览器、零下载**，只连本机已装 Chrome），不污染生产 bundle。
 
 **后台页面回归冒烟（admin smoke runner）**：`klearvoy-web/scripts/admin-smoke.mjs`（OP-12，v2.27 落地），命令 `npm run smoke:admin`（`SMOKE_START_DEV=1` 时自动起 `next dev -p 3211`）。
-- 用途：后台 11 个页面的取数统一走 `lib/useAdminFetch.ts` 之后，坏法都在"页面接线"上（取数没有终态、改了筛选不再重新取数、分页点了没反应），`tsc` 与单测都抓不到。
+- 用途：后台 13 个页面的取数统一走 `lib/useAdminFetch.ts` 之后，坏法都在"页面接线"上（取数没有终态、改了筛选不再重新取数、分页点了没反应），`tsc` 与单测都抓不到。
 - 做法：`page.evaluateOnNewDocument` 注入 localStorage 假 ADMIN 凭证（`NEXT_PUBLIC_API_URL` 是绝对地址 → 前端走 localStorage Bearer 模式，不需要后端），再在**网络层**拦截 `/api/**` 返回固定 fixture（含 CORS 预检响应）——于是不需要后端、也不需要管理员密码，渲染的仍是**真实**页面代码。
-- 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/1/edit`、`/admin/cases`、`/admin/news`、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`。
+- 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/new`（产品新增）、`/admin/products/<id>/edit`、`/admin/cases`、`/admin/news`、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`（共 **13 页**）。
 - 断言：渲染不崩（无 `pageerror` / 无真实 `console.error`）+ **取数有终态**（骨架 `.animate-pulse` 与"加载中"最终消失）+ 数据真渲染出来 + 分页页点「下一页」能取到第 2 页。
 - 错误分级口径与 `smoke.mjs` 一致；两者端口错开（3210 / 3211），可同时跑。
 - **两种模式**（缺一不可）：
@@ -548,6 +548,16 @@ MySQL 8.x
   - **联调模式的 token 怎么来**（本地 dev，不写库、不建账号）：用 `klearvoy-backend/config/application-dev.yml`
     里的 `jwt.secret` 自签一个 HS256 token（`sub` = 库里某个 `enabled=1` 的 ADMIN 邮箱、`ver` = 该行
     `token_version`），前端走 localStorage Bearer 模式直接可用。**联调模式已抓到过打桩模式看不见的真缺陷（OP-83）。**
+
+**API 契约类型（OP-77，2026-09-18）**：前端**不再手写**响应/请求类型，改由后端 OpenAPI 契约生成。
+
+- 两个产物**都入仓**：`klearvoy-web/contract/openapi.json`（契约快照）+ `klearvoy-web/lib/api-types.ts`（生成类型）。
+- 命令：`npm run contract:pull`（连**运行中的**后端拉快照，需 ADMIN——`/v3/api-docs` 在 `SecurityConfig` 里要求 ADMIN、prod 还整体关闭）→ `npm run contract:gen`（**纯离线**，从快照生成类型，不需要后端与口令）。
+- **为什么快照要入仓**：新 clone / CI 都没有后端。若"生成"依赖连后端，就等于把"能不能通过 `tsc`"绑死在"本机有没有起后端 + 有没有管理员口令"上。
+- **契约表达不了的两件事**（在 `lib/api.ts` 里用 `Contract<…>` 显式声明一次，理由就地注释）：① `required` 只来自 Jakarta 校验注解——`ProductUpdateRequest.version` 在契约里是**可选**的，但后端缺它一律 409；② 契约写 `FileResponse.fileUrl: string`，而敏感文件实际返回 `null`。
+- ⚠️ **嵌套引用必须显式换成本地严格版**：生成产物里嵌套位置写的是 `components["schemas"]["XxxResponse"]`（**全可选**），直接沿用会让"必填"只在外层生效、嵌套一层静默退化。
+- 守卫：`lib/api-contract.test.ts`（产物↔快照同步 + 前端依赖的字段必须在场 + 防空转反证）；分页形状由 `lib/api.ts` 的 `PaginationContractAnchor` 在**编译期**锚定——⚠️ `vitest run` **不做**类型检查，所以这类断言不能只写在测试文件里。
+- **已知未迁移**：`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` 里还有三份 DTO 镜像类型，它们到处依赖 `| null` 语义，需等契约能表达可空之后再迁。
 
 ### 6.3 公共组件
 
@@ -737,6 +747,8 @@ MySQL 8.x
 - **后台 auth 水合**：`AdminRoute` 必须**等 `isLoading` 落地再判定**。React effect 子先父后，
   `AdminRoute` 的 effect 跑在 `AuthProvider` 读 localStorage / 向后端查当前用户之前，
   不等就会把有效会话硬刷新当成"未登录"踢回 `/login`（生产走 Cookie 需等网络请求，必然撞上）。
+  守卫 `components/AdminRoute.test.tsx`：**它挂的是真实的 `AuthProvider`，不是 mock 的 `useAuth`**——
+  要锁的就是"谁先跑"，把 `isLoading` 当成入参传进去正好绕开它。改这块时别把它简化成 mock。
 - **导航栏透明态**（`lib/navTheme.ts`）：导航栏未滚动时透明、白字，**只在"背后是深色 hero"
   的页面成立**。`DARK_HERO_ROUTES` 列出这 7 个路由（`/`、`/about`、`/products`、`/cases`、
   `/news`、`/contact`、`/download`），**实底是默认**——这样新页面忘了登记只会"不够飘逸"，
@@ -1025,7 +1037,7 @@ location /api/ {
 1. **`application.yml` 含真实凭据且未 gitignore**：`klearvoy-backend/src/main/resources/application.yml` 第 30 行写入真实 DB 密码（原文为实际口令，已按维护规范脱敏为 `<redacted-db-password>`），第 41 行写入 JWT secret base64 字符串。`.gitignore` 仅排除 `application-dev.yml`，未排除 `application.yml`，存在凭据提交风险。建议将敏感值移至 `application-dev.yml`/`application-prod.yml`，或注入环境变量。
 2. **`/admin/logs` 路由缺失**：`Sidebar` 菜单含 `/admin/logs`，但 `app/admin/logs/` 目录不存在；`apiClient.getOperationLogs` 接口已就绪但前端无页面消费——悬空链接，点击触发 admin `not-found`。
 3. **download 页 PDF 资源缺失**：`app/download/page.tsx` 引用 `/assets/catalogs/*.pdf`，但 `public/assets/` 下只有 `images/` 与 `videos/`，下载会 404。
-4. **react-hook-form 声明未使用**：`package.json` 声明依赖，但 login/register/contact 实际用 `useState` 手动校验。
+4. **react-hook-form 声明未使用（已解决）**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖。
 5. **`--admin-cyan` 命名漂移**：变量名仍为 cyan，数值已改为 `#2563eb`(蓝)；`emerald→green` 同属色彩重命名遗留；`FileUpload`/`ProductForm` 仍引用 `var(--admin-cyan)`。
 6. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与组件类名 `admin-dark`/`admin-glow-cyan` 沿用旧暗色语义，CSS 变量已是 Bento 2.0 浅色调色板。
 7. **`env` 文件无扩展名且含敏感密钥**：`klearvoy-web/env` 含 OSS AK/SK、DB 凭据、JWT_SECRET，需确认 `.gitignore` 规则覆盖（当前 `.gitignore` 未显式排除该路径），避免提交。
