@@ -11,42 +11,100 @@
  * `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
  */
 
+import type { Contract, Schemas } from './contract';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const REQUEST_TIMEOUT_MS = 6000;
 
-export interface SeriesItem {
-  id: number;
-  name: string;
-  /** 英文名与 URL 标识（V2 迁移新增）。旧数据可能为 null → 前台回退到 name。 */
-  nameEn?: string | null;
-  slug?: string | null;
-  description?: string;
-}
+/**
+ * 系列字典项（`GET /api/series` 的返回体）。
+ *
+ * 契约里系列/材质/安装方式**共用同一个** `DictResponse`，所以这里要减掉两项：
+ * - `code`：`series` 表根本没有 `code` 列（材质与安装方式才有），响应里恒为 `null`；
+ * - `version`：乐观锁令牌，前台从不编辑字典、不消费它。
+ *
+ * `nameEn` / `slug` / `description` 保持可空：前两列是 V2 迁移才加的，旧数据没补；
+ * `description` 建表时就是可空。`id` / `name` 是 NOT NULL，故加进必填。
+ *
+ * ⚠️ 不要退回手写 interface——契约改名时它会静默变成 `undefined`（系列磁贴、下载页、
+ * 系列落地页会一起退化），而 `tsc` 不会报。
+ */
+export type SeriesItem = Omit<Contract<Schemas['DictResponse'], 'id' | 'name'>, 'code' | 'version'>;
 
-export interface CatalogProduct {
-  id: number;
-  /** 后端 ProductUpdateRequest 的字段都是可选的，接口可能回 null，因此这里显式接受 null。 */
-  companyCode?: string | null;
-  nameCn?: string | null;
-  nameEn?: string | null;
-  installationMethod?: string | null;
-  installationMethodName?: string | null;
-  material?: string | null;
-  materialName?: string | null;
-  seriesId?: number;
-  seriesName?: string | null;
-  /** 系列英文名 / URL 标识（V2 迁移新增），可能为 null。 */
-  seriesNameEn?: string | null;
-  seriesSlug?: string | null;
-  subtype?: string | null;
-  imagePath?: string | null;
-  images?: string[] | null;
-}
+/**
+ * 产品条目（`GET /api/products` 的返回体，公开读接口）。
+ *
+ * **字段名与字段类型来自后端契约**（`ProductResponse`），**"哪些字段一定在"来自数据库约束**
+ * （`V1__baseline.sql` 的 `products` 建表语句）。契约本身把 NOT NULL 的列也标成可选，
+ * 因为 DTO 上没有 Jakarta 校验注解、springdoc 推不出 `required`。
+ *
+ * 三处需要说明的判断：
+ * - **"键一定在"与"值可能为 null"是两件事**：第二个类型参数列的是前者。
+ *   `subtype` / `imagePath` / `seriesNameEn` / `seriesSlug` 都在列表里，
+ *   因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失；
+ * - **`installationMethodName` / `materialName` 也一定在**：`ProductResponse.fromEntity`
+ *   在字典查不到时回退成代码本身，而代码列是 NOT NULL，所以它永远不会是 null；
+ * - **`images` 一定在且是数组**：`parseImagePaths` 把 null/空串折成 `[]`
+ *   （"空数组"与"null"是两件事，标成可空会让调用方去防一个不存在的 null）；
+ * - **`status` / `creator` / `remark` / `version` / `createdAt` / `updatedAt` 不在镜像里**：
+ *   前四个是内部字段（公开读接口由 `stripInternal` 抹掉，`@JsonInclude(NON_NULL)`
+ *   让键直接不出现在 JSON 里），后两个前台不展示。不声明它们 = 声明"前台只消费这些"。
+ *
+ * ⚠️ 这份清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致（那边是公开读 + 管理端的并集）。
+ * 两边不一致的症状是"同一个后端字段在管理端是必填、在前台是可空"，而它只在把一份对象
+ * 传给另一边的函数时才报错，很难一眼看出根因。
+ */
+export type CatalogProduct = Omit<
+  Contract<
+    Schemas['ProductResponse'],
+    | 'id'
+    | 'companyCode'
+    | 'nameCn'
+    | 'nameEn'
+    | 'installationMethod'
+    | 'installationMethodName'
+    | 'material'
+    | 'materialName'
+    | 'seriesId'
+    | 'seriesName'
+    | 'seriesNameEn'
+    | 'seriesSlug'
+    | 'subtype'
+    | 'imagePath'
+    | 'images'
+  >,
+  'status' | 'creator' | 'remark' | 'version' | 'createdAt' | 'updatedAt'
+>;
 
-interface ApiEnvelope<T> {
-  success?: boolean;
+/**
+ * 统一响应信封（本地泛型）。
+ *
+ * 契约给不了泛型：springdoc 为每个被包装的类型各生成一个 `ApiResponseXxx`
+ * （`ApiResponseListDictResponse` / `ApiResponsePageProductResponse` / …），没有"泛型信封"。
+ * 所以借其中一个的字段集合当模板，再把 `data` 换成本地的 `T`。借哪个不重要
+ * （信封字段是同一套），但**必须借一个**并写死在这里。
+ *
+ * ⚠️ 这不是形式主义：`getJson` 拿 `json.success` 当"这次响应是否有效"的判据。
+ * 手写信封的话，后端把 `success` 改名后它会**静默**变成 falsy —— 首页系列磁贴、
+ * 产品网格、下载页会一起退化成静态回退，而控制台一条错都没有。
+ * 从契约派生之后，改名会变成编译错误。
+ */
+type ApiEnvelope<T> = Omit<Contract<Schemas['ApiResponseListDictResponse'], 'success'>, 'data'> & {
   data?: T;
-}
+};
+
+/**
+ * 分页响应里的 `content`。
+ *
+ * ⚠️ **嵌套位置必须显式重包**：生成产物在嵌套处写的是
+ * `components["schemas"]["ProductResponse"]`——那是**未收窄的原始 schema**（全可选）。
+ * 直接沿用会让 `CatalogProduct` 的严格性只在外层生效、**嵌套一层就静默退化**。
+ * `lib/api.ts` 的 `SettingsResponse.groups` / `LoginResponse.user` /
+ * `BatchUploadResponse.successFiles` 三处是同一个坑。
+ */
+type ProductPageContent = Omit<Schemas['PageProductResponse'], 'content'> & {
+  content?: CatalogProduct[];
+};
 
 async function getJson<T>(path: string): Promise<T | null> {
   const controller = new AbortController();
@@ -87,7 +145,10 @@ let productsPromise: Promise<CatalogProduct[]> | null = null;
 /** 公开产品列表（仅用于给系列配图 / 计数）。失败返回 []。 */
 export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
   if (!productsPromise) {
-    productsPromise = getJson<{ content?: CatalogProduct[] } | CatalogProduct[]>(
+    // 联合类型里的 `CatalogProduct[]` 是**运行时容错**（裸数组也收下），不是"契约有两种形状"：
+    // `/api/products` 契约上是分页响应，所以 `content` 这个名字一旦漂移，`ProductPageContent`
+    // 会立刻报错——而不是像手写类型那样静默返回 []（首页产品网格整片消失且没有报错）。
+    productsPromise = getJson<ProductPageContent | CatalogProduct[]>(
       `/api/products?page=0&size=${limit}`
     ).then((data) => {
       if (Array.isArray(data)) return data;
@@ -98,20 +159,18 @@ export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
   return productsPromise;
 }
 
-export interface SeriesGroup {
-  name: string;
-  /**
-   * 英文名（可能缺失）。
-   * 与 `SeriesItem` 对齐写成 `string | null`：后端 `DictResponse` 的这两个字段本就可为 null，
-   * 而下面两个取值函数一直用 `?? ''` 兜着——类型不写 null 只是"看着更安全"，实际会把
-   * 已经正确处理 null 的调用方（如拿 `SeriesItem` 直接调 seriesKeyFromGroup）挡在编译期。
-   */
-  nameEn?: string | null;
-  /** URL 标识（可能缺失 → 调用方回退用 name 拼链接）。 */
-  slug?: string | null;
+/**
+ * 系列磁贴的聚合结果（`groupBySeries` 现算出来的，**不是**后端 DTO）。
+ *
+ * 名字那三个字段直接从 `SeriesItem` 取，**不重抄一遍**：它们是同一条记录的同一批字段，
+ * 重抄就多一个"改一边忘一边"的漂移源——这个类型此前正是重抄的，还为此专门写了一段
+ * "为什么要跟 `SeriesItem` 对齐写成 `string | null`"的注释。
+ */
+export type SeriesGroup = Pick<SeriesItem, 'name' | 'nameEn' | 'slug'> & {
   count: number;
+  /** 代表图：首个有图产品的第一张图；可能一条带图的都没有。 */
   image?: string;
-}
+};
 
 /**
  * 系列名的取值与回退（与产品名、新闻标题同一套口径）：

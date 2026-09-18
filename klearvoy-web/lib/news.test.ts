@@ -14,8 +14,32 @@ import {
   type NewsArticle,
 } from './news';
 
-/** 只想补几个字段时用它兜上 id，避免每个用例都写一遍。 */
-const a = (fields: Partial<NewsArticle>): NewsArticle => ({ id: 1, ...fields });
+/**
+ * 只想补几个字段时用它兜上其余必填项，避免每个用例都写一遍。
+ *
+ * 默认值取**空串 / `false` / `0`** 而不是编造内容：取值函数（`pickText` 里的 `?? ''`、
+ * `articleDateValue` 的"逐项判空串"）对"空值"与"字段缺失"的处理一致，
+ * 所以补默认值不改变断言的含义。`createdAt` 特意用**空串**而不是一个真日期——
+ * `articleDateValue` 在 `publishedAt` 缺失时会回退到它，给个真日期会让
+ * "两个都没有时返回 null"那条用例失效。
+ *
+ * ⚠️ 结尾的 `as` 是**有意**的：`NewsArticle` 现在从契约派生，类型层面承诺
+ * "NOT NULL 的列一定在、一定是字符串"；但运行时这些值来自
+ * `json.data as NewsArticle[]` —— 那是**类型断言、不是校验**。
+ * 下面有几条用例要守的恰恰是取值函数对"三种缺失形态"（`''` / `null` / 不传）
+ * 一律兜住（这是取值函数的职责，不是 DTO 的），所以夹具必须能喂进类型不允许的值。
+ * 键名仍受检查（字段名拼错会红），只放开值的类型。
+ */
+const a = (fields: Partial<Record<keyof NewsArticle, unknown>>): NewsArticle =>
+  ({
+    id: 1,
+    title: '',
+    category: '',
+    featured: false,
+    sortOrder: 0,
+    createdAt: '',
+    ...fields,
+  }) as NewsArticle;
 
 /**
  * 新闻动态页的数据层（本轮回归）。
