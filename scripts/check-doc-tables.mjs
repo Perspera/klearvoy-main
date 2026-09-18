@@ -13,7 +13,8 @@
  *
  * 判据是"按**未转义**的竖线切格"（`\|` 算字面量），不是数竖线个数。
  *
- * 用法：node scripts/check-doc-tables.mjs [目录…]   默认 docs/
+ * 用法：node scripts/check-doc-tables.mjs [目录或 .md 文件…]   默认 docs/
+ *   例：node scripts/check-doc-tables.mjs docs CODE_WIKI.md
  * 退出码：0 通过 / 1 有违规（并打印 file:line）
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -26,11 +27,15 @@ const MIN_TABLES = 10;
 const roots = process.argv.slice(2);
 if (roots.length === 0) roots.push('docs');
 
-/** 递归收集 *.md */
-function collect(dir, out = []) {
-  for (const name of readdirSync(dir).sort()) {
+/** 递归收集 *.md；传进来的 root 本身就是 .md 文件时直接收集它 */
+function collect(root, out = []) {
+  if (statSync(root).isFile()) {
+    if (root.endsWith('.md')) out.push(root);
+    return out;
+  }
+  for (const name of readdirSync(root).sort()) {
     if (name === 'node_modules' || name === '.git') continue;
-    const full = path.join(dir, name);
+    const full = path.join(root, name);
     if (statSync(full).isDirectory()) collect(full, out);
     else if (name.endsWith('.md')) out.push(full);
   }
