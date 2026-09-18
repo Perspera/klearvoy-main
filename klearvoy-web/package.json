@@ -13,7 +13,9 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "smoke:admin": "node scripts/admin-smoke.mjs",
-    "lcp": "node scripts/lcp-probe.mjs"
+    "lcp": "node scripts/lcp-probe.mjs",
+    "contract:pull": "node scripts/pull-contract.mjs",
+    "contract:gen": "node scripts/gen-api-types.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -35,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "jsdom": "^30.0.1",
+    "openapi-typescript": "^7.13.0",
     "puppeteer-core": "^25.11.0",
     "tailwindcss": "^4",
     "typescript": "^5",
