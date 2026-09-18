@@ -27,6 +27,21 @@ public class NewsController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getPublished()));
     }
 
+    /**
+     * 前台单条新闻（OP-09）。
+     *
+     * <p><b>接线提醒</b>：这个端点的路径是 {@code /api/public/news} 的**子路径**，而
+     * {@code SecurityConfig} 里的公开读规则写的是精确路径（{@code "/api/public/news"}），
+     * **不覆盖**子路径。加这个端点时必须同批把详情路径也加进 permitAll，否则匿名访客会拿到
+     * 401——而本地开发带着 token 测的时候一切正常，只在线上/无痕窗口才暴露。
+     *
+     * <p>草稿与不存在的 id 都由 service 统一抛 404，这里不做二次判断（别在控制器里补 403）。
+     */
+    @GetMapping("/api/public/news/{id}")
+    public ResponseEntity<ApiResponse<NewsResponse>> getPublicNewsItem(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getPublishedById(id)));
+    }
+
     @GetMapping("/api/admin/news")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<NewsResponse>>> getAllNews(

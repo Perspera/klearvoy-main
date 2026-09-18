@@ -33,6 +33,16 @@ public class CaseService {
                 .stream().map(CaseResponse::fromEntity).collect(Collectors.toList());
     }
 
+    /**
+     * 前台单条读取（OP-09）：只认已发布。草稿与不存在的 id 都抛
+     * {@link ResourceNotFoundException}（→ 404），理由同 {@code NewsService#getPublishedById}。
+     */
+    public CaseResponse getPublishedById(Long id) {
+        return repository.findByIdAndStatus(id, "PUBLISHED")
+                .map(CaseResponse::fromEntity)
+                .orElseThrow(() -> new ResourceNotFoundException("案例", "id", id));
+    }
+
     public Page<CaseResponse> getAll(int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         return repository.findAll(pageable).map(CaseResponse::fromEntity);

@@ -101,6 +101,43 @@ class NewsServiceTest {
         verify(repository).findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
     }
 
+    // ==================== 前台单条（OP-09） ====================
+
+    @Test
+    @DisplayName("前台单条：已发布 → 返回，且状态是**查询条件**而不是取回来再判")
+    void getPublishedByIdReturnsPublishedItem() {
+        LocalDateTime published = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(repository.findByIdAndStatus(7L, "PUBLISHED"))
+                .thenReturn(Optional.of(news(7L, "已发布", "PUBLISHED", published)));
+
+        NewsResponse resp = service.getPublishedById(7L);
+
+        assertEquals("已发布", resp.getTitle());
+        assertEquals(published, resp.getPublishedAt());
+        // 守死口径：状态必须随 id 一起下推到查询。
+        // 若有人改成 `findById` + service 里再判一次，"忘了判"就重新变成运行期可以悄悄发生的事；
+        // `never()` 那条断言让这种改法直接红——因为 findById 是管理端 getById 的路径，前台不该走。
+        verify(repository).findByIdAndStatus(7L, "PUBLISHED");
+        verify(repository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("前台单条：草稿 id → 404，且异常信息不泄漏「这条是草稿」")
+    void getPublishedByIdHidesDraft() {
+        // 仓储因 status 不匹配返回空。草稿与不存在在这里**故意不可区分**：
+        // 一旦能区分，接口就等于在回答"这个 id 存在，只是没发布"，未发布清单可以被枚举出来。
+        when(repository.findByIdAndStatus(8L, "PUBLISHED")).thenReturn(Optional.empty());
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> service.getPublishedById(8L));
+
+        assertNotNull(ex.getMessage());
+        assertFalse(ex.getMessage().contains("DRAFT"),
+                "异常信息不得带出草稿状态：" + ex.getMessage());
+        assertFalse(ex.getMessage().contains("草稿"),
+                "异常信息不得带出草稿状态：" + ex.getMessage());
+    }
+
     // ==================== 后台分页 ====================
 
     @Test

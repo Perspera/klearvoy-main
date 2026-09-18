@@ -35,6 +35,19 @@ public class NewsService {
                 .stream().map(NewsResponse::fromEntity).collect(Collectors.toList());
     }
 
+    /**
+     * 前台单条读取（OP-09）：只认已发布。
+     *
+     * <p>草稿与不存在的 id 都抛 {@link ResourceNotFoundException}（→ 404），**故意不区分**。
+     * 回 403 会告诉对方"这条稿子存在，只是还没发布"，等于把未发布清单透出去；
+     * 回 200 带空壳更糟——前端会渲染一个空页面，爬虫还会把它当可索引页。
+     */
+    public NewsResponse getPublishedById(Long id) {
+        return repository.findByIdAndStatus(id, "PUBLISHED")
+                .map(NewsResponse::fromEntity)
+                .orElseThrow(() -> new ResourceNotFoundException("新闻", "id", id));
+    }
+
     public Page<NewsResponse> getAll(int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
         return repository.findAll(pageable).map(NewsResponse::fromEntity);

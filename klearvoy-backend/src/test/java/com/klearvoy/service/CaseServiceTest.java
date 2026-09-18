@@ -75,6 +75,34 @@ class CaseServiceTest {
     }
 
     @Test
+    @DisplayName("前台单条（OP-09）：已发布 → 返回，且状态是**查询条件**而不是取回来再判")
+    void getPublishedByIdReturnsPublishedItem() {
+        when(repository.findByIdAndStatus(7L, "PUBLISHED"))
+                .thenReturn(Optional.of(caseEntity(7L, "案例甲", "PUBLISHED")));
+
+        CaseResponse resp = service.getPublishedById(7L);
+
+        assertEquals("案例甲", resp.getTitle());
+        // 守死口径：状态随 id 一起下推到查询；若改成 findById + 手工判状态，
+        // "忘了判"就重新变成运行期能悄悄发生的事。
+        verify(repository).findByIdAndStatus(7L, "PUBLISHED");
+        verify(repository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("前台单条（OP-09）：草稿 id → 404，且异常信息不泄漏「这条是草稿」")
+    void getPublishedByIdHidesDraft() {
+        when(repository.findByIdAndStatus(8L, "PUBLISHED")).thenReturn(Optional.empty());
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> service.getPublishedById(8L));
+
+        assertNotNull(ex.getMessage());
+        assertFalse(ex.getMessage().contains("DRAFT"), "异常信息不得带出草稿状态：" + ex.getMessage());
+        assertFalse(ex.getMessage().contains("草稿"), "异常信息不得带出草稿状态：" + ex.getMessage());
+    }
+
+    @Test
     @DisplayName("后台列表按 createdAt 倒序分页")
     void getAllSortsByCreatedAtDescending() {
         when(repository.findAll(any(Pageable.class)))
