@@ -87,14 +87,30 @@
   `SettingsResponse.groups` / `LoginResponse.user` / `BatchUploadResponse.successFiles` 必须显式重包。
 - 契约表达不了两类必填，用 `Contract<T, K> = Omit<T,K> & Required<Pick<T,K>>` **逐字段补回并写理由**：
   ① 运行时一定在（springdoc 的 `required` 只来自 Jakarta 注解）；② 服务层才拒（`version` 缺失 409）。
-- 守卫 `lib/api-contract.test.ts`：产物存在 / 生成结果**逐字节等于**入仓文件 / 字段名单不丢 / 快照非空壳。
-  改后端 DTO 或端点后：重拉快照 → 重生成 → 跑 `tsc`（**契约漂移应变成编译错误**，这是本项的承诺）。
-- 仍**有意未迁移**的三个 DTO 镜像（`lib/news.ts`/`lib/cases.ts`/`lib/catalog.ts`）：契约还表达不了可空性。
+  原语住在 **type-only 模块 `lib/contract.ts`**（`Contract`/`Schemas`/`AssertTrue`/`IsAssignable`）——
+  **别放回 `lib/api.ts`**：三份 DTO 镜像被服务端组件 import，而 `api.ts` 顶层有 `import i18n` + `new ApiClient()`。
+- 守卫 `lib/api-contract.test.ts`（**12 用例**）：产物存在 / 生成结果**逐字节等于**入仓文件 / 字段名单不丢 /
+  快照非空壳 / **快照必须表达可空**。改后端 DTO 或端点后：重拉快照 → 重生成 → 跑 `tsc`
+  （**契约漂移应变成编译错误**，这是本项的承诺）。
+- ⚠️ **可空性由后端 `@Schema(nullable = true)` 表达，判据只有数据库 DDL**（不写防御性注解）。契约是
+  **OpenAPI 3.1.0**，而 **3.1 删掉了 `nullable`** —— 可空 = **类型数组含 `"null"`**。断言写 `.nullable`
+  会得到 `No value at JSON path`，**看起来像"注解没生效"，其实是断言错了**（探针打真实 schema JSON 才看得清）。
+  `images`/`installationMethodName`/`materialName` **永远不是 null**（有回退）；
+  `status`/`creator`/`version` 是"**键可能不在**"而不是"值可能为 null"。
+- ⚠️ **`.gitattributes` 只钉 `contract/openapi.json` + `lib/api-types.ts` 为 `text eol=lf`**。不钉的话
+  `core.autocrlf=true` 会让新 clone 的产物变 CRLF（实测 4580 / 3207 行），而生成器吐 LF
+  → **逐字节同步守卫只在作者机器上绿**。验证新 clone 用 `git checkout-index --stdin --prefix=`（不碰工作区）。
+- 三份 DTO 镜像**已全部迁到契约派生**（2026-09-18 收口）：`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts`
+  只显式声明"哪些字段一定在"，前端不消费的 `status`/`version`/`creator`/`remark` **有意不进镜像**。
+  ⚠️ `CatalogProduct` 与 `lib/api.ts` 的 `ProductResponse` **两份必填名单必须同批改**（打架时 26 个 `tsc`
+  错误里 11 个源于此，而报的只是"类型不可赋值"，看不出根因）。
+- 仍缺 `@Schema(nullable = true)`：`UserResponse` / `ContactResponse`（`phone` / `adminReply` 等）
+  → `lib/api.ts` 里那两处本地可空兜底还留着。
 
 ## 验证基线
 
-- 后端 SB 3.5.16 / Java 21 / Flyway(V1~V6) / 测试 H2；`mvn.cmd -B test` **基线 298 全绿**（改实体或派生查询名必须跑全量）。
-  前端 Next 16 / React 19 / Tailwind v4 / vitest，`npm run test` **基线 261（29 文件）**；组件测试按文件
+- 后端 SB 3.5.16 / Java 21 / Flyway(V1~V6) / 测试 H2；`mvn.cmd -B test` **基线 299 全绿**（改实体或派生查询名必须跑全量）。
+  前端 Next 16 / React 19 / Tailwind v4 / vitest，`npm run test` **基线 265（29 文件）**；组件测试按文件
   `@vitest-environment jsdom`（没开 globals，用 `screen` 要自己 `afterEach(cleanup)`）。
 - **lint 基线 0 errors / 34 warnings**（别修 warnings）。⚠️ **CI 门禁 = lint 0 errors**；**基线数字一律当场跑**。
 - ⚠️ **Flyway 迁移不在测试覆盖内**（H2 + `ddl-auto=create-drop` + `flyway.enabled=false`），改完必须人工复核。
@@ -111,6 +127,11 @@
   `style={{...}}` 的第一个 `}` 截断；**模板字符串 className** 会被降级、条件类变字面量。**替换后逐文件看 diff**。
 - **给语言包插入新段落**：极易插进**上一个段的内部**；先用正则 `\n  [A-Za-z][A-Za-z0-9]*: \{` 限定顶层段，
   **插完必须回读核对**（已踩两次）。
+- ⚠️ **改跟踪表（`docx/优化点.md`）的表格后必须用脚本数格**：手工核对**已连续漏过 3 次**。两类缺陷
+  （① 单元格里的裸 `|` 会把行截成多余列；② 行比表头少一格 → 内容渲染到**错的表头下面**）**只看列数
+  会混为一谈**，且 `\|` 必须计为**字面量**。修表脚本另有一个坑：切格时会把 `\|` 还原成 `|`，
+  **重建行时必须再转义回去**（OP-82 行含 `isOpen \|\| hovering`，不转义就多出一格）。
+  这类检查目前**没有常驻守卫**（脚本要硬编码路径，等 `docx/` 改名定了再落地）。
 - ⚠️ **改了 `globals.css` 先重启 dev server**（旧进程会继续服务旧 CSS）。
 - **守卫/用例必须有反证或防空转断言**，且**写完要变异验红**；别写"两次调同一个 mock 的空返回再断言异常类型相同"这类空转用例。
 - ⚠️ **变异验红要能复原到"已证明是干净的"**：变异前确认待改文件与 `HEAD` 一致，复原走
