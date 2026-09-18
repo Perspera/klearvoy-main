@@ -25,7 +25,10 @@
 
 ## 仓库约定
 
-- **提交信息禁止**带优先级标签/批次版本号/OP 编号；正文写「为什么」。
+- **提交信息要"一眼看出改了什么"**（用户 2026-09-18 明确要求，初版散文式被退回重写）：subject
+  写清"改前 → 改后"，正文用 **问题 / 改动 / 验证** 三段 + `-` 要点逐条列具体改动，**别写大段背景散文**。
+  subject 不带优先级标签/批次版本号/OP 编号；要对应跟踪表就在正文末尾写一行 `对应跟踪表：OP-xx`。
+  ⚠️ 中文正文写成 UTF-8 文件再 `git commit -F <file>`，**别走 heredoc**；提交后回读 `%b` 复核无乱码。
 - **跟踪表唯一事实源** = `docx/优化点.md`。⚠️ **改状态必须同时改行内状态列 + 底部修订记录表**（漏改已三次）。
   反向的坑同样真实：**待办描述的是旧现状**。§7.1 是历史快照，**不要往里加行**。
 - 改依赖版本/技术栈要同步 `pom.xml` + 后端 README 技术栈表 + `CODE_WIKI.md` §3.1。
@@ -73,17 +76,33 @@
   草稿与不存在**都回 404 不回 403**。OpenAPI `/v3/api-docs`、`/swagger-ui` **要求 ADMIN**，prod 关闭；
   **Mock `Page` 用 `PageImpl`**。
 
+## 前端类型与 API 契约（OP-77）
+
+- **两个产物都入仓**：`klearvoy-web/contract/openapi.json`（快照）+ `lib/api-types.ts`（生成）。
+  `npm run contract:pull`（连活后端，`/v3/api-docs` 要 ADMIN）→ `npm run contract:gen`（**纯离线**，带 `--check`）。
+  快照入仓是为了让 `tsc`/CI **不需要后端**；写入确定性、**不写时间戳**（否则每次拉取都出无意义 diff）。
+- ⚠️ **`vitest run` 不做类型检查**——契约类断言必须挂在 `tsc` 上（`lib/api.ts` 的 `AssertTrue<IsAssignable<…>>`
+  锚点 `PaginationContractAnchor`），写进测试文件等于没写。
+- ⚠️ **嵌套位置的 `$ref` 会被降级**成 `components["schemas"]["X"]`（原始全可选），严格性只保顶层一层；
+  `SettingsResponse.groups` / `LoginResponse.user` / `BatchUploadResponse.successFiles` 必须显式重包。
+- 契约表达不了两类必填，用 `Contract<T, K> = Omit<T,K> & Required<Pick<T,K>>` **逐字段补回并写理由**：
+  ① 运行时一定在（springdoc 的 `required` 只来自 Jakarta 注解）；② 服务层才拒（`version` 缺失 409）。
+- 守卫 `lib/api-contract.test.ts`：产物存在 / 生成结果**逐字节等于**入仓文件 / 字段名单不丢 / 快照非空壳。
+  改后端 DTO 或端点后：重拉快照 → 重生成 → 跑 `tsc`（**契约漂移应变成编译错误**，这是本项的承诺）。
+- 仍**有意未迁移**的三个 DTO 镜像（`lib/news.ts`/`lib/cases.ts`/`lib/catalog.ts`）：契约还表达不了可空性。
+
 ## 验证基线
 
-- 后端 SB 3.5.16 / Java 21 / Flyway(V1~V6) / 测试 H2；`mvn.cmd -B test` **基线 291 全绿**（改实体或派生查询名必须跑全量）。
-  前端 Next 16 / React 19 / Tailwind v4 / vitest，`npm run test` **基线 248（27 文件）**；组件测试按文件
+- 后端 SB 3.5.16 / Java 21 / Flyway(V1~V6) / 测试 H2；`mvn.cmd -B test` **基线 298 全绿**（改实体或派生查询名必须跑全量）。
+  前端 Next 16 / React 19 / Tailwind v4 / vitest，`npm run test` **基线 261（29 文件）**；组件测试按文件
   `@vitest-environment jsdom`（没开 globals，用 `screen` 要自己 `afterEach(cleanup)`）。
 - **lint 基线 0 errors / 34 warnings**（别修 warnings）。⚠️ **CI 门禁 = lint 0 errors**；**基线数字一律当场跑**。
 - ⚠️ **Flyway 迁移不在测试覆盖内**（H2 + `ddl-auto=create-drop` + `flyway.enabled=false`），改完必须人工复核。
 - ⚠️ **断言"没有测试"之前先 `find src/test -name '*.java'` 列全**——**"没有"是检索式推断最不可靠的结论**。
 - **真库实测五步**（H2 测不到 MySQL 侧）：插数据 → 跑探针 → **删数据并复核行数复原** → 删脚本 → 停后端。
 - **`AdminRoute` 必须等 `isLoading` 再判定**（否则生产走 Cookie 时硬刷新后台页必被踢回 `/login`）。
-- 工具：`npm run smoke`（公开页 **8 页**，`SMOKE_NEWS_ID`/`SMOKE_CASE_ID` 换真实 id）/ `npm run smoke:admin`（12 页）/
+  守卫 `components/AdminRoute.test.tsx` **挂真实 `AuthProvider`、不是 mock `useAuth`**——要锁的是"谁先跑"。
+- 工具：`npm run smoke`（公开页 **8 页**，`SMOKE_NEWS_ID`/`SMOKE_CASE_ID` 换真实 id）/ `npm run smoke:admin`（**13 页**）/
   `npm run lcp`。用法与坑见技能 `headless-smoke-runner`。
 
 ## 其它教训
@@ -94,6 +113,13 @@
   **插完必须回读核对**（已踩两次）。
 - ⚠️ **改了 `globals.css` 先重启 dev server**（旧进程会继续服务旧 CSS）。
 - **守卫/用例必须有反证或防空转断言**，且**写完要变异验红**；别写"两次调同一个 mock 的空返回再断言异常类型相同"这类空转用例。
+- ⚠️ **变异验红要能复原到"已证明是干净的"**：变异前确认待改文件与 `HEAD` 一致，复原走
+  `git checkout -- <path>`，再核对 `git hash-object` == `git rev-parse HEAD:<path>`，并正向数一遍
+  残留（如 `s.count('MUTATION') == 0`）。**别依赖自己拷的 .bak**——环境有"同一条命令执行两次"的现象，
+  会把备份一起覆盖成变异态，于是"反向断言恢复绿了"其实什么都没恢复。
+- **写"时序/竞态"类守卫别 mock 掉被测的那个机制**：`AdminRoute` 的水合守卫必须挂真实 `AuthProvider`
+  （mock `useAuth` 等于把"谁先跑"这个待测事实变成入参）；把异步窗口做成 deferred 的**可观察状态**，
+  断言"期间一次跳转都没发生"，再配"真该跳时必须跳"的反证。
 - **`tsc` 抓不到"守旧的断言"**：改了设计形状后要搜的不只是实现——`lib/a11y.test.ts` 还在断言
   `<button className="absolute …">`，直到跑全量测试才暴露。
 
