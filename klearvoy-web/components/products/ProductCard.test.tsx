@@ -113,8 +113,15 @@ describe('ProductCard', () => {
   /**
    * 焦点流（D3，OP-56 遗留）。
    *
-   * stretched-link 的契约是"一个目标只有一个焦点"：整卡 1 个链接 + 1 个按钮 = 2 个 Tab 停靠点。
-   * 这里不用"数 className"的方式验，而是**真的按 Tab 键走一遍**——数元素只能证明形状，
+   * stretched-link 的契约是"一个目标只有一个焦点"。当前形状是 **3 个** Tab 停靠点：
+   * 材质链接（元信息行）→ 定制按钮（CTA 行）→ 整卡链接（stretched link，article 的最后一个子元素）。
+   *
+   * 为什么不再是 2 个：材质链接（B12/OP-70）是**有意**加进来的第二个目的地，它链到"按材质筛选"
+   * 而不是本产品。这与"同一个目标出现两个焦点"那种缺陷不是一回事——后者是标题又变回 `<Link>`、
+   * 或把视觉上的"查看详情"换成真 `<button>` 之类，会让读屏与键盘用户在同一张卡上白停一次。
+   * 因此这里锁的是**确切的个数与顺序**，不是"至少 2 个"：个数一变就得回来交代。
+   *
+   * 验法：不用"数 className"，而是**真的按 Tab 键走一遍**——数元素只能证明形状，
    * 走一遍才能证明它确实是键盘路径（例如某个元素带 `tabindex="-1"` 时两者会不一致）。
    */
   describe('焦点流：一个目标只有一个焦点', () => {
@@ -126,24 +133,28 @@ describe('ProductCard', () => {
         ),
       );
 
-    it('整卡恰好 2 个 Tab 停靠点：定制按钮 → 整卡链接，之后离开卡片', async () => {
+    it('整卡恰好 3 个 Tab 停靠点：材质链接 → 定制按钮 → 整卡链接，之后离开卡片', async () => {
       const user = userEvent.setup();
       const { container } = render(
         <ProductCard product={product()} lang="en" onCustomize={vi.fn()} />,
       );
       const article = container.querySelector('article') as HTMLElement;
 
-      const button = screen.getByRole('button', { name: /products.customize/ });
-      const link = screen.getByRole('link');
+      const material = screen.getByRole('link', { name: /products\.material/ });
+      const button = screen.getByRole('button', { name: /products\.customize/ });
+      const cardLink = screen.getByRole('link', { name: /products\.viewDetails/ });
 
-      expect(tabbableIn(article)).toHaveLength(2);
+      expect(tabbableIn(article)).toHaveLength(3);
 
-      // DOM 顺序：stretched link 是 article 的最后一个子元素，故按钮先于链接被 Tab 到。
+      // DOM 顺序决定 Tab 顺序：材质链接在元信息行（最靠前）→ 定制按钮在 CTA 行 →
+      // stretched link 是 article 的最后一个子元素（最后）。
+      await user.tab();
+      expect(document.activeElement).toBe(material);
       await user.tab();
       expect(document.activeElement).toBe(button);
       await user.tab();
-      expect(document.activeElement).toBe(link);
-      // 第三步必须已经离开这张卡——否则说明卡里还有第三个停靠点。
+      expect(document.activeElement).toBe(cardLink);
+      // 第四步必须已经离开这张卡——否则说明卡里还有第四个停靠点。
       await user.tab();
       expect(article.contains(document.activeElement)).toBe(false);
     });
@@ -164,32 +175,104 @@ describe('ProductCard', () => {
 
       const heading = screen.getByRole('heading', { level: 3 });
       expect(heading.closest('a')).toBeNull();
-      // 整卡只有 1 个链接：`getByRole` 在多链接时会抛错，这条同时也是防回归的断言。
-      expect(screen.getAllByRole('link')).toHaveLength(1);
+      // 整卡只有 2 个链接：材质筛选链接 + 整卡详情链接。标题若也变成链接就是 3 个，
+      // 而"同一目标出现两个焦点"正是这条守卫要拦的。
+      expect(screen.getAllByRole('link')).toHaveLength(2);
     });
 
-    it('链接的可访问名来自 aria-label（不把整卡文案算进去）', () => {
+    it('整卡链接的可访问名来自 aria-label（不把整卡文案算进去）', () => {
       render(<ProductCard product={product()} lang="en" onCustomize={vi.fn()} />);
 
-      const link = screen.getByRole('link');
+      // 必须按名字取：卡片里现在有 2 个链接，`getByRole('link')` 会因歧义抛错。
+      const link = screen.getByRole('link', { name: /products\.viewDetails/ });
       // 未装 jest-dom，故直接对 aria-label 取值断言——它就是该链接唯一的可访问名来源
       // （链接内没有文本内容，只有铺满卡片的空盒）。名字按 `lang` 取英文名。
       expect(link.getAttribute('aria-label')).toBe('products.viewDetails — Soft-close Hinge');
       expect(link.textContent).toBe('');
       // 卡片正文不该混进可访问名——若混进来，读屏会把整段描述念一遍。
+      // （材质那段的文本正好是 'steel'，可用来验"没串味"。）
       expect(link.getAttribute('aria-label')).not.toMatch(/defaultDescription|steel/);
     });
 
-    it('不传 onCustomize 时只剩 1 个停靠点（链接），不会留一个不可达的按钮位', async () => {
+    it('不传 onCustomize 时剩 2 个停靠点（材质链接 + 整卡链接），不会留一个不可达的按钮位', async () => {
       const user = userEvent.setup();
       const { container } = render(<ProductCard product={product()} lang="en" />);
       const article = container.querySelector('article') as HTMLElement;
 
       expect(screen.queryByRole('button')).toBeNull();
-      expect(tabbableIn(article)).toHaveLength(1);
+      expect(tabbableIn(article)).toHaveLength(2);
 
       await user.tab();
-      expect(document.activeElement).toBe(screen.getByRole('link'));
+      expect(document.activeElement).toBe(screen.getByRole('link', { name: /products\.material/ }));
+      await user.tab();
+      expect(document.activeElement).toBe(
+        screen.getByRole('link', { name: /products\.viewDetails/ }),
+      );
+    });
+  });
+
+  /**
+   * 材质链接（B12/OP-70）。
+   *
+   * 这一项的全部价值都在"链到了对的地方"：`ProductsClient` 只在筛选值**命中真实数据**时
+   * 才采用 URL 里的 `?category=`（`products.some((p) => p.material === urlMaterial)`），
+   * 所以拿显示名（`materialName`）去拼 URL，会得到一个"点了没反应、页面也不报错"的链接——
+   * 这正是这条链路最容易写错的地方，故单独锁住。
+   */
+  describe('材质链接：链到按材质筛选', () => {
+    it('href 用后端材质码拼 ?category=，而不是显示名', () => {
+      render(
+        <ProductCard
+          product={product({ material: 'stainless-steel', materialName: '不锈钢' })}
+          lang="en"
+        />,
+      );
+
+      const link = screen.getByRole('link', { name: /products\.material/ });
+      expect(link.getAttribute('href')).toBe('/products?category=stainless-steel');
+      // 可见文本是显示名、链接目标是代码——两者本来就不同，别把显示名塞进 URL。
+      expect(link.textContent).toBe('不锈钢');
+    });
+
+    it('没有材质码时退回纯文本，不渲染一个指向空筛选的链接', () => {
+      render(
+        <ProductCard
+          product={product({ material: '', materialName: '不锈钢' })}
+          lang="en"
+          fallbackDescription="自定义描述"
+        />,
+      );
+
+      // 只剩整卡那一个链接。
+      expect(screen.getAllByRole('link')).toHaveLength(1);
+      const label = screen.getByText('不锈钢');
+      expect(label.tagName).toBe('SPAN');
+      expect(label.closest('a')).toBeNull();
+    });
+
+    it('显示名只有空白时用材质码兜底显示，链接照样可用', () => {
+      render(<ProductCard product={product({ material: 'steel', materialName: '   ' })} lang="en" />);
+
+      const link = screen.getByRole('link', { name: /products\.material/ });
+      expect(link.textContent).toBe('steel');
+      expect(link.getAttribute('href')).toBe('/products?category=steel');
+    });
+
+    it('压在整卡链接之上（z-10），否则整卡链接会盖住它、点不到', () => {
+      render(<ProductCard product={product()} lang="en" />);
+
+      const link = screen.getByRole('link', { name: /products\.material/ });
+      expect(link.className).toContain('z-10');
+    });
+
+    it('可访问名带上下文前缀，且包含可见文本（WCAG 2.5.3）', () => {
+      render(<ProductCard product={product()} lang="en" />);
+
+      const link = screen.getByRole('link', { name: /products\.material/ });
+      const label = link.getAttribute('aria-label') as string;
+      // 孤零零一个 "steel" 没有上下文，读屏用户听不出这是"按材质筛选"。
+      expect(label).toBe('products.material: steel');
+      expect(label).toContain(link.textContent as string);
     });
   });
 });

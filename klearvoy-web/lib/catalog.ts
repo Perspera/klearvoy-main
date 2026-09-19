@@ -302,6 +302,31 @@ export function collectMaterials(products: CatalogProduct[]): { code: string; la
   return Array.from(map, ([code, label]) => ({ code, label }));
 }
 
+/**
+ * 产品列表的筛选地址 —— **唯一口径**（页内筛选与站内链接共用）。
+ *
+ * 为什么必须收敛成一处：`?series=` / `?category=` 这对参数原先只在 `ProductsClient` 的
+ * `syncUrl` 里拼过一次，卡片要链到同一个筛选时就会再拼一遍。两处口径一旦漂移，交出来的
+ * 是一批"点了没反应"的链接 —— `ProductsClient` 只在**筛选值命中真实数据**时才采用它
+ * （`products.some((p) => p.material === urlMaterial)`），对不上的 URL 不会报错，只会
+ * 安静地显示全量列表。这与 `newsDetailPath` / `caseDetailPath` 是同一条约定。
+ *
+ * ⚠️ `material` 收的是**后端材质代码**（`product.material`，如 `steel`），不是显示名
+ * （`materialName`）—— 与 `/api/products?category=` 及 `activeMaterial` 的判定同源。
+ * 传显示名会得到一个永远匹配不上的 URL。
+ */
+export function productsFilterPath(
+  filter: { series?: string | null; material?: string | null } = {}
+): string {
+  const params = new URLSearchParams();
+  const series = text(filter.series);
+  const material = text(filter.material);
+  if (series) params.set('series', series);
+  if (material) params.set('category', material);
+  const qs = params.toString();
+  return qs ? `/products?${qs}` : '/products';
+}
+
 /** 名称字段可能为 null/undefined（后端 ProductUpdateRequest 的字段都是可选的）。 */
 function text(value: string | null | undefined): string {
   return typeof value === 'string' ? value.trim() : '';

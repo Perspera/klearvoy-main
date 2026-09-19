@@ -15,6 +15,7 @@ import {
   groupBySeries,
   productDisplayName,
   productImages,
+  productsFilterPath,
   productSpecs,
   seriesDisplayName,
   seriesKeyFromGroup,
@@ -687,5 +688,48 @@ describe('findSeriesByKey（系列页 URL 键匹配）', () => {
       expect(key).not.toBe('');
       expect(findSeriesByKey(dict, key)?.id, `键 ${key} 找不回自己`).toBe(item.id);
     }
+  });
+});
+
+/**
+ * 产品列表筛选地址（B12/OP-70）。
+ *
+ * 这个函数存在的唯一理由是"口径只能有一处"：页内筛选（`ProductsClient.syncUrl`）与卡片上的
+ * 材质链接共用它。写错的代价不是报错，而是**静默失效**——`ProductsClient` 只在筛选值命中
+ * 真实数据时才采用 URL 里的参数，对不上的 URL 只会安静地显示全量列表。
+ */
+describe('productsFilterPath（筛选地址唯一口径）', () => {
+  it('空筛选回到裸路径，不留下 "?" 或空参数', () => {
+    expect(productsFilterPath()).toBe('/products');
+    expect(productsFilterPath({})).toBe('/products');
+    expect(productsFilterPath({ series: null, material: null })).toBe('/products');
+    expect(productsFilterPath({ series: '', material: '' })).toBe('/products');
+    expect(productsFilterPath({ series: '   ', material: '\t' })).toBe('/products');
+  });
+
+  it('材质参数叫 category（不是 material）——与后端 /api/products?category= 对齐', () => {
+    expect(productsFilterPath({ material: 'steel' })).toBe('/products?category=steel');
+    // 参数名写错的话页面照样渲染，只是筛选不生效，所以这条必须钉死。
+    expect(productsFilterPath({ material: 'steel' })).not.toContain('material=');
+  });
+
+  it('系列参数叫 series，两个筛选可同时存在且顺序稳定（series 在前）', () => {
+    expect(productsFilterPath({ series: 'one-bar' })).toBe('/products?series=one-bar');
+    expect(productsFilterPath({ series: 'one-bar', material: 'steel' })).toBe(
+      '/products?series=one-bar&category=steel',
+    );
+    // 顺序固定：反过来传也要得到同一个字符串，否则同一状态会产出两个 URL。
+    expect(productsFilterPath({ material: 'steel', series: 'one-bar' })).toBe(
+      '/products?series=one-bar&category=steel',
+    );
+  });
+
+  it('值做 URL 编码（中文系列名是旧链接的合法形态）', () => {
+    expect(productsFilterPath({ series: '1条形' })).toBe(
+      `/products?series=${encodeURIComponent('1条形')}`,
+    );
+    // 编码过的链接必须能被解析回原值，否则"旧链接兼容"是假的。
+    const qs = productsFilterPath({ series: '1条形' }).split('?')[1];
+    expect(new URLSearchParams(qs).get('series')).toBe('1条形');
   });
 });
