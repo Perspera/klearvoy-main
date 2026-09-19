@@ -647,7 +647,7 @@ MySQL 8.x
 | **admin/Sidebar** | 后台侧边栏：12 项菜单（含 `/admin/logs`）、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息。⚠️ 悬停展开的 `setHovering` 是**布局逻辑不是样式**，不要按"后台悬停一律用 CSS"那条把它删掉 |
 | **home/LatestNews** | 首页「最新动态」区块（OP-25）。**服务端组件**——这一块要出现在首屏 HTML 里才有意义，所以它直接 import `lib/news.ts`（纯数据模块），而不是走客户端 `lib/api.ts` |
 | **home/ProductShowcase** | 首页 Featured Products 网格：真实后端数据优先，按系列展示、链到 `/series/<slug>`；后端不可达时降级为静态回退 |
-| **products/ProductCard** | 前台产品卡片（产品中心网格与详情页"相关产品"共用）：抽出来之前两边各写一份，取名/取图/缺图兜底/尺寸声明会各自漂移 |
+| **products/ProductCard** | 前台产品卡片（产品中心网格与详情页"相关产品"共用）：抽出来之前两边各写一份，取名/取图/缺图兜底/尺寸声明会各自漂移。可点范围是**整卡**（stretched link：绝对定位的 `<Link>` 铺满，作 article 最后一个子元素），另有**两个**压在它之上的独立焦点目标——"定制"按钮与**材质链接**（B12/OP-70，链到 `?category=<后端材质码>`，无材质码时退回纯文本）。故整卡共 **3 个 Tab 停靠点**，`ProductCard.test.tsx` 的焦点流守卫**锁确切个数**；材质链接**有意不拦截导航**（卡片三处共用，只有真链接三处都成立） |
 | **layout/Navbar** | 公共顶部导航：滚动 > 50px 切背景、7 链接、下划线动画、已登录显示欢迎语 + ADMIN 入口 + 退出、移动端汉堡。透明态见 `lib/navTheme.ts` |
 | **layout/Footer** | 公共页脚：品牌描述 + 社交(Email/WhatsApp/LinkedIn) + 快速链接 + 产品分类 + 联系信息 |
 | **icons/index.tsx** | 图标唯一来源（**47 个具名组件**），内部包装 `@phosphor-icons/react/dist/ssr`、字重统一 `bold`。页面/组件里不得手写 `<svg>` 图标，守卫 `lib/icon.test.ts` 拦 |
@@ -699,7 +699,7 @@ MySQL 8.x
 | `lib/navTheme.ts` | 导航栏透明态路由名单 `DARK_HERO_ROUTES`（**实底是默认**，名单是特权） |
 | `lib/design.ts` | 设计档位复用取值（`BADGE_STYLE` 等），事实源是 `app/globals.css` |
 | `lib/format.ts` | 日期/数字本地化格式化（按当前语言） |
-| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错 |
+| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（`ProductsClient` 只在 `products.some(p => p.material === urlMaterial)` 命中时才采用 URL 参数），不报任何错 |
 | `lib/contact-prefill.ts` | 联系表单预填：发起页**显式传 `?type=custom\|project`**，文案嗅探只作旧链接兜底 |
 | `lib/authMode.ts` | 鉴权模式判定（生产同源走 Cookie / 本地跨端口走 localStorage Bearer） |
 | `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y` 等守卫复用 |

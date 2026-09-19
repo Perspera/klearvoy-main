@@ -7,7 +7,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import type { ProductResponse } from '@/lib/api';
-import { collectMaterials, productDisplayName, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
+import { collectMaterials, productDisplayName, productsFilterPath, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
 import { Cube, Warning, XMark } from '@/components/icons';
@@ -86,13 +86,15 @@ export default function ProductsClient({
     (p) => (!activeSeries || matchesSeries(p, activeSeries)) && (!activeMaterial || p.material === activeMaterial)
   );
 
-  /** 把筛选组合写进地址栏（先删后加，避免留下空参数）。 */
+  /**
+   * 把筛选组合写进地址栏。
+   *
+   * 拼接本身交给 `lib/catalog.ts#productsFilterPath` —— 卡片上的"材质"链接也要链到同一个
+   * 筛选，两处各拼一遍迟早会漂移，而漂移的表现是"链接点了没反应"（筛选值对不上就不生效），
+   * 不报任何错。这里只负责"什么时候写"。
+   */
   const syncUrl = useCallback((series: string | null, material: string | null) => {
-    const params = new URLSearchParams();
-    if (series) params.set('series', series);
-    if (material) params.set('category', material);
-    const qs = params.toString();
-    window.history.pushState(null, '', qs ? `/products?${qs}` : '/products');
+    window.history.pushState(null, '', productsFilterPath({ series, material }));
   }, []);
 
   const selectSeries = (value: string | null) => syncUrl(value, activeMaterial);
