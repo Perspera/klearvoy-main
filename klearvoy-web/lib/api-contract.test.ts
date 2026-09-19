@@ -114,6 +114,13 @@ const NULLABLE_CONTRACT_FIELDS: Record<string, string[]> = {
   // 的边界，仍然标——判据只有 DDL 一条（见 `UserResponse` / `ContactResponse` 的类注释）。
   UserResponse: ['phone', 'company', 'country', 'position', 'sourceChannel', 'role'],
   ContactResponse: ['phone', 'company', 'subject', 'status', 'adminReply', 'createdAt', 'updatedAt'],
+  // ── 2026-09-20：最后一张。`fileUrl` 曾被前端本地重包成 `string | null`，理由写的是
+  // "契约表达不了"——站不住：V5 已把 `files.file_url` 放开成 NULL，按同一条判据后端本该
+  // 标注解。补齐后本地重包已删，可空性只剩契约这一个来源。
+  // `uploaderId` / `uploaderName` / `updatedAt` 是"DDL 允许 NULL、应用层看起来总会填"的
+  // 边界，仍然标——实测 `GET /api/files/admin/list` 的存量行里它们**本来就是 null**，
+  // 正好说明那个"总会填"的假设不成立（判据只有 DDL 一条）。
+  FileResponse: ['fileUrl', 'businessId', 'suffix', 'uploaderId', 'uploaderName', 'updatedAt'],
 };
 
 type Spec = {

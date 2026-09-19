@@ -1164,7 +1164,7 @@ export interface components {
             url?: string;
         };
         FileResponse: {
-            businessId?: string;
+            businessId?: string | null;
             businessType?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -1173,17 +1173,17 @@ export interface components {
             /** Format: int64 */
             fileSize?: number;
             fileType?: string;
-            fileUrl?: string;
+            fileUrl?: string | null;
             /** Format: int64 */
             id?: number;
             originalName?: string;
             sensitive?: boolean;
-            suffix?: string;
+            suffix?: string | null;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt?: string | null;
             /** Format: int64 */
-            uploaderId?: number;
-            uploaderName?: string;
+            uploaderId?: number | null;
+            uploaderName?: string | null;
         };
         LoginRequest: {
             /** Format: email */

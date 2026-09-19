@@ -3633,7 +3633,10 @@
         "type": "object",
         "properties": {
           "businessId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "businessType": {
             "type": "string"
@@ -3656,7 +3659,10 @@
             "type": "string"
           },
           "fileUrl": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "integer",
@@ -3669,18 +3675,30 @@
             "type": "boolean"
           },
           "suffix": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updatedAt": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           },
           "uploaderId": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "uploaderName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
