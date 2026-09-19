@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages } from '@/lib/catalog';
+import { productDisplayName, productImages, productsFilterPath } from '@/lib/catalog';
 import { Photo } from '@/components/icons';
 
 /**
@@ -21,7 +21,23 @@ import { Photo } from '@/components/icons';
  * 看不了详情"。现在改成 stretched-link 模式：一张绝对定位的 <Link> 铺满整卡（最后
  * 一个子元素、z 序在普通内容之上），点击图片 / 卡片主体 / "查看详情" 任意位置都进详情页。
  * "定制"按钮保持 `relative z-10`，压在链接之上，仍是独立可点的按钮——不产生 `<a>` 嵌套
- * 交互元素，也不破坏"一个目标只有一个焦点"（每卡 Tab 顺序 = 1 个链接 + 1 个按钮）。
+ * 交互元素。
+ *
+ * 为什么卡片里还有第二个链接（材质，B12/OP-70）：
+ * 列表页一直有可用的材质筛选，但入口只在筛选条上，而卡片里读到的材质是一段死文本——
+ * 这个能力"存在但不可发现"。把材质链到 `?category=<后端材质码>`（口径见
+ * `lib/catalog.ts#productsFilterPath`）之后，从卡片就能顺着一个维度继续逛。
+ *
+ * 三条取舍（写下来，免得下次被当成 bug "修"掉）：
+ * ① 焦点停靠点由 2 个变成 **3 个**（材质链接 → 定制按钮 → 整卡链接）。这是**有意**的第二个
+ *    目的地，与"同一个目标出现两个焦点"那种缺陷不是一回事；`ProductCard.test.tsx` 的焦点流
+ *    守卫按新形状锁死，而不是放宽成"至少 2 个"。
+ * ② 有意**不拦截**这个链接的导航。卡片在列表页、详情页"相关产品"、系列落地页三处共用，
+ *    只有真链接在三处都成立（若改成拦截 + pushState，在另两处点了会毫无反应）。
+ *    代价是：从列表页点它会走一次服务端渲染，服务端组件要重跑 `size=500` 的全量拉取
+ *    （`cache:'no-store'`，口径见 `app/products/page.tsx`）。筛选条上的 chip 仍是"不重取数"
+ *    的快路径，这里是有意的例外——它还得同时承担"从别的页面进来"与"新标签页打开"。
+ * ③ 没有材质码（只有显示名）时退回纯文本，不渲染一个指向空筛选的链接。
  */
 
 interface ProductCardProps {
@@ -47,7 +63,11 @@ export default function ProductCard({
 
   const name = productDisplayName(product, lang);
   const images = productImages(product);
-  const materialLabel = (product.materialName || product.material || '').trim();
+  // 材质有两个来源：`material` 是**后端材质代码**（`?category=` 用的就是它，如 `steel`），
+  // `materialName` 是给人看的显示名。只有代码能拼筛选链接——显示名与筛选语义对不上。
+  // 显示名先 trim 再回退：`'  '` 这种"看着有值其实没有"的字段不能把代码挡掉。
+  const materialCode = (product.material || '').trim();
+  const materialLabel = (product.materialName || '').trim() || materialCode;
 
   // 只显示真的有值的元信息，不做占位——空 chip 比没有 chip 更差。
   const meta = [materialLabel, (product.subtype || '').trim()].filter((v) => v !== '');
@@ -106,7 +126,24 @@ export default function ProductCard({
                 {product.seriesName}
               </span>
             )}
-            {materialLabel !== '' && <span className="text-xs text-zinc-500">{materialLabel}</span>}
+            {/* 材质链到"按材质筛选"（B12/OP-70）。下划线是唯一的可点信号——元信息行里
+                塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把卡片
+                的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
+                `relative z-10` 必须在 stretched link 之上，否则整卡链接会盖住它（同"定制"按钮）。
+                可访问名带上 `products.material` 前缀：单独念一个"steel"没有上下文，而前缀
+                不遮住可见文本（WCAG 2.5.3 要求可访问名包含可见标签）。 */}
+            {materialLabel !== '' &&
+              (materialCode !== '' ? (
+                <Link
+                  href={productsFilterPath({ material: materialCode })}
+                  aria-label={`${t('products.material')}: ${materialLabel}`}
+                  className="relative z-10 text-xs text-zinc-500 underline underline-offset-4 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2"
+                >
+                  {materialLabel}
+                </Link>
+              ) : (
+                <span className="text-xs text-zinc-500">{materialLabel}</span>
+              ))}
           </div>
         )}
 
