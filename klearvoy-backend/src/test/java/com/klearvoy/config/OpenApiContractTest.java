@@ -131,9 +131,19 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.adminReply.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.createdAt.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.updatedAt.type", hasItem("null")))
+                // FileResponse：判据同上（`V1__baseline.sql` 的 files 建表语句，叠加 V5 对 file_url 的
+                // MODIFY COLUMN ... NULL）。fileUrl 此前一直是**前端手写 | null 兜底**的那一处——
+                // 它不是"契约表达不了"，是漏标：V5 既然把它放开了，契约就该如实说。
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.fileUrl.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.businessId.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.suffix.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.uploaderId.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.uploaderName.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.updatedAt.type", hasItem("null")))
                 // 可空字段同时必须保住 format，否则日期/长整型的语义会丢（前端只拿到 string）
                 .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.publishedAt.format").value("date-time"))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.createdAt.format").value("date-time"))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.updatedAt.format").value("date-time"))
                 // ② 不该标的：列是 NOT NULL，type 必须是**单个字符串**（不是数组）。
                 //    多标会同时坏两件事——调用方被迫写永远走不到的空值分支，
                 //    以及"这个字段一定在"这件事在契约里被抹掉。
@@ -147,6 +157,10 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.UserResponse.properties.enabled.type").value("boolean"))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.message.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.name.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.originalName.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.fileSize.type").value("integer"))
+                // V5 新增的列是 NOT NULL DEFAULT 0：标成可空会让前端去防一个不存在的 null
+                .andExpect(jsonPath("$.components.schemas.FileResponse.properties.sensitive.type").value("boolean"))
                 // ③ 特别容易标错的一个：images 恒为数组——parseImagePaths 把 null/空串折成空数组，
                 //    "空数组"与"null"是两件事，标成可空会让前端去防一个不存在的 null。
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.images.type").value("array"));
