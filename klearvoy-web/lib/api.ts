@@ -456,8 +456,8 @@ class ApiClient {
     return this.handleResponse<ContactResponse>(response);
   }
 
-  // File Upload APIs（OP-31）：presigned-url / confirm 的客户端封装此前是零调用方的死代码，
-  // 且对应后端端点已收紧为 ADMIN——直传链路当前无前端使用场景，删除以免误用。上传走下方 uploadFile。
+  // File Upload APIs：presigned-url / confirm 的客户端封装此前是零调用方的死代码，
+  // 且这两个后端端点已删除——直传链路彻底移除，上传统一走下方 uploadFile（服务端转存 OSS）。
   async uploadFile(file: File, businessType: string, businessId?: string, onProgress?: (progress: number) => void, sensitive = false): Promise<FileResponse> {
     const formData = new FormData();
     formData.append('file', file);

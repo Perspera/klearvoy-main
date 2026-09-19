@@ -362,38 +362,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/files/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["confirmFileUpload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/files/presigned-url": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getPresignedUrl"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/files/upload": {
         parameters: {
             query?: never;
@@ -1019,14 +987,6 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
-        ApiResponsePresignedUrlResponse: {
-            data?: components["schemas"]["PresignedUrlResponse"];
-            description?: string;
-            message?: string;
-            path?: string;
-            success?: boolean;
-            timestamp?: string;
-        };
         ApiResponseProductResponse: {
             data?: components["schemas"]["ProductResponse"];
             description?: string;
@@ -1387,14 +1347,6 @@ export interface components {
             paged?: boolean;
             sort?: components["schemas"]["SortObject"];
             unpaged?: boolean;
-        };
-        PresignedUrlResponse: {
-            /** Format: int64 */
-            expirationSeconds?: number;
-            fileName?: string;
-            filePath?: string;
-            fileUrl?: string;
-            uploadUrl?: string;
         };
         ProductCreateRequest: {
             companyCode: string;
@@ -2269,59 +2221,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseBatchUploadResponse"];
-                };
-            };
-        };
-    };
-    confirmFileUpload: {
-        parameters: {
-            query: {
-                fileUrl: string;
-                filePath: string;
-                originalName: string;
-                businessType: string;
-                businessId?: string;
-                uploaderId?: number;
-                uploaderName?: string;
-                fileSize: number;
-                sensitive?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponseFileResponse"];
-                };
-            };
-        };
-    };
-    getPresignedUrl: {
-        parameters: {
-            query: {
-                businessType: string;
-                fileName: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ApiResponsePresignedUrlResponse"];
                 };
             };
         };

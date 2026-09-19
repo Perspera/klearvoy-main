@@ -1174,141 +1174,6 @@
         ]
       }
     },
-    "/api/files/confirm": {
-      "post": {
-        "operationId": "confirmFileUpload",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "fileUrl",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "filePath",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "originalName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "businessType",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "businessId",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploaderId",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploaderName",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fileSize",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sensitive",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseFileResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "file-controller"
-        ]
-      }
-    },
-    "/api/files/presigned-url": {
-      "get": {
-        "operationId": "getPresignedUrl",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "businessType",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fileName",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponsePresignedUrlResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "file-controller"
-        ]
-      }
-    },
     "/api/files/upload": {
       "post": {
         "operationId": "uploadFile",
@@ -3147,29 +3012,6 @@
           }
         }
       },
-      "ApiResponsePresignedUrlResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/PresignedUrlResponse"
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        }
-      },
       "ApiResponseProductResponse": {
         "type": "object",
         "properties": {
@@ -4261,27 +4103,6 @@
           },
           "unpaged": {
             "type": "boolean"
-          }
-        }
-      },
-      "PresignedUrlResponse": {
-        "type": "object",
-        "properties": {
-          "expirationSeconds": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "filePath": {
-            "type": "string"
-          },
-          "fileUrl": {
-            "type": "string"
-          },
-          "uploadUrl": {
-            "type": "string"
           }
         }
       },
