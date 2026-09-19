@@ -188,7 +188,7 @@ klearvoy-main/
 │   │                                 #   server-api.ts / lang.ts / locale-dict.ts / navTheme.ts / design.ts / format.ts
 │   │                                 #   news.ts / cases.ts / catalog.ts / contact-form.ts / contact-prefill.ts / analytics.ts / admin-theme.ts / sourceScan.ts
 │   ├── public/assets/{images,videos,catalogs}/
-│   ├── scripts/                      # smoke.mjs / admin-smoke.mjs / lcp-probe.mjs / pull-contract.mjs / gen-api-types.mjs
+│   ├── scripts/                      # smoke.mjs / admin-smoke.mjs / hydration.mjs / lcp-probe.mjs / pull-contract.mjs / gen-api-types.mjs
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
 │   └── README.md / DESIGN_SYSTEM.md / AGENTS.md / CLAUDE.md
 │
@@ -582,6 +582,18 @@ MySQL 8.x
 - 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/new`（产品新增）、`/admin/products/<id>/edit`、`/admin/cases`、`/admin/news`、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`（共 **13 页**）。
 - 断言：渲染不崩（无 `pageerror` / 无真实 `console.error`）+ **取数有终态**（骨架 `.animate-pulse` 与"加载中"最终消失）+ 数据真渲染出来 + 分页页点「下一页」能取到第 2 页。
 - 错误分级口径与 `smoke.mjs` 一致；两者端口错开（3210 / 3211），可同时跑。
+- **⚠️ 必须用与 dev origin 一致的 host（OP-89，v2.54）**：Next 16 默认只放行 dev server 自己的 origin，对其它来源的
+  `/_next/**` dev 资源（含 HMR 的 WebSocket）一律拦截并在 dev 日志里打印
+  `Blocked cross-origin request to Next.js dev resource`。dev server 打印的 origin 是 `localhost:PORT`，**用 `127.0.0.1:PORT`
+  访问时客户端 bootstrap 直接中止 —— 页面停在 SSR 静态 HTML 上、永不水合**，于是两个 runner 一起整片假红
+  （`admin-smoke` 13 页全报"页面上找不到期望文本「概览」"，看起来像页面文案被改坏，真因与文案无关）。
+  `next.config.ts` 已登记 `allowedDevOrigins: ['127.0.0.1']`，两种写法都对。
+- **水合判据（OP-89）**：`scripts/hydration.mjs` 的 `waitForHydration` 数 React 挂在宿主节点上的 `__reactFiber$`，
+  **必须排除 `nextjs-portal`** —— 那是 dev overlay 自己的 React root，不排除的话页面完全没水合也会数出 1、探针恒绿。
+  两个 runner 在 `goto` 之后各接一次，不水合就报"页面未完成客户端水合（…为什么…怎么办）"，
+  不再把真因伪装成"找不到期望文本"。⚠️ **已知判据的洞**：`admin-smoke` 的 `waitSettled` 等的是 `.animate-pulse`
+  与"加载中"，而 `AdminRoute` 的权限骨架是 `.animate-spin` + "正在验证权限"，**两个都不命中** ——
+  所以"取数已终态"在页面完全没水合时也会照样打勾，这就是 OP-89 一开始被误判成"页面坏了"的原因。
 - **两种模式**（缺一不可）：
   - **打桩模式（默认）**：拦 `/api/**` 返回手写 fixture → 不需要后端、不需要管理员密码，验的是**页面接线**。
   - **联调模式**（`SMOKE_ADMIN_LIVE=1 SMOKE_ADMIN_TOKEN=<管理员 JWT>`）：不拦请求、直接打真实后端 → 验的是
@@ -595,10 +607,13 @@ MySQL 8.x
 - 两个产物**都入仓**：`klearvoy-web/contract/openapi.json`（契约快照）+ `klearvoy-web/lib/api-types.ts`（生成类型）。
 - 命令：`npm run contract:pull`（连**运行中的**后端拉快照，需 ADMIN——`/v3/api-docs` 在 `SecurityConfig` 里要求 ADMIN、prod 还整体关闭）→ `npm run contract:gen`（**纯离线**，从快照生成类型，不需要后端与口令）。
 - **为什么快照要入仓**：新 clone / CI 都没有后端。若"生成"依赖连后端，就等于把"能不能通过 `tsc`"绑死在"本机有没有起后端 + 有没有管理员口令"上。
-- **契约表达不了的两件事**（用 `Contract<…>` 显式声明一次，理由就地注释）：① `required` 只来自 Jakarta 校验注解——`ProductUpdateRequest.version` 在契约里是**可选**的，但后端缺它一律 409；② 契约写 `FileResponse.fileUrl: string`，而敏感文件实际返回 `null`。
+- **契约表达不了的两件事**（用 `Contract<…>` 显式声明一次，理由就地注释）：① `required` 只来自 Jakarta 校验注解——`ProductUpdateRequest.version` 在契约里是**可选**的，但后端缺它一律 409；② **可空**——这条在 2026-09-19 之后基本消失：六张响应 DTO 都按列约束标了注解，只剩 `FileResponse.fileUrl`（后端漏标，见下）。
 - **契约原语在 `lib/contract.ts`**（`Schemas` / `Contract` / `AssertTrue` / `IsAssignable`）：那个模块**只有类型、零运行时副作用**。三份 DTO 镜像（`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts`）也要用它们，而那三个模块被**服务端组件** import（新闻/案例详情页、`sitemap.ts`、首页 `LatestNews`），不能反过来依赖 `lib/api.ts`（它顶层 `import i18n` 并 `new ApiClient()`）。
 - ⚠️ **嵌套引用必须显式换成本地严格版**：生成产物里嵌套位置写的是 `components["schemas"]["XxxResponse"]`（**全可选**），直接沿用会让"必填"只在外层生效、嵌套一层静默退化。
-- **可空性由后端 `@Schema(nullable = true)` 表达**（OP-77 遗留，2026-09-18）：`NewsResponse` / `CaseResponse` / `DictResponse` / `ProductResponse` 四个 DTO 已按**数据库约束**标注（列 NOT NULL 就不标，不写防御性注解）。⚠️ 本契约是 **OpenAPI 3.1.0**，而 3.1 **删掉了 `nullable` 关键字**，可空表现为 `"type": ["string","null"]`——断言 `.nullable` 会永远报 PathNotFound，看起来像"注解没生效"（后端侧那条断言当初就这么走偏过）。**仍未标**：`UserResponse` / `ContactResponse`（`phone` / `adminReply` 等），所以 `lib/api.ts` 里那两处本地兜底还在。
+- **可空性由后端 `@Schema(nullable = true)` 表达**（OP-77 遗留，2026-09-18 起；**2026-09-19 补全**）：判据是**唯一的**——只看 Flyway 建表语句的列约束，列允许 NULL 才标、NOT NULL 就不标（不写防御性注解）。已标的六张：`NewsResponse` / `CaseResponse` / `DictResponse` / `ProductResponse` / **`UserResponse` / `ContactResponse`**。⚠️ 本契约是 **OpenAPI 3.1.0**，而 3.1 **删掉了 `nullable` 关键字**，可空表现为 `"type": ["string","null"]`——断言 `.nullable` 会永远报 PathNotFound，看起来像"注解没生效"（后端侧那条断言当初就这么走偏过）。
+- ⚠️ **"DDL 允许 NULL、但应用层看起来总会填"的字段照样标**（`users.role` 的 `DEFAULT 'USER'`、`contacts.status` 的实体 Java 初值、`contacts.created_at`/`updated_at` 的 `@CreationTimestamp`）：判据只有 DDL 一条，"应用层总会填"是**没有任何测试保证的运行时不变量**（一次原生 SQL 导入就能造出 NULL 行）。代价是调用方多一次判空——而那次判空往往**正是缺陷**：`app/admin/contacts` 的 `new Date(c.createdAt)` 在 null 时会渲染成 1970 年，详情下拉会变成"没有选中项"的空白、保存送 `null` 被后端 `@Pattern` 判 400。
+- **唯一仍未标**：`FileResponse.fileUrl`（`V5` 已把 `files.file_url` 放开成 NULL，后端漏标），所以 `lib/api.ts` 里那处本地可空重包还在——它不是"契约表达不了"，补上注解后即可删掉。
+- ⚠️ **快照必须可复现**（OP-88，2026-09-19）：`application.yml` 里开了 `springdoc.writer-with-order-by-keys: true`。springdoc 默认按 **Java 反射顺序**输出 schema 属性，**跨 JVM 不稳定**——同一个进程连拉两次一致，换一次启动就会让 `Page*Response` 的 `totalElements`/`totalPages` 换位，于是"重拉快照"凭空多出十几处与本次改动无关的 diff，把真变更淹掉（与"写时间戳"是同一类问题，只是来源在服务端）。按 key 排序是确定性全序，**别把它关掉**；验证要两步——属性确实按 key 排列 **＋** 再重启一次再拉仍逐字节一致。
 - 守卫：`lib/api-contract.test.ts`（产物↔快照同步 + 前端依赖的字段必须在场 + **快照必须表达可空** + 防空转反证）；分页形状由 `lib/api.ts` 的 `PaginationContractAnchor` 在**编译期**锚定——⚠️ `vitest run` **不做**类型检查，所以这类断言不能只写在测试文件里。
 
 **文档表格守卫**：`scripts/check-doc-tables.mjs`（仓库根，零依赖），CI 里是独立的 `docs` job。
@@ -1133,7 +1148,7 @@ location /api/ {
 
 1. **`--admin-cyan` 命名漂移**：`app/globals.css` 里仍以 alias 形式保留 `--admin-cyan: #2563eb`（注释写明"旧名映射到新值，供后台仍在用的读取"），`app/admin/users/page.tsx` 仍引用它。**能跑、只是名字骗人**（叫 cyan 实际是蓝）。
 2. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与类名 `admin-dark` / `admin-glow-cyan` 沿用旧暗色语义，CSS 变量早已是 Bento 2.0 浅色调色板。改名的代价（几十处类名 + 文档）大于收益，**有意保留**。
-3. **`lib/api.ts` 里两处本地可空兜底**：`UserResponse` / `ContactResponse` 尚未按数据库约束补 `@Schema(nullable = true)`（`phone` / `adminReply` 等），所以前端这两处还不能从契约派生。
+3. **`lib/api.ts` 里剩一处本地可空重包**（2026-09-19 复核更新）：旧稿写的"两处"已不成立——`UserResponse` / `ContactResponse` 已按数据库约束补上 `@Schema(nullable = true)`（见 §7「API 契约类型」）。现在只剩 `FileResponse.fileUrl` 一处：`V5` 已把 `files.file_url` 放开成 NULL，后端漏标，补上注解后这处重包即可删掉。
 4. **本地仓库卫生**：`logs/`（约 2MB 排查产物）与 `klearvoy-backend/*.sql`（两份含哈希/真实联系方式的备份）**仍在工作区**，应移出仓库目录。属"动本地文件"的人工事项，不由代理执行。
 5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身、`OssCleanupService` 的真实 OSS 交互、运维侧（systemd / Nginx / 证书续期）。
 6. **敏感文件功能需私有桶**：未配 `aliyun.oss.private-bucket-name` 时敏感文档上传会被**拒绝**（有意为之，避免静默存进公共桶）。
