@@ -27,6 +27,9 @@
 - 提交信息要"一眼看出改了什么"：subject 写"改前 → 改后"；正文 **问题 / 改动 / 验证** 三段 + `-` 要点，
   别写背景散文；subject 不带优先级标签/批次号/OP 编号，正文末尾写 `对应跟踪表：OP-xx`。
   ⚠️ 中文正文写成 UTF-8 文件再 `git commit -F <file>`，别走 heredoc；提交后回读 `%b` 复核无乱码。
+- ⚠️ **要改已提交的信息**（例如标题里混进了 OP 编号）：`git filter-branch -f --msg-filter <脚本> <base>..HEAD`，
+  **脚本必须给绝对路径**（filter-branch 把 cwd 切到 `.git-rewrite/t`，相对路径必失败）；改前先存
+  `git log --format='%H %T'`，改后比对 **tree 哈希序列**才算证明"只动信息、不动内容"。
 - **跟踪表唯一事实源** = `docs/handbook/优化点.md`；改状态必须**同时改行内状态列 + 底部修订记录表**；
   §7.1 是历史快照不要加行；改完跑 `node scripts/check-doc-tables.mjs docs CODE_WIKI.md`（裸 `|` 写成 `\|`）。
 - 改文档旧路径引用要**按文件名精确替换**，绝不全局换 `docx/`（`docx` 同时是扩展名，如上传白名单）；
