@@ -30,7 +30,7 @@
 | **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V6） |
 | **springdoc-openapi** | 2.8.17 | OpenAPI 契约（`/v3/api-docs`，ADMIN + prod 关闭） |
 | **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
-| **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名 URL / 直传 |
+| **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名下载（私有桶） |
 | **Spring Boot DevTools** | — | 开发时热重载 |
 | **Logback** | — | 日志框架 (logback-spring.xml) |
 | **Spring Boot Test** | — | JUnit 5 单元测试 + MockMvc |
@@ -390,24 +390,23 @@ POST /api/auth/login
 
 | 方法 | 路径 | 描述 | 权限 |
 |------|------|------|------|
-| POST | `/api/files/upload` | 单文件上传到后端再转存 OSS（传统方式） | ADMIN |
+| POST | `/api/files/upload` | 单文件上传到后端再转存 OSS | ADMIN |
 | POST | `/api/files/batch-upload` | 多文件批量上传 | ADMIN |
-| GET | `/api/files/presigned-url` | 获取 OSS 预签名 PUT URL（前端直传，推荐） | PUBLIC |
-| POST | `/api/files/confirm` | 前端直传成功后，确认文件落库 | PUBLIC |
 | GET | `/api/files` | 按业务类型/业务 ID 查询文件列表 | PUBLIC |
 | GET | `/api/files/{id}` | 按 ID 获取文件记录 | PUBLIC |
 | DELETE | `/api/files/{id}` | 删除文件 | ADMIN |
 | GET | `/api/files/admin/list` | 管理端：所有文件分页 + 搜索 + 类型筛选 | ADMIN |
 
-**预签名直传流程（推荐，避免占用后端带宽）：**
+**上传流程（统一走服务端中转）：**
 ```
-1) 前端 → GET /api/files/presigned-url?businessType=product&fileName=xx.jpg
-   ← 返回 { uploadUrl (PUT), fileUrl (最终访问), filePath (OSS key) }
+1) 前端 → POST /api/files/upload（multipart：file / businessType / businessId / sensitive）
 
-2) 前端 → PUT 请求 uploadUrl，Body = 文件二进制
+2) 后端 → AliOssUtil.upload 转存 OSS（敏感文档写入私有 bucket 且不返回 URL）
 
-3) 上传成功 → POST /api/files/confirm（fileUrl/filePath/originalName/businessType/... 落库）
+3) 后端 → 落库 files 记录，返回 FileResponse
 ```
+> 说明：早期的 OSS 直传链路（`GET /api/files/presigned-url` + `POST /api/files/confirm`）已删除——
+> 该链路长期零前端调用方，且"客户端直传 + 事后确认"使服务端拿不到文件字节、无法做魔数校验。
 
 **上传配置限制**：
 - 最大单文件：`500MB`（`spring.servlet.multipart.max-file-size`）
@@ -538,7 +537,6 @@ src/main/java/com/klearvoy/
 │       ├── CaseResponse.java
 │       ├── ContactResponse.java
 │       ├── FileResponse.java
-│       ├── PresignedUrlResponse.java     # OSS 预签名 PUT URL
 │       ├── BatchUploadResponse.java
 │       ├── OperationLogResponse.java
 │       └── SettingsResponse.java

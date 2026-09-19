@@ -177,42 +177,6 @@ public class AliOssUtil {
     }
 
     /**
-     * 生成预签名上传URL（前端直传）
-     *
-     * @param businessType 业务类型
-     * @param fileName 原始文件名
-     * @param expirationSeconds 有效期（秒）
-     * @return 预签名URL和相关信息
-     */
-    public Map<String, String> generatePresignedUrl(String businessType, String fileName, long expirationSeconds) {
-        String storageFileName = generateFileName(fileName);
-        String objectName = getBasePath(businessType) + storageFileName;
-        String fileUrl = "https://" + bucketName + "." + endpoint + "/" + objectName;
-
-        if (!isConfigured()) {
-            log.warn("OSS not configured, returning mock URL for development");
-            Map<String, String> result = new HashMap<>();
-            result.put("uploadUrl", "https://mock-oss.example.com/upload/" + objectName);
-            result.put("fileUrl", fileUrl);
-            result.put("filePath", objectName);
-            result.put("fileName", storageFileName);
-            result.put("expirationSeconds", String.valueOf(expirationSeconds));
-            return result;
-        }
-
-        Date expiration = new Date(System.currentTimeMillis() + expirationSeconds * 1000);
-        URL url = getClient().generatePresignedUrl(bucketName, objectName, expiration);
-
-        Map<String, String> result = new HashMap<>();
-        result.put("uploadUrl", url.toString());
-        result.put("fileUrl", fileUrl);
-        result.put("filePath", objectName);
-        result.put("fileName", storageFileName);
-        result.put("expirationSeconds", String.valueOf(expirationSeconds));
-        return result;
-    }
-
-    /**
      * 删除 OSS 文件。敏感文件在私有 bucket，必须带上标记，否则会去公共桶里找同名对象——
      * 找不到就"删除成功"，而私有桶里的真身一直留着。
      */
@@ -251,8 +215,8 @@ public class AliOssUtil {
     /**
      * 生成**下载**用的预签名 URL（GET）。
      *
-     * <p>与 {@link #generatePresignedUrl} 的区别：那个是给客户端直传用的（会新生成一个
-     * UUID 文件名，语义是"上传到哪"）；这个针对**已存在**的对象，语义是"限时读一次"。
+     * <p>针对**已存在**的对象，语义是"限时读一次"。敏感文档存私有 bucket、没有可直接访问的
+     * 公开地址，这是它唯一的读取入口（由 ADMIN 鉴权后当场签发）。
      *
      * <p>有效期刻意取短（默认 10 分钟）——预签名 URL 一旦生成就是"谁拿到谁能读"，
      * 它出现在浏览器历史、日志、Referer 里的概率不低。

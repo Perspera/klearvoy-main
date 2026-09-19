@@ -5,7 +5,6 @@ import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
-import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
@@ -155,86 +154,6 @@ public class FileService {
         return batchUpload(files, businessType, businessId, uploaderId, uploaderName, false);
     }
 
-    /** presign 允许的 businessType 白名单（与 validateFileMeta 的 switch 分支一致；OP-31）。 */
-    private static final Set<String> PRESIGN_BUSINESS_TYPES = Set.of("avatar", "products", "videos", "document");
-
-    public PresignedUrlResponse getPresignedUrl(String businessType, String fileName) {
-        // OP-31：presign 此前零校验——任意后缀、未知 businessType 都能拿到直传 URL，
-        // 叠加接口此前仅需登录，等于任何已认证用户可向管理目录直传任意文件。
-        // 现校验 businessType 白名单 + 后缀白名单（与 uploadFile/confirm 同一规则）；
-        // 大小上限需 OSS POST policy 才能在签名层强制，依赖 confirm 阶段复核。
-        if (businessType == null || !PRESIGN_BUSINESS_TYPES.contains(businessType)) {
-            throw new BusinessException("不支持的业务类型: " + businessType);
-        }
-        validateFileMeta(fileName, null, businessType);
-
-        long expirationSeconds = 3600; // 默认1小时
-        Map<String, String> result = aliOssUtil.generatePresignedUrl(businessType, fileName, expirationSeconds);
-
-        return new PresignedUrlResponse(
-                result.get("uploadUrl"),
-                result.get("fileUrl"),
-                result.get("filePath"),
-                result.get("fileName"),
-                Long.parseLong(result.get("expirationSeconds"))
-        );
-    }
-
-    @Transactional
-    public FileResponse confirmFileUpload(String fileUrl, String filePath, String originalName, String businessType,
-                                          String businessId, Long uploaderId, String uploaderName, Long fileSize,
-                                          boolean sensitive) {
-        // confirm 不再信任客户端任意 fileUrl/filePath/fileSize —— 落库前校验
-        // ① 类型/大小白名单（与 uploadFile 同一规则）
-        validateFileMeta(originalName, fileSize, businessType);
-        validateSensitivity(businessType, sensitive);
-
-        // ② filePath 必须落在该 businessType 的存储前缀内，防止伪造跨目录对象；
-        //    同时拒绝 ..（startsWith 可被 "products/../videos/x" 绕过前缀校验，OP-48）
-        if (filePath == null || filePath.contains("..") || !filePath.startsWith(aliOssUtil.getBasePath(businessType))) {
-            throw new BusinessException("文件路径与业务类型不匹配");
-        }
-
-        // ③ OSS 已配置时校验对象真实存在且大小一致（dev mock 模式跳过，见 AliOssUtil.isConfigured）
-        if (aliOssUtil.isConfigured()) {
-            if (!aliOssUtil.exists(filePath, sensitive)) {
-                throw new BusinessException("文件不存在或未完成上传");
-            }
-            Long realSize = aliOssUtil.getFileSize(filePath, sensitive);
-            if (realSize == null || !realSize.equals(fileSize)) {
-                throw new BusinessException("文件大小与 OSS 实际不一致");
-            }
-        }
-
-        String suffix = getFileSuffix(originalName);
-        String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
-
-        FileRecord fileEntity = new FileRecord();
-        fileEntity.setOriginalName(originalName);
-        fileEntity.setFileName(fileName);
-        // 敏感文件不落 fileUrl（客户端传什么都不信），只能走预签名下载
-        fileEntity.setFileUrl(sensitive ? null : fileUrl);
-        fileEntity.setFilePath(filePath);
-        fileEntity.setFileType(getContentType(originalName));
-        fileEntity.setBusinessType(businessType);
-        fileEntity.setBusinessId(businessId);
-        fileEntity.setFileSize(fileSize);
-        fileEntity.setSuffix(suffix);
-        fileEntity.setUploaderId(uploaderId);
-        fileEntity.setUploaderName(uploaderName);
-        fileEntity.setSensitive(sensitive);
-
-        FileRecord savedFile = fileRepository.save(fileEntity);
-        return FileResponse.fromEntity(savedFile);
-    }
-
-    /** 兼容旧调用：非敏感文件。 */
-    public FileResponse confirmFileUpload(String fileUrl, String filePath, String originalName, String businessType,
-                                          String businessId, Long uploaderId, String uploaderName, Long fileSize) {
-        return confirmFileUpload(fileUrl, filePath, originalName, businessType, businessId,
-                uploaderId, uploaderName, fileSize, false);
-    }
-
     /** 预签名下载链接的有效期：10 分钟。刻意取短——链接一旦生成就是"谁拿到谁能读"。 */
     private static final long DOWNLOAD_URL_TTL_SECONDS = 600;
 
@@ -330,9 +249,8 @@ public class FileService {
      * 魔数校验：扩展名与 Content-Type 都是客户端说了算，仅按后缀白名单挡不住
      * "把可执行文件改名成 .jpg"这类上传。此处读真实文件头，与后缀声明的家族比对。
      *
-     * <p>只在服务端能拿到字节的路径（multipart 上传）可用。presign/confirm 是客户端直传 OSS，
-     * 服务端没有字节流，无法在这一层校验——它们依赖 confirm 阶段的对象存在性 + 大小复核，
-     * 以及业务侧不对公开 bucket 暴露可执行后缀（见 OP-48 遗留：私有 bucket + 预签名下载）。
+     * <p>只在服务端能拿到字节的路径（multipart 上传）可用；上传一律经此路径落库，
+     * 不存在绕过该层的直传入口（OSS 直传端点已删除）。
      */
     private void validateMagicNumber(MultipartFile file) {
         String suffix = getFileSuffix(file.getOriginalFilename());
@@ -355,8 +273,7 @@ public class FileService {
     }
 
     /**
-     * 按 businessType 校验「文件名后缀 + 大小」白名单，
-     * 供 uploadFile 与 confirmFileUpload 共用（confirm 之前完全绕过此规则）。
+     * 按 businessType 校验「文件名后缀 + 大小」白名单，供 uploadFile 使用。
      */
     private void validateFileMeta(String originalName, Long fileSize, String businessType) {
         if (originalName == null || originalName.trim().isEmpty()) {

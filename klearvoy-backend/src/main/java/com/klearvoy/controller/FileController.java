@@ -4,7 +4,6 @@ import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
-import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.service.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -46,34 +45,6 @@ public class FileController {
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
         BatchUploadResponse response = fileService.batchUpload(files, businessType, businessId, uploaderId, uploaderName, sensitive);
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
-    }
-
-    // OP-31：这两个直传端点此前仅需登录（落入 anyRequest().authenticated()），任何已审核 USER
-    // 都可为任意 businessType（含 products 管理目录）生成 OSS 直传 URL。前端确认零调用方
-    // （后台上传走 multipart /upload，见 lib/api.ts 死定义已删），故收紧为 ADMIN。
-    @GetMapping("/presigned-url")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<PresignedUrlResponse>> getPresignedUrl(
-            @RequestParam("businessType") String businessType,
-            @RequestParam("fileName") String fileName) {
-        PresignedUrlResponse response = fileService.getPresignedUrl(businessType, fileName);
-        return ResponseEntity.ok(ApiResponse.success("获取预签名URL成功", response));
-    }
-
-    @PostMapping("/confirm")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<FileResponse>> confirmFileUpload(
-            @RequestParam("fileUrl") String fileUrl,
-            @RequestParam("filePath") String filePath,
-            @RequestParam("originalName") String originalName,
-            @RequestParam("businessType") String businessType,
-            @RequestParam(value = "businessId", required = false) String businessId,
-            @RequestParam(value = "uploaderId", required = false) Long uploaderId,
-            @RequestParam(value = "uploaderName", required = false) String uploaderName,
-            @RequestParam("fileSize") Long fileSize,
-            @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
-        FileResponse response = fileService.confirmFileUpload(fileUrl, filePath, originalName, businessType, businessId, uploaderId, uploaderName, fileSize, sensitive);
-        return ResponseEntity.ok(ApiResponse.success("文件确认成功", response));
     }
 
     /**
