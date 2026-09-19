@@ -44,11 +44,14 @@ export function isLocalAuthMode(): boolean {
  * ——那些模块被服务端组件 import，不能反过来依赖本模块（本模块顶层 `import i18n`
  * 并 `new ApiClient()`，有运行时副作用）。
  *
- * ⚠️ **契约表达可空的能力仍不完整**：本轮给 `NewsResponse`/`CaseResponse`/`DictResponse`/
- * `ProductResponse` 四个 DTO 补了 `@Schema(nullable = true)`（依据是数据库约束），
- * 但 `UserResponse` / `ContactResponse` 还**没有**——契约仍把 `phone`/`adminReply` 这类
- * 字段写成 `string`，而实际可以是 `null`。所以下面这两个类型仍带本地兜底；
- * 哪天后端把它们也标了，这里的兜底应当**删掉**而不是留着（留着就变成两层口径）。
+ * ⚠️ **可空性一律由契约表达**（2026-09-19 收口）：后端已按**数据库列约束**给
+ * `NewsResponse`/`CaseResponse`/`DictResponse`/`ProductResponse` 与
+ * `UserResponse`/`ContactResponse` 都标了 `@Schema(nullable = true)`，
+ * 前端不再为它们手写 `| null`——契约能表达的就不在本地再声明一遍（两层口径迟早会打架）。
+ *
+ * 唯一剩下的本地可空声明是 `FileResponse.fileUrl`（理由见其类型定义处）。
+ * 它**不是**"契约表达不了"，而是后端漏标：`V5` 已把 `files.file_url` 放开成 NULL，
+ * 按同一条判据本该带可空注解。补上之后这里的本地重包也可以删掉。
  */
 
 /**

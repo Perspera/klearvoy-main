@@ -109,6 +109,11 @@ const NULLABLE_CONTRACT_FIELDS: Record<string, string[]> = {
   CaseResponse: ['titleEn', 'description', 'descriptionEn', 'image', 'updatedAt'],
   DictResponse: ['code', 'nameEn', 'slug', 'description'],
   ProductResponse: ['seriesNameEn', 'seriesSlug', 'subtype', 'remark', 'imagePath', 'updatedAt'],
+  // ── D1（2026-09-19）：这两张补上之后，"响应 DTO 的可空性一律由契约表达"才成立 ──
+  // `role` / `status` / `createdAt` / `updatedAt` 是"DDL 允许 NULL、应用层看起来总会填"
+  // 的边界，仍然标——判据只有 DDL 一条（见 `UserResponse` / `ContactResponse` 的类注释）。
+  UserResponse: ['phone', 'company', 'country', 'position', 'sourceChannel', 'role'],
+  ContactResponse: ['phone', 'company', 'subject', 'status', 'adminReply', 'createdAt', 'updatedAt'],
 };
 
 type Spec = {
