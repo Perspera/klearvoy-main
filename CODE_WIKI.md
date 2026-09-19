@@ -170,7 +170,7 @@ klearvoy-main/
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
 │   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V6) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（40 个测试类 / 299 用例）
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（38 个测试类 / 280 用例）
 │   ├── pom.xml
 │   └── README.md
 │
@@ -180,11 +180,12 @@ klearvoy-main/
 │   │   ├── admin/                    # 后台管理 12 页 (Bento 浅色主题)
 │   │   ├── layout.tsx / template.tsx / globals.css / error.tsx / not-found.tsx
 │   │   └── sitemap.ts / robots.ts / manifest.ts
-│   ├── components/                   # 19 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState}
+│   ├── components/                   # 22 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState}
+│   │                                 #   auth/{AuthField,AuthErrorBanner,AuthBrandPanel}（login/register/contact 三张表单共用，2026-09-20）
 │   │                                 #   home/{LatestNews,ProductShowcase} products/ProductCard icons/ + 顶层 9 个
 │   ├── contract/openapi.json         # 后端契约快照（**入仓**，见 §7「API 契约类型」）
 │   ├── i18n/{index.ts,loadLocale.ts,locales/}  # 10 种语言翻译（loadLocale 负责按需动态 import）
-│   ├── lib/                          # api.ts / api-types.ts / contract.ts / useAdminFetch.ts / auth.tsx / authMode.ts
+│   ├── lib/                          # api.ts / api-types.ts / contract.ts / useAdminFetch.ts / useFormState.ts / auth.tsx / authMode.ts
 │   │                                 #   server-api.ts / lang.ts / locale-dict.ts / navTheme.ts / design.ts / format.ts
 │   │                                 #   news.ts / cases.ts / catalog.ts / contact-form.ts / contact-prefill.ts / analytics.ts / admin-theme.ts / sourceScan.ts
 │   ├── public/assets/{images,videos,catalogs}/
@@ -288,7 +289,7 @@ klearvoy-main/
 | **CaseController** | `/api/public/cases`、`/api/public/cases/{id}`、`/api/admin/cases` | 案例 CMS。公开仅返回 PUBLISHED（单条走 `findByIdAndStatus`，草稿/不存在一律 404）；管理端分页/CRUD |
 | **NewsController** | `/api/public/news`、`/api/public/news/{id}`、`/api/admin/news` | 新闻 CMS，中英双语字段；管理端分页/CRUD。单条公开接口同案例，是 `/news/<id>` 详情页与 `Article` JSON-LD 的前置 |
 | **ContactController** | `/api/contacts` | 联系表单：`POST /`(访客提交)、`GET /`、`GET /{id}`、`PUT /{id}`(回复)、`DELETE /{id}`、`GET /status/{status}`、`GET /export`(CSV+UTF-8 BOM) |
-| **FileController** | `/api/files` | 文件上传/OSS 预签名/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /presigned-url`、`POST /confirm`、`GET /{id}/download-url`（预签名 GET，供前端下载）、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type) |
+| **FileController** | `/api/files` | 文件上传/落库。`POST /upload`、`POST /batch-upload`(ADMIN)、`GET /{id}/download-url`（预签名 GET，供前端下载）、`GET /`、`GET /{id}`、`DELETE /{id}`(ADMIN)、`GET /admin/list`(分页+search+type)。⚠️ 2026-09-20 起**不再有** `GET /presigned-url` 与 `POST /confirm`——客户端直传 OSS 那条链路已整体删除（前端零调用方；且服务端拿不到字节就没法做真实文件头校验） |
 | **UserAdminController** | `/api/admin/users` | 用户管理（类级 `@PreAuthorize("hasRole('ADMIN')")`）：**列表分页**（`?page=&size=&search=`，search 在 DB 层按姓名/邮箱/公司过滤）、`GET /{id}`、`PUT /{id}/status`、`PUT /{id}/role` |
 | **OperationLogController** | `/api/admin/logs` | 审计日志分页查询，支持 `action`+`targetType` 过滤，按 `createdAt` 倒序 |
 | **SystemSettingController** | `/api/public/settings`、`/api/admin/settings` | 系统设置 KV。公开仅 SITE 分组；管理端按 group 查询/批量更新 |
@@ -300,7 +301,7 @@ klearvoy-main/
 |---|---|
 | **AuthService** | `register`(邮箱查重→BCrypt→默认 USER/enabled=false→写 OperationLog)；`login`(先 `LoginRateLimiter.checkAllowed`→`AuthenticationManager.authenticate`→签发带 role JWT→写 LOGIN 日志)；`getCurrentUser/getUserById/getAllUsers/updateUserStatus/updateUserRole`(均写 OperationLog)；`getClientIp`(X-Forwarded-For→X-Real-IP→getRemoteAddr) |
 | **ProductService** | 最复杂。`createProduct`(companyCode 唯一性+Series 关联+imagePaths JSON)、`copyProduct`(自动生成 `-副本`/`-副本2` 唯一编码)、`updateProduct`(partial 仅非 null 更新)、`getAllProducts/getProductById/getProductByCompanyCode/searchProducts/getProductsByMaterial/getProductsByStatus/checkCompanyCodeExists/batchDeleteProducts`、`exportProductsCsv`(流式+`csvEscape`)；辅助 `getMaterialNameMap/getInstallationMethodNameMap` 供 `ProductResponse.fromEntity` 装配 |
-| **FileService** | 文件类型白名单：图片(jpg/png/gif/webp,10MB)、视频(mp4/avi/mov/wmv/flv,500MB)、文档(pdf/doc/xls/ppt/txt,50MB)；`uploadFile/batchUpload`(校验→AliOssUtil→落 FileRecord)、`getPresignedUrl`(1h 直传)、`confirmFileUpload`(前端直传后落库)、`validateFile`(按 businessType 选扩展名与最大尺寸) |
+| **FileService** | 文件类型白名单：图片(jpg/png/gif/webp,10MB)、视频(mp4/avi/mov/wmv/flv,500MB)、文档(pdf/doc/xls/ppt/txt,50MB)；`uploadFile/batchUpload`(校验→AliOssUtil→落 FileRecord)、`validateFile`(按 businessType 选扩展名与最大尺寸)、`getDownloadUrl`(敏感文档签 10 分钟预签名 GET)、`listAllFiles`。⚠️ 直传那条链路（原 `getPresignedUrl` / `confirmFileUpload`）已于 2026-09-20 整体删除，**上传只剩 multipart 一条路**，于是 `FileMagicValidator` 的真实文件头校验覆盖 **100%** 的上传（此前它只在服务端能拿到字节的路径上有效） |
 | **ContactService** | `createContact`(公开)、`getAllContacts/getContactById/updateContactStatus(含 adminReply)/deleteContact/getContactsByStatus/getAllContactsForExport` |
 | **CaseService / NewsService** | 模式相似：`getPublished`(公开)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()`。<br>⚠️ **公开排序两者不同，别写成一样**：案例是 `sortOrder asc → createdAt desc`（表里没有 `publishedAt` 列）；**新闻是 `sortOrder asc → publishedAt desc → createdAt desc`**——多出来的 `publishedAt` 是 OP-14 加的对齐项，因为前台显示的就是 `publishedAt`，只按 `createdAt` 排会出现「显示的日期不是排序依据」。派生查询名因此长得不一样（见 §5.6） |
 | **SystemSettingService** | `@PostConstruct initDefaultSettings()` 首次启动注入默认配置(site_name/contact_email/upload_max_size_mb/registration_approval/jwt_expiration_hours 等，分 SITE/UPLOAD/SECURITY)；`getAll(group)`、`getByKey/getValue(key,defaultValue)`、`batchUpdate(Map)` |
@@ -357,7 +358,7 @@ klearvoy-main/
 ### 5.7 DTO 数据传输对象
 
 - **request/**（共 **14** 个，带 `@Valid` 校验）：`LoginRequest`、`RegisterRequest`、`ProductCreateRequest`、`ProductUpdateRequest`、`DictCreateRequest`(系列/材质/安装方式通用)、`DictUpdateRequest`、`NewsRequest`、`CaseRequest`、`ContactCreateRequest`、`ContactReplyRequest`、`UserRoleRequest`、`UserStatusRequest`、`SettingsUpdateRequest`、`AdminResetPasswordRequest`。
-- **response/**（共 **14** 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`DictResponse`、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`PresignedUrlResponse`(OSS 预签名 PUT URL)、`DownloadUrlResponse`(预签名 GET URL，供下载)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`。
+- **response/**（共 **13** 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`DictResponse`、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`DownloadUrlResponse`(预签名 GET URL，供下载)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`。（原第 14 个 `PresignedUrlResponse` 随直传链路于 2026-09-20 删除）
 
 > ⚠️ **更新类请求必须带 `version`**（V6 起的乐观锁）：缺失或与库中不一致一律 409。契约里它被标成**可选**（springdoc 的 `required` 只来自 Jakarta 校验注解），所以前端用 `Contract<…>` 把它显式加回必填——见 §7。
 
@@ -432,7 +433,7 @@ klearvoy-main/
 - 阿里云 OSS 客户端封装。
 - **生命周期**：`@PostConstruct init()` 根据 `isConfigured()` 判断是否真建 OSSClient，未配置时进入 mock 模式（返回 `https://mock-oss.example.com/...`），开发零配置可跑；`@PreDestroy destroy()` 关闭客户端。
 - **业务类型 → 存储路径映射**（静态 Map）：avatar→`images/avatar/`、products→`images/products/`、videos→`videos/products/`、document→`files/document/`、其他→`files/other/`。
-- **核心方法**：`generateFileName`(UUID 去横线+原后缀)、`upload(MultipartFile,businessType)`/`upload(InputStream,businessType,fileName)`、`generatePresignedUrl(businessType,fileName,expirationSeconds)`(返回 `uploadUrl/fileUrl/filePath/fileName/expirationSeconds` 五元组)、`delete(filePath)`、`exists(filePath)`、`getFileSize(filePath)`。
+- **核心方法**：`generateFileName`(UUID 去横线+原后缀)、`upload(MultipartFile,businessType)`/`upload(InputStream,businessType,fileName)`、`generatePresignedDownloadUrl(filePath,sensitive,expirationSeconds)`（**读**方向：敏感文档的限时下载链接，`FileService.getDownloadUrl` 唯一调用方）、`delete(filePath)`、`exists(filePath)`、`getFileSize(filePath)`（后两个还被 `OssReconciliationRunner` 的正向对账用）。⚠️ 原 `generatePresignedUrl`（**写**方向的直传 URL）已随直传链路于 2026-09-20 删除——**读**方向的预签名必须保留，它是私有桶文件的唯一入口。
 
 ### 5.10 认证与安全协作流程
 
@@ -457,13 +458,13 @@ klearvoy-main/
 
 ### 5.11 测试结构
 
-- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(18) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/`(1) / `exception/`(1) / `security/`(1)。
-- **规模**：**40 个测试类 / 299 用例**（2026-09-18 实测）。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。
+- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(17) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
+- **规模**：**38 个测试类 / 280 用例**（2026-09-20 实测）。⚠️ `find src/test/java -name "*.java"` 会数出 **39** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例：`FileConfirmIntegrationTest` 整类 6 个、`FileServiceTest` 9 个、`FileControllerTest` 4 个。**测试数下降不等于覆盖变差**——被删的都是"专测已不存在端点"的用例。）
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
 - **两类测试，别混为一谈**：
   - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
-  - **真实容器**（5 个类标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`FileConfirmIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`。
-- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 5 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）这几类只在真实链路上才暴露的问题。
+  - **真实容器**（4 个类标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
+- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 4 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）这几类只在真实链路上才暴露的问题。
 - ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（7 个类通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 - **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、以及运维侧（systemd / Nginx / 证书）。
 
@@ -569,11 +570,14 @@ MySQL 8.x
 > 与 `lib/cases.ts` 的 `caseDetailPath`（列表卡片与 sitemap 共用）。接线守卫在
 > `lib/detail-pages.test.ts`。
 
-**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **299** 用例（数据层正确性）互补。
+**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **280** 用例（数据层正确性）互补。
 - 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
-- 覆盖页：首页 `/`、产品列表 `/products`、产品详情 `/products/1`、案例 `/cases`、案例详情 `/cases/1`、新闻 `/news`、新闻详情 `/news/1`、后台 `/admin`（共 8 页）。详情页 id 可用 `SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 换成库里真实存在的记录，以覆盖"真实内容"而不只是"正确地 404"。
+- 覆盖页：首页 `/`、产品列表 `/products`、产品详情、案例 `/cases`、案例详情、新闻 `/news`、新闻详情、后台 `/admin`（共 8 页）。三个详情页的 id **不写死**：跑页面之前先从后端解析库里真实存在的记录（`SMOKE_API_BASE`，缺省 `http://127.0.0.1:8080`，超时 2 秒）；`SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 显式给出时优先、跳过解析。
+  - **端点与响应形状必须按实际接口来**（2026-09-20 前这段整段写错、且靠静默降级掩盖了）：`products` → `GET /api/products?size=1`，id 在 `data.content[0].id`（分页 `ApiResponse<Page<T>>`）；`cases` / `news` → `GET /api/public/cases` / `/api/public/news`，id 在 `data[0].id`（`ApiResponse<List<T>>`，**不是**分页）。两种形状都认。
 - 断言：`status < 500` + `title` 非空 + `main/h1` 存在 + 真实运行时错误为 0。
 - **错误分级**（关键）：后端未起造成的 `fetch failed` / `ERR_CONNECTION_REFUSED` 等是"网络噪声"，标 ⚠ 警告、不判失败；`pageerror`（未捕获异常）与真实 `console.error` 才标 ! 判失败。这样后端缺席时仍能验证"页面没崩"，后端就绪时又能暴露真实问题。
+- **详情页覆盖三态**（比"渲染不崩"更严，专治"只验了 not-found 页却报通过"）：① 后端未起（`fetch` 抛异常）→ ⚠ 未覆盖、不计失败；② 该资源暂无数据（200 且列表为空）→ ⚠ 未覆盖、不计失败；③ **runner 自己的假设失效**（非 2xx，或 200 但形状变了拿不到 id）→ ✗ **计失败**。另有两种真 bug 同样判 ✗：「解析到 id 却返回 404」与「导航失败（`page.goto` 抛异常，`status='ERR'`）」。收尾固定打印一行 `详情页覆盖：产品 ✓(id=19) / 案例 ⚠(该资源暂无数据) / …`。
+  - ⚠️ 判据只能落在**响应码与数据形状**上，**不许**用"能不能解析出 id"把 ③ 兜底成 ⚠ —— 那正是 2026-09-20 之前把"三个详情页从未真正被覆盖"盖成 `8/8 通过` 的写法。同理，`status='ERR'` 必须在 `detailStatus()` 的**最前**判定（早于 `resolved` 分支），否则页面已 FAIL、覆盖率行却打出 `✓`。
 - 依赖 `puppeteer-core`（devDependency，**不打包浏览器、零下载**，只连本机已装 Chrome），不污染生产 bundle。
 
 **后台页面回归冒烟（admin smoke runner）**：`klearvoy-web/scripts/admin-smoke.mjs`（OP-12，v2.27 落地），命令 `npm run smoke:admin`（`SMOKE_START_DEV=1` 时自动起 `next dev -p 3211`）。
@@ -628,7 +632,7 @@ MySQL 8.x
 
 ### 6.3 公共组件
 
-共 **19 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。
+共 **22 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。
 
 | 组件 | 职责 |
 |---|---|
@@ -641,6 +645,9 @@ MySQL 8.x
 | **FileUpload** | `forwardRef` 拖拽上传：drag&drop+点击、进度条(XHR `upload.onprogress`)、预览(Blob URL)、删除、卸载清理、`useImperativeHandle` 暴露 `uploadFiles()` |
 | **GoogleAnalytics** | GA 脚本加载（仅在配了 `NEXT_PUBLIC_GA_ID` 时注入），`lib/analytics.ts` 的 `window.gtag` 调用依赖它 |
 | **LanguageSwitcher** | 10 语言下拉，每语言自绘 SVG 国旗；切换写 localStorage + `language` cookie(max-age 1 年,SameSite=Lax) 同步 SSR |
+| **auth/AuthField** | 「标签 + 子控件 + 错误行」三件套（2026-09-20 从 `register` 的局部 `Field` 提升）。**错误行自带 `role="alert"` 与稳定 id `${id}-error`**，控件的 `aria-describedby` 指向它。⚠️ 三张表单（login / register / contact）**一律走它**——此前 contact 是唯一"提交失败读屏静默"的表单（只有 label 关联、没有 aria 三件套），把结构收敛到一处就不会再出现某个表单漏挂 |
+| **auth/AuthErrorBanner** | 表单级错误条（`role="alert"`），空值时整条不渲染。⚠️ **只给 login / register 用**：contact 走的是自己的 `submitStatus` 面板，语义不同，不要套 |
+| **auth/AuthBrandPanel** | 登录/注册页右侧深色品牌栏（`#18181b` + `opacity-30` 径向渐变 + `h2` KLEARVOY），只把 eyebrow / 副标题参数化。背景用内联 `style` 是因为多重 `radial-gradient` 无法用类名表达 |
 | **admin/AdminDialog** | 后台弹窗原语（OP-18 抽出）：`role="dialog"` + `aria-modal`、Escape 关闭、**焦点管理**（打开后 Tab 不会跑到背景、关闭后焦点归位）。抽出来之前后台有 3 个手写弹窗，都只有"点遮罩关闭 + 停止冒泡" |
 | **admin/ListState** | 后台列表共用的加载/错误状态：`ListLoading`（骨架条，替代"加载中…"文字）+ `InlineError`（错误条 + 重试/关闭）。**后台列表页一律用它**，别各写一份 |
 | **admin/ProductForm** | 产品新增/编辑表单：companyCode 失焦校验、多图上传/排序/设主图、`FileUploadRef` 触发 pending 上传，导出 `ProductFormData` |
@@ -662,7 +669,7 @@ MySQL 8.x
 - **双通道鉴权**：`request()` 统一 `credentials: 'include'`(生产同源由 httpOnly JWT cookie 处理)；`getHeaders()` 额外注入 `Authorization: Bearer <localStorage token>`(本地跨端口 :3000→:8080)。
 - `handleResponse()`：读 `X-New-Token` 响应头刷新 localStorage(续期)；`translateErrorCode()` 用 i18n `auth.errors.*` 翻译后端错误码与字段级 validation 错误。
 - `uploadFile()` 用 **XMLHttpRequest** 支持 `upload.onprogress` 进度。
-- 接口分组：Auth、Products(CRUD+分页/搜索/分类/排序+copy+batchDelete+checkCompanyCode+exportUrl)、Contacts、Files(presignedUrl+confirm+upload+getByBusinessType+delete+getAll)、字典(Series/Materials/InstallationMethods)、Admin(users+settings+publicSettings+operationLogs)、CMS(Cases/News)。
+- 接口分组：Auth、Products(CRUD+分页/搜索/分类/排序+copy+batchDelete+checkCompanyCode+exportUrl)、Contacts、Files(upload+batchUpload+getByBusinessType+getById+delete+getAll+downloadUrl+adminList)、字典(Series/Materials/InstallationMethods)、Admin(users+settings+publicSettings+operationLogs)、CMS(Cases/News)。
 
 #### lib/auth.tsx
 - `AuthProvider` + `useAuth` Context。
@@ -678,14 +685,24 @@ MySQL 8.x
 - **`mutate`** 供乐观更新（改一行状态不必重取整页）；**`setError`** 供页面自己的操作失败（删除/保存失败）复用同一条横幅。
 - 守卫：`lib/useAdminFetch.test.tsx`（6 用例）+ `lib/noEffectSetState.test.ts`（4 用例，全仓不得再出现该规则的 disable）。
 
+#### lib/useFormState.ts
+- 三张表单（login / register / contact）共用的**表单状态机 + 校验口径唯一来源**（2026-09-20 收敛）。`.ts` 文件、不含 JSX。
+- 纯函数：`EMAIL_PATTERN` / `isEmail`（邮箱格式的**唯一口径**，此前同一份正则散在 4 个文件里）、`hasErrors`、`withoutField`、`fieldClass`。
+- Hook：`useFormState<T>(initial)` → `{ values, setValues, errors, setErrors, isSubmitting, setIsSubmitting, handleChange, clearFieldError }`。`handleChange` 同时更新值并清掉该字段错误。
+- ⚠️ **`withoutField` 在该字段本来没错误时必须返回同一个对象引用**：调用点是 `setErrors(prev => withoutField(prev, name))`，每次新建对象会让"改输入"这个高频动作每次都触发一次多余渲染。这是本模块唯一"看起来可以省掉"、实则有测试钉住的地方。
+- ⚠️ **`fieldClass` 的 `extra` 是"替换"而不是"叠加"横向内边距**：login 的输入框左侧有图标，传 `ps-10 pe-4`；若 `px-4` 与 `ps-10` 同时出现，谁生效取决于生成 CSS 的顺序，不可控。
+- 守卫：`lib/useFormState.test.ts`（9 用例）；`lib/emailPattern.test.ts`（2 用例）扫 `app`/`components`/`lib`，**除本文件外不得再出现邮箱正则字面量**（带防空转断言 `MIN_FILES`）。
+
 #### lib/admin-theme.ts
-共享内联样式常量(基于 `var(--admin-*)`)：`adminText`/`adminTextSecondary`/`adminTextMuted`/`gradientBtn`(135deg `#06d6f0`→`#a855f7`)/`adminInputStyle`/`adminErrorStyle`/`adminSuccessStyle`。
+共享内联样式常量(基于 `var(--admin-*)`)：`adminText`/`adminTextSecondary`/`adminTextMuted`/`adminInputStyle`/`adminErrorStyle`/`adminSuccessStyle`。
+⚠️ 旧稿还列着 `gradientBtn`（135deg `#06d6f0`→`#a855f7`）——**它已随 OP-40 删除**（零调用，且青紫渐变是全站明令禁止的第三套配色，守卫 `lib/design.test.ts` 会拦）。
 
 #### lib/analytics.ts
 `trackEvent({action,category,label,value})` 与 `trackPageView(url)`：调 `window.gtag`，GA 未加载优雅降级；含 `Window.gtag` 全局类型声明。
 
 #### lib/contact-form.ts
-`ContactFormData`/`FormErrors` 接口；`validateForm`(name≥2/email 正则/message≥10)；`isFormValid()`。
+`ContactFormData`/`FormErrors` 接口；`validateForm`(name≥2 / email 走 `lib/useFormState.ts` 的 `EMAIL_PATTERN` / message≥10)；`isFormValid()`。
+⚠️ 校验结果用**稳定错误码**（`required`/`tooShort`/`emailInvalid`）而非英文句子——文案在组件层用 `t()` 翻译（OP-54③）。
 
 #### 其余模块（旧稿没有，按需查阅）
 
@@ -868,9 +885,15 @@ MySQL 8.x
   `lib/a11y.test.ts`（4 用例）拦"`<button>` 包住块级/标题元素"以及**整卡入口的覆盖式形状**
   （绝对定位铺满 + `aria-label` + 自闭合——**关键在形状不在标签名**，OP-09 起整卡入口是 `<Link>`）；
   `lib/detail-pages.test.ts`（8 用例）拦详情页接线四件事（路由存在 / 段下无段级 `loading.tsx` /
-  详情页非客户端组件且必须 `notFound()` / 覆盖式链接数 == 详情路径调用数）。
+  详情页非客户端组件且必须 `notFound()` / 覆盖式链接数 == 详情路径调用数）；
+  `lib/emailPattern.test.ts`（2 用例）拦"邮箱正则又被手写一份"——扫 `app`/`components`/`lib`，
+  **只放行定义处 `lib/useFormState.ts`**（按相对路径精确匹配），带防空转断言。
   前两者的扫描器共用 `lib/sourceScan.ts`（`noEffectSetState` 刻意**不**去注释——要抓的东西就在注释里）。
   **别把守卫关掉**——那等于把口径退回成口头约定。
+- **组件级测试（2026-09-20 补齐 OP-56 遗留的"表单校验"那一层）**：`app/login/page.test.tsx`（6）、
+  `app/register/page.test.tsx`（5）、`app/contact/ContactClient.test.tsx`（4）。断言用**可访问名**
+  （`getByLabelText` / `getByRole('alert')`），不用 `container.querySelector`；contact 那条专门比对
+  **错误行的 `id` 与输入框 `aria-describedby` 互相指向**，而不只是"有 `role="alert"`"。
 
   > ⚠️ **上列用例数是 2026-09-18 实跑 `vitest` 得到的**（design 16 / rtl 4 / icon 3 / navTheme 6 /
   > noEffectSetState 4 / a11y 4 / detail-pages 8 / useAdminFetch 6）。**不要用 `grep -c "it("` 数**——
@@ -894,7 +917,7 @@ app/layout.tsx
 - `AdminRoute` → `useAuth()`
 - `Navbar` → `useAuth()` + `useTranslation()`
 - `ProductForm` → `apiClient`（字典/产品接口）
-- `FileUpload` → `apiClient.getPresignedUrl()` / `confirmFileUpload()`
+- `FileUpload` → `apiClient.uploadFile()`（multipart `POST /api/files/upload`，XHR 带 `upload.onprogress`）
 
 ---
 
@@ -923,16 +946,18 @@ app/layout.tsx
 - 滑动续期：后端 `JwtAuthenticationFilter` 在剩余半生命周期时下发 `X-New-Token` 响应头，前端 `handleResponse` 自动刷新 localStorage。
 - 错误码翻译：后端返回机器码(`getCode()` 返回枚举名) → 前端 `translateErrorCode(code)` 用 i18n `auth.errors.<code>` 翻译。
 
-### 文件直传流程（推荐）
+### 文件上传流程（服务端中转，唯一路径）
 
 ```
-1) 前端 → GET /api/files/presigned-url?businessType=product&fileName=xx.jpg
-   ← 返回 { uploadUrl(PUT), fileUrl(最终访问), filePath(OSS key), fileName, expirationSeconds }
+1) 前端 → POST /api/files/upload（multipart/form-data：file + businessType [+ businessId] [+ sensitive]）
+   ← 后端：类型/大小白名单 → FileMagicValidator 真实文件头校验 → AliOssUtil.upload → 落 FileRecord
+   ← 返回 FileResponse（含 fileUrl；敏感文件不回传 URL）
 
-2) 前端 → PUT uploadUrl，Body = 文件二进制（XHR upload.onprogress 进度）
-
-3) 上传成功 → POST /api/files/confirm（fileUrl/filePath/originalName/businessType/... 落库）
+2) 敏感文档（含密钥/凭据）→ GET /api/files/{id}/download-url（ADMIN）
+   ← 返回 10 分钟限时预签名 GET URL，每次请求重新签发
 ```
+
+⚠️ **2026-09-20 起不再有"客户端直传 OSS"这条链路**（原 `GET /api/files/presigned-url` + `POST /api/files/confirm` 已整体删除）。删除理由：① 前端**零调用方**（后台上传一直走 multipart）；② 服务端拿不到字节流就做不了真实文件头校验（魔数），而预签名 PUT **不签 `Content-Length`**，大小上限在签名层拦不住——等于一条"看着有能力、实际没人用且守不住"的路径；③ 它还是"传了却从不 confirm 的孤儿对象"的唯一来源，删掉后这个窗口在**结构上**关死。`AliOssUtil` 的**读**方向预签名（`generatePresignedDownloadUrl`）必须保留——它是私有桶文件的唯一入口。
 
 ### 文件类型限制
 
@@ -1162,7 +1187,7 @@ location /api/ {
 | ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
 | ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
 | ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
-| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 40 个测试类 / 299 用例，含 5 个真实容器集成测试 |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 38 个测试类 / 280 用例，含 4 个真实容器集成测试 |
 | ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `JWT_COOKIE_SECURE` 覆盖 |
 | ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
 
@@ -1180,4 +1205,4 @@ location /api/ {
 
 ---
 
-*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。当前基线：后端 11 实体 / **13** 控制器 / **14** 服务 / 11 仓库 / **14+14** DTO / **40 测试类 299 用例**；前端 **26 页面 / 19 组件** / 10 语言 / **265 用例（29 文件）**。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
+*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。当前基线：后端 11 实体 / **13** 控制器 / **14** 服务 / 11 仓库 / **13+14** DTO / **38 测试类 280 用例**；前端 **26 页面 / 22 组件** / 10 语言 / **305 用例（34 文件）**。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ 本轮顺手**修正了一个口径**：此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 38 才是真实测试类数——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
