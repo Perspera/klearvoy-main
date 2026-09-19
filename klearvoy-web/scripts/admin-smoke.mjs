@@ -31,6 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
+import { waitForHydration, noHydrationMessage } from './hydration.mjs';
 
 const BASE = (process.env.SMOKE_ADMIN_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const START_DEV = process.env.SMOKE_START_DEV === '1';
@@ -282,6 +283,12 @@ async function main() {
       if (resp.status() >= 400) failures.push(`HTTP ${resp.status()}`);
       // 仍在登录页 = 登录态注入没生效，后面的断言都没有意义
       if (page.url().includes('/login')) failures.push('被重定向到 /login（登录态注入失效）');
+
+      /* OP-89：先确认页面真的水合了。
+         没水合时下面每一条断言都必然失败，且失败文案会指向"页面上没有某段文本"——
+         看起来像页面文案写错，真因却在客户端 JS 没跑（典型：访问 origin 与 dev origin
+         不一致，Next 16 拦掉跨源 /_next dev 资源）。这条守卫把那个误导性表象掐掉。 */
+      if (!(await waitForHydration(page))) failures.push(noHydrationMessage(targetUrl));
 
       await waitSettled(page);
       notes.push('取数已终态');
