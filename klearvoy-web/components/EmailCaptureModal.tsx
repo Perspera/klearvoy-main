@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
 import { useFocusTrap } from '@/lib/useFocusTrap';
+import { isEmail } from '@/lib/useFormState';
 import { Check, Download } from '@/components/icons';
 
 interface EmailCaptureModalProps {
@@ -73,15 +74,13 @@ export default function EmailCaptureModal({
 
   if (!isOpen) return null;
 
-  const validateEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) {
       setError(t('emailCapture.emailRequired'));
       return;
     }
-    if (!validateEmail(email.trim())) {
+    if (!isEmail(email.trim())) {
       setError(t('emailCapture.emailInvalid'));
       return;
     }

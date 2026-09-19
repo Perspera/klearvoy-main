@@ -5,6 +5,8 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
+import { useFormState, fieldClass } from '@/lib/useFormState';
+import AuthField from '@/components/auth/AuthField';
 import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
@@ -30,17 +32,10 @@ const ContactClient: React.FC = () => {
   const prefillSubject = searchParams.get('subject') ?? '';
   const prefillMessage = searchParams.get('message') ?? '';
 
-  const [formData, setFormData] = useState<ContactFormData>(() => ({
-    name: '',
-    email: '',
-    phone: '',
-    company: '',
-    subject: prefillSubject,
-    message: prefillMessage,
-  }));
+  // 表单状态机（values/errors/isSubmitting + handleChange/clearFieldError）收敛到 lib/useFormState.ts，
+  // 与 login/register 共用同一套"改输入即清该字段错误"的逻辑，不再各写一份。
+  const { values: formData, setValues, errors, setErrors, isSubmitting, setIsSubmitting, handleChange, clearFieldError } = useFormState<ContactFormData>(() => ({ name: '', email: '', phone: '', company: '', subject: prefillSubject, message: prefillMessage }));
   const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>(prefill.subjectKey ?? '');
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
   const [isCustomizeRequest, setIsCustomizeRequest] = useState(prefill.showCustomizeNotice);
@@ -50,21 +45,16 @@ const ContactClient: React.FC = () => {
     // OP-54③：哨兵值改为稳定的错误码比对（validateForm 现返回错误码而非英文句子）
     const fieldErrors = validateForm({ name: name === 'name' ? value : 'x', email: name === 'email' ? value : 'x@y.z', message: name === 'message' ? value : 'valid message content' });
     if (fieldErrors[name as keyof FormErrors]) setErrors(prev => ({ ...prev, [name]: fieldErrors[name as keyof FormErrors] }));
-    else setErrors(prev => { const n = { ...prev }; delete n[name as keyof FormErrors]; return n; });
-  }, []);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target; setFormData(prev => ({ ...prev, [name]: value }));
-    if (errors[name as keyof FormErrors]) setErrors(prev => { const n = { ...prev }; delete n[name as keyof FormErrors]; return n; });
-  };
+    else clearFieldError(name);
+  }, [setErrors, clearFieldError]);
 
   const handleSubjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const key = e.target.value as SubjectKey | ''; setSubjectKey(key);
-    if (key) setFormData(prev => ({ ...prev, subject: t(`contact.subjects.${key}`) }));
-    else setFormData(prev => ({ ...prev, subject: '' }));
+    if (key) setValues(prev => ({ ...prev, subject: t(`contact.subjects.${key}`) }));
+    else setValues(prev => ({ ...prev, subject: '' }));
   };
 
-  const resetForm = () => { setFormData({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
+  const resetForm = () => { setValues({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSubmitStatus('idle'); setStatusMessage('');
@@ -78,7 +68,7 @@ const ContactClient: React.FC = () => {
     finally { setIsSubmitting(false); }
   };
 
-  const ic = (name: string) => `w-full px-4 py-3 bg-white border rounded-2xl text-sm transition-all duration-200 ${errors[name] ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200'}`;
+  const ic = (name: string) => fieldClass(!!errors[name]);
 
   // 传组件引用而不是 SVG 路径字符串：换图标库时只改 import，调用点一行不动。
   const infoIcon = (Icon: React.ComponentType<IconProps>) => (
@@ -181,16 +171,21 @@ const ContactClient: React.FC = () => {
                       <label className="sr-only" htmlFor="website">Website</label>
                       <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={formData.website ?? ''} onChange={handleChange} />
                     </div>
-                    <div>
-                      <label htmlFor="name" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.name')} <span className="text-red-400">*</span></label>
-                      <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} className={ic('name')} placeholder={t('contact.name')} />
-                      {errors.name && <p className="mt-1.5 text-xs text-red-500">{errors.name === 'required' ? t('contact.nameRequired') : t('contact.nameTooShort')}</p>}
-                    </div>
-                    <div>
-                      <label htmlFor="email" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.emailLabel')} <span className="text-red-400">*</span></label>
-                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} className={ic('email')} placeholder="your@email.com" />
-                      {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email === 'required' ? t('contact.emailRequired') : t('contact.emailInvalid')}</p>}
-                    </div>
+                    {/*
+                      contact 此前是三个表单里唯一"提交失败读屏静默"的：name/email/message 的错误行
+                      只有 `className`、既没有 role="alert" 也没有稳定 id，对应输入框也没有
+                      aria-invalid/aria-describedby（login/register 三件套齐全）。所以这里改用
+                      AuthField 并补齐 aria——**这不是重构顺带引入的副作用，而是把 contact 补齐到与
+                      login/register 同一口径**（OP-36 当初要消灭的正是这种形状）。
+                      必填星号随之从 `<span>*</span>` 归一为 AuthField 的 `ms-0.5`（+2px 间距），
+                      逻辑属性写法与本仓方向类口径一致，属有意接受。
+                    */}
+                    <AuthField id="name" label={t('contact.name')} req err={errors.name ? (errors.name === 'required' ? t('contact.nameRequired') : t('contact.nameTooShort')) : undefined}>
+                      <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('contact.name')} />
+                    </AuthField>
+                    <AuthField id="email" label={t('contact.emailLabel')} req err={errors.email ? (errors.email === 'required' ? t('contact.emailRequired') : t('contact.emailInvalid')) : undefined}>
+                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} className={ic('email')} placeholder="your@email.com" />
+                    </AuthField>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label htmlFor="phone" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.phoneLabel')}</label>
@@ -211,11 +206,9 @@ const ContactClient: React.FC = () => {
                         <ChevronDown size={16} className="absolute end-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                       </div>
                     </div>
-                    <div>
-                      <label htmlFor="message" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.message')} <span className="text-red-400">*</span></label>
-                      <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
-                      {errors.message && <p className="mt-1.5 text-xs text-red-500">{errors.message === 'required' ? t('contact.messageRequired') : t('contact.messageTooShort')}</p>}
-                    </div>
+                    <AuthField id="message" label={t('contact.message')} req err={errors.message ? (errors.message === 'required' ? t('contact.messageRequired') : t('contact.messageTooShort')) : undefined}>
+                      <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'message-error' : undefined} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
+                    </AuthField>
                     <button type="submit" disabled={isSubmitting}
                       className={`btn-primary w-full ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : ''}`}>
                       {isSubmitting ? t('contact.sending') : t('contact.send')}
