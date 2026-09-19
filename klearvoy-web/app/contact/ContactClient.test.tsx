@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import ContactClient from './ContactClient';
+
+/**
+ * 联系表单的组件级测试。
+ *
+ * 锁的是本轮补齐的 ARIA 三件套与校验口径：contact 此前是三个表单里唯一"提交失败读屏静默"
+ * 的那个（错误行无 role/id、输入框无 aria-describedby）。这里把"错误行 role=alert 且
+ * 其 id 正好等于对应输入框的 aria-describedby"作为断言，而不是只断言"有 role=alert"——
+ * 后者在 id 拼错、或 describedby 指向了别的元素时照样绿。
+ */
+
+const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
+const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/api', () => ({ apiClient: { sendContactForm: sendMock } }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
+vi.mock('next/image', () => ({
+  default: (props: Record<string, unknown>) => {
+    const { fill, unoptimized, quality, sizes, preload, ...rest } = props;
+    void fill; void unoptimized; void quality; void sizes; void preload;
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身
+    return <img {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)} />;
+  },
+}));
+
+describe('ContactClient 表单校验', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const submitBtn = () => screen.getByRole('button', { name: 'contact.send' });
+  // 必填标签后带 `*`，用正则做子串匹配
+  const nameInput = () => screen.getByLabelText(/contact\.name/);
+  const emailInput = () => screen.getByLabelText(/contact\.emailLabel/);
+  const messageInput = () => screen.getByLabelText(/contact\.message/);
+
+  it('空表单提交 → name/email/message 三个 required 都出现，且不发请求', async () => {
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.click(submitBtn());
+
+    expect(screen.getByText('contact.nameRequired')).toBeTruthy();
+    expect(screen.getByText('contact.emailRequired')).toBeTruthy();
+    expect(screen.getByText('contact.messageRequired')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱格式错误 → contact.emailInvalid', async () => {
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'bad');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    expect(screen.getByText('contact.emailInvalid')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('错误行 role=alert 的 id 正好等于输入框的 aria-describedby（补齐的 ARIA 三件套）', async () => {
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'bad');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    // 只触发邮箱一处错误 → 场上恰好一个 alert
+    const alert = screen.getByRole('alert');
+    expect(alert.id).toBe('email-error');
+    expect(emailInput().getAttribute('aria-invalid')).toBe('true');
+    expect(emailInput().getAttribute('aria-describedby')).toBe(alert.id);
+  });
+
+  it('合法提交 → sendContactForm 被调用一次', async () => {
+    sendMock.mockResolvedValue({ success: true, message: '' });
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+    expect(sendMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'John', email: 'john@acme.com', message: 'This is a valid message content' }),
+    );
+  });
+});

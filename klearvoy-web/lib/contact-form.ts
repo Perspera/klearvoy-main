@@ -1,3 +1,5 @@
+import { EMAIL_PATTERN } from './useFormState';
+
 export interface ContactFormData {
   name: string;
   email: string;
@@ -41,7 +43,8 @@ export const validateForm = (data: ContactFormData): FormErrors => {
 
   if (!data.email.trim()) {
     errors.email = 'required';
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+  } else if (!EMAIL_PATTERN.test(data.email)) {
+    // 邮箱口径收敛到 lib/useFormState.ts 的 EMAIL_PATTERN（此前这里是第 3 份重复正则）。
     errors.email = 'emailInvalid';
   }
 

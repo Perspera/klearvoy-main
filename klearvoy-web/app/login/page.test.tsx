@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import LoginPage from './page';
+
+/**
+ * 登录表单的组件级校验测试（OP-56 遗留：本仓此前没有"表单校验"这一层）。
+ *
+ * 用 jsdom：断言的是校验时机、错误文案 key、是否发起请求、跳转目标——不需要真实浏览器。
+ * 全部 mock 掉外部依赖（i18n / 路由 / API / auth），只保留被测表单的真实逻辑。
+ */
+
+const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+const { loginApiMock } = vi.hoisted(() => ({ loginApiMock: vi.fn() }));
+const { authLoginMock } = vi.hoisted(() => ({ authLoginMock: vi.fn() }));
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }));
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: pushMock }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/api', () => ({ apiClient: { login: loginApiMock, register: vi.fn() } }));
+vi.mock('@/lib/auth', () => ({ useAuth: () => ({ login: authLoginMock }) }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
+// 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
+vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
+
+describe('LoginPage 表单校验', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const submitBtn = () => screen.getByRole('button', { name: 'auth.loginButton' });
+  const emailInput = () => screen.getByLabelText('auth.email');
+  const passwordInput = () => screen.getByLabelText('auth.password');
+
+  it('邮箱为空 → 提交报 emailRequired，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailRequired');
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱格式错误 → emailInvalid', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'not-an-email');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('密码为空 → passwordRequired', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordRequired');
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('改输入后该字段的错误消失（useFormState 的核心行为）', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'bad');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
+
+    await user.type(emailInput(), '@example.com');
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('合法输入 → 调 apiClient.login 一次，ADMIN 角色跳 /admin', async () => {
+    loginApiMock.mockResolvedValue({
+      success: true,
+      data: { accessToken: 'tok', user: { id: 1, email: 'admin@klearvoy.com', name: 'Admin', role: 'ADMIN' } },
+    });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'admin@klearvoy.com');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(loginApiMock).toHaveBeenCalledTimes(1));
+    expect(loginApiMock).toHaveBeenCalledWith({ email: 'admin@klearvoy.com', password: 'secret' });
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/admin'));
+    expect(authLoginMock).toHaveBeenCalledWith('tok', expect.objectContaining({ role: 'ADMIN' }));
+  });
+
+  it('接口抛错（非 Error）→ 兜底文案 loginFailed', async () => {
+    loginApiMock.mockRejectedValue('boom');
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('auth.loginFailed'));
+  });
+});

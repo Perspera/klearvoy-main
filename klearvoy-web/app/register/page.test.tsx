@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import RegisterPage from './page';
+
+/**
+ * 注册表单的组件级校验测试（OP-56 遗留）。
+ *
+ * 重点锁三件在"看着没问题"时最容易悄悄坏掉的事：
+ * - 五个必填字段各自的错误 key；
+ * - 密码长度 / 两次一致性 / 邮箱格式三条规则；
+ * - 校验不过时**绝不发起请求**，通过时提交的 name/email/company 已 trim()。
+ */
+
+const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
+const { registerApiMock } = vi.hoisted(() => ({ registerApiMock: vi.fn() }));
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }));
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>{children}</a>
+  ),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/api', () => ({ apiClient: { register: registerApiMock, login: vi.fn() } }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
+// 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
+vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
+
+describe('RegisterPage 表单校验', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const submitBtn = () => screen.getByRole('button', { name: 'auth.registerButton' });
+  // 必填标签后带 `*`，故用正则做子串匹配
+  const nameInput = () => screen.getByLabelText(/auth\.name/);
+  const companyInput = () => screen.getByLabelText(/auth\.company/);
+  const emailInput = () => screen.getByLabelText(/auth\.email/);
+  const passwordInput = () => screen.getByLabelText(/auth\.password/);
+  const confirmInput = () => screen.getByLabelText(/auth\.confirmPassword/);
+
+  it('必填项为空 → 各自报 required，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.click(submitBtn());
+
+    expect(screen.getByText('auth.nameRequired')).toBeTruthy();
+    expect(screen.getByText('auth.emailRequired')).toBeTruthy();
+    expect(screen.getByText('auth.passwordRequired')).toBeTruthy();
+    expect(screen.getByText('auth.confirmPasswordRequired')).toBeTruthy();
+    expect(screen.getByText('auth.companyRequired')).toBeTruthy();
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('密码短于 6 位 → passwordTooShort', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '12345');
+    await user.type(confirmInput(), '12345');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooShort');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('两次密码不一致 → passwordMismatch', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '123456');
+    await user.type(confirmInput(), '654321');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordMismatch');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱格式错误 → emailInvalid', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'bad');
+    await user.type(passwordInput(), 'secret');
+    await user.type(confirmInput(), 'secret');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('通过校验 → 调 apiClient.register，name/email/company 已 trim()', async () => {
+    registerApiMock.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), ' John ');
+    await user.type(companyInput(), ' Acme ');
+    await user.type(emailInput(), ' john@acme.com ');
+    await user.type(passwordInput(), 'secret');
+    await user.type(confirmInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(registerApiMock).toHaveBeenCalledTimes(1));
+    expect(registerApiMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'John', email: 'john@acme.com', company: 'Acme' }),
+    );
+  });
+});
