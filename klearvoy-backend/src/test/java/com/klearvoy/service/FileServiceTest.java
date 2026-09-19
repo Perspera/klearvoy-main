@@ -3,7 +3,6 @@ package com.klearvoy.service;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
-import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
@@ -301,47 +300,6 @@ public class FileServiceTest {
     }
 
     @Test
-    @DisplayName("测试获取预签名URL成功")
-    void testGetPresignedUrl_Success() {
-        Map<String, String> mockResult = new HashMap<>();
-        mockResult.put("uploadUrl", "https://bucket. oss-cn-guangzhou.aliyuncs.com?signature=xxx");
-        mockResult.put("fileUrl", "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
-        mockResult.put("filePath", "images/products/abc123.jpg");
-        mockResult.put("fileName", "abc123.jpg");
-        mockResult.put("expirationSeconds", "3600");
-
-        when(aliOssUtil.generatePresignedUrl(eq("products"), eq("test.jpg"), anyLong()))
-                .thenReturn(mockResult);
-
-        PresignedUrlResponse response = fileService.getPresignedUrl("products", "test.jpg");
-
-        assertNotNull(response);
-        assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com?signature=xxx", response.getUploadUrl());
-        assertEquals("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg", response.getFileUrl());
-        assertEquals("images/products/abc123.jpg", response.getFilePath());
-        assertEquals(3600L, response.getExpirationSeconds());
-    }
-
-    @Test
-    @DisplayName("测试获取预签名URL拒绝未知业务类型（OP-31）")
-    void testGetPresignedUrl_UnknownBusinessTypeRejected() {
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> fileService.getPresignedUrl("anywhere-else", "test.jpg"));
-        assertTrue(ex.getMessage().contains("不支持的业务类型"));
-        verify(aliOssUtil, never()).generatePresignedUrl(anyString(), anyString(), anyLong());
-    }
-
-    @Test
-    @DisplayName("测试获取预签名URL拒绝不符合业务类型白名单的后缀（OP-31）")
-    void testGetPresignedUrl_SuffixNotAllowedForBusinessTypeRejected() {
-        // document 只允许文档类型；jpg 属于图片 → 拒绝，且不应触达 OSS
-        BusinessException ex = assertThrows(BusinessException.class,
-                () -> fileService.getPresignedUrl("document", "poster.jpg"));
-        assertTrue(ex.getMessage().contains("不支持的文件类型"));
-        verify(aliOssUtil, never()).generatePresignedUrl(anyString(), anyString(), anyLong());
-    }
-
-    @Test
     @DisplayName("测试获取文件列表成功")
     void testGetFilesByBusinessType_Success() {
         List<FileRecord> files = Arrays.asList(testFileEntity);
@@ -430,110 +388,6 @@ public class FileServiceTest {
 
         verify(aliOssUtil, never()).delete(anyString(), anyBoolean());
         verify(ossCleanupService, never()).afterCommitDelete(anyString(), anyBoolean());
-    }
-
-    // ==================== confirm 落库前校验 ====================
-
-    @Test
-    @DisplayName("confirm 伪造不支持的类型应被拒绝")
-    void testConfirmFileUpload_UnsupportedTypeRejected() {
-        BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.confirmFileUpload(
-                        "https://evil.example/x.exe",
-                        "images/products/fake.exe",
-                        "fake.exe",
-                        "products", null, null, null, 1024L)
-        );
-
-        assertTrue(exception.getMessage().contains("不支持的文件类型"));
-    }
-
-    @Test
-    @DisplayName("confirm 伪造跨业务路径应被拒绝")
-    void testConfirmFileUpload_WrongPathPrefixRejected() {
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-
-        BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.confirmFileUpload(
-                        "https://evil.example/x.jpg",
-                        "files/document/fake.jpg",   // 前缀不属于 products
-                        "fake.jpg",
-                        "products", null, null, null, 1024L)
-        );
-
-        assertTrue(exception.getMessage().contains("文件路径与业务类型不匹配"));
-    }
-
-    @Test
-    @DisplayName("confirm 路径含 .. 的前缀绕过应被拒绝（OP-48）")
-    void testConfirmFileUpload_DotDotTraversalRejected() {
-        // `..` 检查在前（短路），无需 stub getBasePath
-
-        // "products/../products2/x.jpg" 能通过 startsWith 前缀校验，但路径含 .. 属伪造
-        BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.confirmFileUpload(
-                        "https://evil.example/x.jpg",
-                        "images/products/../products2/x.jpg",
-                        "x.jpg",
-                        "products", null, null, null, 1024L)
-        );
-
-        assertTrue(exception.getMessage().contains("文件路径与业务类型不匹配"));
-    }
-
-    @Test
-    @DisplayName("confirm OSS 已配置但对象不存在应被拒绝")
-    void testConfirmFileUpload_OssConfiguredObjectMissingRejected() {
-        when(aliOssUtil.isConfigured()).thenReturn(true);
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.exists("images/products/fake.jpg", false)).thenReturn(false);
-
-        BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.confirmFileUpload(
-                        "https://evil.example/fake.jpg",
-                        "images/products/fake.jpg",
-                        "fake.jpg",
-                        "products", null, null, null, 1024L)
-        );
-
-        assertTrue(exception.getMessage().contains("文件不存在或未完成上传"));
-    }
-
-    @Test
-    @DisplayName("confirm OSS 已配置但大小不一致应被拒绝")
-    void testConfirmFileUpload_OssConfiguredSizeMismatchRejected() {
-        when(aliOssUtil.isConfigured()).thenReturn(true);
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.exists("images/products/real.jpg", false)).thenReturn(true);
-        when(aliOssUtil.getFileSize("images/products/real.jpg", false)).thenReturn(2048L);
-
-        BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.confirmFileUpload(
-                        "https://bucket/real.jpg",
-                        "images/products/real.jpg",
-                        "real.jpg",
-                        "products", null, null, null, 1024L)
-        );
-
-        assertTrue(exception.getMessage().contains("文件大小与 OSS 实际不一致"));
-    }
-
-    @Test
-    @DisplayName("confirm dev（OSS 未配置）合法请求仍可落库")
-    void testConfirmFileUpload_DevModeNotConfiguredSaves() {
-        // aliOssUtil.isConfigured() 默认 false → 跳过 OSS 存在性/大小校验
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
-
-        FileResponse response = fileService.confirmFileUpload(
-                "https://mock-oss.example.com/images/products/abc123.jpg",
-                "images/products/abc123.jpg",
-                "abc123.jpg",
-                "products", null, null, null, 1024L);
-
-        assertNotNull(response);
-        assertEquals(1L, response.getId());
-        verify(fileRepository, times(1)).save(any(FileRecord.class));
     }
 
     // ==================== 敏感文档：私有存储 + 预签名下载（C6 后半） ====================

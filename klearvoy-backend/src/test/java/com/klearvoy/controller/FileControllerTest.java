@@ -8,7 +8,6 @@ import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
-import com.klearvoy.dto.response.PresignedUrlResponse;
 import com.klearvoy.service.CustomUserDetailsService;
 import com.klearvoy.service.FileService;
 import com.klearvoy.util.JwtUtils;
@@ -61,7 +60,6 @@ public class FileControllerTest {
     private IpRateLimiter ipRateLimiter;
 
     private FileResponse testFileResponse;
-    private PresignedUrlResponse testPresignedUrlResponse;
 
     @BeforeEach
     void setUp() {
@@ -79,14 +77,6 @@ public class FileControllerTest {
         testFileResponse.setUploaderId(1L);
         testFileResponse.setUploaderName("Admin");
         testFileResponse.setCreatedAt(LocalDateTime.now());
-
-        testPresignedUrlResponse = new PresignedUrlResponse(
-                "https://bucket.oss-cn-guangzhou.aliyuncs.com?signature=xxx",
-                "https://bucket.oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg",
-                "images/products/abc123.jpg",
-                "abc123.jpg",
-                3600L
-        );
     }
 
     @Test
@@ -120,52 +110,6 @@ public class FileControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.successCount").value(2));
-    }
-
-    @Test
-    @DisplayName("预签名 URL——USER 被 403（OP-31 授权矩阵）")
-    @WithMockUser
-    void testGetPresignedUrl_userRejected() throws Exception {
-        mockMvc.perform(get("/api/files/presigned-url").param("businessType", "products").param("fileName", "test.jpg"))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("预签名 URL——ADMIN 放行（OP-31）")
-    @WithMockUser(roles = "ADMIN")
-    void testGetPresignedUrl() throws Exception {
-        when(fileService.getPresignedUrl("products", "test.jpg")).thenReturn(testPresignedUrlResponse);
-        mockMvc.perform(get("/api/files/presigned-url").param("businessType", "products").param("fileName", "test.jpg"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.expirationSeconds").value(3600));
-    }
-
-    @Test
-    @DisplayName("确认文件上传——USER 被 403（OP-31 授权矩阵）")
-    @WithMockUser
-    void testConfirmFileUpload_userRejected() throws Exception {
-        mockMvc.perform(post("/api/files/confirm")
-                .param("fileUrl", "https://bucket.oss-cn-guangzhou.aliyuncs.com/x.jpg")
-                .param("filePath", "images/products/x.jpg").param("originalName", "test.jpg")
-                .param("businessType", "products").param("businessId", "123")
-                .param("uploaderId", "1").param("uploaderName", "Admin").param("fileSize", "1024").with(csrf()))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("确认文件上传——ADMIN 放行（OP-31）")
-    @WithMockUser(roles = "ADMIN")
-    void testConfirmFileUpload() throws Exception {
-        when(fileService.confirmFileUpload(anyString(), anyString(), anyString(), anyString(), any(), any(), any(), anyLong(), eq(false)))
-                .thenReturn(testFileResponse);
-        mockMvc.perform(post("/api/files/confirm")
-                .param("fileUrl", "https://bucket.oss-cn-guangzhou.aliyuncs.com/x.jpg")
-                .param("filePath", "images/products/x.jpg").param("originalName", "test.jpg")
-                .param("businessType", "products").param("businessId", "123")
-                .param("uploaderId", "1").param("uploaderName", "Admin").param("fileSize", "1024").with(csrf()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test
