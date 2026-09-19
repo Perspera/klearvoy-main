@@ -53,6 +53,19 @@ logging:
   file:
     path: logs
 
+# OpenAPI 契约（OP-77 的产物来源：`npm run contract:pull` → `contract/openapi.json`）。
+#
+# `writer-with-order-by-keys` **必须开**：契约快照是逐字节入仓、并由
+# `lib/api-contract.test.ts` 做"重新生成 == 入仓文件"的同步守卫的，而 springdoc 默认按
+# **Java 反射顺序**输出 schema 的属性 —— 那个顺序跨 JVM **不保证稳定**。
+#
+# 实测（2026-09-19）：同一个后端进程连拉两次，快照逐字节相同；但换一次启动后重拉，
+# `Page*Response` 的 `totalElements` / `totalPages` 就换了位——于是"重拉快照"凭空产生
+# 十几处与本次改动无关的 diff，正是快照要消灭的那种噪声（真正的契约变更会被它淹掉）。
+# 按 key 排序是确定性的全序，付一次性的顺序变动之后不再抖动。
+springdoc:
+  writer-with-order-by-keys: true
+
 aliyun:
   oss:
     endpoint: oss-cn-guangzhou.aliyuncs.com

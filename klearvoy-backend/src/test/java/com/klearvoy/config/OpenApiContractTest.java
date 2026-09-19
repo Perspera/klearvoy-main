@@ -114,8 +114,26 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.DictResponse.properties.slug.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesSlug.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.imagePath.type", hasItem("null")))
+                // UserResponse / ContactResponse（D1）：判据同上——只看 `V1__baseline.sql` 的列约束。
+                // 其中 role / status / created_at / updated_at 是"DDL 允许 NULL、但应用层总会填"
+                // 的边界（实体有 Java 初值 / @CreationTimestamp），**照样标**：判据只有 DDL 一条，
+                // "应用层总会填"是没有任何测试保证的运行时不变量（一次原生 SQL 导入就能造出 NULL 行）。
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.phone.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.company.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.country.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.position.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.sourceChannel.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.role.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.phone.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.company.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.subject.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.status.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.adminReply.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.createdAt.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.updatedAt.type", hasItem("null")))
                 // 可空字段同时必须保住 format，否则日期/长整型的语义会丢（前端只拿到 string）
                 .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.publishedAt.format").value("date-time"))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.createdAt.format").value("date-time"))
                 // ② 不该标的：列是 NOT NULL，type 必须是**单个字符串**（不是数组）。
                 //    多标会同时坏两件事——调用方被迫写永远走不到的空值分支，
                 //    以及"这个字段一定在"这件事在契约里被抹掉。
@@ -125,6 +143,10 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.components.schemas.DictResponse.properties.name.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.companyCode.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesName.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.email.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.enabled.type").value("boolean"))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.message.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.name.type").value("string"))
                 // ③ 特别容易标错的一个：images 恒为数组——parseImagePaths 把 null/空串折成空数组，
                 //    "空数组"与"null"是两件事，标成可空会让前端去防一个不存在的 null。
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.images.type").value("array"));
