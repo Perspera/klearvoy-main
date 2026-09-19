@@ -68,10 +68,13 @@
 
 ## 验证基线（数字一律当场跑）
 
-- 后端 SB 3.5.16 / Java 21 / Flyway V1~V6 / 测试 H2：`mvn.cmd -B test` **299 全绿**（读
-  `target/surefire-reports/*.txt`）。前端 Next 16 / React 19 / Tailwind v4 / vitest：`npm run test`
-  **279（29 文件）**，组件测试按文件 `@vitest-environment jsdom`（没开 globals，用 `screen` 要自己
-  `afterEach(cleanup)`）；lint **0 errors / 34 warnings**（别修 warnings）；**CI 门禁 = lint 0 errors**。
+- 后端 SB 3.5.16 / Java 21 / Flyway V1~V6 / 测试 H2：`mvn.cmd -B test` **280 全绿 / 38 测试类**
+  （⚠️ `@Nested` 用例只进 `target/surefire-reports/*.xml`、**不进**顶层 `.txt`——38 个 `.txt` 求和
+  只有 264，差额 16 在 `FileMagicValidatorTest`；⚠️ 数测试类别把共用支撑类
+  `config/AuthTestSupport.java` 算进去）。前端 Next 16 / React 19 / Tailwind v4 / vitest：
+  `npm run test` **305（34 文件）**，组件测试按文件 `@vitest-environment jsdom`（没开 globals，
+  用 `screen` 要自己 `afterEach(cleanup)`）；lint **0 errors / 34 warnings**（别修 warnings）；
+  **CI 门禁 = lint 0 errors**。
 - ⚠️ **Flyway 迁移不在测试覆盖内**（H2 + `ddl-auto=create-drop` + `flyway.enabled=false`）→ 人工复核。
   ⚠️ 断言"没有测试"之前先列全测试文件。
 - **真库实测五步**：插数据 → 跑探针 → 删数据并复核行数复原 → 删脚本 → 停后端。
@@ -80,6 +83,8 @@
   ⚠️ **冒烟必须用与 dev origin 一致的 host**（OP-89）：Next 16 拦跨源 `/_next` dev 资源 → 用
   `127.0.0.1:PORT` 会**从不水合**，后台 13 页全红且只报"找不到期望文本"，**看着像文案坏了**。
   ⚠️ `waitSettled` 兜不住 `AdminRoute` 的 `.animate-spin` 骨架。
+  ⚠️ 详情页 id 是**运行时解析**的（三态：后端未起/无数据 → ⚠ 不计失败；runner 自己的假设失效
+  → ✗ 计失败），**别再写死 `'1'`**——写死会让"只在验 not-found 页"也报 8/8。
 
 ## 前端取数
 
@@ -102,8 +107,9 @@
 - 批量替换脚本：对每对 old→new 断言"恰好出现 1 次"；`tsc` 抓不到正则 `[^}]*` 在 `style={{...}}` 第一个
   `}` 截断、**模板字符串 className** 被降级两个坑 → **替换后逐文件看 diff**；改了 `globals.css`
   **先重启 dev server**（旧进程继续服务旧 CSS）。
-- 守卫必须有**反证/防空转断言**，写完**变异验红**；复原走 `git checkout -- <path>` 并核对
-  `git hash-object` == `git rev-parse HEAD:<path>`，别依赖自己拷的 `.bak`。
+- 守卫必须有**反证/防空转断言**，写完**变异验红**；复原**别用 `git checkout -- <path>`**
+  （工作区常有整批未提交改动，会一并抹掉）**也别依赖自己拷的 `.bak`** → 手工改回后核
+  `git hash-object` == 该文件在 `git diff` 里的新侧 blob。
 - **写"时序/竞态"类守卫别 mock 掉被测的那个机制**；**`tsc` 抓不到"守旧的断言"**。
 - **loud 优于 silent**（主线）：未配私有桶时**拒传**敏感文档；**删旧方法**让旧口径变编译错误；
   乐观锁版本号**必填**；新过滤维度加到既有端点而非另开。
