@@ -33,6 +33,25 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
 
+  /**
+   * 允许 `127.0.0.1` 作为 dev origin（OP-89）。
+   *
+   * Next 16 默认只放行 dev server 自己的 origin，对其它来源的 `/_next/**` dev 资源
+   * （含 HMR 的 WebSocket）一律拦截并打印 `Blocked cross-origin request to Next.js
+   * dev resource`。dev server 打印的 origin 是 `localhost:PORT`，于是**用 `127.0.0.1:PORT`
+   * 访问时客户端 bootstrap 直接中止 —— 页面停在 SSR 静态 HTML 上，永远不水合**。
+   *
+   * 实测代价（2026-09-19）：后台冒烟 13 页全红，每页只报"页面上找不到期望文本「概览」"，
+   * 看起来像页面文案写错，真因却是 JS 压根没跑。冒烟 runner 的 `SMOKE_BASE_URL` /
+   * `SMOKE_ADMIN_BASE_URL` 是手填的，`127.0.0.1` 是最顺手的写法 —— 与其在文档里
+   * 提醒"别写 127.0.0.1"，不如让两种写法都对。
+   *
+   * 只登记回环字面量：dev 专属配置，生产构建忽略；放行的也仅限本机。
+   * 另一层兜底是 `scripts/hydration.mjs` 的水合探针 —— 万一还有别的成因让页面不水合，
+   * 它会把"找不到期望文本"换成"页面未完成客户端水合"，不再让人去查页面文案。
+   */
+  allowedDevOrigins: ['127.0.0.1'],
+
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],

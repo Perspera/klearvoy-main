@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
+import { waitForHydration, noHydrationMessage } from './hydration.mjs';
 
 const BASE = (process.env.SMOKE_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const START_DEV = process.env.SMOKE_START_DEV === '1';
@@ -173,12 +174,18 @@ async function main() {
       const status = resp.status();
       const title = await page.title();
       const hasContent = await page.$('main, h1');
+      /* OP-89：页面必须真的水合。现有判据全部建立在"页面是活的"之上，而完全没水合时
+         SSR 静态 HTML 一样 status<500、一样有 <main>/<h1>、一样没有运行时错误 ——
+         "渲染不崩"会在页面根本没跑起来的情况下判绿。 */
+      const hydrationMsg = (await waitForHydration(page)) ? null : noHydrationMessage(targetUrl);
+      if (hydrationMsg) errors.push(hydrationMsg);
       // 噪声判定要等拿到 status 之后再做：404 页在 dev 下多出的那条 script 警告只在 404 时算噪声
       // （见 isDevOnlyNotFoundNoise 的注释——生产模式下实测没有它）。
       // pageerror 永不静音。
       const realErrors = [
         ...pageErrors,
         ...consoleErrors.filter((s) => !isNetworkNoise(s) && !isDevOnlyNotFoundNoise(s, status)),
+        ...(hydrationMsg ? [hydrationMsg] : []),
       ];
       // 200 且能渲染主体 → PASS；3xx 重定向（如 /admin → /login）视为 auth guard 生效 → PASS；
       // 404（资源不存在，页面自身渲染 not-found）→ PASS；500 → FAIL；
