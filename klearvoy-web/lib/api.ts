@@ -27,14 +27,12 @@ export function isLocalAuthMode(): boolean {
  * 换来的东西是**漂移变成编译错误**：后端改名或删字段时 `tsc` 会红，而不是运行时读到
  * `undefined`，也不再需要调用方写 `as unknown as` 把类型系统关掉（`getSeries` 那处就发生过）。
  *
- * 但契约**表达不了全部约束**，所以下面还做两件本地的事：
+ * 但契约**表达不了全部约束**，所以下面还做一件本地的事：
  *
- * 1. **补必填**（`Contract` 的第二个参数）：springdoc 的 `required` 来自 Jakarta 校验注解，
- *    而"运行时一定在"与"服务层才会拒绝"的字段它都表达不了——例如
- *    `ProductUpdateRequest.version` 在契约里是可选的，但后端缺了它一律 409
- *    （`common/VersionGuard`）。这类字段逐个列出并就地写明理由。
- * 2. **补可空**：契约把 `FileResponse.fileUrl` 说成 `string`，而敏感文件实际返回 `null`
- *    （它存私有桶，只能换取限时链接）。照抄契约会得到一个**会骗人的**类型。
+ * **补必填**（`Contract` 的第二个参数）：springdoc 的 `required` 来自 Jakarta 校验注解，
+ * 而"运行时一定在"与"服务层才会拒绝"的字段它都表达不了——例如
+ * `ProductUpdateRequest.version` 在契约里是可选的，但后端缺了它一律 409
+ * （`common/VersionGuard`）。这类字段逐个列出并就地写明理由。
  *
  * 取舍：宁可在这里显式声明"契约没说清的那几处"，也不要把整个接口手抄一遍——
  * 手抄一遍就会漂移，而漂移是静默的。
@@ -44,14 +42,16 @@ export function isLocalAuthMode(): boolean {
  * ——那些模块被服务端组件 import，不能反过来依赖本模块（本模块顶层 `import i18n`
  * 并 `new ApiClient()`，有运行时副作用）。
  *
- * ⚠️ **可空性一律由契约表达**（2026-09-19 收口）：后端已按**数据库列约束**给
- * `NewsResponse`/`CaseResponse`/`DictResponse`/`ProductResponse` 与
- * `UserResponse`/`ContactResponse` 都标了 `@Schema(nullable = true)`，
+ * ⚠️ **可空性一律由契约表达**（2026-09-19 收口，2026-09-20 补齐最后一张）：后端已按
+ * **数据库列约束**给 `NewsResponse`/`CaseResponse`/`DictResponse`/`ProductResponse`、
+ * `UserResponse`/`ContactResponse` 与 `FileResponse` 都标了 `@Schema(nullable = true)`，
  * 前端不再为它们手写 `| null`——契约能表达的就不在本地再声明一遍（两层口径迟早会打架）。
  *
- * 唯一剩下的本地可空声明是 `FileResponse.fileUrl`（理由见其类型定义处）。
- * 它**不是**"契约表达不了"，而是后端漏标：`V5` 已把 `files.file_url` 放开成 NULL，
- * 按同一条判据本该带可空注解。补上之后这里的本地重包也可以删掉。
+ * `FileResponse` 是最后补齐的一张：它的 `fileUrl` 曾被本地重包成 `string | null`，
+ * 理由写的是"契约表达不了"。**那个理由站不住**——`V5` 已把 `files.file_url` 放开成 NULL，
+ * 按同一条判据（只看 DDL）后端本来就该标注解，是漏标。现在本地重包已删，
+ * 唯一改的是把 `fileUrl` 挪进必填名单（实测：值为 null 时**键依然在**，
+ * `FileResponse` 上没有 `@JsonInclude(NON_NULL)`，与 `ProductResponse` 的隐藏字段不同）。
  */
 
 /**
@@ -171,24 +171,26 @@ type ContactCreateRequest = Schemas['ContactCreateRequest'];
 /** 契约已标 `status` 必填（后端 `@Pattern` 三态）；两个调用点本就都传了它。 */
 type ContactReplyRequest = Schemas['ContactReplyRequest'];
 
-type FileResponse = Omit<
-  Contract<
-    Schemas['FileResponse'],
-    | 'id'
-    | 'originalName'
-    | 'fileName'
-    | 'filePath'
-    | 'fileType'
-    | 'businessType'
-    | 'fileSize'
-    | 'suffix'
-    | 'createdAt'
-  >,
-  'fileUrl'
-> & {
-  /** 敏感文件为 null——它存私有区，只能通过 `getDownloadUrl` 换取限时链接。契约写的是 `string`，会骗人。 */
-  fileUrl: string | null;
-};
+/**
+ * 可空性全部来自契约（`fileUrl` / `businessId` / `suffix` / `uploaderId` /
+ * `uploaderName` / `updatedAt` 都带 `| null`），本地只补必填。
+ *
+ * `fileUrl` 进必填名单：值为 null 时**键依然在**（`FileResponse` 没有 `@JsonInclude(NON_NULL)`），
+ * 实测 `GET /api/files/admin/list` 的每一条都带这个键（敏感文档的值是 null）。
+ */
+type FileResponse = Contract<
+  Schemas['FileResponse'],
+  | 'id'
+  | 'originalName'
+  | 'fileName'
+  | 'fileUrl'
+  | 'filePath'
+  | 'fileType'
+  | 'businessType'
+  | 'fileSize'
+  | 'suffix'
+  | 'createdAt'
+>;
 
 type DownloadUrlResponse = Contract<Schemas['DownloadUrlResponse'], 'url' | 'presigned'>;
 
