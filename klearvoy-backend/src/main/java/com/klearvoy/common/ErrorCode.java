@@ -31,6 +31,17 @@ public enum ErrorCode {
     NAME_REQUIRED        ("姓名不能为空",             "Name is required"),
     NAME_TOO_LONG        ("姓名长度不能超过100位",     "Name must be at most 100 characters"),
 
+    // ── Translation（机翻子系统）──
+    /**
+     * 机翻未启用 / 未配置：`translation.enabled=false`（或缺失）时，生成端点返回 **503**，
+     * 明确告知"没配"而不是假装成功（loud 优于 silent）。**不是** 500、也**不是** 200。
+     */
+    TRANSLATION_NOT_CONFIGURED ("机翻功能未启用或未配置",   "Machine translation is not enabled or configured"),
+    /** 翻译服务（上游 LLM）返回不可用：超时/5xx 重试后仍失败、或模型返回不可用输出 → **502**。 */
+    TRANSLATION_UNAVAILABLE    ("翻译服务暂时不可用，请稍后重试", "Translation service is unavailable, please retry later"),
+    /** 同一实体已有在途生成任务（per-entity 在途锁）→ **409**，避免并发重复调用烧钱/覆盖。 */
+    TRANSLATION_IN_PROGRESS    ("该内容的翻译任务正在进行中", "A translation task for this item is already in progress"),
+
     // ── Generic ──
     BAD_REQUEST          ("请求格式错误",             "Bad request"),
     NOT_FOUND            ("资源不存在",               "Not found"),

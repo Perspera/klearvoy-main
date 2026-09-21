@@ -34,12 +34,12 @@ public class Product {
     @Column(name = "company_code", unique = true, nullable = false, length = 50)
     private String companyCode;
     
-    @Column(name = "name_cn", nullable = false, length = 200)
-    private String nameCn;
-    
-    @Column(name = "name_en", nullable = false, length = 200)
-    private String nameEn;
-    
+    // 产品名称与描述已迁到翻译表 product_translations（V7 建表 / V8 搬迁）：
+    // 一行 = 一个产品的一种语言，含 name/description/review_status。
+    // 这里**不再**保留 name_cn/name_en（删掉后所有旧口径 getNameCn()/p.nameCn 都变成
+    // 编译错误，由编译器替我们枚举全部改动点；保留则会形成"名称有两个来源"的静默漂移）。
+    // 名称/描述由服务层按语言批量装载后注入 ProductResponse.translations。
+
     @Column(name = "installation_method", nullable = false, length = 50)
     private String installationMethod;
     

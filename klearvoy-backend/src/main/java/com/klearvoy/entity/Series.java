@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Series {
-    
+
     @Id
     @EqualsAndHashCode.Include
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,26 +28,21 @@ public class Series {
     @Version
     @Column(nullable = false)
     private Long version;
-    
-    @Column(unique = true, nullable = false, length = 100)
-    private String name;
+
+    // 系列名称/描述已迁到翻译表 series_translations（V7 建表 / V9 搬迁）：
+    // 一行 = 一个系列的一种语言，含 name/description/review_status。
+    // 这里**不再**保留 name/name_en/description（删掉后所有旧口径 getName()/getNameEn() 都变成
+    // 编译错误，由编译器替我们枚举全部改动点；保留则会形成"名称有两个来源"的静默漂移）。
 
     /**
-     * 系列英文名。中文是主语言，英文为副语言；为空时前台回退显示 {@link #name}
-     * （与产品 nameCn/nameEn 的回退口径一致）。
+     * URL 标识（小写字母/数字/连字符）。**语言无关的唯一键**——V9 起 {@code name} 列删除后，
+     * 它接替成为 series 的唯一键（原唯一索引名就叫 {@code name}，已随列一起删）。
+     *
+     * <p>前台用 {@code ?series=<slug>} 过滤、{@code /series/<slug>} 作为系列页地址，使同一个
+     * 系列在 10 种语言下只有**一个** URL（否则中文站的 {@code ?series=1条形} 与英文站的
+     * {@code ?series=one-bar} 会成为两个地址，canonical/hreflang 都会乱）。
+     * NOT NULL：由前端必填、服务端 {@code normalizeSlug} 归一化后落库。
      */
-    @Column(name = "name_en", length = 100)
-    private String nameEn;
-
-    /**
-     * URL 标识（小写字母/数字/连字符）。前台用 `?series=<slug>` 过滤，
-     * 使同一个系列在各语言下只有**一个** URL（否则中文站的 `?series=1条形`
-     * 与英文站的 `?series=one-bar` 会成为两个地址，canonical/hreflang 都会乱）。
-     * 允许为空：中文系列名无法转写时就不生成，前台回退按 name 匹配旧链接。
-     */
-    @Column(length = 100, unique = true)
+    @Column(length = 100, nullable = false, unique = true)
     private String slug;
-
-    @Column(length = 500)
-    private String description;
 }

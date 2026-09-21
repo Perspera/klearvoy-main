@@ -25,16 +25,19 @@ public interface FileRepository extends JpaRepository<FileRecord, Long> {
     @Query("SELECT f FROM FileRecord f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")
     List<FileRecord> findByUploaderId(Long uploaderId);
 
-    /** 按原始文件名/存储文件名做不分页业务类型的模糊搜索（分页在 DB 层完成）。ESCAPE 配合服务层转义（OP-44）。 */
+    /**
+     * 按原始文件名/存储文件名做不分页业务类型的模糊搜索（分页在 DB 层完成）。ESCAPE 配合服务层
+     * 转义（OP-44）；转义符用 {@code '!'} 而非反斜杠（H2 上不可用，详见 {@code LikePattern} 类注释）。
+     */
     @Query("SELECT f FROM FileRecord f "
-            + "WHERE (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
-            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\')")
+            + "WHERE (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
+            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!')")
     Page<FileRecord> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
 
-    /** 限定业务类型 + 关键字模糊搜索。ESCAPE 配合服务层转义（OP-44）。 */
+    /** 限定业务类型 + 关键字模糊搜索。ESCAPE 配合服务层转义（OP-44，转义符同 {@link #searchByKeyword}）。 */
     @Query("SELECT f FROM FileRecord f WHERE f.businessType = :type "
-            + "  AND (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
-            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\')")
+            + "  AND (LOWER(f.originalName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
+            + "    OR LOWER(f.fileName) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!')")
     Page<FileRecord> searchByBusinessTypeAndKeyword(@Param("type") String businessType,
                                                     @Param("kw") String keyword,
                                                     Pageable pageable);

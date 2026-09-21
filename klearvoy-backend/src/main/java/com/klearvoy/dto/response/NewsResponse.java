@@ -7,35 +7,33 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Map;
 
 /**
- * 新闻条目（公开读接口的返回体）。
+ * 新闻条目（公开读接口 + 管理端共用）。
  *
  * <p>**哪些字段标 {@code @Schema(nullable = true)} 的唯一依据是数据库约束**——
  * {@code V1__baseline.sql} 的 {@code news_articles} 建表语句（{@code V6} 另加了 version 列）：
  * 列允许 NULL 就必须标，列 NOT NULL 就不标。这不是"防御性标注"：前端类型是从契约生成的，
  * 漏标等于给前端一个"这里不会是 null"的假保证；反过来多标也会让调用方去写永远走不到的空值
- * 分支。{@code lib/news.ts} 的镜像当年就是因为契约表达不了可空，才只能手写（OP-77 遗留）。
+ * 分支。
  *
- * <p>{@code title}/{@code category}/{@code status}/{@code featured}/{@code sortOrder}/
- * {@code createdAt} 在建表语句里都是 NOT NULL，所以**有意不标**。
+ * <p>可译内容（标题/摘要/正文）**不再**是本类的扁平字段：它们已迁到 {@code news_translations}
+ * （一行一语言），由服务层批量装载后注入 {@code translations}。公开读接口只保留
+ * {@code review_status='reviewed'} 的行（{@code NewsController.stripUnreviewedTranslations}），
+ * 管理端保留全部（草稿要能编辑/校对）。
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class NewsResponse {
     private Long id;
-    private String title;
-    @Schema(nullable = true)
-    private String titleEn;
-    @Schema(nullable = true)
-    private String summary;
-    @Schema(nullable = true)
-    private String summaryEn;
-    @Schema(nullable = true)
-    private String content;
-    @Schema(nullable = true)
-    private String contentEn;
+    /**
+     * 多语言标题 + 摘要 + 正文：键为语言码（{@code SupportedLangs} 的 10 个），值为该语言的条目。
+     * 恒为对象；只包含**真实存在**的语言行（未翻译的语言不出现键 → 前端走回退链）。
+     */
+    private Map<String, NewsTranslationResponse> translations;
     private String category;
     @Schema(nullable = true)
     private String image;
@@ -50,15 +48,11 @@ public class NewsResponse {
     /** 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。 */
     private Long version;
 
-    public static NewsResponse fromEntity(NewsEntity entity) {
+    /** 由实体 + 已装载的译文组装（无译文时 translations 为 {}）。 */
+    public static NewsResponse fromEntity(NewsEntity entity, Map<String, NewsTranslationResponse> translations) {
         NewsResponse r = new NewsResponse();
         r.setId(entity.getId());
-        r.setTitle(entity.getTitle());
-        r.setTitleEn(entity.getTitleEn());
-        r.setSummary(entity.getSummary());
-        r.setSummaryEn(entity.getSummaryEn());
-        r.setContent(entity.getContent());
-        r.setContentEn(entity.getContentEn());
+        r.setTranslations(translations == null ? Collections.emptyMap() : translations);
         r.setCategory(entity.getCategory());
         r.setImage(entity.getImage());
         r.setStatus(entity.getStatus());

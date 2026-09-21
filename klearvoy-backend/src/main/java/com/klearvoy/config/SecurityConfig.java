@@ -73,6 +73,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/public/news", "/api/public/news/*").permitAll()  // 允许公开读取新闻（列表 + 单条）
                 .requestMatchers(HttpMethod.GET, "/api/public/health", "/api/public/health/readiness").permitAll()  // 健康检查（liveness + readiness，Nginx/探活/发布流程）
                 .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
+                // G1：series 管理端读（含 draft 译文）。**必须显式登记**——上面 `GET /api/series`
+                // 是**精确路径**，不覆盖子路径；漏登记会让 `/api/series/admin/list` 落到末尾的
+                // `anyRequest().authenticated()`，于是**任何已登录用户都能读到含草稿的译文**
+                // （= 把未校对的机翻内容提前泄露给普通用户）。放在 `anyRequest()` 之前（先匹配先赢）。
+                .requestMatchers(HttpMethod.GET, "/api/series/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
                 // OP-59：API 契约面要求 ADMIN，且**不给 permitAll**。契约面会完整列出全部端点
@@ -80,6 +85,12 @@ public class SecurityConfig {
                 // 接口清单对全网公开；要求 ADMIN 让"将来有人在 prod 误开 springdoc"只影响
                 // 已登录管理员。prod 另有整体关闭（application-prod.yml），两层独立生效。
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
+                // 机翻 / 校对管理端点（T05）：**必须显式登记为 ADMIN**。
+                // 若漏了这条，它会落到末尾的 `anyRequest().authenticated()`——任何"已登录但非 ADMIN"
+                // 的用户（含普通 USER）都能触发机翻（烧钱）、并能把机翻草稿标成 reviewed
+                // （= 静默伪造已校对内容，绕过人工校对）。这是本批最大的安全陷阱。
+                // 放在 `anyRequest()` **之前**（authorizeHttpRequests 是"先匹配先赢"）。
+                .requestMatchers("/api/admin/translations/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .authenticationProvider(authenticationProvider())

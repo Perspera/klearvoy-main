@@ -103,17 +103,24 @@ class OpenApiContractTest {
                 .andExpect(status().isOk())
                 // ① 该标的：列允许 NULL。漏标会让前端类型生成出一个"这里不会是 null"的假保证，
                 //    而前端恰恰是靠它决定要不要写空值分支的（三份手写 DTO 镜像就是被这个卡住的）。
-                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.titleEn.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.content.type", hasItem("null")))
+                // 多语言改造（V10/V11）：标题/摘要/正文/描述已从 NewsResponse/CaseResponse 的扁平字段
+                // 迁到 translations[lang] 值对象；这里只留仍是可空的**非译**字段。
                 .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.image.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.publishedAt.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.description.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.titleEn.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.code.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.nameEn.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.slug.type", hasItem("null")))
-                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesSlug.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.image.type", hasItem("null")))
+                // 译文值对象：summary/content（news）、description（case）对应 TEXT DEFAULT NULL → 可空。
+                .andExpect(jsonPath("$.components.schemas.NewsTranslationResponse.properties.summary.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.NewsTranslationResponse.properties.content.type", hasItem("null")))
+                .andExpect(jsonPath("$.components.schemas.CaseTranslationResponse.properties.description.type", hasItem("null")))
+                // 多语言改造（V9）：series 已从共用 DictResponse 拆出（DictResponse 只剩材质/安装方式，
+                // 其 code/name 都是 NOT NULL），且 seriesSlug 由 V9 改为 NOT NULL——
+                // 三者均**不再可空**，故不在此标注（见下方"不该标的"）。
+                // 反规范化到 ProductResponse 的系列译文值对象：description 列 varchar(500) DEFAULT NULL → 可空。
+                .andExpect(jsonPath("$.components.schemas.SeriesTranslationResponse.properties.description.type", hasItem("null")))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.imagePath.type", hasItem("null")))
+                // 多语言改造：名称/描述已从 ProductResponse 的扁平字段迁到 translations[lang] 值对象。
+                // 判据不变（只看 DDL）：product_translations.description 是 `text DEFAULT NULL` → 类型数组带 "null"。
+                .andExpect(jsonPath("$.components.schemas.ProductTranslationResponse.properties.description.type", hasItem("null")))
                 // UserResponse / ContactResponse（D1）：判据同上——只看 `V1__baseline.sql` 的列约束。
                 // 其中 role / status / created_at / updated_at 是"DDL 允许 NULL、但应用层总会填"
                 // 的边界（实体有 Java 初值 / @CreationTimestamp），**照样标**：判据只有 DDL 一条，
@@ -147,12 +154,35 @@ class OpenApiContractTest {
                 // ② 不该标的：列是 NOT NULL，type 必须是**单个字符串**（不是数组）。
                 //    多标会同时坏两件事——调用方被迫写永远走不到的空值分支，
                 //    以及"这个字段一定在"这件事在契约里被抹掉。
-                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.title.type").value("string"))
+                // 多语言改造：标题/描述已迁到 translations[lang] 值对象；translations 恒为对象；
+                //   值对象里 title / reviewStatus 是 NOT NULL → 单字符串（不是数组）。
+                .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.translations.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.NewsTranslationResponse.properties.title.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.NewsTranslationResponse.properties.reviewStatus.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.translations.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.CaseTranslationResponse.properties.title.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.CaseTranslationResponse.properties.reviewStatus.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.NewsResponse.properties.category.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.CaseResponse.properties.sector.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.DictResponse.properties.name.type").value("string"))
+                // 瘦身后的 DictResponse 只剩 code/name/version，code 是 NOT NULL → 单字符串。
+                .andExpect(jsonPath("$.components.schemas.DictResponse.properties.code.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.companyCode.type").value("string"))
-                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesName.type").value("string"))
+                // V9 起 seriesSlug 是 series 的 NOT NULL 唯一键 → 单字符串（不再是可空数组）。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesSlug.type").value("string"))
+                // 系列名已从 ProductResponse 的扁平 seriesName 迁到 seriesTranslations[lang] 值对象；
+                // 恒为对象（无译文时 {}）→ 不标可空。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.seriesTranslations.type").value("object"))
+                // 拆出的 SeriesResponse：slug NOT NULL → 单字符串；translations 恒为对象。
+                .andExpect(jsonPath("$.components.schemas.SeriesResponse.properties.slug.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.SeriesResponse.properties.translations.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.SeriesTranslationResponse.properties.name.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.SeriesTranslationResponse.properties.reviewStatus.type").value("string"))
+                // 多语言改造：translations 恒为对象（无翻译时是 {}，不是 null）→ 不标可空；
+                //   值对象里 name / review_status 是 NOT NULL → 单字符串（不是数组）。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.translations.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.ProductTranslationResponse.properties.name.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.ProductTranslationResponse.properties.reviewStatus.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.UserResponse.properties.email.type").value("string"))
                 .andExpect(jsonPath("$.components.schemas.UserResponse.properties.enabled.type").value("boolean"))
                 .andExpect(jsonPath("$.components.schemas.ContactResponse.properties.message.type").value("string"))

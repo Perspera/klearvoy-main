@@ -248,8 +248,10 @@ public class AuthServiceTest {
 
         ArgumentCaptor<String> kw = ArgumentCaptor.forClass(String.class);
         verify(userRepository).searchByKeyword(kw.capture(), any(Pageable.class));
-        // 两端空白去掉、转小写，% 与 _ 按字面量匹配（否则 `%` 会让查询退化成全表扫描）
-        assertEquals("100\\%\\_a", kw.getValue());
+        // 两端空白去掉、转小写，% 与 _ 按字面量匹配（否则 `%` 会让查询退化成全表扫描）。
+        // 转义符是 '!'（不是反斜杠）：Hibernate 把 JPQL 里的反斜杠渲染成两字符字面量，H2 会报错，
+        // 故 LikePattern 改用 '!'——详见 LikePattern 类注释。
+        assertEquals("100!%!_a", kw.getValue());
         verify(userRepository, never()).findAll(any(Pageable.class));
     }
 
