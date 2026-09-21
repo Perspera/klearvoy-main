@@ -106,6 +106,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/translations/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/translations/{entityType}/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/translations/{entityType}/{id}/{lang}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -497,7 +545,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listAllAdmin"];
+        get: operations["listAllAdmin_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -794,6 +842,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{id}": {
         parameters: {
             query?: never;
@@ -905,6 +969,14 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
+        ApiResponseListSeriesResponse: {
+            data?: components["schemas"]["SeriesResponse"][];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseLoginResponse: {
             data?: components["schemas"]["LoginResponse"];
             description?: string;
@@ -925,6 +997,14 @@ export interface components {
         };
         ApiResponseNewsResponse: {
             data?: components["schemas"]["NewsResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseObject: {
+            data?: unknown;
             description?: string;
             message?: string;
             path?: string;
@@ -995,8 +1075,24 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
+        ApiResponseSeriesResponse: {
+            data?: components["schemas"]["SeriesResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseSettingsResponse: {
             data?: components["schemas"]["SettingsResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseTranslationGenerationResponse: {
+            data?: components["schemas"]["TranslationGenerationResponse"];
             description?: string;
             message?: string;
             path?: string;
@@ -1028,23 +1124,20 @@ export interface components {
             successFiles?: components["schemas"]["FileResponse"][];
         };
         CaseRequest: {
-            description?: string;
-            descriptionEn?: string;
             image?: string;
             sector?: string;
             /** Format: int32 */
             sortOrder?: number;
             status?: string;
-            title: string;
-            titleEn?: string;
+            translations?: {
+                [key: string]: components["schemas"]["CaseTranslationRequest"];
+            };
             /** Format: int64 */
             version?: number;
         };
         CaseResponse: {
             /** Format: date-time */
             createdAt?: string;
-            description?: string | null;
-            descriptionEn?: string | null;
             /** Format: int64 */
             id?: number;
             image?: string | null;
@@ -1052,12 +1145,22 @@ export interface components {
             /** Format: int32 */
             sortOrder?: number;
             status?: string;
-            title?: string;
-            titleEn?: string | null;
+            translations?: {
+                [key: string]: components["schemas"]["CaseTranslationResponse"];
+            };
             /** Format: date-time */
             updatedAt?: string | null;
             /** Format: int64 */
             version?: number;
+        };
+        CaseTranslationRequest: {
+            description?: string;
+            title?: string;
+        };
+        CaseTranslationResponse: {
+            description?: string | null;
+            reviewStatus?: string;
+            title?: string;
         };
         ContactCreateRequest: {
             company?: string;
@@ -1098,13 +1201,10 @@ export interface components {
             slug?: string;
         };
         DictResponse: {
-            code?: string | null;
-            description?: string | null;
+            code?: string;
             /** Format: int64 */
             id?: number;
             name?: string;
-            nameEn?: string | null;
-            slug?: string | null;
             /** Format: int64 */
             version?: number;
         };
@@ -1157,24 +1257,19 @@ export interface components {
         };
         NewsRequest: {
             category?: string;
-            content?: string;
-            contentEn?: string;
             featured?: boolean;
             image?: string;
             /** Format: int32 */
             sortOrder?: number;
             status?: string;
-            summary?: string;
-            summaryEn?: string;
-            title: string;
-            titleEn?: string;
+            translations?: {
+                [key: string]: components["schemas"]["NewsTranslationRequest"];
+            };
             /** Format: int64 */
             version?: number;
         };
         NewsResponse: {
             category?: string;
-            content?: string | null;
-            contentEn?: string | null;
             /** Format: date-time */
             createdAt?: string;
             featured?: boolean;
@@ -1186,14 +1281,24 @@ export interface components {
             /** Format: int32 */
             sortOrder?: number;
             status?: string;
-            summary?: string | null;
-            summaryEn?: string | null;
-            title?: string;
-            titleEn?: string | null;
+            translations?: {
+                [key: string]: components["schemas"]["NewsTranslationResponse"];
+            };
             /** Format: date-time */
             updatedAt?: string | null;
             /** Format: int64 */
             version?: number;
+        };
+        NewsTranslationRequest: {
+            content?: string;
+            summary?: string;
+            title?: string;
+        };
+        NewsTranslationResponse: {
+            content?: string | null;
+            reviewStatus?: string;
+            summary?: string | null;
+            title?: string;
         };
         OperationLogResponse: {
             action?: string;
@@ -1355,13 +1460,14 @@ export interface components {
             imagePaths?: string[];
             installationMethod: string;
             material: string;
-            nameCn: string;
-            nameEn: string;
             remark?: string;
             /** Format: int64 */
             seriesId: number;
             status?: string;
             subtype?: string;
+            translations?: {
+                [key: string]: components["schemas"]["ProductTranslationRequest"];
+            };
         };
         ProductResponse: {
             companyCode?: string;
@@ -1376,20 +1482,31 @@ export interface components {
             installationMethodName?: string;
             material?: string;
             materialName?: string;
-            nameCn?: string;
-            nameEn?: string;
             remark?: string | null;
             /** Format: int64 */
             seriesId?: number;
-            seriesName?: string;
-            seriesNameEn?: string | null;
-            seriesSlug?: string | null;
+            seriesSlug?: string;
+            seriesTranslations?: {
+                [key: string]: components["schemas"]["SeriesTranslationResponse"];
+            };
             status?: string;
             subtype?: string | null;
+            translations?: {
+                [key: string]: components["schemas"]["ProductTranslationResponse"];
+            };
             /** Format: date-time */
             updatedAt?: string | null;
             /** Format: int64 */
             version?: number;
+        };
+        ProductTranslationRequest: {
+            description?: string;
+            name?: string;
+        };
+        ProductTranslationResponse: {
+            description?: string | null;
+            name?: string;
+            reviewStatus?: string;
         };
         ProductUpdateRequest: {
             creator?: string;
@@ -1397,13 +1514,14 @@ export interface components {
             imagePaths?: string[];
             installationMethod?: string;
             material?: string;
-            nameCn?: string;
-            nameEn?: string;
             remark?: string;
             /** Format: int64 */
             seriesId?: number;
             status?: string;
             subtype?: string;
+            translations?: {
+                [key: string]: components["schemas"]["ProductTranslationRequest"];
+            };
             /** Format: int64 */
             version?: number;
         };
@@ -1417,6 +1535,39 @@ export interface components {
             phone?: string;
             position?: string;
             source?: string;
+        };
+        SeriesCreateRequest: {
+            slug: string;
+            translations?: {
+                [key: string]: components["schemas"]["SeriesTranslationRequest"];
+            };
+        };
+        SeriesResponse: {
+            /** Format: int64 */
+            id?: number;
+            slug?: string;
+            translations?: {
+                [key: string]: components["schemas"]["SeriesTranslationResponse"];
+            };
+            /** Format: int64 */
+            version?: number;
+        };
+        SeriesTranslationRequest: {
+            description?: string;
+            name?: string;
+        };
+        SeriesTranslationResponse: {
+            description?: string | null;
+            name?: string;
+            reviewStatus?: string;
+        };
+        SeriesUpdateRequest: {
+            slug?: string;
+            translations?: {
+                [key: string]: components["schemas"]["SeriesTranslationRequest"];
+            };
+            /** Format: int64 */
+            version?: number;
         };
         SettingItem: {
             description?: string;
@@ -1442,6 +1593,32 @@ export interface components {
             empty?: boolean;
             sorted?: boolean;
             unsorted?: boolean;
+        };
+        TranslationGenerationResponse: {
+            failed?: {
+                [key: string]: string;
+            };
+            generated?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            skippedReviewed?: string[];
+            usage?: components["schemas"]["Usage"];
+        };
+        TranslationReviewRequest: {
+            /** @description 是否通过校对：true=已校对(reviewed)，false=撤销为草稿(draft) */
+            approved?: boolean;
+        };
+        Usage: {
+            /** Format: int32 */
+            completionTokens?: number;
+            model?: string;
+            /** Format: int32 */
+            promptTokens?: number;
+            provider?: string;
+            /** Format: int32 */
+            totalTokens?: number;
         };
         UserResponse: {
             company?: string | null;
@@ -1774,6 +1951,79 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSettingsResponse"];
+                };
+            };
+        };
+    };
+    providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                };
+            };
+        };
+    };
+    generate: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                entityType: string;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTranslationGenerationResponse"];
+                };
+            };
+        };
+    };
+    review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: string;
+                id: number;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranslationReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseObject"];
                 };
             };
         };
@@ -2560,7 +2810,7 @@ export interface operations {
             };
         };
     };
-    listAllAdmin: {
+    listAllAdmin_1: {
         parameters: {
             query?: {
                 page?: number;
@@ -3026,7 +3276,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseListDictResponse"];
+                    "*/*": components["schemas"]["ApiResponseListSeriesResponse"];
                 };
             };
         };
@@ -3040,7 +3290,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DictCreateRequest"];
+                "application/json": components["schemas"]["SeriesCreateRequest"];
             };
         };
         responses: {
@@ -3050,7 +3300,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseDictResponse"];
+                    "*/*": components["schemas"]["ApiResponseSeriesResponse"];
+                };
+            };
+        };
+    };
+    listAllAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListSeriesResponse"];
                 };
             };
         };
@@ -3066,7 +3336,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DictUpdateRequest"];
+                "application/json": components["schemas"]["SeriesUpdateRequest"];
             };
         };
         responses: {
@@ -3076,7 +3346,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseDictResponse"];
+                    "*/*": components["schemas"]["ApiResponseSeriesResponse"];
                 };
             };
         };
