@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages, productsFilterPath } from '@/lib/catalog';
+import { productDisplayName, productImages, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
 import { Photo } from '@/components/icons';
 
 /**
@@ -63,6 +63,8 @@ export default function ProductCard({
 
   const name = productDisplayName(product, lang);
   const images = productImages(product);
+  // 系列名已迁到翻译表（seriesTranslations），按当前语言取（回退链见 lib/translations.ts）。
+  const seriesLabel = seriesLabelFromProduct(product, lang);
   // 材质有两个来源：`material` 是**后端材质代码**（`?category=` 用的就是它，如 `steel`），
   // `materialName` 是给人看的显示名。只有代码能拼筛选链接——显示名与筛选语义对不上。
   // 显示名先 trim 再回退：`'  '` 这种"看着有值其实没有"的字段不能把代码挡掉。
@@ -121,9 +123,9 @@ export default function ProductCard({
 
         {meta.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            {(product.seriesName || '').trim() !== '' && (
+            {seriesLabel !== '' && (
               <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
-                {product.seriesName}
+                {seriesLabel}
               </span>
             )}
             {/* 材质链到"按材质筛选"（B12/OP-70）。下划线是唯一的可点信号——元信息行里

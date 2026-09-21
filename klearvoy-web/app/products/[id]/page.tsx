@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages } from '@/lib/catalog';
+import { productDescription, productDisplayName, productImages, seriesLabelFromProduct } from '@/lib/catalog';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
@@ -48,9 +48,10 @@ async function getRelatedProducts(seriesId: number | null): Promise<ProductRespo
   }
 }
 
-// 产品详情页此前也只能继承根布局的 title/description，canonical 同样指向首页。
-// 这里补上按语言取的产品名与描述（描述用语言包里已有的 customizationDescription，
-// 产品接口本身没有正文字段可当描述用）。
+// 产品详情页此前只能继承根布局的 title/description，canonical 同样指向首页。
+// 这里补上按语言取的产品名与描述。B11 之后产品接口有了**可索引的正文描述**
+// （descriptionCn/descriptionEn，V7 迁移），metadata 与 JSON-LD 都**优先取它**；
+// 为空时保留旧的拼凑回退——旧数据没有描述，直接删旧逻辑会让现有页面 SEO 变差。
 export async function generateMetadata({
   params,
 }: {
@@ -66,7 +67,9 @@ export async function generateMetadata({
   const lang = resolveLang((await cookies()).get('language')?.value);
   const dict = dictFor(lang);
   const productName = productDisplayName(product, lang);
-  const description = `${productName}. ${dict.productDetail.customizationDescription}`;
+  // 优先用产品自带的正文描述；没有时回退到"产品名 + 语言包的定制说明"（旧行为）。
+  const description =
+    productDescription(product, lang) || `${productName}. ${dict.productDetail.customizationDescription}`;
 
   return {
     title: productName,
@@ -115,6 +118,8 @@ export default async function ProductDetailPage({
   const lang = resolveLang((await cookies()).get('language')?.value);
   const dict = dictFor(lang);
   const productName = productDisplayName(product, lang);
+  // 系列名已迁到翻译表（seriesTranslations）：本地化取值与卡片/chip 同一口径（seriesLabelFromProduct）。
+  const seriesName = seriesLabelFromProduct(product, lang);
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -134,23 +139,27 @@ export default async function ProductDetailPage({
   // 字段名保持 schema.org 惯例（description/sku），不随页面语言切换——这是给机器读的；
   // 其中的文案值按 cookie 语言取，与可见内容一致。
   const specsText = [
-    product.seriesName,
+    seriesName,
     product.materialName || product.material,
     product.installationMethodName || product.installationMethod,
   ]
     .map((v) => (v || '').trim())
     .filter((v) => v !== '');
   const images = productImages(product);
+  // B11：JSON-LD 的 description 优先用产品自带的正文描述；为空时回退到旧的规格拼接。
+  const jsonLdDescription =
+    productDescription(product, lang) ||
+    (specsText.length > 0 ? `${productName} — ${specsText.join(' · ')}` : productName);
   const productJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: productName,
     url: `${SITE_URL}/products/${product.id}`,
     sku: product.companyCode,
-    description: specsText.length > 0 ? `${productName} — ${specsText.join(' · ')}` : productName,
+    description: jsonLdDescription,
     brand: { '@type': 'Brand', name: 'Klearvoy' },
     ...(images.length > 0 ? { image: images } : {}),
-    ...(product.seriesName ? { category: product.seriesName } : {}),
+    ...(seriesName ? { category: seriesName } : {}),
   };
 
   return (

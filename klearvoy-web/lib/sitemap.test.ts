@@ -24,10 +24,23 @@ function httpError(): Response {
   return { ok: false, json: async () => ({}) } as unknown as Response;
 }
 
-/** 系列字典：一个有 slug、一个没有（V2 迁移前的旧数据）。 */
+/**
+ * 系列字典：一个有 slug、一个没有（V2 迁移前的旧数据）。名称已随 B11 迁到 `translations`。
+ *
+ * ⚠️ 每条译文带 `reviewStatus: 'reviewed'`：取值口径是**严格白名单**（只有显式 reviewed 可读），
+ * 缺了它这个"没有 slug 的旧系列"会被当成不可读而收不到中文名键，sitemap 就会漏掉它——
+ * 那是夹具没对齐口径，不是收录逻辑的问题。
+ */
 const SERIES = [
-  { id: 1, name: '1条形', nameEn: '1-Bar Handle Series', slug: 'one-bar' },
-  { id: 3, name: '隐藏式拉手', nameEn: null, slug: null },
+  {
+    id: 1,
+    slug: 'one-bar',
+    translations: {
+      zh: { name: '1条形', reviewStatus: 'reviewed' },
+      en: { name: '1-Bar Handle Series', reviewStatus: 'reviewed' },
+    },
+  },
+  { id: 3, slug: '', translations: { zh: { name: '隐藏式拉手', reviewStatus: 'reviewed' } } },
 ];
 
 const PRODUCTS = { success: true, data: { content: [{ id: 7 }, { id: 8 }], totalElements: 2 } };

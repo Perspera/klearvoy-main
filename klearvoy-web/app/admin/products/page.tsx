@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient, type ProductResponse, type PageResponse } from '@/lib/api';
+import { translationEntry } from '@/lib/translations';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
 
@@ -148,11 +149,11 @@ export default function AdminProducts() {
                   <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
                     <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>
                     <td className="py-3 px-4">
-                      {p.imagePath ? <img src={p.imagePath} alt={p.nameCn} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); const urls = p.images?.length ? p.images : [p.imagePath]; setImagePreview({ urls: urls.filter(Boolean) as string[], index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
+                      {p.imagePath ? <img src={p.imagePath} alt={translationEntry(p.translations, 'zh')?.name || ''} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); const urls = p.images?.length ? p.images : [p.imagePath]; setImagePreview({ urls: urls.filter(Boolean) as string[], index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
                     </td>
                     <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
-                    <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{p.nameCn}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{p.nameEn}</p></td>
-                    <td className="py-3 px-4 text-sm" style={ss}>{p.seriesName || '-'}</td>
+                    <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{translationEntry(p.translations, 'zh')?.name || ''}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
+                    <td className="py-3 px-4 text-sm" style={ss}>{translationEntry(p.seriesTranslations, 'zh')?.name || '-'}</td>
                     <td className="py-3 px-4 text-sm" style={ss}>{p.materialName || p.material || '-'}</td>
                     <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === 'ACTIVE' || p.status === '正常' ? '' : ''}`} style={p.status === 'ACTIVE' || p.status === '正常' ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>{p.status || '正常'}</span></td>
                     <td className="py-3 px-4"><div className="flex items-center gap-1"><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button onClick={() => setShowDeleteConfirm(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]"><Trash size={16} /></button></div></td>

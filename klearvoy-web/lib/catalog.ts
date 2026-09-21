@@ -11,7 +11,13 @@
  * `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
  */
 
-import type { Contract, Schemas } from './contract';
+import type {
+  Contract,
+  ProductTranslationEntry,
+  Schemas,
+  SeriesTranslationEntry,
+} from './contract';
+import { hasReadableName, pickTranslated, type Translations } from './translations';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const REQUEST_TIMEOUT_MS = 6000;
@@ -19,36 +25,63 @@ const REQUEST_TIMEOUT_MS = 6000;
 /**
  * 系列字典项（`GET /api/series` 的返回体）。
  *
- * 契约里系列/材质/安装方式**共用同一个** `DictResponse`，所以这里要减掉两项：
- * - `code`：`series` 表根本没有 `code` 列（材质与安装方式才有），响应里恒为 `null`；
- * - `version`：乐观锁令牌，前台从不编辑字典、不消费它。
+ * 契约里系列已从共用的 `DictResponse` 拆到 `SeriesResponse`（设计文档 §3.4.1 S3）：
+ * 系列有 `slug` + 多语言 `translations`，而材质/安装方式只有 `code` + 单值 `name`。
+ * 所以这里不再从 `DictResponse` 派生，也不再"减掉 code/version"。
  *
- * `nameEn` / `slug` / `description` 保持可空：前两列是 V2 迁移才加的，旧数据没补；
- * `description` 建表时就是可空。`id` / `name` 是 NOT NULL，故加进必填。
+ * - `slug` 是 V9 起的 NOT NULL 唯一键（语言无关的 URL 标识），故必填；
+ * - `translations` 恒为对象（无译文时是 `{}`），其**值**由 `SeriesTranslationEntry` 收窄
+ *   （`Map<String,X>` 的 `additionalProperties` 值 `$ref` 会被生成器降级成全可选 → 必须重包）；
+ * - `version` 是乐观锁令牌，前台从不编辑字典、不消费它，故减掉。
  *
  * ⚠️ 不要退回手写 interface——契约改名时它会静默变成 `undefined`（系列磁贴、下载页、
  * 系列落地页会一起退化），而 `tsc` 不会报。
  */
-export type SeriesItem = Omit<Contract<Schemas['DictResponse'], 'id' | 'name'>, 'code' | 'version'>;
+export type SeriesItem = Omit<
+  Contract<Schemas['SeriesResponse'], 'id' | 'slug'>,
+  'version' | 'translations'
+> & {
+  translations: Record<string, SeriesTranslationEntry>;
+};
+
+/**
+ * 管理端系列条目：与 `SeriesItem` **同形**，但**保留** `version`。
+ *
+ * 为什么单独一个类型而不是给 `SeriesItem` 加回 `version`：`version` 是乐观锁令牌，
+ * **只有后台字典页编辑系列时**才回传（`SeriesUpdateRequest.version` 缺了即 409）；
+ * 前台（首页磁贴、下载页、系列落地页）从不编辑字典，也不消费它——`SeriesItem` 刻意丢掉它，
+ * 正是"声明前台只消费这些"。管理端需要令牌，故在 `SeriesItem` 基础上把 `version` 加回来。
+ */
+export type AdminSeriesItem = SeriesItem & { version?: number };
 
 /**
  * 产品条目（`GET /api/products` 的返回体，公开读接口）。
  *
  * **字段名与字段类型来自后端契约**（`ProductResponse`），**"哪些字段一定在"来自数据库约束**
- * （`V1__baseline.sql` 的 `products` 建表语句）。契约本身把 NOT NULL 的列也标成可选，
- * 因为 DTO 上没有 Jakarta 校验注解、springdoc 推不出 `required`。
+ * （`V1__baseline.sql` 的 `products` 建表语句 + V9 起 `series.slug` 为 NOT NULL）。契约本身
+ * 把 NOT NULL 的列也标成可选，因为 DTO 上没有 Jakarta 校验注解、springdoc 推不出 `required`。
  *
  * 三处需要说明的判断：
  * - **"键一定在"与"值可能为 null"是两件事**：第二个类型参数列的是前者。
- *   `subtype` / `imagePath` / `seriesNameEn` / `seriesSlug` 都在列表里，
- *   因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失；
+ *   `subtype` / `imagePath` 都在列表里，因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，
+ *   它们会以 `null` 出现而不是消失；
  * - **`installationMethodName` / `materialName` 也一定在**：`ProductResponse.fromEntity`
  *   在字典查不到时回退成代码本身，而代码列是 NOT NULL，所以它永远不会是 null；
  * - **`images` 一定在且是数组**：`parseImagePaths` 把 null/空串折成 `[]`
  *   （"空数组"与"null"是两件事，标成可空会让调用方去防一个不存在的 null）；
+ * - **`seriesSlug` 一定在**：V9 起它是 series 的 NOT NULL 唯一键（语言无关的 URL 标识）；
+ * - **`translations` / `seriesTranslations` 一定在且恒为对象**：名称/描述已随 B11 迁到
+ *   `product_translations` / `series_translations`（一行一语言），无译文时后端给 `{}`（不是 null）。
+ *   它们的**值**由 `ProductTranslationEntry` / `SeriesTranslationEntry` 收窄——`Map<String,X>`
+ *   生成 `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选，故必须显式重包，
+ *   否则"外层严、嵌套松"地**静默**退化（`lib/api.ts` 的 `SettingsResponse.groups` 是同一个坑）；
  * - **`status` / `creator` / `remark` / `version` / `createdAt` / `updatedAt` 不在镜像里**：
  *   前四个是内部字段（公开读接口由 `stripInternal` 抹掉，`@JsonInclude(NON_NULL)`
  *   让键直接不出现在 JSON 里），后两个前台不展示。不声明它们 = 声明"前台只消费这些"。
+ *
+ * ⚠️ 名称/描述**不再是扁平字段**：`nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 已迁到
+ * `translations`，系列的 `seriesName`/`seriesNameEn` 换成了 `seriesTranslations`。
+ * 取值一律走 `lib/translations.ts#pickTranslated`（唯一回退链口径）。
  *
  * ⚠️ 这份清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致（那边是公开读 + 管理端的并集）。
  * 两边不一致的症状是"同一个后端字段在管理端是必填、在前台是可空"，而它只在把一份对象
@@ -59,22 +92,21 @@ export type CatalogProduct = Omit<
     Schemas['ProductResponse'],
     | 'id'
     | 'companyCode'
-    | 'nameCn'
-    | 'nameEn'
     | 'installationMethod'
     | 'installationMethodName'
     | 'material'
     | 'materialName'
     | 'seriesId'
-    | 'seriesName'
-    | 'seriesNameEn'
     | 'seriesSlug'
     | 'subtype'
     | 'imagePath'
     | 'images'
   >,
-  'status' | 'creator' | 'remark' | 'version' | 'createdAt' | 'updatedAt'
->;
+  'status' | 'creator' | 'remark' | 'version' | 'createdAt' | 'updatedAt' | 'translations' | 'seriesTranslations'
+> & {
+  translations: Record<string, ProductTranslationEntry>;
+  seriesTranslations: Record<string, SeriesTranslationEntry>;
+};
 
 /**
  * 统一响应信封（本地泛型）。
@@ -132,9 +164,8 @@ let seriesPromise: Promise<SeriesItem[]> | null = null;
 export function fetchSeries(): Promise<SeriesItem[]> {
   if (!seriesPromise) {
     seriesPromise = getJson<SeriesItem[]>('/api/series').then((list) =>
-      Array.isArray(list)
-        ? list.filter((s) => s && typeof s.name === 'string' && s.name.trim() !== '')
-        : []
+      // 只保留"至少有一种语言有可用名称"的系列：没有名字的磁贴/链接是空的，不如不显示。
+      Array.isArray(list) ? list.filter((s) => Boolean(s) && hasReadableName(s.translations)) : []
     );
   }
   return seriesPromise;
@@ -162,48 +193,64 @@ export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
 /**
  * 系列磁贴的聚合结果（`groupBySeries` 现算出来的，**不是**后端 DTO）。
  *
- * 名字那三个字段直接从 `SeriesItem` 取，**不重抄一遍**：它们是同一条记录的同一批字段，
- * 重抄就多一个"改一边忘一边"的漂移源——这个类型此前正是重抄的，还为此专门写了一段
- * "为什么要跟 `SeriesItem` 对齐写成 `string | null`"的注释。
+ * `translations` 直接从产品响应上的 `seriesTranslations` 取，**不重抄成 `name`/`nameEn`**：
+ * 名称已是"一行一语言"的映射，重抄成固定双语字段就等于把多语言能力又压回两列——那正是
+ * 本次迁移要消灭的形态。显示名统一走 `seriesDisplayName()`（`pickTranslated` 的回退链）。
  */
-export type SeriesGroup = Pick<SeriesItem, 'name' | 'nameEn' | 'slug'> & {
+export type SeriesGroup = {
+  /** 语言无关的系列键（slug，V9 起是 NOT NULL 唯一键）。 */
+  slug: string;
+  /** 该系列的多语言名称/描述（键=语言码）。 */
+  translations: Record<string, SeriesTranslationEntry>;
   count: number;
   /** 代表图：首个有图产品的第一张图；可能一条带图的都没有。 */
   image?: string;
 };
 
-/**
- * 系列名的取值与回退（与产品名、新闻标题同一套口径）：
- * 中文站用 `name`、其余语言优先 `nameEn`，缺失时回退 `name` —— 后台只填了中文系列时，
- * 英文站宁可显示中文，也不能显示空白。
- */
-function pickSeriesName(name: string | null | undefined, nameEn: string | null | undefined, lang: string): string {
-  const zh = (name ?? '').trim();
-  const en = (nameEn ?? '').trim();
-  return lang.toLowerCase().startsWith('zh') ? zh || en : en || zh;
-}
-
 /** 系列的 URL 键：优先 slug（各语言一致），没有则回退中文名（兼容 `?series=1条形` 这类旧链接）。 */
-export function seriesKeyFromProduct(product: Pick<CatalogProduct, 'seriesName' | 'seriesSlug'>): string {
-  return (product.seriesSlug ?? '').trim() || (product.seriesName ?? '').trim();
+export function seriesKeyFromProduct(
+  product: Pick<CatalogProduct, 'seriesSlug' | 'seriesTranslations'>
+): string {
+  const slug = text(product.seriesSlug);
+  if (slug !== '') return slug;
+  // V9 之前 slug 可空、链接键是中文系列名；保留回退以兼容存量外链/收藏。
+  return text(pickTranslated(product.seriesTranslations, 'zh', 'name'));
 }
 
-/** 系列在产品卡片/筛选条上的显示名。 */
+/** 系列在产品卡片/筛选条上的显示名（回退链见 `lib/translations.ts`）。 */
 export function seriesLabelFromProduct(
-  product: Pick<CatalogProduct, 'seriesName' | 'seriesNameEn'>,
+  product: Pick<CatalogProduct, 'seriesTranslations'>,
   lang: string
 ): string {
-  return pickSeriesName(product.seriesName, product.seriesNameEn, lang);
+  return pickTranslated(product.seriesTranslations, lang, 'name');
 }
 
-/** 系列磁贴（首页/页脚）的显示名。 */
-export function seriesDisplayName(group: Pick<SeriesGroup, 'name' | 'nameEn'>, lang: string): string {
-  return pickSeriesName(group.name, group.nameEn, lang);
+/** 系列磁贴（首页/页脚/下载页）的显示名。 */
+export function seriesDisplayName(group: { translations?: Translations }, lang: string): string {
+  return pickTranslated(group.translations, lang, 'name');
 }
 
-/** 系列磁贴的链接键：有 slug 用 slug，否则回退 name。 */
-export function seriesKeyFromGroup(group: Pick<SeriesGroup, 'name' | 'slug'>): string {
-  return (group.slug ?? '').trim() || (group.name ?? '').trim();
+/** 系列磁贴的链接键：有 slug 用 slug，否则回退中文名。 */
+export function seriesKeyFromGroup(group: { slug?: string | null; translations?: Translations }): string {
+  return text(group.slug) || text(pickTranslated(group.translations, 'zh', 'name'));
+}
+
+/**
+ * 该产品是否匹配给定的系列筛选键。
+ *
+ * 兼容两种键：新的 slug（各语言一致）与旧的中文系列名（老链接、收藏、外链都在用中文名）。
+ * 抽成函数是为了让 `/products` 的筛选判定只有一处口径——散在组件里就多一个"改一边忘一边"的漂移源。
+ */
+export function productMatchesSeriesKey(
+  product: Pick<CatalogProduct, 'seriesSlug' | 'seriesTranslations'>,
+  value: string
+): boolean {
+  const target = text(value);
+  if (target === '') return false;
+  return (
+    seriesKeyFromProduct(product) === target ||
+    text(pickTranslated(product.seriesTranslations, 'zh', 'name')) === target
+  );
 }
 
 /**
@@ -217,43 +264,44 @@ export function seriesKeyFromGroup(group: Pick<SeriesGroup, 'name' | 'slug'>): s
  * 认成 `one-bar` 会掩盖"链接拼错了"这件事，而错链接正是要靠 404 暴露出来。
  * 参数由 Next 路由解码后传入（`params.slug` 已是明文），这里不再二次解码。
  */
-export function findSeriesByKey<T extends { name: string; slug?: string | null }>(
+export function findSeriesByKey<T extends { slug?: string | null; translations?: Translations }>(
   series: readonly T[],
   key: string
 ): T | null {
   const target = (key ?? '').trim();
   if (target === '') return null;
   return (
-    series.find((s) => (s.slug ?? '').trim() === target) ??
-    series.find((s) => (s.name ?? '').trim() === target) ??
+    series.find((s) => text(s.slug) === target) ??
+    // 旧数据/旧链接：链接键是中文系列名（`/series/1条形`）。
+    series.find((s) => text(pickTranslated(s.translations, 'zh', 'name')) === target) ??
     null
   );
 }
 
 /**
- * 按系列聚合产品：系列名 + 产品数 + 代表图（首个有图产品的第一张图）。
+ * 按系列聚合产品：系列译文 + 产品数 + 代表图（首个有图产品的第一张图）。
  * 聚合键优先用 slug：否则同一系列在中文站（key = 1条形）与英文站（key = one-bar）
  * 会聚成两个组，语言切换时磁贴数量会变。
  */
 export function groupBySeries(products: CatalogProduct[]): SeriesGroup[] {
   const map = new Map<string, SeriesGroup>();
   for (const product of products) {
-    const name = (product.seriesName || '').trim();
-    if (!name) continue;
     const key = seriesKeyFromProduct(product);
+    if (!key) continue;
     const image =
       (product.images && product.images.length > 0 ? product.images[0] : product.imagePath) || undefined;
     const existing = map.get(key);
     if (existing) {
       existing.count += 1;
       if (!existing.image && image) existing.image = image;
-      if (!existing.nameEn && product.seriesNameEn) existing.nameEn = product.seriesNameEn.trim();
-      if (!existing.slug && product.seriesSlug) existing.slug = product.seriesSlug.trim();
+      // 首条产品的系列译文可能不全（例如只有 zh）；遇到译文更全的补上。
+      if (!hasReadableName(existing.translations) && hasReadableName(product.seriesTranslations)) {
+        existing.translations = product.seriesTranslations ?? {};
+      }
     } else {
       map.set(key, {
-        name,
-        nameEn: product.seriesNameEn?.trim() || undefined,
-        slug: product.seriesSlug?.trim() || undefined,
+        slug: text(product.seriesSlug),
+        translations: product.seriesTranslations ?? {},
         count: 1,
         image,
       });
@@ -276,15 +324,14 @@ export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
   const byKey = new Map(grouped.map((g) => [seriesKeyFromGroup(g), g]));
   const ordered: SeriesGroup[] = [];
   for (const item of series) {
-    const key = (item.slug ?? '').trim() || item.name.trim();
+    const key = seriesKeyFromGroup(item);
     const group = byKey.get(key);
     if (group) {
-      // 字典里的 slug / 英文名更新时以字典为准（产品响应可能是缓存过的旧值）
+      // 字典里的译文/slug 更新时以字典为准（产品响应可能是缓存过的旧值）
       ordered.push({
         ...group,
-        name: item.name.trim() || group.name,
-        nameEn: (item.nameEn ?? '').trim() || group.nameEn,
-        slug: (item.slug ?? '').trim() || group.slug,
+        slug: text(item.slug) || group.slug,
+        translations: hasReadableName(item.translations) ? item.translations ?? {} : group.translations,
       });
     }
   }
@@ -333,20 +380,31 @@ function text(value: string | null | undefined): string {
 }
 
 /**
- * 按语言取产品名，并做双向回退。
+ * 按语言取产品名，走 `pickTranslated` 的回退链（请求语言 → en → zh），最终回退公司编码。
  *
  * 修复的问题：详情页此前写的是 `isZh ? nameCn : nameEn`，任一侧为空就会把字面量
  * `undefined` 渲染进 <h1>。而服务端的 metadata 与 JSON-LD 用的是带回退的写法——
  * 同一页面两套取名逻辑，必然出现"标题和正文不一致"。这里收敛成唯一实现，服务端与
  * 客户端都从这里取，保证可见 <h1>、面包屑、<title>、结构化数据四处永远同名。
+ *
+ * 名称**必须非空**（`<h1>` 不能空），所以两侧都没有译文时回退 `companyCode`。
  */
 export function productDisplayName(product: CatalogProduct, lang: string): string {
-  const cn = text(product.nameCn);
-  const en = text(product.nameEn);
-  const code = text(product.companyCode);
-  const preferred = lang === 'zh' ? cn : en;
-  const fallback = lang === 'zh' ? en : cn;
-  return preferred || fallback || code;
+  return pickTranslated(product.translations, lang, 'name') || text(product.companyCode);
+}
+
+/**
+ * 按语言取产品**描述**，走与 `productDisplayName` 同一套回退链；
+ * **没有任何语言的描述则返回空串**。
+ *
+ * 为什么**不**像 `productDisplayName` 那样回退到 `companyCode`：
+ * 空描述是一个**合法状态**（旧数据没有描述、运营也可以主动清空），调用方正是靠
+ * "返回空串"来判断"要不要渲染描述段落 / 要不要走 SEO 的旧拼接回退"。若这里编一个
+ * 编码兜底，调用方就再也分不清"有描述"和"没描述"，详情页会渲染出一段只有型号的假描述。
+ * 名字必须非空（`<h1>` 不能空），描述可以空——这是两者口径**刻意不同**的地方。
+ */
+export function productDescription(product: CatalogProduct, lang: string): string {
+  return pickTranslated(product.translations, lang, 'description');
 }
 
 /**
@@ -372,14 +430,20 @@ export interface ProductSpecItem {
 /**
  * 参数表：顺序固定（系列 → 材质 → 安装方式 → 子类型），缺值的项直接不产出，
  * 避免渲染出空槽（此前详情页是"有则渲染"的散点写法，项数随数据变化且顺序不定）。
- * `t` 用 react-i18next 的 t 函数签名，调用方从 useTranslation() 传入。
+ * `t` 用 react-i18next 的 t 函数签名，调用方从 useTranslation() 传入；
+ * `lang` 用于取**本地化**的系列名（系列名已迁到翻译表，不再有扁平字段可读）。
  */
 export function productSpecs(
   product: CatalogProduct,
-  t: (key: string) => string
+  t: (key: string) => string,
+  lang: string
 ): ProductSpecItem[] {
   const specs: ProductSpecItem[] = [
-    { key: 'series', label: t('productDetail.series'), value: text(product.seriesName) },
+    {
+      key: 'series',
+      label: t('productDetail.series'),
+      value: pickTranslated(product.seriesTranslations, lang, 'name'),
+    },
     {
       key: 'material',
       label: t('products.material'),

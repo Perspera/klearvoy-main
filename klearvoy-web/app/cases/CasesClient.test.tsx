@@ -53,9 +53,16 @@ vi.mock('next/link', () => ({
 afterEach(cleanup);
 
 // `createdAt` 是 DB NOT NULL 列，由 `CaseProject` 的必填清单补回（用例不读日期）。
+// 标题/描述已随 B11 迁到翻译表：卡片按 lang 走 pickTranslated 取值（用例语言为 en）。
+// ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
 const CASES: CaseProject[] = [
-  { id: 1, title: 'Case One', sector: 'office', description: 'A description', createdAt: '' },
-  { id: 2, title: 'Case Two', sector: 'hotel', createdAt: '' },
+  {
+    id: 1,
+    sector: 'office',
+    createdAt: '',
+    translations: { en: { title: 'Case One', description: 'A description', reviewStatus: 'reviewed' } },
+  },
+  { id: 2, sector: 'hotel', createdAt: '', translations: { en: { title: 'Case Two', reviewStatus: 'reviewed' } } },
 ];
 
 /**

@@ -53,13 +53,17 @@ import { fetchApi } from '@/lib/server-api';
 function article(id: number) {
   return {
     id,
-    title: `中文标题 ${id}`,
-    titleEn: `English Title ${id}`,
-    summary: `中文摘要 ${id}`,
-    summaryEn: `English summary ${id}`,
+    category: 'company',
+    featured: false,
+    sortOrder: id,
     image: null,
     publishedAt: '2026-09-01T00:00:00',
-    sortOrder: id,
+    // 标题/摘要已随 B11 迁到翻译表：区块按 cookie 语言走 pickTranslated 取值。
+    // ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
+    translations: {
+      zh: { title: `中文标题 ${id}`, summary: `中文摘要 ${id}`, reviewStatus: 'reviewed' },
+      en: { title: `English Title ${id}`, summary: `English summary ${id}`, reviewStatus: 'reviewed' },
+    },
   };
 }
 

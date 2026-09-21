@@ -1,9 +1,23 @@
 import type { MetadataRoute } from 'next';
 import { caseDetailPath } from '@/lib/cases';
+import { seriesKeyFromGroup } from '@/lib/catalog';
 import { newsDetailPath } from '@/lib/news';
 import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
+
+/**
+ * 系列字典项里"生成 URL 键"用到的字段（契约 `SeriesResponse`）。
+ *
+ * ⚠️ 只声明**取值会碰到的字段**，且**不含**已随 B11 迁走的扁平 `name`：系列名现在在
+ * `translations`（一行一语言）。键的算法收敛到 `seriesKeyFromGroup` 一处（slug 优先、
+ * 缺失回退中文名）——就地再拼一遍 `slug || name` 就是第二个"改一边忘一边"的漂移源，
+ * 而写错的症状是 sitemap 里少一批系列页（**不报错**）。
+ */
+type SeriesKeySource = {
+  slug?: string | null;
+  translations?: Record<string, { name?: string | null; reviewStatus?: string | null }>;
+};
 
 export const revalidate = 3600;
 
@@ -114,11 +128,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const res = await fetchApi('/api/series');
     if (res.ok) {
       const data: unknown = await res.json();
-      const list = (data as { data?: { name?: string; slug?: string | null }[] })?.data;
+      const list = (data as { data?: SeriesKeySource[] })?.data;
       if (Array.isArray(list)) {
         dynamicPages.push(
           ...list
-            .map((s) => (s?.slug ?? '').trim() || (s?.name ?? '').trim())
+            // 键优先 slug（各语言一致），旧数据没有 slug 时回退中文名（`seriesKeyFromGroup` 口径）。
+            .map((s) => seriesKeyFromGroup(s))
             .filter((key) => key !== '')
             .map((key) => ({
               url: `${baseUrl}/series/${encodeURIComponent(key)}`,

@@ -13,6 +13,7 @@ import type { CatalogProduct } from './catalog';
 import {
   findSeriesByKey,
   groupBySeries,
+  productDescription,
   productDisplayName,
   productImages,
   productsFilterPath,
@@ -24,23 +25,21 @@ import {
 } from './catalog';
 
 /**
- * 必填字段的空白默认值：空串 / 空数组，而不是编造内容。
- * 取值函数（`text()` 的 `?? ''`、`productImages` 的 `Array.isArray`）对"空值"与
+ * 必填字段的空白默认值：空串 / 空对象 / 空数组，而不是编造内容。
+ * 取值函数（`pickTranslated` 的 `?? ''`、`productImages` 的 `Array.isArray`）对"空值"与
  * "字段缺失"的处理一致，所以补默认值不改变断言的含义——但 `CatalogProduct` 现在要求
  * 这些字段一定在（依据是数据库的 NOT NULL 约束），不补就编译不过。
  */
 const BLANK_PRODUCT: Omit<CatalogProduct, 'id'> = {
   companyCode: '',
-  nameCn: '',
-  nameEn: '',
+  translations: {},
   installationMethod: '',
   installationMethodName: '',
   material: '',
   materialName: '',
   seriesId: 1,
-  seriesName: '',
-  seriesNameEn: null,
-  seriesSlug: null,
+  seriesSlug: '',
+  seriesTranslations: {},
   subtype: null,
   imagePath: null,
   images: [],
@@ -57,6 +56,32 @@ const BLANK_PRODUCT: Omit<CatalogProduct, 'id'> = {
  */
 const p = (fields: Partial<Record<Exclude<keyof CatalogProduct, 'id'>, unknown>>): CatalogProduct =>
   ({ ...BLANK_PRODUCT, id: 1, ...fields }) as CatalogProduct;
+
+/**
+ * 造一份"名称"译文映射：`names({ zh: '旋钮', en: 'Knob' })`
+ * → `{ zh: { name: '旋钮' }, en: { name: 'Knob' } }`。
+ *
+ * 名称/描述已迁到"一行一语言"的 `translations`，用例里到处手写嵌套对象既啰嗦又容易漏键。
+ *
+ * ⚠️ 每条都带 `reviewStatus: 'reviewed'`：取值口径是**严格白名单**（只有显式 reviewed 可读），
+ * 缺了它这些夹具会被当成"未校对"而不可读——那不是在测回退链，而是测错了东西。
+ */
+const names = (byLang: Record<string, string>): Record<string, { name: string; reviewStatus: string }> =>
+  Object.fromEntries(
+    Object.entries(byLang).map(([lang, name]) => [lang, { name, reviewStatus: 'reviewed' }])
+  );
+
+/**
+ * 造一份"名称 + 描述"的产品译文映射（`null` 表示"该语言没有描述"）。
+ *
+ * 同样补 `reviewStatus: 'reviewed'`（口径见上）。
+ */
+const named = (
+  byLang: Record<string, { name?: string | null; description?: string | null }>
+): Record<string, { name?: string | null; description?: string | null; reviewStatus: string }> =>
+  Object.fromEntries(
+    Object.entries(byLang).map(([lang, entry]) => [lang, { ...entry, reviewStatus: 'reviewed' }])
+  );
 
 /**
  * 产品列表/详情页共用的数据层（本轮回归）。
@@ -434,23 +459,21 @@ describe('i18n 死 key（体积回归锁）', () => {
  */
 describe('seriesKeyFromProduct / seriesLabelFromProduct（回退链）', () => {
   it('有 slug 用 slug（各语言同一个 URL 键）', () => {
-    expect(seriesKeyFromProduct({ seriesName: '旋钮', seriesSlug: 'knob' })).toBe('knob');
+    expect(seriesKeyFromProduct({ seriesSlug: 'knob', seriesTranslations: names({ zh: '旋钮' }) })).toBe('knob');
   });
 
   it('没有 slug 时回退中文系列名（兼容 ?series=1条形 这类旧链接）', () => {
-    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: null })).toBe('1条形');
-    // 这两个字段在响应里**一定存在**（可能为 null），所以"字段整个缺失"不是真实形态；
-    // 这里用"存在但为空"覆盖同一条回退分支。
-    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: '' })).toBe('1条形');
-    expect(seriesKeyFromProduct({ seriesName: '1条形', seriesSlug: '   ' })).toBe('1条形');
+    // V9 起 slug 是 NOT NULL 唯一键；这里用"存在但为空"覆盖旧数据/兜底分支。
+    expect(seriesKeyFromProduct({ seriesSlug: '', seriesTranslations: names({ zh: '1条形' }) })).toBe('1条形');
+    expect(seriesKeyFromProduct({ seriesSlug: '   ', seriesTranslations: names({ zh: '1条形' }) })).toBe('1条形');
   });
 
   it('两边都没有时返回空串（调用方跳过，不产生空键）', () => {
-    expect(seriesKeyFromProduct({ seriesName: '', seriesSlug: null })).toBe('');
+    expect(seriesKeyFromProduct({ seriesSlug: '', seriesTranslations: {} })).toBe('');
   });
 
   it('中文侧显示中文名，其余语言优先英文名', () => {
-    const product = { seriesName: '旋钮', seriesNameEn: 'Knob Handle Series' };
+    const product = { seriesTranslations: names({ zh: '旋钮', en: 'Knob Handle Series' }) };
     expect(seriesLabelFromProduct(product, 'zh')).toBe('旋钮');
     expect(seriesLabelFromProduct(product, 'zh-CN')).toBe('旋钮');
     expect(seriesLabelFromProduct(product, 'en')).toBe('Knob Handle Series');
@@ -458,13 +481,37 @@ describe('seriesKeyFromProduct / seriesLabelFromProduct（回退链）', () => {
   });
 
   it('英文名缺失时非中文语言回退中文名（宁可显示中文，也不能空白）', () => {
-    expect(seriesLabelFromProduct({ seriesName: '旋钮', seriesNameEn: null }, 'en')).toBe('旋钮');
-    expect(seriesLabelFromProduct({ seriesName: '旋钮', seriesNameEn: '  ' }, 'en')).toBe('旋钮');
+    expect(seriesLabelFromProduct({ seriesTranslations: names({ zh: '旋钮' }) }, 'en')).toBe('旋钮');
+    expect(
+      seriesLabelFromProduct(
+        {
+          seriesTranslations: {
+            zh: { name: '旋钮', reviewStatus: 'reviewed' },
+            en: { name: '  ', reviewStatus: 'reviewed' },
+          },
+        },
+        'en'
+      )
+    ).toBe('旋钮');
   });
 
   it('中文名缺失时中文侧回退英文名；两侧都空返回空串', () => {
-    expect(seriesLabelFromProduct({ seriesName: '', seriesNameEn: 'Knob' }, 'zh')).toBe('Knob');
-    expect(seriesLabelFromProduct({ seriesName: '', seriesNameEn: null }, 'en')).toBe('');
+    expect(seriesLabelFromProduct({ seriesTranslations: names({ en: 'Knob' }) }, 'zh')).toBe('Knob');
+    expect(seriesLabelFromProduct({ seriesTranslations: {} }, 'en')).toBe('');
+  });
+
+  it('draft 译文视同不存在，回退到下一个语言（设计 §1.2 的两层过滤）', () => {
+    expect(
+      seriesLabelFromProduct(
+        {
+          seriesTranslations: {
+            zh: { name: '旋钮', reviewStatus: 'draft' },
+            en: { name: 'Knob', reviewStatus: 'reviewed' },
+          },
+        },
+        'zh'
+      )
+    ).toBe('Knob');
   });
 });
 
@@ -473,51 +520,56 @@ describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', 
   const cp = (fields: Partial<CatalogProduct> & { id: number }): CatalogProduct =>
     ({ ...BLANK_PRODUCT, ...fields }) as CatalogProduct;
 
-  it('同一个系列的两条产品聚成一组，并带上 slug 与英文名', () => {
+  it('同一个系列的两条产品聚成一组，并带上 slug 与译文', () => {
+    const seriesTranslations = names({ zh: '旋钮', en: 'Knob Handle Series' });
     const groups = groupBySeries([
-      cp({ id: 1, seriesName: '旋钮', seriesSlug: 'knob', seriesNameEn: 'Knob Handle Series' }),
-      cp({ id: 2, seriesName: '旋钮', seriesSlug: 'knob', seriesNameEn: 'Knob Handle Series' }),
+      cp({ id: 1, seriesSlug: 'knob', seriesTranslations }),
+      cp({ id: 2, seriesSlug: 'knob', seriesTranslations }),
     ]);
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ name: '旋钮', nameEn: 'Knob Handle Series', slug: 'knob', count: 2 });
+    expect(groups[0]).toMatchObject({ slug: 'knob', count: 2 });
+    expect(seriesDisplayName(groups[0], 'zh')).toBe('旋钮');
+    expect(seriesDisplayName(groups[0], 'en')).toBe('Knob Handle Series');
   });
 
-  it('没有 slug 的旧数据仍按中文名聚合', () => {
+  it('没有 slug 的旧数据仍按中文系列名聚合', () => {
     const groups = groupBySeries([
-      cp({ id: 1, seriesName: '隐藏式' }),
-      cp({ id: 2, seriesName: '隐藏式' }),
-      cp({ id: 3, seriesName: '嵌入式' }),
+      cp({ id: 1, seriesSlug: '', seriesTranslations: names({ zh: '隐藏式' }) }),
+      cp({ id: 2, seriesSlug: '', seriesTranslations: names({ zh: '隐藏式' }) }),
+      cp({ id: 3, seriesSlug: '', seriesTranslations: names({ zh: '嵌入式' }) }),
     ]);
-    expect(groups.map((g) => g.name).sort()).toEqual(['嵌入式', '隐藏式']);
-    expect(groups.find((g) => g.name === '隐藏式')?.count).toBe(2);
-    expect(groups.find((g) => g.name === '隐藏式')?.slug).toBeUndefined();
+    expect(groups.map((g) => seriesDisplayName(g, 'zh')).sort()).toEqual(['嵌入式', '隐藏式']);
+    expect(groups.find((g) => seriesDisplayName(g, 'zh') === '隐藏式')?.count).toBe(2);
+    expect(groups.find((g) => seriesDisplayName(g, 'zh') === '隐藏式')?.slug).toBe('');
   });
 
-  it('系列名缺失的产品不参与聚合', () => {
-    expect(groupBySeries([cp({ id: 1, seriesName: '' }), cp({ id: 2 })])).toEqual([]);
+  it('系列键与译文都缺失的产品不参与聚合', () => {
+    expect(
+      groupBySeries([cp({ id: 1, seriesSlug: '', seriesTranslations: {} }), cp({ id: 2 })])
+    ).toEqual([]);
   });
 
   it('代表图取首个有图产品的第一张图', () => {
     const groups = groupBySeries([
-      cp({ id: 1, seriesName: '旋钮', seriesSlug: 'knob', imagePath: '/a.png' }),
-      cp({ id: 2, seriesName: '旋钮', seriesSlug: 'knob', images: ['/b.png'] }),
+      cp({ id: 1, seriesSlug: 'knob', imagePath: '/a.png' }),
+      cp({ id: 2, seriesSlug: 'knob', images: ['/b.png'] }),
     ]);
     expect(groups[0].image).toBe('/a.png');
   });
 });
 
 describe('seriesDisplayName / seriesKeyFromGroup（磁贴口径）', () => {
-  it('磁贴链接键优先 slug，缺失回退 name', () => {
-    expect(seriesKeyFromGroup({ name: '旋钮', slug: 'knob' })).toBe('knob');
-    expect(seriesKeyFromGroup({ name: '旋钮' })).toBe('旋钮');
-    expect(seriesKeyFromGroup({ name: '旋钮', slug: '  ' })).toBe('旋钮');
+  it('磁贴链接键优先 slug，缺失回退中文名', () => {
+    expect(seriesKeyFromGroup({ slug: 'knob', translations: names({ zh: '旋钮' }) })).toBe('knob');
+    expect(seriesKeyFromGroup({ translations: names({ zh: '旋钮' }) })).toBe('旋钮');
+    expect(seriesKeyFromGroup({ slug: '  ', translations: names({ zh: '旋钮' }) })).toBe('旋钮');
   });
 
   it('磁贴显示名按语言取，回退与产品一致', () => {
-    const group = { name: '旋钮', nameEn: 'Knob Handle Series' };
+    const group = { translations: names({ zh: '旋钮', en: 'Knob Handle Series' }) };
     expect(seriesDisplayName(group, 'zh')).toBe('旋钮');
     expect(seriesDisplayName(group, 'es')).toBe('Knob Handle Series');
-    expect(seriesDisplayName({ name: '旋钮' }, 'es')).toBe('旋钮');
+    expect(seriesDisplayName({ translations: names({ zh: '旋钮' }) }, 'es')).toBe('旋钮');
   });
 });
 
@@ -545,26 +597,56 @@ describe('i18n 产品页（截断提示与已删的 categories）', () => {
   });
 });
 
-describe('productDisplayName（取名双向回退）', () => {
+describe('productDisplayName（取名回退链）', () => {
   it('按语言取对应字段', () => {
-    const product = p({ nameCn: '铰链', nameEn: 'Hinge', companyCode: 'H-1' });
+    const product = p({ translations: names({ zh: '铰链', en: 'Hinge' }), companyCode: 'H-1' });
     expect(productDisplayName(product, 'zh')).toBe('铰链');
     expect(productDisplayName(product, 'en')).toBe('Hinge');
+    // 旧口径是"两列"（非中文语言只会取 en）；新口径是"请求语言 → en → zh"。
+    // 这里没有 ru 行 → 仍回退 en，**结果相同但原因不同**：不是"只认两列"，
+    // 而是回退链落到了 en。下面一条用例证明"有 ru 行时会显示 ru"。
     expect(productDisplayName(product, 'ru')).toBe('Hinge');
   });
 
+  it('有请求语言的译文行 → 显示该语言（旧的两列口径做不到）', () => {
+    const product = p({ translations: names({ zh: '铰链', en: 'Hinge', ru: 'Петля' }) });
+    expect(productDisplayName(product, 'ru')).toBe('Петля');
+    // 没有该语言时仍回退 en。
+    expect(productDisplayName(product, 'es')).toBe('Hinge');
+  });
+
   it('中文名缺失时英文侧回退（旧实现会渲染 undefined）', () => {
-    expect(productDisplayName(p({ nameCn: '', nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
-    expect(productDisplayName(p({ nameCn: undefined, nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
+    expect(productDisplayName(p({ translations: names({ en: 'Hinge' }) }), 'zh')).toBe('Hinge');
+    expect(
+      productDisplayName(
+        p({
+          translations: {
+            zh: { name: '', reviewStatus: 'reviewed' },
+            en: { name: 'Hinge', reviewStatus: 'reviewed' },
+          },
+        }),
+        'zh'
+      )
+    ).toBe('Hinge');
   });
 
   it('英文名缺失时中文侧回退', () => {
-    expect(productDisplayName(p({ nameCn: '铰链', nameEn: '' }), 'en')).toBe('铰链');
-    expect(productDisplayName(p({ nameCn: '铰链', nameEn: null }), 'en')).toBe('铰链');
+    expect(productDisplayName(p({ translations: names({ zh: '铰链' }) }), 'en')).toBe('铰链');
+    expect(
+      productDisplayName(
+        p({
+          translations: {
+            zh: { name: '铰链', reviewStatus: 'reviewed' },
+            en: { name: '  ', reviewStatus: 'reviewed' },
+          },
+        }),
+        'en'
+      )
+    ).toBe('铰链');
   });
 
-  it('两侧都空时回退到公司编码，绝不为空', () => {
-    expect(productDisplayName(p({ nameCn: '', nameEn: '', companyCode: 'C-9' }), 'en')).toBe('C-9');
+  it('没有任何译文时回退到公司编码，绝不为空', () => {
+    expect(productDisplayName(p({ translations: {}, companyCode: 'C-9' }), 'en')).toBe('C-9');
   });
 
   it('全空时返回空串而不是 undefined/null（渲染层不出现字面量）', () => {
@@ -574,8 +656,120 @@ describe('productDisplayName（取名双向回退）', () => {
   });
 
   it('去掉首尾空白，避免"只有空格"的名字被当成有值', () => {
-    expect(productDisplayName(p({ nameCn: '  铰链  ', nameEn: 'Hinge' }), 'zh')).toBe('铰链');
-    expect(productDisplayName(p({ nameCn: '   ', nameEn: 'Hinge' }), 'zh')).toBe('Hinge');
+    expect(
+      productDisplayName(
+        p({
+          translations: {
+            zh: { name: '  铰链  ', reviewStatus: 'reviewed' },
+            en: { name: 'Hinge', reviewStatus: 'reviewed' },
+          },
+        }),
+        'zh'
+      )
+    ).toBe('铰链');
+    expect(
+      productDisplayName(
+        p({
+          translations: {
+            zh: { name: '   ', reviewStatus: 'reviewed' },
+            en: { name: 'Hinge', reviewStatus: 'reviewed' },
+          },
+        }),
+        'zh'
+      )
+    ).toBe('Hinge');
+  });
+
+  it('draft 名称视同不存在（公开页不该显示未校对内容）', () => {
+    const product = p({
+      translations: {
+        zh: { name: '铰链', reviewStatus: 'draft' },
+        en: { name: 'Hinge', reviewStatus: 'reviewed' },
+      },
+    });
+    expect(productDisplayName(product, 'zh')).toBe('Hinge');
+  });
+});
+
+/**
+ * 产品正文描述（B11）。
+ *
+ * 与 `productDisplayName` 的关键差别：**没有值返回空串，不回退到 companyCode**。
+ * 空描述是合法状态（旧数据没有、运营也可清空），调用方靠空串决定"要不要渲染描述段落 /
+ * 要不要走 SEO 的旧拼接回退"；一旦这里编个编码兜底，详情页就会渲染出只有型号的假描述。
+ */
+describe('productDescription（描述取值：回退链 + 空值返回空串）', () => {
+  it('按语言取对应字段', () => {
+    const product = p({
+      companyCode: 'H-1',
+      translations: named({
+        zh: { name: '铰链', description: '不锈钢阻尼铰链，适合橱柜门。' },
+        en: { name: 'Hinge', description: 'Stainless steel soft-close hinge for cabinet doors.' },
+      }),
+    });
+    expect(productDescription(product, 'zh')).toBe('不锈钢阻尼铰链，适合橱柜门。');
+    expect(productDescription(product, 'en')).toBe('Stainless steel soft-close hinge for cabinet doors.');
+    // 没有 ru 行 → 回退 en（与旧两列口径结果相同，原因见 productDisplayName 的用例）。
+    expect(productDescription(product, 'ru')).toBe('Stainless steel soft-close hinge for cabinet doors.');
+  });
+
+  it('有请求语言的描述 → 显示该语言', () => {
+    const product = p({
+      translations: named({
+        zh: { description: '中文' },
+        en: { description: 'English' },
+        ru: { description: 'Русский' },
+      }),
+    });
+    expect(productDescription(product, 'ru')).toBe('Русский');
+  });
+
+  it('中文描述缺失时非中文侧不受影响；中文侧回退英文描述', () => {
+    const product = p({
+      translations: named({ zh: { description: null }, en: { description: 'English only description' } }),
+    });
+    expect(productDescription(product, 'en')).toBe('English only description');
+    expect(productDescription(product, 'zh')).toBe('English only description');
+  });
+
+  it('英文描述缺失时英文侧回退中文描述', () => {
+    const product = p({
+      translations: named({ zh: { description: '只有中文描述' }, en: { description: null } }),
+    });
+    expect(productDescription(product, 'en')).toBe('只有中文描述');
+    expect(productDescription(product, 'zh')).toBe('只有中文描述');
+  });
+
+  it('两侧都空 → 返回空串（不回退到 companyCode，反证"空描述是合法状态"）', () => {
+    const product = p({
+      companyCode: 'C-9',
+      translations: named({ zh: { description: null }, en: { description: null } }),
+    });
+    const result = productDescription(product, 'en');
+    expect(result).toBe('');
+    // 反证：绝不能像 productDisplayName 那样回退到编码。
+    expect(result).not.toBe('C-9');
+  });
+
+  it('只有空白字符的描述视为空（去掉首尾空白后为空则返回空串）', () => {
+    expect(
+      productDescription(p({ translations: named({ zh: { description: '   ' }, en: { description: '' } }) }), 'zh')
+    ).toBe('');
+    expect(
+      productDescription(p({ translations: named({ zh: { description: '\n\t' }, en: { description: '  ' } }) }), 'en')
+    ).toBe('');
+  });
+
+  it('去掉首尾空白，避免"前后带空格的描述"把空白渲染进正文', () => {
+    expect(
+      productDescription(p({ translations: named({ zh: { description: '  描述  ' }, en: { description: null } }) }), 'zh')
+    ).toBe('描述');
+  });
+
+  it('全空时返回空串而不是 undefined/null（渲染层不出现字面量）', () => {
+    const result = productDescription(p({}), 'en');
+    expect(result).toBe('');
+    expect(result).not.toBe('undefined');
   });
 });
 
@@ -609,37 +803,47 @@ describe('productSpecs（参数表顺序与空槽）', () => {
   it('顺序固定为 系列 → 材质 → 安装方式 → 子类型', () => {
     const specs = productSpecs(
       p({
-        seriesName: '隐藏式',
+        seriesTranslations: names({ zh: '隐藏式' }),
         material: 'WO',
         materialName: '实木',
         installationMethod: 'CLIP',
         installationMethodName: '卡扣安装',
         subtype: 'Gola C型',
       }),
-      fakeT
+      fakeT,
+      'zh'
     );
     expect(specs.map((s) => s.key)).toEqual(['series', 'material', 'installation', 'subtype']);
     expect(specs.map((s) => s.value)).toEqual(['隐藏式', '实木', '卡扣安装', 'Gola C型']);
   });
 
   it('缺值的项不产出（不渲染空槽）', () => {
-    const specs = productSpecs(p({ seriesName: '隐藏式', material: 'WO' }), fakeT);
+    const specs = productSpecs(p({ seriesTranslations: names({ zh: '隐藏式' }), material: 'WO' }), fakeT, 'zh');
     expect(specs.map((s) => s.key)).toEqual(['series', 'material']);
   });
 
   it('优先用字典中文名，缺失时退回原始代码', () => {
-    const specs = productSpecs(p({ material: 'WO', installationMethod: 'CLIP' }), fakeT);
+    const specs = productSpecs(p({ material: 'WO', installationMethod: 'CLIP' }), fakeT, 'zh');
     expect(specs.find((s) => s.key === 'material')?.value).toBe('WO');
     expect(specs.find((s) => s.key === 'installation')?.value).toBe('CLIP');
   });
 
   it('只有空白字符的值视为缺失', () => {
-    const specs = productSpecs(p({ seriesName: '   ', material: '  ', subtype: 'Gola' }), fakeT);
+    const specs = productSpecs(
+      p({ seriesTranslations: { zh: { name: '   ', reviewStatus: 'reviewed' } }, material: '  ', subtype: 'Gola' }),
+      fakeT,
+      'zh'
+    );
     expect(specs.map((s) => s.key)).toEqual(['subtype']);
   });
 
+  it('系列名按传入语言取（本地化，回退链见 lib/translations.ts）', () => {
+    const specs = productSpecs(p({ seriesTranslations: names({ zh: '旋钮', en: 'Knob' }) }), fakeT, 'en');
+    expect(specs[0].value).toBe('Knob');
+  });
+
   it('label 走传入的 t 函数（文案语言由调用方决定）', () => {
-    const specs = productSpecs(p({ seriesName: 'x' }), fakeT);
+    const specs = productSpecs(p({ seriesTranslations: names({ zh: 'x' }) }), fakeT, 'zh');
     expect(specs[0].label).toBe('label:productDetail.series');
   });
 });
@@ -652,10 +856,10 @@ describe('productSpecs（参数表顺序与空槽）', () => {
  */
 describe('findSeriesByKey（系列页 URL 键匹配）', () => {
   const dict = [
-    { id: 1, name: '1条形', nameEn: '1-Bar Handle Series', slug: 'one-bar' },
-    { id: 2, name: 'Gola C型', nameEn: 'Gola C Profile', slug: 'gola-c' },
-    // 旧数据：V2 迁移之前建的系列没有 slug / 英文名
-    { id: 3, name: '隐藏式拉手', nameEn: null, slug: null },
+    { id: 1, slug: 'one-bar', translations: names({ zh: '1条形', en: '1-Bar Handle Series' }) },
+    { id: 2, slug: 'gola-c', translations: names({ zh: 'Gola C型', en: 'Gola C Profile' }) },
+    // 旧数据：V2 迁移之前建的系列没有 slug（V9 起 slug 才是 NOT NULL 唯一键）
+    { id: 3, slug: '', translations: names({ zh: '隐藏式拉手' }) },
   ];
 
   it('按 slug 命中', () => {

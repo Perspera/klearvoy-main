@@ -39,6 +39,27 @@ export type Contract<T extends object, AlwaysPresent extends keyof T> = Omit<T, 
   Required<Pick<T, AlwaysPresent>>;
 
 /**
+ * 四种实体的「单语言译文条目」收窄类型（B11 多语言迁移）。
+ *
+ * 为什么需要它们：`translations` 在契约里是 `Map<String, XxxTranslationResponse>`，
+ * 生成产物把值写成**未收窄的原始 schema**（全可选，`name?` / `title?`）。而 DB 约束里
+ * `product_translations.name` / `news_translations.title` 都是 NOT NULL——运行时**一定在**。
+ * 于是用 `Contract<..., 'name'|'title'>` 把必填补回来，前端取值才不必到处写 `?? ''`。
+ *
+ * ⚠️ `description` 的 `| null` **由后端 `@Schema(nullable = true)` 提供，不要在这里手写**：
+ * 契约能表达的可空性只在契约里声明一遍（两层口径迟早会打架，见 `lib/api.ts` 的收口注释）。
+ *
+ * 这四个类型被 `lib/catalog.ts` / `lib/api.ts` / `lib/news.ts` / `lib/cases.ts` 的
+ * `translations` 重包（`Record<string, XxxTranslationEntry>`）引用——**为什么必须重包**：
+ * `Map<String,X>` 生成 `additionalProperties`，其值的 `$ref` 会被 `openapi-typescript`
+ * 降级成全可选，不重包就会"外层严、嵌套松"地**静默**退化（本仓库踩过的坑）。
+ */
+export type ProductTranslationEntry = Contract<Schemas['ProductTranslationResponse'], 'name'>;
+export type SeriesTranslationEntry = Contract<Schemas['SeriesTranslationResponse'], 'name'>;
+export type NewsTranslationEntry = Contract<Schemas['NewsTranslationResponse'], 'title'>;
+export type CaseTranslationEntry = Contract<Schemas['CaseTranslationResponse'], 'title'>;
+
+/**
  * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
  * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
  */
