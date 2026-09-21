@@ -1,0 +1,288 @@
+package com.klearvoy.translation;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * OpenAI 兼容的机翻实现（默认指向 DeepSeek；任何兼容 {@code POST {base-url}/chat/completions}
+ * + {@code response_format: json_object} 的服务都可用）。
+ *
+ * <p>用 Spring 自带的 {@link RestClient}（Spring Framework 6.1+，随 {@code spring-web} 引入），
+ * **不引入任何新依赖**。
+ *
+ * <p><b>超时与重试（设计文档 §7）</b>：连接/读取超时 = {@code translation.timeout-ms}（默认 60s）；
+ * 超时与 **5xx** → 指数退避重试至多 {@code translation.max-retries} 次（默认 2）；
+ * **4xx（401 鉴权 / 429 限流 / 参数错误）不重试**，立即以 {@link TranslationProviderException}
+ * 抛出，且上游的 {@code error.message} **原样透出**（便于一眼看出"是 key 不对"还是"被限流"）。
+ *
+ * <p>模型返回的 {@code content} 是**一个 JSON 字符串**（{@code response_format=json_object}），
+ * 形如 {@code {"ru":{"name":"…"},"es":{…}}}。这里把它解析成 {@code lang → field → Object}，
+ * 值保留原始类型（字符串/数字/对象）——"字段类型是否合法"交给
+ * {@link TranslationResponseValidator} 判定（见 {@link TranslationResult} 的说明）。
+ */
+@Slf4j
+public class OpenAiCompatibleTranslationProvider implements TranslationProvider {
+
+    /** provider 标识：写入用量与 {@code operation_logs}。 */
+    public static final String NAME = "openai-compatible";
+
+    /** 指数退避的首次等待（毫秒）：500、1000、2000… */
+    private static final long DEFAULT_INITIAL_BACKOFF_MS = 500L;
+
+    private static final String SYSTEM_PROMPT =
+            "You are a professional translator for an industrial furniture-hardware manufacturer. "
+                    + "Translate the provided fields accurately and naturally into every requested target language. "
+                    + "Preserve numbers, model codes, units and brand names. "
+                    + "Return ONLY a JSON object mapping each target language code to an object of translated fields.";
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final TranslationProperties properties;
+    private final RestClient restClient;
+    private final long initialBackoffMs;
+
+    public OpenAiCompatibleTranslationProvider(TranslationProperties properties) {
+        this(properties, DEFAULT_INITIAL_BACKOFF_MS);
+    }
+
+    /**
+     * 包级构造：允许测试把退避基数调到 ~0ms，避免"验证重试次数"的测试真的睡 500ms×n。
+     * 生产路径用 {@link #DEFAULT_INITIAL_BACKOFF_MS}。
+     */
+    OpenAiCompatibleTranslationProvider(TranslationProperties properties, long initialBackoffMs) {
+        this.properties = properties;
+        this.initialBackoffMs = Math.max(0L, initialBackoffMs);
+        Duration timeout = Duration.ofMillis(Math.max(1L, properties.getTimeoutMs()));
+        // 用 JDK 11+ 的 java.net.http.HttpClient（Spring 的 JdkClientHttpRequestFactory）而不是
+        // 老的 HttpURLConnection（SimpleClientHttpRequestFactory）：后者对 **401 响应体会丢**——
+        // 实测同一个桩服务，429 的 error.message 能读到、401 的却读成空串（只剩 statusText "Unauthorized"），
+        // 而需求明确要求"401/429 的 message 原样透出"。JDK HttpClient 对 4xx 响应体读取可靠。
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(timeout);
+        this.restClient = RestClient.builder()
+                .baseUrl(properties.getBaseUrl())
+                .requestFactory(factory)
+                .build();
+    }
+
+    @Override
+    public String name() {
+        return NAME;
+    }
+
+    @Override
+    public TranslationResult translate(TranslationRequest request) {
+        String requestBody = buildRequestBody(request);
+        int maxRetries = Math.max(0, properties.getMaxRetries());
+        TranslationProviderException lastFailure = null;
+
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            if (attempt > 0) {
+                sleep(initialBackoffMs * (1L << (attempt - 1)));
+            }
+            try {
+                return doCall(requestBody);
+            } catch (RetryableFailure retryable) {
+                lastFailure = retryable.failure();
+                log.warn("机翻调用失败（第 {}/{} 次），{}",
+                        attempt + 1, maxRetries + 1, lastFailure.getMessage());
+            }
+        }
+        // 到这里说明每次都是可重试失败（超时/5xx）且已用尽重试次数。
+        throw lastFailure != null ? lastFailure
+                : new TranslationProviderException("翻译服务不可用（未知原因）");
+    }
+
+    /** 单次 HTTP 调用 + 解析；可重试失败抛 {@link RetryableFailure}，不可重试失败直接抛异常。 */
+    private TranslationResult doCall(String requestBody) {
+        String rawResponse;
+        try {
+            rawResponse = restClient.post()
+                    .uri("/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
+                    .body(requestBody)
+                    .retrieve()
+                    .body(String.class);
+        } catch (RestClientResponseException e) {
+            int status = e.getStatusCode().value();
+            String upstreamMessage = extractUpstreamMessage(e);
+            TranslationProviderException failure = new TranslationProviderException(
+                    "翻译服务返回错误 " + status + "：" + upstreamMessage, status);
+            if (status >= 400 && status < 500) {
+                // 4xx：鉴权/限流/参数错误——重试无意义（甚至加重限流），立即失败并透出上游 message。
+                throw failure;
+            }
+            // 5xx：可重试。
+            throw new RetryableFailure(failure);
+        } catch (ResourceAccessException e) {
+            // 连接失败 / 读取超时——可重试。
+            throw new RetryableFailure(new TranslationProviderException(
+                    "翻译服务超时或无法连接：" + e.getMessage(), 0));
+        }
+
+        if (rawResponse == null || rawResponse.isBlank()) {
+            throw new TranslationProviderException("翻译服务返回空响应");
+        }
+        return parseResponse(rawResponse);
+    }
+
+    /** 解析 OpenAI 兼容响应：{@code choices[0].message.content} 是一个 JSON 字符串。 */
+    private TranslationResult parseResponse(String rawResponse) {
+        JsonNode root;
+        try {
+            root = MAPPER.readTree(rawResponse);
+        } catch (Exception e) {
+            throw new TranslationProviderException("翻译服务响应不是合法 JSON", e);
+        }
+
+        JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
+        if (contentNode.isMissingNode() || contentNode.isNull() || contentNode.asText().isBlank()) {
+            throw new TranslationProviderException("模型未返回内容（choices[0].message.content 为空）");
+        }
+
+        JsonNode translationsNode;
+        try {
+            translationsNode = MAPPER.readTree(contentNode.asText());
+        } catch (Exception e) {
+            throw new TranslationProviderException("模型返回的译文不是合法 JSON 对象", e);
+        }
+        if (!translationsNode.isObject()) {
+            throw new TranslationProviderException("模型返回的译文不是 JSON 对象");
+        }
+
+        Map<String, Map<String, Object>> translations = new LinkedHashMap<>();
+        translationsNode.fields().forEachRemaining(langEntry -> {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            JsonNode fieldsNode = langEntry.getValue();
+            if (fieldsNode != null && fieldsNode.isObject()) {
+                fieldsNode.fields().forEachRemaining(fieldEntry ->
+                        fields.put(fieldEntry.getKey(), toJavaValue(fieldEntry.getValue())));
+            }
+            translations.put(langEntry.getKey(), fields);
+        });
+
+        return new TranslationResult(translations, parseUsage(root.path("usage")));
+    }
+
+    private Usage parseUsage(JsonNode usageNode) {
+        return new Usage(
+                intOrNull(usageNode, "prompt_tokens"),
+                intOrNull(usageNode, "completion_tokens"),
+                intOrNull(usageNode, "total_tokens"),
+                properties.getModel(),
+                NAME);
+    }
+
+    private static Integer intOrNull(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isNumber() ? value.asInt() : null;
+    }
+
+    /**
+     * 把 JSON 值转成 Java 对象：字符串→String，数字/布尔→对应包装类型，对象/数组→保留 JsonNode
+     * （非 String，交由校验器判为"字段类型非法"）。
+     */
+    private static Object toJavaValue(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isTextual()) {
+            return node.asText();
+        }
+        if (node.isNumber()) {
+            return node.numberValue();
+        }
+        if (node.isBoolean()) {
+            return node.asBoolean();
+        }
+        return node;
+    }
+
+    /** 从上游错误响应里取 {@code error.message}；取不到则退回响应体原文（截断）。 */
+    private static String extractUpstreamMessage(RestClientResponseException e) {
+        String body = e.getResponseBodyAsString();
+        if (body != null && !body.isBlank()) {
+            try {
+                JsonNode node = MAPPER.readTree(body);
+                JsonNode message = node.path("error").path("message");
+                if (message.isTextual() && !message.asText().isBlank()) {
+                    return message.asText();
+                }
+            } catch (Exception ignored) {
+                // 非 JSON 错误体：退回原文
+            }
+            return body.length() > 500 ? body.substring(0, 500) : body;
+        }
+        return e.getStatusText();
+    }
+
+    private String buildRequestBody(TranslationRequest request) {
+        try {
+            ObjectNode root = MAPPER.createObjectNode();
+            root.put("model", properties.getModel());
+            root.putObject("response_format").put("type", "json_object");
+            root.put("temperature", 0.2);
+
+            ArrayNode messages = root.putArray("messages");
+            messages.addObject().put("role", "system").put("content", SYSTEM_PROMPT);
+
+            ObjectNode payload = MAPPER.createObjectNode();
+            payload.put("entityType", request.entityType());
+            payload.put("sourceLang", request.sourceLang());
+            ArrayNode targetLangs = payload.putArray("targetLangs");
+            List<String> langs = request.targetLangs() == null ? List.of() : request.targetLangs();
+            langs.forEach(targetLangs::add);
+            payload.set("fields", MAPPER.valueToTree(request.fields() == null ? Map.of() : request.fields()));
+
+            ObjectNode user = messages.addObject();
+            user.put("role", "user");
+            user.put("content", "Translate the following payload into each target language. "
+                    + "Return ONLY the JSON object of translations.\n" + MAPPER.writeValueAsString(payload));
+
+            return MAPPER.writeValueAsString(root);
+        } catch (Exception e) {
+            // 本地构造请求失败（不应发生）：直接抛，不做重试。
+            throw new TranslationProviderException("构造机翻请求失败", e);
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TranslationProviderException("机翻重试被中断", e);
+        }
+    }
+
+    /** 内部标记：把"可重试失败"与"不可重试失败"分开（前者继续退避重试，后者立即抛出）。 */
+    private static final class RetryableFailure extends RuntimeException {
+        private final transient TranslationProviderException failure;
+
+        RetryableFailure(TranslationProviderException failure) {
+            super(failure.getMessage(), failure);
+            this.failure = failure;
+        }
+
+        TranslationProviderException failure() {
+            return failure;
+        }
+    }
+}

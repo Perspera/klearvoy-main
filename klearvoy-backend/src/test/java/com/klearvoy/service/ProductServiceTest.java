@@ -1,14 +1,23 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.dto.request.ProductCreateRequest;
+import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductTranslation;
+import com.klearvoy.entity.Series;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
+import com.klearvoy.repository.SeriesTranslationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -16,15 +25,21 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 /**
- * 删除产品时清理其图片引用的 OSS 对象（DB 删除成功后按对象键调度清理）。
+ * 产品服务：OSS 清理 / 乐观锁 / 分页重载 / 多语言翻译表（products 链路）。
  */
 @ExtendWith(MockitoExtension.class)
 public class ProductServiceTest {
@@ -33,7 +48,13 @@ public class ProductServiceTest {
     private ProductRepository productRepository;
 
     @Mock
+    private ProductTranslationRepository translationRepository;
+
+    @Mock
     private SeriesRepository seriesRepository;
+
+    @Mock
+    private SeriesTranslationRepository seriesTranslationRepository;
 
     @Mock
     private DictLookupService dictLookupService;
@@ -97,7 +118,7 @@ public class ProductServiceTest {
     @Test
     @DisplayName("空 id 列表 → 拒绝且无任何清理")
     void batchDeleteProducts_emptyIds_rejected() {
-        assertThrows(com.klearvoy.exception.BusinessException.class,
+        assertThrows(BusinessException.class,
                 () -> productService.batchDeleteProducts(Collections.emptyList()));
 
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
@@ -147,5 +168,265 @@ public class ProductServiceTest {
         // 关键断言：分页重载被调，无参（拉全量）重载未被调
         verify(productRepository).findBySeriesId(7L, pageable);
         verify(productRepository, never()).findBySeriesId(7L);
+    }
+
+    // ==================== 多语言翻译表（products 链路）====================
+
+    /** 建一条带 series 的持久化替身，供 create/update 的读回断言用。 */
+    private Series stubSeries(Long id) {
+        Series series = new Series();
+        series.setId(id);
+        // V9 起 series 的名称在翻译表里，实体只剩 slug（语言无关唯一键）。
+        series.setSlug("test-series-" + id);
+        return series;
+    }
+
+    private void stubDictMaps() {
+        when(dictLookupService.materialNameMap()).thenReturn(Collections.emptyMap());
+        when(dictLookupService.installationMethodNameMap()).thenReturn(Collections.emptyMap());
+    }
+
+    private ProductTranslationRequest tr(String name, String description) {
+        return new ProductTranslationRequest(name, description);
+    }
+
+    @Test
+    @DisplayName("创建产品：translations 的 zh/en 名称与描述真的写进翻译行，且标 reviewed")
+    void createProduct_writesTranslationRows() {
+        when(productRepository.existsByCompanyCode("ML-CREATE")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(100L);
+            return p;
+        });
+        when(translationRepository.findByProductId(100L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductCreateRequest req = new ProductCreateRequest();
+        req.setCompanyCode("ML-CREATE");
+        req.setInstallationMethod("screw");
+        req.setMaterial("steel");
+        req.setSeriesId(5L);
+        req.setCreator("tester");
+        Map<String, ProductTranslationRequest> translations = new LinkedHashMap<>();
+        translations.put("zh", tr("铰链", "中文正文描述"));
+        translations.put("en", tr("Hinge", "English body description"));
+        req.setTranslations(translations);
+
+        productService.createProduct(req);
+
+        ArgumentCaptor<ProductTranslation> captor = ArgumentCaptor.forClass(ProductTranslation.class);
+        verify(translationRepository, times(2)).save(captor.capture());
+        Map<String, ProductTranslation> saved = captor.getAllValues().stream()
+                .collect(Collectors.toMap(ProductTranslation::getLang, t -> t));
+        assertEquals("铰链", saved.get("zh").getName());
+        assertEquals("中文正文描述", saved.get("zh").getDescription());
+        assertEquals(ReviewStatus.REVIEWED, saved.get("zh").getReviewStatus());
+        assertEquals("Hinge", saved.get("en").getName());
+        assertEquals("English body description", saved.get("en").getDescription());
+        assertEquals(ReviewStatus.REVIEWED, saved.get("en").getReviewStatus());
+    }
+
+    @Test
+    @DisplayName("创建产品：缺 zh 或 en 名称 → 拒绝（延续旧 @NotBlank 不变量）")
+    void createProduct_requiresZhAndEn() {
+        when(productRepository.existsByCompanyCode("ML-BAD")).thenReturn(false);
+
+        ProductCreateRequest req = new ProductCreateRequest();
+        req.setCompanyCode("ML-BAD");
+        req.setInstallationMethod("screw");
+        req.setMaterial("steel");
+        req.setSeriesId(5L);
+        req.setCreator("tester");
+        req.setTranslations(Map.of("zh", tr("只有中文", null))); // 缺 en
+
+        assertThrows(BusinessException.class, () -> productService.createProduct(req));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("创建产品：非白名单语言码 → 拒绝（避免写入永远读不到的死数据）")
+    void createProduct_rejectsUnsupportedLang() {
+        when(productRepository.existsByCompanyCode("ML-LANG")).thenReturn(false);
+
+        ProductCreateRequest req = new ProductCreateRequest();
+        req.setCompanyCode("ML-LANG");
+        req.setInstallationMethod("screw");
+        req.setMaterial("steel");
+        req.setSeriesId(5L);
+        req.setCreator("tester");
+        Map<String, ProductTranslationRequest> translations = new LinkedHashMap<>();
+        translations.put("zh", tr("中文", null));
+        translations.put("en", tr("English", null));
+        translations.put("de", tr("Deutsch", null)); // 非白名单
+        req.setTranslations(translations);
+
+        assertThrows(BusinessException.class, () -> productService.createProduct(req));
+    }
+
+    @Test
+    @DisplayName("更新产品：请求里的语言行 upsert（已存在行复用同一实例并保持校对状态）")
+    void updateProduct_upsertsTranslations() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductTranslation existingZh = new ProductTranslation();
+        existingZh.setId(11L);
+        existingZh.setProduct(p);
+        existingZh.setLang("zh");
+        existingZh.setName("旧中文名");
+        existingZh.setReviewStatus(ReviewStatus.REVIEWED);
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>(List.of(existingZh)));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setTranslations(Map.of("zh", tr("新中文名", "更新后的中文描述")));
+
+        productService.updateProduct(1L, req);
+
+        // 已存在行被就地更新（不是新建），且编辑内容不改校对状态。
+        assertEquals("新中文名", existingZh.getName());
+        assertEquals("更新后的中文描述", existingZh.getDescription());
+        assertEquals(ReviewStatus.REVIEWED, existingZh.getReviewStatus());
+        verify(translationRepository).save(existingZh);
+    }
+
+    @Test
+    @DisplayName("更新产品：请求里某语言名为空 → 删除该语言行（清空只能是删行）")
+    void updateProduct_blankNameDeletesRow() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductTranslation ruRow = new ProductTranslation();
+        ruRow.setId(21L);
+        ruRow.setProduct(p);
+        ruRow.setLang("ru");
+        ruRow.setName("Русский");
+        ruRow.setReviewStatus(ReviewStatus.DRAFT);
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>(List.of(ruRow)));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setTranslations(Map.of("ru", tr("", null))); // 名为空 = 删除
+
+        productService.updateProduct(1L, req);
+
+        verify(translationRepository).delete(ruRow);
+        verify(translationRepository, never()).save(any(ProductTranslation.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：请求未带某语言（键缺失）→ 该语言行不动，也不被删")
+    void updateProduct_absentLangUntouched() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductTranslation existingZh = new ProductTranslation();
+        existingZh.setId(11L);
+        existingZh.setProduct(p);
+        existingZh.setLang("zh");
+        existingZh.setName("旧中文名");
+        existingZh.setReviewStatus(ReviewStatus.REVIEWED);
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>(List.of(existingZh)));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setTranslations(Map.of("en", tr("Hinge", "EN"))); // 只带 en
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("旧中文名", existingZh.getName());
+        verify(translationRepository, never()).delete(any(ProductTranslation.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：请求里 zh 名为空 → 拒绝（zh/en 不可清空）")
+    void updateProduct_blankZhRejected() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setTranslations(Map.of("zh", tr("", null)));
+
+        assertThrows(BusinessException.class, () -> productService.updateProduct(1L, req));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("删除产品：显式删除其翻译行（ddl-auto 不生成 CASCADE，必须显式删）")
+    void deleteProduct_deletesTranslationRows() {
+        Product product = productWithImages(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        productService.deleteProduct(1L);
+
+        verify(translationRepository).deleteByProductId(1L);
+        verify(productRepository).deleteById(1L);
+    }
+
+    @Test
+    @DisplayName("复制产品：把源产品的翻译行连同校对状态一并复制到副本")
+    void copyProduct_copiesTranslationRows() {
+        Product source = new Product();
+        source.setId(1L);
+        source.setCompanyCode("SRC-1");
+        source.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(source));
+        when(productRepository.existsByCompanyCode("SRC-1-副本")).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(200L);
+            return p;
+        });
+
+        ProductTranslation zh = new ProductTranslation();
+        zh.setLang("zh");
+        zh.setName("源中文");
+        zh.setDescription("源描述");
+        zh.setReviewStatus(ReviewStatus.REVIEWED);
+        ProductTranslation ru = new ProductTranslation();
+        ru.setLang("ru");
+        ru.setName("Источник");
+        ru.setReviewStatus(ReviewStatus.DRAFT);
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>(List.of(zh, ru)));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        productService.copyProduct(1L);
+
+        ArgumentCaptor<ProductTranslation> captor = ArgumentCaptor.forClass(ProductTranslation.class);
+        verify(translationRepository, times(2)).save(captor.capture());
+        Map<String, ProductTranslation> copied = captor.getAllValues().stream()
+                .collect(Collectors.toMap(ProductTranslation::getLang, t -> t));
+        assertEquals("源中文", copied.get("zh").getName());
+        assertEquals("源描述", copied.get("zh").getDescription());
+        assertEquals(ReviewStatus.REVIEWED, copied.get("zh").getReviewStatus());
+        assertEquals(ReviewStatus.DRAFT, copied.get("ru").getReviewStatus());
+        // 副本行指向新产品
+        assertEquals(200L, copied.get("zh").getProduct().getId());
     }
 }

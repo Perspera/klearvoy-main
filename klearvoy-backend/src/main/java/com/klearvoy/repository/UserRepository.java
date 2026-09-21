@@ -23,11 +23,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
      *
      * <p>用户列表改为分页后，筛选必须下沉到 DB：此前前端对"已加载的全量列表"做本地过滤，
      * 分页后同样的写法只会过滤当前页——搜不到就等同于"没有这个用户"，是**静默的错答案**。
-     * ESCAPE 配合服务层转义（OP-44）。
+     * ESCAPE 配合服务层转义（OP-44）；转义符用 {@code '!'} 而非反斜杠（H2 上不可用，
+     * 详见 {@code LikePattern} 类注释）。
      */
     @Query("SELECT u FROM User u "
-            + "WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
-            + "   OR LOWER(u.name) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'"
-            + "   OR LOWER(COALESCE(u.company, '')) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '\\'")
+            + "WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
+            + "   OR LOWER(u.name) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
+            + "   OR LOWER(COALESCE(u.company, '')) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'")
     Page<User> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
 }

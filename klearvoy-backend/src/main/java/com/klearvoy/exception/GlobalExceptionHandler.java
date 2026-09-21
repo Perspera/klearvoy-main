@@ -2,6 +2,7 @@ package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.translation.TranslationProviderException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -85,6 +86,46 @@ public class GlobalExceptionHandler {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    // ==================== 机翻子系统（T05）====================
+
+    /**
+     * 机翻未启用 / 未配置 → **503 TRANSLATION_NOT_CONFIGURED**。
+     *
+     * <p>503（而非 200/500）：这是"服务端前置条件缺失"，前端应提示"机翻未启用"，
+     * 而不是把它当成服务器故障去重试，更不能假装成功（否则后台会显示"已生成"却什么都没落库）。
+     */
+    @ExceptionHandler(TranslationNotConfiguredException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTranslationNotConfigured(
+            TranslationNotConfiguredException ex, HttpServletRequest request) {
+        log.warn("Translation not configured [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return build(ErrorCode.TRANSLATION_NOT_CONFIGURED, HttpStatus.SERVICE_UNAVAILABLE,
+                ErrorCode.TRANSLATION_NOT_CONFIGURED.getCode(), ex.getMessage(), request);
+    }
+
+    /**
+     * 上游翻译服务不可用（超时/5xx 重试后仍失败、4xx、或返回不可用输出）→ **502**。
+     *
+     * <p>description 用 {@code ex.getMessage()}：这样 401（key 不对）/ 429（限流）的上游文案
+     * **原样透出**，运营/运维一眼看出原因，而不是被压成一句"服务器内部错误"。
+     */
+    @ExceptionHandler(TranslationProviderException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTranslationProvider(
+            TranslationProviderException ex, HttpServletRequest request) {
+        log.warn("Translation provider failure (upstream={}) [{} {}]: {}",
+                ex.getUpstreamStatus(), request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return build(ErrorCode.TRANSLATION_UNAVAILABLE, HttpStatus.BAD_GATEWAY,
+                ErrorCode.TRANSLATION_UNAVAILABLE.getCode(), ex.getMessage(), request);
+    }
+
+    /** 同一实体已有在途机翻任务 → **409**（per-entity 在途锁），前端提示"正在生成中"。 */
+    @ExceptionHandler(TranslationInProgressException.class)
+    public ResponseEntity<ApiResponse<Object>> handleTranslationInProgress(
+            TranslationInProgressException ex, HttpServletRequest request) {
+        log.warn("Translation in progress [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return build(ErrorCode.TRANSLATION_IN_PROGRESS, HttpStatus.CONFLICT,
+                ErrorCode.TRANSLATION_IN_PROGRESS.getCode(), ex.getMessage(), request);
     }
 
     @ExceptionHandler(BadCredentialsException.class)

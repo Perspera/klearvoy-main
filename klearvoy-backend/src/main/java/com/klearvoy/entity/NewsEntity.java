@@ -30,23 +30,11 @@ public class NewsEntity {
     @Column(nullable = false)
     private Long version;
 
-    @Column(nullable = false, length = 200)
-    private String title;
-
-    @Column(name = "title_en", length = 200)
-    private String titleEn;
-
-    @Column(columnDefinition = "TEXT")
-    private String summary;
-
-    @Column(name = "summary_en", columnDefinition = "TEXT")
-    private String summaryEn;
-
-    @Column(columnDefinition = "TEXT")
-    private String content;
-
-    @Column(name = "content_en", columnDefinition = "TEXT")
-    private String contentEn;
+    // 标题 / 摘要 / 正文（中英各一套）已迁到翻译表 news_translations（V7 建表 / V10 搬迁）：
+    // 一行 = 一条新闻的一种语言，含 title/summary/content/review_status。
+    // 这里**不再**保留 title/title_en/summary/summary_en/content/content_en（删掉后所有旧口径
+    // getTitle()/getContentEn() 等变成编译错误，由编译器替我们枚举全部改动点；保留则会形成
+    // "可译内容有两个来源"的静默漂移）。
 
     @Column(nullable = false, length = 50)
     private String category; // product, exhibition, company, industry

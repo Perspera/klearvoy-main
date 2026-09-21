@@ -1,39 +1,38 @@
 package com.klearvoy.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 /**
  * 新闻创建/更新请求。
  *
- * <p>OP-15：后台表单拦住了「标题必填」，但 API 层此前零校验——绕过表单直接调接口可落一条
- * 空标题记录，前台卡片与弹窗标题渲染为空（可访问名退化成 {@code Read article: }）。
- * 与 OP-44 的加固口径一致：必填项 + 长度上限，超长内容不再直接进 TEXT 列。
+ * <p>可译内容（标题/摘要/正文）不再走扁平字段，改为 {@code translations} map（键=语言码）。
+ * 校验口径随之迁移：**zh 标题必填**这条不变量（原 OP-15 的 {@code @NotBlank} 中文标题）改在
+ * {@code NewsService} 里按语言判定——Jakarta 注解表达不了"某几个键必填、其余可空"。
+ * 分类/图片/状态等非译字段仍在 DTO 上做长度校验。
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class NewsRequest {
 
-    @NotBlank(message = "标题不能为空")
-    @Size(max = 200, message = "标题不能超过 200 字")
-    private String title;
-
-    @Size(max = 200, message = "英文标题不能超过 200 字")
-    private String titleEn;
-
-    @Size(max = 500, message = "摘要不能超过 500 字")
-    private String summary;
-
-    @Size(max = 500, message = "英文摘要不能超过 500 字")
-    private String summaryEn;
-
-    private String content;
-
-    private String contentEn;
+    /**
+     * 多语言标题 + 摘要 + 正文（键 = 语言码，值 = 该语言的 title/summary/content）。
+     *
+     * <p>创建时要求 {@code translations.zh.title} **非空**（延续旧 {@code title} 的
+     * {@code @NotBlank} 不变量）；英文可选——旧 {@code title_en} 本就是可空，英文缺失时前台回退 zh。
+     *
+     * <p>{@code @Valid} 级联到 map 的**值**：让 {@link NewsTranslationRequest} 上的长度上限
+     * 在控制器 {@code @Valid} 下真正生效（否则超长标题会一路到 DB 触发 varchar(200) 截断 → 500，
+     * 而旧扁平字段下是 400）。
+     */
+    @Valid
+    private Map<String, NewsTranslationRequest> translations;
 
     @Size(max = 50, message = "分类不能超过 50 字")
     private String category;
