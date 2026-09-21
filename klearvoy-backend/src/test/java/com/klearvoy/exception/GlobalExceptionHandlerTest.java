@@ -331,7 +331,16 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, resp.getStatusCode());
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
-        assertEnvelope(body, HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.BAD_REQUEST, "/api/news");
+        // message 仍复用 BAD_REQUEST 的机器码（与 415 同口径），但 description **不能**跟着用
+        // BAD_REQUEST.getZh()："请求格式错误"会把用户引向"改格式"，而实际只要压一下文件。
+        // 这里故意不用 assertEnvelope：那个助手断言 description == code.getZh()，正是本用例要反证的口径。
+        assertFalse(body.isSuccess());
+        assertEquals(ErrorCode.BAD_REQUEST.getCode(), body.getMessage());
+        assertEquals("文件过大，请压缩后重试", body.getDescription());
+        assertNotEquals(ErrorCode.BAD_REQUEST.getZh(), body.getDescription(),
+                "description 若等于 BAD_REQUEST 的中文，说明又退回默认文案了");
+        assertEquals("/api/news", body.getPath());
+        assertNotNull(body.getTimestamp());
     }
 
     @Test

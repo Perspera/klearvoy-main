@@ -115,7 +115,10 @@ class MaxUploadSizeIntegrationTest {
         assertNotNull(body);
         assertEquals(Boolean.FALSE, body.get("success"));
         assertEquals("BAD_REQUEST", body.get("message"), "复用 BAD_REQUEST 的 code（不新增枚举项）");
-        assertEquals("请求格式错误", body.get("description"));
+        // 端到端锁"用户实际看到的文案"：前端 handleResponse 在语言包里查不到 BAD_REQUEST 键时会回退到
+        // description，所以这里是后台用户真正读到的字。不能是 BAD_REQUEST 的默认中文"请求格式错误"。
+        assertEquals("文件过大，请压缩后重试", body.get("description"),
+                "description 必须说清是文件太大，否则用户会去改格式而不是压文件");
         assertEquals("/api/files/upload", body.get("path"));
     }
 
