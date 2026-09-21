@@ -466,6 +466,130 @@
         ]
       }
     },
+    "/api/admin/translations/providers": {
+      "get": {
+        "operationId": "providers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMapStringObject"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
+        ]
+      }
+    },
+    "/api/admin/translations/{entityType}/{id}/generate": {
+      "post": {
+        "operationId": "generate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTranslationGenerationResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
+        ]
+      }
+    },
+    "/api/admin/translations/{entityType}/{id}/{lang}/review": {
+      "post": {
+        "operationId": "review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lang",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseObject"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
+        ]
+      }
+    },
     "/api/admin/users": {
       "get": {
         "operationId": "listUsers",
@@ -1698,7 +1822,7 @@
     },
     "/api/products/admin/list": {
       "get": {
-        "operationId": "listAllAdmin",
+        "operationId": "listAllAdmin_1",
         "parameters": [
           {
             "in": "query",
@@ -2390,7 +2514,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListDictResponse"
+                  "$ref": "#/components/schemas/ApiResponseListSeriesResponse"
                 }
               }
             },
@@ -2407,7 +2531,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DictCreateRequest"
+                "$ref": "#/components/schemas/SeriesCreateRequest"
               }
             }
           },
@@ -2418,7 +2542,27 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseDictResponse"
+                  "$ref": "#/components/schemas/ApiResponseSeriesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "series-controller"
+        ]
+      }
+    },
+    "/api/series/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSeriesResponse"
                 }
               }
             },
@@ -2477,7 +2621,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DictUpdateRequest"
+                "$ref": "#/components/schemas/SeriesUpdateRequest"
               }
             }
           },
@@ -2488,7 +2632,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseDictResponse"
+                  "$ref": "#/components/schemas/ApiResponseSeriesResponse"
                 }
               }
             },
@@ -2781,6 +2925,32 @@
           }
         }
       },
+      "ApiResponseListSeriesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesResponse"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseLoginResponse": {
         "type": "object",
         "properties": {
@@ -2834,6 +3004,27 @@
           "data": {
             "$ref": "#/components/schemas/NewsResponse"
           },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseObject": {
+        "type": "object",
+        "properties": {
+          "data": {},
           "description": {
             "type": "string"
           },
@@ -3035,11 +3226,57 @@
           }
         }
       },
+      "ApiResponseSeriesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SeriesResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseSettingsResponse": {
         "type": "object",
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SettingsResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseTranslationGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TranslationGenerationResponse"
           },
           "description": {
             "type": "string"
@@ -3130,16 +3367,6 @@
       "CaseRequest": {
         "type": "object",
         "properties": {
-          "description": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 0
-          },
-          "descriptionEn": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 0
-          },
           "image": {
             "type": "string",
             "maxLength": 500,
@@ -3159,24 +3386,17 @@
             "maxLength": 20,
             "minLength": 0
           },
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
-          "titleEn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CaseTranslationRequest"
+            }
           },
           "version": {
             "type": "integer",
             "format": "int64"
           }
-        },
-        "required": [
-          "title"
-        ]
+        }
       },
       "CaseResponse": {
         "type": "object",
@@ -3184,18 +3404,6 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "descriptionEn": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "id": {
             "type": "integer",
@@ -3217,14 +3425,11 @@
           "status": {
             "type": "string"
           },
-          "title": {
-            "type": "string"
-          },
-          "titleEn": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CaseTranslationResponse"
+            }
           },
           "updatedAt": {
             "type": [
@@ -3236,6 +3441,38 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CaseTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        }
+      },
+      "CaseTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -3396,16 +3633,7 @@
         "type": "object",
         "properties": {
           "code": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "id": {
             "type": "integer",
@@ -3413,18 +3641,6 @@
           },
           "name": {
             "type": "string"
-          },
-          "nameEn": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "slug": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "version": {
             "type": "integer",
@@ -3584,12 +3800,6 @@
             "maxLength": 50,
             "minLength": 0
           },
-          "content": {
-            "type": "string"
-          },
-          "contentEn": {
-            "type": "string"
-          },
           "featured": {
             "type": "boolean"
           },
@@ -3607,52 +3817,23 @@
             "maxLength": 20,
             "minLength": 0
           },
-          "summary": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 0
-          },
-          "summaryEn": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 0
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
-          "titleEn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NewsTranslationRequest"
+            }
           },
           "version": {
             "type": "integer",
             "format": "int64"
           }
-        },
-        "required": [
-          "title"
-        ]
+        }
       },
       "NewsResponse": {
         "type": "object",
         "properties": {
           "category": {
             "type": "string"
-          },
-          "content": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "contentEn": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "createdAt": {
             "type": "string",
@@ -3685,26 +3866,11 @@
           "status": {
             "type": "string"
           },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summaryEn": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "titleEn": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NewsTranslationResponse"
+            }
           },
           "updatedAt": {
             "type": [
@@ -3716,6 +3882,47 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "NewsTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        }
+      },
+      "NewsTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -4140,16 +4347,6 @@
             "maxLength": 50,
             "minLength": 0
           },
-          "nameCn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
-          "nameEn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
           "remark": {
             "type": "string"
           },
@@ -4166,6 +4363,12 @@
             "type": "string",
             "maxLength": 50,
             "minLength": 0
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductTranslationRequest"
+            }
           }
         },
         "required": [
@@ -4173,8 +4376,6 @@
           "creator",
           "installationMethod",
           "material",
-          "nameCn",
-          "nameEn",
           "seriesId"
         ]
       },
@@ -4219,12 +4420,6 @@
           "materialName": {
             "type": "string"
           },
-          "nameCn": {
-            "type": "string"
-          },
-          "nameEn": {
-            "type": "string"
-          },
           "remark": {
             "type": [
               "string",
@@ -4235,20 +4430,14 @@
             "type": "integer",
             "format": "int64"
           },
-          "seriesName": {
+          "seriesSlug": {
             "type": "string"
           },
-          "seriesNameEn": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "seriesSlug": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "seriesTranslations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SeriesTranslationResponse"
+            }
           },
           "status": {
             "type": "string"
@@ -4258,6 +4447,12 @@
               "string",
               "null"
             ]
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductTranslationResponse"
+            }
           },
           "updatedAt": {
             "type": [
@@ -4269,6 +4464,36 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProductTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          }
+        }
+      },
+      "ProductTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
           }
         }
       },
@@ -4301,16 +4526,6 @@
             "maxLength": 50,
             "minLength": 0
           },
-          "nameCn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
-          "nameEn": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 0
-          },
           "remark": {
             "type": "string"
           },
@@ -4327,6 +4542,12 @@
             "type": "string",
             "maxLength": 50,
             "minLength": 0
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductTranslationRequest"
+            }
           },
           "version": {
             "type": "integer",
@@ -4373,6 +4594,99 @@
           "name",
           "password"
         ]
+      },
+      "SeriesCreateRequest": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SeriesTranslationRequest"
+            }
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      },
+      "SeriesResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SeriesTranslationResponse"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SeriesTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          }
+        }
+      },
+      "SeriesTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SeriesTranslationRequest"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "SettingItem": {
         "type": "object",
@@ -4437,6 +4751,67 @@
           },
           "unsorted": {
             "type": "boolean"
+          }
+        }
+      },
+      "TranslationGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "failed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "generated": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "skippedReviewed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          }
+        }
+      },
+      "TranslationReviewRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean",
+            "description": "是否通过校对：true=已校对(reviewed)，false=撤销为草稿(draft)"
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "completionTokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "totalTokens": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

@@ -17,7 +17,7 @@ import { PROJECT_ROOT } from './sourceScan';
  *    或拉取时静默写了个空壳。此时同步守卫**照样绿**（产物与快照一致，只是两者都过期了）。
  *    → 第 2 组：把前端**真正依赖**的字段逐个点名，快照里缺一个就红。
  * 3. **快照是"加可空注解之前"的那一份** —— 字段都还在，但可空性丢了。
- *    这一种**连 `tsc` 都抓不到**：`titleEn: string` 与 `titleEn: string | null` 在
+ *    这一种**连 `tsc` 都抓不到**：`image: string` 与 `image: string | null` 在
  *    那些取值函数里都能编译通过（它们都接受 `string | null | undefined`），
  *    于是三个镜像里的 `| null` 会变成与后端不符的**假声明**。
  *    → 第 3 组：逐个点名"必须含 null 类型"的字段。
@@ -32,21 +32,22 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   ProductResponse: [
     'id',
     'companyCode',
-    'nameCn',
-    'nameEn',
     'installationMethod',
     'material',
     'seriesId',
-    'seriesName',
+    // B11：名称/描述已迁到 `translations`、系列名迁到 `seriesTranslations`（一行一语言），
+    // 旧的扁平列 `nameCn`/`nameEn`/`descriptionCn`/`descriptionEn`/`seriesName`/`seriesNameEn`
+    // **已从契约里删除**——它们不该再出现在快照里。这里点名的是前端改读的新字段。
+    'translations',
+    'seriesTranslations',
+    // OP-06 系列 slug（语言无关的 URL 键，前端按它过滤）。
+    'seriesSlug',
     'subtype',
     'imagePath',
     'createdAt',
     'updatedAt',
     // OP-49 乐观锁：更新请求必须回传它，响应里必须下发
     'version',
-    // OP-06 系列 slug/英文名（前端按 slug 过滤、按 lang 显示）
-    'seriesNameEn',
-    'seriesSlug',
     // OP-77 遗留：`installationMethodName`/`materialName`/`images` 也被前端读
     // （参数表的两级回退、产品图集），故一并点名。
     'installationMethodName',
@@ -59,27 +60,27 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   UserResponse: ['id', 'email', 'name', 'role', 'createdAt'],
   ContactResponse: ['id', 'status', 'adminReply', 'message'],
   SettingItem: ['key', 'value', 'type', 'group', 'label', 'description', 'updatedAt'],
+  // ── B11：四实体的「单语言译文条目」schema 也进入名单 ──
+  // 前端用 `Contract<..., 'name'|'title'>` 把名称补回必填（`lib/contract.ts` 的
+  // `*TranslationEntry`），并读 description/summary/content/reviewStatus
+  // （`lib/translations.ts#pickTranslated`）。缺任一键 → 取值函数读到 undefined，**静默**。
+  ProductTranslationResponse: ['name', 'description', 'reviewStatus'],
+  SeriesTranslationResponse: ['name', 'description', 'reviewStatus'],
+  NewsTranslationResponse: ['title', 'summary', 'content', 'reviewStatus'],
+  CaseTranslationResponse: ['title', 'description', 'reviewStatus'],
   // ── OP-77 遗留：三份 DTO 镜像改由契约派生后，它们依赖的 schema 也进入这份名单 ──
   // （`lib/news.ts` 的 NewsArticle / `lib/cases.ts` 的 CaseProject /
   //  `lib/catalog.ts` 的 SeriesItem、CatalogProduct、以及本地信封）
-  NewsResponse: [
-    'id',
-    'title',
-    'titleEn',
-    'summary',
-    'summaryEn',
-    'content',
-    'contentEn',
-    'category',
-    'image',
-    'featured',
-    'sortOrder',
-    'publishedAt',
-    'createdAt',
-    'updatedAt',
-  ],
-  CaseResponse: ['id', 'title', 'titleEn', 'description', 'descriptionEn', 'sector', 'image', 'createdAt', 'updatedAt'],
-  DictResponse: ['id', 'name', 'nameEn', 'slug', 'description'],
+  // B11：标题/摘要/正文已从 `NewsResponse` 迁到 `translations`；只保留前台仍直接消费的字段。
+  NewsResponse: ['id', 'category', 'featured', 'sortOrder', 'image', 'publishedAt', 'createdAt', 'updatedAt', 'translations'],
+  // B11：标题/描述已从 `CaseResponse` 迁到 `translations`。
+  CaseResponse: ['id', 'sector', 'image', 'createdAt', 'updatedAt', 'translations'],
+  // B11：series 名称/描述迁到 `translations`，`slug` 是 V9 起的 NOT NULL 唯一键（`SeriesItem` 依赖它）。
+  SeriesResponse: ['id', 'slug', 'translations'],
+  // B11：系列拆到 `SeriesResponse` 后，`DictResponse` 瘦身成材质/安装方式共有的三列
+  // （`nameEn`/`slug`/`description` 是"只有 series 有"的字段，已随拆分删除）。
+  // 前端只读 `code`/`name`（`apiClient.getMaterials()` / `getInstallationMethods()`）。
+  DictResponse: ['id', 'code', 'name'],
   ApiResponseListDictResponse: ['success', 'data'],
 };
 
@@ -87,7 +88,7 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
  * 前端**依赖"可空"语义**的字段——三份 DTO 镜像把它们的类型写成 `| null`。
  *
  * 为什么要单独锁一遍：契约里"字段还在、可空性丢了"**连 `tsc` 都抓不到**——
- * `titleEn: string` 与 `titleEn: string | null` 在那些取值函数里都能编译通过
+ * `image: string` 与 `image: string | null` 在那些取值函数里都能编译通过
  * （它们都接受 `string | null | undefined`）。也就是说，一份**在后端加
  * `@Schema(nullable = true)` 之前**拉下来的旧快照，能被上面那组"字段必须在场"的断言
  * 完全放过，而三个镜像里的 `| null` 就变成了与后端不符的**假声明**（后端确实会返回 null）。
@@ -96,19 +97,22 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
  * 这里锁的是"前端手里这份快照确实带着它"——两侧职责不同、不可互相替代。
  */
 const NULLABLE_CONTRACT_FIELDS: Record<string, string[]> = {
-  NewsResponse: [
-    'titleEn',
-    'summary',
-    'summaryEn',
-    'content',
-    'contentEn',
-    'image',
-    'publishedAt',
-    'updatedAt',
-  ],
-  CaseResponse: ['titleEn', 'description', 'descriptionEn', 'image', 'updatedAt'],
-  DictResponse: ['code', 'nameEn', 'slug', 'description'],
-  ProductResponse: ['seriesNameEn', 'seriesSlug', 'subtype', 'remark', 'imagePath', 'updatedAt'],
+  // B11：`titleEn`/`summary`/`summaryEn`/`content`/`contentEn` 已随迁移删除；
+  // 正文/摘要的可空性现在表达在 `NewsTranslationResponse` 上（见下方）。
+  NewsResponse: ['image', 'publishedAt', 'updatedAt'],
+  // B11：`titleEn`/`description`/`descriptionEn` 已随迁移删除。
+  CaseResponse: ['image', 'updatedAt'],
+  // B11：`DictResponse` 瘦身后 `code`/`name` 都是 NOT NULL（材质/安装方式的 code 列 NOT NULL），
+  // 不再有可空字段——故从可空名单移除（留着会永远报"没表达可空"）。
+  // B11：`seriesNameEn`/`seriesSlug`/`descriptionCn`/`descriptionEn` 已随迁移删除——
+  // `seriesSlug` 现在是 NOT NULL（`series.slug` 唯一键），不该再出现在可空名单里。
+  ProductResponse: ['subtype', 'remark', 'imagePath', 'updatedAt'],
+  // ── B11：译文条目里"可空字段一律由契约表达"（`description`/`summary`/`content` 后端标了
+  // `@Schema(nullable = true)`；`name`/`title`/`reviewStatus` 是 NOT NULL，不在这一组）──
+  ProductTranslationResponse: ['description'],
+  SeriesTranslationResponse: ['description'],
+  NewsTranslationResponse: ['summary', 'content'],
+  CaseTranslationResponse: ['description'],
   // ── D1（2026-09-19）：这两张补上之后，"响应 DTO 的可空性一律由契约表达"才成立 ──
   // `role` / `status` / `createdAt` / `updatedAt` 是"DDL 允许 NULL、应用层看起来总会填"
   // 的边界，仍然标——判据只有 DDL 一条（见 `UserResponse` / `ContactResponse` 的类注释）。
@@ -177,6 +181,66 @@ export function fieldsMissingNullability(spec: Spec): string[] {
   return missing;
 }
 
+// ── 端点清单守卫（本批新增，OP-77 的第四条）───────────────────────────────────
+//
+// 上面三组守的是"快照里有什么**字段**"，**没有一组守"快照里有哪些路径"**。于是
+// `SeriesController` 的 G1 端点 `GET /api/series/admin/list` 新增后，快照没重拉也没人发现——
+// `pull-contract.mjs` 文件头原写"这条链路由后端 `OpenApiContractTest` 兜"，但那个测试
+// 只点名了几个具体路径（`/api/auth/login` 等）加一批 schema 字段，**不覆盖全量路径集合**，
+// 所以"新增端点漏进快照"是静默的。
+//
+// 这条把"前端**真正打出去**的每一个后端端点"逐个对回快照 `paths`：少一个就红。
+// 判据取 `lib/api.ts` 的端点**字面量**（`` `${API_BASE_URL}/api/...` ``），因为守卫必须**离线**
+// 跑（不依赖后端起没起），而字面量正是"前端依赖了哪些端点"的唯一声明。
+
+const API_TS_PATH = join(PROJECT_ROOT, 'lib', 'api.ts');
+
+/**
+ * 端点字面量条数的**下界**（防空转①）。实测 `lib/api.ts` 现有 **60** 个
+ * `` `${API_BASE_URL}/api/...` `` 字面量（去重后 42 个唯一路径）；写 55 是为了：
+ * 正则一旦写坏（例如 `[^`]` 写成 `.`、或丢了某类写法）会大幅少抽甚至抽 0 个，
+ * 这里先红，而不是"0 个端点全部通过"这种假绿。真增删端点时同步更新此值。
+ */
+const MIN_ENDPOINT_LITERALS = 55;
+
+/** 把模板插值表达式归一成路径参数名：`id`→`id`；`encodeURIComponent(companyCode)`→`companyCode`。 */
+function paramName(expr: string): string {
+  const trimmed = expr.trim();
+  const unwrapped = trimmed.match(/^encodeURIComponent\(\s*([A-Za-z0-9_$]+)\s*\)$/);
+  return unwrapped ? unwrapped[1] : trimmed;
+}
+
+/**
+ * 归一化单个端点模板（`${API_BASE_URL}` **之后**的那段）：
+ * - 去掉查询串（`?` 起，含 `${params.toString()}` 这种拼进来的）；
+ * - **紧跟在 `/` 后**的 `${expr}` → `{name}`（路径参数，与契约 `{id}`/`{companyCode}` 同形）；
+ * - **不跟 `/`** 的 `${expr}` → 去掉——那是 `${params}` 这类"查询串拼接"
+ *   （如 `` `${API_BASE_URL}/api/admin/settings${params}` ``，`params` 是 `?group=…` 或 `''`），
+ *   不是路径段；留着会变成 `{params}` 这种对不上的假端点，把守卫变成噪声。
+ */
+export function normalizeEndpoint(raw: string): string {
+  const noQuery = raw.split('?')[0];
+  return noQuery
+    .replace(
+      /\$\{([^}]*)\}/g,
+      (match: string, expr: string, offset: number, full: string) =>
+        offset > 0 && full[offset - 1] === '/' ? `{${paramName(expr)}}` : '',
+    )
+    .trim();
+}
+
+/**
+ * 从源码里抽出所有 `` `${API_BASE_URL}/api/...` `` 端点字面量，归一化后返回。
+ * **保留重复**（同一路径在 api.ts 里出现多次是正常的），重复条数正是下界断言的判据。
+ */
+export function extractApiEndpoints(source: string): string[] {
+  const endpoints: string[] = [];
+  for (const match of source.matchAll(/`\$\{API_BASE_URL\}([^`]*)`/g)) {
+    endpoints.push(normalizeEndpoint(match[1]));
+  }
+  return endpoints;
+}
+
 function readSpec(): Spec {
   return JSON.parse(readFileSync(CONTRACT_PATH, 'utf8')) as Spec;
 }
@@ -212,6 +276,36 @@ describe('契约类型守卫（OP-77）', () => {
     expect(Object.keys(spec.components?.schemas ?? {}).length).toBeGreaterThan(20);
   });
 
+  it('lib/api.ts 打出去的每个后端端点都在契约快照 paths 里（快照漏端点 → 红）', () => {
+    const endpoints = extractApiEndpoints(readFileSync(API_TS_PATH, 'utf8'));
+
+    // 防空转①：抽到的端点条数不得少于下界（正则写坏 → 抽 0 个 → 这里先红，
+    // 而不是"0 个端点全部通过"的假绿）。
+    expect(endpoints.length).toBeGreaterThanOrEqual(MIN_ENDPOINT_LITERALS);
+
+    const paths = new Set(Object.keys(readSpec().paths ?? {}));
+    const missing = [...new Set(endpoints.filter((endpoint) => !paths.has(endpoint)))];
+
+    expect(
+      missing,
+      `以下端点出现在 lib/api.ts，却不在契约快照 contract/openapi.json 的 paths 里` +
+        `（后端加了端点没重拉快照？）：${missing.join(', ')}`,
+    ).toEqual([]);
+  });
+
+  it('反证：抽取函数对含端点的样本有效（防空转②）', () => {
+    // 拿一段必然含端点的样本喂进去，必须抽出来——否则"对真实源码返回空数组"看不出函数有没有在看。
+    const sample =
+      'const a = `${API_BASE_URL}/api/products/${id}`;' +
+      'const b = `${API_BASE_URL}/api/series/admin/list`;' +
+      'const c = `${API_BASE_URL}/api/admin/translations/${entityType}/${id}/${lang}/review`;';
+    expect(extractApiEndpoints(sample)).toEqual([
+      '/api/products/{id}',
+      '/api/series/admin/list',
+      '/api/admin/translations/{entityType}/{id}/{lang}/review',
+    ]);
+  });
+
   // ── 防空转：用构造出来的坏输入反证上面两条真的会红 ──────────────────────────
   it('反证：把字段从快照里删掉，缺字段检查必须报出来', () => {
     const spec = readSpec();
@@ -229,17 +323,17 @@ describe('契约类型守卫（OP-77）', () => {
 
   it('反证：把字段的可空性抹掉，可空检查必须报出来', () => {
     const broken = JSON.parse(JSON.stringify(readSpec())) as Spec;
-    (broken.components!.schemas!.NewsResponse.properties!.titleEn as { type: unknown }).type = 'string';
-    expect(fieldsMissingNullability(broken)).toContain('NewsResponse.titleEn');
+    (broken.components!.schemas!.NewsResponse.properties!.image as { type: unknown }).type = 'string';
+    expect(fieldsMissingNullability(broken)).toContain('NewsResponse.image');
   });
 
   it('反证：可空检查不认 3.0 的 `nullable` 关键字（本契约是 3.1，它已被删除）', () => {
     // 这条守的是"断言本身写错了"：写成 `.nullable` 的话，即使后端注解完全生效，
     // 也只会报 PathNotFound，看起来像注解没生效——后端侧那条断言当初就这么走偏过。
     const broken: Spec = {
-      components: { schemas: { NewsResponse: { properties: { titleEn: { nullable: true } } } } },
+      components: { schemas: { NewsResponse: { properties: { image: { nullable: true } } } } },
     };
-    expect(fieldsMissingNullability(broken)).toContain('NewsResponse.titleEn');
+    expect(fieldsMissingNullability(broken)).toContain('NewsResponse.image');
   });
 
   it('反证：可空检查里整个 schema 被删掉也要报出来', () => {
