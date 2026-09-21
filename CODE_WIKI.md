@@ -171,7 +171,7 @@ klearvoy-main/
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
 │   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V11) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（44 个测试类 / 368 用例）
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（47 个测试类 / 389 用例）
 │   ├── pom.xml
 │   └── README.md
 │
@@ -611,13 +611,13 @@ klearvoy-main/
 ### 5.11 测试结构
 
 - **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(18) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1) / `translation/`(4)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
-- **规模**：**44 个测试类 / 368 用例**（2026-09-21 实测，`mvn test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **45** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
+- **规模**：**47 个测试类 / 389 用例**（2026-09-22 实测，`mvn clean test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **48** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 / OP-91 等项陆续补上，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
 - **两类测试，别混为一谈**：
   - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
-  - **真实容器**（**6 个类**标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`，以及 B11 新增的 `TranslationEndpointIntegrationTest`、`TranslationGenerationIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
-- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 6 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）、B11（`reviewed` 过滤不泄漏 draft / 机翻 503·502·409 三态 / `/api/admin/translations/**` 未登录被拒）这几类只在真实链路上才暴露的问题。
-- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（**8 个类**通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
+  - **真实容器**（**8 个类**标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`，以及 B11 新增的 `TranslationEndpointIntegrationTest`、`TranslationGenerationIntegrationTest`，和 OP-91 新增的 `NoResourceFoundIntegrationTest`、`MaxUploadSizeIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
+- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 8 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）、B11（`reviewed` 过滤不泄漏 draft / 机翻 503·502·409 三态 / `/api/admin/translations/**` 未登录被拒）这几类只在真实链路上才暴露的问题。
+- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（**10 个类**通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 - **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身（V7~V11 的搬迁/删列 SQL 无自动测试）、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`，真实 `OpenAiCompatibleTranslationProvider` 的 HTTP 交互不被覆盖）、以及运维侧（systemd / Nginx / 证书）。
 
 ### 5.12 依赖关系总览
@@ -782,7 +782,7 @@ MySQL 8.x
 - **为什么要有**：`docs/handbook/优化点.md` 是**唯一事实源**，但它的表格一直靠手工核对，已经**连续漏过 3 次**（v2.48 结尾声称"改完用脚本复核全表 0 处未转义"，随后又查出 3 处裸竖线 + 12 处缺格）。手工核对的失效方式很隐蔽：**内容落到错的表头下面，而眼睛会读成正常**。
 - 查两类缺陷：① 单元格里的**裸竖线**（GFM 里 `\|` 才转义，**反引号内的 `|` 也一样会截行**）；② 行的格数与表头不符。
 - 判据是"按**未转义**竖线切格、再比对格数"，不是数竖线个数；带**防空转断言**（扫不到 10 张表即失败，否则路径写错也会静默通过）。
-- 跑法：`node scripts/check-doc-tables.mjs [目录或 .md 文件…]`（默认 `docs/`），退出码非 0 即失败。CI 里跑的是 `docs CODE_WIKI.md`——**本文件也在门禁内**（它同样是手维护的大文档，17 张表，以前不在任何检查里）。
+- 跑法：`node scripts/check-doc-tables.mjs [目录或 .md 文件…]`（默认 `docs/`），退出码非 0 即失败。CI 里跑的是 `docs CODE_WIKI.md`——**本文件也在门禁内**（它同样是手维护的大文档，21 张表，以前不在任何检查里）。
 - **改表格后不用记着跑**：本地手动跑一次即可，CI 会兜。但**别用 `grep` 数格**——判据是"按未转义竖线切"，不是数竖线个数。
 - ⚠️ **行尾必须钉死 LF**：根 `.gitattributes` 给两个产物写了 `text eol=lf`。同步守卫是**逐字节**比对"现场生成结果 vs 入仓文件"，而 Windows 默认 `core.autocrlf=true` 会在 checkout 时把它们转成 CRLF → 守卫在**新 clone 上直接变红**（只有写下它们的机器是绿的，实测新检出是 4580/3207 行 CRLF）。
 - **三份 DTO 镜像已迁移**（2026-09-18，OP-77 遗留收口）：`NewsArticle` / `CaseProject` / `SeriesItem` / `CatalogProduct` 与 `lib/catalog.ts` 的本地 `ApiEnvelope` 全部改为从契约派生，**"哪些字段一定在"来自数据库约束**（`Contract<…>` 第二个参数，与 `lib/api.ts` 同一套口径）。镜像**只声明前台消费的字段**——`status` / `creator` / `remark` / `version` 这类内部字段不声明，等于声明"前台只消费这些"，后端改它们的名字不会误伤。⚠️ `CatalogProduct` 的必填清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致：不一致的症状是"同一字段在管理端必填、在前台可空"，而它只在把一份对象传给另一边的函数时才报错，很难一眼看出根因。
@@ -1415,7 +1415,7 @@ location /api/ {
 | ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
 | ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
 | ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
-| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **44 个测试类 / 368 用例**，含 **6 个**真实容器集成测试 |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **47 个测试类 / 389 用例**，含 **8 个**真实容器集成测试 |
 | ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `JWT_COOKIE_SECURE` 覆盖 |
 | ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
 | **B11-① i18n SSR 并发串语言**（约 3% 请求渲染成别的语言） | ✅ **已解决**（2026-09-21，方案 A）：模块单例的 `i18n.language` 是**进程级可变状态**，SSR 并发下被 `changeLanguage` 互相改写。修法 = 请求级实例工厂 `createRequestI18n`（SSR）+ 浏览器端单例 `ensureClientI18n`，由 `Providers` 按 `typeof window === 'undefined'` 分流。可复现证据 = `scripts/i18n-ssr-concurrency.mjs`（60 并发 × 4 轮）；守卫 = `lib/i18nSsrIsolation.test.ts` + `i18n/request-i18n.test.ts`。详见 §6.5.2 |
@@ -1439,4 +1439,4 @@ location /api/ {
 
 *文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。
 
-当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 44 测试类 368 用例**；前端 **27 页面 / 23 组件** / 10 语言 / **401 用例（43 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 44 才是真实测试类数（`find` 会数出 45 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
+当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 47 测试类 389 用例**；前端 **27 页面 / 23 组件** / 10 语言 / **403 用例（43 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 47 才是真实测试类数（`find` 会数出 48 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
