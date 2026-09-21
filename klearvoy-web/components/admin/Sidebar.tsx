@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import { Archive, Bolt, Clock, Cube, Database, DocumentDuplicate, Envelope, Folder, Gear, Home, Users } from '@/components/icons';
+import { Archive, Bolt, Clock, Cube, Database, DocumentDuplicate, Envelope, Folder, Gear, Globe, Home, Users } from '@/components/icons';
 
 const menuItems = [
   { label: '仪表盘', href: '/admin',
@@ -25,6 +25,9 @@ const menuItems = [
     icon: <Archive size={20} /> },
   { label: '新闻管理', href: '/admin/news',
     icon: <DocumentDuplicate size={20} /> },
+  // 翻译管理（机翻 + 校对）：四实体统一入口，闭合"生成 draft → 人工校对 → 前台可见"。
+  { label: '翻译管理', href: '/admin/translations',
+    icon: <Globe size={20} /> },
   { label: '文件库', href: '/admin/files',
     icon: <Folder size={20} /> },
 ];

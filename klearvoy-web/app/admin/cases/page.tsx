@@ -3,22 +3,62 @@
 import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import TranslationsPanel from '@/components/admin/TranslationsPanel';
+import { translationEntry, type Translations } from '@/lib/translations';
+import {
+  CASE_FIELDS,
+  CASE_PRIMARY_FIELD,
+  toForm,
+  toPayload,
+  validate as validateCase,
+  type CaseForm,
+} from '@/lib/case-form-mapping';
+import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import type { CaseTranslationEntry } from '@/lib/contract';
 
+/**
+ * 案例条目（列表响应形状）。
+ *
+ * ⚠️ **不再手写扁平双语字段**（`title`/`titleEn`/`description`/`descriptionEn`）：这些字段
+ * 在后端 DTO 里已随 B11 迁到 `translations`（一行一语言）。此前列表用 `as CaseItem[]` 关掉了
+ * 类型检查，于是手写类型里的旧字段名不会报错、运行时读到 `undefined`。现在字段来自契约收窄
+ * 类型 `CaseTranslationEntry`，写错字段名会直接是编译错误。
+ */
 interface CaseItem {
-  id: number; title: string; titleEn: string; description: string; descriptionEn: string;
-  sector: string; image: string; status: string; sortOrder: number; createdAt: string;
-  /** 乐观锁版本号（OP-49）：编辑时整对象回传，后端比对不一致即 409 */
+  id: number;
+  sector: string;
+  image: string | null;
+  status: string;
+  sortOrder: number;
+  createdAt: string;
+  translations: Record<string, CaseTranslationEntry>;
+  /** 乐观锁版本号（OP-49）：编辑时整对象回传，后端比对不一致即 409。 */
   version?: number;
+}
+
+/** 弹窗表单状态：非译文字段 + 10 语言译文模型 + 只读原始译文（面板徽章用）。 */
+interface CaseFormState {
+  id?: number;
+  sector: string;
+  image: string;
+  status: string;
+  sortOrder: number;
+  version?: number;
+  translations: CaseForm;
+  sourceTranslations: Translations;
 }
 
 const SECTOR_LABELS: Record<string, string> = {
   office: '办公', hotel: '酒店', hospital: '医疗', education: '教育', residential: '住宅', retail: '商业零售',
 };
 
+/** 案例只有 `zh` 标题必填（后端 `validateForCreate` 只校验 zh）。 */
+const REQUIRED_LANGS = ['zh'] as const;
+
 export default function AdminCases() {
   const [successMsg, setSuccessMsg] = useState('');
-  const [editing, setEditing] = useState<Partial<CaseItem> | null>(null);
+  const [editing, setEditing] = useState<CaseFormState | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
 
@@ -41,18 +81,45 @@ export default function AdminCases() {
 
   const msg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  const openNew = () => { setEditing({ title: '', titleEn: '', description: '', descriptionEn: '', sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 0 }); setShowForm(true); };
-  const openEdit = (c: CaseItem) => { setEditing({ ...c }); setShowForm(true); };
+  const openNew = () => {
+    setFormErrors({});
+    setEditing({
+      sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 0,
+      translations: toForm(null), sourceTranslations: undefined,
+    });
+    setShowForm(true);
+  };
+  const openEdit = (c: CaseItem) => {
+    setFormErrors({});
+    setEditing({
+      id: c.id, sector: c.sector, image: c.image ?? '', status: c.status,
+      sortOrder: c.sortOrder, version: c.version,
+      translations: toForm(c), sourceTranslations: c.translations,
+    });
+    setShowForm(true);
+  };
 
   const handleSave = async () => {
-    if (!editing?.title) { setError('请输入标题'); return; }
+    if (!editing) return;
+    const errs = validateCase(editing.translations);
+    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+    setFormErrors({});
     setError('');
     try {
+      const payload = {
+        sector: editing.sector,
+        image: editing.image,
+        status: editing.status,
+        sortOrder: editing.sortOrder,
+        // 译文经 toPayload 折成契约形状（只带用户碰过的语言）；更新时回传乐观锁版本号。
+        ...toPayload(editing.translations),
+        ...(editing.id ? { version: editing.version } : {}),
+      };
       if (editing.id) {
-        await apiClient.updateCase(editing.id, editing);
+        await apiClient.updateCase(editing.id, payload);
         msg('更新成功');
       } else {
-        await apiClient.createCase(editing);
+        await apiClient.createCase(payload);
         msg('创建成功');
       }
       setShowForm(false); reload();
@@ -68,6 +135,8 @@ export default function AdminCases() {
   };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
+  const fieldLabel = 'text-xs block mb-1';
+  const fieldStyle = { background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' };
 
   return (
     <div className="space-y-6">
@@ -88,7 +157,7 @@ export default function AdminCases() {
         <tbody>{cases.map(c => (
           <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
             <td className="py-2.5 px-3">{c.image ? <img src={c.image} className="w-10 h-10 rounded-2xl object-cover" /> : <div className="w-10 h-10 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />}</td>
-            <td className="py-2.5 px-3 text-sm font-medium" style={s}>{c.title}</td>
+            <td className="py-2.5 px-3 text-sm font-medium" style={s}>{translationEntry(c.translations, 'zh')?.title || ''}</td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{SECTOR_LABELS[c.sector] || c.sector}</span></td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={c.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: '#059669' } : { background: 'rgba(156,163,175,0.15)', color: '#6b7280' }}>{c.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
             <td className="py-2.5 px-3 text-xs" style={ss}>{c.sortOrder}</td>
@@ -105,20 +174,27 @@ export default function AdminCases() {
       {/* Form Modal */}
       {showForm && editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowForm(false)}>
-          <div className="admin-card p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="admin-card p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-semibold mb-4" style={s}>{editing.id ? '编辑案例' : '新建案例'}</h3>
-            <div className="space-y-4">
-              <div><label className="text-xs block mb-1" style={sm}>标题(中文) *</label><input value={editing.title || ''} onChange={e => setEditing({...editing, title: e.target.value})} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              <div><label className="text-xs block mb-1" style={sm}>标题(英文)</label><input value={editing.titleEn || ''} onChange={e => setEditing({...editing, titleEn: e.target.value})} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              <div><label className="text-xs block mb-1" style={sm}>描述(中文)</label><textarea value={editing.description || ''} onChange={e => setEditing({...editing, description: e.target.value})} rows={3} className="w-full px-3 py-2.5 rounded-2xl text-sm resize-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              <div><label className="text-xs block mb-1" style={sm}>描述(英文)</label><textarea value={editing.descriptionEn || ''} onChange={e => setEditing({...editing, descriptionEn: e.target.value})} rows={3} className="w-full px-3 py-2.5 rounded-2xl text-sm resize-none" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              <div><label className="text-xs block mb-1" style={sm}>行业</label><select value={editing.sector || 'office'} onChange={e => setEditing({...editing, sector: e.target.value})} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>{Object.entries(SECTOR_LABELS).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-              <div><label className="text-xs block mb-1" style={sm}>封面图URL</label><input value={editing.image || ''} onChange={e => setEditing({...editing, image: e.target.value})} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              <div className="flex gap-4">
-                <div className="flex-1"><label className="text-xs block mb-1" style={sm}>状态</label><select value={editing.status || 'PUBLISHED'} onChange={e => setEditing({...editing, status: e.target.value})} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}><option value="PUBLISHED">已发布</option><option value="DRAFT">草稿</option></select></div>
-                <div className="flex-1"><label className="text-xs block mb-1" style={sm}>排序</label><input type="number" value={editing.sortOrder ?? 0} onChange={e => setEditing({...editing, sortOrder: parseInt(e.target.value) || 0})} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div><label className={fieldLabel} style={sm}>行业</label><select value={editing.sector} onChange={e => setEditing({ ...editing, sector: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(SECTOR_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+              <div><label className={fieldLabel} style={sm}>封面图URL</label><input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
+              <div><label className={fieldLabel} style={sm}>状态</label><select value={editing.status} onChange={e => setEditing({ ...editing, status: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}><option value="PUBLISHED">已发布</option><option value="DRAFT">草稿</option></select></div>
+              <div><label className={fieldLabel} style={sm}>排序</label><input type="number" value={editing.sortOrder} onChange={e => setEditing({ ...editing, sortOrder: parseInt(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
             </div>
+
+            <div className="mt-6">
+              <TranslationsPanel
+                fields={CASE_FIELDS}
+                primaryField={CASE_PRIMARY_FIELD}
+                value={editing.translations}
+                onChange={(next) => setEditing(prev => (prev ? { ...prev, translations: next } : prev))}
+                sourceTranslations={editing.sourceTranslations}
+                errors={formErrors}
+                requiredLangs={REQUIRED_LANGS}
+              />
+            </div>
+
             <div className="flex justify-end gap-3 mt-6"><button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={handleSave} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer" style={{ background: '#18181b' }}>保存</button></div>
           </div>
         </div>

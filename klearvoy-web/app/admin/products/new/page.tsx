@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { toPayload } from '@/lib/product-form-mapping';
 import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
 import { adminText, adminTextMuted } from '@/lib/admin-theme';
 import { ArrowLeft } from '@/components/icons';
@@ -31,10 +32,20 @@ export default function AdminAddProduct() {
     setIsSubmitting(true);
     setError('');
     try {
+      // B11：名称/描述不再是扁平双语字段，`...data` 展开会把 `translations`（表单模型）
+      // 原样塞进请求体——那是**本地表单形状**，不是契约里的 `Record<lang, {name,description}>`。
+      // 必须经 `toPayload` 折成契约形状（且只带用户碰过的语言）。故这里逐字段显式构造。
       const payload: ProductCreateRequest = {
-        ...data,
+        companyCode: data.companyCode,
+        installationMethod: data.installationMethod,
+        material: data.material,
+        seriesId: data.seriesId,
+        subtype: data.subtype,
+        status: data.status,
         creator,
+        remark: data.remark,
         imagePaths: uploadedUrls,
+        ...toPayload(data.translations),
       };
       const response = await apiClient.createProduct(payload);
       if (response.success) {

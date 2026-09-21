@@ -7,7 +7,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import type { ProductResponse } from '@/lib/api';
-import { collectMaterials, productDisplayName, productsFilterPath, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
+import { collectMaterials, productDisplayName, productMatchesSeriesKey, productsFilterPath, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
 import { Cube, Warning, XMark } from '@/components/icons';
@@ -74,9 +74,9 @@ export default function ProductsClient({
   const materials = collectMaterials(products);
 
   // 初值必须命中真实数据才采用：否则一个过期/手写的 URL 会让页面显示空列表。
-  // 兼容两种键：新的 slug 与旧的中文系列名（老链接、收藏、外链都在用中文名）。
-  const matchesSeries = (p: ProductResponse, value: string) =>
-    seriesKeyFromProduct(p) === value || (p.seriesName ?? '').trim() === value;
+  // 兼容两种键：新的 slug 与旧的中文系列名（老链接、收藏、外链都在用中文名）——
+  // 判定口径收敛在 `productMatchesSeriesKey`（系列名已迁到翻译表，见 lib/catalog.ts）。
+  const matchesSeries = (p: ProductResponse, value: string) => productMatchesSeriesKey(p, value);
 
   const activeSeries = urlSeries && products.some((p) => matchesSeries(p, urlSeries)) ? urlSeries : null;
   const activeMaterial =

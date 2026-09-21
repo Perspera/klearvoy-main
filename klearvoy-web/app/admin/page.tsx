@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { apiClient, type PageResponse, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
+import { translationEntry } from '@/lib/translations';
 
 interface DashboardStats {
   products: { total: number; monthly: number }; series: number;
@@ -135,8 +136,9 @@ export default function AdminDashboard() {
               allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
               pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
               recentProducts = allProducts.slice(0, 5).map(p => ({
-                label: p.nameCn || p.nameEn || p.companyCode || '未命名',
-                detail: `${p.seriesName || ''}  ${p.material || ''}`,
+                // B11：名称/系列名已迁到翻译表；管理端按**数据口径**取具体语言（不做公开页的回退）。
+                label: translationEntry(p.translations, 'zh')?.name || translationEntry(p.translations, 'en')?.name || p.companyCode || '未命名',
+                detail: `${translationEntry(p.seriesTranslations, 'zh')?.name || ''}  ${p.material || ''}`,
                 time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
                 href: `/admin/products/${p.id}/edit`,
               }));

@@ -14,7 +14,8 @@
  * 后台可以只填中文，所以副语言字段在类型里是 `| null`。
  */
 
-import type { Contract, Schemas } from './contract';
+import type { CaseTranslationEntry, Contract, Schemas } from './contract';
+import { pickTranslated } from './translations';
 
 /**
  * 案例条目（`GET /api/public/cases` 与 `GET /api/public/cases/{id}` 的返回体）。
@@ -25,19 +26,26 @@ import type { Contract, Schemas } from './contract';
  * `CaseResponse` 上没有 Jakarta 校验注解，springdoc 推不出 `required`。
  *
  * 与 `NewsArticle` 同一套口径：
+ * - **标题/描述不再是扁平字段**：它们已随 B11 迁到 `case_translations`（一行一语言），
+ *   由服务层批量装载后注入 `translations`。取值一律走 `lib/translations.ts#pickTranslated`
+ *   （回退链：请求语言 → en → zh），**别再退回 `titleEn || title` 的两列写法**；
  * - **`status` / `sortOrder` 不在这个镜像里**——公开读接口只返回 `PUBLISHED`，
  *   排序由后端负责，前台不消费这两个字段；
- * - **可空字段一律 `| null`**（`titleEn` / `description` / `descriptionEn` / `image` /
- *   `updatedAt`），因为后台可以只填中文；
- *   `title` / `sector` / `createdAt` 是 NOT NULL，故不标。
+ * - **可空字段一律 `| null`**（`image` / `updatedAt`）：由后端 `@Schema(nullable = true)`
+ *   表达，本地不再手写；`sector` / `createdAt` 是 NOT NULL，故不标。
+ *
+ * ⚠️ `translations` 的**值**由 `CaseTranslationEntry` 收窄（`Map<String,X>` 生成
+ * `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选 → 必须显式重包）。
  *
  * ⚠️ **不要退回手写 interface**：手写的镜像与后端漂移时没有任何报错，只会在运行时
  * 表现为渲染出字面量 "undefined"。这份镜像此前把 NOT NULL 的 `createdAt` 写成了可空。
  */
-export type CaseProject = Contract<
-  Schemas['CaseResponse'],
-  'id' | 'title' | 'sector' | 'createdAt'
->;
+export type CaseProject = Omit<
+  Contract<Schemas['CaseResponse'], 'id' | 'sector' | 'createdAt'>,
+  'translations'
+> & {
+  translations: Record<string, CaseTranslationEntry>;
+};
 
 /**
  * 后端 `CaseEntity` 注释里声明的行业口径。
@@ -56,32 +64,21 @@ export function caseDetailPath(id: number): string {
   return `/cases/${id}`;
 }
 
-/** 是否中文侧：`zh` / `zh-CN` / `zh-TW` 都按中文处理。 */
-function isZhLang(lang: string): boolean {
-  return lang.toLowerCase().startsWith('zh');
-}
-
 /**
- * 中英双向回退并去掉首尾空白。
+ * 案例标题（该语言，回退链见 `lib/translations.ts`）。
  *
- * 为什么不是简单的 `c.titleEn || c.title`：两侧都可能缺失，那时表达式返回 `undefined`，
- * React 会渲染成空 —— 卡片标题整块消失且没有任何报错。这里保证**永远返回字符串**。
- * "只有空格"也视为缺失（后台容易误输入空格）。
+ * 为什么不是简单的 `c.translations[lang].title`：译文可能整体缺失（旧数据）或该语言没有行，
+ * 那时表达式返回 `undefined`，React 会渲染成空 —— 卡片标题整块消失且没有任何报错。
+ * `pickTranslated` 保证**永远返回字符串**，并做"请求语言 → en → zh"的回退。
+ * "只有空格"也视为缺失（后台容易误输入空格），`draft` 视同不存在。
  */
-function pickText(zh: string | null | undefined, en: string | null | undefined, lang: string): string {
-  const zhText = (zh ?? '').trim();
-  const enText = (en ?? '').trim();
-  return isZhLang(lang) ? zhText || enText : enText || zhText;
-}
-
-/** 案例标题。两侧都空时返回空串（不是字面量 "undefined"）。 */
 export function caseTitle(item: CaseProject, lang: string): string {
-  return pickText(item.title, item.titleEn, lang);
+  return pickTranslated(item.translations, lang, 'title');
 }
 
 /** 案例描述（详情页渲染时保留换行）。 */
 export function caseDescription(item: CaseProject, lang: string): string {
-  return pickText(item.description, item.descriptionEn, lang);
+  return pickTranslated(item.translations, lang, 'description');
 }
 
 /** 后端返回的行业串；缺失或空白视为"无行业"。 */

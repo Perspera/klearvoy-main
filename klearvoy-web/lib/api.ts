@@ -1,3 +1,8 @@
+// ⚠️ 这里用的是 i18n 的**模块单例**（default export），它是**浏览器端专用**的：
+// 本模块本身也是浏览器端（相对路径 /api，见下），服务端取数走 `lib/server-api.ts`。
+// SSR 渲染文案**不经过**这个单例 —— 那里由 `components/Providers.tsx` 用请求级实例
+// （`i18n#createRequestI18n`）经 I18nextProvider 下发。因此单例上可变的 `language`
+// 只被"本标签页的一个用户"改写，不存在跨请求串语言（详见 i18n/index.ts 文件头）。
 import i18n from '../i18n';
 import { resolveLocalAuthMode } from './authMode';
 import type { ContactFormData } from './contact-form';
@@ -5,7 +10,18 @@ import type { ContactFormData } from './contact-form';
 // 再 `npm run contract:gen`；`lib/api-contract.test.ts` 会拦住"改了快照忘了重生成"。
 // `Schemas`/`Contract` 这些公共原语在 `lib/contract.ts`（那个模块**只有类型**，
 // 见其文件头：三份 DTO 镜像也要用，而它们不能被拖进本模块的运行时副作用里）。
-import type { AssertTrue, Contract, IsAssignable, Schemas } from './contract';
+import type {
+  AssertTrue,
+  Contract,
+  IsAssignable,
+  ProductTranslationEntry,
+  Schemas,
+  SeriesTranslationEntry,
+} from './contract';
+// 仅类型引用（`import type` 会被 `tsc` 擦除，不产生运行时耦合）：系列字典的形状与前台
+// `lib/catalog.ts#SeriesItem` 是同一份，复用而不重抄。管理端还要用 `version`（乐观锁令牌），
+// 故用 `AdminSeriesItem`（= SeriesItem + version）。
+import type { AdminSeriesItem } from './catalog';
 
 // 生产环境通过 Nginx 同域代理，使用相对路径；本地开发用环境变量或 fallback localhost。
 // **本模块是浏览器端的**（相对路径正是浏览器需要的）；服务端组件取数请用
@@ -78,41 +94,53 @@ type UserResponse = Contract<
  * 产品条目（公开读与管理端共用）。
  *
  * 第二个类型参数列的是**"键一定在响应里"**的字段——与"值可能为 null"是两件事：
- * `subtype`/`imagePath`/`seriesNameEn`/`seriesSlug`/`updatedAt` 都在列表里，
- * 因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失。
+ * `subtype`/`imagePath`/`updatedAt` 都在列表里，因为 `ProductResponse` 没有类级
+ * `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失。
  *
- * 依据是数据库约束（`V1__baseline.sql` 的 products 建表语句 + V2 给 series 加的两列）：
- * - NOT NULL → 一定是字符串：`companyCode`/`nameCn`/`nameEn`/`installationMethod`/`material`；
+ * 依据是数据库约束（`V1__baseline.sql` 的 products 建表语句 + V2 给 series 加的两列 +
+ * V9 起 series.slug 为 NOT NULL 唯一键）：
+ * - NOT NULL → 一定是字符串：`companyCode`/`installationMethod`/`material`/`seriesSlug`；
  * - `installationMethodName`/`materialName` 也一定在：`fromEntity` 查不到字典时回退成代码本身，
  *   而代码列是 NOT NULL；
  * - `images` 也一定在且恒为数组：`parseImagePaths` 把 null/空串折成 `[]`；
- * - 其余（`subtype`/`remark`/`imagePath`/`seriesNameEn`/`seriesSlug`/`updatedAt`）**可空但键在**。
+ * - `translations`/`seriesTranslations` 也一定在且恒为对象：无译文时后端给 `{}`（不是 null）。
+ *   它们的**值**（`ProductTranslationEntry`/`SeriesTranslationEntry`）各自收窄——
+ *   `Map<String,X>` 生成 `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选，
+ *   故必须在这里显式重包，否则"外层严、嵌套松"地**静默**退化。
+ * - 其余（`subtype`/`imagePath`/`updatedAt`）**可空但键在**。
+ *
+ * ⚠️ 名称/描述**不再是扁平字段**：`nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 已随
+ * B11 迁到 `product_translations`（一行一语言），由服务层批量装载后注入 `translations`；
+ * 系列的 `seriesName`/`seriesNameEn` 也换成了 `seriesTranslations`（V9 起 series 的名称同样在
+ * `series_translations` 里）。取值一律走 `lib/translations.ts#pickTranslated`。
  *
  * ⚠️ 这份清单与 `lib/catalog.ts` 的 `CatalogProduct` 必须一致（后者是公开读的子集，
  * 只是去掉了 `status`/`creator`/`remark`/`version` 与两个时间戳）。两边不一致的症状是
  * "同一个后端字段在管理端是必填、在前台是可空"，而且只在把一份对象传给另一边的函数时才报错，
  * 很难一眼看出根因——本轮就是靠 `tsc` 撞出来的。
  */
-type ProductResponse = Contract<
-  Schemas['ProductResponse'],
-  | 'id'
-  | 'companyCode'
-  | 'nameCn'
-  | 'nameEn'
-  | 'installationMethod'
-  | 'installationMethodName'
-  | 'material'
-  | 'materialName'
-  | 'seriesId'
-  | 'seriesName'
-  | 'seriesNameEn'
-  | 'seriesSlug'
-  | 'subtype'
-  | 'imagePath'
-  | 'images'
-  | 'createdAt'
-  | 'updatedAt'
->;
+type ProductResponse = Omit<
+  Contract<
+    Schemas['ProductResponse'],
+    | 'id'
+    | 'companyCode'
+    | 'installationMethod'
+    | 'installationMethodName'
+    | 'material'
+    | 'materialName'
+    | 'seriesId'
+    | 'seriesSlug'
+    | 'subtype'
+    | 'imagePath'
+    | 'images'
+    | 'createdAt'
+    | 'updatedAt'
+  >,
+  'translations' | 'seriesTranslations'
+> & {
+  translations: Record<string, ProductTranslationEntry>;
+  seriesTranslations: Record<string, SeriesTranslationEntry>;
+};
 
 /**
  * Spring `Page<T>` 的通用形状。
@@ -159,6 +187,26 @@ type ProductCreateRequest = Schemas['ProductCreateRequest'];
  * 409 `VERSION_REQUIRED` —— 照抄契约会让"忘了回传版本号"重新变成静默失败，正是 OP-49 要消灭的东西。
  */
 type ProductUpdateRequest = Contract<Schemas['ProductUpdateRequest'], 'version'>;
+
+/**
+ * 系列创建 / 更新请求。
+ *
+ * `SeriesCreateRequest` 契约已标 `slug` 必填（`@NotBlank`）；`SeriesUpdateRequest` 的
+ * `version` 契约可选、但服务层缺了它一律 409（`VersionGuard`），故补必填——照抄契约会让
+ * "忘了回传版本号"重新变成静默失败。
+ */
+type SeriesCreateRequest = Schemas['SeriesCreateRequest'];
+type SeriesUpdateRequest = Contract<Schemas['SeriesUpdateRequest'], 'version'>;
+
+/**
+ * 材质 / 安装方式字典项（`DictResponse` 收窄）。
+ *
+ * 契约里 `DictResponse` 的字段都是可选的（DTO 上没有 Jakarta 校验注解，springdoc 推不出
+ * `required`），但 DB 约束里 `id`/`code`/`name` 都是 NOT NULL——收窄为必填，调用方（后台字典页）
+ * 才不必为了取 `id` 去写 `as unknown as`。`getMaterials`/`getInstallationMethods` 此前手写
+ * 成 `{ code; name }[]`（**丢了 `id`**），后台只能靠断言把 `id` 捞回来——正是本次要消灭的形态。
+ */
+type DictItemResponse = Contract<Schemas['DictResponse'], 'id' | 'code' | 'name'>;
 
 type ContactResponse = Contract<
   Schemas['ContactResponse'],
@@ -226,6 +274,36 @@ type LoginResponse = Omit<
 > & {
   user: UserResponse;
 };
+
+/**
+ * 机翻 provider 概览（`GET /api/admin/translations/providers`）。
+ *
+ * <p>契约里这个端点的 `data` 是 `Map<String,Object>`（springdoc 退化成
+ * `Record<string, unknown>`），拿不到字段名。这里就地把实际下发的四个键收窄——
+ * 后端 `TranslationAdminController#providers()` 是唯一来源，字段名与它逐字对齐。
+ * `enabled=false` 时后台必须禁用生成按钮（否则用户点了才吃到 503）。
+ */
+export interface TranslationProviders {
+  /** 机翻是否启用（`translation.enabled`）。 */
+  enabled: boolean;
+  /** 配置里声明的 provider 名。 */
+  configuredProvider?: string | null;
+  /** 运行时实际生效的 provider 名。 */
+  activeProvider?: string | null;
+  /** 当前使用的模型名。 */
+  model?: string | null;
+}
+
+/**
+ * 机翻生成结果（`POST .../generate` 的 `data`）。字段全部来自契约 schema。
+ *
+ * <p>`skippedReviewed` 必须**完整展示**：它说明"这些语言已有已校对译文、未被覆盖"——
+ * 只显示"生成成功"会让运营误以为全都翻了。
+ */
+export type TranslationGenerationResult = Schemas['TranslationGenerationResponse'];
+
+/** 四实体类型（与后端 `TranslationEntityType` 的 code 对齐）。 */
+export type TranslationEntityType = 'product' | 'series' | 'news' | 'case';
 
 class ApiClient {
   private getHeaders(): Record<string, string> {
@@ -543,32 +621,51 @@ class ApiClient {
     return this.handleResponse<DownloadUrlResponse>(response);
   }
 
-  // nameEn/slug 来自后端 DictResponse（V2 迁移新增，OP-06）：`?series=<slug>` 过滤与
-  // 多语言标签都要用它们。此前类型只声明了 id/name/description，调用方只能靠 unknown 双重断言绕过。
-  async getSeries(): Promise<
-    ApiResponse<{ id: number; name: string; nameEn?: string | null; slug?: string | null; description?: string }[]>
-  > {
+  // 系列字典（GET /api/series）返回 `SeriesResponse`（V9 起 series 的名称迁到 `series_translations`，
+  // 与材质/安装方式的 `DictResponse` 拆开）。形状与前台 `lib/catalog.ts#SeriesItem` 一致
+  // （`id`/`slug`/`translations`），故**直接复用那个类型**，避免这里再手抄一份"字段名对不上
+  // 却不报错"的镜像——旧版就是手抄的 `{ id; name; nameEn?; slug?; description? }`，
+  // 系列改名后它会静默返回 undefined。
+  //
+  // ⚠️ 返回类型用 `AdminSeriesItem`（= `SeriesItem` + `version`）：后台字典页编辑系列时要回传
+  // `version`（乐观锁），而前台 `SeriesItem` 刻意丢掉了它（前台不编辑字典）。两者同形，
+  // 只是管理端多一个令牌字段。
+  async getSeries(): Promise<ApiResponse<AdminSeriesItem[]>> {
     const response = await this.request(`${API_BASE_URL}/api/series`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
-    return this.handleResponse<{ id: number; name: string; description?: string }[]>(response);
+    return this.handleResponse<AdminSeriesItem[]>(response);
   }
 
-  async getMaterials(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+  /**
+   * 管理端：系列列表（**含 draft 译文**，供翻译管理页校对）。
+   *
+   * <p>G1：公开 `GET /api/series` 恒过滤掉 draft，运营读不到草稿内容也就无法校对。
+   * 本方法打 `GET /api/series/admin/list`（ADMIN、不过滤、不缓存）。
+   */
+  async getSeriesAdmin(): Promise<ApiResponse<AdminSeriesItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/series/admin/list`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<AdminSeriesItem[]>(response);
+  }
+
+  async getMaterials(): Promise<ApiResponse<DictItemResponse[]>> {
     const response = await this.request(`${API_BASE_URL}/api/materials`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
-    return this.handleResponse<{ code: string; name: string }[]>(response);
+    return this.handleResponse<DictItemResponse[]>(response);
   }
 
-  async getInstallationMethods(): Promise<ApiResponse<{ code: string; name: string }[]>> {
+  async getInstallationMethods(): Promise<ApiResponse<DictItemResponse[]>> {
         const response = await this.request(`${API_BASE_URL}/api/installation-methods`, {
             method: 'GET',
             headers: this.getHeaders(),
         });
-        return this.handleResponse<{ code: string; name: string }[]>(response);
+        return this.handleResponse<DictItemResponse[]>(response);
     }
 
     async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
@@ -597,11 +694,11 @@ class ApiClient {
 
     // ====== 字典管理 ======
 
-    async createSeries(data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async createSeries(data: SeriesCreateRequest): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
-    async updateSeries(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
+    async updateSeries(id: number, data: SeriesUpdateRequest): Promise<ApiResponse<unknown>> {
         const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
         return this.handleResponse(r);
     }
@@ -743,7 +840,51 @@ class ApiClient {
     const r = await this.request(`${API_BASE_URL}/api/files/admin/list?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
+
+  // ====== 机翻 / 校对（后台翻译管理页）======
+
+  /** 当前 provider 概览（`enabled` / `activeProvider` / `model`）。不返回 api-key。 */
+  async getTranslationProviders(): Promise<ApiResponse<TranslationProviders>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/translations/providers`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<TranslationProviders>(r);
+  }
+
+  /**
+   * 生成机翻草稿。`force=false`（默认）：只填缺失/draft；`force=true`：连带重译 draft。
+   * 两者都**绝不覆盖 reviewed**（这些语言会出现在返回的 `skippedReviewed` 里）。
+   *
+   * <p>失败语义（前端要分文案展示，别笼统"操作失败"）：未启用 → 503
+   * `TRANSLATION_NOT_CONFIGURED`；同实体并发 → 409；`lang` 不在白名单 → 400。
+   */
+  async generateTranslations(
+    entityType: TranslationEntityType,
+    id: number,
+    force: boolean = false,
+  ): Promise<ApiResponse<TranslationGenerationResult>> {
+    const r = await this.request(
+      `${API_BASE_URL}/api/admin/translations/${entityType}/${id}/generate?force=${force}`,
+      { method: 'POST', headers: this.getHeaders() },
+    );
+    return this.handleResponse<TranslationGenerationResult>(r);
+  }
+
+  /** 逐语言校对通过 / 撤销：`approved=true` → reviewed；`false` → draft。 */
+  async reviewTranslation(
+    entityType: TranslationEntityType,
+    id: number,
+    lang: string,
+    approved: boolean,
+  ): Promise<ApiResponse<unknown>> {
+    const r = await this.request(
+      `${API_BASE_URL}/api/admin/translations/${entityType}/${id}/${lang}/review`,
+      { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify({ approved }) },
+    );
+    return this.handleResponse(r);
+  }
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, DownloadUrlResponse, SettingsResponse, SettingItem };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, SeriesCreateRequest, SeriesUpdateRequest, DictItemResponse, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, DownloadUrlResponse, SettingsResponse, SettingItem };
