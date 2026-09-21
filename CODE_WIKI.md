@@ -494,7 +494,7 @@ klearvoy-main/
 | `ObjectOptimisticLockingFailureException` | 409 | CONFLICT（JPA 层并发冲突） |
 | `HttpRequestMethodNotSupportedException` | 405 | METHOD_NOT_ALLOWED |
 | `HttpMediaTypeNotSupportedException` | 415 | BAD_REQUEST（`UNSUPPORTED_MEDIA_TYPE`） |
-| `MaxUploadSizeExceededException` | 413 | BAD_REQUEST（**上传 / 请求体超限**。单文件超 `spring.servlet.multipart.max-file-size` 与总请求体超 `max-request-size` 走**同一个异常**，故一条 handler 覆盖两种触发面。复用 `BAD_REQUEST` 的 code 是**有意**的，与上面 415 同口径——HTTP 语义由状态码表达，新增枚举项会牵动契约快照与前端 10 个语言包） |
+| `MaxUploadSizeExceededException` | 413 | BAD_REQUEST（**上传 / 请求体超限**。单文件超 `spring.servlet.multipart.max-file-size` 与总请求体超 `max-request-size` 走**同一个异常**，故一条 handler 覆盖两种触发面。复用 `BAD_REQUEST` 的 code 是**有意**的，与上面 415 同口径——HTTP 语义由状态码表达，新增枚举项会牵动契约快照与前端 10 个语言包）。**`description` 由 handler 自己写**（「文件过大，请压缩后重试」），**不能**沿用 `BAD_REQUEST.getZh()` 的"请求格式错误"——那会把用户引向"改格式"而不是"压文件"；理由见下面 ⚠️ 前端文案回退链） |
 | `HttpMessageNotReadableException` | 400 | BAD_REQUEST（请求体读不出来 / JSON 坏了） |
 | `MissingServletRequestParameterException` | 400 | BAD_REQUEST |
 | `AuthenticationException`（兜底认证异常） | 401 | INVALID_CREDENTIALS |
@@ -527,6 +527,27 @@ klearvoy-main/
 > `message` 是业务文案（`产品 not found with id: …`）而**不是** `NOT_FOUND`，两者刻意不同。
 > 仍未处理：`Accept` 头不被支持时响应协商失败会二次抛出、最终以 **401（`path=/error`）** 呈现（应 406），
 > 见跟踪表 **OP-92**；兜底分支剩余可兜的"前提不存在"异常见 **OP-93**。
+> 413 的用户可见文案见下一条。
+>
+> ⚠️ **前端文案回退链（决定 4xx 到底显示什么字，OP-94）**：`lib/api.ts#handleResponse`（约 352-366 行）
+> 拿到非 2xx 响应后，先拿 `body.message`（即 ErrorCode 的**机器码**）去查 `auth.errors.*` 语言包；
+> **查不到**就判定"未翻译"，**回退用 `body.description`**。而后端的 `description` 恒为 `ErrorCode.getZh()`
+> ——**硬编码中文**。所以：**语言包里有没有那个键，直接决定非中文访客看到中文还是母语**。
+> 实测口径：`i18n/locales/*.ts` 的 `auth.errors` 共 **15 个键**（13 个后端码 + `INVALID_RESPONSE` / 
+> `REQUEST_FAILED` 两个前端自造码），而 `ErrorCode` 有 **23 项** → **10 项没有键**：
+> `UNAUTHORIZED` / `ACCESS_DENIED` / `CONFLICT` / `VERSION_REQUIRED` / `TRANSLATION_*`×3 /
+> `BAD_REQUEST` / `NOT_FOUND` / `METHOD_NOT_ALLOWED`。**这 10 项都会回退成后端中文。**
+> **为什么现在不用管**：① 公开页对后端错误一律走 `notFound()`（Next 自己的本地化 404 页），
+> 不把后端文案透给访客；② 登录 / 注册 / 联系表单用的都是有键的码；③ 后台 `app/admin/**`
+> **完全不使用 i18n**（实测零 `useTranslation` 引用，纯中文硬编码）——所以缺口实际只落在中文后台内。
+> ⚠️ **但 500 → 413 这类"语义修正"要留意副作用**：`INTERNAL_ERROR` **是有键的**（10 个语言包均在第 101 行），
+> 所以修复前的 500 回的是**按访客语言本地化**过的「服务器内部错误」——**语义错、语言对**；
+> 改成 413 后落到没键的 `BAD_REQUEST`，反而变硬编码中文。后台纯中文故无实际影响，
+> 但**别把"500 改 4xx"当成纯收益**。
+>
+> **413 的处理方式（OP-94，2026-09-22）**：**没有**给 10 个语言包加键（后台不走 i18n，加了没有读者），
+> 而是让 `handleMaxUploadSize` 直接写 `description`（`build(code, status, customMessage, customDescription, request)` 重载），
+> `message` 保持 `BAD_REQUEST` 不变——**机器码不变，契约快照不受影响**。
 
 #### 异常类（`exception/` 下 7 个文件）
 - `BusinessException`：通用业务异常（仅 message）。
