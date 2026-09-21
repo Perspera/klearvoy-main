@@ -82,13 +82,14 @@
 
 ## 验证基线（数字一律当场跑）
 
-- 后端 SB 3.5.16 / Java 21 / Flyway V1~V6 / 测试 H2：`mvn.cmd -B test` **280 全绿 / 38 测试类**
-  （⚠️ `@Nested` 用例只进 `target/surefire-reports/*.xml`、**不进**顶层 `.txt`——38 个 `.txt` 求和
-  只有 264，差额 16 在 `FileMagicValidatorTest`；⚠️ 数测试类别把共用支撑类
+- 后端 SB 3.5.16 / Java 21 / Flyway **V1~V11** / 测试 H2：`mvn.cmd -B test` **389 全绿 / 47 测试类**
+  （⚠️ `@Nested` 用例只进 `target/surefire-reports/*.xml`、**不进**顶层 `.txt`——47 个 `.txt` 求和
+  只有 373，差额 16 在 `FileMagicValidatorTest`；⚠️ 数测试类别把共用支撑类
   `config/AuthTestSupport.java` 算进去）。前端 Next 16 / React 19 / Tailwind v4 / vitest：
-  `npm run test` **305（34 文件）**，组件测试按文件 `@vitest-environment jsdom`（没开 globals，
-  用 `screen` 要自己 `afterEach(cleanup)`）；lint **0 errors / 34 warnings**（别修 warnings）；
-  **CI 门禁 = lint 0 errors**。
+  `npm run test` **403（43 文件）**，组件测试按文件 `@vitest-environment jsdom`（没开 globals，
+  用 `screen` 要自己 `afterEach(cleanup)`）；lint **0 errors / 32 warnings**（别修 warnings）；
+  **CI 门禁 = lint 0 errors**。⚠️ **这两个基线已经被抄过期两次**（280/38→389/47、305/34→403/43），
+  **数字一律当场跑，别从记忆或文档里抄**。
 - ⚠️ **Flyway 迁移不在测试覆盖内**（H2 + `ddl-auto=create-drop` + `flyway.enabled=false`）→ 人工复核。
   ⚠️ 断言"没有测试"之前先列全测试文件。
 - **真库实测五步**：插数据 → 跑探针 → 删数据并复核行数复原 → 删脚本 → 停后端。
