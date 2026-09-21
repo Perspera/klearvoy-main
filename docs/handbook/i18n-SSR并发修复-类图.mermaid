@@ -1,0 +1,41 @@
+classDiagram
+    class RootLayout {
+      <<server component>>
+      +lang = resolveLang(cookie)
+      +html lang/dir 由 cookie 决定，恒正确
+    }
+    class I18nModule {
+      <<i18n/index.ts>>
+      +createRequestI18n(resources, lng) I18nInstance  新增 纯工厂
+      +ensureI18n(resources, lng) I18nInstance         收窄为 client-only
+      +default singleton
+    }
+    class Providers {
+      <<client component，SSR 期间也执行>>
+      +typeof window==='undefined' ? createRequestI18n : ensureI18n
+    }
+    class I18nextProvider {
+      <<react-i18next>>
+      +I18nContext.Provider value=i18n
+    }
+    class Consumers {
+      ProductDetailClient
+      Footer
+      Navbar
+      ProductShowcase
+      CasesClient
+      NewsClient
+      DownloadClient
+      ProductsClient
+      LanguageSwitcher
+    }
+    class ApiClient {
+      <<lib/api.ts，浏览器端>>
+      +i18n.t() 模块级单例
+    }
+
+    RootLayout --> Providers : initialLang / resources
+    Providers --> I18nModule : SSR: createRequestI18n / CSR: ensureI18n
+    Providers --> I18nextProvider : i18n 实例
+    I18nextProvider --> Consumers : useTranslation() 读 context
+    ApiClient --> I18nModule : 仅客户端用 default singleton

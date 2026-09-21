@@ -51,7 +51,7 @@
 - **业务领域与目标用户**：高端五金家具（衣柜五金、拉手、铰链、滑轨等）制造与销售；目标用户为全球采购商（前台 10 语言浏览、注册后需审核）与企业管理员（后台 CMS）。**核心定位**：企业品牌官网 + 采购商门户 + 内容管理后台。（合并自旧版维基 §1）
 - **架构形态**：Next.js 16（SSR/SSG）+ Spring Boot 3（REST API）+ MySQL 8 + 阿里云 OSS。
 - **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docs/handbook/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
-- **代码规模**：后端 11 张实体表 / **13** 个 Controller / **14** 个 Service / 11 个 Repository / **14 对**请求-响应 DTO；前端 **26** 个页面（**14 前台 + 12 后台**）/ **19** 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单（11 实体、12 控制器唯一行）相矛盾；本稿按实际清单计数为准。⚠️ 2026-09-18 全量复核时把计数**按目录实际文件重新数过**：旧稿的 12/12/22/13 都落后了——Controller 多出 `PublicHealthController`，Service 多出 `DictLookupService`/`OssCleanupService`，页面多出 `/privacy`、`/series/[slug]`、`/admin/logs`，组件多出 7 个（见 §6.3）。）
+- **代码规模**：后端 **15** 张实体表（11 主表 + 4 张 `*_translations`）/ **14** 个 Controller / **14** 个 Service / **15** 个 Repository / **21 请求 + 19 响应** DTO；前端 **27** 个页面（**14 前台 + 13 后台**）/ **23** 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单相矛盾；本稿按实际清单计数为准。⚠️ 2026-09-18 全量复核时把计数**按目录实际文件重新数过**：旧稿的 12/12/22/13 都落后了——Controller 多出 `PublicHealthController`，Service 多出 `DictLookupService`/`OssCleanupService`，页面多出 `/privacy`、`/series/[slug]`、`/admin/logs`，组件多出 7 个（见 §6.3）。⚠️ **2026-09-21（B11 / OP-69 多语言改造）**：产品/系列/新闻/案例的名称·描述·正文从「固定双语列」迁到 4 张 `*_translations` 表（Flyway V7~V11），故实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`；前端多出 `/admin/translations` 独立页与 `TranslationsPanel` 组件，页面 26→**27**、组件 22→**23**。）
 
 ---
 
@@ -119,7 +119,7 @@
 | JJWT (api/impl/jackson) | 0.12.6 | JWT HMAC-SHA256 签发/验证 |
 | spring-boot-starter-validation | — | `@Valid` 参数校验 |
 | mysql-connector-j | 8.x | JDBC 驱动 (runtime) |
-| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 V1~V6） |
+| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 **V1~V11**，见 §8.2） |
 | springdoc-openapi-starter-webmvc-ui | 2.8.17 | OpenAPI 契约（`/v3/api-docs`；ADMIN 可见，prod 关闭） |
 | Lombok | Boot BOM 管理 | 减少样板代码 (provided) |
 | aliyun-sdk-oss | 3.17.4 | 对象存储 / 预签名 URL |
@@ -156,40 +156,42 @@ klearvoy-main/
 ├── klearvoy-backend/                # Spring Boot 后端服务
 │   ├── src/main/java/com/klearvoy/
 │   │   ├── KlearvoyBackendApplication.java   # 启动入口 (@EnableCaching)
-│   │   ├── common/                          # ErrorCode（20 项）/ LikePattern / QueryGuard / VersionGuard
+│   │   ├── common/                          # ErrorCode（23 项）/ LikePattern / ProductSearchScope / ReviewStatus / SupportedLangs / QueryGuard / VersionGuard
 │   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
 │   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / PublicRateLimitFilter
 │   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / DictCacheTtlScheduler / CacheNames
-│   │   ├── controller/                      # 13 个 REST 控制器
-│   │   ├── dto/{request,response}/          # 14 请求 DTO / 14 响应 DTO
-│   │   ├── entity/                          # 11 个 JPA 实体
-│   │   ├── exception/                       # 5 个异常类（含 GlobalExceptionHandler）
-│   │   ├── repository/                      # 11 个 JPA Repository
+│   │   ├── controller/                      # 14 个 REST 控制器（+ TranslationAdminController）
+│   │   ├── dto/{request,response}/          # 21 请求 DTO / 19 响应 DTO（含 4 对 *Translation、SeriesResponse）
+│   │   ├── entity/                          # 15 个 JPA 实体（11 主表 + 4 个 *Translation）
+│   │   ├── exception/                       # 7 个异常类（含 GlobalExceptionHandler + 2 个机翻异常）
+│   │   ├── repository/                      # 15 个 JPA Repository（+ 4 个 *TranslationRepository）
 │   │   ├── security/                        # LoginRateLimiter（登录限流）/ IpRateLimiter（公开接口限流）
 │   │   ├── service/                         # 14 个业务服务
+│   │   ├── translation/                     # 机翻子包（12 类：Provider 接口/实现 + 编排 + 校验 + 配置 + 枚举）
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V6) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（38 个测试类 / 280 用例）
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V11) / logback-spring.xml
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（44 个测试类 / 368 用例）
 │   ├── pom.xml
 │   └── README.md
 │
 ├── klearvoy-web/                    # Next.js 前端应用
 │   ├── app/                          # App Router 页面与布局
 │   │   ├── (前台路由 14 个: / about series/[slug] products products/[id] cases cases/[id] news news/[id] contact download privacy login register)
-│   │   ├── admin/                    # 后台管理 12 页 (Bento 浅色主题)
+│   │   ├── admin/                    # 后台管理 13 页 (Bento 浅色主题，+ translations)
 │   │   ├── layout.tsx / template.tsx / globals.css / error.tsx / not-found.tsx
 │   │   └── sitemap.ts / robots.ts / manifest.ts
-│   ├── components/                   # 22 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState}
+│   ├── components/                   # 23 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState,TranslationsPanel}
 │   │                                 #   auth/{AuthField,AuthErrorBanner,AuthBrandPanel}（login/register/contact 三张表单共用，2026-09-20）
 │   │                                 #   home/{LatestNews,ProductShowcase} products/ProductCard icons/ + 顶层 9 个
 │   ├── contract/openapi.json         # 后端契约快照（**入仓**，见 §7「API 契约类型」）
-│   ├── i18n/{index.ts,loadLocale.ts,locales/}  # 10 种语言翻译（loadLocale 负责按需动态 import）
+│   ├── i18n/{index.ts,loadLocale.ts,locales/,request-i18n.test.ts}  # 10 种语言翻译（loadLocale 按需动态 import；index 含请求级工厂 createRequestI18n）
 │   ├── lib/                          # api.ts / api-types.ts / contract.ts / useAdminFetch.ts / useFormState.ts / auth.tsx / authMode.ts
 │   │                                 #   server-api.ts / lang.ts / locale-dict.ts / navTheme.ts / design.ts / format.ts
+│   │                                 #   translations.ts / translation-form.ts / {product,series,news,case}-form-mapping.ts
 │   │                                 #   news.ts / cases.ts / catalog.ts / contact-form.ts / contact-prefill.ts / analytics.ts / admin-theme.ts / sourceScan.ts
 │   ├── public/assets/{images,videos,catalogs}/
-│   ├── scripts/                      # smoke.mjs / admin-smoke.mjs / hydration.mjs / lcp-probe.mjs / pull-contract.mjs / gen-api-types.mjs
+│   ├── scripts/                      # smoke.mjs / admin-smoke.mjs / hydration.mjs / lcp-probe.mjs / pull-contract.mjs / gen-api-types.mjs / i18n-ssr-concurrency.mjs
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
 │   └── README.md / DESIGN_SYSTEM.md / AGENTS.md / CLAUDE.md
 │
@@ -221,6 +223,8 @@ klearvoy-main/
   - 公开：`/api/auth/{register,login,logout}`、`GET /api/products/**`、`POST /api/contacts`、`GET /api/public/settings`、`GET /api/public/cases` 与 `/api/public/cases/*`、`GET /api/public/news` 与 `/api/public/news/*`、`GET /api/public/health` 与 `/api/public/health/readiness`、`GET /api/{series,materials,installation-methods}`、所有 `OPTIONS`。
     ⚠️ 这些规则是**精确路径**，不覆盖子路径：加子路径端点必须同批登记，否则匿名访客 401（而带 token 自测正常）。
   - `GET /api/products/admin/**` 需 `ROLE_ADMIN`（管理端读取，含内部字段）——**它必须排在 `GET /api/products/**` 之前**，否则先赢的是公开规则。
+  - `GET /api/series/admin/**` 需 `ROLE_ADMIN`（G1，管理端读系列，**含 draft 译文**）——同样必须排在 `GET /api/series` 之前。⚠️ **漏登记是本次最隐蔽的泄漏口**：`GET /api/series` 是**精确路径**、不覆盖子路径，漏登记会让 `/api/series/admin/list` 落到末尾的 `anyRequest().authenticated()` → **任何"已登录但非 ADMIN"的用户都能读到含草稿的机翻译文**。
+  - `/api/admin/translations/**` 需 `ROLE_ADMIN`（T05，机翻生成 + 校对）——**必须显式登记**（放在 `anyRequest()` 之前）。⚠️ **漏登记是本批最大的安全陷阱**：落到 `anyRequest().authenticated()` 后，任何已登录用户都能触发机翻（**烧上游模型的 token 钱**），并能把机翻草稿标成 `reviewed`（**静默伪造已校对内容、绕过人工校对**）。控制器另叠一层 `@PreAuthorize("hasRole('ADMIN')")` 作纵深防御。
   - `/api/files/**` GET 需 `authenticated()`；`/api/files/admin/**` 需 `ROLE_ADMIN`；其余 `anyRequest().authenticated()`。
   - **契约面需 `ROLE_ADMIN`**（OP-59）：`/v3/api-docs/**`、`/swagger-ui/**`、`/swagger-ui.html`。契约会完整列出端点与管理端字段结构，故不给 `permitAll`；prod 另在 `application-prod.yml` 整体关闭，两层独立。
 - 注册 `JwtAuthenticationFilter` 于 `UsernamePasswordAuthenticationFilter` 之前。
@@ -294,6 +298,15 @@ klearvoy-main/
 | **OperationLogController** | `/api/admin/logs` | 审计日志分页查询，支持 `action`+`targetType` 过滤，按 `createdAt` 倒序 |
 | **SystemSettingController** | `/api/public/settings`、`/api/admin/settings` | 系统设置 KV。公开仅 SITE 分组；管理端按 group 查询/批量更新 |
 | **PublicHealthController** | `/api/public/health`、`/api/public/health/readiness` | 探活端点（liveness / readiness），供 Nginx 与发布流程使用；两者都在 `SecurityConfig` 里 `permitAll`。⚠️ 旧稿的控制器清单漏了它（所以总数是 **13** 不是 12） |
+| **TranslationAdminController** | `/api/admin/translations` | 机翻 / 校对**统一**管理端点（四实体通用，`{entityType}` 路径参数区分，T05）。`POST /{entityType}/{id}/generate?force=`（生成 draft）、`POST /{entityType}/{id}/{lang}/review`（body `{approved:true\|false}` 校对/撤销）、`GET /providers`（provider 状态，**不返回 api-key**）。**为什么是一个控制器而不是四个**：设计决策 #22 是"四实体通用"，四个控制器会带来 8 个重复 handler 并把安全登记点从一处变四处。类上无 `@PreAuthorize`，但每个 handler 都叠 `@PreAuthorize("hasRole('ADMIN')")`（纵深防御）；generate/review 都带 `@CacheEvict(CacheNames.SERIES, allEntries=true)` |
+
+> **公开读的 `reviewed` 过滤（四实体一致）**：`ProductController` / `SeriesController` / `NewsController` / `CaseController` 的**公开读**端点统一调一个私有的 `stripUnreviewedTranslations`，把响应里的译文映射**只留 `reviewStatus='reviewed'` 的行**（`draft` 对前台视同不存在 → 前端走回退链）。**管理端端点一律不调它**——草稿要能被看到、编辑、校对。⚠️ 产品的公开读还有一处**侧路**：`ProductResponse.seriesTranslations`（反规范化的系列译文）也必须过同样的过滤（`stripUnreviewedSeriesTranslations`），否则"未校对内容不上前台"这条不变量会从系列译文这条侧路被绕过。⚠️ 过滤发生在**控制器**（service 不脱敏），所以 service 单测覆盖不到它——接线由真实容器测试 `PublicContentIntegrationTest` 锁。
+
+> **⚠️ `review_status` 管的是"译文"，不是"产品记录"（B11 口径确认，2026-09-21）**：产品实体本身是否公开，与它有没有已校对译文**无关**。所以一个"译文全是 `draft`"的产品**仍然会出现在公开列表里**，只是响应体里的 `translations` 被剥成 `{}`，前端名称走"产品名 → `companyCode`"兜底。**这与"draft 不得成为存在性探针"不矛盾，两者是不同的事**：
+> - ✅ **已守住**：用只存在于 `draft` 译文里的关键词搜，**搜不到**该产品（公开搜索只命中 `reviewed`，见 §5.6.1）——访客无法据此推断"某条草稿存在"。
+> - ✅ **既有行为**：产品本身可枚举（公开列表本就不按 `status` 过滤），与 B11 无关。
+>
+> **为什么要写下来**：这两件事很容易被混为一谈，混了就会有人"顺手"给公开列表加上 `EXISTS(reviewed 译文)` 过滤——那会让"刚录入、还没翻译的产品"从站上消失，是个**静默的内容下架**。
 
 ### 5.4 Service 业务逻辑层
 
@@ -303,52 +316,144 @@ klearvoy-main/
 | **ProductService** | 最复杂。`createProduct`(companyCode 唯一性+Series 关联+imagePaths JSON)、`copyProduct`(自动生成 `-副本`/`-副本2` 唯一编码)、`updateProduct`(partial 仅非 null 更新)、`getAllProducts/getProductById/getProductByCompanyCode/searchProducts/getProductsByMaterial/getProductsByStatus/checkCompanyCodeExists/batchDeleteProducts`、`exportProductsCsv`(流式+`csvEscape`)；辅助 `getMaterialNameMap/getInstallationMethodNameMap` 供 `ProductResponse.fromEntity` 装配 |
 | **FileService** | 文件类型白名单：图片(jpg/png/gif/webp,10MB)、视频(mp4/avi/mov/wmv/flv,500MB)、文档(pdf/doc/xls/ppt/txt,50MB)；`uploadFile/batchUpload`(校验→AliOssUtil→落 FileRecord)、`validateFile`(按 businessType 选扩展名与最大尺寸)、`getDownloadUrl`(敏感文档签 10 分钟预签名 GET)、`listAllFiles`。⚠️ 直传那条链路（原 `getPresignedUrl` / `confirmFileUpload`）已于 2026-09-20 整体删除，**上传只剩 multipart 一条路**，于是 `FileMagicValidator` 的真实文件头校验覆盖 **100%** 的上传（此前它只在服务端能拿到字节的路径上有效） |
 | **ContactService** | `createContact`(公开)、`getAllContacts/getContactById/updateContactStatus(含 adminReply)/deleteContact/getContactsByStatus/getAllContactsForExport` |
-| **CaseService / NewsService** | 模式相似：`getPublished`(公开)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()`。<br>⚠️ **公开排序两者不同，别写成一样**：案例是 `sortOrder asc → createdAt desc`（表里没有 `publishedAt` 列）；**新闻是 `sortOrder asc → publishedAt desc → createdAt desc`**——多出来的 `publishedAt` 是 OP-14 加的对齐项，因为前台显示的就是 `publishedAt`，只按 `createdAt` 排会出现「显示的日期不是排序依据」。派生查询名因此长得不一样（见 §5.6） |
+| **CaseService / NewsService** | 模式相似：`getPublished`(公开)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。**多语言**：标题/摘要/正文/描述已迁到 `*_translations`，upsert 语义与产品**完全一致**（未出现=不动 / 非空名=upsert / 空名=删行 / zh·en 不可删），公开读的 `reviewed` 过滤在控制器。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()`。<br>⚠️ **公开排序两者不同，别写成一样**：案例是 `sortOrder asc → createdAt desc`（表里没有 `publishedAt` 列）；**新闻是 `sortOrder asc → publishedAt desc → createdAt desc`**——多出来的 `publishedAt` 是 OP-14 加的对齐项，因为前台显示的就是 `publishedAt`，只按 `createdAt` 排会出现「显示的日期不是排序依据」。派生查询名因此长得不一样（见 §5.6） |
 | **SystemSettingService** | `@PostConstruct initDefaultSettings()` 首次启动注入默认配置(site_name/contact_email/upload_max_size_mb/registration_approval/jwt_expiration_hours 等，分 SITE/UPLOAD/SECURITY)；`getAll(group)`、`getByKey/getValue(key,defaultValue)`、`batchUpdate(Map)` |
-| **SeriesService / MaterialService / InstallationMethodService** | 字典类，结构一致：`getAll/getById/create/update/delete`，写校验名称/编码非空与唯一，写 OperationLog |
+| **SeriesService / MaterialService / InstallationMethodService** | 字典类，结构一致：`getAll/getById/create/update/delete`，写校验名称/编码非空与唯一，写 OperationLog。⚠️ **V9 起 series 与另两者已不同构**：唯一键从 `name` 迁到 **`slug`**（必填，`normalizeSlug` 只允许 `[a-z0-9-]`，纯中文名生成不出 slug → 400 要求运营手填英文 slug），名称/描述走 `series_translations`（批量装载），响应体为 `SeriesResponse`；材质/安装方式仍用瘦身后的 `DictResponse` |
 | **OperationLogService** | `log(action,targetType,targetId,targetName,detail)`：从 SecurityContext 取操作人、从请求头取 IP，落 OperationLog；`getLogs(action,targetType,page,size)` 通过 `findByFilters` 动态查询 |
 | **CustomUserDetailsService** | 实现 `UserDetailsService.loadUserByUsername(email)`，委托 `UserRepository.findByEmail`，未找到抛 `UsernameNotFoundException` |
 | **DictLookupService** | 字典查名：把 `seriesId` / 材质码 / 安装方式码翻成**显示名**，供 `ProductResponse.fromEntity` 装配 `seriesName` / `materialName` / `installationMethodName`。查不到时**回退成代码本身**（所以这几个字段在契约里是 NOT NULL，见 §7） |
 | **OssCleanupService** | OSS 侧清理：删除文件记录时回收对象、按 `OssReconciliationRunner` 的结果清理孤儿对象（DB 与 OSS 对账） |
 
+#### 机翻子系统配置与启动校验（`translation.*`，B11 / T05）
+
+`TranslationProperties`（`translation/TranslationProperties.java`，`@ConfigurationProperties(prefix="translation")`）的全部字段与默认值（对应 `application.yml`）：
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `enabled` | `false` | 未配置的环境上，生成端点返回 **503**（`TRANSLATION_NOT_CONFIGURED`），而不是假装成功 |
+| `provider` | `openai-compatible` | 另一档是 `mock`（假数据，**只能显式选择，绝不作为默认**） |
+| `baseUrl` | `https://api.deepseek.com/v1` | OpenAI 兼容接口 |
+| `apiKey` | `""`（空） | **绝不写进代码/迁移**，只从环境变量 `TRANSLATION_API_KEY` 注入 |
+| `model` | `deepseek-chat` | 模型名（也写进用量记录的 `usage.model`） |
+| `timeoutMs` | `60000` | 单次 HTTP 调用的**连接/读取**超时（毫秒） |
+| `maxRetries` | `2` | 超时/5xx 的**最大重试次数**；**4xx 不重试** |
+
+**⚠️ 启动期校验（本子系统"loud 优于 silent"的关键设计点，只列字段表会丢掉它）**：`@PostConstruct validateOnStartup()`——`enabled=true` 且**非 mock** 时 `apiKey` 为空 → 抛 `IllegalStateException`，**应用启动失败**。理由：不给"上线后按钮静默 500"的机会，让部署方在**发布阶段**就发现漏配。两条例外：`enabled=false` 时**不校验**（此时生成端点已返回 503，本身就是明确的 loud 失败）；`provider=mock` 也**不要求 key**（mock 的意义正是"没 key 也能把接口与校对流程跑通"，但它只用于联调、不能上线，故默认**绝不**是 mock）。
+
+**⚠️ `OpenAiCompatibleTranslationProvider` 并非完全由 properties 驱动——它另有硬编码常量**（读码结论，非猜测）：
+- `DEFAULT_INITIAL_BACKOFF_MS = 500`：指数退避的首次等待（退避序列 500 / 1000 / 2000 …ms，`initialBackoffMs * 2^(attempt-1)`）。**包级构造器**允许测试把退避基数调到 ~0ms（避免"验证重试"的测试真的睡 500ms×n），生产路径固定走 500。
+- `temperature = 0.2`、`response_format = {"type":"json_object"}`：**硬编码在请求体里，无对应配置项**。
+- `SYSTEM_PROMPT`：硬编码系统提示词（"工业家具五金翻译、保留数字/型号/单位/品牌名、只返回 JSON"）。
+- 上游错误体截断阈值 `500` 字符（`extractUpstreamMessage`，取不到 `error.message` 时退回响应体原文并截断）。
+- `NAME = "openai-compatible"`（provider 标识，写入用量与 `operation_logs`）。
+- HTTP 客户端用 **JDK 11+ `java.net.http.HttpClient`**（`JdkClientHttpRequestFactory`）而非老的 `SimpleClientHttpRequestFactory`——后者对 **401 响应体会丢**（实测同一桩服务：429 的 `error.message` 能读到、401 却读成空串），而需求要求"401/429 的 message 原样透出"。**连接超时与读取超时都取自 `properties.timeoutMs`**（`Math.max(1L, timeoutMs)`）——这一项**是** properties 驱动的。
+- 重试判据（读码）：`ResourceAccessException`（连接失败/读超时）与 **5xx** → 可重试（退避后重试至多 `maxRetries` 次）；**4xx（401/429/参数错误）立即抛出不重试**（重试无意义、还会加重限流），并把上游 `error.message` 原样透出。
+
 ### 5.5 Entity 实体层与数据库设计
 
-所有实体使用 Lombok `@Data + @NoArgsConstructor + @AllArgsConstructor`，标注 `@Entity @Table`，多数在 `@PrePersist/@PreUpdate` 维护时间戳。共 **11 个实体**对应 **11 张表**。
+所有实体使用 Lombok `@Data + @NoArgsConstructor + @AllArgsConstructor`，标注 `@Entity @Table`，多数在 `@PrePersist/@PreUpdate` 维护时间戳。共 **15 个实体**对应 **15 张表**：**11 张主表** + **4 张 `*_translations` 翻译表**（B11 多语言改造新增）。⚠️ **四个翻译实体都只持 `@ManyToOne` 父实体、父级不加 `@OneToMany` 集合**——本仓库列表/详情查询都挂 `@EntityGraph` + 分页，把翻译做成父级集合并在分页查询里 fetch，Hibernate 会打印 `firstResult/maxResults specified with collection fetch; applying in memory` 并**退化成内存分页**（产品量一大就静默出错）；故译文由服务层按 `findBy*IdIn(本页 ids)` 批量装载后传入 DTO 的 `fromEntity`。
 
 | 实体 | 表名 | 业务领域 | 关键字段 |
 |---|---|---|---|
 | **User** | users | 用户/认证 | id, email(unique), password, name, phone, company, country, position, sourceChannel, role(USER/ADMIN), enabled, createdAt/updatedAt。**实现 UserDetails**，`getAuthorities()` 返回 `ROLE_<role>` |
-| **Product** | products | 产品主数据 | companyCode(unique), nameCn, nameEn, installationMethod, material, seriesId(ManyToOne→Series, LAZY), subtype, status, creator, remark, imagePath, **imagePaths(JSON 列存多图)** |
-| **Series** | series | 产品系列字典 | name(unique), description |
+| **Product** | products | 产品主数据 | companyCode(unique), installationMethod, material, seriesId(ManyToOne→Series, LAZY), subtype, status, creator, remark, imagePath, **imagePaths(JSON 列存多图)**、version(乐观锁)。⚠️ **V8 起 `name_cn`/`name_en` 两列已删除**——名称在 `product_translations` |
+| **Series** | series | 产品系列字典 | **slug(unique, NOT NULL)**、version。⚠️ **V9 起 `name`/`name_en`/`description` 三列已删除**、唯一键由 `name` 迁到 `slug`——名称/描述在 `series_translations` |
 | **Material** | materials | 材质字典 | code(unique, ZA/SS/AL/BR/PL/WO), name |
 | **InstallationMethod** | installation_methods | 安装方式字典 | code(unique, LM/LQ/ZA/LJ/LT/WL), name |
-| **CaseEntity** | case_projects | 案例展示 | title/titleEn, description/descriptionEn, sector, image, status(PUBLISHED/DRAFT), sortOrder |
-| **NewsEntity** | news_articles | 新闻动态 | title/titleEn, summary/summaryEn, content/contentEn, category, image, status, featured, sortOrder, publishedAt |
+| **CaseEntity** | case_projects | 案例展示 | sector, image, status(PUBLISHED/DRAFT), sortOrder、version。⚠️ **V11 起 `title`/`title_en`/`description`/`description_en` 四列已删除**——标题/描述在 `case_translations` |
+| **NewsEntity** | news_articles | 新闻动态 | category, image, status, featured, sortOrder, publishedAt、version。⚠️ **V10 起 `title`/`title_en`/`summary`/`summary_en`/`content`/`content_en` 六列已删除**——标题/摘要/正文在 `news_translations` |
+| **ProductTranslation** | product_translations | 产品多语言内容 | id, product(ManyToOne→Product, LAZY)、lang、name(NOT NULL, 200)、description(TEXT 可空)、reviewStatus、createdAt/updatedAt |
+| **SeriesTranslation** | series_translations | 系列多语言内容 | series(ManyToOne→Series, LAZY)、lang、name(NOT NULL, 100)、description(varchar(500) 可空)、reviewStatus、createdAt/updatedAt |
+| **NewsTranslation** | news_translations | 新闻多语言内容 | news(ManyToOne→NewsEntity, LAZY)、lang、title(NOT NULL, 200)、summary(TEXT)、content(TEXT)、reviewStatus、createdAt/updatedAt |
+| **CaseTranslation** | case_translations | 案例多语言内容 | caseEntity(ManyToOne→CaseEntity, LAZY)、lang、title(NOT NULL, 200)、description(TEXT)、reviewStatus、createdAt/updatedAt |
 | **Contact** | contacts | 联系表单 | name, email, phone, company, subject, message, status(PENDING/REPLIED/CLOSED), adminReply。`@CreationTimestamp/@UpdateTimestamp` |
 | **FileRecord** | files | 文件元数据 | originalName, fileName, fileUrl, filePath, fileType, businessType, businessId, fileSize, suffix, uploaderId/uploaderName |
 | **OperationLog** | operation_logs | 审计日志 | operatorId, operatorName, action(CREATE/UPDATE/DELETE/LOGIN/...), targetType, targetId, targetName, detail, ip |
 | **SystemSetting** | system_settings | 系统配置 (KV) | settingKey(unique), settingValue, settingType(STRING/NUMBER/BOOLEAN), settingGroup(SITE/UPLOAD/SECURITY), label, description |
 
-**表级索引**（schema.sql 显式声明）：
+**表级索引**（Flyway 迁移显式声明；旧稿写的 `schema.sql` 已删除）：
 - `users`：email UNIQUE 自带索引
 - `products`：company_code UNIQUE、material 索引、status 索引、series_id 外键索引
 - `files`：business_type / business_id / uploader_id 索引
 - `operation_logs`：operator_id / action / target_type / created_at 索引
 - `system_settings`：setting_key UNIQUE
-- `materials / installation_methods / series`：code/name UNIQUE 自带索引
+- `materials / installation_methods`：code UNIQUE 自带索引
+- `series`：`slug` UNIQUE（V9 起；旧 `name` 唯一索引已删）
+- 四张 `*_translations`：`(父实体_id, lang)` UNIQUE + `review_status` 索引（`idx_*_review`，支撑"待校对清单"）
+
+#### 5.5.1 多语言翻译表（B11 / OP-69）
+
+四张 `*_translations` 表在 **V7** 一次建好（`V7__create_translation_tables.sql`），由 **V8~V11** 分别把 products / series / news_articles / case_projects 的存量中英内容搬进去、标 `reviewed`、再删各自的旧双语列。**为什么拆成 V7（建表）+ V8~V11（四实体各自搬迁）而不是一条大迁移**：搬迁是**破坏性**的（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），拆开便于逐个验证、逐个回滚、降低线上风险。
+
+**公共列**（四表一致）：
+
+| 列 | 定义 | 口径 |
+|---|---|---|
+| `id` | bigint AUTO_INCREMENT 主键 | — |
+| `<实体>_id` | bigint NOT NULL，外键 → 父表 id | `ON DELETE CASCADE`（**DDL**）；但服务层仍**显式删除**翻译行——测试用 `ddl-auto=create-drop` 不生成 CASCADE，显式删除才能保证 prod/test 行为一致 |
+| `lang` | varchar(10) NOT NULL | 只认 `SupportedLangs` 的 10 个 2 字母码；非白名单写入 → 400（否则落成"永远读不到"的静默死数据） |
+| `review_status` | varchar(20) NOT NULL DEFAULT `'draft'` | 取值**只有小写** `draft` / `reviewed`（见 §5.5.2） |
+| `created_at` / `updated_at` | datetime | `@PrePersist` / `@PreUpdate` 维护 |
+
+**字段集与宽度**（各实体不同，宽度对齐被删的旧列）：product=`name`(200)+`description`(text)；series=`name`(100)+`description`(varchar 500)；news=`title`(200)+`summary`(text)+`content`(text)；case=`title`(200)+`description`(text)。**名称/标题 NOT NULL、描述/摘要/正文可空**——"存在一行 = 该语言有标题"保证 `<h1>` 不为空；空描述是合法状态。
+
+**唯一键**：`(父实体_id, lang)` UNIQUE（一实体一语言一行；最左列即充当外键索引）。
+
+**迁移里两个易踩的坑**（V8~V11 各自在文件头注明）：
+- **en 行"有值才插"**：旧 `*_en` 列可空，而 `*_translations.title/name` 是 NOT NULL——某条英文为空还硬插 `title=NULL` 会被列约束直接拒绝、**整个迁移失败**。故用 `WHERE title_en <> ''` 跳过；英文缺失时前台走回退链（`en→zh`），与迁移前 `en || zh` 的行为一致。
+- **`news`/`case` 的"英文有正文但无标题"会静默丢内容**：V10/V11 文件头各有一段**数据丢失风险预检 SQL**（`title_en` 为空、但 `summary_en`/`content_en`/`description_en` 有值 → 停下人工处理）。products 的 `name_cn`/`name_en` 都是 NOT NULL，无需 WHERE。
+
+**series 迁移最险**（V9）：`series.name` 不只是显示名——它同时是①唯一键、②`DictResponse.name` 必需字段、③`ProductResponse.seriesName` 的反规范化来源、④旧链接回退键、⑤`?series=` 筛选键。删它必须一次把五个角色都迁走：① 回填 `slug`（`CONCAT('series-', id)` 兜底）→ ② `slug` 升为 `NOT NULL` → ③ 搬迁 zh（必建）+ en（有值才建）→ ④ `DROP INDEX \`name\``（V1 里这个索引名就叫 `name`，**不是** `uk_series_name`）+ 删三列。
+
+#### 5.5.2 校对状态 `review_status`（取值 / 默认 / 流转）
+
+- **取值只有小写 `draft` / `reviewed`**（枚举 `ReviewStatus`，用 `JpaConverter` 在枚举与小写字符串间转换——**不能**用 `@Enumerated(STRING)`，那会把枚举名 `DRAFT`/`REVIEWED` 大写写库，与 DDL 默认值 / 迁移数据不符）。
+- **字段名必须叫 `review_status`，不能叫 `status`**：`news_articles.status` / `case_projects.status` 已是"发布状态"，两者语义不同（发布 vs 校对），命名不区分会让同一实体出现两个含义不同的 status，且没有编译期保护。
+- **默认 `draft`**（DDL `DEFAULT 'draft'` + 实体 Java 初值）："未显式声明"即不可见，是最安全的默认。
+- **核心不变量：公开读只返回 `reviewed`，`draft`（机翻待校对）对前台视同不存在**（前端走回退链）。
+- **流转**：迁移搬入的 zh/en → `reviewed`；后台**创建**/手写新增的语言 → `reviewed`（人工内容）；后台**更新已存在**的语言 → **保持原状态**（编辑内容**不**改校对状态——避免"改个错别字就把已校对打成待校对、前台语言瞬间消失"）；**机翻生成** → `draft`，且**只碰"缺失或 draft"的语言、绝不覆盖 `reviewed`**；显式**校对/撤销**动作 → `reviewed`/`draft`（可撤销、可审计）。
 
 ### 5.6 Repository 数据访问层
 
-共 **11 个 Repository**。
+共 **15 个 Repository**（11 主表 + 4 个 `*TranslationRepository`）。
 
 - **实现方式**：Spring Data JPA，全部为接口，继承 `JpaRepository<T, Long>`，标注 `@Repository`，无任何实现类，依赖运行时代理。
 - **方法命名约定查询**：`findByEmail`、`existsByCompanyCode`、`findByStatusOrderBySortOrderAscCreatedAtDesc`。
 - **自定义 JPQL**：
-  - `ProductRepository.searchByKeyword`：`nameCn/nameEn/companyCode` 模糊匹配。
+  - `ProductRepository.searchByKeyword` / `searchByKeywordIncludingDrafts`：关键字搜索的**两条口径**（见 §5.6.1）。
+  - `SeriesRepository.findBySlugOrTranslationName`：旧链接兼容（`slug` **或**任一语言的**已校对**译文名精确匹配，见 §5.6.3）。
   - `OperationLogRepository.findByFilters`：`:action IS NULL OR o.action = :action` 可选过滤。
   - `FileRepository.findByUploaderId`：自定义排序查询。
+- **翻译仓储**：四个 `*TranslationRepository` 提供 `findBy*Id(单个)` / `findBy*IdIn(批量，避免 N+1)` / `deleteBy*Id`。**批量装载**是本仓库消除列表页 N+1 的关键（服务层按本页 ids 一次查回、按父 id 分组）。
+
+#### 5.6.1 产品搜索的两条口径（公开 reviewed-only / 管理端含 draft）
+
+**同一套关键字搜索被三种消费方共用，而公开与管理端的口径恰好相反，故必须拆成两条**：
+
+| 口径 | Repository 方法 | 调用点 | 命中 `draft` 译文？ |
+|---|---|---|---|
+| **公开** | `ProductRepository.searchByKeyword` | `GET /api/products?search=`、`GET /api/products/search` | **否**（EXISTS 子查询里带 `reviewStatus = REVIEWED`） |
+| **管理/运营** | `ProductRepository.searchByKeywordIncludingDrafts` | `GET /api/products/admin/list?search=`、`GET /api/products/export`（CSV，ADMIN） | **是**（同一条查询**只删掉那一行** reviewStatus 条件） |
+
+- **由 `common/ProductSearchScope` 枚举（`PUBLIC`/`ADMIN`）在 `ProductService.searchProducts(keyword, pageable, scope)` 上表态**，调用点**显式传** scope。**为什么用枚举而不是裸 boolean**：`searchProducts(kw, pageable, true)` 从签名看不出 `true` 是"含草稿"还是别的含义；枚举强制调用点显式表态，且日后新增范围时编译期就能找出所有调用点。
+- **为什么必须拆（管理端要含 draft）**：运营的复核流程是"机翻生成 draft → **在后台按译名搜到它** → 校对"。若管理端也只命中 reviewed，运营用 draft 译名**搜不到刚生成的产品**，这个功能就把自己的复核流程堵死；CSV 导出的"导出 → 线下校对"同理。
+- **为什么公开端绝不能含 draft**：否则访客能用**只存在于草稿里**的词搜出产品，`draft` 变成公开结果集的**"存在性探针"**（这是本批修过的一个回归：EXISTS 子查询曾漏了 reviewStatus 条件）。
+- ⚠️ **两条查询的差异必须仅此一行**（两条 javadoc 互相指认）——否则"拆分"会悄悄引入第二个变量，日后改一条忘另一条，正是要避免的漂移。
+- ⚠️ **`ProductSearchScope` 不承担鉴权**：谁能调管理端端点由 `SecurityConfig` 决定（`/api/products/admin/**` 需 ADMIN）。把"查到什么"与"谁可以查"混为一谈，会让"公开端点误传 `ADMIN`"退化成一个**静默的越权泄漏**——故每个调用点都必须按端点公开性显式写出 scope。
+
+#### 5.6.2 LIKE 转义符是 `!`（不是反斜杠）
+
+- `common/LikePattern.escape()` 把用户输入里的 `%` / `_` / 转义符本身转义成字面量（防 `%%%` 全表扫描放大）；各仓储 JPQL 写 `... LIKE CONCAT('%', :keyword, '%') ESCAPE '!'`。
+- **为什么不能用反斜杠**：Hibernate 6 把 JPQL 字符串字面量 `'\'` 渲染成 SQL 的 `'\\'`（**两个字符**）。MySQL 恰好把它读作一个反斜杠，看起来"对"；但 **H2 不处理字符串字面量里的反斜杠**，读到的是两个字符，直接报 `Error in LIKE ESCAPE: "\\"`（SQLState 22025）——于是整个搜索查询在 H2 上**根本跑不起来**，任何"真库搜索"测试（含本项目全部测试套件）都无法编写。换成在两个方言里都没有特殊含义的 `'!'`：语义完全不变，MySQL 与 H2 都能跑。
+- `LikePattern` 此前在 `FileService` / `ProductService` 各有一份私有副本；用户列表搜索引入第三处时收敛到 `common/`——三份副本各自演化的话，某一处漏掉转义符就会静默产生错误匹配。
+
+#### 5.6.3 系列旧链接兼容（V9 起）
+
+`SeriesRepository.findBySlugOrTranslationName` 按 `slug` 精确匹配，**或**按任一语言的**已校对**译文名精确匹配。**为什么**：V2 之前的历史外链 / 收藏用中文名当键（`/series/1条形`、`/products?series=1条形`）；`name` 列删除后中文名还在 `series_translations.zh.name`，故把"任一语言译文名"也纳入匹配（顺带让 `/series/One-Bar` 这类英文名键可用）。**只匹配 `reviewed`**：与公开读面（`/api/series` 只回 reviewed）同口径——draft 对前台视同不存在，不应成为可解析的键。不做大小写归一 / 模糊匹配（错链接靠 404 暴露）。
+
 - **常用派生查询方法速览**（合并自旧版维基 §4.6，与上文互补）：
-  - `ProductRepository`：`findByCompanyCode` / `existsByCompanyCode` / `findByStatus` / `findByMaterial` / `findBySeriesId`
+  - `ProductRepository`：`findByCompanyCode` / `existsByCompanyCode` / `findByStatus` / `findByMaterial` / `findBySeriesId`（`findBySeriesId` 有单参与分页两个重载）
+  - `SeriesRepository`：`findBySlug` / `existsBySlug` / `existsBySlugAndIdNot` / `findBySlugOrTranslationName`。⚠️ **V9 起 `findByName`/`existsByName` 已删除**——`series.name` 列不存在了，唯一性是 `slug` 的职责
   - `FileRepository`：`findByBusinessType` / `findByBusinessTypeAndBusinessId`（支持分页）
   - `SystemSettingRepository`：`findBySettingGroup`
   - `CaseRepository`：`findByStatusOrderBySortOrderAscCreatedAtDesc`（前台公开列表）、`findByIdAndStatus`（公开单条，草稿/不存在一律 404）
@@ -357,8 +462,12 @@ klearvoy-main/
 
 ### 5.7 DTO 数据传输对象
 
-- **request/**（共 **14** 个，带 `@Valid` 校验）：`LoginRequest`、`RegisterRequest`、`ProductCreateRequest`、`ProductUpdateRequest`、`DictCreateRequest`(系列/材质/安装方式通用)、`DictUpdateRequest`、`NewsRequest`、`CaseRequest`、`ContactCreateRequest`、`ContactReplyRequest`、`UserRoleRequest`、`UserStatusRequest`、`SettingsUpdateRequest`、`AdminResetPasswordRequest`。
-- **response/**（共 **13** 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`DictResponse`、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`DownloadUrlResponse`(预签名 GET URL，供下载)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`。（原第 14 个 `PresignedUrlResponse` 随直传链路于 2026-09-20 删除）
+- **request/**（共 **21** 个，带 `@Valid` 校验）：`LoginRequest`、`RegisterRequest`、`ProductCreateRequest`、`ProductUpdateRequest`、`NewsRequest`、`CaseRequest`、`ContactCreateRequest`、`ContactReplyRequest`、`UserRoleRequest`、`UserStatusRequest`、`SettingsUpdateRequest`、`AdminResetPasswordRequest`、`DictCreateRequest`/`DictUpdateRequest`（材质/安装方式通用）、`SeriesCreateRequest`/`SeriesUpdateRequest`（V9 起 series 拆出，含**必填 `slug`** + `translations`）、四个 `*TranslationRequest`（`Product`/`Series`/`News`/`Case`，各实体的单语言请求条目）、`TranslationReviewRequest`（`{approved}`）。
+- **response/**（共 **19** 个）：`ApiResponse<T>`(统一包装 success/message/description/data/timestamp/path)、`UserResponse`、`LoginResponse`(accessToken+user)、`ProductResponse`、`SeriesResponse`（series 从 `DictResponse` 拆出）、`DictResponse`（瘦身为材质/安装方式）、`NewsResponse`、`CaseResponse`、`ContactResponse`、`FileResponse`、`DownloadUrlResponse`(预签名 GET URL，供下载)、`BatchUploadResponse`、`OperationLogResponse`、`SettingsResponse`、四个 `*TranslationResponse`（各实体的单语言条目）、`TranslationGenerationResponse`（机翻生成结果：`generated`/`skippedReviewed`/`failed`/`usage`）。（原第 14 个 `PresignedUrlResponse` 随直传链路于 2026-09-20 删除）
+
+> **四实体响应的 `translations` 形状**：`ProductResponse.translations`（值 `ProductTranslationResponse{name, description?, reviewStatus}`）、`SeriesResponse.translations`（`SeriesTranslationResponse{name, description?, reviewStatus}`）、`NewsResponse.translations`（`NewsTranslationResponse{title, summary?, content?, reviewStatus}`）、`CaseResponse.translations`（`CaseTranslationResponse{title, description?, reviewStatus}`）。**恒为对象**（无译文时 `{}`，不是 null）；**只含真实存在**的语言行（未翻译的语言不出现键 → 前端走回退链）。`ProductResponse` 另有 `seriesTranslations`（反规范化的系列译文，值同 `SeriesTranslationResponse`）。**`name`/`title` NOT NULL、描述类可空**——可空性口径见 §7。
+>
+> **`DictResponse` 已瘦身**（V9）：`{id, code, name, version}`，`code` 由可空改**必需**，删掉恒为 null 的 `nameEn/slug/description`——series 拆到 `SeriesResponse` 后它只服务材质/安装方式。**为什么要拆**：series 的字段集（slug + 多语言译文）与材质/安装方式（code + 单值名）已不同，硬塞进同一个响应会让每个字段都变成"这个字典有、那个字典没有"的可空字段，正是要消灭的双源/空壳形态。
 
 > ⚠️ **更新类请求必须带 `version`**（V6 起的乐观锁）：缺失或与库中不一致一律 409。契约里它被标成**可选**（springdoc 的 `required` 只来自 Jakarta 校验注解），所以前端用 `Contract<…>` 把它显式加回必填——见 §7。
 
@@ -390,6 +499,9 @@ klearvoy-main/
 | `DataIntegrityViolationException` | 400 | 「数据冲突，可能存在关联数据无法删除」 |
 | `ConstraintViolationException` | 400 | VALIDATION_ERROR |
 | `MethodArgumentTypeMismatchException` | 400 | BAD_REQUEST（路径/查询参数**类型**不对，OP-85） |
+| `TranslationNotConfiguredException` | 503 | TRANSLATION_NOT_CONFIGURED（`translation.enabled=false`/未配 → 明确告知"没配"，**不是** 500、也**不是**假装成功的 200） |
+| `TranslationProviderException` | 502 | TRANSLATION_UNAVAILABLE（上游 LLM 超时/5xx 重试后仍失败、或返回不可用输出；`description` **原样透出上游文案**，401/429 一眼可辨） |
+| `TranslationInProgressException` | 409 | TRANSLATION_IN_PROGRESS（同一实体的 per-entity 在途生成锁，防并发重复调用烧 token） |
 | `Exception`（兜底） | 500 | INTERNAL_ERROR |
 
 > ⚠️ **凡是"请求形状不对"都必须 4xx，不能落 500**（OP-85）。实测过一整类漏网：路径变量 / 查询参数
@@ -400,21 +512,24 @@ klearvoy-main/
 > 回归测试 `RequestShapeIntegrationTest`（真实容器）就是为此，只测 handler 本身的话少写一条
 > `@ExceptionHandler` 也照样绿。
 
-#### 异常类（`exception/` 下 5 个文件）
+#### 异常类（`exception/` 下 7 个文件）
 - `BusinessException`：通用业务异常（仅 message）。
 - `ResourceNotFoundException`：多种构造器，自动拼装 "xxx not found with ..."。
 - `RateLimitException`：携带 `retryAfterSeconds`，转 429。
 - `OptimisticLockConflictException`：乐观锁冲突（V6 起），转 409。
+- `TranslationNotConfiguredException` / `TranslationProviderException` / `TranslationInProgressException`（B11 / T05 机翻子系统）：分别转 **503 / 502 / 409**，映射见上表。
 - `GlobalExceptionHandler`：`@RestControllerAdvice` 总入口（严格说不是异常类，只是同目录）。
+- ⚠️ 上表**顺序即匹配优先级**：`TranslationNotConfiguredException` 与 `TranslationProviderException` 都定义在 `translation/` 子包（不在 `exception/`），但 handler 都在本类里；`TranslationProviderException` 必须**排在兜底 `Exception` 之前**，否则上游失败会落成 500（回归测试 `TranslationGenerationIntegrationTest` 锁 503/502/409 三态）。
 
 #### ErrorCode 枚举 (`common/ErrorCode.java`)
-共 **20 项**错误码，集中维护中英文描述（`getZh()/getEn()`）+ 机器码（`getCode()` 返回 `name()`），覆盖四大类：
+共 **23 项**错误码，集中维护中英文描述（`getZh()/getEn()`）+ 机器码（`getCode()` 返回 `name()`），覆盖五大类：
 - **Authentication**：`INVALID_CREDENTIALS`、`ACCOUNT_DISABLED`、`UNAUTHORIZED`、`TOKEN_EXPIRED`、`INVALID_TOKEN`、`ACCESS_DENIED`
 - **Business**：`EMAIL_ALREADY_EXISTS`、`CONFLICT`（乐观锁冲突）
 - **Validation**：`VALIDATION_ERROR`、`VERSION_REQUIRED`、`EMAIL_REQUIRED`、`EMAIL_INVALID`、`PASSWORD_REQUIRED`、`PASSWORD_TOO_SHORT`、`NAME_REQUIRED`、`NAME_TOO_LONG`
+- **Translation（机翻子系统，2026-09-21）**：`TRANSLATION_NOT_CONFIGURED`（503）、`TRANSLATION_UNAVAILABLE`（502）、`TRANSLATION_IN_PROGRESS`（409）
 - **Generic**：`BAD_REQUEST`、`NOT_FOUND`、`METHOD_NOT_ALLOWED`、`INTERNAL_ERROR`
 
-⚠️ 旧稿记 18 项，漏了 `UNAUTHORIZED` / `CONFLICT` / `VERSION_REQUIRED`（后两项是乐观锁那批加的）。
+⚠️ 旧稿记 18 项，漏了 `UNAUTHORIZED` / `CONFLICT` / `VERSION_REQUIRED`（后两项是乐观锁那批加的）；机翻子系统再加 3 项 `TRANSLATION_*`，故现为 **23 项**。
 
 ### 5.9 工具类
 
@@ -458,40 +573,45 @@ klearvoy-main/
 
 ### 5.11 测试结构
 
-- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(17) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
-- **规模**：**38 个测试类 / 280 用例**（2026-09-20 实测）。⚠️ `find src/test/java -name "*.java"` 会数出 **39** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例：`FileConfirmIntegrationTest` 整类 6 个、`FileServiceTest` 9 个、`FileControllerTest` 4 个。**测试数下降不等于覆盖变差**——被删的都是"专测已不存在端点"的用例。）
+- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(18) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1) / `translation/`(4)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
+- **规模**：**44 个测试类 / 368 用例**（2026-09-21 实测，`mvn test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **45** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 等项陆续补了 35 个类，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
 - **两类测试，别混为一谈**：
   - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
-  - **真实容器**（4 个类标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
-- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 4 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）这几类只在真实链路上才暴露的问题。
-- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（7 个类通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
-- **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、以及运维侧（systemd / Nginx / 证书）。
+  - **真实容器**（**6 个类**标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`，以及 B11 新增的 `TranslationEndpointIntegrationTest`、`TranslationGenerationIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
+- ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 6 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）、B11（`reviewed` 过滤不泄漏 draft / 机翻 503·502·409 三态 / `/api/admin/translations/**` 未登录被拒）这几类只在真实链路上才暴露的问题。
+- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（**8 个类**通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
+- **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身（V7~V11 的搬迁/删列 SQL 无自动测试）、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`，真实 `OpenAiCompatibleTranslationProvider` 的 HTTP 交互不被覆盖）、以及运维侧（systemd / Nginx / 证书）。
 
 ### 5.12 依赖关系总览
 
-（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 **13 控制器 / 14 服务 / 11 仓库 / 11 实体**）
+（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 **14 控制器 / 14 服务 / 15 仓库 / 15 实体**）
 
 **后端分层依赖**：
 
 ```
-Controller (13)
+Controller (14)
     │  依赖
     ▼
 Service (14) ──── 依赖 ────► OperationLogService (日志横切)
     │                            ▲
     ▼                            │
-Repository (11) ── JPA ──► Entity (11)
+Repository (15) ── JPA ──► Entity (15)
     │
     ▼
 MySQL 8.x
 ```
 
+> ⚠️ **B11 起 Controller 不直接碰 `*TranslationRepository`**：译文由 Service 按"本页 ids 批量装载"后注入 DTO（`findBy*IdIn`），故 15 个 Repository 里 4 个 `*TranslationRepository` 只被对应 Service 使用（见 §5.6）。`TranslationAdminController` 也不直接落库——它调 `TranslationGenerationService` 编排机翻与校对。
+
 **服务间依赖**：
 - `AuthService` → `UserRepository`、`JwtUtils`、`AuthenticationManager`、`OperationLogService`、`LoginRateLimiter`
-- `ProductService` → `ProductRepository`、`SeriesRepository`、`MaterialRepository`、`InstallationMethodRepository`、`OperationLogService`
+- `ProductService` → `ProductRepository`、**`ProductTranslationRepository`**、`SeriesRepository`、`MaterialRepository`、`InstallationMethodRepository`、`OperationLogService`
+- `SeriesService` → `SeriesRepository`、**`SeriesTranslationRepository`**、`OperationLogService`
+- `CaseService` / `NewsService` → 各自的 `*Repository` + **`*TranslationRepository`**、`OperationLogService`
 - `FileService` → `FileRepository`、`AliOssUtil`
 - `OperationLogService` → `OperationLogRepository`
+- `TranslationGenerationService`（B11/T05）→ 四实体的**父仓储 + 四个 `*TranslationRepository`**（如 `ProductRepository`+`ProductTranslationRepository`…）、`TranslationProvider`（`Mock` / `OpenAiCompatible` 二选一，由 `TranslationProviderConfig` 装配）、`TranslationProperties`、`TranslationResponseValidator`、`OperationLogService`；被 `TranslationAdminController` 调用，**不反向依赖任何 Controller**。**per-entity 在途锁**是实例内的 `ConcurrentHashMap<String,Boolean>`（内存实现，多实例部署需换集中式，同 `LoginRateLimiter` 的取舍）
 
 **配置层依赖**：
 - `SecurityConfig` → `CustomUserDetailsService`、`JwtAuthenticationFilter`
@@ -521,7 +641,7 @@ MySQL 8.x
 
 ### 6.2 路由结构
 
-采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **26 个页面**（**14 前台 + 12 后台**，按 `find app -name page.tsx` 数出）。⚠️ 旧稿两处自相矛盾（§1 写 22 = 11+11，本节写 24 = 13+11），实际是 26——漏了 `/privacy`、`/series/[slug]`、`/admin/logs`。
+采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **27 个页面**（**14 前台 + 13 后台**，按 `find app -name page.tsx` 数出）。⚠️ 旧稿两处自相矛盾（§1 写 22 = 11+11，本节写 24 = 13+11），后修正为 26——漏了 `/privacy`、`/series/[slug]`、`/admin/logs`；**B11（2026-09-21）又新增 `/admin/translations`，故现为 27（14 前台 + 13 后台）**。
 
 | 路由 | 类型 | 职责 |
 |---|---|---|
@@ -539,7 +659,7 @@ MySQL 8.x
 | `/register` | Client | 注册申请(含 country/position/source 选项) |
 | `/privacy` | Client | 隐私政策（正文为草稿，上线前建议法务复核） |
 | `/series/[slug]` | Server+Client | 系列落地页（OP-24）：`/products?series=` 之外的**独立可收录路径**，首页系列磁贴与 `ProductShowcase` 都链到这里。slug 由 `lib/catalog.ts` 的 `seriesKeyFromGroup` 产出，反查用 `findSeriesByKey`（互为逆运算，有守卫） |
-| `/admin/*` | Client | 后台管理(独立布局，无 Navbar/Footer)，**12 个页面**（见 §6.6） |
+| `/admin/*` | Client | 后台管理(独立布局，无 Navbar/Footer)，**13 个页面**（见 §6.6，B11 起含 `/admin/translations`） |
 
 **布局行为**：`ClientLayout` 中 `standalonePaths = ['/admin','/login','/register']`，三类路径不渲染公共 Navbar/Footer。
 
@@ -570,7 +690,7 @@ MySQL 8.x
 > 与 `lib/cases.ts` 的 `caseDetailPath`（列表卡片与 sitemap 共用）。接线守卫在
 > `lib/detail-pages.test.ts`。
 
-**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **280** 用例（数据层正确性）互补。
+**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **368** 用例（数据层正确性）互补。
 - 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
 - 覆盖页：首页 `/`、产品列表 `/products`、产品详情、案例 `/cases`、案例详情、新闻 `/news`、新闻详情、后台 `/admin`（共 8 页）。三个详情页的 id **不写死**：跑页面之前先从后端解析库里真实存在的记录（`SMOKE_API_BASE`，缺省 `http://127.0.0.1:8080`，超时 2 秒）；`SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 显式给出时优先、跳过解析。
   - **端点与响应形状必须按实际接口来**（2026-09-20 前这段整段写错、且靠静默降级掩盖了）：`products` → `GET /api/products?size=1`，id 在 `data.content[0].id`（分页 `ApiResponse<Page<T>>`）；`cases` / `news` → `GET /api/public/cases` / `/api/public/news`，id 在 `data[0].id`（`ApiResponse<List<T>>`，**不是**分页）。两种形状都认。
@@ -583,7 +703,7 @@ MySQL 8.x
 **后台页面回归冒烟（admin smoke runner）**：`klearvoy-web/scripts/admin-smoke.mjs`（OP-12，v2.27 落地），命令 `npm run smoke:admin`（`SMOKE_START_DEV=1` 时自动起 `next dev -p 3211`）。
 - 用途：后台 13 个页面的取数统一走 `lib/useAdminFetch.ts` 之后，坏法都在"页面接线"上（取数没有终态、改了筛选不再重新取数、分页点了没反应），`tsc` 与单测都抓不到。
 - 做法：`page.evaluateOnNewDocument` 注入 localStorage 假 ADMIN 凭证（`NEXT_PUBLIC_API_URL` 是绝对地址 → 前端走 localStorage Bearer 模式，不需要后端），再在**网络层**拦截 `/api/**` 返回固定 fixture（含 CORS 预检响应）——于是不需要后端、也不需要管理员密码，渲染的仍是**真实**页面代码。
-- 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/new`（产品新增）、`/admin/products/<id>/edit`、`/admin/cases`、`/admin/news`、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`（共 **13 页**）。
+- 覆盖页：`/admin`（仪表盘）、`/admin/products`（含 `?created=1` 的一次性提示）、`/admin/products/new`（产品新增）、`/admin/products/<id>/edit`、`/admin/cases`、`/admin/news`、`/admin/translations`（翻译管理，B11）、`/admin/contacts`、`/admin/dict`、`/admin/files`、`/admin/logs`、`/admin/users`、`/admin/settings`（共 **13 个页面**；`/admin/products` 额外跑一条 `?created=1` 变体，合计 **14 条检查**）。
 - 断言：渲染不崩（无 `pageerror` / 无真实 `console.error`）+ **取数有终态**（骨架 `.animate-pulse` 与"加载中"最终消失）+ 数据真渲染出来 + 分页页点「下一页」能取到第 2 页。
 - 错误分级口径与 `smoke.mjs` 一致；两者端口错开（3210 / 3211），可同时跑。
 - **⚠️ 必须用与 dev origin 一致的 host（OP-89，v2.54）**：Next 16 默认只放行 dev server 自己的 origin，对其它来源的
@@ -632,11 +752,11 @@ MySQL 8.x
 
 ### 6.3 公共组件
 
-共 **22 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。
+共 **23 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。⚠️ B11（2026-09-21）新增 `admin/TranslationsPanel`，故由 22 增至 23。
 
 | 组件 | 职责 |
 |---|---|
-| **Providers** | 顶层 Provider 组合：`AuthProvider > I18nextProvider`；接收 `initialLang` + `resources`（服务端按 cookie 加载的「当前语言 + en 回退」），经 `ensureI18n(resources, initialLang)` 同步初始化 i18n，首屏即正确语言、避免 SSR/CSR hydration mismatch |
+| **Providers** | 顶层 Provider 组合：`AuthProvider > I18nextProvider`；接收 `initialLang` + `resources`（服务端按 cookie 加载的「当前语言 + en 回退」），**按运行环境分流**初始化 i18n——SSR 走 `createRequestI18n`（每请求独立实例，消除并发串语言）、浏览器走 `ensureClientI18n`（模块单例），首屏即正确语言、避免 SSR/CSR hydration mismatch。另包 `MotionConfig reducedMotion="user"`（让 framer-motion 遵守系统"减少动效"设置）。见 §6.5.2 |
 | **ClientLayout** | 根布局主体：按 `pathname` 决定是否渲染 Navbar/Footer，始终渲染 BackToTop，包 `<main id="main-content">` |
 | **AdminRoute** | 后台路由守卫：未认证→`/login`；非 ADMIN→`/`；过渡态 spinner / "权限不足"卡片。⚠️ **必须等 `isLoading` 落地再判定**（见 §6.9 的"后台 auth 水合"） |
 | **BackToTop** | 滚动 > 400px 显示的返回顶部按钮，`scrollTo({behavior:'smooth'})` |
@@ -650,8 +770,9 @@ MySQL 8.x
 | **auth/AuthBrandPanel** | 登录/注册页右侧深色品牌栏（`#18181b` + `opacity-30` 径向渐变 + `h2` KLEARVOY），只把 eyebrow / 副标题参数化。背景用内联 `style` 是因为多重 `radial-gradient` 无法用类名表达 |
 | **admin/AdminDialog** | 后台弹窗原语（OP-18 抽出）：`role="dialog"` + `aria-modal`、Escape 关闭、**焦点管理**（打开后 Tab 不会跑到背景、关闭后焦点归位）。抽出来之前后台有 3 个手写弹窗，都只有"点遮罩关闭 + 停止冒泡" |
 | **admin/ListState** | 后台列表共用的加载/错误状态：`ListLoading`（骨架条，替代"加载中…"文字）+ `InlineError`（错误条 + 重试/关闭）。**后台列表页一律用它**，别各写一份 |
-| **admin/ProductForm** | 产品新增/编辑表单：companyCode 失焦校验、多图上传/排序/设主图、`FileUploadRef` 触发 pending 上传，导出 `ProductFormData` |
-| **admin/Sidebar** | 后台侧边栏：12 项菜单（含 `/admin/logs`）、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息。⚠️ 悬停展开的 `setHovering` 是**布局逻辑不是样式**，不要按"后台悬停一律用 CSS"那条把它删掉 |
+| **admin/TranslationsPanel** | 后台「10 语言编辑面板」通用组件（B11 第 6 批）：四个表单（产品/系列/新闻/案例）的名称·描述·标题·正文·摘要都已是"一行一语言的翻译表"，本组件把"按 10 种语言逐语言编辑同一组字段"收敛成一处。⚠️ **语言码来自 `lib/lang.ts#SUPPORTED_LANGS`（唯一来源），组件内不手写语言数组**（手写一份就会在下次加语言时漏掉，而漏掉的表现是"那种语言永远编辑不了"）；校对状态徽章走 `translationEntry`（**数据口径**，草稿也要能编辑），**不能用** `pickTranslated`（那是公开页展示口径，会把 draft 当不存在）。⚠️ **留空某语言的主字段 = 保存时删除该语言行**（`zh`/`en` 除外，后端 400）——面板对"将被删除"的语言给一条提示防误删 |
+| **admin/ProductForm** | 产品新增/编辑表单：companyCode 失焦校验、多图上传/排序/设主图、`FileUploadRef` 触发 pending 上传，导出 `ProductFormData`。**名称/描述已改用 `TranslationsPanel`（10 语言）**，字段集与校验由 `lib/product-form-mapping.ts` 提供 |
+| **admin/Sidebar** | 后台侧边栏：**11 项菜单**（含 `/admin/logs`、B11 新增的 `/admin/translations`）、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息。⚠️ 悬停展开的 `setHovering` 是**布局逻辑不是样式**，不要按"后台悬停一律用 CSS"那条把它删掉。⚠️ 旧稿记"12 项菜单"与实际不符——按 `menuItems` 数组数出是 11 项 |
 | **home/LatestNews** | 首页「最新动态」区块（OP-25）。**服务端组件**——这一块要出现在首屏 HTML 里才有意义，所以它直接 import `lib/news.ts`（纯数据模块），而不是走客户端 `lib/api.ts` |
 | **home/ProductShowcase** | 首页 Featured Products 网格：真实后端数据优先，按系列展示、链到 `/series/<slug>`；后端不可达时降级为静态回退 |
 | **products/ProductCard** | 前台产品卡片（产品中心网格与详情页"相关产品"共用）：抽出来之前两边各写一份，取名/取图/缺图兜底/尺寸声明会各自漂移。可点范围是**整卡**（stretched link：绝对定位的 `<Link>` 铺满，作 article 最后一个子元素），另有**两个**压在它之上的独立焦点目标——"定制"按钮与**材质链接**（B12/OP-70，链到 `?category=<后端材质码>`，无材质码时退回纯文本）。故整卡共 **3 个 Tab 停靠点**，`ProductCard.test.tsx` 的焦点流守卫**锁确切个数**；材质链接**有意不拦截导航**（卡片三处共用，只有真链接三处都成立） |
@@ -664,12 +785,13 @@ MySQL 8.x
 ### 6.4 库层 (lib)
 
 #### lib/api.ts
-- 单例 `apiClient = new ApiClient()`，导出全部 TS 接口类型（`ApiResponse<T>` 仅 `success/message/data?` 简化版；`PageResponse<T>` 含 content/totalElements/totalPages/size/number/first/last/empty；`ProductResponse` 含 `installationMethodName/materialName/seriesName` 装配字段）。
+- 单例 `apiClient = new ApiClient()`，导出全部 TS 接口类型（`ApiResponse<T>` 仅 `success/message/data?` 简化版；`PageResponse<T>` 含 content/totalElements/totalPages/size/number/first/last/empty；`ProductResponse` 含 `installationMethodName/materialName` 装配字段 + `translations`/`seriesTranslations` 译文映射）。
+- **多语言相关类型（B11）**：`TranslationProviders`（`GET .../providers` 的 data，就地收窄——契约里它是 `Map<String,Object>` 退化成 `Record<string,unknown>`）、`TranslationGenerationResult`（= 契约 `TranslationGenerationResponse`，含 `generated`/`skippedReviewed`/`failed`/`usage`）、`TranslationEntityType = 'product'|'series'|'news'|'case'`。⚠️ 译文映射的值类型（`ProductTranslationEntry` 等）**必须显式重包**——`Map<String,X>` 生成 `additionalProperties`，其值 `$ref` 被生成器降级成全可选，不重包就会"外层严、嵌套松"地静默退化（见 `lib/contract.ts`）。
 - `API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'`。
 - **双通道鉴权**：`request()` 统一 `credentials: 'include'`(生产同源由 httpOnly JWT cookie 处理)；`getHeaders()` 额外注入 `Authorization: Bearer <localStorage token>`(本地跨端口 :3000→:8080)。
 - `handleResponse()`：读 `X-New-Token` 响应头刷新 localStorage(续期)；`translateErrorCode()` 用 i18n `auth.errors.*` 翻译后端错误码与字段级 validation 错误。
 - `uploadFile()` 用 **XMLHttpRequest** 支持 `upload.onprogress` 进度。
-- 接口分组：Auth、Products(CRUD+分页/搜索/分类/排序+copy+batchDelete+checkCompanyCode+exportUrl)、Contacts、Files(upload+batchUpload+getByBusinessType+getById+delete+getAll+downloadUrl+adminList)、字典(Series/Materials/InstallationMethods)、Admin(users+settings+publicSettings+operationLogs)、CMS(Cases/News)。
+- 接口分组：Auth、Products(CRUD+分页/搜索/分类/排序+copy+batchDelete+checkCompanyCode+exportUrl+**adminList**)、Contacts、Files(upload+batchUpload+getByBusinessType+getById+delete+getAll+downloadUrl+adminList)、字典(Series/**getSeriesAdmin（含 draft，G1）**/Materials/InstallationMethods)、Admin(users+settings+publicSettings+operationLogs)、CMS(Cases/News)、**Translations(providers + generateTranslations + reviewTranslation)**。
 
 #### lib/auth.tsx
 - `AuthProvider` + `useAuth` Context。
@@ -704,6 +826,28 @@ MySQL 8.x
 `ContactFormData`/`FormErrors` 接口；`validateForm`(name≥2 / email 走 `lib/useFormState.ts` 的 `EMAIL_PATTERN` / message≥10)；`isFormValid()`。
 ⚠️ 校验结果用**稳定错误码**（`required`/`tooShort`/`emailInvalid`）而非英文句子——文案在组件层用 `t()` 翻译（OP-54③）。
 
+#### lib/translations.ts（B11 多语言取值的**唯一原语**）
+把"按当前语言取哪个字段、取不到怎么回退、草稿算不算数"这套逻辑从四处各写一遍收敛到一处（四处各写一份回退链就是"改一边忘一边"的漂移源，而漂移是静默的：页面显示空串、或显示了不该显示的草稿）。
+- **两条口径分开，别混用**：
+  - `pickTranslated(translations, lang, field)` —— **展示口径**（公开页用）：走回退链 **请求语言 → en → zh**，且**严格白名单**——只有显式 `reviewStatus === 'reviewed'` 可读；`draft`、以及**任何缺 `reviewStatus` 的条目**（旧数据 / 后端漏填 / 字段被裁剪）一律视同不存在。**永远返回字符串**（绝不 `undefined`/`null`，否则字面量 `undefined` 会进 DOM）。
+  - `translationEntry(translations, lang)` —— **数据口径**（管理端用）：原样取某语言的那一行（不回退、不判 draft），草稿也要能编辑。⚠️ **把两者分开**才不会出现"编辑页把回退到的 en 值当成该语言自己的值又存回去"。
+- 另有 `hasReadableName()`（"这份译文整体上有没有名字"，与 `readableValue` 同白名单口径）。
+- ⚠️ **严格白名单是 fail-closed**：缺 `reviewStatus` **不**放行（否则"后端漏填/旧数据"会被当成已校对显示出来）。后端公开读接口已只返回 `reviewed` 行，前端这层是**纵深防御**（设计 §1.2 要求两层过滤）。
+- ⚠️ 本模块**无运行时副作用、不 import `lib/api.ts`**（后者顶层 `import i18n` + `new ApiClient()`）：`lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` 会被服务端组件（详情页、`sitemap.ts`、首页 `LatestNews`）import，不能顺带初始化浏览器端单例。
+- 守卫：`lib/translations.test.ts`（**25 用例**）。
+
+#### lib/translation-form.ts（「多语言表单模型」↔「`translations` 请求体」公共原语）
+四个后台表单都要做同一件事：把译文读进表单模型 → 用户在 10 语言里编辑 → 折回请求体。机制收敛到本模块，四个实体模块只声明"自己的字段集 + 主字段"。纯数据/纯函数、无副作用。
+- **三条口径**：① **读进表单走 `translationEntry`（数据口径），绝不用 `pickTranslated`**——用后者会把"回退到的 en 值"当成"该语言自己的值"，10 种语言会被**全部填上**，提交时凭空造出 8 行不存在的译文；② **提交语义**：语言键**未出现**在模型里 → 后端不动该语言；主字段**非空** → upsert；主字段**为空串** → **删除该语言行**（`name` NOT NULL，"清空"只能是删行）；`zh`/`en` 不可删；③ **主字段必填**（`zh` 必填，产品创建额外要求 `en`），前端提前拦——只依赖后端 400 的文案是英文码、用户看不懂。
+- 导出：`readForm` / `withField` / `langFields` / `emptyLangFields` / `isBlank` / `isFilled` / `validatePrimary`；类型 `TranslationForm` / `LangFields` / `TranslationFieldSpec`（**`toPayload` 不在这里**，由各实体的 form-mapping 模块提供）。
+
+#### `{product,series,news,case}-form-mapping.ts`（四实体的字段集声明）
+每个模块只声明"该实体有哪些字段、哪个是主字段、创建时哪些语言必填"，并导出 `toForm` / `toPayload` / `validate`：
+- `lib/product-form-mapping.ts`：`name` + `description`，主字段 `name`，创建时 `zh`+`en` 都必填（延续旧 `nameCn`/`nameEn` 的 `@NotBlank` 不变量）。守卫 7 用例。
+- `lib/series-form-mapping.ts`：`name` + `description`，主字段 `name`（另叠 `slug` 必填，见 §5.4）。守卫 9 用例。
+- `lib/news-form-mapping.ts`：`title` + `summary` + `content`，主字段 `title`。守卫 7 用例。
+- `lib/case-form-mapping.ts`：`title` + `description`，主字段 `title`。守卫 7 用例。
+
 #### 其余模块（旧稿没有，按需查阅）
 
 | 模块 | 职责 |
@@ -711,12 +855,15 @@ MySQL 8.x
 | `lib/contract.ts` | 契约原语（`Schemas`/`Contract`/`AssertTrue`/`IsAssignable`）。**只有类型、零运行时值**——服务端组件 import 它不会把 `i18n` 与 `new ApiClient()` 拖进 SSR。见 §6.2「API 契约类型」 |
 | `lib/api-types.ts` | 由契约快照**生成**的类型（入仓，别手改） |
 | `lib/server-api.ts` | **服务端取数唯一入口** `fetchApi`。SSR 页面都走它，不要在页面里裸 `fetch` |
-| `lib/lang.ts` | 语言事实源：`LANGS` / `DEFAULT_LANG='en'` / `RTL_LANGS` / `isRtl()` / `resolveLang()` |
+| `lib/lang.ts` | 语言事实源：`SUPPORTED_LANGS`（10 个，顺序即后台面板渲染顺序）/ `LANG_LABELS`（各语言**自称**，供后台逐语言标注）/ `DEFAULT_LANG='en'` / `RTL_LANGS` / `isRtl()` / `resolveLang()` / `persistLanguage()`（写 localStorage + `language` cookie）。⚠️ `SUPPORTED_LANGS` 与 `LANG_LABELS` 必须同步，`TranslationsPanel.test.tsx` 断言两者键集合相等 |
+| `lib/translations.ts` | **多语言取值唯一原语**（`pickTranslated` 展示口径 / `translationEntry` 数据口径 / `hasReadableName`）。零运行时副作用、不依赖 `lib/api.ts`，可被服务端组件 import。见上方专节 |
+| `lib/translation-form.ts` | 「多语言表单模型」↔「`translations` 请求体」公共原语（`readForm`/`withField`/`validatePrimary`…）。见上方专节 |
+| `lib/{product,series,news,case}-form-mapping.ts` | 四实体的表单字段集声明 + `toForm`/`toPayload`/`validate`。见上方专节 |
 | `lib/locale-dict.ts` | 语言元数据（各语言的本地名、国旗等） |
 | `lib/navTheme.ts` | 导航栏透明态路由名单 `DARK_HERO_ROUTES`（**实底是默认**，名单是特权） |
 | `lib/design.ts` | 设计档位复用取值（`BADGE_STYLE` 等），事实源是 `app/globals.css` |
 | `lib/format.ts` | 日期/数字本地化格式化（按当前语言） |
-| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（`ProductsClient` 只在 `products.some(p => p.material === urlMaterial)` 命中时才采用 URL 参数），不报任何错 |
+| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（`ProductsClient` 只在 `products.some(p => p.material === urlMaterial)` 命中时才采用 URL 参数），不报任何错。⚠️ **B11 起显示名不再来自扁平字段**：`SeriesItem`/`CatalogProduct` 等携带 `translations`，名称/描述一律经 `lib/translations.ts#pickTranslated` 取值（旧的 `productDisplayName` / `seriesDisplayName` 的"除 zh 外一律回退英文"逻辑已被回退链取代） |
 | `lib/contact-prefill.ts` | 联系表单预填：发起页**显式传 `?type=custom\|project`**，文案嗅探只作旧链接兜底 |
 | `lib/authMode.ts` | 鉴权模式判定（生产同源走 Cookie / 本地跨端口走 localStorage Bearer） |
 | `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y` 等守卫复用 |
@@ -724,12 +871,12 @@ MySQL 8.x
 
 ### 6.5 国际化 (i18n)
 
-- **实现**：客户端 i18n(`'use client'`)，`i18next`+`initReactI18next`。`i18n/index.ts` 导出 `ensureI18n(resources, lng)`——首次同步 `init`、后续增量 `addResourceBundle` 补齐（避免重复 init 报错、也避免跨请求语言包互相污染）；语言包**按需加载**，详见下条。
+- **实现**：客户端 i18n(`'use client'`)，`i18next`+`initReactI18next`。`i18n/index.ts` **按运行环境分流**导出两个入口：**SSR** → `createRequestI18n(resources, lng)`（每请求新建独立实例，纯工厂、不碰单例、不设 `bootstrapped`）；**浏览器** → `ensureClientI18n(resources, lng)`（首次同步 `init`、后续增量 `addResourceBundle` 补齐，避免重复 init 报错）。语言包**按需加载**（见下条）；SSR 并发串语言的成因与修法见 §6.5.2。
 - **语言包按需加载（OP-11 / D7）**：`i18n/index.ts` **不再静态 import 全部 10 个语言包**（否则 ~269KB 全打进首屏）。改为：根布局（`app/layout.tsx`，服务端）按 cookie 读到的语言 `await loadLocale(lang)` + `loadLocale('en')` 只取「当前语言 + en 回退」，作为 `resources` 经 `Providers` 的 props 交给客户端 i18n **同步初始化**——首屏即正确语言、**无英文闪烁**，且首屏 JS 不再含其余 9 个包。`loadLocale`（`i18n/loadLocale.ts`）用动态 `import` 映射，每个语言包是独立 lazy chunk（不进首屏）。运行时切到尚未加载的语言时，`LanguageSwitcher` 才 `loadLocale` 再 `addResourceBundle`（罕见操作，异步可接受）。
-- **支持 10 语言**：`en`(English/GB)、`zh`(中文/CN)、`ru`(Русский)、`es`(Español)、`pt`(Português/BR)、`ar`(العربية/SA)、`he`(עברית/IL)、`pl`(Polski)、`sr`(Srpski/RS)、`uk`(Українська/UA)。
-- **初始语言**：根布局服务端 `cookies()` 读 `language` → `resolveLang()`（缺失/未知回落 `en`）；该语言作为 `lng` 随 `resources` 一起交给 `ensureI18n` 同步初始化，SSR **即按该语言渲染**（带 cookie 的用户首屏即为本语言，不再先 en 后切换）。浏览器端 `LanguageSwitcher` 读 cookie/localStorage 切换。`fallbackLng: 'en'`、`interpolation.escapeValue: false`。
+- **支持 10 语言**：`en`(English/GB)、`zh`(中文/CN)、`ru`(Русский)、`es`(Español)、`pt`(Português/BR)、`ar`(العربية/SA)、`he`(עברית/IL)、`pl`(Polski)、`sr`(Srpski/RS)、`uk`(Українська/UA)。语言白名单的唯一来源是 `lib/lang.ts#SUPPORTED_LANGS`（服务端 / 客户端 / 切换器三处共用），后台面板另用 `LANG_LABELS`。
+- **初始语言**：根布局服务端 `cookies()` 读 `language` → `resolveLang()`（缺失/未知回落 `en`）；该语言作为 `lng` 随 `resources` 一起交给 `createRequestI18n`（SSR）/ `ensureClientI18n`（浏览器）初始化，SSR **即按该语言渲染**（带 cookie 的用户首屏即为本语言，不再先 en 后切换）。`fallbackLng: 'en'`、`interpolation.escapeValue: false`。
 - **locale 命名空间**：`nav`、`auth`(含 positions/sources/errors)、`home`、`about`、`products`、`productDetail`、`productCategories`、`categories`、`cases`、`news`、`contact`、`download`(含 videos/catalog)、`emailCapture`、`footer`、`notFound`、`upload`。
-- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 经 `ensureI18n` 初始化（取代原先的 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。
+- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 初始化（SSR 走 `createRequestI18n`、浏览器走 `ensureClientI18n`，取代原先的模块单例 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。
 
 > **SEO/SSR 语言范围（OP-23，2026-09-17 拍板）**：**SEO 只做 en**。`layout.tsx` 服务端按 cookie 解析语言（`lib/lang.ts` 的 `resolveLang`，`DEFAULT_LANG = 'en'`），10 种语言都能拿到正确的 SSR 首屏；但**爬虫不带 cookie，因此只会拿到英文页面**，且站点不存在 `/en`、`/zh` 路由，`alternates` 里也就没有 `languages`（hreflang）可声明。结论：`zh/ru/es/pt/ar/he/pl/uk/sr` 对搜索引擎不可见，属**有意接受的取舍**（要做多语言 SEO 需 `/[lang]/` 真实路由 + hreflang，见 §6.8 与 OP-38）。口径由 `lib/seo.test.ts` 双向守卫。
 
@@ -744,6 +891,26 @@ MySQL 8.x
 - **图标方向**：方向性箭头用 `rtl:rotate-180`（含 hover 位移镜像 `rtl:group-hover:-translate-x-1`）——逻辑属性无法替代"把箭头掉头"，这类 `rtl:` 变体**不是**待清理的补丁，别和定位类的 `rtl:` 混在一起删。
 - **`manifest.ts` 的 `lang: 'en'` / `dir: 'ltr'` 保持不动**：按 Web App Manifest 规范，这两个字段描述的是**清单自身文字**（name/description 均为英文）的方向，不是站点 UI 方向；manifest 是静态路由、读不到 cookie，"站点支持 RTL"由 `<html dir>` 表达。文件内已加注释，避免被当成漏改。
 
+#### 6.5.2 SSR 并发串语言（B11 修复，方案 A）
+
+**症状**：并发请求下，某个 `ru` 请求会渲染成 `en`（双向）——实测 dev 环境约 **3%** 的请求串语言。
+
+**根因**：模块级导出的 i18n **单例**上有一个**可变的** `language` 字段，`changeLanguage()` 改的正是它。浏览器每标签页只有一个用户，单例天然正确；但 **SSR 是一个 Node 进程并发服务多个请求**：请求 A(en) 在 `await` 处让出后，请求 B(ru) 调 `changeLanguage('ru')` 会改写 A 正在用的 `i18n.language`，于是 A 后续渲染（客户端组件在 SSR 期间读 `i18n.language`）读到 B 的语言。⚠️ 旧注释自称"避免不同请求的语言包互相污染"——它只覆盖了 **resources（语言包）**，**漏掉了「当前语言」这一项**，而事故恰恰出在这一项上。
+
+**修复口径（`i18n/index.ts` + `components/Providers.tsx`）**：
+- **SSR**：`Providers` 在 `typeof window === 'undefined'` 时调 `createRequestI18n(resources, initialLang)`——**每请求新建独立实例**，互不共享可变状态，彻底消除并发面。`resources` 内联时 `init()` 是**同步**的，返回后 `instance.language` 立即正确 → SSR 首帧即正确语言、无需 `await`。⚠️ **刻意不调用 `initReactI18next`**：那会改写 react-i18next 的模块级默认实例，反而把"请求级"破坏成"全局"；也**刻意不触碰模块单例、不设 `bootstrapped`**（本函数必须是纯工厂）。
+- **浏览器**：仍用模块单例 `ensureClientI18n`（一个标签页一个用户、一次一种语言，单例天然正确；`LanguageSwitcher` 切语言改的正是它；`lib/api.ts` 等模块级使用者也继续用它）。⚠️ `ensureClientI18n` **仅客户端可调用**——它会改单例的 `language`，在 SSR 路径调用即重新引入本次修掉的并发 bug。
+- 两个实例都经 `I18nextProvider` 用 React context 下发，因此所有 `useTranslation()` 调用点**零改动**即自动读到"本次请求/本标签页"的实例（react-i18next 17 的实例解析优先级：props → I18nContext → 模块级全局）。`typeof window === 'undefined'` 是 SSR 判据（客户端组件在 SSR 期间同样执行），语义与 `process.env.NEXT_RUNTIME === 'nodejs'` 等价。
+
+**可复现证据（探针，不是单测）**：`klearvoy-web/scripts/i18n-ssr-concurrency.mjs`——**60 并发 × 4 轮 = 240 次**请求交替 `ru`/`en`，断言"客户端组件在 SSR 渲染出的文案"里出现该语言的标记串。三条硬判据（缺一条就假绿）：① **不看 `<html lang>`**（它由 cookie 在 SSR 输出、**恒正确**，用它断言永远 0 失败）——必须断言客户端组件在 SSR 渲染的文案（取 `productDetail.customizationAvailable` 的 en/ru 文案，`ProductDetailClient` 用 `i18n.language` 决定，正是 bug 现场）；② **取语言包里的标记串**（不是库里的产品名，否则探针要先插 ru 译文才能跑、很脆）；③ **防空转前置断言**（先单线程抓一次确认标记串确实在渲染区，否则"错误语言计数=0"可能只是"标记串压根不在 HTML 里"）。另需**剥掉 `<script>`**（Next 会把整份 `resources` 序列化进 `self.__next_f.push`，那里同时含 en/ru 文案）。退出码：`0`=无串语言 / `1`=有串语言 / `2`=前置断言失败（探针无效，别信结果）。用法 `I18N_PROBE_BASE_URL=http://localhost:3100 node scripts/i18n-ssr-concurrency.mjs`。
+
+**⚠️ 探针的两条硬约束（QA 实测 2026-09-21，比数字本身更重要）**：
+- **(a) 跑探针必须冷启动 dev server**：把 `Providers` 的 SSR 分支改回 `ensureClientI18n` 后，**不重启** dev server 直接跑探针 → **`0/240`（exit 0，假绿）**；kill 掉 dev server 重启后同一个探针 → **`29/240`（exit 1）**。含义：`next dev` 的热更新**没有**把这个改动应用到已编译的页面上——**"改完代码直接跑探针看 `0/240` 就算通过"这种验证方式是不可靠的**。
+- **(b) 单次 `0/240` 不足以作为"无 bug"的证据**：QA 在 buggy 态三次冷启动跑，波动极大——`60×4` → **29/240**、`60×4` → **1/240**、`120×4` → **34/480**（都 exit 1）。第二次只有 `1/240`，与脚本注释自陈的"20 并发偶发 `0/240`"是同一弱点、只是阈值更高。→ **口径：探针必须先能红（证伪实验），且"修复态绿"要多次跑**（本次修复态 `0/240` 与 `0/480` 两次都是 0）。
+- **证伪实验（"探针能红"的唯一实测证据）**：把 `components/Providers.tsx` 的 SSR 分支**手工改回** `ensureClientI18n` → **冷启动** dev server → 探针得 **`29/240`**，样例行：`例：cookie=ru 的响应渲染区里没有「Доступна кастомизация」，却出现了「Customization Available」`；复原方式**手工改回**（**不用** `git checkout --`），并用 `git hash-object components/Providers.tsx` 证明改前/改后都是 `1ff554da5f15c026ed885d93214db035f0aab982`。
+
+**守卫**：`lib/i18nSsrIsolation.test.ts`（3 用例，锁"`createRequestI18n` 是纯工厂、不碰单例/不设 bootstrapped"）+ `i18n/request-i18n.test.ts`（5 用例，锁请求级实例互不干扰）。
+
 ### 6.6 管理后台
 
 #### 布局 (`app/admin/layout.tsx`)
@@ -752,24 +919,25 @@ MySQL 8.x
 - 顶部 sticky header：汉堡菜单、返回网站链接、用户名/角色、头像(首字母)、退出(二次确认 modal)。
 - 主内容区 `max-w-[1440px]` + `animate-pageEnter`。
 
-#### 各管理页面（共 12 个）
+#### 各管理页面（共 13 个）
 
 | 路由 | 职责 |
 |---|---|
 | `/admin` | 仪表盘：4 KPI 卡(产品/联系/用户/系列+本月增量)、近 6 月趋势柱状图、最近产品/联系列表；并行 fetch 聚合 |
 | `/admin/products` | 列表：分页(PAGE_SIZE=10)、搜索、分类过滤、排序、多选批量删除、复制、图片预览 modal |
-| `/admin/products/new` | 新增：包装 `ProductForm`，提交后跳 `?created=1` |
+| `/admin/products/new` | 新增：包装 `ProductForm`（名称/描述走 `TranslationsPanel` 10 语言），提交后跳 `?created=1` |
 | `/admin/products/[id]/edit` | 编辑：先 fetch 填充 `ProductForm`(`key={id}` 强制重挂载)；处理无效 ID/加载/错误三 fallback |
 | `/admin/contacts` | 按状态过滤(PENDING/PROCESSING/COMPLETED)；打开详情自动 PENDING→PROCESSING；可回复+改状态+删除 |
 | `/admin/users` | 列表 + 启用/禁用 toggle + 改角色(USER/ADMIN) |
-| `/admin/dict` | 3 Tab(series/material/install)统一 CRUD 接口映射 |
-| `/admin/cases` | 列表 + 编辑表单(title/titleEn/desc/descEn/sector/image/status/sortOrder) |
-| `/admin/news` | 列表 + 编辑表单(featured/sortOrder/publishedAt/category) |
+| `/admin/dict` | 3 Tab(series/material/install)统一 CRUD 接口映射。⚠️ **series 的名称/描述已迁到 10 语言**（`SeriesResponse` + `TranslationsPanel`），**且 `slug` 必填**——`normalizeSlug` 只允许 `[a-z0-9-]`，纯中文名生成不出 slug 会 400（见 §5.4 / §5.6.3），故系列新增/编辑必须手填英文 slug |
+| `/admin/cases` | 列表 + 编辑表单(title/desc/sector/image/status/sortOrder)；标题/描述走 `TranslationsPanel` 10 语言（旧的 `titleEn`/`descEn` 扁平字段已删） |
+| `/admin/news` | 列表 + 编辑表单(featured/sortOrder/publishedAt/category)；标题/摘要/正文走 `TranslationsPanel` 10 语言 |
+| `/admin/translations` | **翻译管理独立页（B11 第 7 批）**：顶部 provider 状态条（`enabled=false` 时禁用生成按钮，别让用户点了才吃 503）、四实体 Tab（产品/系列/新闻/案例）、每条显示 10 语言的**覆盖 + 状态**（已校对/草稿/未填写）、生成机翻（`force=true` 二次确认）、逐语言校对通过/撤销、跳转编辑页；**生成结果完整展示** `generated`/`skippedReviewed`/`failed`/`usage`（尤其 `skippedReviewed`——只报"成功"会让运营误以为全翻了）。取数走 `lib/useAdminFetch`；语言状态走 `translationEntry`（数据口径，草稿也要能看见/校对） |
 | `/admin/files` | 分页+搜索+类型过滤(image/video/document)，grid/list 视图切换 |
 | `/admin/settings` | 分组(SITE/UPLOAD/SECURITY)编辑+保存 |
 | `/admin/logs` | 操作日志：分页 + `action` / `targetType` 过滤，按 `createdAt` 倒序。⚠️ 旧稿的 §10 曾记"该路由缺失、侧边栏悬空链接"——**已修复** |
 
-> **取数口径（OP-12，v2.27）**：上表 12 个页面的"进入页面即取数"**一律走 `lib/useAdminFetch.ts`**——
+> **取数口径（OP-12，v2.27）**：上表 13 个页面的"进入页面即取数"**一律走 `lib/useAdminFetch.ts`**——
 > `loading` / `error` / 过期响应丢弃 / `reload` 由该原语统一提供，页面只描述"取什么"（`load`）与
 > "什么时候该重新取"（`deps` 原始值数组）。**不要再在页面里手写 `useEffect` + 带 setState 的取数函数**
 > （那会重新需要 `eslint-disable react-hooks/set-state-in-effect`，守卫 `lib/noEffectSetState.test.ts` 会拦）。
@@ -940,6 +1108,25 @@ app/layout.tsx
 
 前端 `ApiResponse<T> = { success, message, data? }`（仅消费 3 字段）；分页 `PageResponse<T> = { content, totalElements, totalPages, size, number, first, last, empty }`。
 
+### 多语言译文的数据契约（B11 / OP-69）
+
+四实体响应都带一个 `translations` 映射（键=语言码，值=该语言的条目），**恒为对象**（无译文时后端给 `{}`，不是 `null`），且**只含真实存在**的语言行（未翻译的语言不出现键 → 前端走回退链）。**公开读接口只返回 `review_status='reviewed'` 的行**（`draft` 对前台视同不存在，见 §5.3），**管理端读接口不过滤**（草稿要能被看到、编辑、校对）。
+
+| 响应 DTO 的 `translations` 值 | 字段 | 必填 | 可空 |
+|---|---|---|---|
+| `ProductTranslationResponse` | `name` / `description` / `reviewStatus` | `name` | `description` |
+| `SeriesTranslationResponse` | `name` / `description` / `reviewStatus` | `name` | `description` |
+| `NewsTranslationResponse` | `title` / `summary` / `content` / `reviewStatus` | `title` | `summary` / `content` |
+| `CaseTranslationResponse` | `title` / `description` / `reviewStatus` | `title` | `description` |
+
+另有 `ProductResponse.seriesTranslations`（反规范化的系列译文，值同 `SeriesTranslationResponse`）——⚠️ 它也必须过公开读的 `reviewed` 过滤（`stripUnreviewedSeriesTranslations`），否则"未校对内容不上前台"这条不变量会从这条侧路被绕过（见 §5.3）。
+
+- ⚠️ **可空性判据只有 DDL 一条**（列允许 NULL 才标 `@Schema(nullable = true)`）：`name`/`title` 是 **NOT NULL**（"存在一行 = 该语言有标题"，保证 `<h1>` 不为空），描述/摘要/正文**可空**（空描述是合法状态）。
+- ⚠️ **本契约是 OpenAPI 3.1.0**，而 3.1 **删掉了 `nullable` 关键字**——可空表现为 `"type": ["string","null"]`，断言 `.nullable` 会永远报 PathNotFound（看起来像"注解没生效"，后端侧那条断言当初就这么走偏过）。
+- ⚠️ **嵌套引用必须显式换成本地严格版**：生成产物里 `translations` 的值是 `components["schemas"]["XxxTranslationResponse"]`（**全可选**）——`Map<String,X>` 的 `additionalProperties` 值 `$ref` 会被生成器降级。故 `lib/api.ts` 把它重包成 `Record<string, ProductTranslationEntry>`，`lib/contract.ts` 定义 `ProductTranslationEntry = Contract<Schemas['ProductTranslationResponse'], 'name'>`（News/Case 用 `'title'`）。不重包就会"外层严、嵌套松"地静默退化。
+
+**前端取值口径**（两套，不可互换，见 §6.4）：公开页一律走 `lib/translations.ts#pickTranslated`（**展示口径**：回退链 请求语言→en→zh + 严格白名单只保留 reviewed）；管理端编辑/预览走 `translationEntry`（**数据口径**，草稿也要能编辑）。
+
 ### 认证契约
 
 - 双通道：`Authorization: Bearer <token>`(localStorage) + httpOnly Cookie `klearvoy_token`(防 XSS)。
@@ -998,7 +1185,9 @@ mysql -u root -p
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V6`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V11`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；**V7 建四张 `*_translations` 翻译表，V8~V11 分别把 products / series / news_articles / case_projects 的存量中英内容搬入并删除旧双语列**（B11 / OP-69，见 §5.5.1）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+>
+> ⚠️ **V8~V11 是破坏性迁移**（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），故拆成"V7 建表 + 四实体各自搬迁"以便逐个验证/逐个回滚、降低线上风险。⚠️ **迁移脚本不在测试覆盖内**（测试用 H2 + `ddl-auto=create-drop`，见 §5.11）——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 
 ### 8.3 启动后端
 
@@ -1169,14 +1358,16 @@ location /api/ {
 
 > 本节原为"代码审查中发现的待改进点"清单（写于 2026-09-07）。**2026-09-18 全量复核时逐条实测**，10 条里 **7 条已经解决**——旧稿的"已知问题"已不能直接当待办用，故按实测状态重排。
 
-### 10.1 仍在的（实测 2026-09-18）
+### 10.1 仍在的（实测 2026-09-18；B11 后 2026-09-21 复核）
 
 1. **`--admin-cyan` 命名漂移**：`app/globals.css` 里仍以 alias 形式保留 `--admin-cyan: #2563eb`（注释写明"旧名映射到新值，供后台仍在用的读取"），`app/admin/users/page.tsx` 仍引用它。**能跑、只是名字骗人**（叫 cyan 实际是蓝）。
 2. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与类名 `admin-dark` / `admin-glow-cyan` 沿用旧暗色语义，CSS 变量早已是 Bento 2.0 浅色调色板。改名的代价（几十处类名 + 文档）大于收益，**有意保留**。
-3. **`lib/api.ts` 里已无本地可空重包**（2026-09-20 收口）：旧稿写的"两处"、次稿写的"一处"都已不成立——`UserResponse` / `ContactResponse`（2026-09-19）与 `FileResponse`（2026-09-20）先后按数据库列约束补上 `@Schema(nullable = true)`（见 §7「API 契约类型」），前端现在**零**本地可空声明，可空性只有契约一个来源。本地只剩"补必填"这一件事（`Contract` 的第二个参数）。
+3. **`lib/api.ts` 里已无本地可空重包**（2026-09-20 收口）：旧稿写的"两处"、次稿写的"一处"都已不成立——`UserResponse` / `ContactResponse`（2026-09-19）与 `FileResponse`（2026-09-20）先后按数据库列约束补上 `@Schema(nullable = true)`（见 §7），前端现在**零**本地可空声明，可空性只有契约一个来源。本地只剩"补必填"这一件事（`Contract` 的第二个参数）。⚠️ B11 新增的 `translations` 映射沿用同一口径：`name`/`title` 由 `Contract<…, 'name'|'title'>` 补成必填，不引入新的本地可空声明。
 4. **本地仓库卫生**：`logs/`（约 2MB 排查产物）与 `klearvoy-backend/*.sql`（两份含哈希/真实联系方式的备份）**仍在工作区**，应移出仓库目录。属"动本地文件"的人工事项，不由代理执行。
-5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身、`OssCleanupService` 的真实 OSS 交互、运维侧（systemd / Nginx / 证书续期）。
+5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身（**B11 的 V7~V11 尤其要人工复核**，它们是破坏性 `DROP COLUMN` 迁移）、`OssCleanupService` 的真实 OSS 交互、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`）、运维侧（systemd / Nginx / 证书续期）。
 6. **敏感文件功能需私有桶**：未配 `aliyun.oss.private-bucket-name` 时敏感文档上传会被**拒绝**（有意为之，避免静默存进公共桶）。
+7. **机翻子系统依赖外部 LLM 配置**（B11，**有意为之**）：`translation.enabled=false` / 未配时，生成端点返回 **503 `TRANSLATION_NOT_CONFIGURED`**（loud 优于 silent），后台翻译管理页据此**禁用生成按钮**。这不是缺陷而是"没配就明说"的取舍；未配置不影响已校对译文的前台展示。
+8. **`sr`/`uk`/`pl` 等新语言的译文质量取决于机翻 + 人工校对**：迁移只搬入原有 zh/en（标 `reviewed`），其余 8 种语言靠机翻生成 `draft` 后人工校对；**未校对的 draft 对前台不可见**（走回退链），这是有意设计而非"缺内容"。
 
 ### 10.2 已解决的（旧稿仍列着，别照抄）
 
@@ -1187,9 +1378,13 @@ location /api/ {
 | ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
 | ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
 | ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
-| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 38 个测试类 / 280 用例，含 4 个真实容器集成测试 |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **44 个测试类 / 368 用例**，含 **6 个**真实容器集成测试 |
 | ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `JWT_COOKIE_SECURE` 覆盖 |
 | ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
+| **B11-① i18n SSR 并发串语言**（约 3% 请求渲染成别的语言） | ✅ **已解决**（2026-09-21，方案 A）：模块单例的 `i18n.language` 是**进程级可变状态**，SSR 并发下被 `changeLanguage` 互相改写。修法 = 请求级实例工厂 `createRequestI18n`（SSR）+ 浏览器端单例 `ensureClientI18n`，由 `Providers` 按 `typeof window === 'undefined'` 分流。可复现证据 = `scripts/i18n-ssr-concurrency.mjs`（60 并发 × 4 轮）；守卫 = `lib/i18nSsrIsolation.test.ts` + `i18n/request-i18n.test.ts`。详见 §6.5.2 |
+| **B11-② 公开搜索命中 draft 译文** | ✅ **已解决**：产品搜索的 EXISTS 子查询曾漏 `review_status='reviewed'` 条件，访客能用**只存在于草稿里**的词搜出产品（draft 变成公开结果集的"存在性探针"）。修法 = 公开/管理端**拆两条查询**（`ProductSearchScope`），见 §5.6.1 |
+| **B11-③ LIKE 转义符 H2 不兼容** | ✅ **已解决**：转义符从反斜杠换成 `!`——Hibernate 6 把 JPQL `'\'` 渲染成 SQL `'\\'`（两字符），H2 不处理字符串字面量里的反斜杠、直接报 `Error in LIKE ESCAPE`（SQLState 22025），导致整个搜索查询在测试库上跑不起来。见 §5.6.2 |
+| **B11-④ `pickTranslated` fail-open 风险** | ✅ **已解决**：改为**严格白名单**——只有显式 `reviewStatus==='reviewed'` 可读，`draft` 与**任何缺 `reviewStatus` 的条目**一律视同不存在（缺省不放行）。见 §6.4 |
 
 ---
 
@@ -1205,4 +1400,6 @@ location /api/ {
 
 ---
 
-*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。当前基线：后端 11 实体 / **13** 控制器 / **14** 服务 / 11 仓库 / **13+14** DTO / **38 测试类 280 用例**；前端 **26 页面 / 22 组件** / 10 语言 / **305 用例（34 文件）**。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ 本轮顺手**修正了一个口径**：此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 38 才是真实测试类数——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
+*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。
+
+当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 44 测试类 368 用例**；前端 **27 页面 / 23 组件** / 10 语言 / **401 用例（43 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 44 才是真实测试类数（`find` 会数出 45 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*

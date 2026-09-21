@@ -1,0 +1,106 @@
+%% 产品数据多语言（含机翻 + 校对）· 关键流程时序（第 3 版：四实体通用）
+%% 覆盖：① 公开读（状态判断 + 回退）；② 机翻生成（草稿）；③ 校对；④ 四实体数据迁移（V8）；⑤ series 旧链接兼容。
+
+sequenceDiagram
+    autonumber
+
+    rect rgb(238, 246, 255)
+    note over V,A: ① 公开读：只展示「已校对」+ 语言回退（四实体同形）
+    participant V as 访客(lang=ru)
+    participant C as 页面/组件
+    participant D as lib/translations.ts (唯一回退实现)
+    participant A as GET /api/{public 端点}
+    participant S as 对应 Service
+    participant R as 对应 TranslationRepository
+
+    V->>C: 打开页面（cookie language=ru）
+    C->>A: GET /api/products | /api/series | /api/public/news | /api/public/cases
+    A->>S: getAll / getPublished
+    S->>R: findBy*IdIn(本页 ids)   ← 批量，避免 N+1
+    R-->>S: 本页所有翻译行（含 draft）
+    S-->>A: Page/List~*Response~
+    A->>A: stripUnreviewedTranslations：公开响应只保留 reviewStatus=reviewed
+    A-->>C: translations 里只剩 reviewed
+    C->>D: pickTranslated(entity.translations, 'ru', e => e.name|title|…)
+    D->>D: ru(reviewed) → en(reviewed) → zh(reviewed) → ''（draft 跳过）
+    D-->>C: 有已校对的俄文则俄文，否则回退英文
+    C-->>V: 渲染（<h1>/卡片/面包屑/<title>/JSON-LD 同一函数→必然同名）
+    end
+
+    rect rgb(255, 244, 238)
+    note over Ops,P: ② 机翻生成：一次调用翻全部目标语言，落 draft（四实体通用，entityType 决定字段集）
+    participant Ops as 运营(编辑页「自动翻译」)
+    participant API as POST {base}/{id}/translations/generate
+    participant G as TranslationGenerationService
+    participant P as TranslationProvider(OpenAI 兼容)
+    participant Val as TranslationResponseValidator
+    participant TR as 对应 TranslationRepository
+
+    Ops->>API: 点「自动翻译」(force=false)
+    API->>G: generate(entityType, id, force)
+    G->>G: 源文本(zh 优先) → 目标 = 缺失或 draft 的语言
+    alt 无目标语言（全部已校对）
+        G-->>API: 空结果
+    else 有目标语言
+        G->>P: translate({sourceLang, fields, targetLangs[8], entityType})  ← 单次调用
+        alt 超时/5xx
+            G->>P: 指数退避重试(≤ max-retries)
+        else 4xx(鉴权/限流)
+            G-->>API: 立即失败(明确错误，不重试)
+        end
+        P-->>G: 原始 JSON
+        G->>Val: 校验(缺/多语言、类型、空串、超长；按 entityType 字段集)
+        Val-->>G: 每语言 {ok | 原因}
+        G->>TR: 对 ok 且非 reviewed 的语言 upsert(review_status=draft)
+        G-->>API: {generated, skippedReviewed, failed, usage}
+    end
+    API-->>Ops: 逐语言结果（成功/跳过/失败原因）
+    end
+
+    rect rgb(244, 255, 238)
+    note over Ops2,TR2: ③ 校对：显式动作，独立于内容保存
+    participant Ops2 as 运营(「确认无误」/「撤销校对」)
+    participant API2 as POST {base}/{id}/translations/{lang}/review
+    participant S2 as TranslationReviewService
+    participant TR2 as 对应 TranslationRepository
+
+    Ops2->>API2: approved=true / false
+    API2->>S2: review(entityType, id, lang, approved)
+    S2->>TR2: set review_status = reviewed / draft
+    S2->>S2: 写 operation_logs（谁/何时/实体/语言/通过或撤销）
+    S2-->>API2: 该实体的管理端响应（含全部 translations）
+    API2-->>Ops2: 状态徽标更新
+    end
+
+    rect rgb(255, 248, 238)
+    note over F,CP: ④ 四实体数据迁移（V8，一次性，启动时 Flyway 执行）
+    participant F as Flyway(启动)
+    participant P1 as products
+    participant SR as series
+    participant N as news_articles
+    participant CP as case_projects
+    participant T as *_translations ×4
+    F->>T: CREATE TABLE ×4（V7）
+    F->>T: products: INSERT zh←name_cn / en←name_en (reviewed)
+    F->>SR: series: 回填 slug → slug NOT NULL → DROP INDEX `name` → 删 name/name_en/description
+    F->>T: series: INSERT zh←name+description / en←name_en (reviewed)
+    F->>T: news: INSERT zh←title+summary+content / en←*_en (reviewed)
+    F->>T: cases: INSERT zh←title+description / en←*_en (reviewed)
+    F->>F: 每段删列前人工校验查询（应为 0 行）
+    F->>P1: DROP COLUMN name_cn, name_en
+    F->>N: DROP COLUMN title/title_en/summary/summary_en/content/content_en
+    F->>CP: DROP COLUMN title/title_en/description/description_en
+    end
+
+    rect rgb(248, 238, 255)
+    note over U,K: ⑤ series 旧链接兼容（name 列已删，中文名改从 translations 取）
+    participant U as 访客(/series/1条形 或 ?series=1条形)
+    participant K as findSeriesByKey / matchesSeries
+    participant S3 as SeriesResponse.translations
+
+    U->>K: key = "1条形"（旧中文键）
+    K->>K: 先按 slug 精确匹配（各语言统一键）
+    K->>S3: 未命中 → 按「任一语言译文名」匹配
+    S3-->>K: 命中 zh 译文名 "1条形" → 返回该系列
+    K-->>U: 渲染系列页（URL 键仍是 slug，10 语言同一 URL）
+    end
