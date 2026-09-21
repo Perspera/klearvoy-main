@@ -2,14 +2,19 @@ package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -26,6 +31,8 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.Set;
@@ -255,6 +262,42 @@ class GlobalExceptionHandlerTest {
         assertFalse(String.valueOf(body.getDescription()).contains("For input string"));
     }
 
+    // ==================== 未映射路径（OP-91）====================
+
+    @Test
+    @DisplayName("未映射路径 → 404 NOT_FOUND（此前落兜底 Exception → 500，OP-91）")
+    void noResourceFoundMapsTo404() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleNoResourceFound(
+                new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path"), request);
+
+        assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "/api/news");
+    }
+
+    @Test
+    @DisplayName("未映射路径记 warn（不是 error）：地址打错不该进错误率与告警")
+    void noResourceFoundLogsWarnNotError() {
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.handleNoResourceFound(
+                    new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path"), request);
+
+            boolean sawWarn = appender.list.stream().anyMatch(e -> e.getLevel() == Level.WARN);
+            boolean sawError = appender.list.stream().anyMatch(e -> e.getLevel() == Level.ERROR);
+            assertTrue(sawWarn, "客户端打错地址应记 warn");
+            assertFalse(sawError,
+                    "不得记 error：error 是错误率与告警的输入，不能被人凭构造 URL 灌噪声、淹掉真实的 500");
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
     @Test
     @DisplayName("方法不支持 → 405 METHOD_NOT_ALLOWED")
     void methodNotSupportedMapsTo405() {
@@ -277,6 +320,18 @@ class GlobalExceptionHandlerTest {
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
         assertEnvelope(body, HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.BAD_REQUEST, "/api/news");
+    }
+
+    @Test
+    @DisplayName("上传/请求体超限 → 413 PAYLOAD_TOO_LARGE（复用 BAD_REQUEST code，与 415 同口径）")
+    void maxUploadSizeMapsTo413() {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleMaxUploadSize(
+                new MaxUploadSizeExceededException(1024L), request);
+
+        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEnvelope(body, HttpStatus.PAYLOAD_TOO_LARGE, ErrorCode.BAD_REQUEST, "/api/news");
     }
 
     @Test
