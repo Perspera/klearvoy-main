@@ -13,6 +13,7 @@
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
     "smoke:admin": "node scripts/admin-smoke.mjs",
+    "i18n:probe": "node scripts/i18n-ssr-concurrency.mjs",
     "lcp": "node scripts/lcp-probe.mjs",
     "contract:pull": "node scripts/pull-contract.mjs",
     "contract:gen": "node scripts/gen-api-types.mjs"
