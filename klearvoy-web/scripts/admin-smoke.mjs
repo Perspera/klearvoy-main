@@ -93,10 +93,10 @@ function fixtureFor(url) {
     return paged([{ id: 1, name: t('张三'), email: 'a@b.com', phone: '1', company: 'ACME', subject: '询价', message: 'm', status: 'PENDING', createdAt: NOW }]);
   }
   if (url.includes('/api/admin/cases')) {
-    return paged([{ id: 1, title: t('案例'), titleEn: 'case', description: 'd', descriptionEn: 'd', sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 1, createdAt: NOW, version: 0 }]);
+    return paged([{ id: 1, sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 1, createdAt: NOW, version: 0, translations: { zh: { title: t('案例'), description: 'd', reviewStatus: 'reviewed' }, en: { title: 'case', description: 'd', reviewStatus: 'reviewed' } } }]);
   }
   if (url.includes('/api/admin/news')) {
-    return paged([{ id: 1, title: t('新闻'), titleEn: 'news', summary: 's', summaryEn: 's', content: 'c', contentEn: 'c', category: 'product', image: '', status: 'PUBLISHED', featured: true, sortOrder: 1, publishedAt: NOW, createdAt: NOW, version: 0 }]);
+    return paged([{ id: 1, category: 'product', image: '', status: 'PUBLISHED', featured: true, sortOrder: 1, publishedAt: NOW, createdAt: NOW, version: 0, translations: { zh: { title: t('新闻'), summary: 's', content: 'c', reviewStatus: 'reviewed' }, en: { title: 'news', summary: 's', content: 'c', reviewStatus: 'reviewed' } } }]);
   }
   if (url.includes('/api/files/admin/list')) {
     return paged([{ id: 1, originalName: t('文档.pdf'), fileUrl: null, filePath: 'p', fileType: 'application/pdf', businessType: 'document', fileSize: 2048, suffix: 'pdf', createdAt: NOW, sensitive: true }]);
@@ -105,15 +105,23 @@ function fixtureFor(url) {
     return paged([{ id: 1, operatorId: 1, operatorName: '管理员', action: 'CREATE', targetType: 'PRODUCT', targetId: 1, targetName: t('产品'), detail: 'd', ip: '127.0.0.1', createdAt: NOW }]);
   }
   if (url.includes('/api/products/admin/list')) {
-    return paged([{ id: 1, companyCode: 'K-001', nameCn: t('产品'), nameEn: 'prod', installationMethod: 'i', material: 'm', seriesId: 1, seriesName: '系列A', subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0 }]);
+    return paged([{ id: 1, companyCode: 'K-001', installationMethod: 'i', material: 'm', materialName: '材质A', seriesId: 1, seriesSlug: 'series-a', seriesTranslations: { zh: { name: '系列A' } }, subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0, translations: { zh: { name: t('产品'), description: '' }, en: { name: 'prod', description: '' } } }]);
   }
   if (/\/api\/products\/admin\/\d+/.test(url)) {
-    return { id: 1, companyCode: 'K-001', nameCn: '产品详情', nameEn: 'prod', installationMethod: 'i', material: 'm', seriesId: 1, seriesName: '系列A', subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0 };
+    return { id: 1, companyCode: 'K-001', installationMethod: 'i', material: 'm', materialName: '材质A', seriesId: 1, seriesSlug: 'series-a', seriesTranslations: { zh: { name: '系列A' } }, subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0, translations: { zh: { name: '产品详情', description: '' }, en: { name: 'prod', description: '' } } };
   }
   if (url.includes('/api/admin/users')) {
     return paged([{ id: 1, email: 'u@b.com', name: t('用户'), company: 'ACME', country: 'CN', role: 'USER', enabled: true, createdAt: NOW }]);
   }
-  if (url.includes('/api/series')) return [{ id: 1, name: '系列A', description: 'd' }];
+  // 翻译管理页（B11 第 7 批）：provider 概览 + series 管理端读（含 draft）。
+  // ⚠️ `/api/series/admin/list` 必须排在下面的 `/api/series` 之前——后者用的是 includes 匹配。
+  if (url.includes('/api/admin/translations/providers')) {
+    return { enabled: true, configuredProvider: 'stub', activeProvider: 'stub-provider', model: 'stub-model' };
+  }
+  if (url.includes('/api/series/admin/list')) {
+    return [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: t('系列'), description: 'd', reviewStatus: 'reviewed' }, ru: { name: 'Серия', description: 'd', reviewStatus: 'draft' } } }];
+  }
+  if (url.includes('/api/series')) return [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: '系列A', description: 'd' } } }];
   if (url.includes('/api/materials')) return [{ code: 'm', name: '材质A' }];
   if (url.includes('/api/installation-methods')) return [{ code: 'i', name: '安装A' }];
   if (url.includes('/api/admin/settings')) {
@@ -149,6 +157,7 @@ const PAGES = [
   { path: '/admin/products/new', name: '产品新增', expect: '添加产品', liveExpect: '添加产品', list: false, paged: false },
   { path: '/admin/cases', name: '案例管理', expect: 'P1-案例', liveExpect: null, list: true, paged: true },
   { path: '/admin/news', name: '新闻管理', expect: 'P1-新闻', liveExpect: null, list: true, paged: true },
+  { path: '/admin/translations', name: '翻译管理', expect: '翻译管理', liveExpect: '翻译管理', list: true, paged: false },
   { path: '/admin/contacts', name: '联系表单', expect: 'P1-张三', liveExpect: null, list: true, paged: false },
   { path: '/admin/dict', name: '字典管理', expect: '系列A', liveExpect: null, list: true, paged: false },
   { path: '/admin/files', name: '文件库', expect: 'P1-文档.pdf', liveExpect: null, list: true, listSelector: '[class*="grid-cols-2"] > div', paged: true },
