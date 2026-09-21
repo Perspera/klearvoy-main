@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant RA as 请求A(en)
+    participant RB as 请求B(ru)
+    participant Singleton as i18n 单例(进程级全局)
+    participant A_child as A 的 ProductDetailClient
+
+    Note over RA,Singleton: 修复前（现状，~3% 串语言）
+    RA->>Singleton: ensureI18n(res,'en') → language='en'
+    RB->>Singleton: ensureI18n(res,'ru') → language='ru'（改写全局）
+    RA->>RA: await getProduct(...) 期间被 B 插队
+    RA->>A_child: SSR 渲染
+    A_child->>Singleton: 读 i18n.language
+    Singleton-->>A_child: 'ru' ❌（A 渲染成俄语）
+
+    Note over RA,A_child: 修复后（方案A：请求级实例）
+    RA->>RA: createRequestI18n(res,'en') → 实例A(language='en')
+    RB->>RB: createRequestI18n(res,'ru') → 实例B(language='ru')
+    RA->>A_child: I18nextProvider 下发实例A
+    A_child->>A_child: useTranslation() 读实例A
+    A_child-->>RA: 'en' ✅（不受 B 影响）
