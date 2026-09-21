@@ -51,6 +51,15 @@
 - 过滤器顺序类问题**必须真实容器测**（`RANDOM_PORT`+`TestRestTemplate`），**不要 MockMvc**。
 - 请求形状不对必须 4xx（新增 handler 后确认没被兜底抢走）；更新类接口必须带 `version`（V6），
   缺失/不一致 409，测试 builder 补 `setVersion(0L)`。
+- **兜底 `Exception` handler 会吃掉一切** —— 同一模式已收口三处：类型不匹配→400（OP-85）、
+  未映射路径→404、上传超限→413（后两条 OP-91）。⚠️ Spring Boot 3.2+ 未映射路径抛的是
+  **`NoResourceFoundException`**，**不是** `NoHandlerFoundException`（后者要显式开
+  `throw-exception-if-no-handler-found` 且关 `add-mappings`，本仓未开 → 登记它只是**兼容位**）。
+  413/415 **复用 `ErrorCode.BAD_REQUEST` 的 code**、不新增枚举（新增会牵动契约快照 + 前端 10 语言包），
+  HTTP 语义由状态码表达。⚠️ 未映射路径的 500 **只有已登录用户看得见**（匿名先被鉴权拦成 401）。
+- ⚠️ **集成测试的 H2 库名决定上下文共享**：`@TestPropertySource` 属性集**逐字相同**的测试类共享
+  同一个 Spring 上下文（库名相同是**有意**的，为复用缓存）；属性集不同 → 独立上下文，此时**必须
+  换库名**，否则两个上下文各自的 `create-drop` 会把对方的 schema 清掉（实测 2 轮完整 DDL 互清）。
 - 可见性过滤写进**派生查询名**（`findByIdAndStatus`）；草稿与不存在都回 404；OpenAPI 端点要 ADMIN、
   prod 关闭；Mock `Page` 用 `PageImpl`。
 
@@ -110,6 +119,9 @@
 - **路径口径只能有一处**：`lib/news.ts#newsDetailPath` / `lib/cases.ts#caseDetailPath` /
   `lib/catalog.ts#productsFilterPath`（`?series=` 用 slug，`?category=` 收**后端材质码**不是显示名——
   对不上时列表页**静默退回全量**，不报任何错）。
+- ⚠️ **错误文案链路**：`lib/api.ts#handleResponse` 先拿后端 `message` 去查 `auth.errors.*` 语言包，
+  **查不到就回退用 `description`**（语言包里**没有** `BAD_REQUEST` / `INTERNAL_ERROR` 这些键）——
+  所以后端想让用户看到准确文案，要么加语言包键、要么直接写 `description`（后台是中文界面，后者便宜）。
 
 ## 段级 loading.tsx 与 404（OP-86）
 
