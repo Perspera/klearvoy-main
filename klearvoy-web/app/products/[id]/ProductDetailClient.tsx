@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
+import { productDescription, productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
 import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
@@ -33,8 +33,13 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const [zoomed, setZoomed] = React.useState(false);
 
   const productName = productDisplayName(product, lang);
+  // 系列名已迁到翻译表（seriesTranslations）：chip 显示、参数表、询价预填三处共用同一个本地化值。
+  const seriesLabel = seriesLabelFromProduct(product, lang);
+  // B11：产品自带的正文描述（可空）。为空则不渲染段落——空描述是合法状态，
+  // 与 SEO 回退（page.tsx）用的是同一个取值函数，保证正文与 metadata 一致。
+  const description = productDescription(product, lang);
   const allImages = productImages(product);
-  const specs = productSpecs(product, t);
+  const specs = productSpecs(product, t, lang);
   const hasImages = allImages.length > 0;
   // activeImage 在图片列表变短时可能越界（客户端二次导航不会重置 state）。
   const safeIndex = activeImage < allImages.length ? activeImage : 0;
@@ -172,7 +177,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
             {/* Info — 2/5 on desktop */}
             <div className="flex flex-col lg:col-span-2">
-              {product.seriesName && (
+              {seriesLabel !== '' && (
                 <div className="mb-4 flex flex-wrap items-center gap-2">
                   <Link
                     // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
@@ -192,6 +197,11 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               )}
               <h1 className="mb-2 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{productName}</h1>
               <p className="mb-8 text-sm text-zinc-600">{t('productDetail.code')}: <span className="tabular-nums text-zinc-900">{product.companyCode}</span></p>
+
+              {/* 正文描述（B11）：非空才渲染。样式沿用同文件既有段落（text-sm / text-zinc-700），不引入新档位。 */}
+              {description !== '' && (
+                <p className="mb-8 text-sm leading-relaxed text-zinc-700">{description}</p>
+              )}
 
               {/* Specs */}
               {specs.length > 0 && (

@@ -17,8 +17,8 @@ import {
 /**
  * 只想补几个字段时用它兜上其余必填项，避免每个用例都写一遍。
  *
- * 默认值取**空串 / `false` / `0`** 而不是编造内容：取值函数（`pickText` 里的 `?? ''`、
- * `articleDateValue` 的"逐项判空串"）对"空值"与"字段缺失"的处理一致，
+ * 默认值取**空串 / 空对象 / `false` / `0`** 而不是编造内容：取值函数（`pickTranslated` 的
+ * `?? ''`、`articleDateValue` 的"逐项判空串"）对"空值"与"字段缺失"的处理一致，
  * 所以补默认值不改变断言的含义。`createdAt` 特意用**空串**而不是一个真日期——
  * `articleDateValue` 在 `publishedAt` 缺失时会回退到它，给个真日期会让
  * "两个都没有时返回 null"那条用例失效。
@@ -33,7 +33,7 @@ import {
 const a = (fields: Partial<Record<keyof NewsArticle, unknown>>): NewsArticle =>
   ({
     id: 1,
-    title: '',
+    translations: {},
     category: '',
     featured: false,
     sortOrder: 0,
@@ -42,42 +42,71 @@ const a = (fields: Partial<Record<keyof NewsArticle, unknown>>): NewsArticle =>
   }) as NewsArticle;
 
 /**
+ * 造一份**已校对**的译文映射：`tr({ zh: { title: '新闻' }, en: { title: 'News' } })`。
+ *
+ * ⚠️ 取值口径是**严格白名单**（只有显式 `reviewStatus: 'reviewed'` 可读），缺了它这些
+ * 夹具会被当成"未校对"而不可读——那不是在测回退链，而是测错了东西。需要测 draft 的
+ * 用例（见下方"draft 译文视同不存在"）请直接写对象字面量。
+ */
+const tr = (
+  byLang: Record<string, Record<string, string | null>>
+): Record<string, Record<string, string | null>> =>
+  Object.fromEntries(
+    Object.entries(byLang).map(([lang, entry]) => [lang, { ...entry, reviewStatus: 'reviewed' }])
+  );
+
+/**
  * 新闻动态页的数据层（本轮回归）。
  *
  * 守的是"改了会静默出错、肉眼很难发现"的几件事：
- * 1. 取值的双向回退（旧实现 `a.titleEn || a.title` 两侧都空时渲染出空标题且不报错）；
+ * 1. 取值的回退链（旧实现 `a.titleEn || a.title` 两侧都空时渲染出空标题且不报错；
+ *    现在名称/摘要/正文都在 `translations` 里，回退链是"请求语言 → en → zh"）；
  * 2. 空串封面图会渲染成破图；
  * 3. 未知分类会让徽章配色变成 `className="... undefined"`，也会把 i18n key 当文案显示；
  * 4. 精选位取的是**后端顺序**里的第一篇（前台不得重排）。
  */
 
-describe('articleTitle / articleSummary / articleBody（中英双向回退）', () => {
+describe('articleTitle / articleSummary / articleBody（按语言取值 + 回退链）', () => {
   it('按语言取对应字段', () => {
-    const article = a({ title: '新闻', titleEn: 'News', summary: '摘要', summaryEn: 'Summary' });
+    const article = a({
+      translations: tr({
+        zh: { title: '新闻', summary: '摘要' },
+        en: { title: 'News', summary: 'Summary' },
+      }),
+    });
     expect(articleTitle(article, 'zh')).toBe('新闻');
     expect(articleTitle(article, 'en')).toBe('News');
+    // 没有 ru 行 → 回退 en（回退链见 lib/translations.ts）
     expect(articleTitle(article, 'ru')).toBe('News');
     expect(articleSummary(article, 'zh')).toBe('摘要');
     expect(articleSummary(article, 'en')).toBe('Summary');
   });
 
-  it('zh-CN / zh-TW 也按中文侧处理', () => {
-    const article = a({ title: '新闻', titleEn: 'News' });
+  it('zh-CN / zh-TW / ZH 都按中文侧处理', () => {
+    const article = a({ translations: tr({ zh: { title: '新闻' }, en: { title: 'News' } }) });
     expect(articleTitle(article, 'zh-CN')).toBe('新闻');
     expect(articleTitle(article, 'zh-TW')).toBe('新闻');
     expect(articleTitle(article, 'ZH')).toBe('新闻');
   });
 
+  it('有请求语言的译文行 → 显示该语言（旧的两列口径做不到）', () => {
+    const article = a({
+      translations: tr({ zh: { title: '新闻' }, en: { title: 'News' }, ru: { title: 'Новости' } }),
+    });
+    expect(articleTitle(article, 'ru')).toBe('Новости');
+    expect(articleTitle(article, 'es')).toBe('News');
+  });
+
   it('中文缺失时英文侧回退（旧实现会渲染 undefined）', () => {
-    expect(articleTitle(a({ title: '', titleEn: 'News' }), 'zh')).toBe('News');
-    expect(articleTitle(a({ title: null, titleEn: 'News' }), 'zh')).toBe('News');
-    expect(articleTitle(a({ titleEn: 'News' }), 'zh')).toBe('News');
+    expect(articleTitle(a({ translations: tr({ en: { title: 'News' } }) }), 'zh')).toBe('News');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '' }, en: { title: 'News' } }) }), 'zh')).toBe('News');
+    expect(articleTitle(a({ translations: tr({ zh: { title: null }, en: { title: 'News' } }) }), 'zh')).toBe('News');
   });
 
   it('英文缺失时中文侧回退', () => {
-    expect(articleTitle(a({ title: '新闻', titleEn: '' }), 'en')).toBe('新闻');
-    expect(articleTitle(a({ title: '新闻', titleEn: null }), 'en')).toBe('新闻');
-    expect(articleTitle(a({ title: '新闻' }), 'en')).toBe('新闻');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '新闻' }, en: { title: '' } }) }), 'en')).toBe('新闻');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '新闻' }, en: { title: null } }) }), 'en')).toBe('新闻');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '新闻' } }) }), 'en')).toBe('新闻');
   });
 
   it('两侧都空时返回空串，绝不是字面量 "undefined"', () => {
@@ -92,15 +121,32 @@ describe('articleTitle / articleSummary / articleBody（中英双向回退）', 
   });
 
   it('去掉首尾空白，"只有空格"视为缺失', () => {
-    expect(articleTitle(a({ title: '  新闻  ', titleEn: 'News' }), 'zh')).toBe('新闻');
-    expect(articleTitle(a({ title: '   ', titleEn: 'News' }), 'zh')).toBe('News');
-    expect(articleTitle(a({ title: '  ', titleEn: '  ' }), 'zh')).toBe('');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '  新闻  ' }, en: { title: 'News' } }) }), 'zh')).toBe(
+      '新闻'
+    );
+    expect(articleTitle(a({ translations: tr({ zh: { title: '   ' }, en: { title: 'News' } }) }), 'zh')).toBe('News');
+    expect(articleTitle(a({ translations: tr({ zh: { title: '  ' }, en: { title: '  ' } }) }), 'zh')).toBe('');
   });
 
   it('正文按语言取，两侧都有值时互不干扰', () => {
-    const article = a({ content: '中文正文', contentEn: 'English body' });
+    const article = a({ translations: tr({ zh: { content: '中文正文' }, en: { content: 'English body' } }) });
     expect(articleBody(article, 'zh')).toBe('中文正文');
     expect(articleBody(article, 'en')).toBe('English body');
+  });
+
+  it('draft 译文视同不存在（回退到下一语言）', () => {
+    const article = a({
+      translations: {
+        zh: { title: '新闻', reviewStatus: 'draft' },
+        en: { title: 'News', reviewStatus: 'reviewed' },
+      },
+    });
+    expect(articleTitle(article, 'zh')).toBe('News');
+  });
+
+  it('缺 reviewStatus 的译文视同不存在（严格白名单）', () => {
+    // 后端漏填 / 字段被裁剪 / 旧数据：一律不可读，回退到下一语言。
+    expect(articleTitle(a({ translations: { zh: { title: '新闻' } } }), 'zh')).toBe('');
   });
 });
 

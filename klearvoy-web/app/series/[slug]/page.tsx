@@ -6,7 +6,8 @@ import { cookies } from 'next/headers';
 import SeriesProducts from './SeriesProducts';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
-import { findSeriesByKey, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
+import { findSeriesByKey, productDisplayName, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
+import { pickTranslated } from '@/lib/translations';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
@@ -101,7 +102,8 @@ export async function generateMetadata({
   const dict = dictFor(lang);
   const name = seriesDisplayName(series, lang);
   const description =
-    (series.description ?? '').trim() || dict.seriesPage.metaDescription.replace('{{series}}', name);
+    pickTranslated(series.translations, lang, 'description') ||
+    dict.seriesPage.metaDescription.replace('{{series}}', name);
 
   return {
     title: name,
@@ -134,7 +136,8 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
   const { products, totalElements } = await getSeriesProducts(series.id);
   const count = totalElements ?? products.length;
   const description =
-    (series.description ?? '').trim() || dict.seriesPage.metaDescription.replace('{{series}}', name);
+    pickTranslated(series.translations, lang, 'description') ||
+    dict.seriesPage.metaDescription.replace('{{series}}', name);
 
   // 面包屑结构化数据：与页面可见的面包屑一一对应（Home / Products / 系列名），
   // 文案按 cookie 语言取，避免与可见文案不一致。
@@ -165,7 +168,10 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
           itemListElement: products.map((p, i) => ({
             '@type': 'ListItem',
             position: i + 1,
-            name: (lang === 'zh' ? p.nameCn || p.nameEn : p.nameEn || p.nameCn) || '',
+            // 第 7 个消费点：这里曾**绕过** `productDisplayName` 自己写取名逻辑
+            // （`lang === 'zh' ? nameCn || nameEn : nameEn || nameCn`），与本页其它地方、
+            // 与详情页/列表页的口径是两套实现。产品名已迁到 translations，收敛回唯一原语。
+            name: productDisplayName(p, lang),
             url: `${SITE_URL}/products/${p.id}`,
           })),
         }

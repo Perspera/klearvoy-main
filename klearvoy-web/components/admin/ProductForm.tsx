@@ -3,25 +3,54 @@
 import { useState, useEffect, useRef } from 'react';
 import FileUpload, { FileUploadRef, type UploadedFile } from '@/components/FileUpload';
 import { apiClient } from '@/lib/api';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { translationEntry, type Translations } from '@/lib/translations';
+import TranslationsPanel from '@/components/admin/TranslationsPanel';
+import {
+  PRODUCT_FIELDS,
+  PRODUCT_PRIMARY_FIELD,
+  toForm,
+  validate as validateTranslations,
+  type ProductForm as ProductTranslationForm,
+} from '@/lib/product-form-mapping';
+import { adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 import { QuestionMarkCircle } from '@/components/icons';
 
 export interface ProductFormData {
-  companyCode: string; nameCn: string; nameEn: string; installationMethod: string;
-  material: string; seriesId: number; subtype: string; status: string; creator?: string; remark?: string;
+  companyCode: string;
+  installationMethod: string;
+  material: string;
+  seriesId: number;
+  subtype: string;
+  status: string;
+  creator?: string;
+  remark?: string;
+  /**
+   * B11：10 语言译文表单模型（名称 + 描述）。名称/描述不再有扁平双语字段——
+   * 旧的 `nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 在后端 DTO 里已删除，
+   * 表单若还发它们会被静默忽略（`tsc` 又因本地手写类型而放行，是"编译过、运行不对"的口子）。
+   */
+  translations: ProductTranslationForm;
 }
 
 interface Props {
   initialData?: ProductFormData;
   existingImages?: string[];
+  /**
+   * 实体的**原始**译文（只读）：仅供面板显示校对状态徽章（草稿/已校对）。
+   * 表单模型只带字段值、不带校对状态，故徽章需要这份原始数据；新建时可不传。
+   */
+  sourceTranslations?: Translations;
   onSubmit: (data: ProductFormData, uploadedUrls: string[]) => Promise<void>;
   isSubmitting?: boolean;
   submitLabel?: string;
 }
 
-export default function ProductForm({ initialData, existingImages = [], onSubmit, isSubmitting = false, submitLabel = '保存' }: Props) {
+export default function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存' }: Props) {
   const fileUploadRef = useRef<FileUploadRef>(null);
-  const [formData, setFormData] = useState<ProductFormData>(initialData || { companyCode: '', nameCn: '', nameEn: '', installationMethod: '', material: '', seriesId: 0, subtype: '', status: '正常', remark: '' });
+  const [formData, setFormData] = useState<ProductFormData>(initialData || {
+    companyCode: '', installationMethod: '', material: '', seriesId: 0, subtype: '',
+    status: '正常', remark: '', translations: toForm(null),
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
@@ -33,7 +62,8 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
   useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); initRef.current = true; } }, []);
 
   useEffect(() => {
-    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data as { id: number; name: string }[]; setSeriesOptions(list); if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0].id })); } }).catch(err => console.error('Failed to load series:', err));
+    // B11：系列名已迁到翻译表，下拉标签按数据口径取中文名（缺则回退 slug）。
+    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data.map(s => ({ id: s.id, name: translationEntry(s.translations, 'zh')?.name || s.slug })); setSeriesOptions(list); if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0].id })); } }).catch(err => console.error('Failed to load series:', err));
     apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterialOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load materials:', err));
     apiClient.getInstallationMethods().then(res => { if (res.success && res.data) setInstallOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load install methods:', err));
   }, []);
@@ -76,12 +106,13 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
     if (!formData.companyCode.trim()) errs.companyCode = '请输入产品编码';
-    if (!formData.nameCn.trim()) errs.nameCn = '请输入中文名称';
-    if (!formData.nameEn.trim()) errs.nameEn = '请输入英文名称';
     if (!formData.installationMethod.trim()) errs.installationMethod = '请选择安装方式';
     if (!formData.material.trim()) errs.material = '请选择材质';
     if (!formData.seriesId) errs.seriesId = '请选择产品系列';
     if (!formData.subtype.trim()) errs.subtype = '请输入子类型';
+    // 多语言主字段校验（产品创建要求 zh + en 名称都非空）。错误键为 `${lang}.${field}`，
+    // 与 TranslationsPanel 读取的键一致，可直接共用同一个 errors 对象。
+    Object.assign(errs, validateTranslations(formData.translations));
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -143,16 +174,6 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
             {errors.companyCode && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.companyCode}</p>}
           </div>
           <div>
-            <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>中文名称 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="nameCn" value={formData.nameCn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('nameCn')} placeholder="请输入中文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameCn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
-            {errors.nameCn && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameCn}</p>}
-          </div>
-          <div>
-            <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>英文名称 <span style={{ color: '#f87171' }}>*</span></label>
-            <input type="text" name="nameEn" value={formData.nameEn} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('nameEn')} placeholder="请输入英文名称" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.nameEn ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
-            {errors.nameEn && <p className="mt-1 text-sm" style={{ color: '#fca5a5' }}>{errors.nameEn}</p>}
-          </div>
-          <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>安装方式 <span style={{ color: '#f87171' }}>*</span></label>
             <select name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('installationMethod')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'rgba(37,99,235,0.4)'} onBlur={e => e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
               <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>请选择安装方式</option>
@@ -189,6 +210,17 @@ export default function ProductForm({ initialData, existingImages = [], onSubmit
             </select>
           </div>
         </div>
+        {/* 多语言内容（10 语言）：名称 + 描述。取代旧的固定中/英双语输入。 */}
+        <TranslationsPanel
+          fields={PRODUCT_FIELDS}
+          primaryField={PRODUCT_PRIMARY_FIELD}
+          value={formData.translations}
+          onChange={(next) => setFormData((prev) => ({ ...prev, translations: next }))}
+          sourceTranslations={sourceTranslations}
+          errors={errors}
+          requiredLangs={['zh', 'en']}
+          disabled={isSubmitting}
+        />
         <div>
           <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>备注</label>
           <textarea name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300 resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} placeholder="请输入备注信息" disabled={isSubmitting} />

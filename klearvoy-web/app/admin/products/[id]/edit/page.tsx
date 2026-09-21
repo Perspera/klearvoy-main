@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { apiClient, type ProductUpdateRequest } from '@/lib/api';
+import { translationEntry } from '@/lib/translations';
+import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
@@ -28,8 +30,6 @@ export default function AdminEditProduct() {
       const p = response.data;
       const initialData: ProductFormData = {
         companyCode: p.companyCode,
-        nameCn: p.nameCn,
-        nameEn: p.nameEn,
         installationMethod: p.installationMethod,
         material: p.material,
         seriesId: p.seriesId,
@@ -40,6 +40,9 @@ export default function AdminEditProduct() {
         subtype: p.subtype ?? '',
         status: p.status ?? '正常',
         remark: p.remark ?? '',
+        // B11：名称/描述已迁到翻译表，10 语言编辑面板的初值经 `toForm` 读入
+        // （**数据口径**：只有真的存在该语言行才进模型，未翻译的语言不出现）。
+        translations: toForm(p),
       };
       return {
         product: p,
@@ -64,7 +67,19 @@ export default function AdminEditProduct() {
     setIsSubmitting(true);
     setFetchError('');
     try {
-      const payload: ProductUpdateRequest = { ...data, imagePaths: uploadedUrls, version: product.version };
+      // B11：逐字段显式构造（`...data` 会把本地表单模型原样塞进去），译文经 `toPayload`
+      // 折成契约形状；`version` 必须回传（乐观锁，缺了后端 409）。
+      const payload: ProductUpdateRequest = {
+        installationMethod: data.installationMethod,
+        material: data.material,
+        seriesId: data.seriesId,
+        subtype: data.subtype,
+        status: data.status,
+        remark: data.remark,
+        imagePaths: uploadedUrls,
+        version: product.version,
+        ...toPayload(data.translations),
+      };
       const response = await apiClient.updateProduct(numericId, payload);
       if (response.success) {
         router.push('/admin/products?updated=1');
@@ -130,7 +145,7 @@ export default function AdminEditProduct() {
         <div>
           <h1 className="text-2xl font-bold" style={adminText}>编辑产品</h1>
           <p className="text-sm mt-0.5" style={adminTextMuted}>
-            {product.nameCn} / {product.nameEn} · {product.companyCode}
+            {translationEntry(product.translations, 'zh')?.name} / {translationEntry(product.translations, 'en')?.name} · {product.companyCode}
           </p>
         </div>
         <button onClick={() => router.push('/admin/products')}
@@ -144,6 +159,7 @@ export default function AdminEditProduct() {
         key={product.id} // force remount on product change
         initialData={initialData}
         existingImages={existingImages}
+        sourceTranslations={product.translations}
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}
         submitLabel="保存修改"

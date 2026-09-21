@@ -69,21 +69,27 @@ afterEach(cleanup);
 const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
   id: 5,
   companyCode: 'KV-001',
-  nameCn: '1条形拉手',
-  nameEn: '1-Bar Handle',
   installationMethod: 'screw',
   installationMethodName: 'screw',
   material: 'steel',
   materialName: 'steel',
   seriesId: 3,
-  seriesName: '1条形',
-  seriesNameEn: '1-Bar Handle Series',
   seriesSlug: 'one-bar',
   subtype: '',
   imagePath: '/assets/images/products/handle.jpg',
   images: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+  // 名称/系列名已随 B11 迁到翻译表：询价正文里的系列名走 pickTranslated（按访客语言取）。
+  // ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
+  translations: {
+    zh: { name: '1条形拉手', reviewStatus: 'reviewed' },
+    en: { name: '1-Bar Handle', reviewStatus: 'reviewed' },
+  },
+  seriesTranslations: {
+    zh: { name: '1条形', reviewStatus: 'reviewed' },
+    en: { name: '1-Bar Handle Series', reviewStatus: 'reviewed' },
+  },
   ...over,
 });
 
@@ -122,7 +128,7 @@ describe('产品详情页「咨询此系列」（OP-26）', () => {
   it('没有系列的产品不渲染该入口（不产生空系列名/空 slug 的链接）', () => {
     render(
       <ProductDetailClient
-        product={product({ seriesName: '', seriesNameEn: '', seriesSlug: '' })}
+        product={product({ seriesSlug: '', seriesTranslations: {} })}
         relatedProducts={[]}
       />,
     );

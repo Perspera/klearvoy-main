@@ -51,21 +51,27 @@ vi.mock('next/link', () => ({
 const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
   id: 1,
   companyCode: 'KV',
-  nameCn: '阻尼铰链',
-  nameEn: 'Soft-close Hinge',
   installationMethod: 'screw',
   installationMethodName: 'screw',
   material: 'steel',
   materialName: 'steel',
   seriesId: 7,
-  seriesName: 'KV-700',
-  seriesNameEn: null,
-  seriesSlug: null,
+  seriesSlug: 'kv-700',
   subtype: '',
   imagePath: '/assets/images/products/hinge.jpg',
   images: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+  // 名称/系列名已随 B11 迁到翻译表：卡片按 `lang` 走 pickTranslated 取值（回退链见 lib/translations.ts）。
+  // ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
+  translations: {
+    zh: { name: '阻尼铰链', reviewStatus: 'reviewed' },
+    en: { name: 'Soft-close Hinge', reviewStatus: 'reviewed' },
+  },
+  seriesTranslations: {
+    zh: { name: 'KV-700', reviewStatus: 'reviewed' },
+    en: { name: 'KV-700', reviewStatus: 'reviewed' },
+  },
   ...over,
 });
 

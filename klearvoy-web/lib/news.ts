@@ -15,7 +15,8 @@
  * 前台曾按 `publishedAt` 重排（还会就地改 state 数组），等于把后台设置丢掉。
  */
 
-import type { Contract, Schemas } from './contract';
+import type { Contract, NewsTranslationEntry, Schemas } from './contract';
+import { pickTranslated } from './translations';
 
 /**
  * 新闻条目（`GET /api/public/news` 与 `GET /api/public/news/{id}` 的返回体）。
@@ -25,21 +26,29 @@ import type { Contract, Schemas } from './contract';
  * 列 `NOT NULL` 的字段列在第二个类型参数里。契约本身把它们全标成可选，因为
  * `NewsResponse` 上没有 Jakarta 校验注解，springdoc 推不出 `required`。
  *
- * 两处刻意的口径：
+ * 三处刻意的口径：
+ * - **标题/摘要/正文不再是扁平字段**：它们已随 B11 迁到 `news_translations`（一行一语言），
+ *   由服务层批量装载后注入 `translations`。取值一律走 `lib/translations.ts#pickTranslated`
+ *   （回退链：请求语言 → en → zh），**别再退回 `titleEn || title` 的两列写法**；
  * - **`status` / `version` 不在这个镜像里**。它们确实是后端返回的字段，但公开读接口
  *   只返回 `PUBLISHED`，所以 `status` 恒为同一个值、没有信息量；`version` 是乐观锁令牌、
  *   前台不消费。不声明它们等于声明"前台只消费这些"，后端改它们的名字不会误伤这里。
- * - **可空字段一律 `| null`**：后台可以只填中文，后端就真的返回 `null`。
- *   （`title`/`category`/`featured`/`sortOrder`/`createdAt` 是 NOT NULL，故不标。）
+ * - **可空字段一律 `| null`**（`image`/`publishedAt`/`updatedAt`）：由后端 `@Schema(nullable = true)`
+ *   表达，本地不再手写。
+ *
+ * ⚠️ `translations` 的**值**由 `NewsTranslationEntry` 收窄（`Map<String,X>` 生成
+ * `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选 → 必须显式重包）。
  *
  * ⚠️ **不要退回手写 interface**：手写的镜像与后端漂移时没有任何报错，只会在运行时
  * 表现为渲染出字面量 "undefined"。这份镜像此前就漏了 `status`/`version`，
  * 还把 NOT NULL 的 `title`/`category` 写成了可空。
  */
-export type NewsArticle = Contract<
-  Schemas['NewsResponse'],
-  'id' | 'title' | 'category' | 'featured' | 'sortOrder' | 'createdAt'
->;
+export type NewsArticle = Omit<
+  Contract<Schemas['NewsResponse'], 'id' | 'category' | 'featured' | 'sortOrder' | 'createdAt'>,
+  'translations'
+> & {
+  translations: Record<string, NewsTranslationEntry>;
+};
 
 /**
  * 详情页路径（OP-09 落地后文章有了独立 URL）。
@@ -68,37 +77,26 @@ export const NEWS_CATEGORY_ORDER = ['product', 'exhibition', 'company', 'industr
    顺带的结构性收益：配色表消失后，"未知分类渲染出 `className="undefined"`"
    从"靠兜底值防"变成"结构上不可能"——没有查表就没有查不到。 */
 
-/** 是否中文侧：`zh` / `zh-CN` / `zh-TW` 都按中文处理。 */
-function isZhLang(lang: string): boolean {
-  return lang.toLowerCase().startsWith('zh');
-}
-
 /**
- * 中英双向回退并去掉首尾空白。
+ * 文章标题（该语言，回退链见 `lib/translations.ts`）。
  *
- * 为什么不是简单的 `a.titleEn || a.title`：两侧都可能缺失，那时表达式返回 `undefined`，
- * React 会渲染成空 —— 卡片标题整块消失且没有任何报错。这里保证**永远返回字符串**。
- * "只有空格"也视为缺失（后台容易误输入空格）。
+ * 为什么不是简单的 `a.translations[lang].title`：译文可能整体缺失（旧数据）或该语言没有行，
+ * 那时表达式返回 `undefined`，React 会渲染成空 —— 卡片标题整块消失且没有任何报错。
+ * `pickTranslated` 保证**永远返回字符串**，并做"请求语言 → en → zh"的回退。
+ * "只有空格"也视为缺失（后台容易误输入空格），`draft` 视同不存在。
  */
-function pickText(zh: string | null | undefined, en: string | null | undefined, lang: string): string {
-  const zhText = (zh ?? '').trim();
-  const enText = (en ?? '').trim();
-  return isZhLang(lang) ? zhText || enText : enText || zhText;
-}
-
-/** 文章标题。两侧都空时返回空串（不是字面量 "undefined"）。 */
 export function articleTitle(article: NewsArticle, lang: string): string {
-  return pickText(article.title, article.titleEn, lang);
+  return pickTranslated(article.translations, lang, 'title');
 }
 
 /** 文章摘要。 */
 export function articleSummary(article: NewsArticle, lang: string): string {
-  return pickText(article.summary, article.summaryEn, lang);
+  return pickTranslated(article.translations, lang, 'summary');
 }
 
 /** 文章正文（渲染时保留换行）。 */
 export function articleBody(article: NewsArticle, lang: string): string {
-  return pickText(article.content, article.contentEn, lang);
+  return pickTranslated(article.translations, lang, 'content');
 }
 
 /**

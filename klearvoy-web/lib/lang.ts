@@ -13,6 +13,26 @@ export type SupportedLang = (typeof SUPPORTED_LANGS)[number];
 
 export const DEFAULT_LANG: SupportedLang = 'en';
 
+/**
+ * 语言码 → **该语言自称**（native name）。
+ *
+ * 后台「10 语言编辑面板」要逐语言标注，用自称（Русский / العربية / 简体中文）比用英文名
+ * 更便于运营核对"我正在填哪门语言"。这里与 `SUPPORTED_LANGS` 一一对应——两者必须同步，
+ * 故紧挨着放；`TranslationsPanel.test.tsx` 会断言键集合等于 `SUPPORTED_LANGS`。
+ */
+export const LANG_LABELS: Record<SupportedLang, string> = {
+  en: 'English',
+  zh: '简体中文',
+  ru: 'Русский',
+  es: 'Español',
+  pt: 'Português',
+  ar: 'العربية',
+  he: 'עברית',
+  pl: 'Polski',
+  sr: 'Srpski',
+  uk: 'Українська',
+};
+
 /** RTL 语言（OP-29）：阿语/希伯来语翻译包早已就绪，但布局此前从不镜像。 */
 export const RTL_LANGS: readonly string[] = ['ar', 'he'];
 
