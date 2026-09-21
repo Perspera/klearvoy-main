@@ -10,6 +10,11 @@
   `python -c "import os;os.remove(r'<abs>')"`；恢复见技能 `win-recycle-bin-recovery`。
 - **safe-delete = 每轮 50 次删除预算**（跨命令累计），只钩 **Node 进程**的 fs → python `shutil.rmtree`
   可绕开；生产构建用 `NEXT_DIST_DIR=.next/exp`。
+- **一次性脚本 / 探针输出 / 截图一律落 `.workbuddy-ai/tmp/`**（该目录**早已在 `.gitignore`** 里，
+  注释写明"随手产物不该跟着提交"）——**别落仓库根**：本批两轮共在根目录堆出 **50+** 个
+  `_*` / `qa-*` 文件（这两个前缀 `.gitignore` 并不覆盖），全靠人工删，且 `git add -A` 会把它们一起提交。
+  ⚠️ 顺带：`NEXT_DIST_DIR=.next/exp*` 用完后 `tsconfig.json` 会被 Next **追加** `.next/exp*/types`
+  并重排格式 → 那是**非有意改动**，收尾要 `git restore --source=HEAD -- klearvoy-web/tsconfig.json`。
 - **起后端必须显式给端口**（`server.port` 会被进程环境里的值顶掉）：
   `JAVA_HOME="D:\Developmenttools\jdk-21" ./mvnw.cmd -B spring-boot:run -Dspring-boot.run.arguments=--server.port=8080`。
 - **停进程**：Git Bash 把 `taskkill //F` 的 `/F` 当路径改写 → python 调
@@ -92,6 +97,16 @@
   `set-state-in-effect` 的唯一稳解是**让 effect 回调本身不含 setState**。
 - i18n 语言包按需加载（OP-11），不得静态 import 全部 10 个语言包；服务端取数唯一入口
   `lib/server-api.ts#fetchApi`；⚠️ SSR 页面没法用 puppeteer 拦 `/api/**` 造数。
+- ⚠️ **语言由 `language` cookie 决定，没有 `/[lang]/` 路由**（OP-38 已拍板不采纳路由化）：
+  抓 SSR 要用 `curl -H 'Cookie: language=ru' http://localhost:PORT/products/7`，
+  抓 `/ru/products/7` 会 **404**。（我一度把自己记忆里的 `/[lang]` 当事实写进任务书，被 QA 纠正。）
+- ⚠️ **i18n 是模块级单例 + `changeLanguage` 改全局状态**（`i18n/index.ts`）→ SSR 并发下
+  约 **3% 的响应渲染成别的访客的语言**（QA 实测 7/240，双向）。既有缺陷、非某次改造引入；
+  页面组件是 `await` 之后才读 `i18n.language`，两个请求交错即串。生产构建未验证。
+- **多语言内容取值唯一入口 `lib/translations.ts`**：`pickTranslated`（**展示口径**：回退链
+  请求语言→en→zh + 跳过 `draft`）／`translationEntry`（**数据口径**：原样取某语言、不判 draft，
+  后台表单用）。⚠️ 混用会把"回退来的 en 值"当成该语言的值存回去。
+  ⚠️ 它**刻意不 import `lib/api.ts`**（后者顶层 `new ApiClient()`），因为会被服务端组件 import。
 - **路径口径只能有一处**：`lib/news.ts#newsDetailPath` / `lib/cases.ts#caseDetailPath` /
   `lib/catalog.ts#productsFilterPath`（`?series=` 用 slug，`?category=` 收**后端材质码**不是显示名——
   对不上时列表页**静默退回全量**，不报任何错）。
