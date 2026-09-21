@@ -30,17 +30,10 @@ public class CaseEntity {
     @Column(nullable = false)
     private Long version;
 
-    @Column(nullable = false, length = 200)
-    private String title;
-
-    @Column(name = "title_en", length = 200)
-    private String titleEn;
-
-    @Column(columnDefinition = "TEXT")
-    private String description;
-
-    @Column(name = "description_en", columnDefinition = "TEXT")
-    private String descriptionEn;
+    // 标题 / 描述（中英各一套）已迁到翻译表 case_translations（V7 建表 / V11 搬迁）：
+    // 一行 = 一个案例的一种语言，含 title/description/review_status。
+    // 这里**不再**保留 title/title_en/description/description_en（删掉后所有旧口径
+    // getTitle()/getDescriptionEn() 等变成编译错误，由编译器替我们枚举改动点）。
 
     @Column(nullable = false, length = 50)
     private String sector; // office, hotel, hospital, education, residential, retail

@@ -9,16 +9,26 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * OP-15：新闻/案例的标题必填与长度上限。
+ * 新闻/案例请求的 DTO 级校验（多语言改造后）。
  *
- * <p>缺口背景：后台表单强制中文标题，但 API 层零校验——直接调接口可落一条空标题记录，
- * 前台卡片/弹窗标题渲染为空（可访问名退化成 {@code Read article: }）。
+ * <p>OP-15 原守的是"中文标题必填 + 长度上限"。改造后可译内容进入 {@code translations} map：
+ * <ul>
+ *   <li>**长度上限**仍留在 DTO（{@link NewsTranslationRequest} / {@link CaseTranslationRequest} 的
+ *       {@code @Size}），并通过 {@code translations} 字段上的 {@code @Valid} 级联生效——这里断言
+ *       级联确实工作（否则超长标题会一路到 DB 触发 varchar(200) 截断 → 500）；</li>
+ *   <li>**"中文标题必填"**这条不变量无法用 Jakarta 注解表达"某几个键必填、其余可空"（空标题=删行的
+ *       合法表达），故下沉到服务层按语言判定——由
+ *       {@code NewsServiceTest#createRequiresZhTitle} / {@code CaseServiceTest#createRequiresZhTitle}
+ *       覆盖。</li>
+ * </ul>
  */
 public class ContentRequestValidationTest {
 
@@ -43,39 +53,73 @@ public class ContentRequestValidationTest {
                 .collect(Collectors.toSet());
     }
 
-    @Test
-    @DisplayName("新闻：标题为 null 或纯空白 → 命中 title 校验")
-    void news_blankTitle_rejected() {
-        assertTrue(violatedFields(new NewsRequest()).contains("title"), "null 标题应被拒");
+    private static Map<String, NewsTranslationRequest> newsTr(String zhTitle) {
+        Map<String, NewsTranslationRequest> m = new LinkedHashMap<>();
+        m.put("zh", new NewsTranslationRequest(zhTitle, null, null));
+        return m;
+    }
 
-        NewsRequest blank = new NewsRequest();
-        blank.setTitle("   ");
-        assertTrue(violatedFields(blank).contains("title"), "纯空白标题应被拒");
+    private static Map<String, CaseTranslationRequest> caseTr(String zhTitle) {
+        Map<String, CaseTranslationRequest> m = new LinkedHashMap<>();
+        m.put("zh", new CaseTranslationRequest(zhTitle, null));
+        return m;
     }
 
     @Test
-    @DisplayName("新闻：标题超长（201 字）→ 命中 title 长度校验")
-    void news_overlongTitle_rejected() {
+    @DisplayName("新闻：译文标题超长（201 字）→ 级联命中 translations[zh].title")
+    void news_overlongTranslationTitle_rejected() {
         NewsRequest req = new NewsRequest();
-        req.setTitle("x".repeat(201));
-        assertTrue(violatedFields(req).contains("title"));
+        req.setTranslations(newsTr("x".repeat(201)));
+
+        assertTrue(violatedFields(req).contains("translations[zh].title"),
+                "translations 上的 @Valid 应级联到值对象；实际：" + violatedFields(req));
     }
 
     @Test
-    @DisplayName("新闻：合法标题 → 无校验错误")
-    void news_validTitle_passes() {
+    @DisplayName("新闻：译文摘要超长（501 字）→ 级联命中 translations[zh].summary")
+    void news_overlongSummary_rejected() {
         NewsRequest req = new NewsRequest();
-        req.setTitle("工厂通过 ISO 复审");
+        Map<String, NewsTranslationRequest> m = new LinkedHashMap<>();
+        m.put("zh", new NewsTranslationRequest("标题", "y".repeat(501), null));
+        req.setTranslations(m);
+
+        assertTrue(violatedFields(req).contains("translations[zh].summary"));
+    }
+
+    @Test
+    @DisplayName("新闻：合法译文 → 无校验错误")
+    void news_validTranslations_pass() {
+        NewsRequest req = new NewsRequest();
+        req.setTranslations(newsTr("工厂通过 ISO 复审"));
+
         assertTrue(violatedFields(req).isEmpty());
     }
 
     @Test
-    @DisplayName("案例：标题为 null → 命中 title 校验；合法标题通过")
-    void case_titleRules() {
-        assertTrue(violatedFields(new CaseRequest()).contains("title"), "null 标题应被拒");
+    @DisplayName("新闻：非译字段长度上限仍在 DTO 上生效（category / status）")
+    void news_nonTranslatableFieldLimits() {
+        NewsRequest req = new NewsRequest();
+        req.setTranslations(newsTr("标题"));
+        req.setCategory("c".repeat(51));
 
+        assertTrue(violatedFields(req).contains("category"));
+    }
+
+    @Test
+    @DisplayName("案例：译文标题超长（201 字）→ 级联命中 translations[zh].title")
+    void case_overlongTranslationTitle_rejected() {
+        CaseRequest req = new CaseRequest();
+        req.setTranslations(caseTr("x".repeat(201)));
+
+        assertTrue(violatedFields(req).contains("translations[zh].title"));
+    }
+
+    @Test
+    @DisplayName("案例：合法译文 → 无校验错误")
+    void case_validTranslations_pass() {
         CaseRequest ok = new CaseRequest();
-        ok.setTitle("跨国集团总部大楼");
+        ok.setTranslations(caseTr("跨国集团总部大楼"));
+
         assertTrue(violatedFields(ok).isEmpty());
     }
 }

@@ -2,28 +2,45 @@ package com.klearvoy.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.CaseEntity;
+import com.klearvoy.entity.CaseTranslation;
 import com.klearvoy.entity.NewsEntity;
+import com.klearvoy.entity.NewsTranslation;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.Series;
+import com.klearvoy.entity.SeriesTranslation;
 import com.klearvoy.repository.CaseRepository;
+import com.klearvoy.repository.CaseTranslationRepository;
 import com.klearvoy.repository.NewsRepository;
+import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
+import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import static com.klearvoy.config.AuthTestSupport.ADMIN_EMAIL;
+import static com.klearvoy.config.AuthTestSupport.bearer;
+import static com.klearvoy.config.AuthTestSupport.createUser;
+import static com.klearvoy.config.AuthTestSupport.token;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -49,6 +66,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       自测一切正常——这条只有"不带凭证打真实容器"才测得出来。</li>
  * </ul>
  *
+ * <p><b>多语言改造后的接线（V9/V10/V11）</b>：产品的系列名、新闻/案例的标题正文都迁到了
+ * 翻译表。公开读在既有的 `status='PUBLISHED'` 之上**再加一层** `review_status='reviewed'`
+ * 过滤（控制器里的 `stripUnreviewedTranslations`）——这两层维度不同（发布 vs 校对），
+ * 且都发生在控制器，service 单测覆盖不到，所以下面既断言 reviewed 可见、也断言 draft 被滤。
+ *
  * <p><b>为什么用真实容器</b>：过滤链顺序、安全匹配、参数绑定这些"接线"问题在 MockMvc 下
  * 装配顺序与真实容器不一致，容易测出假的绿（同 {@code CorsPreflightIntegrationTest} 的结论）。
  * 属性与 {@code RequestShapeIntegrationTest} 保持一致，以便复用同一个 Spring 上下文缓存。
@@ -72,20 +94,60 @@ class PublicContentIntegrationTest {
 
     private static final String PRODUCT_CODE = "IT-PUBLIC-001";
     private static final String SERIES_SLUG = "it-test-series";
+    /** 系列译文种子：zh/en 标 reviewed（公开接口经 seriesTranslations 反规范化下发）。 */
+    private static final String SERIES_NAME_CN = "IT 测试系列";
+    private static final String SERIES_NAME_EN = "IT Test Series";
+    /** 系列 ru 译文种成 draft（机翻待校对）：公开产品接口的 seriesTranslations 必须看不到它。 */
+    private static final String SERIES_NAME_RU_DRAFT = "IT черновик серии";
+    /** 翻译表种子：zh/en 标 reviewed（公开接口应原样返回其 name/description）。 */
+    private static final String PRODUCT_NAME_CN = "IT 测试产品";
+    private static final String PRODUCT_NAME_EN = "IT Test Product";
+    private static final String PRODUCT_DESCRIPTION_CN = "IT 测试产品的对外中文描述";
+    private static final String PRODUCT_DESCRIPTION_EN = "IT test product public English description";
+    /** ru 种成 draft（机翻待校对）：公开接口必须看不到它。 */
+    private static final String PRODUCT_NAME_RU_DRAFT = "IT тестовый продукт";
+    private static final String PRODUCT_DESCRIPTION_RU_DRAFT = "IT черновик описания";
+    /**
+     * 新闻/案例的 zh 标题（迁到翻译表后，标题本身就是译文行的 title）：
+     * PUBLISHED 的两条标 reviewed（对外可见），DRAFT 的两条整条不发布（status=DRAFT）。
+     */
     private static final String NEWS_PUBLISHED = "IT 已发布新闻";
     private static final String NEWS_DRAFT = "IT 草稿新闻";
     private static final String CASE_PUBLISHED = "IT 已发布案例";
     private static final String CASE_DRAFT = "IT 草稿案例";
+    /** 已发布新闻/案例各附一条 ru **草稿**译文：公开读的 reviewed 过滤必须把它滤掉。 */
+    private static final String NEWS_PUBLISHED_RU_DRAFT = "IT черновик новости";
+    private static final String CASE_PUBLISHED_RU_DRAFT = "IT черновик кейса";
+
+    /**
+     * 搜索回归探针（B11）：一个产品，其 ru 译文是**唯一**含 {@link #SEARCH_PROBE_KEYWORD} 的
+     * 译文行。用它证明"搜索的**结果集**不受 draft 影响"——关键词只存在于 draft 行时，公开搜索
+     * 不得返回该产品；把**同一行**翻成 reviewed 后必须返回。
+     *
+     * <p>关键词刻意不出现在 companyCode / zh / en 里，确保命中只可能来自那条 ru 行，
+     * 从而"翻转 review_status"是两次断言之间唯一的变量（否则用例可能靠别的差异假过）。
+     */
+    private static final String SEARCH_PROBE_CODE = "IT-SEARCH-DRAFT-001";
+    private static final String SEARCH_PROBE_KEYWORD = "ZzDraftOnlySearchToken";
+    private static final String SEARCH_PROBE_NAME_CN = "IT 搜索探针产品";
+    private static final String SEARCH_PROBE_NAME_EN = "IT search probe product";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired private TestRestTemplate rest;
     @Autowired private ProductRepository productRepository;
+    @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private SeriesRepository seriesRepository;
+    @Autowired private SeriesTranslationRepository seriesTranslationRepository;
     @Autowired private NewsRepository newsRepository;
+    @Autowired private NewsTranslationRepository newsTranslationRepository;
     @Autowired private CaseRepository caseRepository;
+    @Autowired private CaseTranslationRepository caseTranslationRepository;
+    @Autowired private UserRepository userRepository;
 
+    private String adminToken;
     private Long productId;
+    private Long searchProbeId;
     private Long newsPublishedId;
     private Long newsDraftId;
     private Long casePublishedId;
@@ -97,25 +159,31 @@ class PublicContentIntegrationTest {
      */
     @BeforeEach
     void seed() {
+        // 管理端搜索用例需要 ADMIN **真凭证**（/api/products/admin/** 需 ADMIN）：幂等造用户 +
+        // 签一个 ver=0 的 ADMIN token（口径与 AuthTestSupport / TranslationEndpointIntegrationTest 一致）。
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        adminToken = token(ADMIN_EMAIL, "ADMIN", 0L, Duration.ofHours(1));
+
         Series series = seriesRepository.findAll().stream()
                 .filter(s -> SERIES_SLUG.equals(s.getSlug()))
                 .findFirst()
                 .orElseGet(() -> {
                     Series s = new Series();
-                    s.setName("IT 测试系列");
-                    s.setNameEn("IT Test Series");
                     s.setSlug(SERIES_SLUG);
                     s.setVersion(0L);
                     return seriesRepository.save(s);
                 });
+        // V9 起系列名称在翻译表里：zh/en 标 reviewed（公开读经 seriesTranslations 反规范化可见），
+        // 另加一条 ru 草稿——公开产品接口的 seriesTranslations 必须把它滤掉（与产品译文同口径）。
+        ensureSeriesTranslation(series.getId(), "zh", SERIES_NAME_CN, ReviewStatus.REVIEWED);
+        ensureSeriesTranslation(series.getId(), "en", SERIES_NAME_EN, ReviewStatus.REVIEWED);
+        ensureSeriesTranslation(series.getId(), "ru", SERIES_NAME_RU_DRAFT, ReviewStatus.DRAFT);
 
         productId = productRepository.findByCompanyCode(PRODUCT_CODE)
                 .map(Product::getId)
                 .orElseGet(() -> {
                     Product p = new Product();
                     p.setCompanyCode(PRODUCT_CODE);
-                    p.setNameCn("IT 测试产品");
-                    p.setNameEn("IT Test Product");
                     p.setInstallationMethod("screw");
                     p.setMaterial("steel");
                     p.setSeries(series);
@@ -128,41 +196,252 @@ class PublicContentIntegrationTest {
                     p.setUpdatedAt(LocalDateTime.now());
                     return productRepository.save(p).getId();
                 });
+        // 名称/描述迁到翻译表：zh/en 标 reviewed（对外可见），另加一条 ru 草稿（机翻待校对，对外不可见）。
+        ensureTranslation(productId, "zh", PRODUCT_NAME_CN, PRODUCT_DESCRIPTION_CN, ReviewStatus.REVIEWED);
+        ensureTranslation(productId, "en", PRODUCT_NAME_EN, PRODUCT_DESCRIPTION_EN, ReviewStatus.REVIEWED);
+        ensureTranslation(productId, "ru", PRODUCT_NAME_RU_DRAFT, PRODUCT_DESCRIPTION_RU_DRAFT, ReviewStatus.DRAFT);
 
+        // V10/V11 起新闻/案例的标题正文在翻译表里：zh 标题标 reviewed（公开读可见）。
         newsPublishedId = ensureNews(NEWS_PUBLISHED, "PUBLISHED");
         newsDraftId = ensureNews(NEWS_DRAFT, "DRAFT");
         casePublishedId = ensureCase(CASE_PUBLISHED, "PUBLISHED");
         caseDraftId = ensureCase(CASE_DRAFT, "DRAFT");
+
+        // 已发布的两条各附一条 ru **草稿**译文：公开读的 reviewed 过滤必须把它滤掉，
+        // 否则未校对的机翻内容会从公开接口漏给访客（与产品 ru 草稿同一口径）。
+        ensureNewsTranslation(newsPublishedId, "ru", NEWS_PUBLISHED_RU_DRAFT, ReviewStatus.DRAFT);
+        ensureCaseTranslation(casePublishedId, "ru", CASE_PUBLISHED_RU_DRAFT, ReviewStatus.DRAFT);
+
+        // B11 搜索回归探针：唯一命中词在一条 ru 译文里（默认 draft）。各用例自己再翻转状态。
+        searchProbeId = ensureSearchProbe();
     }
 
     /**
-     * 幂等地取到一条新闻的 id：存在就查出来，不存在才新建。
+     * 幂等地取到一条新闻的 id：存在就查出来，不存在才新建（连同它的 zh reviewed 译文）。
      *
      * <p>注意**不能**写成"先 noneMatch 判存在、再 save"，然后把 save 的返回值当 id——
      * 同一个 Spring 上下文被复用、`@BeforeEach` 会跑第二次，那时 noneMatch 为 false、
      * 整段跳过，id 字段就留在 null 上，后面所有 `/{id}` 请求都会变成 404 而**看起来像是
      * 接口坏了**。这里每次运行都重新解析 id，才与上下文缓存无关。
+     *
+     * <p>V10 起标题不再是实体字段，改用"该新闻是否已有 zh 译文标题"来认领同一条记录
+     * （与系列用 slug 认领同理）。
      */
-    private Long ensureNews(String title, String status) {
+    private Long ensureNews(String zhTitle, String status) {
         return newsRepository.findAll().stream()
-                .filter(n -> title.equals(n.getTitle()))
+                .filter(n -> hasNewsTranslation(n.getId(), "zh", zhTitle))
                 .findFirst()
                 .map(NewsEntity::getId)
-                .orElseGet(() -> newsRepository.save(news(title, status)).getId());
+                .orElseGet(() -> {
+                    NewsEntity saved = newsRepository.save(news(status));
+                    ensureNewsTranslation(saved.getId(), "zh", zhTitle, ReviewStatus.REVIEWED);
+                    return saved.getId();
+                });
     }
 
-    private Long ensureCase(String title, String status) {
+    private Long ensureCase(String zhTitle, String status) {
         return caseRepository.findAll().stream()
-                .filter(c -> title.equals(c.getTitle()))
+                .filter(c -> hasCaseTranslation(c.getId(), "zh", zhTitle))
                 .findFirst()
                 .map(CaseEntity::getId)
-                .orElseGet(() -> caseRepository.save(caseItem(title, status)).getId());
+                .orElseGet(() -> {
+                    CaseEntity saved = caseRepository.save(caseItem(status));
+                    ensureCaseTranslation(saved.getId(), "zh", zhTitle, ReviewStatus.REVIEWED);
+                    return saved.getId();
+                });
     }
 
-    private NewsEntity news(String title, String status) {
+    private boolean hasNewsTranslation(Long newsId, String lang, String title) {
+        return newsTranslationRepository.findByNewsId(newsId).stream()
+                .anyMatch(t -> lang.equals(t.getLang()) && title.equals(t.getTitle()));
+    }
+
+    private boolean hasCaseTranslation(Long caseId, String lang, String title) {
+        return caseTranslationRepository.findByCaseId(caseId).stream()
+                .anyMatch(t -> lang.equals(t.getLang()) && title.equals(t.getTitle()));
+    }
+
+    /**
+     * 幂等地为产品补一条语言行（存在则跳过）。同一个 Spring 上下文会被复用、{@code @BeforeEach}
+     * 会跑第二次，重复插入会撞 {@code uk_product_translations_product_lang} 唯一键。
+     */
+    private void ensureTranslation(Long pid, String lang, String name, String description, ReviewStatus status) {
+        boolean exists = translationRepository.findByProductId(pid).stream()
+                .anyMatch(t -> lang.equals(t.getLang()));
+        if (exists) {
+            return;
+        }
+        ProductTranslation t = new ProductTranslation();
+        t.setProduct(productRepository.getReferenceById(pid));
+        t.setLang(lang);
+        t.setName(name);
+        t.setDescription(description);
+        t.setReviewStatus(status);
+        translationRepository.save(t);
+    }
+
+    /**
+     * 幂等地为系列补一条语言行（存在则跳过）。理由同 {@link #ensureTranslation}：
+     * 同一个 Spring 上下文被复用、{@code @BeforeEach} 会跑第二次，重复插入会撞
+     * {@code uk_series_translations_series_lang} 唯一键。
+     */
+    private void ensureSeriesTranslation(Long sid, String lang, String name, ReviewStatus status) {
+        boolean exists = seriesTranslationRepository.findBySeriesId(sid).stream()
+                .anyMatch(t -> lang.equals(t.getLang()));
+        if (exists) {
+            return;
+        }
+        SeriesTranslation t = new SeriesTranslation();
+        t.setSeries(seriesRepository.getReferenceById(sid));
+        t.setLang(lang);
+        t.setName(name);
+        t.setReviewStatus(status);
+        seriesTranslationRepository.save(t);
+    }
+
+    /**
+     * 幂等地为新闻补一条语言行（存在则跳过）。理由同 {@link #ensureTranslation}：
+     * 同一个 Spring 上下文被复用、{@code @BeforeEach} 会跑第二次，重复插入会撞
+     * {@code uk_news_translations_news_lang} 唯一键。
+     */
+    private void ensureNewsTranslation(Long newsId, String lang, String title, ReviewStatus status) {
+        boolean exists = newsTranslationRepository.findByNewsId(newsId).stream()
+                .anyMatch(t -> lang.equals(t.getLang()));
+        if (exists) {
+            return;
+        }
+        NewsTranslation t = new NewsTranslation();
+        t.setNews(newsRepository.getReferenceById(newsId));
+        t.setLang(lang);
+        t.setTitle(title);
+        t.setContent("正文");
+        t.setReviewStatus(status);
+        newsTranslationRepository.save(t);
+    }
+
+    /** 幂等地为案例补一条语言行（存在则跳过）。理由同 {@link #ensureNewsTranslation}。 */
+    private void ensureCaseTranslation(Long caseId, String lang, String title, ReviewStatus status) {
+        boolean exists = caseTranslationRepository.findByCaseId(caseId).stream()
+                .anyMatch(t -> lang.equals(t.getLang()));
+        if (exists) {
+            return;
+        }
+        CaseTranslation t = new CaseTranslation();
+        t.setCaseEntity(caseRepository.getReferenceById(caseId));
+        t.setLang(lang);
+        t.setTitle(title);
+        t.setDescription("描述");
+        t.setReviewStatus(status);
+        caseTranslationRepository.save(t);
+    }
+
+    /**
+     * 幂等地建出搜索回归探针产品（id 每次重新解析，理由见 {@link #ensureNews}）。
+     *
+     * <p>zh/en 名称**不含**关键词（避免非目标命中）；关键词只存在于 ru 行，初始为 draft。
+     * 注意这里刻意不给它单独的 series，复用主测试系列即可——搜索不涉及系列名。
+     */
+    private Long ensureSearchProbe() {
+        Long pid = productRepository.findByCompanyCode(SEARCH_PROBE_CODE)
+                .map(Product::getId)
+                .orElseGet(() -> {
+                    Series series = seriesRepository.findAll().stream()
+                            .filter(s -> SERIES_SLUG.equals(s.getSlug()))
+                            .findFirst()
+                            .orElse(null);
+                    Product p = new Product();
+                    p.setCompanyCode(SEARCH_PROBE_CODE);
+                    p.setInstallationMethod("screw");
+                    p.setMaterial("steel");
+                    p.setSeries(series);
+                    p.setSubtype("");
+                    p.setStatus("正常");
+                    p.setCreator("it-search-probe");
+                    p.setVersion(0L);
+                    p.setCreatedAt(LocalDateTime.now());
+                    p.setUpdatedAt(LocalDateTime.now());
+                    return productRepository.save(p).getId();
+                });
+        ensureTranslation(pid, "zh", SEARCH_PROBE_NAME_CN, "探针中文描述", ReviewStatus.REVIEWED);
+        ensureTranslation(pid, "en", SEARCH_PROBE_NAME_EN, "probe en description", ReviewStatus.REVIEWED);
+        ensureTranslation(pid, "ru", SEARCH_PROBE_KEYWORD, "探针俄文描述", ReviewStatus.DRAFT);
+        return pid;
+    }
+
+    /**
+     * 把搜索探针那条 ru 译文（唯一含关键词的行）的校对状态设为指定值。
+     *
+     * <p>每个用例自己设一次，使断言与"上下文复用 / 用例执行顺序"无关——不依赖 {@code @BeforeEach}
+     * 里那次初始状态。
+     */
+    private void setProbeKeywordStatus(ReviewStatus status) {
+        ProductTranslation row = translationRepository.findByProductId(searchProbeId).stream()
+                .filter(t -> "ru".equals(t.getLang()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("搜索探针的 ru 译文行应存在"));
+        row.setReviewStatus(status);
+        translationRepository.save(row);
+    }
+
+    /**
+     * 公开搜索，返回结果集里所有产品的 id。
+     *
+     * <p>判定用的是结果**集**（哪些产品被返回），不是响应体里的译文——回归的本质是"未校对内容
+     * 影响了公开结果集"，响应体早已被 {@code stripUnreviewedTranslations} 剥干净，看正文看不出来。
+     */
+    private List<Long> searchIds(String keyword) {
+        JsonNode content = getJson("/api/products/search?keyword=" + keyword)
+                .path("data").path("content");
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode node : content) {
+            ids.add(node.path("id").asLong());
+        }
+        return ids;
+    }
+
+    /**
+     * 公开**列表**端点（{@code GET /api/products?search=}）的结果集 id。
+     *
+     * <p>与 {@link #searchIds} 是**两个不同的公开搜索面**：前者走 {@code /api/products/search}
+     * （专用搜索端点），本条走 {@code /api/products} 的 {@code search} 参数（列表端点复用同一编排）。
+     * 二者都必须只命中 reviewed——只测其中一个，另一个把 scope 写错（传 ADMIN）就测不出来。
+     */
+    private List<Long> publicListSearchIds(String keyword) {
+        JsonNode content = getJson("/api/products?search=" + keyword + "&size=200")
+                .path("data").path("content");
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode node : content) {
+            ids.add(node.path("id").asLong());
+        }
+        return ids;
+    }
+
+    /**
+     * 管理端列表端点（{@code GET /api/products/admin/list?search=}）的结果集 id（需 ADMIN 真凭证）。
+     *
+     * <p>判定同样看结果**集**（哪些产品被返回），不是响应体译文——管理端本就返回完整字段。
+     */
+    private List<Long> adminSearchIds(String keyword) {
+        HttpEntity<?> entity = new HttpEntity<>(bearer(adminToken));
+        ResponseEntity<String> resp = rest.exchange(
+                "/api/products/admin/list?search=" + keyword + "&size=200",
+                HttpMethod.GET, entity, String.class);
+        assertEquals(200, resp.getStatusCode().value(), "管理端搜索应返回 200（凭证/权限正确时）");
+        try {
+            JsonNode content = JSON.readTree(resp.getBody()).path("data").path("content");
+            List<Long> ids = new ArrayList<>();
+            for (JsonNode node : content) {
+                ids.add(node.path("id").asLong());
+            }
+            return ids;
+        } catch (Exception e) {
+            throw new AssertionError("响应不是合法 JSON：" + resp.getBody(), e);
+        }
+    }
+
+    /** V10 起标题正文在翻译表，实体上只保留非可译字段（category/image/status/...）。 */
+    private NewsEntity news(String status) {
         NewsEntity n = new NewsEntity();
-        n.setTitle(title);
-        n.setContent("正文");
         n.setCategory("company");
         n.setStatus(status);
         n.setVersion(0L);
@@ -171,10 +450,9 @@ class PublicContentIntegrationTest {
         return n;
     }
 
-    private CaseEntity caseItem(String title, String status) {
+    /** V11 起标题描述在翻译表，实体上只保留非可译字段（sector/image/status/...）。 */
+    private CaseEntity caseItem(String status) {
         CaseEntity c = new CaseEntity();
-        c.setTitle(title);
-        c.setDescription("描述");
         c.setSector("office");
         c.setStatus(status);
         c.setVersion(0L);
@@ -247,6 +525,116 @@ class PublicContentIntegrationTest {
     }
 
     @Test
+    @DisplayName("公开产品详情：translations 里只返回 reviewed 的翻译，name/description 原样可见")
+    void publicProductDetailExposesReviewedTranslations() {
+        JsonNode data = getJson("/api/products/" + productId).path("data");
+
+        JsonNode translations = data.path("translations");
+        assertTrue(translations.isObject(), "公开响应应含 translations 对象：" + data);
+        assertTrue(translations.has("en"), "公开响应应含 translations.en：" + data);
+
+        JsonNode en = translations.path("en");
+        assertEquals(PRODUCT_NAME_EN, en.path("name").asText());
+        assertEquals(PRODUCT_DESCRIPTION_EN, en.path("description").asText());
+        assertEquals("reviewed", en.path("reviewStatus").asText());
+
+        // zh 同样可见（回退链的最后一跳）。
+        assertEquals(PRODUCT_NAME_CN, translations.path("zh").path("name").asText());
+        assertEquals("reviewed", translations.path("zh").path("reviewStatus").asText());
+    }
+
+    @Test
+    @DisplayName("公开产品详情：draft（机翻待校对）翻译对前台不可见——stripUnreviewedTranslations 生效")
+    void publicProductDetailHidesDraftTranslations() {
+        JsonNode translations = getJson("/api/products/" + productId).path("data").path("translations");
+
+        // 种下的 ru 是 draft：公开读必须把它滤掉，前端据此走回退链，而不是展示未校对内容。
+        assertFalse(translations.has("ru"),
+                "draft 翻译不得出现在公开接口，实际：" + translations);
+        // 反证：同一响应里 reviewed 的 en 仍在（否则"什么都不返回"也能通过上面那条）。
+        assertTrue(translations.has("en"), "reviewed 的 en 必须仍在：" + translations);
+    }
+
+    @Test
+    @DisplayName("公开产品详情：系列译文 seriesTranslations 反规范化下发，且 slug 作为语言无关键可见")
+    void publicProductDetailExposesSeriesTranslations() {
+        JsonNode data = getJson("/api/products/" + productId).path("data");
+
+        // V9 起系列名不再是 products 响应的扁平字段，而是 seriesTranslations[lang] 值对象——
+        // 详情页据此渲染系列名，无需再发一次 GET /api/series。
+        JsonNode seriesTranslations = data.path("seriesTranslations");
+        assertTrue(seriesTranslations.isObject(), "公开响应应含 seriesTranslations 对象：" + data);
+        assertEquals(SERIES_NAME_CN, seriesTranslations.path("zh").path("name").asText());
+        assertEquals(SERIES_NAME_EN, seriesTranslations.path("en").path("name").asText());
+        assertEquals("reviewed", seriesTranslations.path("en").path("reviewStatus").asText());
+
+        // draft 的系列 ru 译文对公开读不可见（stripUnreviewedSeriesTranslations 生效）——
+        // 否则"未校对的机翻系列名"会从反规范化这条侧路泄漏到前台。
+        assertFalse(seriesTranslations.has("ru"),
+                "draft 系列译文不得出现在公开产品接口的 seriesTranslations，实际：" + seriesTranslations);
+
+        // seriesSlug 仍随产品下发：前台按 slug（而非本地化名称）过滤系列，使 10 种语言共用一个 URL。
+        assertEquals(SERIES_SLUG, data.path("seriesSlug").asText());
+    }
+
+    // ==================== 公开搜索 × draft（B11 回归）====================
+
+    @Test
+    @DisplayName("公开搜索：唯一命中词只在 draft 译文里 → 结果集**不得**包含该产品（B11 回归）")
+    void searchIgnoresDraftOnlyTranslation() {
+        setProbeKeywordStatus(ReviewStatus.DRAFT);
+
+        List<Long> ids = searchIds(SEARCH_PROBE_KEYWORD);
+
+        assertFalse(ids.contains(searchProbeId),
+                "关键词只存在于 draft 译文时，公开搜索不得把该产品带进结果集——否则访客能用"
+                        + "只存在于草稿里的词搜出商品，把 draft 当成'存在性探针'。实际返回 ids=" + ids);
+    }
+
+    @Test
+    @DisplayName("公开搜索：同一关键词翻成 reviewed 后 → 结果集**必须**包含该产品（对照，证明条件真生效）")
+    void searchHitsReviewedTranslation() {
+        setProbeKeywordStatus(ReviewStatus.REVIEWED);
+
+        List<Long> ids = searchIds(SEARCH_PROBE_KEYWORD);
+
+        assertTrue(ids.contains(searchProbeId),
+                "同一关键词翻成 reviewed 后，公开搜索必须能搜到该产品——否则条件把正常命中一起干掉了。"
+                        + "实际返回 ids=" + ids);
+    }
+
+    @Test
+    @DisplayName("公开**列表**（GET /api/products?search=）：唯一命中词只在 draft 译文里 → 结果集**不得**包含该产品")
+    void publicListSearchIgnoresDraftOnlyTranslation() {
+        // 第二个公开搜索面：/api/products 的 search 参数（与 /api/products/search 共用同一编排）。
+        // 它同样必须传 ProductSearchScope.PUBLIC，否则 draft 从这里漏成公开结果集的存在性探针。
+        setProbeKeywordStatus(ReviewStatus.DRAFT);
+
+        List<Long> ids = publicListSearchIds(SEARCH_PROBE_KEYWORD);
+
+        assertFalse(ids.contains(searchProbeId),
+                "公开列表 ?search= 命中了 draft 译文 → draft 变成公开结果集的存在性探针（B11 回归）。"
+                        + " 公开端点 getAllProducts 必须传 ProductSearchScope.PUBLIC。实际返回 ids=" + ids);
+    }
+
+    @Test
+    @DisplayName("管理端搜索：唯一命中词只在 draft 译文里 → 结果集**必须**包含该产品（运营复核流程：机翻 draft → 后台搜到 → 校对）")
+    void adminSearchHitsDraftOnlyTranslation() {
+        // 关键词只存在于探针的 ru 行，且该行为 draft：公开搜索搜不到（见上面两条公开用例），
+        // 但管理端**必须**搜得到，否则运营用 draft 译名找不到刚生成的产品，复核流程被自己堵死。
+        setProbeKeywordStatus(ReviewStatus.DRAFT);
+
+        assertTrue(adminSearchIds(SEARCH_PROBE_KEYWORD).contains(searchProbeId),
+                "管理端搜索未命中 draft 译文 → /admin/list 仍走了公开查询（searchByKeyword），"
+                        + " 运营搜不到刚机翻出来的草稿。");
+
+        // 防空转：换一个绝不存在的关键词，管理端结果集里不得出现探针产品——否则上面的"命中"
+        // 可能只是 search 参数被忽略、返回了全量列表（用例假绿）。
+        assertFalse(adminSearchIds("ZzNoSuchKeywordTokenXyz").contains(searchProbeId),
+                "不存在的关键词仍命中探针产品 → 管理端搜索根本没按关键词过滤（用例假绿）。");
+    }
+
+    @Test
     @DisplayName("公开案例 / 新闻：只返回已发布，草稿不可见")
     void publicListsHideDrafts() {
         String cases = rest.getForEntity("/api/public/cases", String.class).getBody();
@@ -260,13 +648,44 @@ class PublicContentIntegrationTest {
         assertFalse(news.contains(NEWS_DRAFT), "草稿新闻不得出现在公开接口：" + news);
     }
 
+    @Test
+    @DisplayName("公开新闻详情：draft（机翻待校对）译文对前台不可见——stripUnreviewedTranslations 生效")
+    void publicNewsDetailHidesDraftTranslations() {
+        JsonNode translations = getJson("/api/public/news/" + newsPublishedId).path("data").path("translations");
+
+        assertTrue(translations.isObject(), "公开新闻响应应含 translations 对象：" + translations);
+        assertEquals(NEWS_PUBLISHED, translations.path("zh").path("title").asText());
+        assertEquals("reviewed", translations.path("zh").path("reviewStatus").asText());
+
+        // 种下的 ru 是 draft：公开读必须把它滤掉，否则未校对的机翻新闻会直接展示给访客。
+        assertFalse(translations.has("ru"),
+                "draft 译文不得出现在公开新闻接口，实际：" + translations);
+        // 反证：同一响应里 reviewed 的 zh 仍在。
+        assertTrue(translations.has("zh"), "reviewed 的 zh 必须仍在：" + translations);
+    }
+
+    @Test
+    @DisplayName("公开案例详情：draft（机翻待校对）译文对前台不可见——stripUnreviewedTranslations 生效")
+    void publicCaseDetailHidesDraftTranslations() {
+        JsonNode translations = getJson("/api/public/cases/" + casePublishedId).path("data").path("translations");
+
+        assertTrue(translations.isObject(), "公开案例响应应含 translations 对象：" + translations);
+        assertEquals(CASE_PUBLISHED, translations.path("zh").path("title").asText());
+        assertEquals("reviewed", translations.path("zh").path("reviewStatus").asText());
+
+        assertFalse(translations.has("ru"),
+                "draft 译文不得出现在公开案例接口，实际：" + translations);
+        assertTrue(translations.has("zh"), "reviewed 的 zh 必须仍在：" + translations);
+    }
+
     // ==================== OP-09：公开单条接口 ====================
 
     @Test
     @DisplayName("公开新闻单条：已发布 → 200，且字段集合与列表里的同一条**完全一致**")
     void publicNewsDetailMatchesListShape() {
         JsonNode detail = getJson("/api/public/news/" + newsPublishedId).path("data");
-        assertEquals(NEWS_PUBLISHED, detail.path("title").asText());
+        // V10 起标题在 translations.zh.title 里（不再是扁平字段）。
+        assertEquals(NEWS_PUBLISHED, detail.path("translations").path("zh").path("title").asText());
         assertEquals(newsPublishedId.longValue(), detail.path("id").asLong());
 
         // 从列表里捞出同一条做对照。防空转：捞不到就说明种数据/接口有问题，必须红。
@@ -290,7 +709,8 @@ class PublicContentIntegrationTest {
         // 漏加 "/api/public/cases/*" 的话这里会是 401，而本地带 token 自测完全正常。
         JsonNode data = getJson("/api/public/cases/" + casePublishedId).path("data");
 
-        assertEquals(CASE_PUBLISHED, data.path("title").asText());
+        // V11 起标题在 translations.zh.title 里（不再是扁平字段）。
+        assertEquals(CASE_PUBLISHED, data.path("translations").path("zh").path("title").asText());
         assertEquals(casePublishedId.longValue(), data.path("id").asLong());
     }
 

@@ -2,12 +2,20 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
+import com.klearvoy.common.ProductSearchScope;
+import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
+import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.dto.response.ProductTranslationResponse;
+import com.klearvoy.dto.response.SeriesTranslationResponse;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.Series;
+import com.klearvoy.entity.SeriesTranslation;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.util.Csv;
 import com.klearvoy.exception.ResourceNotFoundException;
@@ -15,7 +23,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
+import com.klearvoy.repository.SeriesTranslationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,15 +33,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final ProductTranslationRepository translationRepository;
     private final SeriesRepository seriesRepository;
+    private final SeriesTranslationRepository seriesTranslationRepository;
     private final DictLookupService dictLookupService;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
@@ -45,19 +63,205 @@ public class ProductService {
         return dictLookupService.installationMethodNameMap();
     }
 
+    // ==================== 翻译装载 / 组装 ====================
+
+    /**
+     * 批量装载一批产品的翻译行，按 productId 分组（一次查询，避免列表页 N+1）。
+     *
+     * <p>{@code t.getProduct().getId()} 读的是 LAZY 代理的标识符，不会触发额外查询。
+     */
+    private Map<Long, Map<String, ProductTranslationResponse>> loadTranslations(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = products.stream().map(Product::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, ProductTranslationResponse>> grouped = new HashMap<>();
+        for (ProductTranslation row : translationRepository.findByProductIdIn(ids)) {
+            grouped.computeIfAbsent(row.getProduct().getId(), k -> new LinkedHashMap<>())
+                    .put(row.getLang(), ProductTranslationResponse.fromEntity(row));
+        }
+        return grouped;
+    }
+
+    /**
+     * 批量装载一批产品所属**系列**的译文行，按 seriesId 分组（一次查询，避免列表页 N+1）。
+     *
+     * <p>V9 起 series 的名称在 {@code series_translations} 里，产品响应要带 {@code seriesTranslations}
+     * （反规范化），故与产品译文一样批量装载，而不是逐条查。
+     */
+    private Map<Long, Map<String, SeriesTranslationResponse>> loadSeriesTranslations(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> seriesIds = products.stream()
+                .map(Product::getSeries)
+                .filter(Objects::nonNull)
+                .map(Series::getId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (seriesIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, SeriesTranslationResponse>> grouped = new HashMap<>();
+        for (SeriesTranslation row : seriesTranslationRepository.findBySeriesIdIn(seriesIds)) {
+            grouped.computeIfAbsent(row.getSeries().getId(), k -> new LinkedHashMap<>())
+                    .put(row.getLang(), SeriesTranslationResponse.fromEntity(row));
+        }
+        return grouped;
+    }
+
+    private Map<String, ProductTranslationResponse> translationsOf(Product product) {
+        return loadTranslations(List.of(product)).getOrDefault(product.getId(), Collections.emptyMap());
+    }
+
+    private Map<String, SeriesTranslationResponse> seriesTranslationsOf(Product product) {
+        if (product.getSeries() == null) {
+            return Collections.emptyMap();
+        }
+        return loadSeriesTranslations(List.of(product))
+                .getOrDefault(product.getSeries().getId(), Collections.emptyMap());
+    }
+
+    /** 用已装载的翻译组装响应。 */
+    private ProductResponse toResponse(Product product, Map<String, ProductTranslationResponse> translations) {
+        return ProductResponse.fromEntity(product, getMaterialNameMap(), getInstallationMethodNameMap(),
+                translations, seriesTranslationsOf(product));
+    }
+
+    /** 操作日志用的显示名：优先 zh，其次 en（名称恒非空，V8 保证每产品有 zh+en 行）。 */
+    private String displayName(Map<String, ProductTranslationResponse> translations) {
+        for (String lang : List.of("zh", "en")) {
+            ProductTranslationResponse entry = translations.get(lang);
+            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
+                return entry.getName();
+            }
+        }
+        return "(未命名)";
+    }
+
+    // ==================== 翻译写入（upsert / 删除）====================
+
+    /**
+     * 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。
+     */
+    private void validateLangs(Map<String, ProductTranslationRequest> translations) {
+        if (translations == null) {
+            return;
+        }
+        for (String lang : translations.keySet()) {
+            if (!SupportedLangs.isSupported(lang)) {
+                throw new BusinessException("不支持的语言代码：" + lang);
+            }
+        }
+    }
+
+    private boolean hasBlankName(Map<String, ProductTranslationRequest> translations, String lang) {
+        if (translations == null) {
+            return true;
+        }
+        ProductTranslationRequest entry = translations.get(lang);
+        return entry == null || entry.getName() == null || entry.getName().isBlank();
+    }
+
+    /** 创建：zh 与 en 名称都必须非空（延续旧 @NotBlank 不变量）。 */
+    private void validateForCreate(Map<String, ProductTranslationRequest> translations) {
+        validateLangs(translations);
+        if (hasBlankName(translations, "zh")) {
+            throw new BusinessException("产品中文名称不能为空");
+        }
+        if (hasBlankName(translations, "en")) {
+            throw new BusinessException("产品英文名称不能为空");
+        }
+    }
+
+    /** 更新：请求里**出现**的 zh/en 名称不可为空（不可清空）；未出现则不动。 */
+    private void validateForUpdate(Map<String, ProductTranslationRequest> translations) {
+        validateLangs(translations);
+        if (translations == null) {
+            return;
+        }
+        if (translations.containsKey("zh") && hasBlankName(translations, "zh")) {
+            throw new BusinessException("产品中文名称不能为空（不可清空）");
+        }
+        if (translations.containsKey("en") && hasBlankName(translations, "en")) {
+            throw new BusinessException("产品英文名称不能为空（不可清空）");
+        }
+    }
+
+    /**
+     * 按请求里的 translations 做 upsert / 删除。语义（设计文档 §3.6）：
+     * <ul>
+     *   <li>键未出现 → 该语言不动；</li>
+     *   <li>名非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
+     *   <li>名为空 → 删除该语言行（zh/en 已在校验阶段拦下，不会走到这里）。</li>
+     * </ul>
+     * 编辑内容**不**改已存在行的校对状态——否则"改个错别字"会把已校对打成待校对、前台语言瞬间消失。
+     */
+    private void applyTranslations(Product product, Map<String, ProductTranslationRequest> requested) {
+        if (requested == null || requested.isEmpty()) {
+            return;
+        }
+        Map<String, ProductTranslation> existing = translationRepository.findByProductId(product.getId())
+                .stream()
+                .collect(Collectors.toMap(ProductTranslation::getLang, t -> t, (a, b) -> a, LinkedHashMap::new));
+
+        for (Map.Entry<String, ProductTranslationRequest> entry : requested.entrySet()) {
+            String lang = entry.getKey();
+            ProductTranslationRequest req = entry.getValue();
+            String name = (req == null || req.getName() == null) ? "" : req.getName().trim();
+            ProductTranslation row = existing.get(lang);
+
+            if (name.isEmpty()) {
+                if (row != null) {
+                    translationRepository.delete(row);
+                }
+                continue;
+            }
+
+            if (row == null) {
+                row = new ProductTranslation();
+                row.setProduct(product);
+                row.setLang(lang);
+                // 手写新增 = 人工内容 = 已校对
+                row.setReviewStatus(ReviewStatus.REVIEWED);
+            }
+            row.setName(name);
+            row.setDescription(req.getDescription());
+            translationRepository.save(row);
+        }
+    }
+
+    /** 复制产品时把源产品的翻译行一并复制（保留各自校对状态）。 */
+    private void copyTranslations(Product source, Product target) {
+        for (ProductTranslation row : translationRepository.findByProductId(source.getId())) {
+            ProductTranslation copy = new ProductTranslation();
+            copy.setProduct(target);
+            copy.setLang(row.getLang());
+            copy.setName(row.getName());
+            copy.setDescription(row.getDescription());
+            copy.setReviewStatus(row.getReviewStatus());
+            translationRepository.save(copy);
+        }
+    }
+
+    // ==================== 业务 ====================
+
     @Transactional
     public ProductResponse createProduct(ProductCreateRequest request) {
         if (productRepository.existsByCompanyCode(request.getCompanyCode())) {
             throw new BusinessException("产品编码已存在");
         }
+        validateForCreate(request.getTranslations());
 
         Series series = seriesRepository.findById(request.getSeriesId())
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
 
         Product product = new Product();
         product.setCompanyCode(request.getCompanyCode());
-        product.setNameCn(request.getNameCn());
-        product.setNameEn(request.getNameEn());
         product.setInstallationMethod(request.getInstallationMethod());
         product.setMaterial(request.getMaterial());
         product.setSeries(series);
@@ -75,10 +279,13 @@ public class ProductService {
         }
 
         Product savedProduct = productRepository.save(product);
-        logService.log("CREATE", "PRODUCT", savedProduct.getId(), savedProduct.getNameCn(),
-                "创建产品：" + savedProduct.getNameCn() + " (" + savedProduct.getCompanyCode() + ")");
-        return ProductResponse.fromEntity(savedProduct,
-                getMaterialNameMap(), getInstallationMethodNameMap());
+        applyTranslations(savedProduct, request.getTranslations());
+
+        Map<String, ProductTranslationResponse> translations = translationsOf(savedProduct);
+        String name = displayName(translations);
+        logService.log("CREATE", "PRODUCT", savedProduct.getId(), name,
+                "创建产品：" + name + " (" + savedProduct.getCompanyCode() + ")");
+        return toResponse(savedProduct, translations);
     }
 
     @Transactional
@@ -96,8 +303,6 @@ public class ProductService {
 
         Product copy = new Product();
         copy.setCompanyCode(newCode);
-        copy.setNameCn(source.getNameCn());
-        copy.setNameEn(source.getNameEn());
         copy.setInstallationMethod(source.getInstallationMethod());
         copy.setMaterial(source.getMaterial());
         copy.setSeries(source.getSeries());
@@ -109,9 +314,14 @@ public class ProductService {
         copy.setImagePaths(source.getImagePaths());
 
         Product saved = productRepository.save(copy);
-        logService.log("CREATE", "PRODUCT", saved.getId(), saved.getNameCn(),
-                "复制产品：" + source.getNameCn() + " → " + saved.getNameCn() + " (" + saved.getCompanyCode() + ")");
-        return ProductResponse.fromEntity(saved, getMaterialNameMap(), getInstallationMethodNameMap());
+        copyTranslations(source, saved);
+
+        Map<String, ProductTranslationResponse> translations = translationsOf(saved);
+        String name = displayName(translations);
+        String sourceName = displayName(translationsOf(source));
+        logService.log("CREATE", "PRODUCT", saved.getId(), name,
+                "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
+        return toResponse(saved, translations);
     }
 
     private String toJson(List<String> paths) {
@@ -125,22 +335,24 @@ public class ProductService {
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.findAll(pageable)
-                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+        Page<Product> page = productRepository.findAll(pageable);
+        var translations = loadTranslations(page.getContent());
+        var seriesTranslations = loadSeriesTranslations(page.getContent());
+        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
+                translations.getOrDefault(p.getId(), Collections.emptyMap()),
+                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
 
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
-        return ProductResponse.fromEntity(product,
-                getMaterialNameMap(), getInstallationMethodNameMap());
+        return toResponse(product, translationsOf(product));
     }
 
     public ProductResponse getProductByCompanyCode(String companyCode) {
         Product product = productRepository.findByCompanyCode(companyCode)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "companyCode", companyCode));
-        return ProductResponse.fromEntity(product,
-                getMaterialNameMap(), getInstallationMethodNameMap());
+        return toResponse(product, translationsOf(product));
     }
 
     @Transactional
@@ -151,13 +363,8 @@ public class ProductService {
         // OP-49 遗留：先比对版本再改字段。服务端是"先查后改"，事务内读到的永远是最新版本，
         // 因此只靠 @Version 挡不住"拿着旧表单提交"的覆盖——必须用客户端回传的版本号判定。
         VersionGuard.requireMatch(request.getVersion(), product.getVersion());
+        validateForUpdate(request.getTranslations());
 
-        if (request.getNameCn() != null) {
-            product.setNameCn(request.getNameCn());
-        }
-        if (request.getNameEn() != null) {
-            product.setNameEn(request.getNameEn());
-        }
         if (request.getInstallationMethod() != null) {
             product.setInstallationMethod(request.getInstallationMethod());
         }
@@ -192,10 +399,12 @@ public class ProductService {
         }
 
         Product updatedProduct = productRepository.save(product);
-        logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), updatedProduct.getNameCn(),
-                "更新产品：" + updatedProduct.getNameCn());
-        return ProductResponse.fromEntity(updatedProduct,
-                getMaterialNameMap(), getInstallationMethodNameMap());
+        applyTranslations(updatedProduct, request.getTranslations());
+
+        Map<String, ProductTranslationResponse> translations = translationsOf(updatedProduct);
+        String name = displayName(translations);
+        logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), name, "更新产品：" + name);
+        return toResponse(updatedProduct, translations);
     }
 
     @Transactional
@@ -203,6 +412,9 @@ public class ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
 
+        // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE，
+        // 显式删除保证 prod/test 行为一致。
+        translationRepository.deleteByProductId(id);
         productRepository.deleteById(id);
         // DB 提交后再清理产品封面/多图引用的 OSS 对象，避免删除产品留下孤儿图片
         for (String key : collectImageObjectKeys(product)) {
@@ -211,25 +423,54 @@ public class ProductService {
         logService.log("DELETE", "PRODUCT", id, null, "删除产品 (ID: " + id + ")");
     }
 
-    public Page<ProductResponse> searchProducts(String keyword, Pageable pageable) {
+    /**
+     * 关键字搜索。**可见范围由 {@code scope} 决定**：
+     * <ul>
+     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文
+     *       （{@code ProductRepository#searchByKeyword}）；</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文
+     *       （{@code ProductRepository#searchByKeywordIncludingDrafts}），
+     *       与后台列表、CSV 导出、运营复核流程同口径。</li>
+     * </ul>
+     *
+     * <p><b>为什么是枚举而不是 boolean</b>：调用点必须显式表态，理由见 {@code ProductSearchScope} 类注释。
+     * <b>本方法不做鉴权</b>：{@code scope} 由调用方按**端点公开性**决定；公开端点误传 {@code ADMIN}
+     * 就等于把 draft 泄漏成公开结果集（见 {@code ProductController#queryProducts}）。
+     */
+    public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.searchByKeyword(LikePattern.escape(keyword), pageable)
-                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+        String escaped = LikePattern.escape(keyword);
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.searchByKeywordIncludingDrafts(escaped, pageable)
+                : productRepository.searchByKeyword(escaped, pageable);
+        var translations = loadTranslations(page.getContent());
+        var seriesTranslations = loadSeriesTranslations(page.getContent());
+        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
+                translations.getOrDefault(p.getId(), Collections.emptyMap()),
+                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
 
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.findByMaterial(material, pageable)
-                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+        Page<Product> page = productRepository.findByMaterial(material, pageable);
+        var translations = loadTranslations(page.getContent());
+        var seriesTranslations = loadSeriesTranslations(page.getContent());
+        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
+                translations.getOrDefault(p.getId(), Collections.emptyMap()),
+                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
 
     public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.findByStatus(status, pageable)
-                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+        Page<Product> page = productRepository.findByStatus(status, pageable);
+        var translations = loadTranslations(page.getContent());
+        var seriesTranslations = loadSeriesTranslations(page.getContent());
+        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
+                translations.getOrDefault(p.getId(), Collections.emptyMap()),
+                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
 
     /**
@@ -239,10 +480,14 @@ public class ProductService {
     public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        return productRepository.findBySeriesId(seriesId, pageable)
-                .map(p -> ProductResponse.fromEntity(p, materialMap, installMap));
+        Page<Product> page = productRepository.findBySeriesId(seriesId, pageable);
+        var translations = loadTranslations(page.getContent());
+        var seriesTranslations = loadSeriesTranslations(page.getContent());
+        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
+                translations.getOrDefault(p.getId(), Collections.emptyMap()),
+                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
-    
+
     public boolean checkCompanyCodeExists(String companyCode) {
         return productRepository.existsByCompanyCode(companyCode);
     }
@@ -253,6 +498,9 @@ public class ProductService {
             throw new BusinessException("请选择要删除的产品");
         }
         List<Product> products = productRepository.findAllById(ids);
+        for (Long id : ids) {
+            translationRepository.deleteByProductId(id);
+        }
         productRepository.deleteAllById(ids);
         for (Product product : products) {
             for (String key : collectImageObjectKeys(product)) {
@@ -299,12 +547,19 @@ public class ProductService {
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
         List<Product> products;
         if (search != null && !search.isEmpty()) {
-            products = productRepository.searchByKeyword(LikePattern.escape(search), Pageable.unpaged()).getContent();
+            // 导出与后台列表同口径（含 draft）：运营要能导出他刚生成、还没校对的条目，
+            // 否则"导出 → 线下校对"这条路径同样被 reviewed-only 过滤堵死（见 ProductSearchScope）。
+            products = productRepository.searchByKeywordIncludingDrafts(LikePattern.escape(search), Pageable.unpaged()).getContent();
         } else if (category != null && !category.isEmpty() && !category.equals("all")) {
             products = productRepository.findByMaterial(category, Pageable.unpaged()).getContent();
         } else {
             products = productRepository.findAll();
         }
+
+        // 表头不变（仍导出 zh 名 + en 名两列）；名称从翻译表批量取，避免逐行查询。
+        Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(products);
+        // 系列名同样在翻译表里（V9 起 series.name 已删），批量取 zh 名填充"产品系列"列。
+        Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(products);
 
         java.io.PrintWriter writer = new java.io.PrintWriter(new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
 
@@ -312,18 +567,41 @@ public class ProductService {
         writer.println("编码,中文名称,英文名称,材质,安装方式,产品系列,子类型,状态,创建时间");
 
         for (Product p : products) {
+            Map<String, ProductTranslationResponse> tr = translations.getOrDefault(p.getId(), Collections.emptyMap());
             writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
                     Csv.escape(p.getCompanyCode()),
-                    Csv.escape(p.getNameCn()),
-                    Csv.escape(p.getNameEn()),
+                    Csv.escape(nameOfLang(tr, "zh")),
+                    Csv.escape(nameOfLang(tr, "en")),
                     Csv.escape(p.getMaterial()),
                     Csv.escape(p.getInstallationMethod()),
-                    Csv.escape(p.getSeries() != null ? p.getSeries().getName() : ""),
+                    Csv.escape(seriesNameOf(seriesTranslations, p)),
                     Csv.escape(p.getSubtype()),
                     Csv.escape(p.getStatus()),
                     p.getCreatedAt() != null ? p.getCreatedAt().toString() : ""
             );
         }
         writer.flush();
+    }
+
+    private String nameOfLang(Map<String, ProductTranslationResponse> translations, String lang) {
+        ProductTranslationResponse entry = translations.get(lang);
+        return entry == null || entry.getName() == null ? "" : entry.getName();
+    }
+
+    /** CSV 的"产品系列"列：取系列 zh 名（回退 en，再回退 slug）——V9 起 series.name 已删。 */
+    private String seriesNameOf(Map<Long, Map<String, SeriesTranslationResponse>> all, Product p) {
+        if (p.getSeries() == null) {
+            return "";
+        }
+        Map<String, SeriesTranslationResponse> tr =
+                all.getOrDefault(p.getSeries().getId(), Collections.emptyMap());
+        for (String lang : List.of("zh", "en")) {
+            SeriesTranslationResponse entry = tr.get(lang);
+            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
+                return entry.getName();
+            }
+        }
+        String slug = p.getSeries().getSlug();
+        return slug == null ? "" : slug;
     }
 }

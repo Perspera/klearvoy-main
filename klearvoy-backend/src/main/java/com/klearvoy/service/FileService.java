@@ -233,7 +233,7 @@ public class FileService {
         if (search == null || search.isBlank()) {
             return null;
         }
-        // OP-44：转义 LIKE 通配符（配合 FileRepository 的 ESCAPE '\'）——此前 `%%%` 会全表扫描放大
+        // OP-44：转义 LIKE 通配符（配合 FileRepository 的 ESCAPE '!'，见 LikePattern）——此前 `%%%` 会全表扫描放大
         return LikePattern.escape(search.toLowerCase());
     }
 

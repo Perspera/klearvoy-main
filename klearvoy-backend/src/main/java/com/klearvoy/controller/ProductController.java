@@ -1,11 +1,15 @@
 
 package com.klearvoy.controller;
 
+import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.dto.response.ProductTranslationResponse;
+import com.klearvoy.dto.response.SeriesTranslationResponse;
 import com.klearvoy.service.ProductService;
 import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,6 +26,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,8 +61,9 @@ public class ProductController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long seriesId) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId);
-        stripInternal(response);
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId,
+                ProductSearchScope.PUBLIC);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -65,7 +71,7 @@ public class ProductController {
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductById(@PathVariable Long id) {
         ProductResponse response = productService.getProductById(id);
-        stripInternal(response);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -81,7 +87,7 @@ public class ProductController {
     @GetMapping("/code/{companyCode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCompanyCode(@PathVariable String companyCode) {
         ProductResponse response = productService.getProductByCompanyCode(companyCode);
-        stripInternal(response);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -109,8 +115,8 @@ public class ProductController {
             @RequestParam(defaultValue = "10") int size) {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        Page<ProductResponse> response = productService.searchProducts(keyword, pageable);
-        stripInternal(response);
+        Page<ProductResponse> response = productService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -123,7 +129,7 @@ public class ProductController {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         Page<ProductResponse> response = productService.getProductsByMaterial(material, pageable);
-        stripInternal(response);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -136,7 +142,7 @@ public class ProductController {
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
         Page<ProductResponse> response = productService.getProductsByStatus(status, pageable);
-        stripInternal(response);
+        hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -184,7 +190,8 @@ public class ProductController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long seriesId) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId);
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId,
+                ProductSearchScope.ADMIN);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -197,12 +204,31 @@ public class ProductController {
 
     // ==================== Helpers ====================
 
-    /** OP-44：sortBy 白名单——此前 Sort.by(sortBy) 直接透传，非法字段抛 PropertyReferenceException 落 500，且可按 password/remark 等内部字段名探测排序。非法值回退 createdAt。 */
+    /**
+     * OP-44：sortBy 白名单——此前 Sort.by(sortBy) 直接透传，非法字段抛 PropertyReferenceException 落 500，
+     * 且可按 password/remark 等内部字段名探测排序。非法值回退 createdAt。
+     *
+     * <p>多语言改造后 {@code nameCn}/{@code nameEn} 不再是 {@code products} 的列（已迁到
+     * {@code product_translations}），保留在排序白名单里会指向不存在的属性 → 排序落 500，故移除。
+     */
     private static final Set<String> SORTABLE_FIELDS =
-            Set.of("createdAt", "updatedAt", "nameCn", "nameEn", "companyCode");
+            Set.of("createdAt", "updatedAt", "companyCode");
 
+    /**
+     * 公开列表与管理端列表**共用的查询编排**：排序白名单 + 分页收敛 + 按参数分流
+     * （关键字 / 材质 / 系列 / 全量）。
+     *
+     * <p><b>scope 由调用方按端点公开性决定</b>：公开端点 {@link #getAllProducts} 传
+     * {@link ProductSearchScope#PUBLIC}，管理端 {@link #listAllAdmin} 传
+     * {@link ProductSearchScope#ADMIN}。它只影响"关键字搜索查不查 draft"。
+     *
+     * <p><b>最危险的错法</b>：公开端点误传 {@link ProductSearchScope#ADMIN} → draft 译文变成
+     * 公开结果集的**存在性探针**（访客能用只存在于草稿里的词搜出产品）。正因如此本参数用枚举
+     * 而非 boolean，让每个调用点都必须把 PUBLIC/ADMIN 显式写出来（见 {@code ProductSearchScope}）。
+     */
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
-                                                String search, String category, Long seriesId) {
+                                                String search, String category, Long seriesId,
+                                                ProductSearchScope scope) {
         String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         Sort sort = sortDir.equalsIgnoreCase("asc")
                 ? Sort.by(sortField).ascending()
@@ -210,7 +236,7 @@ public class ProductController {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), sort);
 
         if (search != null && !search.isEmpty()) {
-            return productService.searchProducts(search, pageable);
+            return productService.searchProducts(search, pageable, scope);
         }
         if (category != null && !category.isEmpty() && !category.equals("all")) {
             return productService.getProductsByMaterial(category, pageable);
@@ -220,6 +246,22 @@ public class ProductController {
             return productService.getProductsBySeriesId(seriesId, pageable);
         }
         return productService.getAllProducts(pageable);
+    }
+
+    /**
+     * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version）+ 只保留已校对翻译。
+     * 管理端不调用本方法——内部字段与草稿翻译都要可见可编辑。
+     */
+    private void hideInternalForPublic(Page<ProductResponse> page) {
+        page.getContent().forEach(this::hideInternalForPublic);
+    }
+
+    private void hideInternalForPublic(ProductResponse response) {
+        stripInternal(response);
+        stripUnreviewedTranslations(response);
+        // 反规范化的系列译文同样要过 reviewed 过滤：它是 draft 机翻时，公开读不得泄漏，
+        // 否则"未校对内容不上前台"这条不变量会从 seriesTranslations 这条侧路被绕过。
+        stripUnreviewedSeriesTranslations(response);
     }
 
     /** 公开读接口：隐藏内部字段（置 null，配合 NON_NULL 序列化后不出现在 JSON）。 */
@@ -232,5 +274,53 @@ public class ProductController {
         response.setCreator(null);
         response.setRemark(null);
         response.setVersion(null);
+    }
+
+    /**
+     * 公开读接口：只保留 {@code review_status='reviewed'} 的翻译行。
+     *
+     * <p>机翻产出的 {@code draft} 行对前台视为"不存在"——过滤掉后前端走回退链
+     * （目标语言 → en → zh），而不是把未校对的机翻直接展示给访客。
+     * 管理端不调用本方法：草稿行仍要能被看到、被编辑、被标记为已校对。
+     */
+    private void stripUnreviewedTranslations(Page<ProductResponse> page) {
+        page.getContent().forEach(this::stripUnreviewedTranslations);
+    }
+
+    private void stripUnreviewedTranslations(ProductResponse response) {
+        Map<String, ProductTranslationResponse> translations = response.getTranslations();
+        if (translations == null || translations.isEmpty()) {
+            return;
+        }
+        Map<String, ProductTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, ProductTranslationResponse> entry : translations.entrySet()) {
+            ProductTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        response.setTranslations(reviewed);
+    }
+
+    /**
+     * 公开读接口：只保留反规范化系列译文里 {@code review_status='reviewed'} 的行。
+     *
+     * <p>与 {@link #stripUnreviewedTranslations(ProductResponse)} 同一口径，作用于
+     * {@code ProductResponse.seriesTranslations}——V9 起系列名称同样有 draft/reviewed 之分，
+     * 公开读不得把未校对的系列名展示给访客。管理端不调用本方法（草稿要能编辑）。
+     */
+    private void stripUnreviewedSeriesTranslations(ProductResponse response) {
+        Map<String, SeriesTranslationResponse> seriesTranslations = response.getSeriesTranslations();
+        if (seriesTranslations == null || seriesTranslations.isEmpty()) {
+            return;
+        }
+        Map<String, SeriesTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, SeriesTranslationResponse> entry : seriesTranslations.entrySet()) {
+            SeriesTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        response.setSeriesTranslations(reviewed);
     }
 }

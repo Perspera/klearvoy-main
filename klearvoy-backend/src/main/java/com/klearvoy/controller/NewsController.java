@@ -1,8 +1,10 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.NewsRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.NewsResponse;
+import com.klearvoy.dto.response.NewsTranslationResponse;
 import com.klearvoy.service.NewsService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -11,8 +13,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+/**
+ * 新闻接口。公开读 {@code /api/public/news**} 在既有的 {@code status='PUBLISHED'} 之上**再加一层**
+ * {@code review_status='reviewed'} 过滤（draft 机翻对前台视为"不存在" → 前端走回退链）；
+ * 管理端 {@code /api/admin/news**} 回全部译文（草稿要能编辑/校对）。
+ */
 @RestController
 public class NewsController {
 
@@ -24,7 +33,9 @@ public class NewsController {
 
     @GetMapping("/api/public/news")
     public ResponseEntity<ApiResponse<List<NewsResponse>>> getPublicNews() {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getPublished()));
+        List<NewsResponse> data = newsService.getPublished();
+        stripUnreviewedTranslations(data);
+        return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
     /**
@@ -39,7 +50,9 @@ public class NewsController {
      */
     @GetMapping("/api/public/news/{id}")
     public ResponseEntity<ApiResponse<NewsResponse>> getPublicNewsItem(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getPublishedById(id)));
+        NewsResponse data = newsService.getPublishedById(id);
+        stripUnreviewedTranslations(data);
+        return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
     @GetMapping("/api/admin/news")
@@ -58,7 +71,7 @@ public class NewsController {
 
     @PostMapping("/api/admin/news")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<NewsResponse>> createNews(@RequestBody NewsRequest request) {
+    public ResponseEntity<ApiResponse<NewsResponse>> createNews(@Valid @RequestBody NewsRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("创建成功", newsService.create(request)));
     }
@@ -75,5 +88,33 @@ public class NewsController {
     public ResponseEntity<ApiResponse<Void>> deleteNews(@PathVariable Long id) {
         newsService.delete(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
+    }
+
+    // ==================== 公开读过滤 ====================
+
+    /**
+     * 公开读接口：只保留 {@code review_status='reviewed'} 的译文行。
+     *
+     * <p>与 {@code ProductController#stripUnreviewedTranslations} 同一口径：机翻产出的 {@code draft}
+     * 行对前台视为"不存在"，过滤掉后前端走回退链，而不是把未校对内容直接展示给访客。
+     * 管理端不调用本方法（草稿仍要能被看到、编辑、校对）。
+     */
+    private void stripUnreviewedTranslations(List<NewsResponse> list) {
+        list.forEach(this::stripUnreviewedTranslations);
+    }
+
+    private void stripUnreviewedTranslations(NewsResponse response) {
+        Map<String, NewsTranslationResponse> translations = response.getTranslations();
+        if (translations == null || translations.isEmpty()) {
+            return;
+        }
+        Map<String, NewsTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, NewsTranslationResponse> entry : translations.entrySet()) {
+            NewsTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        response.setTranslations(reviewed);
     }
 }

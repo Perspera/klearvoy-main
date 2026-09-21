@@ -49,41 +49,73 @@ public class CacheEvictionAnnotationTest {
     }
 
     @Test
-    @DisplayName("三个字典控制器：读方法带 @Cacheable 且缓存名与写方法一致")
+    @DisplayName("三个字典控制器：公开读方法带 @Cacheable 且缓存名一致；管理端读**不得**缓存")
     void dictReadMethods_carryCacheableWithMatchingName() {
         for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
             for (Method method : entry.getKey().getDeclaredMethods()) {
-                if (method.isAnnotationPresent(GetMapping.class)) {
-                    Cacheable cacheable = method.getAnnotation(Cacheable.class);
-                    assertNotNull(cacheable,
-                            () -> "读方法缺少 @Cacheable：" + entry.getKey().getSimpleName() + "#" + method.getName());
-                    assertEquals(entry.getValue(), cacheable.value()[0],
-                            () -> "读缓存名与写方法不一致：" + entry.getKey().getSimpleName() + "#" + method.getName());
+                if (!method.isAnnotationPresent(GetMapping.class)) {
+                    continue;
                 }
+                if (isAdminRead(method)) {
+                    // 管理端读（G1 的 `/admin/list`）要**实时**反映校对状态，且其数据含 draft、
+                    // 与公开读"过滤后"的缓存语义相反——两者**绝不能**共用同一份缓存。
+                    // 故管理端读必须**不带** @Cacheable（带上就会读到公开读塞进去的过滤结果）。
+                    assertNull(method.getAnnotation(Cacheable.class),
+                            () -> "管理端读不应带 @Cacheable：" + entry.getKey().getSimpleName() + "#" + method.getName());
+                    continue;
+                }
+                Cacheable cacheable = method.getAnnotation(Cacheable.class);
+                assertNotNull(cacheable,
+                        () -> "公开读方法缺少 @Cacheable：" + entry.getKey().getSimpleName() + "#" + method.getName());
+                assertEquals(entry.getValue(), cacheable.value()[0],
+                        () -> "读缓存名与写方法不一致：" + entry.getKey().getSimpleName() + "#" + method.getName());
             }
         }
     }
 
     @Test
-    @DisplayName("守卫自身有效：确实扫到了 3 个控制器 × 3 个写方法 × 1 个读方法（防空转）")
+    @DisplayName("守卫自身有效：确实扫到了 3 个控制器 × 3 个写方法 × 1 个公开读（+ G1 的 1 个管理端读）")
     void guardActuallySeesEveryControllerAndMapping() {
         // 上面两条是"对每个扫到的方法断言"——扫不到就全绿。这里把覆盖面本身钉住：
         // 控制器改名/迁移包、或写方法被合并时，守卫的覆盖面变了，必须显式确认而不是静默变窄。
         assertEquals(3, CACHE_BY_CONTROLLER.size(), "字典控制器数量变了：新增/改名后要同步这张表，否则本守卫会空转");
         for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
             long writes = Arrays.stream(entry.getKey().getDeclaredMethods()).filter(this::isWriteMapping).count();
-            long reads = Arrays.stream(entry.getKey().getDeclaredMethods())
+            long publicReads = Arrays.stream(entry.getKey().getDeclaredMethods())
                     .filter(m -> m.isAnnotationPresent(GetMapping.class))
+                    .filter(m -> !isAdminRead(m))
                     .count();
             assertEquals(3, writes, entry.getKey().getSimpleName() + " 的写方法不是 3 个（POST/PUT/DELETE）——"
                     + "数量变化本身不一定错，但守卫的覆盖面变了，必须显式确认");
-            assertEquals(1, reads, entry.getKey().getSimpleName() + " 的读方法不是 1 个");
+            assertEquals(1, publicReads, entry.getKey().getSimpleName() + " 的公开读方法不是 1 个");
         }
+        // G1：SeriesController 新增了 1 个管理端读（`GET /api/series/admin/list`，含 draft、不缓存）。
+        // 它是 series 特有的（products/news/cases 的管理端读在各自控制器里，不在本守卫范围内）。
+        long seriesAdminReads = Arrays.stream(SeriesController.class.getDeclaredMethods())
+                .filter(this::isAdminRead)
+                .count();
+        assertEquals(1, seriesAdminReads,
+                "SeriesController 的管理端读方法数量变了（G1 的 /admin/list）——数量变化本身不一定错，"
+                        + "但守卫的覆盖面变了，必须显式确认");
     }
 
     private boolean isWriteMapping(Method method) {
         return method.isAnnotationPresent(PostMapping.class)
                 || method.isAnnotationPresent(PutMapping.class)
                 || method.isAnnotationPresent(DeleteMapping.class);
+    }
+
+    /** GET 且路径以 {@code /admin} 开头 = 管理端读（含 draft、必须不缓存）。 */
+    private boolean isAdminRead(Method method) {
+        GetMapping mapping = method.getAnnotation(GetMapping.class);
+        if (mapping == null) {
+            return false;
+        }
+        for (String path : mapping.value()) {
+            if (path.startsWith("/admin")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

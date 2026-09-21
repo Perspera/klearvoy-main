@@ -46,12 +46,69 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = "series")
     Page<Product> findByInstallationMethod(String installationMethod, Pageable pageable);
 
-    /** ESCAPE 配合服务层转义（OP-44）：%/_/反斜杠按字面量匹配，防 `%%%` 全表扫描放大。 */
+    /**
+     * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码。
+     *
+     * <p>名称已迁到 {@code product_translations}（一个产品每语言一行），故用 EXISTS 子查询
+     * 命中任意语言的 {@code name}——访客用任意语言都能搜到产品（主理人拍板：搜索命中所有语言）。
+     * {@code product} 是 {@code ProductTranslation} 的 {@code @ManyToOne} 属性，JPQL 里直接导航。
+     *
+     * <p><b>只命中 {@code review_status='reviewed'} 的译文</b>：与公开读面（响应体已被
+     * {@code stripUnreviewedTranslations} 剥掉 draft）口径一致——draft（机翻待校对）对前台
+     * 视为"不存在"，**不得影响公开结果集**。否则访客能用只存在于草稿里的词搜出产品，等于把
+     * draft 当成了"存在性探针"（B11 回归：EXISTS 缺 reviewStatus 条件）。写法与
+     * {@code SeriesRepository#findBySlugOrTranslationName} 保持一致（全限定枚举字面量）。
+     *
+     * <p>{@code companyCode} 那一支**不带**该条件：编码不在翻译表里，没有校对状态可言。
+     *
+     * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.PUBLIC)}——
+     * 公开搜索端点 {@code GET /api/products?search=} 与 {@code GET /api/products/search}。
+     *
+     * <p><b>管理/运营口径见 {@link #searchByKeywordIncludingDrafts}</b>：后台列表
+     * （{@code GET /api/products/admin/list?search=}）与 CSV 导出要**含 draft**，故走那一条。
+     * <b>两条不可互换</b>——把管理端换成这一条，运营用 draft 译名搜不到刚生成的产品（复核流程被堵）；
+     * 把公开端换成那一条，draft 泄漏成公开结果集的存在性探针（B11 回归）。
+     *
+     * <p>ESCAPE 配合服务层转义（OP-44）：%/_ 按字面量匹配，防 `%%%` 全表扫描放大。
+     * 转义符用 {@code '!'} 而非反斜杠——后者在 H2 上不可用（详见 {@code LikePattern} 类注释）。
+     */
     @EntityGraph(attributePaths = "series")
-    @Query("SELECT p FROM Product p WHERE p.nameCn LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'"
-            + " OR p.nameEn LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'"
-            + " OR p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '\\'")
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "            WHERE t.product = p"
+            + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + "              AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED)")
     Page<Product> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
+
+    /**
+     * 关键字搜索（**管理/运营口径**）：命中**所有语言**的名称 + 公司编码，**含 draft 译文**。
+     *
+     * <p>与 {@link #searchByKeyword} **逐字相同，只删掉 EXISTS 子查询里那一行
+     * {@code AND t.reviewStatus = ...REVIEWED}**——两条查询的差异**必须仅此一行**，
+     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条，正是本次要避免的漂移）。
+     *
+     * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.ADMIN)}
+     * （服务后台列表 {@code GET /api/products/admin/list?search=}）与
+     * {@code ProductService#exportProductsCsv}（CSV 导出，控制器 {@code @PreAuthorize} ADMIN）。
+     * 运营的复核流程是"机翻生成 draft → 在后台搜到该条 → 校对"，故管理端搜索**必须**能命中 draft。
+     *
+     * <p><b>为什么不能与 {@link #searchByKeyword} 互换</b>：互换 = 公开搜索命中 draft →
+     * 访客能用只存在于草稿里的词搜出产品，draft 变成公开结果集的"存在性探针"（B11 回归）。
+     * 两条 javadoc 互相指认，就是为了让"改错一条"在 code review 时可见。
+     *
+     * <p>{@code companyCode} 那一支同样**不带** reviewStatus 条件：编码不在翻译表里，
+     * 没有校对状态可言（与 {@link #searchByKeyword} 一致）。
+     *
+     * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
+     */
+    @EntityGraph(attributePaths = "series")
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "            WHERE t.product = p"
+            + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!')")
+    Page<Product> searchByKeywordIncludingDrafts(@Param("keyword") String keyword, Pageable pageable);
 
     @EntityGraph(attributePaths = "series")
     List<Product> findBySeriesId(Long seriesId);
