@@ -24,6 +24,9 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -39,6 +42,35 @@ public class GlobalExceptionHandler {
             ResourceNotFoundException ex, HttpServletRequest request) {
         log.warn("Resource not found: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
         return build(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, ex.getMessage(), request);
+    }
+
+    /**
+     * 未映射路径 / 找不到的静态资源 → **404 NOT_FOUND**（OP-91）。
+     *
+     * <p>此前没有这一条，异常落到兜底的 {@code Exception} 分支 → **500 + log.error**。
+     * 症状很隐蔽，**只有已登录用户才看得见**：不带 token 时 {@code anyRequest().authenticated()}
+     * 在映射解析**之前**就把请求拦成 401；带上 token 才真正走到 DispatcherServlet 的映射解析，
+     * 于是"地址打错了"被当成"服务器故障"（实测 {@code GET /api/definitely-not-a-real-path} + 有效 token → 500）。
+     *
+     * <p>为什么是 404 而不是 500：地址写错是**客户端**问题，不该进错误日志、更不该进错误率与告警
+     * （任何人都能凭构造 URL 灌 5xx 噪声，把真实的 500 淹掉）。日志用 {@code warn}，
+     * 且**只记 method + URI**——查询串里的值可能是凭据类参数，口径与同文件
+     * {@link #handleTypeMismatch}（OP-85）一致（{@code getRequestURI()} 不含查询串）。
+     *
+     * <p><b>两个异常名的关系（别误以为两个都在生效）</b>：当前默认配置下抛的是
+     * {@code NoResourceFoundException}——Spring 6.1+ 的静态资源解析器，**未映射路径**与
+     * **找不到的静态资源**（如 {@code /favicon.ico}、{@code /_next/static/...}）都走它，
+     * 这两类都改判 404 本就是正确的（找不到就是找不到）。{@code NoHandlerFoundException}
+     * 只有在显式打开 {@code spring.mvc.throw-exception-if-no-handler-found=true}
+     * （并关掉静态资源映射）时才会抛，而本仓**没有**打开那个开关，所以后者目前**不会被触发**，
+     * 这里一并登记只是**兼容位**：将来有人打开开关时不会退化成 500。
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<ApiResponse<Object>> handleNoResourceFound(
+            Exception ex, HttpServletRequest request) {
+        // 只记 method + URI，不记查询串里的值：查询串的值可能是凭据类参数（与 handleTypeMismatch 同口径）。
+        log.warn("No handler for [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, request);
     }
 
     @ExceptionHandler(BusinessException.class)
@@ -264,6 +296,29 @@ public class GlobalExceptionHandler {
             org.springframework.web.HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
         log.warn("Media type not supported [{} {}]", request.getMethod(), request.getRequestURI());
         return build(ErrorCode.BAD_REQUEST, HttpStatus.UNSUPPORTED_MEDIA_TYPE, request);
+    }
+
+    /**
+     * 上传 / 请求体超限 → **413 PAYLOAD_TOO_LARGE**。
+     *
+     * <p>此前没有这一条，{@code MaxUploadSizeExceededException} 落到兜底的 {@code Exception} 分支 →
+     * **500 + log.error**。后果与 OP-85 / OP-91 同构：明明是"你发的东西太大"（客户端错误），
+     * 却被报成"服务器内部错误"，而 5xx 又是错误率与告警的输入——正常用户传了个大文件就灌噪声。
+     * 单文件超 {@code spring.servlet.multipart.max-file-size} 与总请求体超 {@code max-request-size}
+     * 都映射到本异常，故一条 handler 覆盖两种触发面。
+     *
+     * <p><b>为什么复用 {@code ErrorCode.BAD_REQUEST} 的 code 而不新增枚举项</b>：与上面
+     * {@link #handleMediaTypeNotSupported}（{@code BAD_REQUEST} + 415）完全同口径——HTTP 语义已经由
+     * **状态码**（413）表达清楚，ErrorCode 只提供机器码 + 中文文案。新增枚举项会牵动 OpenAPI 契约快照
+     * 与前端 10 个语言包，代价远大于收益；这里**不是漏了**，是有意复用。
+     *
+     * <p>日志用 {@code warn}，且**只记 method + URI**——不打文件大小/文件名（可能含业务信息）。
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        log.warn("Upload size exceeded [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.PAYLOAD_TOO_LARGE, request);
     }
 
     @ExceptionHandler(AuthenticationException.class)
