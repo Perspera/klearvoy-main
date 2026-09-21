@@ -313,12 +313,21 @@ public class GlobalExceptionHandler {
      * 与前端 10 个语言包，代价远大于收益；这里**不是漏了**，是有意复用。
      *
      * <p>日志用 {@code warn}，且**只记 method + URI**——不打文件大小/文件名（可能含业务信息）。
+     *
+     * <p><b>description 必须自己写，不能沿用默认值</b>：默认取 {@code BAD_REQUEST.getZh()} =
+     * "请求格式错误"，那是给请求格式 / 参数问题用的文案；上传超限时它会把用户引向错误的方向——
+     * 以为是自己发的格式不对，反复重试同一个大文件，其实只要压一下就能过。
+     * <br>前端 {@code lib/api.ts#handleResponse} 在语言包里**查不到** {@code BAD_REQUEST} 键时，
+     * **会回退到这里的 description**，所以下面这段中文就是后台用户最终看到的文案。
+     * 后台界面本身不走 i18n（纯中文硬编码），因此**不需要**为它去改 10 个语言包。
+     * <br>注意 {@code message} 仍是 {@code BAD_REQUEST}——机器码保持不变，别为了改文案去动它。
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ApiResponse<Object>> handleMaxUploadSize(
             MaxUploadSizeExceededException ex, HttpServletRequest request) {
         log.warn("Upload size exceeded [{} {}]", request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.BAD_REQUEST, HttpStatus.PAYLOAD_TOO_LARGE, request);
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.PAYLOAD_TOO_LARGE,
+                ErrorCode.BAD_REQUEST.getCode(), "文件过大，请压缩后重试", request);
     }
 
     @ExceptionHandler(AuthenticationException.class)
