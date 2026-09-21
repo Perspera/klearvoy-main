@@ -481,6 +481,7 @@ klearvoy-main/
 | 异常 | HTTP | ErrorCode |
 |---|---|---|
 | `ResourceNotFoundException` | 404 | NOT_FOUND |
+| `NoResourceFoundException` / `NoHandlerFoundException` | 404 | NOT_FOUND（**未映射路径 / 找不到的静态资源**，OP-91。后者只是**兼容位**——本仓未开 `spring.mvc.throw-exception-if-no-handler-found`，当前不会被触发，一并登记只为将来开开关时不退化成 500） |
 | `BusinessException` | 400 | BAD_REQUEST |
 | `BadCredentialsException` | 401 | INVALID_CREDENTIALS |
 | `DisabledException` | 403 | ACCOUNT_DISABLED |
@@ -493,6 +494,7 @@ klearvoy-main/
 | `ObjectOptimisticLockingFailureException` | 409 | CONFLICT（JPA 层并发冲突） |
 | `HttpRequestMethodNotSupportedException` | 405 | METHOD_NOT_ALLOWED |
 | `HttpMediaTypeNotSupportedException` | 415 | BAD_REQUEST（`UNSUPPORTED_MEDIA_TYPE`） |
+| `MaxUploadSizeExceededException` | 413 | BAD_REQUEST（**上传 / 请求体超限**。单文件超 `spring.servlet.multipart.max-file-size` 与总请求体超 `max-request-size` 走**同一个异常**，故一条 handler 覆盖两种触发面。复用 `BAD_REQUEST` 的 code 是**有意**的，与上面 415 同口径——HTTP 语义由状态码表达，新增枚举项会牵动契约快照与前端 10 个语言包） |
 | `HttpMessageNotReadableException` | 400 | BAD_REQUEST（请求体读不出来 / JSON 坏了） |
 | `MissingServletRequestParameterException` | 400 | BAD_REQUEST |
 | `AuthenticationException`（兜底认证异常） | 401 | INVALID_CREDENTIALS |
@@ -511,6 +513,20 @@ klearvoy-main/
 > 灌噪声、淹掉真实的 500。**新增 handler 后请顺手确认它没有被兜底分支抢走**——
 > 回归测试 `RequestShapeIntegrationTest`（真实容器）就是为此，只测 handler 本身的话少写一条
 > `@ExceptionHandler` 也照样绿。
+>
+> ⚠️ **同一模式的后续收口（2026-09-21，OP-91）**：又补了 `NoResourceFoundException` → **404** 与
+> `MaxUploadSizeExceededException` → **413**。前者最隐蔽之处在于**只有已登录用户看得见**——不带 token 时
+> `anyRequest().authenticated()` 在映射解析**之前**就拦成 401，带 token 才走到映射解析、才暴露 500，
+> 于是"地址打错了"被当成"服务器故障"。两条都配了**反向断言**防止修过头：
+> `NoResourceFoundIntegrationTest` 锁"**匿名仍 401**"（放行未映射路径 ≠ 放宽鉴权）+
+> "已映射端点仍 200"（新 handler 没把正常路由吃掉）；`MaxUploadSizeIntegrationTest` 锁两种触发面。
+> **两条都必须是真实容器**（`RANDOM_PORT`）——这是过滤器与异常解析器的装配顺序问题，MockMvc 会测出**假的绿**。
+> **已实测确认的边界**：后端 `src/main/resources` 下**没有 `static/` 也没有 `templates/`**，即后端不服务任何
+> 静态资源（连 `GET /` 都是 404），所以 `NoResourceFoundException` 接管"找不到的静态资源"**不存在**"本该 200 变 404"的
+> 回归面；`GET /api/products/99999` 这类**已映射**路径的业务 404 仍走 `handleResourceNotFound`，
+> `message` 是业务文案（`产品 not found with id: …`）而**不是** `NOT_FOUND`，两者刻意不同。
+> 仍未处理：`Accept` 头不被支持时响应协商失败会二次抛出、最终以 **401（`path=/error`）** 呈现（应 406），
+> 见跟踪表 **OP-92**；兜底分支剩余可兜的"前提不存在"异常见 **OP-93**。
 
 #### 异常类（`exception/` 下 7 个文件）
 - `BusinessException`：通用业务异常（仅 message）。
