@@ -119,9 +119,18 @@
 - **路径口径只能有一处**：`lib/news.ts#newsDetailPath` / `lib/cases.ts#caseDetailPath` /
   `lib/catalog.ts#productsFilterPath`（`?series=` 用 slug，`?category=` 收**后端材质码**不是显示名——
   对不上时列表页**静默退回全量**，不报任何错）。
-- ⚠️ **错误文案链路**：`lib/api.ts#handleResponse` 先拿后端 `message` 去查 `auth.errors.*` 语言包，
-  **查不到就回退用 `description`**（语言包里**没有** `BAD_REQUEST` / `INTERNAL_ERROR` 这些键）——
-  所以后端想让用户看到准确文案，要么加语言包键、要么直接写 `description`（后台是中文界面，后者便宜）。
+- ⚠️ **错误文案链路**（决定 4xx 到底显示什么字）：`lib/api.ts#handleResponse`（约 352-366 行）先拿后端
+  `message`（机器码）去查 `auth.errors.*` 语言包，**查不到就回退用 `description`**；而 `description` 恒为
+  `ErrorCode.getZh()` = **硬编码中文** → **语言包里有没有那个键，直接决定非中文访客看到中文还是母语**。
+  `ErrorCode` 在 **`com/klearvoy/common/ErrorCode.java`**（**不在** `exception/`），共 **23 项**；
+  `i18n/locales/*.ts` 的 `auth.errors` 只有 **15 个键** → **10 项无键**（`UNAUTHORIZED` / `ACCESS_DENIED` /
+  `CONFLICT` / `VERSION_REQUIRED` / `TRANSLATION_*`×3 / `BAD_REQUEST` / `NOT_FOUND` / `METHOD_NOT_ALLOWED`）。
+  ⚠️ **`BAD_REQUEST` 没键，但 `INTERNAL_ERROR` 有**（10 个语言包均在第 101 行）→ 500 是**本地化**的、
+  413/400 是**硬编码中文**；所以"500 改 4xx"这类语义修正**不是纯收益**，改完要顺手看文案落到哪个码。
+  现在**不用补键**：公开页对后端错误走 `notFound()`（Next 本地化 404 页）不透文案，登录/注册/联系表单
+  用的都是有键的码，后台 `app/admin/**` **零 `useTranslation`**（纯中文）→ 缺口只落在中文后台内。
+  要改文案就**直接写 `description`**（`build(code,status,customMessage,customDescription,request)` 重载），
+  `message` 别动（机器码 / 契约快照）；守卫 `GlobalExceptionHandlerTest` + `MaxUploadSizeIntegrationTest`。
 
 ## 段级 loading.tsx 与 404（OP-86）
 
