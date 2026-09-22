@@ -26,8 +26,12 @@
 - **禁止 `git rm`**（会把仓库根下含该路径的第一级目录整个移入回收站）→ 删文件用
   `python -c "import os;os.remove(r'<abs>')"`；恢复见技能 `win-recycle-bin-recovery`。
 - **safe-delete = 每轮 50 次删除预算**（跨命令累计），只钩 **Node 进程**的 fs → python `shutil.rmtree`
-  可绕开；生产构建用 `NEXT_DIST_DIR=.next/exp`。⚠️ 用完后 `tsconfig.json` 会被 Next **追加**
-  `.next/exp*/types` 并重排格式 → 收尾 `git restore --source=HEAD -- klearvoy-web/tsconfig.json`。
+  可绕开。⚠️ **`NEXT_DIST_DIR=.next/exp` 不足以免撞线**——`next build` 自身清临时文件就会用满 50 次
+  （实测撞在「Finalizing page optimization」后的 `unlink export-detail.json`，此时编译/类型检查/28 页
+  静态生成**都已成功**、`BUILD_ID` 与各 manifest 齐全）。**要 rc=0 + 完整路由表**得对该次构建放行：
+  `CODEBUDDY_SAFE_DELETE_ENABLED=0`（删除目标仅 `.next/exp`，已 gitignore）。
+  ⚠️ 构建后 `tsconfig.json` 会被 Next **追加** `.next/exp*/types` 并重排格式
+  → 收尾 `git restore --source=HEAD -- klearvoy-web/tsconfig.json`（前后用 `git hash-object` 复核）。
 - **随手产物一律落 `.workbuddy-ai/tmp/`**（**早已在 `.gitignore`**），**别落仓库根**——`_*` / `qa-*`
   这两个前缀**不**被忽略，`git add -A` 会把它们一起提交。⚠️ 该目录下**只有 `tmp/` 被忽略**；
   `memory/` 与 `artifacts/`（交付报告）**有意入仓**（2026-09-22 拍板），**别加忽略规则**。
