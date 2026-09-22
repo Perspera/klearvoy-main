@@ -1,0 +1,774 @@
+﻿<#
+.SYNOPSIS
+  Klearvoy 本地一键上线编排（Windows / PowerShell 5.1+）。
+
+.DESCRIPTION
+  职责分工（有意如此，别把两边合并）：
+
+    本脚本（本地）  = 构建 + 上传 + 编排。因为 `next build` 需要 >1GB 内存，
+                      而服务器只有 1GB —— **构建只能在本地做**，这是硬约束。
+    远端 release.sh = 备份 + 换入 + 重启 + 核验 + 失败自动回滚。它可单独重跑，
+                      所以"线上出问题时你手边总有一个能跑的东西"。
+
+  破坏性迁移的判定**只在远端 release.sh 里做一份**。本脚本不重实现，
+  而是上传后调 `release.sh plan` 取权威结论 —— 两处口径迟早会漂移，
+  而漂移的后果是"本地说没事、服务器说有事"这类最难查的不一致。
+
+.PARAMETER Command
+  deploy  构建 + 上传 + 上线（默认流程）
+  plan    只上传 jar 并跑远端只读预检，不做任何改动
+  init    首次部署：上传脚本/配置，远端做系统初始化
+  verify  只跑远端核验
+  status  远端状态速查
+  rollback 远端回滚到上一次备份
+  help    显示帮助
+
+.EXAMPLE
+  # 最常用：一键上线（会跑测试门禁，含破坏性迁移时需显式 -AllowDestructive）
+  ./deploy/release.ps1 deploy
+
+  # 赶时间、且确认无破坏性迁移
+  ./deploy/release.ps1 deploy -SkipTests
+
+  # 只看"这次上线会跑哪些迁移"，不做任何改动
+  ./deploy/release.ps1 plan
+
+.NOTES
+  连接信息放 `deploy/local.env`（已 gitignore），也可用命令行参数覆盖。
+  前端生产构建变量放 `klearvoy-web/.env.production.local`（Next.js 原生支持，已 gitignore）。
+#>
+[CmdletBinding()]
+param(
+    # 不用 [ValidateSet] 限定取值：那样写错的子命令会在**参数绑定阶段**就被拒，
+    # 脚本体还没跑、trap 也没生效，用户只会看到 exit=1 而看不到任何提示。
+    # 这里收下任意字符串，在下面的 switch 里给出可读报错。
+    [Parameter(Position = 0)]
+    [string]$Command = 'help',
+
+    # ---- 连接（默认取 deploy/local.env）----
+    [string]$Server,
+    [string]$SshUser,
+    [int]$SshPort = 0,
+    [string]$IdentityFile,
+    [string]$RemoteDir,
+
+    # ---- 行为开关 ----
+    [switch]$AllowDestructive,   # 透传给远端：允许破坏性迁移（有备份才用）
+    [switch]$SkipTests,          # 跳过测试门禁
+    [switch]$SkipBackend,
+    [switch]$SkipFrontend,
+    [switch]$ForceNpmCi,         # 前端强制 npm ci（默认按 lockfile 时间决定）
+    [switch]$NoUpload,           # 跳过构建与上传，直接用服务器 incoming/ 里已有的产物
+    [switch]$DryRun,             # 透传给远端 --dry-run
+    [switch]$Yes,                # 透传给远端 --yes
+    [int]$Keep = 0,              # 透传给远端 --keep
+    [string]$OutDir              # 本地暂存目录（默认 .workbuddy-ai/tmp/release）
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# =============================================================================
+# 输出
+# =============================================================================
+$script:StepNo = 0
+$script:LastRemoteRc = 0      # 最近一次远端命令的退出码（见 Invoke-Remote 注释）
+
+function Write-Log  { param([string]$m) Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) }
+function Write-Step { param([string]$m) $script:StepNo++; Write-Host ''; Write-Host ("=== [{0}] {1} ===" -f $script:StepNo, $m) -ForegroundColor Cyan }
+function Write-Ok   { param([string]$m) Write-Host ("  OK   {0}" -f $m) -ForegroundColor Green }
+function Write-Warn2{ param([string]$m) Write-Host ("  WARN {0}" -f $m) -ForegroundColor Yellow }
+function Write-Err2 { param([string]$m) Write-Host ("  ERR  {0}" -f $m) -ForegroundColor Red }
+function Fail       { param([string]$m) Write-Err2 $m; $script:FailPrinted = $true; throw $m }
+$script:FailPrinted = $false
+
+# 统一出口：Fail 已经把可读消息打出来了，这里只负责干净退出（exit 1），
+# 别把 PowerShell 的堆栈噪音倒给用户。真正"没预料到"的异常仍然打印位置信息，
+# 否则调试时连哪儿炸的都不知道。
+trap {
+    if (-not $script:FailPrinted) {
+        Write-Host ''
+        Write-Err2 ("未预期的错误：" + $_.Exception.Message)
+        Write-Host ($_.InvocationInfo.PositionMessage) -ForegroundColor DarkGray
+    }
+    exit 1
+}
+
+# =============================================================================
+# 外部命令封装
+# =============================================================================
+function Assert-Tool {
+    param([string]$Name, [string]$Hint)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        Fail "找不到命令 '$Name'。$Hint"
+    }
+}
+
+# 运行外部命令；输出直接透传给用户（不吞日志），非零退出即抛错。
+# ⚠️ PowerShell 5.1 不会因为原生命令非零退出而抛异常，必须显式查 $LASTEXITCODE。
+# ⚠️ 本函数**不返回值**：PowerShell 会把函数体里所有未被捕获的输出都当作返回值，
+#    末尾写 `return 0` 会让每次调用都往控制台多打一个 `0`。需要退出码的调用方
+#    自己读 $LASTEXITCODE。
+function Invoke-External {
+    param(
+        [Parameter(Mandatory)][string]$Exe,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [Parameter(Mandatory)][string]$What,
+        [string]$WorkingDirectory
+    )
+    Write-Log ("$What`n         > $Exe $($Arguments -join ' ')")
+    $pushed = $false
+    if ($WorkingDirectory) { Push-Location $WorkingDirectory; $pushed = $true }
+    try {
+        & $Exe @Arguments
+        $rc = $LASTEXITCODE
+    } finally {
+        if ($pushed) { Pop-Location }
+    }
+    if ($rc -ne 0) {
+        Fail "$What 失败（exit=$rc）"
+    }
+}
+
+# =============================================================================
+# env 文件解析（KEY=VALUE；值可带引号；忽略 # 注释）
+# =============================================================================
+function Read-EnvMap {
+    param([Parameter(Mandatory)][string]$Path)
+    $map = @{}
+    if (-not (Test-Path -LiteralPath $Path)) { return $map }
+    foreach ($raw in (Get-Content -LiteralPath $Path -Encoding UTF8)) {
+        $line = $raw.Trim()
+        if ($line -eq '' -or $line.StartsWith('#')) { continue }
+        $i = $line.IndexOf('=')
+        if ($i -lt 1) { continue }
+        $k = $line.Substring(0, $i).Trim()
+        $v = $line.Substring($i + 1).Trim()
+        if ($v.Length -ge 2) {
+            if (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'"))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
+        }
+        $map[$k] = $v
+    }
+    return $map
+}
+
+# =============================================================================
+# 路径
+# =============================================================================
+$RepoRoot = Split-Path -Parent $PSScriptRoot          # deploy/ 的上一级
+$BackendDir = Join-Path $RepoRoot 'klearvoy-backend'
+$WebDir = Join-Path $RepoRoot 'klearvoy-web'
+if (-not $OutDir) { $OutDir = Join-Path $RepoRoot '.workbuddy-ai/tmp/release' }
+
+$LocalEnvFile = Join-Path $PSScriptRoot 'local.env'
+$JarName = 'klearvoy-backend-1.0.0.jar'               # = pom 的 artifactId-version
+$NextTarName = 'next-build.tar.gz'
+$AssetsTarName = 'web-assets.tar.gz'
+
+# =============================================================================
+# 连接配置：local.env → 命令行覆盖
+# =============================================================================
+function Resolve-Connection {
+    $cfg = Read-EnvMap -Path $LocalEnvFile
+
+    if (-not $Server)     { $Server     = $cfg['DEPLOY_HOST'] }
+    if (-not $SshUser)    { $SshUser    = $cfg['DEPLOY_USER'] }
+    if ($SshPort -eq 0)   { $SshPort    = if ($cfg.ContainsKey('DEPLOY_PORT') -and $cfg['DEPLOY_PORT']) { [int]$cfg['DEPLOY_PORT'] } else { 22 } }
+    if (-not $IdentityFile) { $IdentityFile = $cfg['DEPLOY_KEY'] }
+    if (-not $RemoteDir)  { $RemoteDir  = if ($cfg.ContainsKey('DEPLOY_REMOTE_DIR') -and $cfg['DEPLOY_REMOTE_DIR']) { $cfg['DEPLOY_REMOTE_DIR'] } else { '/opt/klearvoy' } }
+
+    if (-not $Server) {
+        Fail @"
+没有服务器地址。请二选一：
+  1) 创建 deploy/local.env（已 gitignore），内容示例见 deploy/local.env.example：
+       DEPLOY_HOST=你的服务器IP或域名
+       DEPLOY_USER=root
+       DEPLOY_KEY=C:\Users\you\.ssh\id_ed25519
+  2) 命令行传入：-Server <ip> [-SshUser root] [-IdentityFile <key>]
+"@
+    }
+    if (-not $SshUser) { $SshUser = 'root' }
+    $script:SshHost = $Server
+    $script:SshUser = $SshUser
+    $script:SshPort = $SshPort
+    $script:IdentityFile = $IdentityFile
+    $script:RemoteDir = $RemoteDir
+    $script:RemoteIncoming = "$RemoteDir/incoming"
+    $script:RemoteScript = "$RemoteDir/release.sh"
+}
+
+# =============================================================================
+# SSH / SCP
+# =============================================================================
+function New-SshArgs {
+    $a = @('-p', "$($script:SshPort)",
+           '-o', 'BatchMode=yes',                 # 只走公钥；失败要快、要响，别卡在密码提示
+           '-o', 'StrictHostKeyChecking=accept-new',
+           '-o', 'ConnectTimeout=15',
+           '-o', 'ServerAliveInterval=15')
+    if ($script:IdentityFile) { $a += @('-i', $script:IdentityFile) }
+    return $a
+}
+
+# 远端执行。默认非零即抛错。
+# ⚠️ 退出码放在 $script:LastRemoteRc 里而不是 return：PowerShell 的函数会把所有
+#    未捕获输出都当返回值，`return $rc` 会让每次以语句形式调用时都多打一行 `0`。
+function Invoke-Remote {
+    param(
+        [Parameter(Mandatory)][string]$RemoteCommand,
+        [switch]$AllowFail,
+        [switch]$Quiet
+    )
+    $a = New-SshArgs
+    $a += "$($script:SshUser)@$($script:SshHost)"
+    $a += $RemoteCommand
+    if ($Quiet) { $a = @('-q') + $a }
+    Write-Log ("远端: {0}" -f $RemoteCommand)
+    & ssh @a
+    $script:LastRemoteRc = $LASTEXITCODE
+    if ($script:LastRemoteRc -ne 0 -and -not $AllowFail) {
+        Fail "远端命令失败（exit=$($script:LastRemoteRc)）：$RemoteCommand"
+    }
+}
+
+function Copy-ToRemote {
+    param(
+        [Parameter(Mandatory)][string]$LocalPath,
+        [Parameter(Mandatory)][string]$RemotePath
+    )
+    if (-not (Test-Path -LiteralPath $LocalPath)) { Fail "本地文件不存在：$LocalPath" }
+    $a = @('-P', "$($script:SshPort)", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15')
+    if ($script:IdentityFile) { $a += @('-i', $script:IdentityFile) }
+    $a += $LocalPath
+    $a += "$($script:SshUser)@$($script:SshHost):$RemotePath"
+    $sizeMb = [math]::Round((Get-Item -LiteralPath $LocalPath).Length / 1MB, 1)
+    Write-Log ("上传 {0} ({1} MB) → {2}:{3}" -f (Split-Path -Leaf $LocalPath), $sizeMb, $script:SshHost, $RemotePath)
+    & scp @a
+    if ($LASTEXITCODE -ne 0) { Fail "上传失败：$LocalPath → $RemotePath" }
+}
+
+# 远端 sha256（用于"内容没变就跳过上传"）
+# ⚠️ 必须先把参数数组存进变量再用 @变量 展开；写成 `& ssh @(New-SshArgs) ...` 是错的 ——
+#    `@(...)` 是数组子表达式，会把整个数组当成**一个**参数传进去。
+function Get-RemoteSha256 {
+    param([Parameter(Mandatory)][string]$RemotePath)
+    $a = New-SshArgs
+    $a += "$($script:SshUser)@$($script:SshHost)"
+    $a += "sha256sum '$RemotePath' 2>/dev/null | cut -d' ' -f1"
+    $out = & ssh @a 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
+    return ($out | Select-Object -First 1).Trim()
+}
+
+function Get-LocalSha256 {
+    param([Parameter(Mandatory)][string]$Path)
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
+}
+
+# =============================================================================
+# 前置检查
+# =============================================================================
+function Assert-Preflight {
+    Write-Step '本地前置检查'
+    foreach ($t in @(
+        @{ n = 'ssh';  h = 'Windows 可选功能里勾上"OpenSSH 客户端"。' },
+        @{ n = 'scp';  h = '随 OpenSSH 客户端一起装。' },
+        @{ n = 'node'; h = '需要 Node 20+ 构建前端。' },
+        @{ n = 'npm';  h = '随 Node 一起装。' },
+        @{ n = 'tar';  h = 'Windows 10+ 自带 bsdtar。' }
+    )) { Assert-Tool -Name $t.n -Hint $t.h }
+
+    if (-not (Test-Path -LiteralPath $BackendDir)) { Fail "找不到后端目录：$BackendDir" }
+    if (-not (Test-Path -LiteralPath $WebDir)) { Fail "找不到前端目录：$WebDir" }
+
+    # mvnw 需要 JAVA_HOME 或 PATH 里有 java；提前判，别等构建到一半才炸
+    $mvnw = Join-Path $BackendDir 'mvnw.cmd'
+    if (-not (Test-Path -LiteralPath $mvnw)) { Fail "找不到 $mvnw" }
+    if (-not (Get-Command 'java' -ErrorAction SilentlyContinue) -and -not $env:JAVA_HOME) {
+        Write-Warn2 'PATH 里没有 java 且 JAVA_HOME 未设置 —— mvnw 可能起不来'
+    }
+    Write-Ok '工具链与目录结构就绪'
+
+    # 连通性：连不上就别往下走了（后面每一步都要 ssh）
+    Write-Step '服务器连通性'
+    Write-Log "目标 $($script:SshUser)@$($script:SshHost):$($script:SshPort)，远端目录 $($script:RemoteDir)"
+    Invoke-Remote -RemoteCommand "echo CONNECTED; id -un; test -d '$($script:RemoteDir)' && echo REMOTE_DIR_OK || echo REMOTE_DIR_MISSING" -AllowFail
+    if ($script:LastRemoteRc -ne 0) {
+        Fail @"
+连不上服务器（exit=$($script:LastRemoteRc)）。逐项确认：
+  · 地址/端口/用户对不对（-Server / -SshUser / -SshPort，或 deploy/local.env）
+  · 公钥登录是否配好：本脚本用 BatchMode=yes，**不接受密码交互**
+      测试：ssh $($script:SshUser)@$($script:SshHost) 'echo ok'
+  · 私钥路径（-IdentityFile），Windows 上私钥权限过宽时 ssh 会直接拒绝
+"@
+    }
+}
+
+# =============================================================================
+# 测试门禁
+# =============================================================================
+function Invoke-Gates {
+    if ($SkipTests) { Write-Step '测试门禁'; Write-Warn2 '按 -SkipTests 跳过'; return }
+
+    if (-not $SkipBackend) {
+        Write-Step '门禁：后端测试（./mvnw -B test）'
+        Invoke-External -Exe 'cmd.exe' -Arguments @('/c', 'mvnw.cmd', '-B', 'test') `
+            -What '后端测试' -WorkingDirectory $BackendDir
+        Write-Ok '后端测试全绿'
+    }
+
+    if (-not $SkipFrontend) {
+        Write-Step '门禁：前端类型检查（tsc --noEmit）'
+        Invoke-External -Exe 'npx.cmd' -Arguments @('tsc', '--noEmit') -What '前端类型检查' -WorkingDirectory $WebDir
+        Write-Ok '类型检查通过'
+
+        Write-Step '门禁：前端 lint（要求 0 errors）'
+        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'lint') -What '前端 lint' -WorkingDirectory $WebDir
+        Write-Ok 'lint 通过'
+
+        Write-Step '门禁：前端单测（vitest run）'
+        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'test') -What '前端单测' -WorkingDirectory $WebDir
+        Write-Ok '前端单测通过'
+    }
+}
+
+# =============================================================================
+# 构建
+# =============================================================================
+function Build-Backend {
+    Write-Step '构建后端 jar'
+    # -DskipTests：测试已在门禁阶段跑过，这里再跑一遍纯属浪费时间
+    Invoke-External -Exe 'cmd.exe' -Arguments @('/c', 'mvnw.cmd', '-B', '-DskipTests', 'clean', 'package') `
+        -What '后端打包' -WorkingDirectory $BackendDir
+
+    $targetDir = Join-Path $BackendDir 'target'
+    $jar = Get-ChildItem -LiteralPath $targetDir -Filter '*.jar' |
+        Where-Object { $_.Name -notlike '*.original' -and $_.Name -notlike '*-sources.jar' } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $jar) { Fail "打包完成但 $targetDir 下没有 jar" }
+
+    # 必须确认是可执行 fat jar：少了 BOOT-INF 就只是个普通 jar，起不来
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
+    try {
+        $names = $zip.Entries | ForEach-Object { $_.FullName }
+        $hasBoot = $names | Where-Object { $_ -like 'BOOT-INF/*' } | Select-Object -First 1
+        $hasMigr = $names | Where-Object { $_ -like 'BOOT-INF/classes/db/migration/V*.sql' }
+        if (-not $hasBoot) { Fail "$($jar.Name) 里没有 BOOT-INF/ —— 不是 Spring Boot 可执行 jar" }
+        if (-not $hasMigr) { Write-Warn2 "$($jar.Name) 里没找到 Flyway 迁移脚本（BOOT-INF/classes/db/migration/）" }
+        else { Write-Ok ("jar 内迁移脚本 {0} 个" -f $hasMigr.Count) }
+    } finally { $zip.Dispose() }
+
+    $dest = Join-Path $OutDir $JarName
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    Copy-Item -LiteralPath $jar.FullName -Destination $dest -Force
+    Write-Ok "产物 $dest（$([math]::Round((Get-Item $dest).Length / 1MB, 1)) MB）"
+    return $dest
+}
+
+# Next.js 的环境变量**优先级**（前 > 后）：.env.production.local > .env.local > .env.production > .env
+# ⚠️ 这个顺序反直觉：`.env.local` 会压过 `.env.production`。所以只要
+#    `.env.production.local` 没把 NEXT_PUBLIC_API_URL 显式置空，`.env.local` 里的
+#    http://localhost:8080 就会被烘进客户端 bundle —— 线上用户浏览器去连他自己的
+#    localhost:8080，整站接口全挂，而构建日志里一个错都没有。这一步就是为了拦住它。
+function Get-EffectiveFrontendEnv {
+    param([Parameter(Mandatory)][string]$Key)
+    foreach ($f in @('.env.production.local', '.env.local', '.env.production', '.env')) {
+        $p = Join-Path $WebDir $f
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        $m = Read-EnvMap -Path $p
+        if ($m.ContainsKey($Key)) { return @{ Value = $m[$Key]; From = $f } }
+    }
+    return @{ Value = $null; From = $null }
+}
+
+function Assert-ProdBuildEnv {
+    Write-Step '前端生产构建变量'
+    $api = Get-EffectiveFrontendEnv -Key 'NEXT_PUBLIC_API_URL'
+    if ($null -eq $api.From) {
+        Write-Warn2 'NEXT_PUBLIC_API_URL 没有任何 .env 文件定义 → 构建产物走相对路径（等同生产口径）'
+    } elseif ($api.Value -match 'localhost|127\.0\.0\.1') {
+        Fail @"
+NEXT_PUBLIC_API_URL 会被烘进**浏览器**代码，当前生效值是 '$($api.Value)'（来自 $($api.From)）。
+这会让线上用户的浏览器去连他自己的 localhost，接口全挂。
+
+修法（二选一）：
+  · 在 klearvoy-web/.env.production.local 里写一行：NEXT_PUBLIC_API_URL=
+    （留空 = 走同域相对路径，由 Nginx 反代 /api —— 这是生产口径）
+  · 或直接删掉 klearvoy-web/.env.local（本地开发用），但那样本地 dev 会不方便
+注意优先级：.env.production.local > .env.local > .env.production > .env，
+只把 .env.production 置空**不够**，必须让 .env.production.local 显式置空。
+"@
+    } else {
+        Write-Ok "NEXT_PUBLIC_API_URL = '$($api.Value)'（来自 $($api.From)）"
+    }
+
+    $site = Get-EffectiveFrontendEnv -Key 'NEXT_PUBLIC_SITE_URL'
+    if ($null -eq $site.From) {
+        Write-Warn2 'NEXT_PUBLIC_SITE_URL 未设置 → 代码里默认 https://www.klearvoy.com（canonical/sitemap 用）'
+    } else {
+        Write-Ok "NEXT_PUBLIC_SITE_URL = '$($site.Value)'（来自 $($site.From)）"
+    }
+}
+
+function Build-Frontend {
+    Write-Step '构建前端'
+    Assert-ProdBuildEnv
+
+    $lock = Join-Path $WebDir 'package-lock.json'
+    $nm = Join-Path $WebDir 'node_modules'
+    $needInstall = $ForceNpmCi -or (-not (Test-Path -LiteralPath $nm))
+    if (-not $needInstall -and (Test-Path -LiteralPath $lock)) {
+        $lockTime = (Get-Item -LiteralPath $lock).LastWriteTimeUtc
+        $nmTime = (Get-Item -LiteralPath $nm).LastWriteTimeUtc
+        if ($lockTime -gt $nmTime) { $needInstall = $true; Write-Warn2 'lockfile 比 node_modules 新 → 需要重装依赖' }
+    }
+
+    if ($needInstall) {
+        # 有 lockfile 就用 ci（可复现、严格按锁文件）；没有才退 install
+        if (Test-Path -LiteralPath $lock) {
+            Invoke-External -Exe 'npm.cmd' -Arguments @('ci', '--no-audit', '--no-fund') -What 'npm ci' -WorkingDirectory $WebDir
+        } else {
+            Write-Warn2 '没有 package-lock.json，退化用 npm install（构建不可复现）'
+            Invoke-External -Exe 'npm.cmd' -Arguments @('install', '--no-audit', '--no-fund') -What 'npm install' -WorkingDirectory $WebDir
+        }
+    } else {
+        Write-Log '依赖已是最新（lockfile 未变），跳过 npm ci'
+    }
+
+    # 清掉上一次的产物：不清的话旧 chunk 可能被一起打进 tar，白涨体积还可能留下旧代码
+    $nextDir = Join-Path $WebDir '.next'
+    if (Test-Path -LiteralPath $nextDir) {
+        Write-Log '清理 klearvoy-web/.next（避免旧 chunk 混进产物）'
+        Remove-Item -LiteralPath $nextDir -Recurse -Force
+    }
+
+    Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'build') -What 'next build' -WorkingDirectory $WebDir
+
+    if (-not (Test-Path -LiteralPath (Join-Path $nextDir 'static'))) {
+        Fail '构建完成但 .next/static 不存在 —— 产物不完整'
+    }
+    Assert-NoLocalhostInBuild -NextDir $nextDir
+    Write-Ok '前端构建完成'
+
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    $tar = Join-Path $OutDir $NextTarName
+    if (Test-Path -LiteralPath $tar) { Remove-Item -LiteralPath $tar -Force }
+    # tar 内顶层必须是 `.next/`：远端用 --strip-components=1 解到 .next.new
+    Invoke-External -Exe 'tar' -Arguments @('-czf', $tar, '.next') -What '打包 .next' -WorkingDirectory $WebDir
+    Write-Ok "产物 $tar（$([math]::Round((Get-Item $tar).Length / 1MB, 1)) MB）"
+    return $tar
+}
+
+# 构建产物里不该出现 localhost —— 出现了就说明环境变量没按预期生效
+function Assert-NoLocalhostInBuild {
+    param([Parameter(Mandatory)][string]$NextDir)
+    Write-Step '防线检查：产物里不得烘进 localhost'
+    $hits = @()
+    foreach ($f in (Get-ChildItem -LiteralPath $NextDir -Recurse -File -ErrorAction SilentlyContinue)) {
+        # 跳过 cache（构建缓存，不是发给浏览器的东西）与 sourcemap
+        if ($f.FullName -match '[\\/]cache[\\/]') { continue }
+        if ($f.Extension -in @('.map', '.gz', '.br', '.png', '.jpg', '.jpeg', '.webp', '.woff', '.woff2', '.ico', '.svg')) { continue }
+        if ($f.Length -gt 8MB) { continue }
+        try {
+            $txt = [System.IO.File]::ReadAllText($f.FullName)
+        } catch { continue }
+        if ($txt -match 'localhost:\d+') { $hits += $f.FullName.Substring($NextDir.Length).TrimStart('\', '/') }
+    }
+    if ($hits.Count -gt 0) {
+        Fail @"
+构建产物里出现了 localhost —— 这几乎一定是 NEXT_PUBLIC_API_URL 被烘成了本地地址。
+线上用户的浏览器会去连他自己的 localhost，接口全挂，而构建本身不报错。
+
+命中文件（前 10 个）：
+$((($hits | Select-Object -First 10) | ForEach-Object { "  · $_" }) -join "`n")
+
+先看 klearvoy-web/.env.production.local 有没有把 NEXT_PUBLIC_API_URL 显式置空。
+"@
+    }
+    Write-Ok '未发现烘进产物的 localhost 地址'
+}
+
+function New-WebAssets {
+    Write-Step '打包静态资源（i18n / public / 依赖清单）'
+    $stage = Join-Path $OutDir 'web-assets'
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+    foreach ($d in @('i18n', 'public')) {
+        $src = Join-Path $WebDir $d
+        if (Test-Path -LiteralPath $src) {
+            Copy-Item -LiteralPath $src -Destination (Join-Path $stage $d) -Recurse -Force
+            Write-Log "  + $d/"
+        } else {
+            Write-Warn2 "前端没有 $d/ 目录，跳过"
+        }
+    }
+    # 远端 sync_web_assets 会把这几个文件 cp 到 web 目录（package.json 决定 next 版本）
+    foreach ($f in @('package.json', 'package-lock.json', 'next.config.ts')) {
+        $src = Join-Path $WebDir $f
+        if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force; Write-Log "  + $f" }
+    }
+
+    $tar = Join-Path $OutDir $AssetsTarName
+    if (Test-Path -LiteralPath $tar) { Remove-Item -LiteralPath $tar -Force }
+    Invoke-External -Exe 'tar' -Arguments @('-czf', $tar, '-C', $stage, '.') -What '打包静态资源'
+    Write-Ok "产物 $tar（$([math]::Round((Get-Item $tar).Length / 1MB, 2)) MB）"
+    return $tar
+}
+
+# =============================================================================
+# 上传
+# =============================================================================
+function Push-ReleaseScript {
+    # 每次都上传，确保服务器跑的是仓库里这一版引擎 —— 别让服务器跑旧脚本
+    Copy-ToRemote -LocalPath (Join-Path $PSScriptRoot 'release.sh') -RemotePath "$($script:RemoteScript).new"
+    Invoke-Remote -RemoteCommand "mv -f '$($script:RemoteScript).new' '$($script:RemoteScript)' && chmod +x '$($script:RemoteScript)'"
+}
+
+function Push-Artifact {
+    param(
+        [Parameter(Mandatory)][string]$LocalPath,
+        [Parameter(Mandatory)][string]$RemotePath,
+        [string]$Label
+    )
+    if (-not $Label) { $Label = Split-Path -Leaf $LocalPath }
+    $localHash = Get-LocalSha256 -Path $LocalPath
+    $remoteHash = Get-RemoteSha256 -RemotePath $RemotePath
+    if ($remoteHash -and $remoteHash -eq $localHash) {
+        Write-Ok "$Label 与服务器上的一致，跳过上传"
+        return
+    }
+    Copy-ToRemote -LocalPath $LocalPath -RemotePath $RemotePath
+    Write-Ok "$Label 已上传"
+}
+
+function Push-All {
+    param([string]$JarPath, [string]$NextTar, [string]$AssetsTar)
+    Write-Step '上传产物'
+    Invoke-Remote -RemoteCommand "mkdir -p '$($script:RemoteIncoming)'"
+    if ($JarPath)   { Push-Artifact -LocalPath $JarPath   -RemotePath "$($script:RemoteIncoming)/$JarName" }
+    if ($NextTar)   { Push-Artifact -LocalPath $NextTar   -RemotePath "$($script:RemoteIncoming)/$NextTarName" }
+    if ($AssetsTar) { Push-Artifact -LocalPath $AssetsTar -RemotePath "$($script:RemoteIncoming)/$AssetsTarName" }
+}
+
+# =============================================================================
+# 远端预检（权威判定）
+# =============================================================================
+function Get-RemotePlan {
+    param([Parameter(Mandatory)][string]$JarPath)
+    Write-Step '远端预检（release.sh plan，只读）'
+    $a = New-SshArgs
+    $a += "$($script:SshUser)@$($script:SshHost)"
+    $a += "bash '$($script:RemoteScript)' plan --staged-jar '$($script:RemoteIncoming)/$JarName'"
+    Write-Log ("远端: bash {0} plan ..." -f $script:RemoteScript)
+    $lines = & ssh @a 2>&1
+    $rc = $LASTEXITCODE
+    $lines | ForEach-Object { Write-Host ("  " + $_) }
+
+    $verdict = ($lines | Where-Object { $_ -match '^PLAN_VERDICT=' } | Select-Object -Last 1)
+    $hard = ($lines | Where-Object { $_ -match '^PLAN_HARD=' } | Select-Object -Last 1)
+    $pending = ($lines | Where-Object { $_ -match '^PLAN_PENDING=' } | Select-Object -Last 1)
+    if (-not $verdict) { Fail "远端预检没有给出结论（exit=$rc）—— 见上方输出" }
+
+    # ⚠️ 不在这里用 `if (...) {...} else {...}` 当哈希值：PowerShell 5.1 的哈希字面量
+    #    不接受 if 语句作表达式（会报"意外的标记"）。先算好再放进哈希。
+    $vVerdict = ($verdict -replace '^PLAN_VERDICT=', '').Trim()
+    $vHard = '?'
+    if ($hard)    { $vHard = ($hard -replace '^PLAN_HARD=', '').Trim() }
+    $vPending = '?'
+    if ($pending) { $vPending = ($pending -replace '^PLAN_PENDING=', '').Trim() }
+
+    return @{
+        Verdict = $vVerdict
+        Hard    = $vHard
+        Pending = $vPending
+        Exit    = $rc
+    }
+}
+
+# =============================================================================
+# 子命令
+# =============================================================================
+function Invoke-Deploy {
+    Assert-Preflight
+    Push-ReleaseScript
+
+    $jarPath = $null; $nextTar = $null; $assetsTar = $null
+    if ($NoUpload) {
+        Write-Step '按 -NoUpload 跳过构建与上传'
+        Write-Warn2 '将直接使用服务器 incoming/ 里已有的产物'
+    } else {
+        Invoke-Gates
+        if (-not $SkipBackend)  { $jarPath  = Build-Backend }
+        if (-not $SkipFrontend) { $nextTar  = Build-Frontend; $assetsTar = New-WebAssets }
+        Push-All -JarPath $jarPath -NextTar $nextTar -AssetsTar $assetsTar
+    }
+
+    # 权威判定：交给远端做，本脚本不重实现
+    if (-not $SkipBackend) {
+        $plan = Get-RemotePlan -JarPath $jarPath
+        if ($plan.Verdict -eq 'unknown') {
+            Fail '远端无法判定待跑迁移是否安全（fail-closed）—— 需人工确认后加 -AllowDestructive'
+        }
+        if ($plan.Verdict -eq 'destructive' -and -not $AllowDestructive) {
+            Fail @"
+远端判定本次上线含**破坏性迁移**（DROP / TRUNCATE），已拒绝继续。
+  待跑迁移 $($plan.Pending) 个，其中破坏性 $($plan.Hard) 个。
+
+MySQL 的 DDL 隐式提交、无法整体回滚 —— 删掉的列只能靠备份恢复。
+确认已备份、且接受不可逆变更后，重跑并加 -AllowDestructive：
+    ./deploy/release.ps1 deploy -AllowDestructive
+"@
+        }
+        if ($plan.Verdict -eq 'destructive') {
+            Write-Warn2 "含 $($plan.Hard) 个破坏性迁移，已按 -AllowDestructive 放行（备份是唯一退路）"
+        } else {
+            Write-Ok "待跑迁移 $($plan.Pending) 个，无破坏性变更"
+        }
+    }
+
+    Write-Step '远端上线（备份 → 换入 → 重启 → 核验，失败自动回滚）'
+    $remote = "bash '$($script:RemoteScript)' deploy"
+    if ($AllowDestructive) { $remote += ' --allow-destructive' }
+    if ($DryRun)  { $remote += ' --dry-run' }
+    if ($Yes)     { $remote += ' --yes' }
+    if ($SkipBackend)  { $remote += ' --skip-backend' }
+    if ($SkipFrontend) { $remote += ' --skip-frontend' }
+    if ($ForceNpmCi)   { $remote += ' --force-npm-ci' }
+    if ($Keep -gt 0)   { $remote += " --keep $Keep" }
+    Invoke-Remote -RemoteCommand $remote
+
+    Write-Host ''
+    Write-Host '上线完成。' -ForegroundColor Green
+    Write-Host "  核验：  ./deploy/release.ps1 verify"
+    Write-Host "  状态：  ./deploy/release.ps1 status"
+    Write-Host "  回滚：  ./deploy/release.ps1 rollback"
+}
+
+function Invoke-PlanOnly {
+    Assert-Preflight
+    Push-ReleaseScript
+    if ($SkipBackend) { Fail 'plan 需要后端 jar（不要加 -SkipBackend）' }
+
+    if (-not $NoUpload) {
+        if ($SkipTests) { Write-Warn2 '按 -SkipTests 跳过门禁' } else { Invoke-Gates }
+        $jarPath = Build-Backend
+        Push-All -JarPath $jarPath
+    }
+    $plan = Get-RemotePlan
+    Write-Host ''
+    Write-Host ("预检结论：{0}（待跑 {1} 个，其中破坏性 {2} 个）" -f $plan.Verdict, $plan.Pending, $plan.Hard)
+    if ($plan.Verdict -eq 'destructive') {
+        Write-Warn2 '上线需加 -AllowDestructive'
+    }
+}
+
+function Invoke-Init {
+    Assert-Preflight
+    Write-Step '首次部署：上传脚本与配置'
+    Push-ReleaseScript
+
+    $envProd = Join-Path $PSScriptRoot 'env.prod'
+    $serviceFile = Join-Path $PSScriptRoot 'systemd/klearvoy-backend.service'
+    $nginxFile = Join-Path $PSScriptRoot 'nginx/klearvoy.conf'
+
+    Invoke-Remote -RemoteCommand "mkdir -p '$($script:RemoteIncoming)'"
+    if (Test-Path -LiteralPath $serviceFile) { Copy-ToRemote -LocalPath $serviceFile -RemotePath "$($script:RemoteIncoming)/klearvoy-backend.service" }
+    if (Test-Path -LiteralPath $nginxFile)   { Copy-ToRemote -LocalPath $nginxFile   -RemotePath "$($script:RemoteIncoming)/klearvoy.conf" }
+
+    $remote = "bash '$($script:RemoteScript)' init"
+    $remote += " --service-file '$($script:RemoteIncoming)/klearvoy-backend.service'"
+    $remote += " --nginx-file '$($script:RemoteIncoming)/klearvoy.conf'"
+
+    if (Test-Path -LiteralPath $envProd) {
+        # 环境变量文件含密钥：传到 root 家目录、权限收紧、init 结束后立刻销毁
+        $tmpEnv = '/root/.klearvoy-env.upload'
+        Copy-ToRemote -LocalPath $envProd -RemotePath $tmpEnv
+        Invoke-Remote -RemoteCommand "chmod 600 '$tmpEnv'"
+        $remote += " --env-file '$tmpEnv'"
+        Write-Warn2 "将使用本地 deploy/env.prod 作为 $($script:RemoteDir) 的环境变量来源"
+    } else {
+        Write-Warn2 "没有 deploy/env.prod —— init 会跳过安装 /etc/klearvoy/env，请稍后手工放置"
+    }
+    if ($Yes) { $remote += ' --yes' }
+
+    Write-Step '远端初始化'
+    try {
+        Invoke-Remote -RemoteCommand $remote
+    } finally {
+        if (Test-Path -LiteralPath $envProd) {
+            # 无论成败都销毁上传的密钥副本（shred 不可用时退 rm -f）
+            Invoke-Remote -RemoteCommand "shred -u '$tmpEnv' 2>/dev/null || rm -f '$tmpEnv'" -AllowFail | Out-Null
+            Write-Log '已销毁服务器上临时存放的环境变量文件'
+        }
+    }
+
+    Write-Host ''
+    Write-Host '初始化完成。接下来：' -ForegroundColor Green
+    Write-Host '  1) ./deploy/release.ps1 deploy      # 首次上线（V1~V11 会全跑，含删列，需 -AllowDestructive）'
+    Write-Host '  2) 域名与 HTTPS：服务器上 certbot --nginx -d klearvoy.com -d www.klearvoy.com'
+}
+
+function Invoke-RemoteSimple {
+    param([Parameter(Mandatory)][string]$Sub)
+    Assert-Preflight
+    Push-ReleaseScript
+    Write-Step "远端 $Sub"
+    Invoke-Remote -RemoteCommand "bash '$($script:RemoteScript)' $Sub"
+}
+
+function Show-Usage {
+    Write-Host @"
+Klearvoy 本地上线编排（deploy/release.ps1）
+
+用法：
+  ./deploy/release.ps1 deploy    [选项]   # 构建 + 上传 + 上线（默认流程）
+  ./deploy/release.ps1 plan      [选项]   # 只构建 jar + 远端只读预检，不改动线上
+  ./deploy/release.ps1 init      [选项]   # 首次部署：上传脚本/配置 + 远端系统初始化
+  ./deploy/release.ps1 verify             # 远端核验（只读）
+  ./deploy/release.ps1 status             # 远端状态速查
+  ./deploy/release.ps1 rollback           # 远端回滚到上一次备份
+
+连接（默认读 deploy/local.env，可被命令行覆盖）：
+  -Server <ip>          -SshUser <user>      -SshPort <22>
+  -IdentityFile <key>   -RemoteDir <path>
+
+行为：
+  -AllowDestructive   允许含 DROP/TRUNCATE 的迁移（远端默认拒绝；有备份才用）
+  -SkipTests          跳过测试门禁（后端 test / 前端 tsc+lint+test）
+  -SkipBackend        只发前端        -SkipFrontend  只发后端
+  -ForceNpmCi         前端强制重装依赖
+  -NoUpload           跳过构建与上传，直接用服务器 incoming/ 里已有的产物
+  -DryRun             远端只打印动作、不做修改
+  -Yes                远端所有确认一律通过
+  -Keep <N>           远端备份保留份数
+  -OutDir <path>      本地暂存目录（默认 .workbuddy-ai/tmp/release）
+
+分工（有意如此）：
+  构建与上传在**本地**做 —— next build 需要 >1GB 内存，服务器只有 1GB，装不下。
+  备份/换入/重启/核验/回滚在**服务器**上做 —— 那个脚本可单独重跑，线上出事时手边有得用。
+  破坏性迁移的判定只在服务器端做一份，本地取结论而不重实现（避免口径漂移）。
+"@
+}
+
+# =============================================================================
+# 入口
+# =============================================================================
+switch ($Command.ToLower()) {
+    'help'     { Show-Usage }
+    'deploy'   { Resolve-Connection; Invoke-Deploy }
+    'plan'     { Resolve-Connection; Invoke-PlanOnly }
+    'init'     { Resolve-Connection; Invoke-Init }
+    'verify'   { Resolve-Connection; Invoke-RemoteSimple -Sub 'verify' }
+    'status'   { Resolve-Connection; Invoke-RemoteSimple -Sub 'status' }
+    'rollback' { Resolve-Connection; Invoke-RemoteSimple -Sub 'rollback' }
+    default {
+        Write-Err2 "未知子命令：$Command"
+        Write-Host ''
+        Show-Usage
+        exit 1
+    }
+}
