@@ -120,11 +120,20 @@ const ZINC_400_TEXT = /\btext-zinc-400\b/g;
  */
 const LIGHT_BG = /\bbg-(?:white|zinc-50)(?![\w/])/;
 
-/** 同一行里同时出现浅底与 `text-zinc-400` —— 这条口径最直接的形态。 */
-const LIGHT_BG_WITH_ZINC_400 = new RegExp(
-  `(?:${LIGHT_BG.source})[^\\n]*${ZINC_400_TEXT.source}|${ZINC_400_TEXT.source}[^\\n]*(?:${LIGHT_BG.source})`,
-  'g',
-);
+/**
+ * `g` 正则有 `lastIndex` 状态，反复 `.test()` 会**漏判**——统一用 `.match()`（它会重置 lastIndex）。
+ */
+const contains = (re: RegExp, source: string): boolean => source.match(re) !== null;
+
+/**
+ * 一个 `className` 表达式是否"浅底 + `text-zinc-400`"。
+ *
+ * ⚠️ 判的是**整个 `className=` 表达式**（见下面的 `classNameExpressions`），**不是按行**——
+ * 模板字符串与条件分支会跨行，按行扫会把"`bg-white` 写一行、`text-zinc-400` 写下一行"这种放过。
+ */
+function isLightBgWithZinc400(expr: string): boolean {
+  return contains(LIGHT_BG, expr) && contains(ZINC_400_TEXT, expr);
+}
 
 /**
  * 「浅底不用 zinc-400」的登记表（口径见 `CODE_WIKI.md` 设计系统**反模式清单**）。
@@ -181,14 +190,17 @@ function countByFile(hits: string[]): Record<string, number> {
 }
 
 /**
- * 抽出源码里所有 `className=` 后面的表达式原文。
+ * 抽出源码里所有 `className=` 后面的表达式原文，并记下它在源码里的起始下标。
  *
  * 支持两种形态：`className="…"`（引号串）与 `className={…}`（按花括号配平取整块）。
  * 取不到的（例如 `className={someVar}` 变量间接引用）只拿到变量名，不匹配即跳过——
  * 这是有意为之：静态扫不到的东西不该**假装**扫到了。
+ *
+ * **为什么带 `index` 而不是让调用方 `source.indexOf(expr)`**：同一个表达式原文可能在文件里
+ * 出现多次，`indexOf` 永远给第一处的行号，报错会指错地方。
  */
-function classNameExpressions(source: string): string[] {
-  const out: string[] = [];
+function classNameExpressions(source: string): Array<{ expr: string; index: number }> {
+  const out: Array<{ expr: string; index: number }> = [];
   const re = /className=(\{|"|'|`)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(source))) {
@@ -196,7 +208,7 @@ function classNameExpressions(source: string): string[] {
     const start = re.lastIndex;
     if (open === '"' || open === "'") {
       const end = source.indexOf(open, start);
-      out.push(end === -1 ? source.slice(start) : source.slice(start, end));
+      out.push({ expr: end === -1 ? source.slice(start) : source.slice(start, end), index: start });
       continue;
     }
     // `{…}`：按花括号配平（模板字符串里的 `${}` 也是花括号，配平天然处理）
@@ -207,7 +219,7 @@ function classNameExpressions(source: string): string[] {
       else if (source[i] === '}') depth--;
       i++;
     }
-    out.push(source.slice(start, i - 1));
+    out.push({ expr: source.slice(start, i - 1), index: start });
   }
   return out;
 }
@@ -218,11 +230,36 @@ function focusRingOffenders(): string[] {
   for (const dir of SCAN_DIRS) {
     for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
       const source = stripComments(readFileSync(file, 'utf8'));
-      for (const expr of classNameExpressions(source)) {
+      for (const { expr, index } of classNameExpressions(source)) {
         if (!OUTLINE_NONE.test(expr)) continue;
         if (FOCUS_RING.test(expr)) continue;
-        const line = source.slice(0, source.indexOf(expr)).split('\n').length;
+        const line = source.slice(0, index).split('\n').length;
         hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}`);
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * 扫出"同一个 `className` 表达式里既有浅底类名又有 `text-zinc-400`"的位置。
+ *
+ * **判的是整块表达式，不是按行**（见 `classNameExpressions`）：`bg-white` 写一行、
+ * `text-zinc-400` 写下一行，或者两者分别在模板字符串 / 条件分支的两支里——按行扫会漏掉，
+ * 而这恰恰是真实写法。代价是**可能误报**：`${on ? 'bg-white' : 'bg-zinc-900'}` 与
+ * `${on ? 'text-zinc-900' : 'text-zinc-400'}` 这种"两支各自自洽"的写法也会被抓。
+ * 这是有意选择——多一次人工确认，好过漏掉一处 2.56:1 的正文（本仓的取向是 loud 优于 silent）。
+ */
+function lightBgZinc400Offenders(): string[] {
+  const hits: string[] = [];
+  for (const dir of SCAN_DIRS) {
+    for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+      const source = stripComments(readFileSync(file, 'utf8'));
+      for (const { expr, index } of classNameExpressions(source)) {
+        if (!isLightBgWithZinc400(expr)) continue;
+        const line = source.slice(0, index).split('\n').length;
+        const oneLine = expr.replace(/\s+/g, ' ').trim();
+        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}  ${oneLine}`);
       }
     }
   }
@@ -407,12 +444,13 @@ describe('设计口径守卫', () => {
     ).toEqual(registered);
   });
 
-  it('浅底不用 zinc-400：同一行既有浅底类名又有 zinc-400 直接判违规', () => {
-    const offenders = scan(LIGHT_BG_WITH_ZINC_400);
+  it('浅底不用 zinc-400：同一个 className 表达式里两者并存即违规（按表达式判，不按行）', () => {
+    const offenders = lightBgZinc400Offenders();
     expect(
       offenders,
-      `同一行里同时出现浅底类名与 text-zinc-400 —— zinc-400 落白底 / zinc-50 上只有 2.56:1，` +
-        `低于 WCAG AA 文本 4.5:1。浅底上请改用 text-zinc-500 或更深：\n${offenders.join('\n')}`,
+      `同一个 className 表达式里同时出现浅底类名（bg-white / bg-zinc-50）与 text-zinc-400 —— ` +
+        `zinc-400 落白底 / zinc-50 上只有 2.56:1，低于 WCAG AA 文本 4.5:1。` +
+        `浅底上请改用 text-zinc-500 或更深：\n${offenders.join('\n')}`,
     ).toEqual([]);
   });
 
@@ -549,16 +587,37 @@ describe('设计口径守卫', () => {
   });
 
   it('守卫自身有效：浅底 zinc-400 的两条规则都有判别力', () => {
-    // 同一行规则：两种语序都抓，`placeholder:` 变体也抓
-    const sameLine = (s: string) => [...s.matchAll(LIGHT_BG_WITH_ZINC_400)].map((m) => m[0]);
-    expect(sameLine('className="bg-white text-sm text-zinc-400"')).toHaveLength(1);
-    expect(sameLine('className="text-zinc-400 bg-zinc-50"')).toHaveLength(1);
-    expect(sameLine('className="bg-white placeholder:text-zinc-400"')).toHaveLength(1);
+    // 规则二判的是**整块 className 表达式**：两种语序都抓，`placeholder:` 变体也抓
+    expect(isLightBgWithZinc400('bg-white text-sm text-zinc-400')).toBe(true);
+    expect(isLightBgWithZinc400('text-zinc-400 bg-zinc-50')).toBe(true);
+    expect(isLightBgWithZinc400('bg-white placeholder:text-zinc-400')).toBe(true);
     // 不误伤：深底、半透明白（bg-white/10 落深底上仍是深色）、更深一档、以及 bg-zinc-500
-    expect(sameLine('className="bg-zinc-900 text-zinc-400"')).toEqual([]);
-    expect(sameLine('className="bg-white/10 text-zinc-400"')).toEqual([]);
-    expect(sameLine('className="bg-white text-zinc-500"')).toEqual([]);
-    expect(sameLine('className="bg-zinc-500 text-zinc-400"')).toEqual([]);
+    expect(isLightBgWithZinc400('bg-zinc-900 text-zinc-400')).toBe(false);
+    expect(isLightBgWithZinc400('bg-white/10 text-zinc-400')).toBe(false);
+    expect(isLightBgWithZinc400('bg-white text-zinc-500')).toBe(false);
+    expect(isLightBgWithZinc400('bg-zinc-500 text-zinc-400')).toBe(false);
+    // 已知且有意接受的误报：两支各自自洽的三元式也会被抓 → 逼人看一眼，好过漏掉
+    expect(
+      isLightBgWithZinc400("${on ? 'bg-white' : 'bg-zinc-900'} ${on ? 'text-zinc-900' : 'text-zinc-400'}"),
+    ).toBe(true);
+
+    // ⚠️ 下面这条是**本次升级的理由**：两者不在一行时，按行扫会漏、按表达式扫必须抓到。
+    // 用真换行构造（不写 '\n' 转义），读代码的人一眼能看出"确实跨了 4 行"。
+    const NL = String.fromCharCode(10);
+    const multiLineExpr = `cn(
+      'bg-white',
+      'text-zinc-400',
+    )`;
+    const exprs = classNameExpressions(`<p className={${multiLineExpr}}>x</p>`);
+    expect(exprs).toHaveLength(1);
+    expect(exprs[0].expr.split(NL)).toHaveLength(4);
+    expect(isLightBgWithZinc400(exprs[0].expr)).toBe(true);
+    // 行号指向 `className=` 那一行，而不是表达式结束行、也不是文件首行
+    const src = `first
+second
+<p className={${multiLineExpr}}>x</p>`;
+    const [only] = classNameExpressions(src);
+    expect(src.slice(0, only.index).split(NL)).toHaveLength(3);
 
     // 登记表口径：按文件聚合，且"多了"与"少了"都要能反映出来（所以用相等而非不超过）
     expect(countByFile(['app/a.tsx:1  x', 'app/a.tsx:2  x', 'components/b.tsx:9  x'])).toEqual({
