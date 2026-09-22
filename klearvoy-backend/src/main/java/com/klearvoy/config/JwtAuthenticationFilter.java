@@ -131,7 +131,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /**
      * 写入 httpOnly JWT cookie。
      * Secure 属性由配置 {@code app.jwt.cookie-secure} 控制——
-     * dev 缺省 false，生产置 true（部署经 HTTPS 终止，环境变量 JWT_COOKIE_SECURE 可覆盖）。
+     * dev 缺省 false，生产置 true（部署经 HTTPS 终止）。
+     * 覆盖用环境变量 {@code APP_JWT_COOKIE_SECURE}，**不是** {@code JWT_COOKIE_SECURE}：
+     * Spring 的松散绑定只把 {@code APP_JWT_COOKIE_SECURE} 映射到 {@code app.jwt.cookie-secure}；
+     * 写 {@code JWT_COOKIE_SECURE} 会映射成 {@code jwt.cookie-secure}、无人读取，
+     * 不报错也不生效（纯空操作）。该开关用于「证书还没签下来、纯 HTTP 阶段登录拿不到 Cookie」的救急场景。
      */
     public void setJwtCookie(HttpServletResponse response, String token) {
         Cookie cookie = new Cookie("klearvoy_token", token);
