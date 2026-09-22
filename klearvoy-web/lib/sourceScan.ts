@@ -22,12 +22,22 @@ export const SCAN_DIRS = ['app', 'components'];
  *
  * 只去块注释与整行 `//`，**不**去行内的 `//`——仓里有 27 行含 `https://` 的代码，
  * 按 `//` 截断会把那些行后面的真实类名一起吞掉，反而让守卫漏报。
+ *
+ * **块注释必须"保留换行"**：把块注释（含 JSX 里用花括号包起来的那种）替换成**等量的换行**，
+ * 而不是直接删空——否则多行注释被压成一行，`scan()` 之后按 `\n` 数的行号会整体前移，
+ * 守卫报出的位置指向错误的行（文件对、行号错，使用者就不再信任它）。
+ * 整行 `//` 的替换天然保留换行（`$` 在 `m` 模式下匹配行尾、不吞换行），语义不变。
  */
 export function stripComments(source: string): string {
   return source
-    .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, blankKeepingNewlines)
+    .replace(/\/\*[\s\S]*?\*\//g, blankKeepingNewlines)
     .replace(/^[ \t]*\/\/.*$/gm, '');
+}
+
+/** 把一段注释替换成与它换行数相同的 `\n`，让后续行号不因删注释而前移。 */
+function blankKeepingNewlines(comment: string): string {
+  return '\n'.repeat((comment.match(/\n/g) ?? []).length);
 }
 
 export function collectSourceFiles(dir: string): string[] {
@@ -43,16 +53,37 @@ export function collectSourceFiles(dir: string): string[] {
   return files;
 }
 
-/** 返回 `相对路径:行号  命中内容` 形式的违规清单，方便直接贴进失败信息。 */
-export function scan(matcher: RegExp, skip?: (token: string) => boolean): string[] {
+/**
+ * 返回 `相对路径:行号  命中内容` 形式的违规清单，方便直接贴进失败信息。
+ *
+ * `optionsOrSkip` 向后兼容旧签名（第二个参数是 token 级跳过函数）；
+ * 需要换扫描目录或按文件跳过时传 `ScanOptions`。
+ */
+export interface ScanOptions {
+  /** 要扫描的目录（相对 PROJECT_ROOT）。缺省 = SCAN_DIRS。 */
+  dirs?: string[];
+  /** 返回 true 表示跳过该文件（相对 PROJECT_ROOT、已把 `\` 换成 `/`）。 */
+  skipFile?: (relPath: string) => boolean;
+  /** token 级跳过（等价于旧版第二个函数参数）。 */
+  skip?: (token: string) => boolean;
+}
+
+export function scan(
+  matcher: RegExp,
+  optionsOrSkip?: ScanOptions | ((token: string) => boolean),
+): string[] {
+  const options: ScanOptions = typeof optionsOrSkip === 'function' ? { skip: optionsOrSkip } : (optionsOrSkip ?? {});
+  const dirs = options.dirs ?? SCAN_DIRS;
   const hits: string[] = [];
-  for (const dir of SCAN_DIRS) {
+  for (const dir of dirs) {
     for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
+      const relPath = relative(PROJECT_ROOT, file).replace(/\\/g, '/');
+      if (options.skipFile?.(relPath)) continue;
       const source = stripComments(readFileSync(file, 'utf8'));
       for (const match of source.matchAll(matcher)) {
-        if (skip?.(match[0])) continue;
+        if (options.skip?.(match[0])) continue;
         const line = source.slice(0, match.index).split('\n').length;
-        hits.push(`${relative(PROJECT_ROOT, file).replace(/\\/g, '/')}:${line}  ${match[0]}`);
+        hits.push(`${relPath}:${line}  ${match[0]}`);
       }
     }
   }

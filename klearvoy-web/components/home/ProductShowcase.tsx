@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import { fetchSeriesGroups, seriesDisplayName, seriesKeyFromGroup, type SeriesGroup } from '../../lib/catalog';
+import { unoptimizeImage } from '@/lib/image-optimization';
 
 /**
  * 首页「Featured Products」网格。
@@ -60,7 +61,7 @@ export default function ProductShowcase() {
     href: `/series/${encodeURIComponent(seriesKeyFromGroup(group))}`,
     title: seriesDisplayName(group, lang),
     meta: t('home.seriesCount', { total: group.count }),
-    unoptimized: (group.image || '').startsWith('http'),
+    unoptimized: unoptimizeImage(group.image),
   }));
 
   const fillerTiles: Tile[] = STATIC_TILES.slice(0, Math.max(0, TILE_COUNT - seriesTiles.length)).map((tile) => ({
@@ -68,7 +69,7 @@ export default function ProductShowcase() {
     href: '/products',
     title: t(`productCategories.${tile.id}.title`),
     meta: t(`productCategories.${tile.id}.subtitle`),
-    unoptimized: false,
+    unoptimized: unoptimizeImage(tile.image),
   }));
 
   const tiles = [...seriesTiles, ...fillerTiles];

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
 import { productDescription, productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import ProductCard from '@/components/products/ProductCard';
 import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
 
@@ -110,7 +111,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       sizes="(min-width: 1024px) 704px, 100vw"
                       className={zoomed ? 'object-contain p-4' : 'object-contain p-8'}
                       preload
-                      unoptimized={currentImage.startsWith('http')}
+                      unoptimized={unoptimizeImage(currentImage)}
                     />
 
                     {/* 缩放开关：代替此前"点主图切下一张"的非语义交互。 */}
@@ -167,7 +168,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         aria-current={i === safeIndex ? 'true' : undefined}
                         aria-label={t('productDetail.imageN', { name: productName, index: i + 1 })}
                         className={`relative block h-16 w-16 cursor-pointer overflow-hidden rounded-2xl transition-all ${i === safeIndex ? 'ring-2 ring-zinc-900 ring-offset-2' : 'opacity-60 hover:opacity-100'}`}>
-                        <Image src={url} alt="" fill className="object-cover" sizes="64px" unoptimized={url.startsWith('http')} />
+                        <Image src={url} alt="" fill className="object-cover" sizes="64px" unoptimized={unoptimizeImage(url)} />
                       </button>
                     </li>
                   ))}
