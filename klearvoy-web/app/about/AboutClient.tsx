@@ -117,11 +117,6 @@ const AboutClient: React.FC = () => {
         </div>
       </section>
 
-      {/* 认证资质栏（about.certificationsTitle + about.certifications）已按你的要求撤下：
-          这 4 项认证（ISO 9001 / CE / ISO 14001 / FSC）无法确认真实持有，而把认证名称作为
-          信任标识公开展示属于事实声明。语言包里的 key 全部保留（10 种语言齐备），
-          将来确认持有后可直接复用本轮的实现（见 docs/handbook/优化点.md 的 OP-64 条目，原《关于我们页优化-未完成与待决清单》已归档）。 */}
-
       {/* CTA — 补齐漏渲染的转化区（about.ctaTitle / ctaSubtitle / ctaButton）。
           底色用深色：本页 hero 是深色，用它收尾形成前后呼应；
           且上一节 strengths 是白底，CTA 若再用浅色会连成一片没有分节感。 */}

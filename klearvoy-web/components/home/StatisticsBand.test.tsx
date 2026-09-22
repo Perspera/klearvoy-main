@@ -23,8 +23,8 @@ import uk from '@/i18n/locales/uk';
  *    这里用"mock 的 t 直接回 key"把引用到的键**原样**取出来断言，键名写错会立刻红。
  * 2. **多了一个 Tab 停靠点**：整块是纯展示内容，一旦有人给它加个"了解更多"链接，键盘用户
  *    就会在这个数据带上多停一次。断言"零可聚焦元素"把这条钉死。
- * 3. **越界成认证条**：B7 未拍板（那 4 项认证是否真实持有未知），把认证挂上去等于替客户做
- *    事实声明。断言渲染结果里不出现 `about.certifications` 的任何认证名。
+ * 3. **越界成认证条**：那 4 项认证（ISO 9001 / CE / ISO 14001 / FSC）客户已确认**一项都不持有**
+ *    （OP-64 撤下认证条与全部 ISO 文案）。断言渲染结果里不出现这些认证名。
  *
  * 另用 10 个语言包断言 `home.statistics` 的 8 个键在每种语言里都齐备（B5 的前提）。
  */
@@ -68,13 +68,16 @@ describe('StatisticsBand（B5 首页转化数据带）', () => {
     ).toHaveLength(0);
   });
 
-  it('不是认证/资质条：渲染结果里不出现 about.certifications 的认证名', () => {
+  it('不是认证/资质条：渲染结果里不出现任何认证名', () => {
     const { container } = render(<StatisticsBand />);
     const text = container.textContent ?? '';
 
-    for (const cert of en.about.certifications) {
-      expect(text, `数据带里出现了认证「${cert.name}」——B7 未拍板，不得替客户做事实声明`).not.toContain(
-        cert.name,
+    // OP-64：认证条已撤下，`about.certifications` 这个 key 也已从语言包删除——认证名改为在此**写死**，
+    // 让这条守卫不再依赖被删掉的文案，继续挡住"有人把认证名重新挂到数据带上"。
+    const CERT_NAMES = ['ISO 9001', 'CE', 'ISO 14001', 'FSC'] as const;
+    for (const name of CERT_NAMES) {
+      expect(text, `数据带里出现了认证「${name}」——客户确认一项都不持有，不得替客户做事实声明`).not.toContain(
+        name,
       );
     }
   });
