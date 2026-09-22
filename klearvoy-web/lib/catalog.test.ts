@@ -527,6 +527,81 @@ describe('i18n 键位全量对齐（10 种语言，以 en 为基准）', () => {
 });
 
 /**
+ * meta description 的长度上限（SERP 截断线）。
+ *
+ * 守的是一条**测试全绿也照样漏过**的缺陷：本文件此前对语言包只校验**键存在**（`REQUIRED_*_KEYS`）
+ * 与**键位对齐**，值的**长度**没有任何约束。于是 2026-09-22 改稿 `/products` 与 `/contact` 的
+ * metaDescription 时，7 个语种悄悄越过了 160 字符（uk contact 190、pl contact 183、ru contact 179、
+ * pt products 176、es contact 175、es products 166、pt contact 165），只有人肉量才看得见——
+ * 搜索引擎会在截断线处掐掉后半句。
+ *
+ * 上限取 **160**：Google 桌面端 SERP 大约 155–160 字符开始截断（按像素宽度算，各语言略有差异，
+ * 160 是通用经验值）。这是**项目口径**，要调就改这一个常量。
+ */
+const META_DESCRIPTION_MAX = 160;
+
+/**
+ * 需要精确查长度的两条。`products` 那条是**双重用途**——既进 `app/products/page.tsx` 的 metadata，
+ * 又被 `app/products/ProductsClient.tsx` 当深色 hero 的**可见副标题**渲染，
+ * 所以压长度时不能压成关键词堆砌。
+ */
+const metaDescriptions = (dict: typeof en): Array<[string, string]> => [
+  ['products', dict.products.metaDescription],
+  ['contact', dict.contact.metaDescription],
+];
+
+/**
+ * `seriesPage.metaDescription` 带 `{{series}}` 占位符，**渲染后的长度取决于系列名（来自数据库）**，
+ * 静态查不到。所以只能查模板 + 给系列名留余量：实测最长的系列名是 `1-Bar Handle Series`（19 字符），
+ * 留 20 是余量。这是**上界**而不是精确值——要精确得等运行时。
+ */
+const SERIES_NAME_RESERVE = 20;
+
+describe('meta description 长度（SERP 截断线 160 字符）', () => {
+  it('防空转：10 个语言包的 products / contact 两条都取到了非空文案', () => {
+    // 没有这条，"长度全部达标"可能只是因为取值失败（键改名 / 取到 undefined 后 length 报错被吞）
+    const checked: string[] = [];
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      for (const [label, value] of metaDescriptions(dict)) {
+        expect(typeof value, `${lang}.${label}.metaDescription 取不到字符串`).toBe('string');
+        expect(value.length, `${lang}.${label}.metaDescription 短得不像元描述`).toBeGreaterThan(40);
+        checked.push(`${lang}.${label}`);
+      }
+    }
+    expect(checked).toHaveLength(Object.keys(LOCALES).length * 2);
+  });
+
+  it('每条都不超过 160 字符（超出会被 SERP 截断）', () => {
+    const over: string[] = [];
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      for (const [label, value] of metaDescriptions(dict)) {
+        if (value.length > META_DESCRIPTION_MAX) over.push(`${lang}.${label}.metaDescription = ${value.length}`);
+      }
+    }
+    expect(
+      over,
+      `以下元描述超过 ${META_DESCRIPTION_MAX} 字符，SERP 会截断后半句：\n${over.join('\n')}\n` +
+        `注意 products 那条还被 /products 的 hero 当可见副标题渲染，压长度时别压成关键词堆砌。`,
+    ).toEqual([]);
+  });
+
+  it('seriesPage 模板 + 系列名余量也不超过 160（模板查得到，渲染长度查不到）', () => {
+    const over: string[] = [];
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const template = dict.seriesPage.metaDescription;
+      expect(template, `${lang}.seriesPage.metaDescription 丢了 {{series}} 占位符`).toContain('{{series}}');
+      // 占位符会被替换成系列名：先扣掉它的字面长度，再加上预留
+      const rendered = template.length - '{{series}}'.length + SERIES_NAME_RESERVE;
+      if (rendered > META_DESCRIPTION_MAX) over.push(`${lang} = ${rendered}（模板 ${template.length}）`);
+    }
+    expect(
+      over,
+      `以下 seriesPage 元描述预留系列名后超过 ${META_DESCRIPTION_MAX} 字符：\n${over.join('\n')}`,
+    ).toEqual([]);
+  });
+});
+
+/**
  * 系列名与系列键（本轮新增：`series.name_en` + `series.slug`）。
  *
  * 守的是这条真实缺陷：系列名此前只有中文，英文站的首页磁贴与筛选条直接露出中文，
