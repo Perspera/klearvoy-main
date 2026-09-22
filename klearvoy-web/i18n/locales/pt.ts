@@ -250,7 +250,7 @@ export default {
   products: {
     title: 'Nossos Produtos',
     subtitle: 'Linha de Produtos',
-    metaDescription: 'Conheça as soluções de ferragens Klearvoy: dobradiças, puxadores, corrediças e ferragens de armário para projetos comerciais e residenciais.',
+    metaDescription: 'Soluções de ferragens para projetos de mobiliário e design de interiores: dobradiças, puxadores, corrediças e ferragens de armário da Klearvoy.',
     heading: 'Soluções Premium de Ferragens',
     allProducts: 'Todos os Produtos',
     customizeAvailable: 'PERSONALIZAÇÃO DISPONÍVEL',
@@ -299,7 +299,7 @@ export default {
   contact: {
     title: 'Contato',
     getInTouch: 'Entre em Contato',
-    metaDescription: 'Fale com a Klearvoy para dúvidas de produto, personalização e orçamentos. Respondemos em até 24 horas em dias úteis.',
+    metaDescription: 'Fale com a Klearvoy para soluções de ferragens no seu projeto de design: dúvidas, personalização e orçamentos. Respondemos em até 24 horas.',
     letsDiscuss: 'Vamos Discutir Seu Projeto',
     factoryAddress: 'Endereço da Fábrica',
     address: 'Bloco B, No.168, Zona Industrial Yihe<br />Cidade de Lishui, Distrito de Nanhai, Foshan',

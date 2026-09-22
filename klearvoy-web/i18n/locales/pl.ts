@@ -250,7 +250,7 @@ export default {
   products: {
     title: 'Nasze produkty',
     subtitle: 'Asortyment produktów',
-    metaDescription: 'Poznaj rozwiązania okuciowe Klearvoy: zawiasy, uchwyty, prowadnice i okucia szafowe do projektów komercyjnych i mieszkalnych.',
+    metaDescription: 'Rozwiązania okuciowe do projektów meblowych i wnętrzarskich — zawiasy, uchwyty, prowadnice i okucia szafowe od Klearvoy, z indywidualnymi wykończeniami.',
     heading: 'Najwyższej jakości okucia',
     allProducts: 'Wszystkie produkty',
     customizeAvailable: 'DOSTĘPNA PERSONALIZACJA',
@@ -299,7 +299,7 @@ export default {
   contact: {
     title: 'Kontakt',
     getInTouch: 'Skontaktuj się',
-    metaDescription: 'Skontaktuj się z Klearvoy w sprawie produktów, personalizacji i wycen. Zwykle odpowiadamy w ciągu 24 godzin w dni robocze.',
+    metaDescription: 'Skontaktuj się z Klearvoy w sprawie rozwiązań okuciowych do projektu wnętrzarskiego: wyceny i personalizacja. Odpowiadamy w ciągu 24 godzin w dni robocze.',
     letsDiscuss: 'Porozmawiajmy o Twoim projekcie',
     factoryAddress: 'Adres fabryki',
     address: 'Blok B, nr 168, Strefa Przemysłowa Yihe<br />Lishui Town, Dzielnica Nanhai, Foshan',
