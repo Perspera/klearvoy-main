@@ -1,0 +1,1113 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Klearvoy 服务端上线引擎（Ubuntu 26.04 · 单实例）
+#
+# 这是《部署手顺》(docs/handbook/部署手顺.md) 的可执行版本：手顺讲原理与排查，
+# 本脚本负责把「照着做」变成「跑一次，且错了能退回去」。
+#
+# 用法（在服务器上以 root 执行）：
+#   deploy/release.sh init     [选项]   # 首次部署：系统初始化 + 目录/env/systemd/nginx
+#   deploy/release.sh plan     [选项]   # 上线预检（只读）：列出待跑迁移、判定破坏性
+#   deploy/release.sh deploy   [选项]   # 增量上线：备份 → 换 jar / 换 .next → 重启 → 核验
+#   deploy/release.sh rollback [选项]   # 手动回滚到上一次备份
+#   deploy/release.sh verify            # 只核验（不改动任何东西）
+#   deploy/release.sh status            # 状态速查
+#
+# 通用选项：
+#   --dry-run              只打印将要执行的动作，不做任何修改
+#   --yes                  非交互：所有确认一律通过（无人值守用）
+#   --allow-destructive    允许执行含 DROP / TRUNCATE 的待跑迁移（**默认拒绝**）
+#                          仅在「带数据的库增量上线」时才有意义；空库首装不会拦。
+#   --skip-db-backup       跳过数据库备份（**极不推荐**，仅在确认无结构变更时用）
+#   --skip-backend         跳过后端部署
+#   --skip-frontend        跳过前端部署
+#   --force-npm-ci         前端强制重装依赖
+#   --keep <N>             备份保留份数（默认 10）
+#   --env-file <路径>      init：/etc/klearvoy/env 的来源文件
+#   --service-file <路径>  init：systemd 单元来源文件
+#   --nginx-file <路径>    init：Nginx 站点配置来源文件
+#   --staged-jar <路径>    deploy：新 jar 的暂存路径
+#   --staged-web <路径>    deploy：前端产物 tar 的暂存路径
+#   --no-system-upgrade    init：跳过 apt upgrade（只装缺的东西）
+#
+# 红线（有意保留的保守行为，别为了「跑通」改掉）：
+#   1. 后端部署**默认强制备份数据库**。V8~V11 是破坏性迁移（DROP COLUMN），
+#      MySQL DDL 隐式提交、不可整体回滚 —— 没备份就换 jar 等于把回滚这条路自己堵死。
+#   2. 待跑迁移的破坏性判定分两种口径（先看目标库里有没有业务表，判不出来按「有」处理）：
+#      · 带数据的库增量上线：出现真·DROP / TRUNCATE 即**默认拒绝**，须显式 --allow-destructive；
+#      · 空库首装：整条链从零跑、没有数据可丢，DROP 只提示不阻断（否则 V1 的
+#        `DROP TABLE IF EXISTS` 幂等建表会把首装挡死）。
+#      判定前**必须剥掉注释行** —— V2/V3/V5/V6 的 DROP 全写在回滚说明里，不剥就是假警报。
+#      baseline 版本（flyway.baseline-version）永不作为阻断项：已有库不执行、空库无数据可丢。
+#      判不出来（无法解析 jar）时一律拒绝（fail-closed）。
+#   3. 换 jar 与换 .next 都是「先把旧的 mv 走、再把新的 mv 进来」的原子换入，
+#      不是原地覆盖 —— 原地覆盖正在运行的 jar 会让 scp 写坏文件。
+#   4. 健康门禁失败 → **自动回滚 jar / .next 并重启**；**数据库不自动回滚**
+#      （自动灌 dump 会覆盖线上新数据，比不回滚更危险），只打印回滚命令。
+#   5. 不打印任何密钥：库口令只经 MYSQL_PWD 环境变量传入，不落命令行、不进日志。
+# =============================================================================
+set -Eeuo pipefail
+
+# ------------------------------- 常量 ---------------------------------------
+APP_NAME="klearvoy-backend"
+APP_USER="klearvoy"
+APP_DIR="/opt/klearvoy"
+WEB_DIR="${APP_DIR}/web"
+INCOMING_DIR="${APP_DIR}/incoming"
+BACKUP_DIR="${APP_DIR}/backup"
+LOG_DIR="${APP_DIR}/deploy-logs"
+JAR_NAME="klearvoy-backend-1.0.0.jar"
+ENV_FILE="/etc/klearvoy/env"
+SERVICE_NAME="${APP_NAME}.service"
+SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}"
+NGINX_CONF="/etc/nginx/conf.d/klearvoy.conf"
+PM2_APP="klearvoy-web"
+BACKEND_PORT=8080
+WEB_PORT=3000
+DB_NAME="klearvoy_db"          # application-prod.yml 里 URL 是硬编码的，不从环境变量取
+# application.yml: flyway.baseline-on-migrate=true / baseline-version=1
+# 该版本的迁移**永远不会在已有库上执行**（Flyway 只写一条 BASELINE 记账），
+# 在全新库上跑也没有数据可丢 —— 故不计入破坏性阻断（V1 通篇是 DROP TABLE IF EXISTS 幂等建表）。
+FLYWAY_BASELINE_VERSION=1
+HEALTH_URL="http://127.0.0.1:${BACKEND_PORT}/api/public/health/readiness"
+WEB_URL="http://127.0.0.1:${WEB_PORT}/"
+BACKEND_TIMEOUT=150            # 健康门禁上限（秒）；Spring Boot 冷启动约 10~30s
+WEB_TIMEOUT=90
+STAGED_JAR="${INCOMING_DIR}/${JAR_NAME}"
+STAGED_WEB="${INCOMING_DIR}/next-build.tar.gz"
+STAGED_ASSETS="${INCOMING_DIR}/web-assets"
+
+# ------------------------------- 全局状态 -----------------------------------
+DRY_RUN=0
+ASSUME_YES=0
+ALLOW_DESTRUCTIVE=0
+SKIP_DB_BACKUP=0
+SKIP_BACKEND=0
+SKIP_FRONTEND=0
+FORCE_NPM_CI=0
+KEEP_BACKUPS=10
+NO_SYSTEM_UPGRADE=0
+ENV_FILE_SRC=""
+SERVICE_FILE_SRC=""
+NGINX_FILE_SRC=""
+LOG_FILE=""
+TMP_PATHS=()
+STEP_NO=0
+DEPLOY_TS=""
+
+# check_pending_migrations 的结论（供 plan 子命令输出机器可读结果，供本地编排解析）
+LAST_PENDING_COUNT=0     # 待跑迁移个数
+LAST_HARD_COUNT=0        # 其中判定为破坏性的个数；-1 = 判不出来（未知）
+LAST_FRESH_DB=0          # 1 = 目标库无业务表（空库首装）
+
+# ------------------------------- 输出 ---------------------------------------
+_emit() {
+  local lvl="$1"; shift
+  local line
+  line="$(printf '%s [%-5s] %s' "$(date '+%F %T')" "$lvl" "$*")"
+  printf '%s\n' "$line"
+  if [[ -n "$LOG_FILE" ]]; then printf '%s\n' "$line" >>"$LOG_FILE"; fi
+  return 0
+}
+log()  { _emit "INFO"  "$@"; return 0; }
+warn() { _emit "WARN"  "$@"; return 0; }
+err()  { _emit "ERROR" "$@" >&2; return 0; }
+step() { STEP_NO=$((STEP_NO + 1)); _emit "STEP" "[${STEP_NO}] $*"; return 0; }
+die()  { err "$@"; err "已中止（未完成的动作请对照上面的日志）"; exit 1; }
+
+# 确认：--yes 或非交互环境下一律通过
+confirm() {
+  local prompt="$1"
+  if (( ASSUME_YES )); then log "自动确认（--yes）：${prompt}"; return 0; fi
+  if [[ ! -t 0 ]]; then
+    err "需要交互确认但当前不是终端：${prompt}"
+    err "无人值守请加 --yes；确认要执行请加 --allow-destructive（若提示的是破坏性迁移）"
+    return 1
+  fi
+  local reply
+  read -r -p "${prompt} [y/N] " reply
+  [[ "$reply" =~ ^[Yy]$ ]]
+}
+
+# 会改系统的命令一律走 run，便于 --dry-run
+run() {
+  if (( DRY_RUN )); then log "DRY-RUN 跳过：$*"; return 0; fi
+  "$@"
+}
+
+# 需要判断返回值的探测命令走 probe（--dry-run 下返回「不存在」的语义由调用方定）
+have() { command -v "$1" >/dev/null 2>&1; }
+
+on_err() {
+  local code=$?
+  err "脚本在 ${BASH_SOURCE[0]}:${BASH_LINENO[0]} 处失败（exit=${code}）"
+  exit "$code"
+}
+trap on_err ERR
+
+cleanup() {
+  local p
+  for p in ${TMP_PATHS[@]+"${TMP_PATHS[@]}"}; do
+    if [[ -n "$p" && -e "$p" ]]; then rm -rf -- "$p" || true; fi
+  done
+}
+trap cleanup EXIT
+
+# ------------------------------- 环境文件 -----------------------------------
+# 从 /etc/klearvoy/env 取一个变量（systemd EnvironmentFile 格式：KEY=value，支持 # 注释）
+# ⚠️ 刻意与 systemd 的解析规则保持一致：等号两侧**不能有空格**（`KEY = v` 在 systemd 里
+#    也读不出来，会以「Could not resolve placeholder」在启动时炸掉）。别在这里放宽成
+#    「容忍空格」—— 那会让脚本认为配好了、而 systemd 认为没配，变成最难查的一类不一致。
+env_get() {
+  local key="$1" file="${2:-$ENV_FILE}" line v
+  [[ -r "$file" ]] || return 1
+  line="$(grep -E "^[[:space:]]*${key}=" "$file" | tail -n 1 || true)"
+  [[ -n "$line" ]] || return 1
+  v="${line#*=}"
+  v="${v#"${v%%[![:space:]]*}"}"   # 去前导空白
+  v="${v%"${v##*[![:space:]]}"}"   # 去尾随空白
+  v="${v%\"}"; v="${v#\"}"
+  v="${v%\'}"; v="${v#\'}"
+  printf '%s' "$v"
+}
+
+env_require() {
+  local key="$1" v
+  if ! v="$(env_get "$key")"; then
+    die "${ENV_FILE} 缺少必填变量 ${key}（application-prod.yml 强读、无默认值，缺了后端起不来）"
+  fi
+  [[ -n "$v" ]] || die "${ENV_FILE} 里 ${key} 是空值"
+  printf '%s' "$v"
+}
+
+# ------------------------------- 数据库 -------------------------------------
+db_query() {  # db_query "<SQL>" → 制表符分隔、无表头的裸输出
+  local sql="$1" user pass
+  user="$(env_require DB_USERNAME)"
+  pass="$(env_get DB_PASSWORD || true)"
+  [[ -n "$pass" ]] || die "${ENV_FILE} 缺少 DB_PASSWORD"
+  MYSQL_PWD="$pass" mysql --default-character-set=utf8mb4 -h 127.0.0.1 -u"$user" -N -B -e "$sql" "$DB_NAME" \
+    | tr -d '\r'   # Windows 客户端/文本模式会带 CR，会让后续字符串比对静默失败
+}
+
+db_backup() {
+  local user pass out
+  user="$(env_require DB_USERNAME)"
+  pass="$(env_get DB_PASSWORD || true)"
+  [[ -n "$pass" ]] || die "${ENV_FILE} 缺少 DB_PASSWORD"
+  out="${BACKUP_DIR}/pre_change_${DEPLOY_TS}.sql.gz"
+  run mkdir -p "$BACKUP_DIR"
+  log "备份数据库 → ${out}"
+  if (( DRY_RUN )); then log "DRY-RUN 跳过 mysqldump"; printf '%s' "$out"; return 0; fi
+  MYSQL_PWD="$pass" mysqldump -h 127.0.0.1 -u"$user" \
+    --default-character-set=utf8mb4 --single-transaction --routines --triggers \
+    "$DB_NAME" | gzip >"$out"
+  local size
+  size="$(stat -c '%s' "$out" 2>/dev/null || echo 0)"
+  if (( size < 1024 )); then
+    err "备份文件只有 ${size} 字节，明显不对（mysqldump 可能失败了）"
+    return 1
+  fi
+  log "备份完成：$(basename "$out")（$((size / 1024)) KB）"
+  printf '%s' "$out"
+}
+
+prune_backups() {
+  (( DRY_RUN )) && { log "DRY-RUN 跳过备份清理"; return 0; }
+  local keep_from
+  keep_from="$(ls -1t "${BACKUP_DIR}"/pre_change_*.sql.gz 2>/dev/null | tail -n "+$((KEEP_BACKUPS + 1))" || true)"
+  if [[ -n "$keep_from" ]]; then
+    warn "清理超过 ${KEEP_BACKUPS} 份的旧备份："
+    while IFS= read -r f; do [[ -n "$f" ]] && log "  rm $(basename "$f")" && rm -f -- "$f"; done <<<"$keep_from"
+  fi
+}
+
+# --------------------------- 待跑迁移的破坏性检测 ---------------------------
+# 从 jar 里列出迁移脚本名（只取文件名，按版本号数值排序）
+#
+# ⚠️ 两处防御，都是踩过的坑：
+#   1) `reconfigure(newline="\n")` + 管道尾的 `tr -d '\r'`：Windows 版 python 以文本模式
+#      输出，每行会带 `\r`；而 `$(...)` 只剥 `\n` 不剥 `\r`，于是 for 循环里的名字是
+#      `V8__xxx.sql\r`，拿它去比对 jar 里的条目**永远匹配不上** —— 表现是"破坏性迁移
+#      一个都没检出来"（假绿，比报错危险得多）。Ubuntu 上不触发，但不能靠环境运气。
+#   2) 用 `grep -mN` 而不是 `| head -N`：`set -o pipefail` 下，`head` 提前关闭管道会让
+#      上游吃到 SIGPIPE，整条管道变非零 —— 轻则误报、重则被 ERR trap 直接打死。
+jar_list_migrations() {
+  python3 - "$1" <<'PY' | tr -d '\r'
+import re, sys, zipfile
+sys.stdout.reconfigure(newline="\n")
+try:
+    z = zipfile.ZipFile(sys.argv[1])
+except Exception as exc:                      # 解析不了就让上层 fail-closed
+    print("__UNPARSABLE__:" + str(exc), file=sys.stderr)
+    sys.exit(3)
+names = {n.rsplit("/", 1)[-1] for n in z.namelist()
+         if "/db/migration/" in n and n.endswith(".sql")}
+def key(n):
+    m = re.match(r"^V(\d+)__", n)
+    return (int(m.group(1)) if m else 10**9, n)
+for n in sorted(names, key=key):
+    print(n)
+PY
+}
+
+# 输出某个迁移脚本的**可执行行**（剥掉整行注释与行尾注释）
+jar_migration_body() {
+  python3 - "$1" "$2" <<'PY' | tr -d '\r'
+import sys, zipfile
+sys.stdout.reconfigure(newline="\n")
+jar, want = sys.argv[1], sys.argv[2]
+z = zipfile.ZipFile(jar)
+for n in z.namelist():
+    if "/db/migration/" in n and n.rsplit("/", 1)[-1] == want:
+        for raw in z.read(n).decode("utf-8", "replace").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("--"):
+                continue
+            if "--" in line:                  # 行尾注释（简化处理：不解析引号）
+                line = line.split("--", 1)[0].strip()
+            if line:
+                print(line)
+        break
+PY
+}
+
+# jar 内文件名 → Flyway 的 version 字符串。
+# ⚠️ flyway_schema_history.version 存的是「1」「11」，**不带 V 前缀**。
+#    早先这里直接返回「V1」，与库里的值永远比不中 → 每次上线都误报「11 个待跑」，
+#    进而把已应用过的破坏性迁移也一并拦下（假警报，会让人习惯性加 --allow-destructive）。
+migration_version() {
+  local v="${1%%__*}"          # V11__migrate_x.sql -> V11
+  printf '%s' "${v#[Vv]}"      # V11 -> 11
+}
+
+# 已经成功应用过的版本（表不存在时返回空 = 全新库）
+db_applied_versions() {
+  db_query "SELECT version FROM flyway_schema_history WHERE success = 1;" 2>/dev/null || true
+}
+
+# 目标库里是否已经有业务表。
+# ⚠️ 不能拿"flyway_schema_history 为空"当"全新库"：本项目的现网库是 Hibernate
+#    (ddl-auto=update) 建的，引入 Flyway 之前**根本没有** flyway_schema_history，
+#    但业务表里全是要命的真实数据。靠这个探针才能区分"空库首装"与"带数据的库"。
+db_has_schema() {
+  local n
+  n="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
+  n="$(tr -d '[:space:]' <<<"$n")"
+  [[ -n "$n" && "$n" =~ ^[0-9]+$ ]] && (( n > 0 ))
+}
+
+# 待跑迁移报告；有真·破坏性且未 --allow-destructive 时返回 1
+check_pending_migrations() {
+  local jar="$1"
+  local list pending=() hard=() soft=() v
+  if [[ ! -f "$jar" ]]; then
+    warn "找不到新 jar（${jar}），跳过待跑迁移检查"
+    LAST_PENDING_COUNT=0; LAST_HARD_COUNT=0; LAST_FRESH_DB=0
+    return 0
+  fi
+  if ! list="$(jar_list_migrations "$jar" 2>/dev/null)"; then
+    warn "无法解析 jar 内的迁移脚本（缺 python3 / zipfile？）"
+    LAST_PENDING_COUNT=0; LAST_HARD_COUNT=-1; LAST_FRESH_DB=0
+    if (( ALLOW_DESTRUCTIVE )); then
+      warn "已显式 --allow-destructive，继续"
+      return 0
+    fi
+    err "无法证明待跑迁移是安全的 → **默认拒绝上线**（fail-closed）"
+    err "确认无破坏性变更请显式加 --allow-destructive"
+    return 1
+  fi
+
+  local applied
+  applied="$(db_applied_versions || true)"
+  while IFS= read -r v; do
+    [[ -n "$v" ]] || continue
+    if [[ -z "$applied" ]] || ! grep -qxF "$(migration_version "$v")" <<<"$applied"; then
+      pending+=("$v")
+    fi
+  done <<<"$list"
+
+  if (( ${#pending[@]} == 0 )); then
+    log "待跑迁移：无（jar 内迁移与 flyway_schema_history 已一致）"
+    LAST_PENDING_COUNT=0; LAST_HARD_COUNT=0; LAST_FRESH_DB=0
+    return 0
+  fi
+  LAST_PENDING_COUNT=${#pending[@]}
+
+  # 空库首装 vs 带数据的库增量：两者的 DROP 风险完全不同。
+  # 空库首装 = 整条迁移链从零跑，没有任何数据可丢，DROP COLUMN 只是设计好的演进；
+  # 带数据的库 = DROP COLUMN 删的是真列，不可逆。判不出来一律按"带数据"处理（fail-closed）。
+  local fresh=0
+  if db_has_schema; then
+    log "目标库已有业务表 → 按「增量上线」判定（DROP 视为真实风险）"
+  else
+    fresh=1
+    log "目标库无业务表 → 按「空库首装」判定（DROP 无数据可丢，仅提示）"
+  fi
+  LAST_FRESH_DB=$fresh
+
+  log "待跑迁移 ${#pending[@]} 个："
+  local body hard_re
+  hard_re='DROP[[:space:]]+(COLUMN|TABLE|INDEX|DATABASE|CONSTRAINT)|TRUNCATE'
+  for v in "${pending[@]}"; do
+    body="$(jar_migration_body "$jar" "$v" 2>/dev/null || true)"
+    # baseline 版本永不作为阻断项（见常量区注释）
+    if [[ "$(migration_version "$v")" == "$FLYWAY_BASELINE_VERSION" ]]; then
+      log "  · ${v}（baseline 版本：已有库不执行、空库无数据可丢）"
+      continue
+    fi
+    if (( fresh )); then
+      if grep -qiE "$hard_re" <<<"$body"; then
+        log "  · ${v}（含 DROP，但目标库为空库首装，无数据可丢）"
+      else
+        log "  · ${v}"
+      fi
+      continue
+    fi
+    if grep -qiE "$hard_re" <<<"$body"; then
+      hard+=("$v")
+      warn "  ⚠️ 破坏性：${v}"
+      grep -m12 -oiE 'DROP[[:space:]]+(COLUMN|TABLE|INDEX|DATABASE|CONSTRAINT)[^,;]*|TRUNCATE[^,;]*' <<<"$body" \
+        | sed 's/^/        /' || true
+    elif grep -qiE 'MODIFY[[:space:]]+COLUMN|CHANGE[[:space:]]+COLUMN|RENAME[[:space:]]+TABLE' <<<"$body"; then
+      soft+=("$v")
+      warn "  ⚠️ 可能收窄/改名（请人工确认）：${v}"
+    else
+      log "  · ${v}"
+    fi
+  done
+
+  LAST_HARD_COUNT=${#hard[@]}
+  if (( ${#hard[@]} > 0 )); then
+    err "本次上线会执行 ${#hard[@]} 个**破坏性迁移**：${hard[*]}"
+    err "MySQL 的 DDL 隐式提交、无法整体回滚；删掉的列只能靠备份恢复。"
+    if (( ALLOW_DESTRUCTIVE )); then
+      warn "已显式 --allow-destructive，继续（备份是唯一退路）"
+    else
+      err "拒绝继续。确认已备份且接受不可逆变更后，重跑并加 --allow-destructive"
+      return 1
+    fi
+  fi
+  if (( ${#soft[@]} > 0 )); then
+    warn "另有 ${#soft[@]} 个可能收窄/改名的迁移：${soft[*]}"
+  fi
+  return 0
+}
+
+# --------------------------- 健康门禁 ---------------------------------------
+# 轮询 readiness 直到 UP；返回 JSON 到 stdout，失败返回 1
+wait_backend_ready() {
+  local timeout="${1:-$BACKEND_TIMEOUT}" waited=0 body fail_streak=0 state
+  while (( waited < timeout )); do
+    state="$(systemctl is-active "$APP_NAME" 2>/dev/null || true)"
+    if [[ "$state" == "failed" ]]; then
+      err "systemd 报 ${APP_NAME} 进入 failed 状态（启动即崩）"
+      return 1
+    fi
+    body="$(curl -fsS --max-time 5 "$HEALTH_URL" 2>/dev/null || true)"
+    if [[ "$body" == *'"status":"UP"'* ]]; then printf '%s' "$body"; return 0; fi
+    if [[ "$state" != "active" ]]; then
+      fail_streak=$((fail_streak + 1))
+      if (( fail_streak >= 5 )); then
+        err "${APP_NAME} 连续 ${fail_streak} 次不在 active 状态（当前：${state:-未知}）"
+        return 1
+      fi
+    else
+      fail_streak=0
+    fi
+    sleep 3; waited=$((waited + 3))
+    (( waited % 15 == 0 )) && log "  等待后端就绪… ${waited}s"
+  done
+  err "等待后端就绪超时（${timeout}s）"
+  return 1
+}
+
+wait_web_up() {
+  local timeout="${1:-$WEB_TIMEOUT}" waited=0 code
+  while (( waited < timeout )); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$WEB_URL" 2>/dev/null || true)"
+    if [[ "$code" == "200" ]]; then return 0; fi
+    sleep 3; waited=$((waited + 3))
+  done
+  err "等待前端就绪超时（${timeout}s，最后一次 HTTP ${code:-无响应}）"
+  return 1
+}
+
+backend_journal_tail() {
+  journalctl -u "$APP_NAME" --since "5 min ago" --no-pager 2>/dev/null | tail -n "${1:-60}" || true
+}
+
+# 启动日志里出现这几类字样，直接点名——比只报「起不来」有用得多
+diagnose_backend_log() {
+  local logs; logs="$(backend_journal_tail 120)"
+  [[ -z "$logs" ]] && return 0
+  if grep -q 'SchemaManagementException' <<<"$logs"; then
+    err "命中 SchemaManagementException：实体与库结构不一致（ddl-auto=validate 的预期拦截）"
+    grep -m3 -o 'Schema-validation:[^"]*' <<<"$logs" | sed 's/^/        /' || true
+  fi
+  if grep -q 'DdlAutoProductionCheck' <<<"$logs"; then
+    warn "命中 DdlAutoProductionCheck：prod 下 ddl-auto 不是 validate（JPA_DDL_AUTO 没生效？）"
+  fi
+  if grep -q "Could not resolve placeholder" <<<"$logs"; then
+    err "命中 Could not resolve placeholder：${ENV_FILE} 缺变量"
+    grep -m3 -o "Could not resolve placeholder '[^']*'" <<<"$logs" | sed 's/^/        /' || true
+  fi
+  if grep -q 'OSS not configured' <<<"$logs"; then
+    warn "OSS 未配置：上传会写假地址（mock URL），生产不可用"
+  fi
+  if grep -q 'Successfully applied' <<<"$logs"; then
+    log "Flyway：$(grep -m1 -o 'Successfully applied [0-9]* migrations.*' <<<"$logs")"
+  fi
+  if grep -q 'Successfully baselined' <<<"$logs"; then
+    log "Flyway：$(grep -m1 -o 'Successfully baselined schema with version: [0-9]*' <<<"$logs")"
+  fi
+  return 0
+}
+
+# --------------------------- 后端部署 ---------------------------------------
+deploy_backend() {
+  local jar="$1" prev_jar="${APP_DIR}/${JAR_NAME}.prev"
+  step "后端：换入新 jar"
+  [[ -f "$jar" ]] || die "暂存的 jar 不存在：${jar}"
+  log "新 jar：$(basename "$jar")（$(du -h "$jar" | cut -f1)）"
+
+  if (( DRY_RUN )); then
+    log "DRY-RUN：备份现网 jar → ${prev_jar}；换入 ${jar}；restart ${APP_NAME}"
+    return 0
+  fi
+  mkdir -p "$APP_DIR"
+  # 现网 jar 留底：固定名 .prev（回滚用）+ 带时间戳副本（可回溯更早版本）
+  if [[ -f "${APP_DIR}/${JAR_NAME}" ]]; then
+    cp -f "${APP_DIR}/${JAR_NAME}" "$prev_jar"
+    cp -f "${APP_DIR}/${JAR_NAME}" "${BACKUP_DIR}/${JAR_NAME}.${DEPLOY_TS}"
+    log "已留底：$(basename "$prev_jar") + backup/$(basename "$JAR_NAME").${DEPLOY_TS}"
+  else
+    warn "现网还没有 ${JAR_NAME}（首次部署），无 jar 可留底"
+  fi
+
+  log "停止 ${APP_NAME}"
+  systemctl stop "$APP_NAME" 2>/dev/null || true
+
+  # 原子换入：同文件系统内 mv，避免「原地覆盖正在运行的 jar」
+  mv -f "$jar" "${APP_DIR}/${JAR_NAME}"
+  chown "${APP_USER}:${APP_USER}" "${APP_DIR}/${JAR_NAME}" 2>/dev/null || true
+
+  log "启动 ${APP_NAME}"
+  systemctl start "$APP_NAME"
+
+  step "后端：健康门禁（最多 ${BACKEND_TIMEOUT}s）"
+  local body
+  if body="$(wait_backend_ready)"; then
+    log "后端就绪：${body}"
+    diagnose_backend_log
+    return 0
+  fi
+  err "后端未通过健康门禁"
+  diagnose_backend_log
+  err "最后 40 行日志："
+  backend_journal_tail 40 | sed 's/^/        /' || true
+  return 1
+}
+
+rollback_backend() {
+  local prev_jar="${APP_DIR}/${JAR_NAME}.prev"
+  warn "回滚后端：用 ${prev_jar} 换回"
+  if [[ ! -f "$prev_jar" ]]; then
+    err "没有 ${prev_jar}，无法自动回滚后端 —— 请人工处理"
+    return 1
+  fi
+  systemctl stop "$APP_NAME" 2>/dev/null || true
+  cp -f "$prev_jar" "${APP_DIR}/${JAR_NAME}"
+  systemctl start "$APP_NAME"
+  local body
+  if body="$(wait_backend_ready 90)"; then
+    log "后端已回滚并恢复：${body}"
+    return 0
+  fi
+  err "后端回滚后仍未就绪 —— 需要人工介入"
+  backend_journal_tail 40 | sed 's/^/        /' || true
+  return 1
+}
+
+# --------------------------- 前端部署 ---------------------------------------
+sync_web_assets() {
+  local src="${STAGED_ASSETS}"
+  [[ -d "$src" ]] || return 0
+  log "同步静态资源（i18n/ public/，--delete 清理已删除文件）"
+  if have rsync; then
+    for d in i18n public; do
+      if [[ -d "${src}/${d}" ]]; then
+        run rsync -a --delete "${src}/${d}/" "${WEB_DIR}/${d}/"
+      fi
+    done
+  else
+    warn "服务器没有 rsync，退化为 cp（不会清理已删除的文件）"
+    for d in i18n public; do
+      [[ -d "${src}/${d}" ]] && run cp -r "${src}/${d}/." "${WEB_DIR}/${d}/"
+    done
+  fi
+  for f in package.json package-lock.json next.config.ts; do
+    [[ -f "${src}/${f}" ]] && run cp -f "${src}/${f}" "${WEB_DIR}/${f}"
+  done
+  return 0
+}
+
+deploy_frontend() {
+  local tar="$1" new_dir="${WEB_DIR}/.next.new" bak_dir="${WEB_DIR}/.next.bak"
+  step "前端：换入新构建"
+  [[ -f "$tar" ]] || die "暂存的前端产物不存在：${tar}"
+
+  if (( DRY_RUN )); then
+    log "DRY-RUN：解包 ${tar} → ${new_dir}；.next → .next.bak；.next.new → .next；pm2 restart ${PM2_APP}"
+    return 0
+  fi
+  mkdir -p "$WEB_DIR"
+  rm -rf "$new_dir"
+  mkdir -p "$new_dir"
+  TMP_PATHS+=("$new_dir")
+
+  # tar 内顶层是 .next/，--strip-components=1 解到 .next.new 里
+  tar -xzf "$tar" -C "$new_dir" --strip-components=1
+  [[ -d "${new_dir}/static" ]] || warn "${new_dir}/static 不存在 —— 产物可能不完整（期望 .next/static）"
+
+  sync_web_assets
+
+  if (( FORCE_NPM_CI )); then
+    step "前端：npm ci --omit=dev"
+    ( cd "$WEB_DIR" && run npm ci --omit=dev --no-audit --no-fund )
+  fi
+
+  # 原子换入：旧的 mv 走（O(1)），新的 mv 进来
+  rm -rf "$bak_dir"
+  if [[ -d "${WEB_DIR}/.next" ]]; then mv "${WEB_DIR}/.next" "$bak_dir"; fi
+  mv "$new_dir" "${WEB_DIR}/.next"
+  rm -f "$tar"
+
+  step "前端：重启 PM2"
+  if pm2 describe "$PM2_APP" >/dev/null 2>&1; then
+    run pm2 restart "$PM2_APP" --update-env
+  else
+    log "PM2 里还没有 ${PM2_APP}，按部署手顺 §7.3 新建"
+    ( cd "$WEB_DIR" && run pm2 start ./node_modules/next/dist/bin/next \
+        --name "$PM2_APP" -- start -H 127.0.0.1 -p "$WEB_PORT" )
+  fi
+  run pm2 save
+
+  step "前端：健康门禁（最多 ${WEB_TIMEOUT}s）"
+  if wait_web_up; then
+    log "前端就绪：HTTP 200 @ ${WEB_URL}"
+    return 0
+  fi
+  err "前端未通过健康门禁"
+  pm2 logs "$PM2_APP" --err --lines 30 --nostream 2>/dev/null | sed 's/^/        /' || true
+  return 1
+}
+
+rollback_frontend() {
+  local bak_dir="${WEB_DIR}/.next.bak"
+  warn "回滚前端：用 ${bak_dir} 换回"
+  if [[ ! -d "$bak_dir" ]]; then
+    err "没有 ${bak_dir}，无法自动回滚前端 —— 请人工处理"
+    return 1
+  fi
+  pm2 stop "$PM2_APP" 2>/dev/null || true
+  rm -rf "${WEB_DIR}/.next"
+  mv "$bak_dir" "${WEB_DIR}/.next"
+  pm2 start "$PM2_APP" 2>/dev/null || pm2 restart "$PM2_APP" 2>/dev/null || true
+  pm2 save 2>/dev/null || true
+  if wait_web_up 60; then
+    log "前端已回滚并恢复"
+    return 0
+  fi
+  err "前端回滚后仍未就绪 —— 需要人工介入"
+  return 1
+}
+
+# --------------------------- 核验 -------------------------------------------
+# pm2 里某个进程的状态（读不到就返回「未知」）
+pm2_status_of() {
+  local name="$1" out
+  out="$(pm2 jlist 2>/dev/null | python3 -c '
+import json, sys
+sys.stdout.reconfigure(newline="\n")
+name = sys.argv[1]
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    print("未知"); raise SystemExit(0)
+print(next((x["pm2_env"]["status"] for x in data if x["name"] == name), "未找到"))
+' "$name" 2>/dev/null | tr -d '\r')" || true
+  printf '%s' "${out:-未知}"
+  return 0
+}
+
+cmd_verify() {
+  step "核验：后端 readiness"
+  local body
+  if body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null)"; then
+    log "  ${body}"
+  else
+    warn "  readiness 未返回 2xx（服务没起 / DB 不通 / OSS 未配置）。原始输出："
+    curl -sS --max-time 10 "$HEALTH_URL" 2>&1 | sed 's/^/        /' || true
+  fi
+
+  step "核验：服务状态"
+  local s
+  for s in "$APP_NAME" mysql nginx; do
+    printf '  %-22s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || echo 未知)"
+  done
+  printf '  %-22s %s\n' "pm2:${PM2_APP}" "$(pm2_status_of "$PM2_APP")"
+
+  step "核验：Flyway 记录与表数"
+  local applied tables
+  applied="$(db_applied_versions || true)"
+  if [[ -z "$applied" ]]; then
+    warn "  flyway_schema_history 为空或不存在（全新库首次启动前属正常）"
+  else
+    log "  已应用迁移版本：$(tr '\n' ' ' <<<"$applied")"
+  fi
+  tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
+  log "  ${DB_NAME} 表数（含 flyway_schema_history）：${tables:-未知}（期望 17 = 16 业务表 + 1 记账表）"
+
+  step "核验：公开接口冒烟"
+  local p code
+  for p in /api/public/settings /api/public/cases "/api/products?page=0&size=1"; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${BACKEND_PORT}${p}" || true)"
+    printf '  %-40s %s\n' "$p" "${code:-无响应}"
+  done
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$WEB_URL" || true)"
+  printf '  %-40s %s\n' "前端 ${WEB_URL}" "${code:-无响应}"
+
+  step "核验：资源占用"
+  free -h | sed 's/^/  /'
+  df -h / | sed 's/^/  /'
+  return 0
+}
+
+cmd_status() {
+  log "===== 服务 ====="
+  local s
+  for s in "$APP_NAME" mysql nginx; do
+    printf '  %-22s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || echo 未知)"
+  done
+  log "===== PM2 ====="
+  pm2 status 2>/dev/null | sed 's/^/  /' || warn "pm2 不可用"
+  log "===== 端口 ====="
+  ss -lntp 2>/dev/null | grep -E ":(${BACKEND_PORT}|${WEB_PORT}|80|443)\b" | sed 's/^/  /' || true
+  log "===== 版本 ====="
+  local jar="${APP_DIR}/${JAR_NAME}"
+  if [[ -f "$jar" ]]; then
+    printf '  jar      %s  (%s, mtime %s)\n' "$(basename "$jar")" "$(du -h "$jar" | cut -f1)" "$(date -r "$jar" '+%F %T')"
+  else
+    printf '  jar      未部署\n'
+  fi
+  if [[ -f "${APP_DIR}/${JAR_NAME}.prev" ]]; then
+    printf '  jar.prev %s\n' "$(date -r "${APP_DIR}/${JAR_NAME}.prev" '+%F %T')"
+  fi
+  if [[ -d "${WEB_DIR}/.next" ]]; then
+    printf '  .next    %s\n' "$(date -r "${WEB_DIR}/.next" '+%F %T')"
+  fi
+  if [[ -d "${WEB_DIR}/.next.bak" ]]; then
+    printf '  .next.bak %s\n' "$(date -r "${WEB_DIR}/.next.bak" '+%F %T')"
+  fi
+  log "===== 最近备份 ====="
+  local recent
+  recent="$(ls -1t "${BACKUP_DIR}"/pre_change_*.sql.gz 2>/dev/null | sed -n '1,3p' || true)"
+  if [[ -z "$recent" ]]; then
+    log "  暂无备份"
+  else
+    while IFS= read -r f; do
+      [[ -n "$f" ]] && printf '  %s  (%s)\n' "$(basename "$f")" "$(du -h "$f" | cut -f1)"
+    done <<<"$recent"
+  fi
+  log "===== 磁盘/内存 ====="
+  free -h | sed 's/^/  /'
+  df -h / | sed 's/^/  /'
+  return 0
+}
+
+# --------------------------- 首次部署 ---------------------------------------
+cmd_init() {
+  step "前置检查"
+  (( EUID == 0 )) || die "init 需要 root（sudo -i 后重跑）"
+  have systemctl || die "没有 systemd，本脚本面向 Ubuntu 26.04"
+  local mem_mb disk_avail
+  mem_mb="$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"
+  log "内存：${mem_mb} MB；磁盘 / 可用：$(df -h / | awk 'NR==2{print $4}')"
+  (( mem_mb < 900 )) && warn "内存不足 1 GB，编译/安装极易被 OOM 杀掉（swap 必须做）"
+
+  step "系统更新与基础工具"
+  run apt-get update
+  if (( NO_SYSTEM_UPGRADE )); then
+    warn "按 --no-system-upgrade 跳过 apt upgrade"
+  else
+    confirm "执行 apt upgrade -y（会升级全部已装包，可能重启内核）" || die "已取消"
+    run apt-get upgrade -y
+  fi
+  run apt-get install -y curl wget vim git rsync gnupg ca-certificates lsb-release unzip jq
+
+  step "Swap（1 GB 内存机必做）"
+  if swapon --show=NAME --noheadings 2>/dev/null | grep -q .; then
+    log "已有 swap：$(swapon --show=SIZE --noheadings 2>/dev/null | tr -d ' ' | paste -sd, -)"
+  elif (( DRY_RUN )); then
+    log "DRY-RUN：创建 2 GB /swapfile"
+  else
+    if ! fallocate -l 2G /swapfile 2>/dev/null; then
+      dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress
+    fi
+    chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+    grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+    echo 'vm.swappiness=10' >/etc/sysctl.d/99-swap.conf
+    sysctl --system >/dev/null
+    log "swap 已启用：$(free -h | awk '/Swap/{print $2}')"
+  fi
+
+  step "Java 21（后端运行只需 JRE）"
+  if have java && java -version 2>&1 | grep -q 'version "21'; then
+    log "已有 Java 21：$(java -version 2>&1 | head -1)"
+  else
+    run apt-get install -y openjdk-21-jre-headless
+  fi
+
+  step "Node.js + PM2"
+  if have node; then
+    log "已有 Node：$(node -v)"
+  else
+    log "从 NodeSource 装 Node 24 LTS（Ubuntu 源自带版作兜底）"
+    if (( DRY_RUN )); then
+      log "DRY-RUN：NodeSource setup_24.x + apt install nodejs"
+    else
+      if curl -fsSL https://deb.nodesource.com/setup_24.x | bash -; then
+        apt-get install -y nodejs
+      else
+        warn "NodeSource 不可用，退回 Ubuntu 源自带 node"
+        apt-get install -y nodejs npm
+      fi
+    fi
+  fi
+  have pm2 || run npm install -g pm2
+
+  step "Nginx"
+  have nginx || run apt-get install -y nginx
+  run systemctl enable --now nginx
+
+  step "MySQL 8.4 + 低内存调优"
+  have mysql || run apt-get install -y mysql-server
+  if (( DRY_RUN )); then
+    log "DRY-RUN：写 /etc/mysql/mysql.conf.d/99-klearvoy-lowmem.cnf 并重启 mysql"
+  else
+    cat >/etc/mysql/mysql.conf.d/99-klearvoy-lowmem.cnf <<'EOF'
+[mysqld]
+# 1GB 内存下的保守参数（《部署手顺》§4.1）
+performance_schema = OFF
+innodb_buffer_pool_size = 96M
+innodb_log_buffer_size = 4M
+max_connections = 60
+thread_cache_size = 8
+table_open_cache = 400
+key_buffer_size = 8M
+EOF
+    systemctl restart mysql
+    log "innodb_buffer_pool_size = $(mysql -N -B -e "SHOW VARIABLES LIKE 'innodb_buffer_pool_size';" | awk '{print $2}')（期望 100663296）"
+  fi
+
+  step "目录与服务用户"
+  run mkdir -p "$APP_DIR" "$BACKUP_DIR" "$INCOMING_DIR" "$LOG_DIR" "$WEB_DIR" /etc/klearvoy
+  if ! id -u "$APP_USER" >/dev/null 2>&1; then
+    log "创建低权用户 ${APP_USER}（systemd 单元模板里 User=${APP_USER}）"
+    run useradd -r -s /usr/sbin/nologin "$APP_USER"
+  fi
+  run chown -R "${APP_USER}:${APP_USER}" "$APP_DIR"
+
+  step "环境变量文件 ${ENV_FILE}"
+  if [[ -n "$ENV_FILE_SRC" ]]; then
+    [[ -f "$ENV_FILE_SRC" ]] || die "找不到 --env-file：${ENV_FILE_SRC}"
+    run install -m 600 -o root -g root "$ENV_FILE_SRC" "$ENV_FILE"
+    log "已安装 ${ENV_FILE}（600 root:root）"
+  elif [[ -f "$ENV_FILE" ]]; then
+    log "${ENV_FILE} 已存在，保留不动"
+  else
+    warn "没有 --env-file 且 ${ENV_FILE} 不存在"
+    warn "请把 deploy/env.prod.example 复制成 deploy/env.prod、填好真实值后重跑："
+    warn "  ./release.sh init --env-file /tmp/env.prod"
+    warn "（该文件含 DB/OSS/JWT 密钥，绝不入仓；模板见 deploy/env.prod.example）"
+    die "缺少 ${ENV_FILE}"
+  fi
+  # 自检：prod 强读的必填项一个都不能少
+  local k missing=()
+  for k in DB_USERNAME DB_PASSWORD OSS_ENDPOINT OSS_BUCKET_NAME OSS_ACCESS_KEY_ID OSS_ACCESS_KEY_SECRET JWT_SECRET CORS_ALLOWED_ORIGINS; do
+    env_get "$k" >/dev/null 2>&1 || missing+=("$k")
+  done
+  if (( ${#missing[@]} > 0 )); then
+    die "${ENV_FILE} 缺少必填项：${missing[*]}（application-prod.yml 强读，缺了后端起不来）"
+  fi
+  log "必填项自检通过（DB_* / OSS_* / JWT_SECRET / CORS_ALLOWED_ORIGINS 齐备）"
+
+  step "建库建用户"
+  if (( DRY_RUN )); then
+    log "DRY-RUN：CREATE DATABASE ${DB_NAME} + 应用账号"
+  else
+    local dbuser dbpass
+    dbuser="$(env_require DB_USERNAME)"
+    dbpass="$(env_require DB_PASSWORD)"
+    if [[ "$dbpass" == *"'"* || "$dbpass" == *'\'* || "$dbpass" == *'#'* ]]; then
+      die "DB_PASSWORD 含 ' \\ # 之一，heredoc/SQL 转义易出错 —— 换一个密码（见部署手顺 §4.2）"
+    fi
+    mysql <<EOF
+CREATE DATABASE IF NOT EXISTS ${DB_NAME} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${dbuser}'@'localhost' IDENTIFIED BY '${dbpass}';
+CREATE USER IF NOT EXISTS '${dbuser}'@'127.0.0.1' IDENTIFIED BY '${dbpass}';
+ALTER USER '${dbuser}'@'localhost' IDENTIFIED BY '${dbpass}';
+ALTER USER '${dbuser}'@'127.0.0.1' IDENTIFIED BY '${dbpass}';
+GRANT ALL PRIVILEGES ON ${DB_NAME}.* TO '${dbuser}'@'localhost';
+GRANT ALL PRIVILEGES ON ${DB_NAME}.* TO '${dbuser}'@'127.0.0.1';
+FLUSH PRIVILEGES;
+EOF
+    log "库与账号就绪；连通性自检：$(db_query 'SELECT 1;' 2>/dev/null || echo '失败')"
+  fi
+
+  step "systemd 单元"
+  if [[ -n "$SERVICE_FILE_SRC" ]]; then
+    [[ -f "$SERVICE_FILE_SRC" ]] || die "找不到 --service-file：${SERVICE_FILE_SRC}"
+    run install -m 644 "$SERVICE_FILE_SRC" "$SERVICE_FILE"
+    run systemctl daemon-reload
+    run systemctl enable "$APP_NAME"
+    log "已安装 ${SERVICE_FILE} 并 enable"
+  elif [[ -f "$SERVICE_FILE" ]]; then
+    log "${SERVICE_FILE} 已存在，保留不动"
+  else
+    warn "没有 --service-file 且 ${SERVICE_FILE} 不存在 → 跳过（后端将无法以服务方式启动）"
+  fi
+
+  step "Nginx 站点配置"
+  if [[ -n "$NGINX_FILE_SRC" ]]; then
+    [[ -f "$NGINX_FILE_SRC" ]] || die "找不到 --nginx-file：${NGINX_FILE_SRC}"
+    run install -m 644 "$NGINX_FILE_SRC" "$NGINX_CONF"
+    if [[ -e /etc/nginx/sites-enabled/default ]]; then
+      warn "移除 Ubuntu 默认站点 /etc/nginx/sites-enabled/default（它占了 80 端口）"
+      run rm -f /etc/nginx/sites-enabled/default
+    fi
+    if (( ! DRY_RUN )); then
+      nginx -t || die "nginx -t 失败，配置未生效（未 reload）"
+      systemctl reload nginx
+      log "nginx 配置已生效"
+    fi
+  else
+    warn "没有 --nginx-file，跳过 Nginx 配置"
+  fi
+
+  step "防火墙（ufw）"
+  if have ufw; then
+    warn "放行顺序很重要：先 SSH，再 enable（否则会把自己锁在门外）"
+    if confirm "配置 ufw（allow OpenSSH/80/443 并 enable）"; then
+      run ufw allow OpenSSH
+      run ufw allow 80/tcp
+      run ufw allow 443/tcp
+      run ufw --force enable
+      run ufw status verbose
+    else
+      log "已跳过 ufw"
+    fi
+  else
+    warn "没有 ufw，跳过（记得在云厂商控制台配置安全组）"
+  fi
+
+  step "init 完成"
+  log "下一步："
+  log "  1) 上传后端 jar 与前端产物到 ${INCOMING_DIR}/（本地跑 deploy/release.ps1 即可）"
+  log "  2) ./release.sh deploy --allow-destructive   # 首次部署会跑 V1~V11，其中 V8~V11 删列"
+  log "  3) 域名与 HTTPS：certbot --nginx -d klearvoy.com -d www.klearvoy.com（需 DNS 已生效）"
+  log "  4) 核验：./release.sh verify"
+  return 0
+}
+
+# --------------------------- 上线预检（只读）--------------------------------
+# 只读：不备份、不换 jar、不重启、不写任何东西。
+# 存在的意义有两个：① 让本地编排在「真正换入之前」拿到权威结论；
+# ② 让本地 PowerShell **不必重实现一遍**破坏性判定 —— 两处口径迟早会漂移，
+#    而漂移的后果是"本地说没事、服务器说有事"这类最难查的不一致。
+# 输出末尾带 PLAN_* 机器可读行，供本地解析。
+cmd_plan() {
+  step "上线预检（只读，不改动任何东西）"
+  (( EUID == 0 )) || die "plan 需要 root（要读 ${ENV_FILE} 600 并查库）"
+  [[ -f "$ENV_FILE" ]] || die "缺少 ${ENV_FILE}（先跑 release.sh init）"
+  [[ -f "$STAGED_JAR" ]] || die "找不到待检的 jar：${STAGED_JAR}（本地应先上传）"
+
+  local rc=0
+  check_pending_migrations "$STAGED_JAR" || rc=$?
+
+  printf '\n'
+  printf 'PLAN_PENDING=%s\n'   "$LAST_PENDING_COUNT"
+  printf 'PLAN_HARD=%s\n'      "$LAST_HARD_COUNT"
+  printf 'PLAN_FRESH_DB=%s\n'  "$LAST_FRESH_DB"
+  if (( LAST_HARD_COUNT < 0 )); then
+    printf 'PLAN_VERDICT=unknown\n'
+  elif (( LAST_HARD_COUNT > 0 )); then
+    printf 'PLAN_VERDICT=destructive\n'
+  else
+    printf 'PLAN_VERDICT=ok\n'
+  fi
+  return $rc
+}
+
+# --------------------------- 增量上线 ---------------------------------------
+cmd_deploy() {
+  step "前置检查"
+  (( EUID == 0 )) || die "deploy 需要 root"
+  have systemctl || die "没有 systemd"
+  [[ -f "$ENV_FILE" ]] || die "缺少 ${ENV_FILE}（先跑 release.sh init）"
+  have mysqldump || die "缺少 mysqldump（apt install mysql-client）"
+
+  local avail_kb
+  avail_kb="$(df --output=avail -k / | tail -1 | tr -d ' ')"
+  log "磁盘 / 可用：$((avail_kb / 1024)) MB"
+  (( avail_kb < 512 * 1024 )) && warn "根分区可用空间不足 512 MB，备份与解包可能失败"
+  log "内存：$(free -h | awk '/Mem:/{print $2}')，Swap：$(free -h | awk '/Swap/{print $2}')"
+
+  if (( ! SKIP_BACKEND )) && [[ ! -f "$STAGED_JAR" ]]; then
+    die "找不到暂存的新 jar：${STAGED_JAR}（本地脚本应上传到 ${INCOMING_DIR}/）"
+  fi
+  if (( ! SKIP_FRONTEND )) && [[ ! -f "$STAGED_WEB" ]]; then
+    die "找不到暂存的前端产物：${STAGED_WEB}（本地脚本应上传到 ${INCOMING_DIR}/）"
+  fi
+
+  # ---- 待跑迁移的破坏性检测 ----
+  # ⚠️ 必须排在备份**之前**：这一步只读 jar + 查库，很便宜；先跑能让"本次会上线
+  #    破坏性迁移但没授权"这种必然失败的场景在花掉一次全库 dump 之前就退出。
+  if (( ! SKIP_BACKEND )); then
+    step "检查待跑迁移"
+    check_pending_migrations "$STAGED_JAR" || die "待跑迁移未通过安全检查"
+  fi
+
+  # ---- 备份（后端要换 jar 就必须备份：V8~V11 删列不可逆）----
+  if (( SKIP_BACKEND )); then
+    log "按 --skip-backend 跳过后端，本次不备份数据库"
+  elif (( SKIP_DB_BACKUP )); then
+    warn "⚠️ 按 --skip-db-backup 跳过了数据库备份"
+    warn "⚠️ 若本次含破坏性迁移（DROP COLUMN），**没有任何自动退路**"
+    confirm "确认在没有数据库备份的情况下继续？" || die "已取消"
+  else
+    step "备份数据库（强制）"
+    db_backup >/dev/null
+  fi
+
+  # ---- 部署 ----
+  local backend_ok=1 web_ok=1
+  if (( ! SKIP_BACKEND )); then
+    if deploy_backend "$STAGED_JAR"; then backend_ok=0; else backend_ok=1; fi
+  fi
+
+  if (( backend_ok == 0 )) && (( ! SKIP_FRONTEND )); then
+    if deploy_frontend "$STAGED_WEB"; then web_ok=0; else web_ok=1; fi
+  elif (( backend_ok != 0 )); then
+    warn "后端失败，跳过前端部署"
+  fi
+
+  # ---- 失败即回滚 ----
+  if (( backend_ok != 0 )); then
+    step "自动回滚后端"
+    rollback_backend || true
+    err "本次上线失败：后端未通过门禁，已尝试回滚"
+    err "数据库**未**自动回滚（自动灌 dump 会覆盖线上数据）。确需回滚请人工执行："
+    err "  gunzip -c ${BACKUP_DIR}/pre_change_${DEPLOY_TS}.sql.gz | mysql --default-character-set=utf8mb4 -u<user> -p ${DB_NAME}"
+    exit 1
+  fi
+  if (( web_ok != 0 )); then
+    step "自动回滚前端"
+    rollback_frontend || true
+    err "本次上线失败：前端未通过门禁，已尝试回滚（后端保留新版本）"
+    exit 1
+  fi
+
+  step "上线后核验"
+  cmd_verify
+
+  prune_backups
+
+  step "完成"
+  log "本次上线时间戳：${DEPLOY_TS}"
+  log "日志：${LOG_FILE}"
+  log "回滚：./release.sh rollback"
+  return 0
+}
+
+cmd_rollback() {
+  step "回滚"
+  (( EUID == 0 )) || die "rollback 需要 root"
+  confirm "确认回滚到上一次备份的 jar / .next？" || die "已取消"
+  local rc=0
+  if (( ! SKIP_BACKEND )); then rollback_backend || rc=1; fi
+  if (( ! SKIP_FRONTEND )); then rollback_frontend || rc=1; fi
+  if (( rc == 0 )); then
+    log "回滚完成"
+    cmd_verify
+  else
+    err "回滚过程中有失败项，请对照上面日志人工处理"
+  fi
+  warn "数据库**未**回滚。如结构/数据被改坏，人工执行（会覆盖当前数据）："
+  warn "  gunzip -c ${BACKUP_DIR}/pre_change_<时间戳>.sql.gz | mysql --default-character-set=utf8mb4 -u<user> -p ${DB_NAME}"
+  return "$rc"
+}
+
+# --------------------------- 用法 -------------------------------------------
+usage() {
+  # 2..47 = 文件头部的注释块；改了头部行数要同步这里，否则 --help 会截断
+  sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'
+  return 0
+}
+
+# --------------------------- 主流程 -----------------------------------------
+main() {
+  # 子命令可省略：`release.sh --help` / `release.sh` 都应当走 usage，而不是把 --help
+  # 当成一个"未知子命令"报错。
+  local cmd=""
+  if [[ $# -gt 0 && "$1" != -* ]]; then cmd="$1"; shift; fi
+
+  while (( $# > 0 )); do
+    case "$1" in
+      --dry-run) DRY_RUN=1 ;;
+      --yes|-y) ASSUME_YES=1 ;;
+      --allow-destructive) ALLOW_DESTRUCTIVE=1 ;;
+      --skip-db-backup) SKIP_DB_BACKUP=1 ;;
+      --skip-backend) SKIP_BACKEND=1 ;;
+      --skip-frontend) SKIP_FRONTEND=1 ;;
+      --force-npm-ci) FORCE_NPM_CI=1 ;;
+      --no-system-upgrade) NO_SYSTEM_UPGRADE=1 ;;
+      --keep) shift; KEEP_BACKUPS="${1:?--keep 需要数值}" ;;
+      --env-file) shift; ENV_FILE_SRC="${1:?--env-file 需要路径}" ;;
+      --service-file) shift; SERVICE_FILE_SRC="${1:?--service-file 需要路径}" ;;
+      --nginx-file) shift; NGINX_FILE_SRC="${1:?--nginx-file 需要路径}" ;;
+      --staged-jar) shift; STAGED_JAR="${1:?--staged-jar 需要路径}" ;;
+      --staged-web) shift; STAGED_WEB="${1:?--staged-web 需要路径}" ;;
+      -h|--help) usage; return 0 ;;
+      *) die "未知参数：$1（--help 看用法）" ;;
+    esac
+    shift
+  done
+
+  case "$cmd" in
+    init|plan|deploy|rollback|verify|status|help|"") ;;
+    *) die "未知子命令：$cmd（init|plan|deploy|rollback|verify|status）" ;;
+  esac
+  [[ -z "$cmd" || "$cmd" == "help" ]] && { usage; return 0; }
+
+  DEPLOY_TS="$(date '+%Y%m%d_%H%M%S')"
+  mkdir -p "$LOG_DIR" 2>/dev/null || true
+  LOG_FILE="${LOG_DIR}/${cmd}_${DEPLOY_TS}.log"
+  : >"$LOG_FILE" 2>/dev/null || LOG_FILE=""
+
+  log "===== Klearvoy ${cmd} @ $(hostname) ====="
+  log "时间戳 ${DEPLOY_TS}；dry-run=$((DRY_RUN))；yes=$((ASSUME_YES))；allow-destructive=$((ALLOW_DESTRUCTIVE))"
+  [[ -n "$LOG_FILE" ]] && log "日志：${LOG_FILE}"
+
+  case "$cmd" in
+    init)     cmd_init ;;
+    plan)     cmd_plan ;;
+    deploy)   cmd_deploy ;;
+    rollback) cmd_rollback ;;
+    verify)   cmd_verify ;;
+    status)   cmd_status ;;
+  esac
+}
+
+main "$@"

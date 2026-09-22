@@ -13,3 +13,11 @@
 # 后者只关掉转换、脏行尾会原样入库。两者都保留文本 diff 能力。
 klearvoy-web/contract/openapi.json text eol=lf
 klearvoy-web/lib/api-types.ts text eol=lf
+
+# 上线脚本：同一个坑，后果更直接。
+# `core.autocrlf=true` 的 Windows 上，新检出会把它变成 CRLF；而 release.ps1 会把这个
+# 工作区副本 **scp 到 Linux 服务器**再 `bash` 执行 —— 带 CRLF 的脚本在 Linux 上报
+# `bad interpreter: /usr/bin/env bash^M` 或 `$'\r': command not found`，
+# 且错误信息完全不指向"行尾"，是最费时间的一类排查。
+# 用 `text eol=lf` 钉住：连"编辑器写回 CRLF 再 add"也会被归一成 LF。
+deploy/release.sh text eol=lf
