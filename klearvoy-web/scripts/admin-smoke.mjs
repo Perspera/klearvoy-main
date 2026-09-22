@@ -157,7 +157,9 @@ const PAGES = [
   { path: '/admin/products/new', name: '产品新增', expect: '添加产品', liveExpect: '添加产品', list: false, paged: false },
   { path: '/admin/cases', name: '案例管理', expect: 'P1-案例', liveExpect: null, list: true, paged: true },
   { path: '/admin/news', name: '新闻管理', expect: 'P1-新闻', liveExpect: null, list: true, paged: true },
-  { path: '/admin/translations', name: '翻译管理', expect: '翻译管理', liveExpect: '翻译管理', list: true, paged: false },
+  // 本页的行渲染在 `<div className="space-y-4">` 内（不是 `<table>`），默认选择器 `tbody tr` 恒命中 0
+  // → 联调模式会假报「列表页既没有数据行、也没有空态文案」。与 /admin/files 同样用 listSelector 覆盖。
+  { path: '/admin/translations', name: '翻译管理', expect: '翻译管理', liveExpect: '翻译管理', list: true, listSelector: '[class*="space-y-4"] > div', paged: false },
   { path: '/admin/contacts', name: '联系表单', expect: 'P1-张三', liveExpect: null, list: true, paged: false },
   { path: '/admin/dict', name: '字典管理', expect: '系列A', liveExpect: null, list: true, paged: false },
   { path: '/admin/files', name: '文件库', expect: 'P1-文档.pdf', liveExpect: null, list: true, listSelector: '[class*="grid-cols-2"] > div', paged: true },
