@@ -715,7 +715,7 @@ MySQL 8.x
 
 ### 6.2 路由结构
 
-采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>` 并注入 `window.__NEXT_LANGUAGE__`），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **27 个页面**（**14 前台 + 13 后台**，按 `find app -name page.tsx` 数出）。⚠️ 旧稿两处自相矛盾（§1 写 22 = 11+11，本节写 24 = 13+11），后修正为 26——漏了 `/privacy`、`/series/[slug]`、`/admin/logs`；**B11（2026-09-21）又新增 `/admin/translations`，故现为 27（14 前台 + 13 后台）**。
+采用 App Router。`app/layout.tsx` 为根布局（async 函数，服务端 `cookies()` 读 `language` cookie 决定 `<html lang>`，并按该语言加载 `resources` 交给 `Providers` 完成首屏语言注入——**不再有任何内联 `<script>` 写全局**；`window.__NEXT_LANGUAGE__` 全仓只写不读，OP-87 已删），`app/template.tsx` 为路由切换模板（包裹 `animate-pageEnter` + 调用 `trackPageView`）。共 **27 个页面**（**14 前台 + 13 后台**，按 `find app -name page.tsx` 数出）。⚠️ 旧稿两处自相矛盾（§1 写 22 = 11+11，本节写 24 = 13+11），后修正为 26——漏了 `/privacy`、`/series/[slug]`、`/admin/logs`；**B11（2026-09-21）又新增 `/admin/translations`，故现为 27（14 前台 + 13 后台）**。
 
 | 路由 | 类型 | 职责 |
 |---|---|---|
@@ -963,7 +963,7 @@ MySQL 8.x
 - **支持 10 语言**：`en`(English/GB)、`zh`(中文/CN)、`ru`(Русский)、`es`(Español)、`pt`(Português/BR)、`ar`(العربية/SA)、`he`(עברית/IL)、`pl`(Polski)、`sr`(Srpski/RS)、`uk`(Українська/UA)。语言白名单的唯一来源是 `lib/lang.ts#SUPPORTED_LANGS`（服务端 / 客户端 / 切换器三处共用），后台面板另用 `LANG_LABELS`。
 - **初始语言**：根布局服务端 `cookies()` 读 `language` → `resolveLang()`（缺失/未知回落 `en`）；该语言作为 `lng` 随 `resources` 一起交给 `createRequestI18n`（SSR）/ `ensureClientI18n`（浏览器）初始化，SSR **即按该语言渲染**（带 cookie 的用户首屏即为本语言，不再先 en 后切换）。`fallbackLng: 'en'`、`interpolation.escapeValue: false`。
 - **locale 命名空间**：`nav`、`auth`(含 positions/sources/errors)、`home`、`about`、`products`、`productDetail`、`productCategories`、`categories`、`cases`、`news`、`contact`、`download`(含 videos/catalog)、`emailCapture`、`footer`、`notFound`、`upload`。
-- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>` 与注入 `window.__NEXT_LANGUAGE__`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 初始化（SSR 走 `createRequestI18n`、浏览器走 `ensureClientI18n`，取代原先的模块单例 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。
+- **SSR 同步**：`layout.tsx` 服务端 `cookies()` 读 `language` → 决定 `<html lang>`，并加载对应 `resources`；`Providers` 用 `initialLang` + `resources` 初始化（SSR 走 `createRequestI18n`、浏览器走 `ensureClientI18n`，取代原先的模块单例 `changeLanguage`，首屏即正确语言、无 hydration mismatch）；`LanguageSwitcher` 切换写 localStorage + cookie。（⚠️ 早期另有内联 `<script>` 写 `window.__NEXT_LANGUAGE__`，该全局**全仓只写不读**、且是 dev 下 404 那条 React 警告 `Encountered a script tag while rendering React component` 的唯一来源，OP-87 已删；**别再引入不带 `type` 的内联 `<script>`**，否则警告复发。）
 
 > **SEO/SSR 语言范围（OP-23，2026-09-17 拍板）**：**SEO 只做 en**。`layout.tsx` 服务端按 cookie 解析语言（`lib/lang.ts` 的 `resolveLang`，`DEFAULT_LANG = 'en'`），10 种语言都能拿到正确的 SSR 首屏；但**爬虫不带 cookie，因此只会拿到英文页面**，且站点不存在 `/en`、`/zh` 路由，`alternates` 里也就没有 `languages`（hreflang）可声明。结论：`zh/ru/es/pt/ar/he/pl/uk/sr` 对搜索引擎不可见，属**有意接受的取舍**（要做多语言 SEO 需 `/[lang]/` 真实路由 + hreflang，见 §6.8 与 OP-38）。口径由 `lib/seo.test.ts` 双向守卫。
 
