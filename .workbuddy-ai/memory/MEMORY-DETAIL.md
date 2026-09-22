@@ -242,6 +242,14 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 - commit 对象的 `parent` 行**必须是完整 40 位 sha**。写短 sha 会让对象**不可解析**，表现为
   `git rev-parse <新 sha>^{tree}` 取空 → 断言报"tree 变了"这种**假象**，很费时间。
 
+**同一个文件里两个独立缺陷要拆成两笔**（2026-09-22 实证）：`git diff -- <file> > all.patch`，
+按 `@@` 把 hunk 切开（一个 `@@` 行起到下一个 `@@` 行前），目标 hunk 连同补丁头（前 4 行
+`diff --git` / `index` / `---` / `+++`）写成新补丁，再 `git apply --cached --check <patch>` →
+`git apply --cached <patch>` → 提交；剩下的 hunk 走普通 `git add <file>` 收尾。
+⚠️ 补丁里的 `+` 行号**依赖前序 hunk 已入暂存**（`git apply` 靠上下文匹配，行号偏了也多半能中），
+所以**按 hunk 在文件中的先后顺序**依次应用最稳；`git apply --cached` **只动索引**，工作区不受影响。
+提交前用 `git diff --cached | grep -E '^[+-].*<函数名>'` 确认暂存区里**只有**目标那一笔的改动。
+
 ## 设计档位（OP-52）· 逐条见 `CODE_WIKI.md` §6.9
 
 事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`。
