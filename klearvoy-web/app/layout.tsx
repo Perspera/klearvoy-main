@@ -161,12 +161,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <meta name="google" content="notranslate" />
         {/* OP-39：GA 注入改由 CookieConsent 同意门控（此前页面加载即注入、无同意机制） */}
         {GA_ID && <GoogleAnalytics gaId={GA_ID} />}
-        <script
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html: `window.__NEXT_LANGUAGE__ = "${lang}";`,
-          }}
-        />
+        {/*
+          OP-87：这里原有 `window.__NEXT_LANGUAGE__` 的内联 <script>，已删除。两个原因：
+          ① 它**全仓只写不读**，是死代码——真正干活的首屏语言注入是下面 `<html lang>` 的取值
+             与 Providers 的 `initialLang` + `resources`，跟这个全局没有关系；
+          ② 它是 dev 下 404 那条 React 警告（`Encountered a script tag while rendering React
+             component`）的**唯一来源**。React 只在 `isScriptDataBlock(props)` 为假时才警告，
+             而该判定对**没有 type 属性**的 <script> 返回假、对下面两个 `application/ld+json`
+             返回真——所以删掉它之后，根布局里不再有任何会触发该警告的脚本。
+          ⚠️ 别再加回来：再加一个不带 type 的内联 <script>，那条警告立刻复发。
+        */}
         {/* JSON-LD 结构化数据 */}
 
         <script
