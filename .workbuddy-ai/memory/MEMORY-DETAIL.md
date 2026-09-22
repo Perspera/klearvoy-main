@@ -160,13 +160,30 @@
   "手写 `startsWith('http')`"，实测探针写 `unoptimized={isRemoteImage(src)}` **全绿通过**——它绕过
   了 `UNOPTIMIZE_REMOTE_IMAGES` 开关，却既不含 `startsWith('http')` 也不是 `unoptimizeImage(`。
   **"没写 A" ≠ "没绕开 A"**；更稳的形态是"**只准出现这一种写法**"的白名单式断言。
+- ⚠️ **写"X 会拦"之前先读守卫的正则**：注释/文档里凡断言"某守卫会拦住 X"，必须核对那条守卫的
+  **匹配范围真的覆盖 X**。实例：`lib/design.test.ts` 的 `TOO_LIGHT_FOCUS` 名字像管"浅色"，
+  实际**强制要求 `focus:` / `focus-visible:` 前缀**，只管焦点环/焦点边框，**拦不住正文
+  `text-zinc-400`**；而 `lib/catalog.test.ts` 对语言包**只校验键存在、不校验值长度**（7 条
+  metaDescription 超 160 字符时它照样全绿）。**口径 ≠ 守卫**——口径的出处指 `CODE_WIKI.md`
+  的反模式清单，别指到名字像的守卫上；**被误以为有守卫的口径比没有守卫更危险**。
+- ⚠️ **同一个 i18n key 可能既是 meta 又是可见正文**：`products.metaDescription` 既进
+  `app/products/page.tsx` 的 metadata，又被 `ProductsClient.tsx:143` 当深色 hero 的**可见副标题**
+  渲染；`contact.metaDescription` 则只进 meta。改"SEO 文案"前先 `grep` 它的渲染点，
+  否则会为压长度把页面上看得见的那句话改坏。
+- ⚠️ **成员的报告可能写在我发出更正之前**：它交报告时确实"已完成"，但报告描述的是**旧状态**。
+  → 收到报告后**先回读磁盘**（`git diff --stat` + 关键行原文）确认报告与当前状态一致，再往下走；
+  给成员下"改短/改量"类任务时，附上"**现值 → 需减多少**"的预算表比只说"太长了"有效得多。
 
 ## 设计档位（OP-52）· 逐条见 `CODE_WIKI.md` §6.9
 
-事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`。**只记守卫拦不住、必须人判断的**：
-浅底不用 `zinc-400`（2.56:1）；**黄铜底必须配 `text-zinc-900`**；导航栏透明态是名单特权
-（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，实底是默认、精确匹配不做前缀）；源码不许写 `outline-none`；
-后台悬停一律用 CSS、不得改 `style`。**别把守卫关掉**。
+事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`（16 例）。
+⚠️ **口径 ≠ 守卫**——下面这条**只有口径、没有机器守卫**，必须人判断：**浅底不用 `zinc-400`**（白底
+2.56:1，低于 WCAG AA 文本 4.5:1）。`design.test.ts` 的 `TOO_LIGHT_FOCUS` 只管**带 `focus:` /
+`focus-visible:` 前缀**的 ring/border（焦点指示），**拦不住正文 `text-zinc-400`**；口径的真实出处是
+`CODE_WIKI.md` 的反模式清单。
+其余几条**都有守卫**，别当成"靠人记"：黄铜底必须配 `text-zinc-900`（`BRASS_WITH_WHITE_TEXT`）；
+导航栏透明态是名单特权（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，实底是默认、精确匹配不做前缀）；
+源码不许写 `outline-none`；后台悬停一律用 CSS、不得改 `style`。**别把守卫关掉**。
 
 ## 业务口径 · 逐条见 `CODE_WIKI.md` §5
 
