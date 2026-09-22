@@ -189,6 +189,39 @@
   → 收到报告后**先回读磁盘**（`git diff --stat` + 关键行原文）确认报告与当前状态一致，再往下走；
   给成员下"改短/改量"类任务时，附上"**现值 → 需减多少**"的预算表比只说"太长了"有效得多。
 
+## 提交信息（Conventional Commits）· 改写已提交提交的做法
+
+**格式**：`type(scope): 改前 → 改后` —— 前缀后**保留**"改前 → 改后"句式。
+type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `refactor` / `test` / `style` / `perf` /
+`build` / `ci` / `config` / `revert`。scope 取模块：`web` / `backend` / `i18n` / `security` / `data` /
+`memory` / `artifacts`（纯文档 `docs:` 不带 scope）。**只补前缀，不改既有的 type 与 scope 用法。**
+
+**判"该用哪个 type"**：主改动落在哪类就归哪类——生产代码真缺陷 = `fix(web)`（**即使同时加了守卫**，
+历史 `fix(backend): … → 收敛出唯一实现点并追加主键兜底键` 那几笔就是 fix + 测试）；纯加/改守卫 =
+`test(web)`；把散落实现收敛到单一来源 = `refactor(web)`；只改样式配色 = `style(web)`；改文案（含 i18n）=
+`feat(i18n)`；改记忆 = `chore(memory)`；改交付报告 = `docs(artifacts)`；改 `docs/`、`CODE_WIKI.md`、
+跟踪表 = `docs:`。
+
+**改写已提交的提交信息（比 `filter-branch` 更稳，2026-09-22 实证）**：
+
+1. 先存 `git log --format='%H %T' <base>..HEAD` 与
+   `git log --format='%H|%T|%P|%an|%ae|%aI|%cn|%ce|%cI|%s' <base>..HEAD`；
+2. python 逐笔读 `git cat-file commit <sha>` 的**原始字节**，只替换 `\n\n` 之后的 message 段，
+   headers（tree / author / committer / 其余 parent）原样；
+3. 把第一行 `parent ` 换成**上一笔改写后的新 sha**，`git hash-object -t commit -w --stdin` 写回；
+4. 全部写完**先只创建对象、不立刻移指针**，核对通过再 `git update-ref refs/heads/<branch> <新 HEAD>`；
+5. 断言 tree / author / committer / parent 数量逐笔相等，并 `diff` tree 哈希序列。
+
+比 `filter-branch` 少一层 shell 与 `.git-rewrite/`，且能逐字段断言。按 short sha 索引提交、
+**不要按中文 subject 精确匹配**（引号全半角、不可见字符都会让匹配失败）。
+
+⚠️ **两个坑**：
+
+- **改写后 sha 全变**，全仓硬编码的旧 sha（记忆日志、交付报告里的"提交清单"）会失效 →
+  先 `grep -rl <每个旧 sha>` 找全再统一替换；报告里"本批 N 笔"这类**自指描述**也要复核。
+- commit 对象的 `parent` 行**必须是完整 40 位 sha**。写短 sha 会让对象**不可解析**，表现为
+  `git rev-parse <新 sha>^{tree}` 取空 → 断言报"tree 变了"这种**假象**，很费时间。
+
 ## 设计档位（OP-52）· 逐条见 `CODE_WIKI.md` §6.9
 
 事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`。
