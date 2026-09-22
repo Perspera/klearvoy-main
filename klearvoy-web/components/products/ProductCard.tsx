@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
 import { productDisplayName, productImages, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import { Photo } from '@/components/icons';
 
 /**
@@ -92,9 +93,9 @@ export default function ProductCard({
               sizes={imageSizes}
               quality={85}
               loading="lazy"
-              /* 远程图（OSS）走 unoptimized：服务端优化远程图有 7s 超时风险，
-                 上一轮引入时未留理由，这里保持现状不做行为变更，待有真实网络测量再议。 */
-              unoptimized={images[0].startsWith('http')}
+              /* 远程图（OSS）是否跳过优化，由 lib/image-optimization 的单一开关决定（OP-67）：
+                 Next 抓远程图的 7s 超时硬编码、不可配，需等预发受控 A/B 再定，故默认仍跳过。 */
+              unoptimized={unoptimizeImage(images[0])}
             />
             {images.length > 1 && (
               <span

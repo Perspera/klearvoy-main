@@ -5,6 +5,7 @@ import { ArrowRight, DocumentDuplicate } from '@/components/icons';
 import { formatDate } from '@/lib/format';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import { articleDateValue, articleHasImage, articleSummary, articleTitle, newsDetailPath, type NewsArticle } from '@/lib/news';
 import { fetchApi } from '@/lib/server-api';
 
@@ -92,8 +93,9 @@ export default async function LatestNews() {
                       sizes="(min-width: 768px) 33vw, 100vw"
                       quality={85}
                       loading="lazy"
-                      /* 远程图（OSS）走 unoptimized：与 ProductCard 同一口径，见那里的注释 */
-                      unoptimized={(article.image as string).startsWith('http')}
+                      /* 远程图（OSS）是否跳过优化：与 ProductCard 同一口径，统一走
+                         lib/image-optimization 的单一开关（OP-67），见 ProductCard 那里的注释 */
+                      unoptimized={unoptimizeImage(article.image as string)}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center">
