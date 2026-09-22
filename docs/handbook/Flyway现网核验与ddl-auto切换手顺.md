@@ -12,6 +12,11 @@
 > §四（干跑演练：四个场景 + 一个对照实验，见该节的表格）。**现在只剩 §2.1 这一件必须连现网才能做的核验**；
 > 它通过后按 §五 切换即可。
 >
+> ⚠️ **进度（2026-09-22）**：迁移脚本此后又新增 **`V7 ~ V11`**（`V7` 建 4 张翻译表，`V8 ~ V11` 是
+> "把存量双语字段搬进翻译表、再删掉原列"的**破坏性迁移**，见 §八）。因此 §一 / §三 / §五 / §八 里
+> "12 张表"的说法**已过期 —— 现在是 16 张业务表、11 个迁移脚本**。§四 的 R1~R4 是 2026-09-18 当时的
+> 记录（**保留原文不改**），本次全量重跑另记为 **R5**。
+>
 > **关联文档**：[Flyway-迁移准备报告](./Flyway-迁移准备报告.md) · [Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
 > **凭证安全**：本文档不含任何真实口令；密码一律现场从服务器 `/etc/klearvoy/env` 读取。
 
@@ -23,7 +28,7 @@
 
 | 机制 | 作用 | 现状 |
 |---|---|---|
-| **Flyway** | 用 `db/migration/V{n}__*.sql` 脚本**声明式**地定义表结构，每次执行都记一条到 `flyway_schema_history` | 已接入（`V1__baseline.sql` 为 12 张表的基线） |
+| **Flyway** | 用 `db/migration/V{n}__*.sql` 脚本**声明式**地定义表结构，每次执行都记一条到 `flyway_schema_history` | 已接入（`V1__baseline.sql` 为 12 张表的基线，此后 **`V2 ~ V11`** 演进到 **16 张表**） |
 | **Hibernate `ddl-auto`** | 由 JPA 实体**反向推导**表结构，可自动改库 | 目前是 `update` |
 
 `update` 的含义是：**Hibernate 会按实体自动改生产库的表结构**——加列、改类型，静默进行、无记录、无审计、无回滚。这正是要关掉它的原因。
@@ -54,7 +59,7 @@ Flyway 每次执行迁移都往这张表写一行。关键列：
 两种合法状态：
 
 - **已有库**：`version=1, type=BASELINE, success=1` —— 说明该库在接入 Flyway 前就存在，Flyway 只做了标记，表结构仍是历史遗留（可能由更早的 Hibernate `update` 生成）；
-- **全新库**：`version=1, type=SQL, success=1` —— 说明是 Flyway 执行 `V1__baseline.sql` 建的 12 张表。
+- **全新库**：`version=1, type=SQL, success=1` —— 说明是 Flyway 执行 `V1__baseline.sql` 建的 12 张表（此后 `V2 ~ V11` 继续演进，最终 16 张）。
 
 **两者都可切 `validate`**，但"已有库"那一种更需要确认实体与库是否漂移——因为它从未经过 Flyway 校验。
 
@@ -73,6 +78,9 @@ Flyway 每次执行迁移都往这张表写一行。关键列：
 |---|---|---|
 | V1 脚本可执行性 | 空库直接执行 `V1__baseline.sql` | ✅ 无报错，建表 **12/12** |
 | V1 与真实库结构一致性 | 导出本机 `klearvoy_db` 结构 → 导入临时库 → 与 V1 建的表逐表比对 | ✅ **12 张表完全一致**（唯一多出的是 `flyway_schema_history`，Flyway 自身记账表） |
+
+> 本节只验 `V1__baseline.sql` 本身（该文件自 2026-09-09 引入后**从未改动**，仍是 12 张业务表）。
+> `V2 ~ V11` 之后的演进由 §四 的干跑演练覆盖，最新一次全量重跑见 **R5**。
 
 复现命令（本机，任意时刻可重跑）：
 
@@ -105,6 +113,10 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -c '^JPA_DDL_AUTO=' /etc/klearvoy/env || e
 #    注意变量名就是 CORS_ALLOWED_ORIGINS —— Spring 松散绑定只认 APP_CORS_ALLOWED_ORIGIN_PATTERNS，
 #    写成那个虽然也能起来，但与文档不一致（2026-09-18 修，见 OP-32）。
 ssh <SSH_USER>@<SERVER_IP> "sudo grep -c '^CORS_ALLOWED_ORIGINS=' /etc/klearvoy/env || echo 0"
+
+# ⑤ 部署前必须有的备份（**新增，2026-09-22**）：V8~V11 会 DROP COLUMN，跑之前先 mysqldump
+#    完整命令见 §5.1；这里只做"备份是否已存在"的检查（应能看到刚才那个 .sql.gz）。
+ssh <SSH_USER>@<SERVER_IP> "ls -lh /root/backup/ | tail -5"
 ```
 
 ### 2.1 一条命令看全貌（部署后执行）
@@ -124,11 +136,12 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 ### 2.2 想看实体与现网列是否一致（可选，更稳）
 
 ```powershell
-# 导出 12 张表的列结构，便于和实体逐列比对
+# 导出全部表的列结构，便于和实体逐列比对
 ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --no-data --skip-comments --compact --default-character-set=utf8mb4 klearvoy_db; }" > logs\prod-structure.sql
 ```
 
-导出后与 `klearvoy-backend/src/main/resources/db/migration/V1__baseline.sql` 做 diff，可提前发现列级漂移。
+导出后与 `klearvoy-backend/src/main/resources/db/migration/` 下的迁移脚本（`V1__baseline.sql` 是基线，
+`V2 ~ V11` 是增量）做 diff，可提前发现列级漂移。
 
 ---
 
@@ -136,18 +149,34 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 
 | 观察结果 | 判定 | 下一步 |
 |---|---|---|
-| 有 `version=1` / `type=BASELINE` / `success=1`，表数 = 12（+ `flyway_schema_history`） | ✅ 基线正确 | 可切 `validate`（先做 §四 演练） |
-| 有 `version=1` / `type=SQL` / `success=1`，表数 = 12（+ `flyway_schema_history`） | ✅ 全新库正常建表 | 可切 `validate`（先做 §四 演练） |
+| 有 `version=1` / `type=BASELINE` / `success=1`，**且 `V2 ~ V11` 全部 `success=1`**，表数 = 16（+ `flyway_schema_history`） | ✅ 基线正确、增量迁移已补齐 | 可切 `validate`（先做 §四 演练） |
+| 有 `version=1` / `type=SQL` / `success=1`，**且 `V2 ~ V11` 全部 `success=1`**，表数 = 16（+ `flyway_schema_history`） | ✅ 全新库正常建表 | 可切 `validate`（先做 §四 演练） |
+| 有 `V1` 记录但**缺 `V2 ~ V11`**（表数停在 12） | ❌ 迁移没跑完（启动中途失败 / 部署的 jar 不含新迁移） | **先别切**：查日志与 jar 版本，补齐后重查 |
 | 表里**没有** `flyway_schema_history` | ❌ 新 jar 还没跑起来（或部署未生效） | **先别切**：确认部署的是含 Flyway 的 jar，重启后重查 |
-| `flyway_schema_history` 存在但 `success=0` | ❌ 迁移失败过 | **先别切**：查失败原因（`description` / 日志），必要时补 `V2__*.sql` 修复 |
-| 表数量 ≠ 12（或缺少关键表如 `products` / `users`） | ❌ 结构异常或另有手工表 | **先别切**：先排查 |
+| `flyway_schema_history` 存在但某条 `success=0` | ❌ 迁移失败过 | **先别切**：查失败原因（`description` / 日志）；⚠️ 若失败的是 `V8 ~ V11`，**它可能已经删掉了部分列**，先确认数据是否已备份再决定补救 |
+| 表数量 ≠ 16（或缺少关键表如 `products` / `users`） | ❌ 结构异常或另有手工表 | **先别切**：先排查 |
 | `success=1` 但 `type` 既非 BASELINE 也非 SQL | ⚠️ 非预期状态 | 贴输出给我判定 |
 
-> **首次部署的预期结果**：现网库已有 12 张表 → 新 jar 首次启动时 Flyway 走 `baseline-on-migrate`，写入 **`V1 / BASELINE / success=1`**（不执行建表 SQL）。
+> **首次部署的预期结果**：现网库已有 12 张表 → 新 jar 首次启动时 Flyway 走 `baseline-on-migrate`
+> （`baseline-version: 1`），写入 **`V1 / BASELINE / success=1`**（不执行建表 SQL），随后**依次执行 `V2 ~ V11`**：
+> 给 `series` 加 `name_en`/`slug`、给 `users` 加 `token_version`、灌字典种子、给 `files` 加 `sensitive`、
+> 给各业务表加 `version`、建 4 张翻译表并把产品 / 系列 / 新闻 / 案例的多语言字段**搬进去**，
+> **最后 4 个（`V8 ~ V11`）删掉原列**。
+>
+> 所以预期终点是 **11 条记录全部 `success=1` + 16 张业务表**（+1 张记账表 = `SHOW TABLES` 17 行）。
+>
+> ⚠️ **`V8 ~ V11` 是破坏性迁移**（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚）：
+> **跑之前必须先 `mysqldump` 备份**（§5.1）。另注意脚本头部那几条"人工校验查询"**只是注释、
+> Flyway 不会执行**——要自己先跑一遍、确认结果为 0 行，否则等于无条件删列。
+>
+> ℹ️ **顺带解释一个容易吓到人的细节**：`V1__baseline.sql` 是 mysqldump 产物，头部对 12 张表
+> 逐个写着 `DROP TABLE IF EXISTS \`xxx\`;`。这在**已有库**上**不会执行** —— `baseline-on-migrate`
+> 只把它记成 `V1 / BASELINE` 就跳过，所以现网数据不受影响；只有在**空库**路径上它才真正建表，
+> 而此时本来就没有表可删。真正需要备份的是 `V8 ~ V11`，不是 `V1`。
 
 ---
 
-## 四、切换前必做：本地干跑演练（✅ 已完成，2026-09-18）
+## 四、切换前必做：本地干跑演练（✅ 已完成，2026-09-18；2026-09-22 补 R5）
 
 `validate` 的风险是"启动失败"，所以必须先在本地用真实库干跑。**本节已不再是"建议"，而是已执行的记录**：
 四个场景全部跑过，其中一个是对照实验（故意制造漂移，确认校验真的会拦）。
@@ -158,12 +187,18 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | R2 | **全新空库 → Flyway 建全 → validate**（灾备重建 / 新环境） | `CREATE DATABASE kv_drill_fresh`（空），Flyway 执行 V1~V6 | ✅ 6 条迁移全部 `type=SQL`、13 张表、validate 通过 |
 | R3 | **对照实验：漂移库 + validate（期望失败）** | 在 R2 的库上 `ALTER TABLE news_articles DROP COLUMN title_en` | ✅ **如预期启动失败**：`SchemaManagementException: Schema-validation: missing column [title_en] in table [news_articles]`，端口未监听 |
 | R4 | **V1 结构 + 首次开 Flyway + validate，且在同一次重启里完成**（现网首启路径 + 最激进的部署顺序） | 空库只灌 `V1__baseline.sql`（12 张表、无 `flyway_schema_history`） | ✅ `Successfully baselined schema with version: 1` → `applied 5 migrations` → validate 通过 |
+| R5 | **全量迁移重跑（V1~V11 齐备后补做，2026-09-22）** | 空库 `kv_doc_check`，Flyway 执行 **V1~V11**，并加 `--spring.jpa.hibernate.ddl-auto=validate` | ✅ `Successfully applied 11 migrations … now at version v11` → `Started KlearvoyBackendApplication`；库内 **16 张业务表 + `flyway_schema_history` = `SHOW TABLES` 17 行**，11 条记录全 `success=1`、`V1` 为 `type=SQL` |
+
+> 📌 **R1 / R2 的"13 张表 / V2~V6"是 2026-09-18 当时的记录，保留原文不改。** 那时迁移只到 `V6`，
+> 表数是 `SHOW TABLES` 的行数 = **12 张业务表 + 1 张 `flyway_schema_history`**。（§九 决策记录里
+> "11 张表"是更早草稿的数字，同属历史陈述。）此后新增 `V7 ~ V11`，现为 **16 张业务表**；
+> 最新一次全量重跑见 **R5**。
 
 **R3 是这批演练里最重要的一步**：没有它，"R1/R2 启动成功"可能只是**校验压根没跑**（例如配置写错、
 校验被跳过），那结论就是假的。它证明 `validate` 确实在逐列比对，于是 R1/R2/R4 的"启动成功"才有意义。
 
 **R4 的额外收获**：现网不必"先部署新 jar → 核验 → 再切 validate"分两次重启。
-**部署 + 切 `validate` 放在同一次重启里也是安全的**（Flyway 会先打 BASELINE、再补 V2~V6，然后才轮到
+**部署 + 切 `validate` 放在同一次重启里也是安全的**（Flyway 会先打 BASELINE、再补 `V2 ~ V11`，然后才轮到
 Hibernate 校验），所以切换窗口可以更短。当然 §2.1 的核验仍然值得做——它验的是**现网真实结构**，
 而本节验的是**仓库里的迁移脚本与实体**，两者不能互相替代。
 
@@ -184,8 +219,14 @@ mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_drill_legacy; CREATE DATA
 mysql -uroot -p<密码> kv_drill_legacy -e "source <仓库>/klearvoy-backend/src/main/resources/db/migration/V1__baseline.sql"
 ./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8084 --spring.datasource.url=jdbc:mysql://localhost:3306/kv_drill_legacy?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8 --spring.jpa.hibernate.ddl-auto=validate"
 
+# R5：空库跑全量 V1~V11 + validate（2026-09-22 补做；等价于 R2 的全量版）
+mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_doc_check; CREATE DATABASE kv_doc_check CHARACTER SET utf8mb4;"
+./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8085 --spring.datasource.url=jdbc:mysql://localhost:3306/kv_doc_check?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8 --spring.jpa.hibernate.ddl-auto=validate"
+# 启动日志应出现：Successfully applied 11 migrations … now at version v11 + Started KlearvoyBackendApplication
+mysql -uroot -p<密码> -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='kv_doc_check';"   # 期望 17（16 业务 + 记账表）
+
 # 用完清理
-mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill_legacy;"
+mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill_legacy; DROP DATABASE kv_doc_check;"
 ```
 
 > ⚠️ **端口必须显式给**：本机环境里 `spring-boot:run` 会把 `server.port` 解析成进程环境里的某个值
@@ -198,6 +239,7 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 
 **每次新增 `V{n}__*.sql` 之后都应该重跑 R2**（空库建全 + validate）。这条最便宜、也最容易漏：
 迁移脚本与实体一旦漂移，`validate` 会在**下次部署启动时**才报出来，而那时是生产环境。
+（**2026-09-22 已按此重跑过一次全量 —— 见 R5**，`V7 ~ V11` 新增后正是最该跑的时候。）
 
 > 演练只影响本机进程与临时库，不修改 `application.yml`，也不动现网。
 
@@ -211,16 +253,25 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 ssh <SSH_USER>@<SERVER_IP> "mkdir -p /root/backup && sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvoy/env | cut -d= -f2- | { read U; read P; MYSQL_PWD=\"\$P\" mysqldump -u\"\$U\" --single-transaction --routines --triggers klearvoy_db | gzip > /root/backup/klearvoy_db_\$(date +%Y%m%d_%H%M).sql.gz; }; ls -lh /root/backup/"
 ```
 
+> ⚠️ **本次部署这一步不是"建议"而是"必须"**：新 jar 会执行 `V8 ~ V11`，它们**删列**
+> （`products.name_cn/name_en`、`series.name/name_en/description`、`news_articles` 6 列、
+> `case_projects` 4 列）。MySQL 的 DDL 隐式提交，**删了就不能整体回滚**，只能靠这份 dump 恢复。
+> 备份完成后**先确认文件非空**（`ls -lh` 看到合理体积），再继续 §5.2。
+
 ### 5.2 切 `validate`（改服务器环境变量，不改仓库）
 
 ```powershell
 ssh <SSH_USER>@<SERVER_IP> "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klearvoy/env && sudo systemctl restart klearvoy-backend"
 ```
 
-> 部署新 jar 与切 `validate` **可以放在同一次重启里**（§四 R4 已演练：Flyway 先打 BASELINE、再补 V2~V6，
-> 之后才轮到 Hibernate 校验）。但 §2.1 的核验仍建议先做一遍 —— 它验的是现网真实结构，与 §四 验的
-> "仓库脚本 ↔ 实体"是两件事。若想更稳，也可以先只部署（`ddl-auto` 仍是 `update`）、确认服务正常，
-> 再单独切 —— 代价是多一次重启。
+> 部署新 jar 与切 `validate` **可以放在同一次重启里**（§四 R4 已演练：Flyway 先打 BASELINE、再补
+> `V2 ~ V11`，之后才轮到 Hibernate 校验）。但 §2.1 的核验仍建议先做一遍 —— 它验的是现网真实结构，
+> 与 §四 验的"仓库脚本 ↔ 实体"是两件事。若想更稳，也可以先只部署（`ddl-auto` 仍是 `update`）、
+> 确认服务正常，再单独切 —— 代价是多一次重启。
+>
+> ⚠️ **但"分两次"也有代价**：如果第一次只部署、让 Flyway 跑完 `V8 ~ V11` 删了列，而 `ddl-auto` 还是
+> `update`，此时旧代码/新代码与库已经**不可逆地对齐到新结构**了 —— 万一要回退，只能连库一起回退。
+> 所以**备份必须在第一次重启之前做完**，无论选哪种顺序。
 
 > ⚠️ **"忘了设环境变量"不会再静默**：`application.yml` 的默认值仍是 `update`（新 clone 与 CI 都要能起来），
 > 但后端启动时会跑一条自检 `DdlAutoProductionCheck` —— **prod profile 下若 `spring.jpa.hibernate.ddl-auto`
@@ -239,6 +290,10 @@ ssh <SSH_USER>@<SERVER_IP> "sleep 10; systemctl is-active klearvoy-backend"
 ssh <SSH_USER>@<SERVER_IP> "sudo journalctl -u klearvoy-backend --since '2 min ago' --no-pager | tail -40"
 ```
 
+启动日志里**应当看到 Flyway 的报告**：`Successfully baselined schema with version: 1`（已有库首次）
+→ `Successfully applied 10 migrations`（`V2 ~ V11`）→ `now at version v11`，之后才是
+`Started KlearvoyBackendApplication`。**没有这几行就说明迁移没跑**，按 §三 判定表处理。
+
 ### 5.4 功能冒烟
 
 ```powershell
@@ -246,6 +301,10 @@ curl.exe -s https://www.klearvoy.com/api/public/health/readiness
 ```
 
 期望 `{"status":"UP","checks":{"db":"UP",...}}`。再打开官网首页 / 产品列表 / 后台登录各点一下。
+
+> ⚠️ **本次要额外验一条**：`V8 ~ V11` 把多语言字段从主表搬进了翻译表，所以**产品名 / 系列名 /
+> 新闻标题 / 案例标题现在都从翻译表读**。冒烟时请**实际打开一个产品详情页与一个新闻详情页**，
+> 确认名称、标题、正文都正常显示（而不是空白）—— 这是判断"搬字段有没有搬干净"最直接的信号。
 
 ---
 
@@ -256,6 +315,12 @@ ssh <SSH_USER>@<SERVER_IP> "sudo sed -i '/^JPA_DDL_AUTO=/d' /etc/klearvoy/env &&
 ```
 
 回滚后 `ddl-auto` 回到 `application.yml` 的默认值（当前 `update`），服务行为与切换前完全一致。
+
+> ⚠️ **这条只回滚了 `validate`，回滚不了已经跑过的迁移。** 如果新 jar 已经执行过 `V8 ~ V11`（删列），
+> **旧 jar 换回去也起不来** —— 它读的正是已被删掉的列（`products.name_cn` 等）。
+> 这时唯一的回滚路径是**连库一起回滚**（§5.1 的 `mysqldump` 备份 + 换回旧 jar），
+> 而 MySQL 的 DDL 隐式提交意味着**迁移本身不能整体回滚**。
+> 所以"跑 `V8 ~ V11` 之前先备份"是硬要求，不是可选项。
 
 > **注意**：`validate` 失败时服务是**起不来**的（不是跑起来再报错），所以切换要选低峰期，且回滚命令要提前准备好。
 
@@ -292,9 +357,10 @@ git push origin main
 
 | 风险 | 说明 | 缓解 |
 |---|---|---|
-| 切换后启动失败 | 实体与现网结构有漂移 | 先做 §四 本地干跑；切换选低峰期；回滚命令就绪 |
+| **`V8 ~ V11` 删列不可逆** | 4 个"搬字段进翻译表、再删原列"的迁移（`products` 2 列 / `series` 3 列 + 1 索引 / `news_articles` 6 列 / `case_projects` 4 列）。MySQL DDL 隐式提交、**无法整体回滚**；脚本头部那几条"人工校验查询"**只是注释、Flyway 不执行** | **部署前 `mysqldump` 备份（§5.1）**；自己先跑一遍脚本头部的人工校验查询、确认 0 行；低峰期执行；回滚只能连库一起回滚（§六） |
+| 切换后启动失败 | 实体与现网结构有漂移 | 先做 §四 本地干跑（**R5 已含 V1~V11 全量**）；切换选低峰期；回滚命令就绪 |
 | 现网表结构非 Flyway 所建 | `type=BASELINE` 说明历史结构遗留 | 用 §2.2 导出结构 diff 后再决定 |
-| 手工改过生产表 | Flyway 不校验、`validate` 会发现 | 核验时导出结构比对；必要时先补 `V2__*.sql` 固化 |
+| 手工改过生产表 | Flyway 不校验、`validate` 会发现 | 核验时导出结构比对；必要时先补 `V{n}__*.sql` 固化 |
 | 误删环境变量 | `sed` 删多了 | 只删 `^JPA_DDL_AUTO=` 开头的行；备份 `/etc/klearvoy/env` |
 
 ---
@@ -323,7 +389,7 @@ git push origin main
 ### 9.3 选定 A 的理由
 
 1. 已付出接入成本（依赖 + 基线 + 演练报告），弃用等于把成本归零、回到"实体即真相"——正是审核报告判为"无法审计、无法回滚、prod 字段错改无痕"的模式；
-2. 这是对外承接采购商的站点（11 张表、真实客户数据），生产结构变更需可追溯、可恢复；
+2. 这是对外承接采购商的站点（**16 张表**、真实客户数据；本节作决策时记为 11 张，此后经 `V2 ~ V11` 演进到 16 张），生产结构变更需可追溯、可恢复；
 3. Flyway 的实际代价只有"改表时多写一个迁移文件"；
 4. 收尾只差一步现网核验（一条命令），且回滚 30 秒。
 
@@ -339,6 +405,11 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 
 > 是否执行第 2 步取决于 §二 核验结果：**现网从未执行过 Flyway → 无需 DROP**。
 
+> ⚠️ **若现网已跑过 `V8 ~ V11`，方案 B 的代价会大得多**：那些被删的列只能从 §5.1 的备份里恢复，
+> 而"退出 Flyway"本身并不还原它们。此时应改为**方案 A 的变体**（保留 Flyway、只把 `ddl-auto` 切回 `update`），
+> 而不是真的删掉迁移目录 —— 否则"实体即真相"会立刻把已删的列按实体定义重新加回来（空值），
+> 造成数据丢失。**先备份、再决定。**
+
 ---
 
 **修订记录**
@@ -348,3 +419,4 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.0 | 2026-09（基线 `06f99e4`） | 首版：说明 ddl-auto 切换语义与前置核验必要性、核验命令、判定表、本地干跑、切换与回滚、切换后仓库收尾 |
 | v1.1 | 2026-09 | 新增 §九 决策记录：三方案对比、选定"保留并推进 Flyway"的理由、方案 B 退出清单（备查） |
 | v1.2 | 2026-09 | **顺序更正**：Flyway 是本地新引入、尚未部署（线上仍是旧 jar，无 `flyway_schema_history`），故核验是**部署后**动作；新增 §2.3 部署前核对（V1 与真实库结构一致性，已完成：空库 12/12、与现库逐表一致） |
+| v1.3 | 2026-09-22 | **按当前代码重新核对，修掉一批会误导操作的过期事实。** ① **表数 12 → 16**、**迁移 `V1+V2 → V1~V11`**（`V7` 建 4 张翻译表）—— 原写在 §1.1 / §1.3 / §三 判定表 / §三 预期结果 / §九 四处；② **重点标注 `V8 ~ V11` 是破坏性迁移**（`DROP COLUMN`），新增 §八 风险行、§5.1 备份警告、§六 回滚警告（"只回滚 `validate`，回滚不了已跑过的迁移；旧 jar 换回去也起不来"）、§5.2 顺序警告、§9.4 退出方案警告；③ 新增 §2.0 第 ⑤ 条"部署前确认备份已存在"；④ §三 判定表补"有 `V1` 但缺 `V2 ~ V11`"与"某条 `success=0`（若失败在 `V8 ~ V11` 可能已删列）"两行；⑤ **新增 §四 R5**：2026-09-22 全量重跑 `V1 ~ V11`（`Successfully applied 11 migrations` + `validate` 通过，16 张业务表 / 17 行 `SHOW TABLES`），兑现本节"每次新增 `V{n}` 之后都应重跑 R2"的规矩；⑥ §四 补注说明 R1/R2 的"13 张表"= 12 业务 + 1 记账表（历史记录保留原文不改）、§九 的"11 张表"为更早草稿数字；⑦ §5.3 补"启动日志应出现 Flyway 报告"、§5.4 补"实际打开详情页确认翻译表读得到内容"两条可判读信号；⑧ §三 补注 `V1__baseline.sql` 头部的 `DROP TABLE IF EXISTS` 在已有库上**不会执行**（`baseline-on-migrate` 只记标记），以免读者误以为现网会被删表。**⚠️ 未改动**：§二（`seq` 命令与引号 bug 记录）、§四 R1~R4 的原文、§九 的决策论述。 |
