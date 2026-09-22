@@ -286,15 +286,24 @@ db_applied_versions() {
   db_query "SELECT version FROM flyway_schema_history WHERE success = 1;" 2>/dev/null || true
 }
 
-# 目标库里是否已经有业务表。
+# 目标库里是否已经有业务表 → stdout 输出三态：has / empty / unknown。
 # ⚠️ 不能拿"flyway_schema_history 为空"当"全新库"：本项目的现网库是 Hibernate
 #    (ddl-auto=update) 建的，引入 Flyway 之前**根本没有** flyway_schema_history，
 #    但业务表里全是要命的真实数据。靠这个探针才能区分"空库首装"与"带数据的库"。
-db_has_schema() {
+# ⚠️ 查询失败必须落到 unknown —— 既不能被 `|| true` 吞成空、更不能当成 empty。
+#    早先这里 fail-open：查询失败返回空 → 被当成「空库首装」→ 破坏性迁移不阻断，
+#    正是最危险的假绿（库都连不上，plan 却报 PLAN_VERDICT=ok）。判不出来一律按「有数据」处理。
+db_schema_state() {
   local n
-  n="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
+  if ! n="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${DB_NAME}' AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history';")"; then
+    printf 'unknown'; return 0
+  fi
   n="$(tr -d '[:space:]' <<<"$n")"
-  [[ -n "$n" && "$n" =~ ^[0-9]+$ ]] && (( n > 0 ))
+  if [[ -z "$n" || ! "$n" =~ ^[0-9]+$ ]]; then
+    printf 'unknown'; return 0
+  fi
+  if (( n > 0 )); then printf 'has'; else printf 'empty'; fi
+  return 0
 }
 
 # 待跑迁移报告；有真·破坏性且未 --allow-destructive 时返回 1
@@ -337,12 +346,17 @@ check_pending_migrations() {
   # 空库首装 vs 带数据的库增量：两者的 DROP 风险完全不同。
   # 空库首装 = 整条迁移链从零跑，没有任何数据可丢，DROP COLUMN 只是设计好的演进；
   # 带数据的库 = DROP COLUMN 删的是真列，不可逆。判不出来一律按"带数据"处理（fail-closed）。
-  local fresh=0
-  if db_has_schema; then
-    log "目标库已有业务表 → 按「增量上线」判定（DROP 视为真实风险）"
-  else
+  local fresh=0 state
+  state="$(db_schema_state)"
+  if [[ "$state" == "empty" ]]; then
     fresh=1
     log "目标库无业务表 → 按「空库首装」判定（DROP 无数据可丢，仅提示）"
+  elif [[ "$state" == "unknown" ]]; then
+    # 只有 empty 才 fresh=1；has 与 unknown 都走阻断口径（fail-closed）。
+    warn "无法确认目标库是否已有业务表（查询失败）→ 按「有数据」处理（fail-closed）"
+    log "目标库状态未知 → 按「增量上线」判定（DROP 视为真实风险）"
+  else
+    log "目标库已有业务表 → 按「增量上线」判定（DROP 视为真实风险）"
   fi
   LAST_FRESH_DB=$fresh
 
