@@ -38,6 +38,10 @@
 - **停进程**：Git Bash 把 `taskkill //F` 的 `/F` 当路径改写 → python
   `subprocess.run(['taskkill','/F','/T','/PID',pid])`，PID 取 `netstat -ano | grep LISTENING`。
 - `curl` 默认走本机代理 → 核本地端口必须 `--noproxy '*'`。
+- ⚠️ **本环境跑不了 `.cmd`**（Bash 工具与 PowerShell 工具**都**禁 `cmd.exe`：PowerShell 里
+  `& .\x.cmd` **静默不执行**、`$LASTEXITCODE` 为空）→ 跑 Maven 用 java 直调 wrapper 主类：
+  `java -classpath "<abs>/.mvn/wrapper/maven-wrapper.jar"
+  -Dmaven.multiModuleProjectDirectory="<abs>" org.apache.maven.wrapper.MavenWrapperMain -B <goals>`。
 - 本地库 `klearvoy_db`@3306（口令在 `config/application-dev.yml`）；**产品 id 从 5 起**；插数据
   **SQL 写文件 + 全 ASCII 文案**、用完即删；查中文列加 `--default-character-set=utf8mb4`。
   ⚠️ 两张 CMS 表**常为空**（就是"用完即删"的产物）——依赖它们的测试要**自备数据**，别指望库里有。
