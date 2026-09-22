@@ -4,6 +4,7 @@ package com.klearvoy.controller;
 import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
@@ -228,16 +229,19 @@ public class ProductController {
      * 页边界稳定、翻页不重不漏。方向与主键一致（{@code asc} 配 {@code id asc}、{@code desc} 配
      * {@code id desc}），使"最新在前"这类语义在并列内部也保持 id 的单调性。
      *
-     * <p><b>单一实现点</b>：公开列表（{@link #getAllProducts}）、管理端列表（{@link #listAllAdmin}）
-     * 与三个遗留公开端点（search / material / status）都只调用本方法——"排序永远带兜底键"只有
-     * 这一处实现，杜绝某个入口漏掉兜底键。
+     * <p><b>本方法只负责"产品字段白名单"</b>：公开列表（{@link #getAllProducts}）、管理端列表
+     * （{@link #listAllAdmin}）与三个遗留公开端点（search / material / status）都只调用本方法，
+     * 于是产品接口这一面没有旁路。
+     *
+     * <p><b>兜底键的追加规则不在本类</b>：已收敛到 {@link StableSort}——它是**全仓**唯一实现点，
+     * 管理端其余列表（用户 / 案例 / 联系表单 / 文件 / 新闻 / 操作日志）共用同一处规则。
+     * 产品这里只是在它之上多一层字段白名单（{@link #SORTABLE_FIELDS}），
+     * 白名单过滤后仍交给 {@code StableSort} 决定"主键在前、id 在后"的形状。
      */
     private static Sort stableSort(String sortBy, String sortDir) {
         String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
         boolean ascending = "asc".equalsIgnoreCase(sortDir);
-        Sort.Direction direction = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
-        // 兜底键必须是最后一个 order（不是第一个、也不能被挤掉）：主键在前、id 在后。
-        return Sort.by(direction, sortField).and(Sort.by(direction, "id"));
+        return StableSort.by(sortField, ascending ? Sort.Direction.ASC : Sort.Direction.DESC);
     }
 
     /**
@@ -260,8 +264,10 @@ public class ProductController {
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
                                                 String search, String category, Long seriesId,
                                                 ProductSearchScope scope) {
-        Sort sort = stableSort(sortBy, sortDir);
-        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), sort);
+        // 排序内联成 stableSort(...)：口径守卫（PaginationSortConventionTest）按字面扫描
+        // PageRequest.of 的第三个实参，先赋给局部变量会让"这个分页排序到底稳不稳"需要数据流分析才看得出。
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                stableSort(sortBy, sortDir));
 
         boolean hasSearch = search != null && !search.isEmpty();
         boolean hasCategory = category != null && !category.isEmpty() && !category.equals("all");

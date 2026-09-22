@@ -220,8 +220,13 @@ public class AuthServiceTest {
         verify(userRepository).findAll(captor.capture());
         assertEquals(0, captor.getValue().getPageNumber());
         assertEquals(10, captor.getValue().getPageSize());
-        // 分页必须有确定顺序，否则翻页会重复/漏行
-        assertEquals(Sort.by("createdAt").descending(), captor.getValue().getSort());
+        // 分页必须有确定顺序，否则翻页会重复/漏行。
+        // ⚠️ 只按 createdAt 是**不够**的——本断言此前正是这么写的，那恰好就是 OP-95 的缺陷口径：
+        // users.created_at 在 DDL 里是**秒级** datetime（不是 datetime(6)），批量导入 / 并发注册 /
+        // 脚本造数落在同一秒即并列，而并列部分的相对顺序由**执行计划**决定 → 页边界漂移。
+        // 必须带唯一兜底键 id（收敛在 common/StableSort）。
+        assertEquals(Sort.by(Sort.Direction.DESC, "createdAt", "id"), captor.getValue().getSort(),
+                "排序必须带唯一兜底键 id；少了它，createdAt 并列时翻页会重复/漏行（OP-95）");
     }
 
     @Test

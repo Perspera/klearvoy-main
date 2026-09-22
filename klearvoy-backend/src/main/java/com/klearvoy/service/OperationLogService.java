@@ -1,6 +1,7 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.response.OperationLogResponse;
 import com.klearvoy.entity.OperationLog;
 import com.klearvoy.repository.OperationLogRepository;
@@ -9,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -71,7 +71,7 @@ public class OperationLogService {
     }
 
     public Page<OperationLogResponse> getLogs(String action, String targetType, int page, int size) {
-        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         Page<OperationLog> logs;
         if ((action == null || action.isBlank()) && (targetType == null || targetType.isBlank())) {
             logs = repository.findAll(pageable);
