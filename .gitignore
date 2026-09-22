@@ -54,6 +54,12 @@ Desktop.ini
 # （OP-57：此前这里还有 **/.env.example，会把模板文件也忽略掉——
 #   .env.example 只含占位符，应当入仓；klearvoy-web/.env.example 因先跟踪后加规则才幸存。）
 
+# 上线脚本的本地配置（含服务器地址/私钥路径，env.prod 更是整份生产密钥）
+# ⚠️ 只写**精确文件名**，不写 `deploy/*.env` / `deploy/env.prod*` —— 那样会把
+#    `*.example` 模板一起忽略掉，正是 OP-57 踩过的坑。模板要入仓。
+deploy/local.env
+deploy/env.prod
+
 # 整库 dump — 含用户口令哈希与真实联系方式，一律不入仓
 **/backup.sql
 **/klearvoy_backup.sql
