@@ -267,6 +267,12 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 - **系列 6 个**：`one-bar`/`two-bar`/`gola-c`/`knob`/`recessed`/`concealed`；显示名/链接键一律用
   `lib/catalog.ts` 的 `seriesDisplayName`/`seriesKeyFromGroup`。
 - 多语言 10 种，**SEO 只做 en**；`/[lang]/` 路由化与 hreflang **已拍板不采纳**（OP-38）。
+- **目标买家地域（2026-09-22 用户确认）**：俄罗斯 · 西班牙 · 葡萄牙 · 阿拉伯语区 · 以色列 · 波兰 ·
+  塞尔维亚 · 乌克兰。**全在欧洲/中东/东欧，无美洲、无中国大陆** —— 与 10 个语言包
+  （`ar` `en` `es` `he` `pl` `pt` `ru` `sr` `uk` `zh`）一一对应。
+  → 推论：① 法兰克福机房是**正确**的（到各市场 ~25-60 ms）；
+  ② 图片/静态资源放**德国**即可，广州 OSS 对上述每个市场都是 5,000 km 以上；
+  ③ ⚠️ **俄罗斯不能走 Cloudflare**（2025-06 起俄 ISP 把 CF 流量 DPI 限速到 16 KB）。
 - **OP-09 已收口**：公开单条只返 `PUBLISHED`，草稿/不存在一律 404；列表卡片是**覆盖式链接**、弹窗已删。
 - **联系表单预填**：发起页**显式传 `?type=custom|project`**（`lib/contact-prefill.ts`）。
 - **`.workbuddy-ai/artifacts/`（交付报告）已拍板入仓**（2026-09-22），见 `MEMORY.md` §环境禁令。
