@@ -207,7 +207,11 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
           {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）。
               preload 保持 metadata：实测 preload="none" 时浏览器在首次 play 之前拿不到 duration，
               自定义进度条会停在 0:00/0:00 且拖动/键盘定位全部无效 —— 那是把性能优化做成了功能回归。
-              视频体积（22~24MB、且 moov 在文件尾部导致无 faststart）需要在资产侧重新编码解决。
+              体积与 faststart 已实测（2026-09-22，解析顶层 box）：三个 mp4 分别是 30.9 / 7.1 / 17.1 MiB，
+              且顺序都是 ftyp -> moov -> free -> mdat，即 **moov 已在 mdat 之前、faststart 已生效**。
+              此前这里写的是"22~24MB、moov 在文件尾部导致无 faststart，需在资产侧重新编码"——
+              两条都对不上现状（三个文件在本仓只有一次提交，大小从未变过），会把人引去做无用功，已改正。
+              体积偏大是可选项（要再压只能降码率/分辨率），不是缺陷。
               已知缺口：工厂视频有音轨但无字幕轨（WCAG 1.2.2），补 captions 需要字幕稿 + .vtt 资产。 */}
           <div className="rounded-2xl overflow-hidden bg-black mb-4">
             <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
