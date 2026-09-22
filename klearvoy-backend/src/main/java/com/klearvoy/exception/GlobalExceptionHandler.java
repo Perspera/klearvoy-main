@@ -6,10 +6,12 @@ import com.klearvoy.translation.TranslationProviderException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -296,6 +298,62 @@ public class GlobalExceptionHandler {
             org.springframework.web.HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
         log.warn("Media type not supported [{} {}]", request.getMethod(), request.getRequestURI());
         return build(ErrorCode.BAD_REQUEST, HttpStatus.UNSUPPORTED_MEDIA_TYPE, request);
+    }
+
+    /**
+     * 内容协商失败（客户端 {@code Accept} 与响应体类型不匹配）→ **406 NOT_ACCEPTABLE**（OP-92）。
+     *
+     * <p><b>缺陷溯源（OP-92）</b>：本后端只提供 {@code application/json} 的转换器（pom 里没有
+     * {@code jackson-dataformat-xml}）。客户端发 {@code Accept: application/xml} 时，
+     * {@code AbstractMessageConverterMethodProcessor#writeWithMessageConverters} 找不到可写类型，
+     * 抛 {@code HttpMediaTypeNotAcceptableException}。此前**没有**这一条，异常落到兜底的
+     * {@code Exception} 分支 → 返回 **500** 的 {@code ResponseEntity}；而写这个 500 响应体时
+     * **同一个协商失败再次发生、二次抛出** → 异常逃出 DispatcherServlet → 容器做 error dispatch
+     * 转发到 {@code /error} → 而 {@code SecurityConfig} 没有 {@code /error} 规则、落到
+     * {@code anyRequest().authenticated()} → 匿名请求被拦成 **401**。客户端最终看到的不是 406、而是 401。
+     *
+     * <p><b>为什么"光加 handler"不够——必须显式预置 {@code Content-Type}</b>：写这条 406 响应体时，
+     * 若仍按请求的 {@code Accept} 协商，就会撞上和上面 500 分支**一模一样**的二次协商失败，
+     * {@code /error} 转发链照样被触发。绕开协商的机制是：
+     * <ul>
+     *   <li>{@code writeWithMessageConverters} 在开头取 {@code outputMessage.getHeaders().getContentType()}，
+     *       若它**非 null 且 {@code isConcrete()}**，就把 {@code isContentTypePreset} 判为 true，
+     *       **直接采用它、完全跳过按 {@code Accept} 协商**；</li>
+     *   <li>而 {@code ServletServerHttpResponse} 的内部类 {@code ServletResponseHttpHeaders#getFirst}
+     *       对 {@code Content-Type} 有一个回退：{@code super.getFirst(...)} 为空时**回退去读
+     *       {@code servletResponse.getContentType()}**。</li>
+     * </ul>
+     * 所以在下面先 {@code response.setContentType(MediaType.APPLICATION_JSON_VALUE)}，协商就被跳过、
+     * JSON 能正常写出去，{@code /error} 那条转发链从此**不会被触发**。删掉这一行，缺陷立即复发
+     * （回归测试 {@code MediaTypeNotAcceptableIntegrationTest} 会红成 401）。
+     *
+     * <p><b>为什么复用 {@code ErrorCode.BAD_REQUEST} 的 code 而不新增枚举项</b>：与上面
+     * {@link #handleMediaTypeNotSupported}（{@code BAD_REQUEST} + 415）、
+     * {@link #handleMaxUploadSize}（{@code BAD_REQUEST} + 413）完全同口径——HTTP 语义已由**状态码**
+     * （406）表达清楚，ErrorCode 只提供机器码 + 中文文案。新增枚举项会牵动 OpenAPI 契约快照
+     * 与前端 10 个语言包，代价远大于收益；这里**不是漏了**，是有意复用。
+     *
+     * <p><b>description 必须自己写，不能沿用 {@code BAD_REQUEST.getZh()}</b>（"请求格式错误"）：
+     * 前端 {@code lib/api.ts#handleResponse} 拿后端 {@code message}（机器码）去语言包里查，
+     * **查不到就回退用 description**；而 {@code BAD_REQUEST} 这个键在语言包里**不存在**，
+     * 所以下面这段中文就是调用方最终看到的字——必须让它一眼明白"本接口只返回 JSON、请改 {@code Accept} 头"。
+     * <br>注意 {@code message} 仍是 {@code BAD_REQUEST}——机器码 / 契约快照用，保持不变，别为了改文案去动它。
+     *
+     * <p>日志用 {@code warn}（这不是服务端故障），且**只记 method + URI**——不记 {@code Accept} 头的值、
+     * 也不记查询串（口径与同文件 {@link #handleTypeMismatch} 一致：查询串里的值可能是凭据类参数，
+     * {@code getRequestURI()} 不含查询串）。
+     */
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<ApiResponse<Object>> handleMediaTypeNotAcceptable(
+            org.springframework.web.HttpMediaTypeNotAcceptableException ex,
+            HttpServletRequest request, HttpServletResponse response) {
+        // OP-92：显式预置 Content-Type，使 writeWithMessageConverters 走 isContentTypePreset 分支、
+        // 跳过按 Accept 协商；否则写这条 406 时会二次协商失败、异常转发到 /error 被拦成 401。别删这行。
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        log.warn("Media type not acceptable [{} {}]", request.getMethod(), request.getRequestURI());
+        return build(ErrorCode.BAD_REQUEST, HttpStatus.NOT_ACCEPTABLE,
+                ErrorCode.BAD_REQUEST.getCode(),
+                "本接口只返回 application/json，请将请求头 Accept 改为 application/json 后重试", request);
     }
 
     /**
