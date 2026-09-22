@@ -18,11 +18,24 @@
 - 过滤器顺序类问题**必须真实容器测**（`RANDOM_PORT`+`TestRestTemplate`），**不要 MockMvc**。
 - 请求形状不对必须 4xx（新增 handler 后确认没被兜底抢走）；更新类接口必须带 `version`（V6），
   缺失/不一致 409，测试 builder 补 `setVersion(0L)`。
-- **兜底 `Exception` handler 会吃掉一切**——已收口三处：类型不匹配→400（OP-85）、未映射路径→404、
-  上传超限→413（后两条 OP-91）。⚠️ Spring Boot 3.2+ 未映射路径抛的是 **`NoResourceFoundException`**、
-  **不是** `NoHandlerFoundException`（后者要显式开 `throw-exception-if-no-handler-found` 且关
-  `add-mappings`，本仓未开 → 登记它只是**兼容位**）。413/415 **复用 `ErrorCode.BAD_REQUEST` 的 code**、
-  不新增枚举（新增会牵动契约快照 + 前端 10 语言包）。⚠️ 未映射路径的 500 **只有已登录用户看得见**。
+- **兜底 `Exception` handler 会吃掉一切**——已收口四处：类型不匹配→400（OP-85）、未映射路径→404、
+  上传超限→413（后两条 OP-91）、`Accept` 协商失败→406（OP-92）。⚠️ Spring Boot 3.2+ 未映射路径抛的是
+  **`NoResourceFoundException`**、**不是** `NoHandlerFoundException`（后者要显式开
+  `throw-exception-if-no-handler-found` 且关 `add-mappings`，本仓未开 → 登记它只是**兼容位**）。
+  413/415/406 **一律复用 `ErrorCode.BAD_REQUEST` 的 code**、不新增枚举（新增会牵动契约快照 +
+  前端 10 语言包），HTTP 语义由**状态码**表达；`description` **自己写中文**（前端语言包里没有
+  `BAD_REQUEST` 键 → 回退用它，那就是用户看到的字）。⚠️ 未映射路径的 500 **只有已登录用户看得见**。
+- ⚠️ **"写错误响应体时二次抛出"这个模式（OP-92）**——别以为"漏了 handler，补一个就好"：
+  `HttpMediaTypeNotAcceptableException` 发生在**写响应体**阶段，兜底 handler 返回的 500 响应体
+  **同样写不出去** → 二次抛出 → 容器转发 `/error` → `/error` 落到 `anyRequest().authenticated()`
+  → 客户端看到的是 **401**（不是 406、也不是 500）。修法是**绕开协商**而不是重试：
+  handler 里显式 `response.setContentType(MediaType.APPLICATION_JSON_VALUE)`
+  （`writeWithMessageConverters` 见响应头已有**具体** Content-Type 就判 `isContentTypePreset` 跳过协商；
+  `ServletServerHttpResponse` 读 Content-Type 会**回退到 servlet response**）。
+  **通用教训：看到"状态码莫名变成另一个"先怀疑"错误处理路径自己又失败了"**，别只盯着原异常。
+  ⚠️ `/error` 的匿名可达性**刻意不改**（会碰鉴权链路，且 `BasicErrorController` 自己也要协商）；
+  触发面已封死——控制器异常全被本类接管，三个过滤器（`RequestIdFilter` / `PublicRateLimitFilter` /
+  `JwtAuthenticationFilter`）**一个 `throw new` 都没有**。
 - ⚠️ **`/api/auth/register` 是 permitAll，但新账号默认 `enabled=false`** → 登录直接 **403
   `ACCOUNT_DISABLED`**。判"注册即可利用某越权"之前先看这条：门槛是**已审核通过的账号**（B2B 场景下
   即"任何真实客户"），比"任何访客"高一档。验越权优先用**既有 USER 账号做零 DB 写入的交叉复核**
