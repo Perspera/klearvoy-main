@@ -1,0 +1,159 @@
+# Klearvoy 领域细节层（**按需读**）
+
+> 从 `MEMORY.md` 拆出来的领域细节，**不被自动注入**。动手前按 `MEMORY.md` §按需读索引 定位到对应小节。
+> 本文件只放"**错了就会重犯**"的硬口径；能从 `CODE_WIKI.md` / `docs/handbook/*` / 技能恢复的一律留指针。
+
+## 后端：安全链与契约
+
+- **CORS 只能一处**：`WebConfig` 给 `CorsConfigurationSource` bean（不是 `CorsFilter`）+
+  `.cors(withDefaults())`；`OPTIONS /**` permitAll 排最前。跨域报 `blocked by CORS policy` 先怀疑
+  **被鉴权拒了**。
+- ⚠️ **`requestMatchers` 三条铁律**：① 字符串是**精确路径**、不覆盖子路径（加 `/{id}` 端点必须同批
+  登记，用单段 `*`）；② **管理端模式必须排在宽泛通配之前**——`authorizeHttpRequests` **先匹配先赢**，
+  写反会让窄规则**沦为死规则**（正确样例：`GET /api/products/admin/**` 在 `GET /api/products/**` 之前；
+  OP-96 就是文件端写反 → 任何**已审核**的普通账号能读整个文件库）；③ 移动任何一条时**不得越过最前的
+  `OPTIONS /**`**（越过后预检被 401，即 OP-83 复发）。
+- ⚠️ **宽规则写反时别指望方法级注解兜底**：`FileController` 五个端点里**只有** `listAllFiles` 没写
+  `@PreAuthorize` → 两道防线同时落空。**新增端点后回头数一遍该控制器里有没有落单的**。
+- 过滤器顺序类问题**必须真实容器测**（`RANDOM_PORT`+`TestRestTemplate`），**不要 MockMvc**。
+- 请求形状不对必须 4xx（新增 handler 后确认没被兜底抢走）；更新类接口必须带 `version`（V6），
+  缺失/不一致 409，测试 builder 补 `setVersion(0L)`。
+- **兜底 `Exception` handler 会吃掉一切**——已收口三处：类型不匹配→400（OP-85）、未映射路径→404、
+  上传超限→413（后两条 OP-91）。⚠️ Spring Boot 3.2+ 未映射路径抛的是 **`NoResourceFoundException`**、
+  **不是** `NoHandlerFoundException`（后者要显式开 `throw-exception-if-no-handler-found` 且关
+  `add-mappings`，本仓未开 → 登记它只是**兼容位**）。413/415 **复用 `ErrorCode.BAD_REQUEST` 的 code**、
+  不新增枚举（新增会牵动契约快照 + 前端 10 语言包）。⚠️ 未映射路径的 500 **只有已登录用户看得见**。
+- ⚠️ **`/api/auth/register` 是 permitAll，但新账号默认 `enabled=false`** → 登录直接 **403
+  `ACCOUNT_DISABLED`**。判"注册即可利用某越权"之前先看这条：门槛是**已审核通过的账号**（B2B 场景下
+  即"任何真实客户"），比"任何访客"高一档。验越权优先用**既有 USER 账号做零 DB 写入的交叉复核**
+  （同一身份同时打管理端与普通端，一个 200 一个 403 即决定性证据），别注册新号再改库。
+- ⚠️ **集成测试的 H2 库名决定上下文共享**：`@TestPropertySource` 属性集**逐字相同**的测试类共享
+  同一 Spring 上下文（库名相同是**有意**的，为复用缓存）；属性集不同 → 独立上下文，此时**必须换库名**，
+  否则两个上下文的 `create-drop` 会互清 schema（实测 2 轮完整 DDL 互清）。**新写集成测试：照抄一个
+  同类测试的属性块，一个字都别改**。
+- 可见性过滤写进**派生查询名**（`findByIdAndStatus`）；草稿与不存在都回 404；OpenAPI 端点要 ADMIN、
+  prod 关闭；Mock `Page` 用 `PageImpl`。
+- **列表查询的组合维度**（B10/B13）：`ProductController#queryProducts` 按"**维度数 ≥ 2**"分流 →
+  `ProductService#searchProducts(...)`；单维度仍走各自专用查询。`ProductRepository` 里
+  **`searchByFilters`（公开）/ `searchByFiltersIncludingDrafts`（管理）逐字相同、只差 EXISTS 里一行
+  `AND t.reviewStatus = …REVIEWED`，不可互换**（互换 = 公开搜索命中 draft）。
+- ⚠️ **PUBLIC scope 是双向口径**（`review_status` 管的是**译文**、不是**产品记录**）：① 公开搜索的
+  EXISTS **必须**带 `REVIEWED`，否则 draft 变成**存在性探针**；② 但**绝不能**给整条查询加
+  `EXISTS(reviewed)`，否则"只有 draft 译文"的产品会**整条**从公开列表消失（有意口径：它只是取不到名字）。
+- ⚠️ **分页排序必须带唯一兜底键**（OP-95 已收口全仓）：唯一实现点是 **`common/StableSort`**
+  （`by(field, dir)` / `descending(field)` / `TIE_BREAKER = "id"`）——业务字段在前、**`id` 必须最后**
+  且方向随主键。只按业务键排序时**并列记录的相对顺序由执行计划决定** → 页边界漂移 → 翻页
+  **重复 + 漏行**（真库 15 条里 10 条 `createdAt` 相同，实测并集 14/15）。
+  ⚠️ **"并列概率低"不是可依赖的论证**——判据是 **DDL**：`users.created_at` / `files.created_at` 是
+  **秒级 `datetime`**（**不是** `datetime(6)`），同秒批量写入即并列（`AuthService` 旧注释写的"同一微秒内
+  并列概率可忽略"是**错误知识**，已删）。⚠️ 加新分页端点：排序**内联**成 `StableSort.…` / `stableSort(…)`
+  直接进 `PageRequest.of` 第三个实参（先赋局部变量会被口径守卫判违规）；**不分页**的排序（如导出）
+  无页边界，不必带兜底键。守卫：`StableSortTest`（确定性）+ `PaginationSortConventionTest`（**扫源码**口径）。
+- `QueryGuard.page` = `Math.max(page, 0)`——**只夹负数、不按总页数收敛**（越界页返回空 `content` +
+  `number` 回显**请求值**）；`QueryGuard.size` 夹到 `[1, MAX_SIZE=500]`。
+- `ProductService#toResponsePage` 是**所有分页读路径共用**的组装（批量装产品/系列译文 + 两个字典），
+  此前那 6 行在 5 处各抄一遍 → 任一处漏装译文就**静默退化成空名称**。
+
+## 前端类型与 API 契约（OP-77 / OP-90）· 细节见 `CODE_WIKI.md` §7
+
+- 产物入仓：`contract/openapi.json` + `lib/api-types.ts`。改后端 DTO 后：`contract:pull`（连活后端，
+  `/v3/api-docs` 要 ADMIN）→ `contract:gen`（**纯离线**，带 `--check`）→ 跑 `tsc`（**契约漂移必须变成
+  编译错误**）；没改 DTO 就跑 `--check` 确认未漂移。快照**不写时间戳**、`.gitattributes` 只钉这两个产物
+  `text eol=lf`（否则新 clone 变 CRLF，逐字节守卫只在作者机绿）。
+- ⚠️ **`vitest run` 不做类型检查** → 契约断言必须挂 `tsc`。嵌套 `$ref` 被降级成全可选、严格性只保顶层
+  → 三处嵌套（`SettingsResponse.groups` / `LoginResponse.user` / `BatchUploadResponse.successFiles`）
+  必须显式重包；契约表达不了的必填用 `Contract<T,K> = Omit<T,K> & Required<Pick<T,K>>` 逐字段补回并写理由
+  （原语住 type-only 的 `lib/contract.ts`，**别放回** `lib/api.ts`）。守卫 `lib/api-contract.test.ts`。
+- ⚠️ **可空性一律由契约表达**（OP-90 收口），判据只有**数据库 DDL**。OpenAPI **3.1 删掉了 `nullable`**
+  → 可空 = 类型数组含 `"null"`；断言写 `.nullable` 会报 `No value at JSON path`（像注解没生效，其实断言错了）。
+  ⚠️ **"键在不在" ≠ "值是不是 null"**：只有逐字段 `@JsonInclude(NON_NULL)` 才让键消失（`ProductResponse`）；
+  全局没开 → `FileResponse.fileUrl` 为 null 时**键依然在** → 进**必填**名单。
+
+## 验证基线与实测（**只记坑，不记数字**）
+
+- ⚠️ 本层**一律不写计数**（两个基线**已被抄过期四次**）；要数字**当场跑**，判据见 `MEMORY.md` §通用工作原则。
+- 数数时的坑：`find src/test/java -name "*.java"` 会**多算 1**（共用支撑类 `config/AuthTestSupport.java`
+  **不是测试类**）；⚠️ `@Nested` 用例只进 `target/surefire-reports/*.xml`、**不进**顶层 `.txt`
+  → **别用 `.txt` 求和去对总数**。栈版本以 `pom.xml` / `klearvoy-web/package.json` 为准。
+- ⚠️ **Flyway 迁移不在测试覆盖内**（H2 + `ddl-auto=create-drop` + `flyway.enabled=false`）→ 人工复核。
+  ⚠️ 断言"没有测试"之前先列全测试文件。组件测试按文件 `@vitest-environment jsdom`（没开 globals，
+  用 `screen` 要自己 `afterEach(cleanup)`）。
+- **真库实测五步**：插数据 → 跑探针 → 删数据并复核行数复原 → 删脚本 → 停后端。
+  `AdminRoute` 必须等 `isLoading` 再判定；守卫 `components/AdminRoute.test.tsx` **挂真实 `AuthProvider`**。
+- 工具：`npm run smoke`（公开页）/ `smoke:admin` / `lcp`；坑见技能 `headless-smoke-runner`。
+  ⚠️ **冒烟必须用与 dev origin 一致的 host**（OP-89）：Next 16 拦跨源 `/_next` dev 资源 → 用
+  `127.0.0.1:PORT` 会**从不水合**，全页红且只报"找不到期望文本"，**看着像文案坏了**。自启用
+  `SMOKE_START_DEV=1`。⚠️ `waitSettled` 兜不住 `AdminRoute` 的 `.animate-spin` 骨架。
+  ⚠️ 详情页 id 是**运行时解析**的（三态：后端未起/无数据 → ⚠ 不计失败；runner 假设失效 → ✗ 计失败），
+  **别再写死 `'1'`**。
+
+## 前端取数
+
+- 后台"进入页面即取数"**一律 `lib/useAdminFetch.ts`**（守卫 `lib/noEffectSetState.test.ts`）；
+  `set-state-in-effect` 的唯一稳解是**让 effect 回调本身不含 setState**。
+- **公开列表页已服务端化**（B10/B13）：`app/products/page.tsx` 解析 `searchParams` → 服务端取数 →
+  交互走 `router.push` **真实导航**（**URL 是唯一状态源**）。URL 参数 ↔ 后端参数的翻译全部收敛在
+  **`lib/products-query.ts`**（纯函数层）。三条硬口径：① 排序只能用白名单
+  （`createdAt`/`updatedAt`/`companyCode`，**没有 name**——名称在翻译表里）；② 系列 URL 用 slug
+  （兼容旧中文名）→ 必须解析成 `seriesId`；③ 材质用**后端代码**（不是显示名）。
+  ⚠️ **页码全链路 1 起**（第 1 页省略成裸 `/products`），**唯一的 0/1 转换点**在 `buildProductsApiPath`
+  （减 1 发后端）；`productsFilterPath` 的 `page` 也是 1 起。0/1 混用是"错了也不报错"的典型。
+- i18n 语言包按需加载（OP-11），不得静态 import 全部 10 个语言包；服务端取数唯一入口
+  `lib/server-api.ts#fetchApi`（默认 `cache: init.cache ?? 'no-store'`——**产品页缓存策略是有意的
+  no-store**，历史上已来回改过三次，第四次改之前先定死口径）；⚠️ SSR 页面没法用 puppeteer 拦 `/api/**` 造数。
+- ⚠️ **`size=500` 只剩两个消费方**：`app/sitemap.ts` 与 `app/series/[slug]/page.tsx` →
+  **`QueryGuard.MAX_SIZE` 不可下调**，调小会让 sitemap **静默漏 URL**。⚠️ **别把"`size=500` 全量拉取"
+  这个形态套到 `/cases`、`/news` 上**（我犯过）：它们返回 `List<…>`（**整表、无分页参数**），既没有
+  默认页大小、也**不会**静默截断——真实特征是无上限全表返回（可扩展性，不是正确性）。
+- ⚠️ **语言由 `language` cookie 决定，没有 `/[lang]/` 路由**（OP-38 已拍板不采纳路由化）：
+  抓 SSR 要用 `curl -H 'Cookie: language=ru' http://localhost:PORT/products/7`，抓 `/ru/products/7` 会 **404**。
+- ⚠️ **i18n 是模块级单例 + `changeLanguage` 改全局状态** → SSR 并发下约 **3%** 的响应渲染成别的访客的
+  语言（QA 实测 7/240，双向）。既有缺陷、非某次改造引入。生产构建未验证。
+- **多语言内容取值唯一入口 `lib/translations.ts`**：`pickTranslated`（**展示口径**：回退链
+  请求语言→en→zh + 跳过 `draft`）／`translationEntry`（**数据口径**：原样取某语言、不判 draft，后台表单用）。
+  ⚠️ 混用会把"回退来的 en 值"当成该语言的值存回去。⚠️ 它**刻意不 import `lib/api.ts`**（后者顶层
+  `new ApiClient()`），因为会被服务端组件 import。
+- **路径口径只能有一处**：`lib/news.ts#newsDetailPath` / `lib/cases.ts#caseDetailPath` /
+  `lib/catalog.ts#productsFilterPath`（`?series=` 用 slug、`?category=` 收**后端材质码**不是显示名
+  ——对不上时列表页**静默退回全量**，不报任何错）。
+- ⚠️ **i18n 键位全量对齐守卫**：`lib/catalog.test.ts` 递归展开**叶子键路径**、missing 与 extra **双向**
+  断言、防空转（en > 400 叶子键）。实测 10 个语言包各 **473 叶子键、完全一致**。此前的守卫都是
+  **白名单式**（只守"手动列进去的键"）。
+- ⚠️ **错误文案链路**（决定 4xx 显示什么字）：`lib/api.ts#handleResponse` 先拿后端 `message`（机器码）去查
+  `auth.errors.*` 语言包，**查不到就回退用 `description`**；而 `description` 恒为 `ErrorCode.getZh()` =
+  **硬编码中文** → **语言包里有没有那个键，直接决定非中文访客看到中文还是母语**。`ErrorCode` 在
+  **`com/klearvoy/common/ErrorCode.java`**（**不在** `exception/`），共 **23 项**，语言包只有 **15 个键**
+  → **10 项无键**。⚠️ **`BAD_REQUEST` 没键，但 `INTERNAL_ERROR` 有** → 500 是**本地化**的、413/400 是
+  **硬编码中文**；所以"500 改 4xx"**不是纯收益**。要改文案就**直接写 `description`**，`message` 别动。
+
+## 段级 loading.tsx 与 404（OP-86）
+
+**任何祖先段**的 `loading.tsx` 都形成 Suspense 边界并罩住子路由：shell 先以 200 flush，`notFound()`
+改不动状态码（软 404）→ 要骨架又要 404 就把骨架放进**页面内部** `<Suspense>`（`/products` 就是这样，
+`app/products/` 下**不得**再出现 `loading.tsx`）；`_` 前缀目录不参与路由。
+⚠️ **单测看不出来**，`npm run smoke` 只断言 `status < 500`，**兜不住软 404**。
+
+## 其它教训
+
+- **我的误报史**（四次全是我错、工程师零次）：`grep @RestController` 会命中 `@RestControllerAdvice`
+  **和** javadoc（正解 `^@RestController$`）；迁移文件**字符串排序**把 `V9` 排在 `V10`/`V11` 之后；
+  判"某条已解除"时**按关键词筛** → 把 `B9` 误判成已解除（其备注是"**测量件**已落地"）；
+  把"注册即可访问"当成越权门槛（实际新账号默认禁用）。→ 结论见 `MEMORY.md` §通用工作原则。
+- **工具坑**：`sed` 直接打印含中文的 `docs/handbook/*.md` 会显示成十六进制转义 → **用 `grep` / `Read`
+  定位，不用 `sed` 打印中文段**。
+
+## 设计档位（OP-52）· 逐条见 `CODE_WIKI.md` §6.9
+
+事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`。**只记守卫拦不住、必须人判断的**：
+浅底不用 `zinc-400`（2.56:1）；**黄铜底必须配 `text-zinc-900`**；导航栏透明态是名单特权
+（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，实底是默认、精确匹配不做前缀）；源码不许写 `outline-none`；
+后台悬停一律用 CSS、不得改 `style`。**别把守卫关掉**。
+
+## 业务口径 · 逐条见 `CODE_WIKI.md` §5
+
+- **系列 6 个**：`one-bar`/`two-bar`/`gola-c`/`knob`/`recessed`/`concealed`；显示名/链接键一律用
+  `lib/catalog.ts` 的 `seriesDisplayName`/`seriesKeyFromGroup`。
+- 多语言 10 种，**SEO 只做 en**；`/[lang]/` 路由化与 hreflang **已拍板不采纳**（OP-38）。
+- **OP-09 已收口**：公开单条只返 `PUBLISHED`，草稿/不存在一律 404；列表卡片是**覆盖式链接**、弹窗已删。
+- **联系表单预填**：发起页**显式传 `?type=custom|project`**（`lib/contact-prefill.ts`）。
+- **`.workbuddy-ai/artifacts/`（交付报告）已拍板入仓**（2026-09-22），见 `MEMORY.md` §环境禁令。
