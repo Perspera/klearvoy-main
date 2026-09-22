@@ -1060,6 +1060,16 @@ MySQL 8.x
 - **robots.ts**：`userAgent:*` allow `/`、disallow `['/admin/','/api/']`；**单独禁止 `GPTBot` 全站**；`sitemap`+`host` 指向 SITE_URL。
 - **manifest.ts**：PWA，name `Klearvoy Hardware Furniture`、`display:standalone`、theme_color `#171717`、3 icons(48/192/512)、categories `['business','manufacturing']`。
 - **其他**：`template.tsx` 每次路由切换 `trackPageView`(GA SPA 上报)；`next.config` `compress: true` + `removeConsole`（**`experimental.optimizeCss` 已于 OP-42 移除**，它依赖停止维护的 critters）；`<meta name="google" content="notranslate">` 防自动翻译。
+- **meta description 长度口径（≤ 160 字符，OP-97）**：`products` / `contact` / `seriesPage` 三条元描述都要
+  在 **160** 字符以内（Google 桌面端 SERP 大约 155–160 开始截断，按像素宽度算、各语言略有差异）。
+  ⚠️ 这条口径此前**没有守卫**——`lib/catalog.test.ts` 只校验**键存在**与**键位对齐**，值的**长度**不查，
+  于是 2026-09-22 改稿时 7 个语种悄悄越线（最长 uk contact 190、pl 183、ru 179），只有人肉量才看得见。
+  现由该文件的 `meta description 长度（SERP 截断线 160 字符）` 三条用例守住（含防空转）。
+  ⚠️ `products.metaDescription` 是**双重用途**——既进 `app/products/page.tsx` 的 metadata，又被
+  `app/products/ProductsClient.tsx` 当深色 hero 的**可见副标题**渲染，所以压长度时不能压成关键词堆砌。
+  ⚠️ `seriesPage.metaDescription` 带 `{{series}}` 占位符，**渲染后的长度取决于数据库里的系列名**，
+  静态查不到，所以只能查"模板 + 20 字符预留"（实测最长系列名 `1-Bar Handle Series` 19 字符）——
+  那是**上界**而不是精确值。
 
 ### 6.9 设计系统
 
@@ -1124,7 +1134,8 @@ MySQL 8.x
   （= 实底高度 80px = `py-3`×2 + `h-14`；改高度要同步 `NAV_OFFSET_CLASS`）。
 - **响应式断点**：375 / 768 / 1024 / 1440。
 - **反模式**：禁 emoji 图标（用 SVG）、禁 hover 布局偏移、禁冷灰 `gray-*`、
-  禁浅底 `zinc-400`、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
+  禁浅底 `zinc-400`（**有守卫，见下**——这条口径长期"只有文档、没有守卫"，代价是手工改过 11 处、
+  之后又在 `/products` 搜索框漏了 2 处）、禁黄铜底白字、禁混用圆角档位、禁 `min-h-screen`、禁物理方向类。
 - **图标**：唯一来源 `components/icons/index.tsx`（**47 个具名组件**），**内部包装 `@phosphor-icons/react/dist/ssr`**，
   字重统一取 `bold`。页面/组件里不再手写 `<svg>` 图标——守卫 `lib/icon.test.ts` 拦 `viewBox="0 0 24 24"`
   的内联 svg（Phosphor viewBox 是 256，手写 24 视口图标已归零，守卫为绝对规则）。
@@ -1132,9 +1143,13 @@ MySQL 8.x
   **方向性图标内置 `rtl:rotate-180`** 并用逻辑方向命名（`ChevronStart`/`ChevronEnd`）。
   非图标的手写 svg（语言旗帜 `0 0 30 20`、播放键/进度环 `0 0 20 20`、多路径插图）不受管辖，
   故守卫无需白名单。调用点不得自传 `weight`——档位在模块内统一决定（`lib/design.test.ts` 守卫拦）。
-- **守卫**：`lib/design.test.ts`（**16 用例**）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
+- **守卫**：`lib/design.test.ts`（**19 用例**）拦冷灰类名 / 非档位圆角 / `min-h-screen` /
   调用点自传 weight / 已删 token / 黄铜底白字 / **删了 outline 不给焦点环** /
-  **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在** / **焦点指示色比 zinc-500 浅** / **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
+  **后台写 `outline-none`**（会盖掉作用域规则）**+ 该规则必须仍在** / **焦点指示色比 zinc-500 浅** /
+  **浅底写 `text-zinc-400`**（**登记制**：只许出现在登记过的深色底文件里，且每文件出现次数必须与
+  登记值**完全相等**——多了要改 `text-zinc-500` 或登记 + 写明底色为何是深的，少了要同步调小，
+  免得登记表变成假数；另配一条"同一行既有浅底类名又有 `text-zinc-400`"的确定性规则） /
+  **后台用鼠标事件直接改 style**；`lib/rtl.test.ts`（4 用例）拦物理方向类；
   `lib/icon.test.ts`（3 用例）拦手写图标；`lib/navTheme.test.ts`（6 用例）拦"导航栏透明态名单 ↔ 页面源码"
   脱节；`lib/noEffectSetState.test.ts`（4 用例）拦"取数又走回 `set-state-in-effect` 白条"（含"11 个后台页必须仍引用 `useAdminFetch`"）；
   `lib/a11y.test.ts`（4 用例）拦"`<button>` 包住块级/标题元素"以及**整卡入口的覆盖式形状**
