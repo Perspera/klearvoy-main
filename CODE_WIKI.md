@@ -952,7 +952,8 @@ MySQL 8.x
 | `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（B10 起该收敛在**服务端**：`app/products/page.tsx` 用 `isKnownMaterial` 判，不在字典里的代码不采用；旧客户端 `products.some(p => p.material === urlMaterial)` 判据已随服务端化移除），不报任何错。⚠️ **B10 / OP-68 起 `productsFilterPath` 还带 `search` / `sort` / `page`**（`page` 是 **1 起**、第 1 页省略；发后端的 0/1 转换在 `lib/products-query.ts#buildProductsApiPath`，全链路唯一）。⚠️ **B11 起显示名不再来自扁平字段**：`SeriesItem`/`CatalogProduct` 等携带 `translations`，名称/描述一律经 `lib/translations.ts#pickTranslated` 取值（旧的 `productDisplayName` / `seriesDisplayName` 的"除 zh 外一律回退英文"逻辑已被回退链取代） |
 | `lib/contact-prefill.ts` | 联系表单预填：发起页**显式传 `?type=custom\|project`**，文案嗅探只作旧链接兜底 |
 | `lib/authMode.ts` | 鉴权模式判定（生产同源走 Cookie / 本地跨端口走 localStorage Bearer） |
-| `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y` 等守卫复用 |
+| `lib/image-optimization.ts` | **图片优化口径唯一入口**（OP-67 前置件）：`UNOPTIMIZE_REMOTE_IMAGES`（当前 `true`，即保持"远程图跳过优化"的现状）+ `isRemoteImage()` / `unoptimizeImage()`。⚠️ `unoptimized` 属性**只准写 `unoptimizeImage(...)`**——手写 `startsWith('http')`、或直接用 `isRemoteImage()`（它会绕过开关），都会让 A/B 的对照组与实验组混在一起、结论失真。守卫 `lib/image-optimization.test.ts`（负向扫描 + 按文件计数）。开关默认 `true`，等预发环境受控 A/B 再动 |
+| `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y`/`image-optimization` 等守卫复用。`scan(matcher, optionsOrSkip?)` 第二参兼容旧的 token 级跳过函数，或传 `ScanOptions { dirs?, skipFile?, skip? }`（例：图片守卫临时把范围扩到 `lib/`）。⚠️ **别把 `lib` 写进 `SCAN_DIRS` 常量**——`lib/format.ts` 的 `pl: 'pl-PL'` 会命中 RTL 守卫的物理类分支。`stripComments` 删块注释时**保留等量换行**，否则守卫报出的行号会整体前移 |
 | `lib/useFocusTrap.ts` | 焦点陷阱 hook（弹窗用） |
 
 ### 6.5 国际化 (i18n)
