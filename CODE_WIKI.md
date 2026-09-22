@@ -521,6 +521,7 @@ klearvoy-main/
 | `ObjectOptimisticLockingFailureException` | 409 | CONFLICT（JPA 层并发冲突） |
 | `HttpRequestMethodNotSupportedException` | 405 | METHOD_NOT_ALLOWED |
 | `HttpMediaTypeNotSupportedException` | 415 | BAD_REQUEST（`UNSUPPORTED_MEDIA_TYPE`） |
+| `HttpMediaTypeNotAcceptableException` | 406 | BAD_REQUEST（**内容协商失败**：客户端 `Accept` 与响应体类型不匹配，OP-92。本后端只提供 `application/json` 转换器——pom 里**没有** `jackson-dataformat-xml`。⚠️ **handler 里必须显式 `response.setContentType(MediaType.APPLICATION_JSON_VALUE)`**，这是本次修复的承重行：不设它，写这条 406 响应体时会**二次协商失败**（客户端只要 `application/xml`，我们只能写 JSON），异常逃出 DispatcherServlet 被容器转发到 `/error`，而 `/error` 落到 `anyRequest().authenticated()` → 客户端最终看到的是 **401 而不是 406**。设了它，`writeWithMessageConverters` 判 `isContentTypePreset=true`、**跳过协商**。`description` 自己写（「本接口只返回 application/json，请将请求头 Accept 改为 application/json 后重试」），理由与上面 413 同。回归测试 `MediaTypeNotAcceptableIntegrationTest`——**删掉那一行即红成 401**（变异已验） |
 | `MaxUploadSizeExceededException` | 413 | BAD_REQUEST（**上传 / 请求体超限**。单文件超 `spring.servlet.multipart.max-file-size` 与总请求体超 `max-request-size` 走**同一个异常**，故一条 handler 覆盖两种触发面。复用 `BAD_REQUEST` 的 code 是**有意**的，与上面 415 同口径——HTTP 语义由状态码表达，新增枚举项会牵动契约快照与前端 10 个语言包）。**`description` 由 handler 自己写**（「文件过大，请压缩后重试」），**不能**沿用 `BAD_REQUEST.getZh()` 的"请求格式错误"——那会把用户引向"改格式"而不是"压文件"；理由见下面 ⚠️ 前端文案回退链） |
 | `HttpMessageNotReadableException` | 400 | BAD_REQUEST（请求体读不出来 / JSON 坏了） |
 | `MissingServletRequestParameterException` | 400 | BAD_REQUEST |
@@ -552,8 +553,17 @@ klearvoy-main/
 > 静态资源（连 `GET /` 都是 404），所以 `NoResourceFoundException` 接管"找不到的静态资源"**不存在**"本该 200 变 404"的
 > 回归面；`GET /api/products/99999` 这类**已映射**路径的业务 404 仍走 `handleResourceNotFound`，
 > `message` 是业务文案（`产品 not found with id: …`）而**不是** `NOT_FOUND`，两者刻意不同。
-> 仍未处理：`Accept` 头不被支持时响应协商失败会二次抛出、最终以 **401（`path=/error`）** 呈现（应 406），
-> 见跟踪表 **OP-92**；兜底分支剩余可兜的"前提不存在"异常见 **OP-93**。
+> ⚠️ **同一模式的第三次收口（2026-09-22，OP-92）**：补了 `HttpMediaTypeNotAcceptableException` → **406**。
+> 它比前两条更绕——**异常会在"写错误响应体"时二次抛出**：协商失败抛异常 → 落兜底分支返回 500 响应体 →
+> 写这个 500 时**又**协商失败 → 异常逃出 DispatcherServlet → 容器转发 `/error` → `/error` 无安全规则、
+> 落到 `anyRequest().authenticated()` → 匿名请求被拦成 **401**。所以修法不是"加个 handler"，而是**绕开协商**
+> （见上表 406 行的 `setContentType` 说明）。
+> ⚠️ **`/error` 的匿名可达性刻意未改**（两个被否的方向）：① 自定义 `ErrorController`、② 让 `/error` 匿名可达——
+> 二者都要动 `/error` 的鉴权链路，且都保证不了协商成功（`BasicErrorController` 自己也要协商）。
+> 而且经排查**触发面已被封死**：控制器异常全部被本类接管（含兜底 `Exception`），过滤器层
+> （`RequestIdFilter` / `PublicRateLimitFilter` / `JwtAuthenticationFilter`）**一个 `throw new` 都没有**、
+> `JwtAuthenticationFilter` 连 `Exception` 都吞掉——`/error` 已基本无路可达。
+> 兜底分支剩余可兜的"前提不存在"异常见 **OP-93**。
 > 413 的用户可见文案见下一条。
 >
 > ⚠️ **前端文案回退链（决定 4xx 到底显示什么字，OP-94）**：`lib/api.ts#handleResponse`（约 352-366 行）
