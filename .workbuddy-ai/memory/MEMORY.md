@@ -14,10 +14,11 @@
 | 后端：Controller / Service / Security / 分页排序 / 错误处理 / 集成测试 | `MEMORY-DETAIL.md` §后端：安全链与契约 |
 | 前端：类型 / OpenAPI 契约 / `api-types.ts` | `MEMORY-DETAIL.md` §前端类型与 API 契约 |
 | 前端：页面取数 / 列表页 / i18n / 路径 / 文案 | `MEMORY-DETAIL.md` §前端取数 |
-| 改样式 / 设计档位 / 业务口径 | `MEMORY-DETAIL.md` §设计档位、§业务口径 |
+| 改样式 / 设计档位 / 业务口径 / RTL | `MEMORY-DETAIL.md` §设计档位、§业务口径 |
 | 跑测试 / 冒烟 / 数用例 / 真库实测 | `MEMORY-DETAIL.md` §验证基线与实测 |
-| 写守卫 / 变异验红 / 竞态类疑难 | 本文件 §通用工作原则 + `MEMORY-DETAIL.md` §其它教训 |
+| **写守卫 / 变异验红 / 竞态类疑难** | **`MEMORY-DETAIL.md` §守卫设计 + §其它教训** |
 | 段级 `loading.tsx` / 404 / 骨架屏 | `MEMORY-DETAIL.md` §段级 loading.tsx 与 404 |
+| 改提交信息 / 改写已提交的提交信息 | `MEMORY-DETAIL.md` §提交信息 |
 | 改跟踪表状态 / 编号 | 本文件 §仓库约定 + `docs/handbook/优化点.md`（`OP-nn` 唯一事实源） |
 
 ## 环境禁令
@@ -27,9 +28,9 @@
 - **safe-delete = 每轮 50 次删除预算**（跨命令累计），只钩 **Node 进程**的 fs → python `shutil.rmtree`
   可绕开；生产构建用 `NEXT_DIST_DIR=.next/exp`。⚠️ 用完后 `tsconfig.json` 会被 Next **追加**
   `.next/exp*/types` 并重排格式 → 收尾 `git restore --source=HEAD -- klearvoy-web/tsconfig.json`。
-- **随手产物一律落 `.workbuddy-ai/tmp/`**（**早已在 `.gitignore`**），**别落仓库根**——根目录堆过 50+ 个
-  `_*` / `qa-*`（这两个前缀**不**被忽略），`git add -A` 会把它们一起提交。⚠️ 该目录下**只有 `tmp/` 被
-  忽略**；`memory/` 与 `artifacts/`（交付报告）**有意入仓**（2026-09-22 拍板），**别加忽略规则**。
+- **随手产物一律落 `.workbuddy-ai/tmp/`**（**早已在 `.gitignore`**），**别落仓库根**——`_*` / `qa-*`
+  这两个前缀**不**被忽略，`git add -A` 会把它们一起提交。⚠️ 该目录下**只有 `tmp/` 被忽略**；
+  `memory/` 与 `artifacts/`（交付报告）**有意入仓**（2026-09-22 拍板），**别加忽略规则**。
 - **起后端必须显式给端口**（`server.port` 会被进程环境里的值顶掉）：
   `JAVA_HOME="D:\Developmenttools\jdk-21" ./mvnw.cmd -B spring-boot:run -Dspring-boot.run.arguments=--server.port=8080`。
   ⚠️ 代理起的后台进程**会随其回合结束而退出**——"8080 在跑 PID xxxx"到你接手时多半已不成立，
@@ -37,8 +38,9 @@
 - **停进程**：Git Bash 把 `taskkill //F` 的 `/F` 当路径改写 → python
   `subprocess.run(['taskkill','/F','/T','/PID',pid])`，PID 取 `netstat -ano | grep LISTENING`。
 - `curl` 默认走本机代理 → 核本地端口必须 `--noproxy '*'`。
-- 本地库 `klearvoy_db`@3306（口令在 `config/application-dev.yml`）；**产品 id 从 5 起**；两张 CMS 表默认空；
-  插数据 **SQL 写文件 + 全 ASCII 文案**、用完即删；查中文列加 `--default-character-set=utf8mb4`。
+- 本地库 `klearvoy_db`@3306（口令在 `config/application-dev.yml`）；**产品 id 从 5 起**；插数据
+  **SQL 写文件 + 全 ASCII 文案**、用完即删；查中文列加 `--default-character-set=utf8mb4`。
+  ⚠️ 两张 CMS 表**常为空**（就是"用完即删"的产物）——依赖它们的测试要**自备数据**，别指望库里有。
 - **Windows 路径坑**：`tar -czf "D:/…"` 会把 `D:` 当**远程主机**（改 `/d/…`）；`git --git-dir=/d/…`
   被 Windows git 判成非仓库（改 `D:/…`）；`grep -rn` 扫整个 `klearvoy-web` 会超时（含 node_modules）。
 - ⚠️ **同一文件多处编辑必须串行**——**同批多 Edit 会静默丢掉前面的**且每次都"报成功"（已踩两批）
@@ -72,21 +74,13 @@
   **全绿 / 0 failures / 0 errors**，前端同；`npm run lint` → **0 errors**（warnings 是既有基线、
   **别修**；**CI 门禁 = lint 0 errors**）。
 - ⚠️ **注入的记忆也可能是旧快照**：注入发生在**会话启动那一刻**，本会话内改过记忆文件**不会回流**。
-  收到"记忆超预算 / 被截断"告警**先 `wc -m` 量磁盘实际值**再动手（连续两轮告警都是拆分前的旧快照，
-  文件本身早已合规）。
+  收到"记忆超预算 / 被截断"告警**先 `wc -m` 量磁盘实际值**再动手。
 - ⚠️ **不采信报告，自己复核**：成员/子代理的"已完成"要**看真实 diff 与真实测试输出**再算数。
 - ⚠️ **报"文档过期 / 数错"之前先确认自己的数法**——我误报过四次、工程师零次。**判状态看结构标记
   （删除线 / 状态列），不要按关键词命中；先数两遍，再断言别人错。**
-- ⚠️ **守卫设计四条**（2026-09-22 固化）：① 缺陷依赖执行计划/时序时，端到端断言有"恰好稳定"的**假绿**
-  风险 → **必须补一条不依赖该机制的确定性守卫**；② 源码口径守卫要覆盖"**新加入口**"而不只是"已写
-  测试的入口"，但必须**先剥注释**（否则 javadoc 示例会假报警，而"会误报的守卫迟早被 `@Disabled`
-  关掉"）+ 加**防空转下限**（如 `MIN_EXPECTED_CALLS`：扫到的调用点少于下限即判失败——**失效的守卫比
-  没有守卫更危险**）；③ **变异必须验红**，且要确认**只红在目标用例上**（全红 = 没有判别力）；④ 断言
-  口径落在**稳定量**上（"并集大小 + 去重 + 全序"），别把不稳定的中间态写成期望值。
-- ⚠️ **守卫写完要能复原**：**别用 `git checkout -- <path>`**（工作区常有整批未提交改动，会一并抹掉），
-  **也别依赖自己拷的 `.bak`** → 手工改回后核 `git hash-object` == 该文件在 `git diff` 里的新侧 blob。
-  **写"时序/竞态"类守卫别 mock 掉被测的那个机制**。⚠️ **`tsc` 抓不到"守旧的断言"**——行为变更会让
-  **旧断言**变红，那是正常的、要按新口径改它，别当成回归。
+- ⚠️ **写守卫前先读 `MEMORY-DETAIL.md` §守卫设计**。先记住最贵的两条：① 源码口径守卫要**先剥注释**
+  （否则 javadoc 示例会假报警，而"会误报的守卫迟早被关掉"）；② **失效的守卫比没有守卫更危险**——
+  要加**防空转下限**，且**变异必须验红、只红在目标用例上**。
 - **loud 优于 silent**（设计主线）：未配私有桶时**拒传**敏感文档；**删旧方法**让旧口径变编译错误；
   乐观锁版本号**必填**；新过滤维度加到既有端点而非另开。改了 `globals.css` **先重启 dev server**
   （旧进程继续服务旧 CSS）。
