@@ -111,6 +111,75 @@ const FOCUS_RING = /focus(-visible)?:ring(?!-offset)/;
  */
 const TOO_LIGHT_FOCUS = /focus(-visible)?:(?:ring|border)-(?:zinc-)?(?:50|100|200|300|400)\b/g;
 
+/** 正文 / 图标色的 `text-zinc-400`（`placeholder:text-zinc-400` 这类带变体前缀的也算）。 */
+const ZINC_400_TEXT = /\btext-zinc-400\b/g;
+
+/**
+ * 浅底类名：`bg-white` / `bg-zinc-50`。
+ * `(?![\w/])` 是为了排除 `bg-white/10`（半透明白，落在深底上仍是深色）与 `bg-zinc-500`。
+ */
+const LIGHT_BG = /\bbg-(?:white|zinc-50)(?![\w/])/;
+
+/** 同一行里同时出现浅底与 `text-zinc-400` —— 这条口径最直接的形态。 */
+const LIGHT_BG_WITH_ZINC_400 = new RegExp(
+  `(?:${LIGHT_BG.source})[^\\n]*${ZINC_400_TEXT.source}|${ZINC_400_TEXT.source}[^\\n]*(?:${LIGHT_BG.source})`,
+  'g',
+);
+
+/**
+ * 「浅底不用 zinc-400」的登记表（口径见 `CODE_WIKI.md` 设计系统**反模式清单**）。
+ *
+ * 这条口径此前**只有文档、没有机器守卫**——名字听着像管"浅色"的 `TOO_LIGHT_FOCUS` 管不到它
+ * （那条正则强制要求 `focus:` / `focus-visible:` 前缀，只管焦点环与焦点边框）。代价是实测过的：
+ * 2026-09-15 手工改过 11 处（v2.15），2026-09-22 又在 `/products` 搜索框上漏了 2 处
+ * （图标与 placeholder 都压在 `bg-white` 输入框上，只有 2.56:1）。**靠人记的口径会持续漏。**
+ *
+ * 静态判断"底色深浅"做不到，所以用**登记制**：`text-zinc-400` 只允许出现在下面列出的文件里，
+ * 且每个文件的实际出现次数必须与登记值**完全相等**。新增一处 → 红，逼你二选一：
+ * 要么按浅底改成 `text-zinc-500`，要么把该文件登记进来、并在 `why` 里写明底色为什么是深的。
+ * 用"相等"而不是"不超过"：少了一处也要回来同步，否则这份清单会慢慢变成假的。
+ */
+const ZINC_400_ON_DARK_BG: Record<string, { count: number; why: string }> = {
+  'app/HomeClient.tsx': {
+    count: 3,
+    why: 'hero 是深色；工厂视频区块是 bg-zinc-950',
+  },
+  'app/about/AboutClient.tsx': {
+    count: 2,
+    why: 'hero 是深色（DARK_HERO_ROUTES 含 /about），eyebrow 与副标题都在深底上',
+  },
+  'app/download/DownloadClient.tsx': {
+    count: 1,
+    why: 'hero 是深色（DARK_HERO_ROUTES 含 /download）',
+  },
+  'components/EmailCaptureModal.tsx': {
+    count: 1,
+    why: '落在 bg-zinc-900 的弹窗头部内（该处注释已写明 6.6:1）',
+  },
+  'components/auth/AuthBrandPanel.tsx': {
+    count: 2,
+    why: '左栏底色是内联 style 的 #18181b（zinc-900）',
+  },
+  'components/layout/Footer.tsx': {
+    count: 10,
+    why: '页脚根容器是 bg-zinc-900 text-white',
+  },
+  'components/layout/Navbar.tsx': {
+    count: 2,
+    why: 'solid 态底色是 bg-primary/95（--primary: #171717）；另一处在移动菜单里',
+  },
+};
+
+/** 把 `scan()` 的 `路径:行号  命中` 汇总成 `路径 -> 次数`。 */
+function countByFile(hits: string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const hit of hits) {
+    const file = hit.slice(0, hit.indexOf(':'));
+    out[file] = (out[file] ?? 0) + 1;
+  }
+  return out;
+}
+
 /**
  * 抽出源码里所有 `className=` 后面的表达式原文。
  *
@@ -325,6 +394,28 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
+  it('浅底不用 zinc-400：只允许出现在登记过的深色底文件里', () => {
+    const actual = countByFile(scan(ZINC_400_TEXT));
+    const registered: Record<string, number> = {};
+    for (const [file, entry] of Object.entries(ZINC_400_ON_DARK_BG)) registered[file] = entry.count;
+
+    expect(
+      actual,
+      `zinc-400 的分布与登记表不符。\n实际：${JSON.stringify(actual)}\n登记：${JSON.stringify(registered)}\n` +
+        `新增的那处：落在浅底上 → 改 text-zinc-500（白底 4.7:1）；底色确实是深的 → 把文件登记进 ` +
+        `ZINC_400_ON_DARK_BG 并在 why 里写明。少了的那处：把登记值同步调小——登记表不许留假数。`,
+    ).toEqual(registered);
+  });
+
+  it('浅底不用 zinc-400：同一行既有浅底类名又有 zinc-400 直接判违规', () => {
+    const offenders = scan(LIGHT_BG_WITH_ZINC_400);
+    expect(
+      offenders,
+      `同一行里同时出现浅底类名与 text-zinc-400 —— zinc-400 落白底 / zinc-50 上只有 2.56:1，` +
+        `低于 WCAG AA 文本 4.5:1。浅底上请改用 text-zinc-500 或更深：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
   it('后台不得用 onMouseEnter/Leave 直接改 style（改用 hover: 类）', () => {
     const offenders = mouseStyleMutations();
     expect(
@@ -455,6 +546,26 @@ describe('设计口径守卫', () => {
     expect(
       /\.style\./.test(brace('onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}')),
     ).toBe(false);
+  });
+
+  it('守卫自身有效：浅底 zinc-400 的两条规则都有判别力', () => {
+    // 同一行规则：两种语序都抓，`placeholder:` 变体也抓
+    const sameLine = (s: string) => [...s.matchAll(LIGHT_BG_WITH_ZINC_400)].map((m) => m[0]);
+    expect(sameLine('className="bg-white text-sm text-zinc-400"')).toHaveLength(1);
+    expect(sameLine('className="text-zinc-400 bg-zinc-50"')).toHaveLength(1);
+    expect(sameLine('className="bg-white placeholder:text-zinc-400"')).toHaveLength(1);
+    // 不误伤：深底、半透明白（bg-white/10 落深底上仍是深色）、更深一档、以及 bg-zinc-500
+    expect(sameLine('className="bg-zinc-900 text-zinc-400"')).toEqual([]);
+    expect(sameLine('className="bg-white/10 text-zinc-400"')).toEqual([]);
+    expect(sameLine('className="bg-white text-zinc-500"')).toEqual([]);
+    expect(sameLine('className="bg-zinc-500 text-zinc-400"')).toEqual([]);
+
+    // 登记表口径：按文件聚合，且"多了"与"少了"都要能反映出来（所以用相等而非不超过）
+    expect(countByFile(['app/a.tsx:1  x', 'app/a.tsx:2  x', 'components/b.tsx:9  x'])).toEqual({
+      'app/a.tsx': 2,
+      'components/b.tsx': 1,
+    });
+    expect(countByFile([])).toEqual({});
   });
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {

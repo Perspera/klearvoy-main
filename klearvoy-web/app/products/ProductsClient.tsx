@@ -149,14 +149,17 @@ export default function ProductsClient({
           筛选条会被压到固定导航栏下面。 */}
       <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
         <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
-          {/* 搜索 + 排序 */}
+          {/* 搜索 + 排序。
+              图标与 placeholder 取 zinc-500 而非 zinc-400：两者都压在 `bg-white` 的输入框上，
+              zinc-400 落白底只有 2.56:1（低于 WCAG AA 文本 4.5:1）。v2.15 修 DownloadClient
+              同类问题时漏了这一处，现由 lib/design.test.ts 的「浅底不用 zinc-400」守卫兜住。 */}
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <form role="search" onSubmit={submitSearch} className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
               <label htmlFor="products-search" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
                 {t('products.searchLabel')}
               </label>
               <div className="relative flex-1">
-                <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input
                   key={search}
                   id="products-search"
@@ -164,7 +167,7 @@ export default function ProductsClient({
                   type="search"
                   defaultValue={search}
                   placeholder={t('products.searchPlaceholder')}
-                  className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-400"
+                  className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-500"
                 />
               </div>
               <button type="submit" className="btn-primary shrink-0">{t('products.searchSubmit')}</button>
