@@ -170,18 +170,20 @@ function isNetworkNoise(s) {
   return /ERR_CONNECTION_REFUSED|fetch failed|Failed to load resource|Failed to fetch/i.test(s);
 }
 
-/**
- * dev 模式下 **404 页面**多出来的那条 React 警告：`Encountered a script tag while rendering React component`。
- *
- * 来源是 dev 专用的回退路径（服务端渲染出错 → 回退客户端渲染），它会把根布局的内联 `<script>`
- * （语言注入 / JSON-LD）在客户端重新创建一遍，React 于是警告"脚本不会执行"。
- * **生产模式下实测不存在**：同一批 404 URL 在生产构建里只有 resource 404（已归入上面的网络噪声），
- * 没有任何 React 警告。所以只在"响应本身就是 404"时把它算作噪声——**不是**把警告静音，
- * 200 页面上一旦出现它仍然判失败。
- */
-function isDevOnlyNotFoundNoise(s, status) {
-  return status === 404 && /Encountered a script tag while rendering React component/.test(s);
-}
+// OP-87：这里曾有一条 `isDevOnlyNotFoundNoise(s, status)`，用来把 dev 下 404 页面多出来的
+// React 警告 `Encountered a script tag while rendering React component` 当噪声屏蔽掉
+// （来源是 dev 专用的回退路径——服务端渲染出错 → 回退客户端渲染——把根布局的内联 `<script>`
+// 在客户端重建一遍）。**该警告的根因已修**：根布局里那个不带 `type` 的
+// `window.__NEXT_LANGUAGE__` 内联脚本已删除（它本来就全仓只写不读，是死代码）。
+//
+// 所以这条屏蔽**必须一起删掉**，不能"留作防御"：它屏蔽不到任何现存噪声，却会在有人把内联
+// `<script>` 加回根布局时**替我们把回归静音**——"失效的守卫比没有守卫更危险"。现在
+// 这条警告一旦出现就是真回归，直接判失败（loud 优于 silent）。
+//
+// 对照实验（2026-09-22，dev server + 无头 Chrome，不过滤 console）：
+//   脚本存在时 /products/99999、/cases/99999、/news/99999 各命中 1 次；
+//   删掉后同三个 URL 全部归零；纯 404 路由 /this-route-does-not-exist 两种状态都是 0
+//   （它不走 dev 回退路径，本来就不触发）。
 
 function findChrome() {
   if (process.env.SMOKE_CHROME) return process.env.SMOKE_CHROME;
@@ -305,12 +307,12 @@ async function main() {
          "渲染不崩"会在页面根本没跑起来的情况下判绿。 */
       const hydrationMsg = (await waitForHydration(page)) ? null : noHydrationMessage(targetUrl);
       if (hydrationMsg) errors.push(hydrationMsg);
-      // 噪声判定要等拿到 status 之后再做：404 页在 dev 下多出的那条 script 警告只在 404 时算噪声
-      // （见 isDevOnlyNotFoundNoise 的注释——生产模式下实测没有它）。
-      // pageerror 永不静音。
+      // 噪声只剩一类：网络层（后端未起 / 资源 404）。pageerror 永不静音。
+      // OP-87：此前这里还额外放行过 dev 下 404 页的那条 script 警告，根因已修、屏蔽已删
+      // （见文件上方注释）——现在它一旦出现即判失败。
       const realErrors = [
         ...pageErrors,
-        ...consoleErrors.filter((s) => !isNetworkNoise(s) && !isDevOnlyNotFoundNoise(s, status)),
+        ...consoleErrors.filter((s) => !isNetworkNoise(s)),
         ...(hydrationMsg ? [hydrationMsg] : []),
       ];
       // 200 且能渲染主体 → PASS；3xx 重定向（如 /admin → /login）视为 auth guard 生效 → PASS；
@@ -341,7 +343,7 @@ async function main() {
     if (!r.ok) failed++;
     console.log(`[${tag}] ${r.name} ${r.path} — status=${r.status} title=${JSON.stringify(r.title)}`);
     r.errors.forEach((e) => {
-      const warn = isNetworkNoise(e) || isDevOnlyNotFoundNoise(e, r.status);
+      const warn = isNetworkNoise(e);
       console.log(`     ${warn ? '⚠' : '! '} ${e}`);
     });
     // 详情页：⚠（未覆盖，不计失败）与 ✗（假设失效 / 接口称存在却 404，已计失败）分开打印。
