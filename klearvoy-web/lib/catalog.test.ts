@@ -120,6 +120,20 @@ const REQUIRED_PRODUCTS_KEYS = [
   'clearFilters',
   'clearSeries',
   'clearMaterial',
+  // 列表页服务端化后新增：搜索 / 排序 / 分页 / 空态（见 lib/products-query.ts 与 ProductsClient）
+  'searchLabel',
+  'searchPlaceholder',
+  'searchSubmit',
+  'clearSearch',
+  'sortLabel',
+  'sort_newest',
+  'sort_code',
+  'prevPage',
+  'nextPage',
+  'pageStatus',
+  'paginationLabel',
+  'noResultsTitle',
+  'noResultsHint',
 ] as const;
 
 const REQUIRED_PRODUCT_DETAIL_KEYS = [
@@ -450,6 +464,69 @@ describe('i18n 死 key（体积回归锁）', () => {
 });
 
 /**
+ * 语言包**全量键位对齐**守卫（OP-94 的同型防线）。
+ *
+ * 为什么必须有它：上面那些 `REQUIRED_*_KEYS` / `REMOVED_*_KEYS` 都是**白名单式**——只能守住
+ * "有人手动列进去的键"。将来任何人在 `en.ts` 加一个键、忘了同步 `uk.ts`，只要没人把它加进
+ * 白名单，守卫**照样绿**；而语言包缺键时 i18next 会把 key 本身当文案渲染到页面上
+ * （OP-94：访客看到字面量 `products.sortLabel`），不报错、不抛异常。
+ *
+ * 这条守卫反过来做：把每个语言包递归展开成**叶子键路径集合**（形如 `products.pageStatus`），
+ * 以 `en` 为基准，要求每个语言 `missing = 0` **且** `extra = 0`——两个方向都查。只查 missing
+ * 会漏掉"某语言多出别人没有的键"（同样是漂移：那条文案在别的语言里没有对应，切语言时行为不一致）。
+ *
+ * 只对齐**键路径**，不对齐**值**：各语言文案本就不同，值不参与比较。
+ * 数组整体视为叶子（语言包里的数组是数据形状，不是翻译键——逐项对齐数组会误报）。
+ */
+function leafKeyPaths(node: unknown, prefix = ''): string[] {
+  if (node === null || typeof node !== 'object' || Array.isArray(node)) {
+    return prefix === '' ? [] : [prefix];
+  }
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    const path = prefix === '' ? key : `${prefix}.${key}`;
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      out.push(...leafKeyPaths(value, path));
+    } else {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+describe('i18n 键位全量对齐（10 种语言，以 en 为基准）', () => {
+  const enLeafKeys = leafKeyPaths(en);
+
+  /**
+   * 防空转：展开函数若写错（把整个 dict 当成叶子、或直接返回 []），下面"missing/extra 全空"
+   * 会**假绿**。用 en 的叶子键数兜底——阈值 400 远低于当前实际值，只在展开彻底失效时才触发。
+   */
+  it('防空转：en 能展开出 > 400 个叶子键路径', () => {
+    expect(
+      enLeafKeys.length,
+      `en 只展开出 ${enLeafKeys.length} 个叶子键，展开函数疑似失效`,
+    ).toBeGreaterThan(400);
+  });
+
+  it('每种语言的叶子键路径与 en 完全一致（missing=0 且 extra=0）', () => {
+    const enSet = new Set(enLeafKeys);
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const langSet = new Set(leafKeyPaths(dict));
+      const missing = enLeafKeys.filter((key) => !langSet.has(key));
+      const extra = [...langSet].filter((key) => !enSet.has(key));
+      expect(
+        missing,
+        `${lang} 缺少键（对照 en；缺一个就会渲染出字面量 key）：${missing.join(', ')}`,
+      ).toEqual([]);
+      expect(
+        extra,
+        `${lang} 多出 en 没有的键（同为漂移，切换语言时行为不一致）：${extra.join(', ')}`,
+      ).toEqual([]);
+    }
+  });
+});
+
+/**
  * 系列名与系列键（本轮新增：`series.name_en` + `series.slug`）。
  *
  * 守的是这条真实缺陷：系列名此前只有中文，英文站的首页磁贴与筛选条直接露出中文，
@@ -574,25 +651,65 @@ describe('seriesDisplayName / seriesKeyFromGroup（磁贴口径）', () => {
 });
 
 /**
- * 产品页的两条新文案 / 死 key。
- * - `products.truncated`：列表按 size=500 拉取会被静默截断，这条提示把它变成可见的。
+ * 产品页的两组文案 / 死 key（列表页服务端化后）。
+ * - `products.truncated`：曾用于提示"size=500 静默截断"。列表页改为服务端分页后，
+ *   拉取不再被截断，这条提示连同它的成因一起删除 —— 断言它不得复活。
  * - 顶层 `categories` 节点：Footer 改用真实系列后已无人引用，删除后不得复活。
  */
-describe('i18n 产品页（截断提示与已删的 categories）', () => {
-  it('10 种语言的 products.truncated 齐备且保留两个占位符', () => {
+describe('i18n 产品页（已删的截断提示与 categories）', () => {
+  it('products.truncated 已删除（服务端分页后不再有 size=500 静默截断）', () => {
     for (const [lang, dict] of Object.entries(LOCALES)) {
-      const products = dict.products as unknown as Record<string, string>;
-      expect(products.truncated, `${lang}.products.truncated`).toBeTypeOf('string');
-      expect(products.truncated, `${lang}.products.truncated`).toMatch(/\{\{shown\}\}[\s\S]*\{\{total\}\}/);
-      if (lang !== 'zh') {
-        expect(products.truncated, `${lang}.products.truncated 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
-      }
+      const products = dict.products as Record<string, unknown>;
+      expect(products.truncated, `${lang}.products.truncated 应已删除`).toBeUndefined();
     }
   });
 
   it('顶层 categories 节点已删除（Footer 不再用假筛选链接）', () => {
     for (const [lang, dict] of Object.entries(LOCALES)) {
       expect((dict as Record<string, unknown>).categories, `${lang}.categories 应已删除`).toBeUndefined();
+    }
+  });
+});
+
+/**
+ * 列表页新增的分页/排序/空态文案（Task C/D）。
+ *
+ * 守的是"缺 key 会静默露出字面量"这条老事故在 10 种语言下都要成立，外加两条容易写错的：
+ * - `pageStatus` 的两个占位符缺一不可（少了 `{{page}}` 就只有总数、少了 `{{total}}` 就分不清页数）；
+ * - 非中文语言不得残留中文（前几轮多次踩过硬编码中文的坑）。
+ */
+describe('i18n 列表页分页/排序/空态文案（10 种语言）', () => {
+  const PAGINATION_KEYS = [
+    'searchLabel',
+    'searchPlaceholder',
+    'searchSubmit',
+    'clearSearch',
+    'sortLabel',
+    'sort_newest',
+    'sort_code',
+    'prevPage',
+    'nextPage',
+    'pageStatus',
+    'paginationLabel',
+    'noResultsTitle',
+    'noResultsHint',
+  ] as const;
+
+  it('pageStatus 保留 {{page}} 与 {{total}} 两个占位符', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      const products = dict.products as unknown as Record<string, string>;
+      expect(products.pageStatus, `${lang}.products.pageStatus`).toContain('{{page}}');
+      expect(products.pageStatus, `${lang}.products.pageStatus`).toContain('{{total}}');
+    }
+  });
+
+  it('非中文语言里没有残留中文（本轮新增文案不得硬编码中文）', () => {
+    for (const [lang, dict] of Object.entries(LOCALES)) {
+      if (lang === 'zh') continue;
+      const products = dict.products as unknown as Record<string, string>;
+      for (const key of PAGINATION_KEYS) {
+        expect(products[key], `${lang}.products.${key} 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      }
     }
   });
 });
@@ -935,5 +1052,40 @@ describe('productsFilterPath（筛选地址唯一口径）', () => {
     // 编码过的链接必须能被解析回原值，否则"旧链接兼容"是假的。
     const qs = productsFilterPath({ series: '1条形' }).split('?')[1];
     expect(new URLSearchParams(qs).get('series')).toBe('1条形');
+  });
+
+  it('搜索参数叫 search（与后端 /api/products?search= 对齐）', () => {
+    expect(productsFilterPath({ search: 'hinge' })).toBe('/products?search=hinge');
+    expect(productsFilterPath({ search: '  铰链  ' })).toBe(`/products?search=${encodeURIComponent('铰链')}`);
+    // 空白搜索等于没有搜索，不能留下 search= 空参数（否则 URL 与"无筛选"不等价）。
+    expect(productsFilterPath({ search: '' })).toBe('/products');
+    expect(productsFilterPath({ search: '   ' })).toBe('/products');
+  });
+
+  it('排序参数叫 sort；页码参数叫 page，且只在 >0 的整数时出现', () => {
+    expect(productsFilterPath({ sort: 'code' })).toBe('/products?sort=code');
+    expect(productsFilterPath({ page: 2 })).toBe('/products?page=2');
+    // 第 1 页是默认值，不写进 URL（否则同一状态会有 /products 与 /products?page=1 两个地址）。
+    expect(productsFilterPath({ page: 1 })).toBe('/products');
+    expect(productsFilterPath({ page: 0 })).toBe('/products');
+    expect(productsFilterPath({ page: -3 })).toBe('/products');
+    expect(productsFilterPath({ page: Number.NaN })).toBe('/products');
+    // 小数页码向下取整，避免出现 ?page=2.7 这种后端无法解析的值。
+    expect(productsFilterPath({ page: 2.7 })).toBe('/products?page=2');
+  });
+
+  it('五个参数同时存在时顺序稳定：series → category → search → sort → page', () => {
+    const path = productsFilterPath({
+      page: 3,
+      sort: 'code',
+      search: 'hinge',
+      material: 'steel',
+      series: 'one-bar',
+    });
+    expect(path).toBe('/products?series=one-bar&category=steel&search=hinge&sort=code&page=3');
+    // 逆序传入也必须得到同一个字符串，否则同一状态会产出两个 URL。
+    expect(
+      productsFilterPath({ series: 'one-bar', material: 'steel', search: 'hinge', sort: 'code', page: 3 })
+    ).toBe(path);
   });
 });

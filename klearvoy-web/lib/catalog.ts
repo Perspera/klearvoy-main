@@ -236,24 +236,6 @@ export function seriesKeyFromGroup(group: { slug?: string | null; translations?:
 }
 
 /**
- * 该产品是否匹配给定的系列筛选键。
- *
- * 兼容两种键：新的 slug（各语言一致）与旧的中文系列名（老链接、收藏、外链都在用中文名）。
- * 抽成函数是为了让 `/products` 的筛选判定只有一处口径——散在组件里就多一个"改一边忘一边"的漂移源。
- */
-export function productMatchesSeriesKey(
-  product: Pick<CatalogProduct, 'seriesSlug' | 'seriesTranslations'>,
-  value: string
-): boolean {
-  const target = text(value);
-  if (target === '') return false;
-  return (
-    seriesKeyFromProduct(product) === target ||
-    text(pickTranslated(product.seriesTranslations, 'zh', 'name')) === target
-  );
-}
-
-/**
  * 按 URL 键在系列字典里找系列（系列落地页 `/series/<key>` 用）。
  *
  * 匹配口径必须与 `seriesKeyFromGroup`（生成链接键）**互为逆运算**，否则会出现
@@ -263,6 +245,10 @@ export function productMatchesSeriesKey(
  * 不做大小写归一、不做模糊匹配：URL 键是外部可见的标识，静默地把 `/series/One-Bar`
  * 认成 `one-bar` 会掩盖"链接拼错了"这件事，而错链接正是要靠 404 暴露出来。
  * 参数由 Next 路由解码后传入（`params.slug` 已是明文），这里不再二次解码。
+ *
+ * ⚠️ 也被 `/products?series=<key>` 的**服务端解析**复用（`lib/products-query.ts#resolveSeriesId`）：
+ * 那里把 URL 里的 slug（或旧的中文名）解析成后端要的 `seriesId`。两处必须同一口径——
+ * 系列页点得进去、列表页筛不出来，就是这条被拆成两份的典型症状。
  */
 export function findSeriesByKey<T extends { slug?: string | null; translations?: Translations }>(
   series: readonly T[],
@@ -338,38 +324,57 @@ export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
   return ordered.length > 0 ? ordered : grouped;
 }
 
-/** 从产品列表去重出材质选项（key 为后端材质代码，与 /api/products?category= 语义一致）。 */
-export function collectMaterials(products: CatalogProduct[]): { code: string; label: string }[] {
-  const map = new Map<string, string>();
-  for (const product of products) {
-    const code = (product.material || '').trim();
-    if (!code) continue;
-    if (!map.has(code)) map.set(code, (product.materialName || code).trim());
-  }
-  return Array.from(map, ([code, label]) => ({ code, label }));
+/**
+ * `/products` 的筛选 / 分页 / 排序状态（URL 查询参数的**类型化投影**）。
+ *
+ * 这是"URL 是唯一状态源"这一口径的形状定义：服务端组件从 `searchParams` 解析出它，
+ * 客户端组件把它拼回 URL。两者都只经 `productsFilterPath`，不在别处手拼。
+ */
+export interface ProductsFilter {
+  /** 系列 URL 键（优先 slug，兼容旧的中文系列名）→ `?series=`。 */
+  series?: string | null;
+  /** **后端材质代码**（不是显示名）→ `?category=`。 */
+  material?: string | null;
+  /** 关键字搜索 → `?search=`。 */
+  search?: string | null;
+  /** 排序键（白名单内，见 `lib/products-query.ts#PRODUCT_SORT_OPTIONS`）→ `?sort=`；默认值省略。 */
+  sort?: string | null;
+  /**
+   * 页码（**1 起**，人读的页码）→ `?page=`；第 1 页省略（保持裸 `/products` 干净）。
+   * 发往后端时的 0/1 转换在 `lib/products-query.ts#buildProductsApiPath`，**全链路唯一**。
+   */
+  page?: number | null;
 }
 
 /**
- * 产品列表的筛选地址 —— **唯一口径**（页内筛选与站内链接共用）。
+ * 产品列表的筛选 / 分页 / 排序地址 —— **唯一口径**（页内筛选、分页、卡片链接共用）。
  *
  * 为什么必须收敛成一处：`?series=` / `?category=` 这对参数原先只在 `ProductsClient` 的
  * `syncUrl` 里拼过一次，卡片要链到同一个筛选时就会再拼一遍。两处口径一旦漂移，交出来的
- * 是一批"点了没反应"的链接 —— `ProductsClient` 只在**筛选值命中真实数据**时才采用它
- * （`products.some((p) => p.material === urlMaterial)`），对不上的 URL 不会报错，只会
- * 安静地显示全量列表。这与 `newsDetailPath` / `caseDetailPath` 是同一条约定。
+ * 是一批"点了没反应"的链接 —— 服务端按 URL 取数，参数名/取值对不上不会报错，只会安静地
+ * 显示另一批产品（或全量）。这与 `newsDetailPath` / `caseDetailPath` 是同一条约定。
  *
  * ⚠️ `material` 收的是**后端材质代码**（`product.material`，如 `steel`），不是显示名
- * （`materialName`）—— 与 `/api/products?category=` 及 `activeMaterial` 的判定同源。
- * 传显示名会得到一个永远匹配不上的 URL。
+ * （`materialName`）—— 与 `/api/products?category=` 的语义同源。传显示名会得到一个
+ * 永远匹配不上的 URL。
+ *
+ * 参数顺序固定（series → category → search → sort → page），保证同一状态只产出一个 URL
+ * （`URLSearchParams` 保留插入顺序）。`page <= 1` 与空白值一律省略，不留 `?` 或空参数。
  */
-export function productsFilterPath(
-  filter: { series?: string | null; material?: string | null } = {}
-): string {
+export function productsFilterPath(filter: ProductsFilter = {}): string {
   const params = new URLSearchParams();
   const series = text(filter.series);
   const material = text(filter.material);
+  const search = text(filter.search);
+  const sort = text(filter.sort);
   if (series) params.set('series', series);
   if (material) params.set('category', material);
+  if (search) params.set('search', search);
+  if (sort) params.set('sort', sort);
+  // `page` 是 1 起的页码：第 1 页省略（否则同一状态会有 /products 与 /products?page=1 两个地址）。
+  if (typeof filter.page === 'number' && Number.isFinite(filter.page) && filter.page > 1) {
+    params.set('page', String(Math.floor(filter.page)));
+  }
   const qs = params.toString();
   return qs ? `/products?${qs}` : '/products';
 }
