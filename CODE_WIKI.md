@@ -195,7 +195,7 @@ klearvoy-main/
 │   ├── next.config.ts / package.json / tsconfig.json / eslint.config.mjs / postcss.config.mjs
 │   └── README.md / DESIGN_SYSTEM.md / AGENTS.md / CLAUDE.md
 │
-├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md）
+├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md；已完成面归档在同目录 优化点-已完成归档.md）
 ├── deploy/                          # systemd/klearvoy-backend.service + nginx/klearvoy.conf + README.md
 ├── scripts/check-doc-tables.mjs     # 文档表格一致性守卫（CI 的 docs job）
 ├── memory/                          # 项目记忆 (server-environment.md)
@@ -741,12 +741,12 @@ MySQL 8.x
 > **注（2026-09 两次更正，别只读一次）**：
 > ① **第一次更正（旧稿 → 客户端筛选现状）**：旧版维基记 `/products` 有「搜索 + 材质/系列/安装方式筛选 + 排序」，当时**与实现不符**——那阵子该页只有**系列**与**材质**两组筛选、全部在客户端完成（筛选状态同步到 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退），没有搜索框、没有排序控件、也没有安装方式筛选。
 > ② **第二次更正（客户端筛选现状 → 服务端 URL 驱动，B10 / OP-68，2026-09-22）**：上面那句"没有搜索框、没有排序控件"**现已不成立**——该页已改为**服务端取数 + URL 驱动**：搜索框、排序控件、分页控件都已具备，`?search=` / `?sort=` / `?page=` 全部进 URL，筛选与排序都**下沉到后端**（不再客户端二次处理），且不再固定 `size=500`。系列 URL 仍是 slug、材质仍是后端材质码。
-> 相关遗留项（产品页**缓存口径**）仍见《[优化点跟踪表](./docs/handbook/优化点.md)》§11（OP-72 **部分落地**：`size=500` 已消失、缓存仍未拍板）。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
+> 相关遗留项（产品页**缓存口径**）见《[优化点跟踪表](./docs/handbook/优化点.md)》§1 的 **OP-72**（**部分落地**：`size=500` 已消失、缓存仍未拍板）。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
 >
 > **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
 > 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（两页都带 `ItemList`），
 > 筛选与"按语言本地化日期"留在客户端。两页的排序都**尊重后端的 `sortOrder`**，前台不再二次排序。
-> 相关遗留项见《[优化点跟踪表](./docs/handbook/优化点.md)》§11 与 §4（OP-14 / OP-73）。
+> 相关遗留项：**OP-14 / OP-73 均已完成**，逐条证据见《[优化点跟踪表（已完成归档）](./docs/handbook/优化点-已完成归档.md)》§4 与 §11。
 >
 > **OP-09 起（2026-09-18）文章与案例各自有独立 URL 与详情页**：列表卡片整体链到
 > `/news/<id>` / `/cases/<id>`，原来的弹窗（连同 Escape / 滚动锁 / 焦点陷阱）整套删除——
