@@ -171,7 +171,7 @@ klearvoy-main/
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
 │   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V11) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（47 个测试类 / 389 用例）
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（49 个测试类 / 406 用例）
 │   ├── pom.xml
 │   └── README.md
 │
@@ -286,7 +286,7 @@ klearvoy-main/
 | Controller | 路由前缀 | 职责与关键端点 |
 |---|---|---|
 | **AuthController** | `/api/auth` | `POST /register`(公开,`@Valid`)、`POST /login`(公开,写 httpOnly Cookie)、`POST /logout`(公开,清 Cookie)、`GET /me`(已认证) |
-| **ProductController** | `/api/products` | 产品主数据 CRUD + 复制 + 批量删 + CSV 导出。`GET /`(分页+sortBy/sortDir+search+category+seriesId；OP-71 起 `seriesId` 可选参数走分页查询，详情页相关产品不再拉全量)、`GET /{id}`、`GET /code/{companyCode}`、`GET /search`、`GET /material/{material}`、`GET /status/{status}`、`GET /check-code/{companyCode}`、`GET /export`(CSV+UTF-8 BOM)；写操作 ADMIN |
+| **ProductController** | `/api/products` | 产品主数据 CRUD + 复制 + 批量删 + CSV 导出。`GET /`(分页+sortBy/sortDir+search+category+seriesId；OP-71 起 `seriesId` 可选参数走分页查询，详情页相关产品不再拉全量；**B10 / OP-68 起三维度可叠加**——`search` + `category` + `seriesId` 同时给时按**维度计数**走组合查询，见 §5.6.1)、`GET /{id}`、`GET /code/{companyCode}`、`GET /search`、`GET /material/{material}`、`GET /status/{status}`、`GET /check-code/{companyCode}`、`GET /export`(CSV+UTF-8 BOM)；写操作 ADMIN |
 | **SeriesController** | `/api/series` | 系列字典 CRUD；`GET` 加 `@Cacheable(value="series",key="'all'")` |
 | **MaterialController** | `/api/materials` | 材质字典 CRUD；`GET` 加 `@Cacheable(value="materials",...)` |
 | **InstallationMethodController** | `/api/installation-methods` | 安装方式字典 CRUD；`GET` 加 `@Cacheable(value="installationMethods",...)` |
@@ -313,7 +313,7 @@ klearvoy-main/
 | Service | 核心职责与关键方法 |
 |---|---|
 | **AuthService** | `register`(邮箱查重→BCrypt→默认 USER/enabled=false→写 OperationLog)；`login`(先 `LoginRateLimiter.checkAllowed`→`AuthenticationManager.authenticate`→签发带 role JWT→写 LOGIN 日志)；`getCurrentUser/getUserById/getAllUsers/updateUserStatus/updateUserRole`(均写 OperationLog)；`getClientIp`(X-Forwarded-For→X-Real-IP→getRemoteAddr) |
-| **ProductService** | 最复杂。`createProduct`(companyCode 唯一性+Series 关联+imagePaths JSON)、`copyProduct`(自动生成 `-副本`/`-副本2` 唯一编码)、`updateProduct`(partial 仅非 null 更新)、`getAllProducts/getProductById/getProductByCompanyCode/searchProducts/getProductsByMaterial/getProductsByStatus/checkCompanyCodeExists/batchDeleteProducts`、`exportProductsCsv`(流式+`csvEscape`)；辅助 `getMaterialNameMap/getInstallationMethodNameMap` 供 `ProductResponse.fromEntity` 装配 |
+| **ProductService** | 最复杂。`createProduct`(companyCode 唯一性+Series 关联+imagePaths JSON)、`copyProduct`(自动生成 `-副本`/`-副本2` 唯一编码)、`updateProduct`(partial 仅非 null 更新)、`getAllProducts/getProductById/getProductByCompanyCode/searchProducts/getProductsByMaterial/getProductsByStatus/checkCompanyCodeExists/batchDeleteProducts`、`exportProductsCsv`(流式+`csvEscape`)；辅助 `getMaterialNameMap/getInstallationMethodNameMap` 供 `ProductResponse.fromEntity` 装配。⚠️ `searchProducts` 有**两个重载**：单维度 `(keyword, pageable, scope)` 与 **B10 / OP-68 新增的组合重载 `(keyword, material, seriesId, pageable, scope)`**（`material` / `seriesId` 为 null 即不筛该维度）；两条口径差异与仓储对应见 §5.6.1，共用的响应装配抽成私有 `toResponsePage(Page<Product>)` |
 | **FileService** | 文件类型白名单：图片(jpg/png/gif/webp,10MB)、视频(mp4/avi/mov/wmv/flv,500MB)、文档(pdf/doc/xls/ppt/txt,50MB)；`uploadFile/batchUpload`(校验→AliOssUtil→落 FileRecord)、`validateFile`(按 businessType 选扩展名与最大尺寸)、`getDownloadUrl`(敏感文档签 10 分钟预签名 GET)、`listAllFiles`。⚠️ 直传那条链路（原 `getPresignedUrl` / `confirmFileUpload`）已于 2026-09-20 整体删除，**上传只剩 multipart 一条路**，于是 `FileMagicValidator` 的真实文件头校验覆盖 **100%** 的上传（此前它只在服务端能拿到字节的路径上有效） |
 | **ContactService** | `createContact`(公开)、`getAllContacts/getContactById/updateContactStatus(含 adminReply)/deleteContact/getContactsByStatus/getAllContactsForExport` |
 | **CaseService / NewsService** | 模式相似：`getPublished`(公开)、`getAll(page,size)`、`getById`、`create`、`update`(partial)、`delete`。**多语言**：标题/摘要/正文/描述已迁到 `*_translations`，upsert 语义与产品**完全一致**（未出现=不动 / 非空名=upsert / 空名=删行 / zh·en 不可删），公开读的 `reviewed` 过滤在控制器。NewsService 在 PUBLISHED 且 publishedAt 为空时填充 `LocalDateTime.now()`。<br>⚠️ **公开排序两者不同，别写成一样**：案例是 `sortOrder asc → createdAt desc`（表里没有 `publishedAt` 列）；**新闻是 `sortOrder asc → publishedAt desc → createdAt desc`**——多出来的 `publishedAt` 是 OP-14 加的对齐项，因为前台显示的就是 `publishedAt`，只按 `createdAt` 排会出现「显示的日期不是排序依据」。派生查询名因此长得不一样（见 §5.6） |
@@ -421,6 +421,7 @@ klearvoy-main/
 - **方法命名约定查询**：`findByEmail`、`existsByCompanyCode`、`findByStatusOrderBySortOrderAscCreatedAtDesc`。
 - **自定义 JPQL**：
   - `ProductRepository.searchByKeyword` / `searchByKeywordIncludingDrafts`：关键字搜索的**两条口径**（见 §5.6.1）。
+  - `ProductRepository.searchByFilters` / `searchByFiltersIncludingDrafts`：**B10 / OP-68 新增**，组合查询（关键字 + 材质 + 系列）的**两条口径**；与上面两条**同构**——两条 JPQL **逐字相同、只差 EXISTS 里 `reviewStatus = REVIEWED` 一行**（见 §5.6.1）。
   - `SeriesRepository.findBySlugOrTranslationName`：旧链接兼容（`slug` **或**任一语言的**已校对**译文名精确匹配，见 §5.6.3）。
   - `OperationLogRepository.findByFilters`：`:action IS NULL OR o.action = :action` 可选过滤。
   - `FileRepository.findByUploaderId`：自定义排序查询。
@@ -434,8 +435,11 @@ klearvoy-main/
 |---|---|---|---|
 | **公开** | `ProductRepository.searchByKeyword` | `GET /api/products?search=`、`GET /api/products/search` | **否**（EXISTS 子查询里带 `reviewStatus = REVIEWED`） |
 | **管理/运营** | `ProductRepository.searchByKeywordIncludingDrafts` | `GET /api/products/admin/list?search=`、`GET /api/products/export`（CSV，ADMIN） | **是**（同一条查询**只删掉那一行** reviewStatus 条件） |
+| **公开（组合）** | `ProductRepository.searchByFilters` | `GET /api/products`（`search` + `category` + `seriesId` 里 **≥2 个**同时给时，B10 / OP-68） | **否**（同款 EXISTS 条件） |
+| **管理/运营（组合）** | `ProductRepository.searchByFiltersIncludingDrafts` | `GET /api/products/admin/list`（同上组合） | **是**（同款，只删那一行） |
 
 - **由 `common/ProductSearchScope` 枚举（`PUBLIC`/`ADMIN`）在 `ProductService.searchProducts(keyword, pageable, scope)` 上表态**，调用点**显式传** scope。**为什么用枚举而不是裸 boolean**：`searchProducts(kw, pageable, true)` 从签名看不出 `true` 是"含草稿"还是别的含义；枚举强制调用点显式表态，且日后新增范围时编译期就能找出所有调用点。
+- **单维度 vs 组合：由控制器按"给了几个维度"分流（B10 / OP-68）**：`ProductController.queryProducts` 数 `hasSearch` / `hasCategory`（`category` 非空且非 `all`）/ `hasSeries`，**≥2 走组合重载** `searchProducts(keyword, material, seriesId, pageable, scope)`、**恰好 1 个走原有专用查询**（`searchProducts` / `getProductsByMaterial` / `getProductsBySeriesId`）、0 个走 `getAllProducts`。**为什么单维度不统一走组合重载**：单维度路径已被既有测试与 OP-71 的验证覆盖，改走组合会把"零行为变化"变成一次无谓的回归面。
 - **为什么必须拆（管理端要含 draft）**：运营的复核流程是"机翻生成 draft → **在后台按译名搜到它** → 校对"。若管理端也只命中 reviewed，运营用 draft 译名**搜不到刚生成的产品**，这个功能就把自己的复核流程堵死；CSV 导出的"导出 → 线下校对"同理。
 - **为什么公开端绝不能含 draft**：否则访客能用**只存在于草稿里**的词搜出产品，`draft` 变成公开结果集的**"存在性探针"**（这是本批修过的一个回归：EXISTS 子查询曾漏了 reviewStatus 条件）。
 - ⚠️ **两条查询的差异必须仅此一行**（两条 javadoc 互相指认）——否则"拆分"会悄悄引入第二个变量，日后改一条忘另一条，正是要避免的漂移。
@@ -610,14 +614,14 @@ klearvoy-main/
 
 ### 5.11 测试结构
 
-- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(18) / `service/`(11) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1) / `translation/`(4)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
-- **规模**：**47 个测试类 / 389 用例**（2026-09-22 实测，`mvn clean test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **48** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 / OP-91 等项陆续补上，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
+- **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(22) / `service/`(12) / `controller/`(5) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1) / `translation/`(4)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
+- **规模**：**49 个测试类 / 406 用例**（2026-09-22 实测，`mvn clean test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **50** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 / OP-91 等项陆续补上，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分；**2026-09-22 产品中心服务端化 +17**——`ProductQueryCombinationIntegrationTest`（真实容器 9 例）+ `ProductServiceTest` +5 + `DraftOnlyTranslationPublicListIntegrationTest`（真实容器 3 例）。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
 - **两类测试，别混为一谈**：
   - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
-  - **真实容器**（**8 个类**标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`，以及 B11 新增的 `TranslationEndpointIntegrationTest`、`TranslationGenerationIntegrationTest`，和 OP-91 新增的 `NoResourceFoundIntegrationTest`、`MaxUploadSizeIntegrationTest`。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
+  - **真实容器**（**10 个类**标了 `@SpringBootTest(webEnvironment = RANDOM_PORT)` + `TestRestTemplate`）：`AuthErrorChainIntegrationTest`、`CorsPreflightIntegrationTest`、`PublicContentIntegrationTest`、`RequestShapeIntegrationTest`，以及 B11 新增的 `TranslationEndpointIntegrationTest`、`TranslationGenerationIntegrationTest`，OP-91 新增的 `NoResourceFoundIntegrationTest`、`MaxUploadSizeIntegrationTest`，和 **2026-09-22 产品中心服务端化新增的 `ProductQueryCombinationIntegrationTest`、`DraftOnlyTranslationPublicListIntegrationTest`**。（原第 5 个 `FileConfirmIntegrationTest` 随直传链路于 2026-09-20 删除）
 - ⚠️ **过滤器顺序 / 安全链 / 异常处理器这几种缺陷，MockMvc 会测出"假的绿"**（它不装 Servlet 过滤器链）。所以上面那 8 个类刻意用真实容器——它们分别锁住了 OP-83（预检被鉴权规则抢先）、OP-85（请求形状不对落 500）、OP-09（公开单条只返 PUBLISHED）、B11（`reviewed` 过滤不泄漏 draft / 机翻 503·502·409 三态 / `/api/admin/translations/**` 未登录被拒）这几类只在真实链路上才暴露的问题。
-- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（**10 个类**通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
+- ⚠️ **测试用 H2，`flyway.enabled=false` + `ddl-auto=create-drop`**（**12 个类**通过 `@TestPropertySource` 声明）。**推论：Flyway 迁移脚本不在测试覆盖内**——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 - **覆盖情况**：旧稿列的"覆盖盲区"（ProductService / CaseService / NewsService / ContactService / SystemSettingService 无测试）**已不成立**，现在这些服务都有对应 `*ServiceTest`。真正的盲区只剩：Flyway 迁移本身（V7~V11 的搬迁/删列 SQL 无自动测试）、`OssCleanupService` 的真实 OSS 交互（测的是打桩路径）、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`，真实 `OpenAiCompatibleTranslationProvider` 的 HTTP 交互不被覆盖）、以及运维侧（systemd / Nginx / 证书）。
 
 ### 5.12 依赖关系总览
@@ -684,7 +688,7 @@ MySQL 8.x
 |---|---|---|
 | `/` | Client | 首页：Hero、关于简介、6 产品分类卡片、3 段工厂视频播放器(自定义进度条+播放列表)、CTA |
 | `/about` | Client | 公司介绍：Hero + 故事 + 4 项优势 |
-| `/products` | Server+Client | 服务端 `fetch` 产品列表(`/api/products?page=0&size=500`, `cache:'no-store'`)，按系列 / 材质过滤（均在客户端完成）；骨架由**页面内** `<Suspense>` 提供（`ProductsSkeleton.tsx`，OP-86 起不再用段级 `loading.tsx`） |
+| `/products` | Server+Client | 服务端取数，**搜索 / 系列 / 材质 / 排序 / 分页全部 URL 驱动**（B10 / OP-68）：URL 参数 → `lib/products-query.ts#parseProductQuery` → `buildProductsApiPath` 拼 `/api/products`（`cache:'no-store'`）。**页码 1 起**（`?page=2` = 第 2 页，第 1 页省略；发后端时在 `buildProductsApiPath` 减 1，**全链路唯一 0/1 转换点**）；每页 `PRODUCTS_PAGE_SIZE = 12`（**不再 `size=500`**，静默截断消失）。系列 URL 用 slug（兼容旧中文名，后端只认 `seriesId` → `resolveSeriesId` 解析）、材质用**后端材质码**（`?category=`）。交互走 `router.push` **真实导航**（非 `pushState`），URL 是唯一事实来源。骨架由**页面内** `<Suspense>` 提供（`ProductsSkeleton.tsx`，OP-86 起不再用段级 `loading.tsx`） |
 | `/products/[id]` | Server+Client | 服务端取产品 + 同系列相关产品(`GET /api/products?seriesId={id}&size=8`，排除当前产品后取最多 4 条，OP-71 起不再拉全量 500)，`notFound()` 兜底给 404；**上方不能有段级 `loading.tsx`**（否则软 404，见下方 ⚠️） |
 | `/cases` | Server+Client | 服务端取案例（`/api/public/cases`），按行业 sector 过滤；输出 `CollectionPage` + `ItemList`（每条带 `url`）。卡片是**覆盖式链接**指向 `/cases/<id>`，弹窗已删（OP-09） |
 | `/cases/[id]` | Server | 案例详情页（OP-09）：服务端取单条（`/api/public/cases/{id}`，只返 PUBLISHED），草稿/不存在/非数字 id 一律 `notFound()`；输出 `BreadcrumbList` + `Article`（行业放 `about`）。**纯服务端组件**（正文零客户端 JS），**上方不能有段级 `loading.tsx`**（否则软 404） |
@@ -711,8 +715,10 @@ MySQL 8.x
 > `generateMetadata` 不是解：Next 16 元数据是流式化的，在那里 `notFound()` 同样是 200。
 > 另：`_` 前缀的目录在 App Router 里是**私有文件夹、不参与路由**——写探针路由别用下划线开头。
 
-> **注（已核实，2026-09）**：旧版维基记载 `/products` 前台列表页提供「搜索 + 材质/系列/安装方式筛选 + 排序」，**与实现不符**，已核实并更正：该页实际只有**系列**与**材质**两组筛选，全部在客户端完成，筛选状态同步到地址栏 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退；**没有搜索框，也没有排序控件，也没有安装方式筛选**。后端 `GET /api/products` 虽然支持 `page`/`size`/`search`/`sortBy`/`sortDir`，但前台未接入前三个以外的用法（该页固定 `page=0&size=500`，筛选在客户端二次处理）。
-> 相关遗留项（产品页缓存口径、搜索/排序未接入）见《[优化点跟踪表](./docs/handbook/优化点.md)》§11。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
+> **注（2026-09 两次更正，别只读一次）**：
+> ① **第一次更正（旧稿 → 客户端筛选现状）**：旧版维基记 `/products` 有「搜索 + 材质/系列/安装方式筛选 + 排序」，当时**与实现不符**——那阵子该页只有**系列**与**材质**两组筛选、全部在客户端完成（筛选状态同步到 `?series=`（系列名）/ `?category=`（材质代码），可分享、可后退），没有搜索框、没有排序控件、也没有安装方式筛选。
+> ② **第二次更正（客户端筛选现状 → 服务端 URL 驱动，B10 / OP-68，2026-09-22）**：上面那句"没有搜索框、没有排序控件"**现已不成立**——该页已改为**服务端取数 + URL 驱动**：搜索框、排序控件、分页控件都已具备，`?search=` / `?sort=` / `?page=` 全部进 URL，筛选与排序都**下沉到后端**（不再客户端二次处理），且不再固定 `size=500`。系列 URL 仍是 slug、材质仍是后端材质码。
+> 相关遗留项（产品页**缓存口径**）仍见《[优化点跟踪表](./docs/handbook/优化点.md)》§11（OP-72 **部分落地**：`size=500` 已消失、缓存仍未拍板）。详情页"相关产品"已按 `seriesId` 精确取数（OP-71 落地，见 v2.14）。
 >
 > **注（已核实，2026-09）**：`/cases` 与 `/news` 原为纯客户端取数页（首屏 HTML 里没有任何正文），已改为
 > 服务端取数 + 客户端交互层：列表随首屏下发并输出 `CollectionPage`（两页都带 `ItemList`），
@@ -727,7 +733,7 @@ MySQL 8.x
 > 与 `lib/cases.ts` 的 `caseDetailPath`（列表卡片与 sitemap 共用）。接线守卫在
 > `lib/detail-pages.test.ts`。
 
-**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **368** 用例（数据层正确性）互补。
+**无头冒烟验证（smoke runner）**：`klearvoy-web/scripts/smoke.mjs`（D4 / OP-13，v2.16 落地）是独立于 vitest 的前端"渲染不崩"验证，与后端 **406** 用例（数据层正确性）互补。
 - 命令：`npm run smoke` 连本机已有 dev server（默认 `http://localhost:3000`）；`SMOKE_BASE_URL=… npm run smoke` 连指定地址；`SMOKE_START_DEV=1 npm run smoke` 自动起 `next dev -p 3210` 闭环（跑完 kill，避免占用 3000）；`SMOKE_CHROME=/path/chrome npm run smoke` 覆盖浏览器（默认按平台探测系统 Chrome / Chromium）。
 - 覆盖页：首页 `/`、产品列表 `/products`、产品详情、案例 `/cases`、案例详情、新闻 `/news`、新闻详情、后台 `/admin`（共 8 页）。三个详情页的 id **不写死**：跑页面之前先从后端解析库里真实存在的记录（`SMOKE_API_BASE`，缺省 `http://127.0.0.1:8080`，超时 2 秒）；`SMOKE_PRODUCT_ID` / `SMOKE_CASE_ID` / `SMOKE_NEWS_ID` 显式给出时优先、跳过解析。
   - **端点与响应形状必须按实际接口来**（2026-09-20 前这段整段写错、且靠静默降级掩盖了）：`products` → `GET /api/products?size=1`，id 在 `data.content[0].id`（分页 `ApiResponse<Page<T>>`）；`cases` / `news` → `GET /api/public/cases` / `/api/public/news`，id 在 `data[0].id`（`ApiResponse<List<T>>`，**不是**分页）。两种形状都认。
@@ -789,7 +795,7 @@ MySQL 8.x
 
 ### 6.3 公共组件
 
-共 **23 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。⚠️ B11（2026-09-21）新增 `admin/TranslationsPanel`，故由 22 增至 23。
+共 **24 个组件**（按 `find components -name '*.tsx' -not -name '*.test.tsx'` 数出）。⚠️ B11（2026-09-21）新增 `admin/TranslationsPanel`（22→23）；**2026-09-22 B5 新增 `home/StatisticsBand`（23→24）**。
 
 | 组件 | 职责 |
 |---|---|
@@ -812,6 +818,7 @@ MySQL 8.x
 | **admin/Sidebar** | 后台侧边栏：**11 项菜单**（含 `/admin/logs`、B11 新增的 `/admin/translations`）、悬停展开(240px)否则 64px、显示 PENDING 联系数 badge、底部用户信息。⚠️ 悬停展开的 `setHovering` 是**布局逻辑不是样式**，不要按"后台悬停一律用 CSS"那条把它删掉。⚠️ 旧稿记"12 项菜单"与实际不符——按 `menuItems` 数组数出是 11 项 |
 | **home/LatestNews** | 首页「最新动态」区块（OP-25）。**服务端组件**——这一块要出现在首屏 HTML 里才有意义，所以它直接 import `lib/news.ts`（纯数据模块），而不是走客户端 `lib/api.ts` |
 | **home/ProductShowcase** | 首页 Featured Products 网格：真实后端数据优先，按系列展示、链到 `/series/<slug>`；后端不可达时降级为静态回退 |
+| **home/StatisticsBand** | 首页转化数据带（B5 / OP-61 的 A 档）：4 项指标（15+ 年 / 50+ 国家 / 500+ 客户 / 1000+ 产品），取值全部来自**既有**的 `home.statistics.*` 键（10 语言早已齐备，未新增键）。**client 组件**（复用首页 `motion` 渐入，`whileInView`）。⚠️ **纯展示、零交互元素**——不引入多余的键盘焦点停靠点，`StatisticsBand.test.tsx` 断言"无 `a[href]/button/input/select/textarea/[tabindex]`"。⚠️ **不是认证/资质条**——`about.certifications` 的 4 项认证是否真实持有**未确认**（OP-64 / B7 未拍板），本组件不引用那组键，守卫断言渲染结果里不出现任何认证名 |
 | **products/ProductCard** | 前台产品卡片（产品中心网格与详情页"相关产品"共用）：抽出来之前两边各写一份，取名/取图/缺图兜底/尺寸声明会各自漂移。可点范围是**整卡**（stretched link：绝对定位的 `<Link>` 铺满，作 article 最后一个子元素），另有**两个**压在它之上的独立焦点目标——"定制"按钮与**材质链接**（B12/OP-70，链到 `?category=<后端材质码>`，无材质码时退回纯文本）。故整卡共 **3 个 Tab 停靠点**，`ProductCard.test.tsx` 的焦点流守卫**锁确切个数**；材质链接**有意不拦截导航**（卡片三处共用，只有真链接三处都成立） |
 | **layout/Navbar** | 公共顶部导航：滚动 > 50px 切背景、7 链接、下划线动画、已登录显示欢迎语 + ADMIN 入口 + 退出、移动端汉堡。透明态见 `lib/navTheme.ts` |
 | **layout/Footer** | 公共页脚：品牌描述 + 社交(Email/WhatsApp/LinkedIn) + 快速链接 + 产品分类 + 联系信息 |
@@ -851,6 +858,14 @@ MySQL 8.x
 - ⚠️ **`withoutField` 在该字段本来没错误时必须返回同一个对象引用**：调用点是 `setErrors(prev => withoutField(prev, name))`，每次新建对象会让"改输入"这个高频动作每次都触发一次多余渲染。这是本模块唯一"看起来可以省掉"、实则有测试钉住的地方。
 - ⚠️ **`fieldClass` 的 `extra` 是"替换"而不是"叠加"横向内边距**：login 的输入框左侧有图标，传 `ps-10 pe-4`；若 `px-4` 与 `ps-10` 同时出现，谁生效取决于生成 CSS 的顺序，不可控。
 - 守卫：`lib/useFormState.test.ts`（9 用例）；`lib/emailPattern.test.ts`（2 用例）扫 `app`/`components`/`lib`，**除本文件外不得再出现邮箱正则字面量**（带防空转断言 `MIN_FILES`）。
+
+#### lib/products-query.ts（`/products` 服务端查询的**纯函数**，B10 / OP-68）
+`app/products/page.tsx` 是服务端组件，负责"把 URL 翻译成后端请求"，而这段翻译里有几条**错了也不报错**的口径（页码越界、排序字段不在白名单、系列 slug 要解析成 `seriesId`、材质必须用代码）——抽成纯函数就能用单测钉死，而不是靠读服务端组件去发现。
+- 导出：`PRODUCTS_PAGE_SIZE = 12`（分页组件、页码换算、后端请求三处必须同值）、`ProductSortOption` / `PRODUCT_SORT_OPTIONS` / `DEFAULT_PRODUCT_SORT` / `resolveProductSort`、`parsePageParam`、`ProductQuery` / `parseProductQuery`、`resolveSeriesId`、`isKnownMaterial`、`buildProductsApiPath`。
+- **三条硬口径**：① **排序只能用白名单**（`newest`→`createdAt desc` / `code`→`companyCode asc`）——**刻意不做"按名称排序"**（名称已迁到 `product_translations`，后端 `SORTABLE_FIELDS` 里没有 `name`，传一个"看起来合理"的字段只会静默错序）；② **系列 URL 用 slug**（兼容旧中文名），后端只认 `seriesId` → 必须 `resolveSeriesId` 解析（复用 `findSeriesByKey`，与 `/series/<key>` 同一处口径）；③ **材质用后端代码**（`?category=`），不是显示名。
+- ⚠️ **页码 1 起，0/1 转换全链路唯一**：URL 用**人读的 1 起页码**（`?page=2` = 第 2 页，第 1 页省略成裸 `/products`）；`buildProductsApiPath` 里 `-1` 转成 Spring `Pageable` 的 0 起 index——**全链路只有这一处转换**，避免 0/1 混用导致"翻页跳一段"的静默漏数据。非法页码（非数字 / 非正数）一律收敛到 1（分页参数是外部输入，`PageRequest.of(NaN,…)` 会 500）。
+- ⚠️ **不 import 任何服务端专用模块**（`next/headers` 等）——客户端组件也可安全引用其中的常量（`PRODUCTS_PAGE_SIZE` / `PRODUCT_SORT_OPTIONS`）。
+- 守卫：`lib/products-query.test.ts`（23 用例）。
 
 #### lib/admin-theme.ts
 共享内联样式常量(基于 `var(--admin-*)`)：`adminText`/`adminTextSecondary`/`adminTextMuted`/`adminInputStyle`/`adminErrorStyle`/`adminSuccessStyle`。
@@ -898,9 +913,10 @@ MySQL 8.x
 | `lib/{product,series,news,case}-form-mapping.ts` | 四实体的表单字段集声明 + `toForm`/`toPayload`/`validate`。见上方专节 |
 | `lib/locale-dict.ts` | 语言元数据（各语言的本地名、国旗等） |
 | `lib/navTheme.ts` | 导航栏透明态路由名单 `DARK_HERO_ROUTES`（**实底是默认**，名单是特权） |
+| `lib/products-query.ts` | `/products` 服务端查询纯函数（B10 / OP-68）：URL ↔ 后端参数、页码 1 起 + 唯一 0/1 转换、排序白名单、系列 slug→id。见上方专节 |
 | `lib/design.ts` | 设计档位复用取值（`BADGE_STYLE` 等），事实源是 `app/globals.css` |
 | `lib/format.ts` | 日期/数字本地化格式化（按当前语言） |
-| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（`ProductsClient` 只在 `products.some(p => p.material === urlMaterial)` 命中时才采用 URL 参数），不报任何错。⚠️ **B11 起显示名不再来自扁平字段**：`SeriesItem`/`CatalogProduct` 等携带 `translations`，名称/描述一律经 `lib/translations.ts#pickTranslated` 取值（旧的 `productDisplayName` / `seriesDisplayName` 的"除 zh 外一律回退英文"逻辑已被回退链取代） |
+| `lib/news.ts` / `lib/cases.ts` / `lib/catalog.ts` | 三份 DTO 镜像（**已改为契约派生**）+ 路径口径（`newsDetailPath` / `caseDetailPath` / `productsFilterPath`）。⚠️ **路径只能在这一处拼**，列表卡片与 sitemap 共用；就地拼错会交出一批 404 URL 而不报任何错。⚠️ `productsFilterPath` 的材质参数叫 `category`、收的是**后端材质码**（`product.material`，如 `steel`）而**不是**显示名（`materialName`）——参数对不上时列表页**静默退回全量**（B10 起该收敛在**服务端**：`app/products/page.tsx` 用 `isKnownMaterial` 判，不在字典里的代码不采用；旧客户端 `products.some(p => p.material === urlMaterial)` 判据已随服务端化移除），不报任何错。⚠️ **B10 / OP-68 起 `productsFilterPath` 还带 `search` / `sort` / `page`**（`page` 是 **1 起**、第 1 页省略；发后端的 0/1 转换在 `lib/products-query.ts#buildProductsApiPath`，全链路唯一）。⚠️ **B11 起显示名不再来自扁平字段**：`SeriesItem`/`CatalogProduct` 等携带 `translations`，名称/描述一律经 `lib/translations.ts#pickTranslated` 取值（旧的 `productDisplayName` / `seriesDisplayName` 的"除 zh 外一律回退英文"逻辑已被回退链取代） |
 | `lib/contact-prefill.ts` | 联系表单预填：发起页**显式传 `?type=custom\|project`**，文案嗅探只作旧链接兜底 |
 | `lib/authMode.ts` | 鉴权模式判定（生产同源走 Cookie / 本地跨端口走 localStorage Bearer） |
 | `lib/sourceScan.ts` | 守卫共用扫描器（剥注释、收集 className 表达式），供 `design`/`rtl`/`a11y` 等守卫复用 |
@@ -1415,7 +1431,7 @@ location /api/ {
 | ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
 | ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
 | ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
-| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **47 个测试类 / 389 用例**，含 **8 个**真实容器集成测试 |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **49 个测试类 / 406 用例**，含 **10 个**真实容器集成测试 |
 | ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `JWT_COOKIE_SECURE` 覆盖 |
 | ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
 | **B11-① i18n SSR 并发串语言**（约 3% 请求渲染成别的语言） | ✅ **已解决**（2026-09-21，方案 A）：模块单例的 `i18n.language` 是**进程级可变状态**，SSR 并发下被 `changeLanguage` 互相改写。修法 = 请求级实例工厂 `createRequestI18n`（SSR）+ 浏览器端单例 `ensureClientI18n`，由 `Providers` 按 `typeof window === 'undefined'` 分流。可复现证据 = `scripts/i18n-ssr-concurrency.mjs`（60 并发 × 4 轮）；守卫 = `lib/i18nSsrIsolation.test.ts` + `i18n/request-i18n.test.ts`。详见 §6.5.2 |
@@ -1437,6 +1453,6 @@ location /api/ {
 
 ---
 
-*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。
+*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。⚠️ **2026-09-22 更新（B5 + B10 + B13）**：首页转化数据带落地（B5 = OP-61 的 A 档，组件 23→**24**）；`/products` **服务端化**（B10 = OP-68 完成）——搜索 / 排序 / 分页全部 URL 驱动、真实导航，新增 `lib/products-query.ts` 纯函数（页码 **1 起**、0/1 转换全链路唯一），后端新增 `search` + `category` + `seriesId` **组合查询**（`searchByFilters` / `searchByFiltersIncludingDrafts`，保公开读不泄露 draft 不变量）；`/products` 不再 `size=500`（B13 = OP-72 部分：缓存口径仍未拍板）；后端测试 47→**49** 类 / 389→**406** 用例（真实容器 8→**10**）、前端 403→**441** 用例（43→**46** 文件）。
 
-当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 47 测试类 389 用例**；前端 **27 页面 / 23 组件** / 10 语言 / **403 用例（43 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 47 才是真实测试类数（`find` 会数出 48 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
+当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 49 测试类 406 用例**；前端 **27 页面 / 24 组件** / 10 语言 / **441 用例（46 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 **49** 才是真实测试类数（`find` 会数出 **50** 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。*
