@@ -118,18 +118,24 @@ const AboutClient: React.FC = () => {
       </section>
 
       {/* CTA — 补齐漏渲染的转化区（about.ctaTitle / ctaSubtitle / ctaButton）。
-          底色用深色：本页 hero 是深色，用它收尾形成前后呼应；
-          且上一节 strengths 是白底，CTA 若再用浅色会连成一片没有分节感。 */}
-      <section className="py-28 bg-zinc-950">
+          配色按用户口径由深色改为浅灰底（bg-zinc-50）：不再用深色块收尾，改为
+          「与白底几乎同色的浅灰 + 顶部一道 zinc-200 分隔线」——这是在“不要深色块”
+          这一前提下，保住与上一节 strengths（白底）之间分节感的代价最小手段。
+          正文取 text-zinc-600 而非 zinc-400：浅底上 zinc-400 对比度仅 2.56:1，低于
+          WCAG AA 文本 4.5:1，本仓口径明确“浅底不用 zinc-400”（CODE_WIKI.md 设计系统
+          的反模式清单）。⚠️ 这条口径**没有**机器守卫——lib/design.test.ts 的
+          TOO_LIGHT_FOCUS 只管 `focus:` 前缀的 ring/border，正文 text-zinc-400 它拦不住，
+          改这里时别指望测试会红。 */}
+      <section className="py-28 bg-zinc-50 border-t border-zinc-200">
         <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-white mb-4">{t('about.ctaTitle')}</h2>
-          <p className="text-zinc-400 leading-relaxed mb-8">{t('about.ctaSubtitle')}</p>
+          <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('about.ctaTitle')}</h2>
+          <p className="text-zinc-600 leading-relaxed mb-8">{t('about.ctaSubtitle')}</p>
           <div className="flex flex-wrap gap-4 justify-center">
-            <Link href="/contact" className="bg-white text-zinc-900 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-100 transition-all active:scale-[0.98] inline-flex items-center gap-2">
+            <Link href="/contact" className="bg-zinc-900 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-800 transition-all active:scale-[0.98] inline-flex items-center gap-2">
               {t('about.ctaButton')}
               <ArrowRight size={16} />
             </Link>
-            <Link href="/download" className="border border-white/20 text-white px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-white/10 transition-all">{t('home.downloadCatalog')}</Link>
+            <Link href="/download" className="border border-zinc-300 text-zinc-700 px-8 py-4 text-sm font-semibold rounded-2xl hover:bg-zinc-100 transition-all">{t('home.downloadCatalog')}</Link>
           </div>
         </div>
       </section>
