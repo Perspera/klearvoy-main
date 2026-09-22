@@ -248,7 +248,7 @@ export default {
   products: {
     title: '产品中心',
     subtitle: '产品系列',
-    metaDescription: '浏览 Klearvoy 五金家具解决方案：铰链、拉手、抽屉滑轨与衣柜五金，适用于商业与住宅项目。',
+    metaDescription: '为家具与室内设计项目提供五金解决方案——Klearvoy 的铰链、拉手、抽屉滑轨与衣柜五金，支持定制表面处理。',
     heading: '优质五金解决方案',
     allProducts: '全部产品',
     customizeAvailable: '可定制',
@@ -297,7 +297,7 @@ export default {
   contact: {
     title: '联系我们',
     getInTouch: '联系我们',
-    metaDescription: '联系 Klearvoy 咨询产品、定制与报价。我们的团队通常在工作日 24 小时内回复。',
+    metaDescription: '为你的设计项目咨询 Klearvoy 五金解决方案——产品咨询、定制与报价，我们在工作日 24 小时内回复。',
     letsDiscuss: '讨论您的项目',
     factoryAddress: '工厂地址',
     address: '广东省佛山市南海区里水镇<br />亿合工业区B座168号',

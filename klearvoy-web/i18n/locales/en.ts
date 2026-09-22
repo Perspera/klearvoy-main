@@ -248,7 +248,7 @@ export default {
   products: {
     title: 'Our Products',
     subtitle: 'Product Range',
-    metaDescription: 'Explore Klearvoy hardware furniture solutions: hinges, handles, drawer slides and wardrobe fittings for commercial and residential projects.',
+    metaDescription: 'Hardware solutions for furniture and interior design projects — hinges, handles, drawer slides and wardrobe fittings from Klearvoy, with custom finishes.',
     heading: 'Premium Hardware Solutions',
     allProducts: 'All Products',
     customizeAvailable: 'CUSTOMIZED AVAILABLE',
@@ -297,7 +297,7 @@ export default {
   contact: {
     title: 'Contact Us',
     getInTouch: 'Get In Touch',
-    metaDescription: 'Contact Klearvoy for product inquiries, customization and order quotes. Our team typically replies within 24 hours on business days.',
+    metaDescription: 'Contact Klearvoy for hardware solutions on your design project — product inquiries, customization and quotes. We reply within 24 hours on business days.',
     letsDiscuss: "Let's Discuss Your Project",
     factoryAddress: 'Factory Address',
     address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',
