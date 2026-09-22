@@ -3,6 +3,7 @@ package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
@@ -26,7 +27,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -168,15 +168,20 @@ public class AuthService {
      * 用户列表（OP-49 遗留：此前 {@code findAll()} 一次性返回全表）。
      *
      * <p>排序与其余后台列表口径一致（{@code createdAt} 倒序）——分页必须有**确定**的顺序，
-     * 否则翻页时同一行可能重复出现或被跳过。此处 {@code createdAt} 由 {@code @PrePersist}
-     * 写入，同一微秒内创建的并列概率可忽略。
+     * 否则翻页时同一行可能重复出现或被跳过。
+     *
+     * <p>⚠️ 这里原来写着"此处 {@code createdAt} 由 {@code @PrePersist} 写入，同一微秒内创建的
+     * 并列概率可忽略"——**那句是错的，已删**。{@code users.created_at} 在 DDL 里是**秒级**
+     * {@code datetime}（不是 {@code datetime(6)}），精度只到秒，批量导入 / 并发注册 / 脚本造数
+     * 落在同一秒即并列。而且"概率低"本身就不是可依赖的论证——顺序是否确定只取决于
+     * **有没有唯一兜底键**，与并列概率无关。故排序一律走 {@link StableSort}（追加主键 {@code id}）。
      *
      * <p>{@code search} 非空时按姓名/邮箱/公司过滤，过滤在 DB 层完成（见
      * {@link UserRepository#searchByKeyword}）。
      */
     public Page<UserResponse> getAllUsers(int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
-                Sort.by("createdAt").descending()) /* OP-44 */;
+                StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = search == null ? "" : search.trim();
         Page<User> users = keyword.isEmpty()
                 ? userRepository.findAll(pageable)

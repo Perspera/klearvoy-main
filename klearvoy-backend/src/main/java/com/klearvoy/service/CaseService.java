@@ -2,6 +2,7 @@ package com.klearvoy.service;
 
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.CaseRequest;
@@ -17,7 +18,6 @@ import com.klearvoy.repository.CaseTranslationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,7 +76,7 @@ public class CaseService {
     }
 
     public Page<CaseResponse> getAll(int page, int size) {
-        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         Page<CaseEntity> entities = repository.findAll(pageable);
         Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(entities.getContent());
         return entities.map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())));
