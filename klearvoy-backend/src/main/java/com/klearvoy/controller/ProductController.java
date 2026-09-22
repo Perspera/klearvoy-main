@@ -215,8 +215,13 @@ public class ProductController {
             Set.of("createdAt", "updatedAt", "companyCode");
 
     /**
-     * 公开列表与管理端列表**共用的查询编排**：排序白名单 + 分页收敛 + 按参数分流
-     * （关键字 / 材质 / 系列 / 全量）。
+     * 公开列表与管理端列表**共用的查询编排**：排序白名单 + 分页收敛 + 按参数分流。
+     *
+     * <p><b>分流规则（B5）</b>：{@code search} / {@code category} / {@code seriesId} 是三个
+     * **可叠加**的维度（AND）。两个及以上同时出现时必须走同一条查询
+     * （{@link ProductService#searchProducts(String, String, Long, Pageable, ProductSearchScope)}），
+     * 否则后出现的维度会**静默盖掉**前一个——前端列表页的 series AND material 叠加筛选就是
+     * 这么退化的。单维度仍走各自的专用查询（零行为变更），全空回全量。
      *
      * <p><b>scope 由调用方按端点公开性决定</b>：公开端点 {@link #getAllProducts} 传
      * {@link ProductSearchScope#PUBLIC}，管理端 {@link #listAllAdmin} 传
@@ -235,14 +240,23 @@ public class ProductController {
                 : Sort.by(sortField).descending();
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), sort);
 
-        if (search != null && !search.isEmpty()) {
+        boolean hasSearch = search != null && !search.isEmpty();
+        boolean hasCategory = category != null && !category.isEmpty() && !category.equals("all");
+        boolean hasSeries = seriesId != null;
+        int dimensions = (hasSearch ? 1 : 0) + (hasCategory ? 1 : 0) + (hasSeries ? 1 : 0);
+
+        // 组合（两个及以上维度）必须走同一条查询：三者 AND 生效，谁也盖不掉谁。
+        if (dimensions >= 2) {
+            return productService.searchProducts(search, category, seriesId, pageable, scope);
+        }
+        if (hasSearch) {
             return productService.searchProducts(search, pageable, scope);
         }
-        if (category != null && !category.isEmpty() && !category.equals("all")) {
+        if (hasCategory) {
             return productService.getProductsByMaterial(category, pageable);
         }
         // OP-71：详情页"相关产品"走 seriesId 分页查询，不再拉全量 500 条后内存过滤。
-        if (seriesId != null) {
+        if (hasSeries) {
             return productService.getProductsBySeriesId(seriesId, pageable);
         }
         return productService.getAllProducts(pageable);
