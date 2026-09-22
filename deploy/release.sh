@@ -545,8 +545,22 @@ rollback_backend() {
 
 # --------------------------- 前端部署 ---------------------------------------
 sync_web_assets() {
-  local src="${STAGED_ASSETS}"
-  [[ -d "$src" ]] || return 0
+  local src="${STAGED_ASSETS}" tar="${STAGED_ASSETS}.tar.gz"
+  # 本地上传的是 web-assets.tar.gz（文件，release.ps1 的 AssetsTarName）；这里先解包成
+  # ${STAGED_ASSETS}/ 目录再同步。⚠️ 早先只认目录、全脚本从不解包这个 tar →
+  # 静态资源每次都**静默**不同步（新文案 / 新图片 / package.json 全上不了线，且无任何提示）。
+  if [[ -f "$tar" ]]; then
+    log "解包静态资源 $(basename "$tar") → ${src}/"
+    run rm -rf "$src"
+    run mkdir -p "$src"
+    run tar -xzf "$tar" -C "$src"
+    run rm -f "$tar"
+  fi
+  if [[ ! -d "$src" ]]; then
+    # 不许再静默 return：tar 与目录都没有时，静态资源本轮就是不上线，必须点名。
+    (( DRY_RUN )) || warn "静态资源 ${src}/ 不存在（也没有 $(basename "$tar")）—— i18n/public/package.json 本次不会同步"
+    return 0
+  fi
   log "同步静态资源（i18n/ public/，--delete 清理已删除文件）"
   if have rsync; then
     for d in i18n public; do
