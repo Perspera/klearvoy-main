@@ -2,6 +2,7 @@ package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
@@ -16,7 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -210,7 +210,7 @@ public class FileService {
     }
 
     public Page<FileResponse> listAllFiles(int page, int size, String search, String type) {
-        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), Sort.by("createdAt").descending()) /* OP-44 */;
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = normalizeSearch(search);
         boolean hasType = type != null && !type.isBlank() && !type.equals("all");
 
