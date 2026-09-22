@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
@@ -428,5 +429,77 @@ public class ProductServiceTest {
         assertEquals(ReviewStatus.DRAFT, copied.get("ru").getReviewStatus());
         // 副本行指向新产品
         assertEquals(200L, copied.get("zh").getProduct().getId());
+    }
+
+    // ==================== B5：组合查询（search + material + seriesId AND）====================
+
+    /** 空分页替身：service 会调用 `.map(...)`，裸 mock 的 map 默认返回 null。 */
+    private Page<Product> emptyPage(Pageable pageable) {
+        return new org.springframework.data.domain.PageImpl<>(Collections.emptyList(), pageable, 0);
+    }
+
+    @Test
+    @DisplayName("组合搜索（PUBLIC）：三个维度走同一条组合查询，且用公开口径（不含 draft 的 searchByFilters）")
+    void searchProducts_combinedPublic_usesPublicFilterQuery() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByFilters("kw", "steel", 7L, pageable)).thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.PUBLIC);
+
+        verify(productRepository).searchByFilters("kw", "steel", 7L, pageable);
+        // 公开口径绝不能走含 draft 的那条（否则 draft 变成公开结果集的存在性探针，B11 回归）。
+        verify(productRepository, never()).searchByFiltersIncludingDrafts(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("组合搜索（ADMIN）：走含 draft 的组合查询，运营能按组合条件搜到刚机翻的草稿")
+    void searchProducts_combinedAdmin_includesDrafts() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByFiltersIncludingDrafts("kw", "steel", 7L, pageable))
+                .thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.ADMIN);
+
+        verify(productRepository).searchByFiltersIncludingDrafts("kw", "steel", 7L, pageable);
+        verify(productRepository, never()).searchByFilters(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("组合搜索：空白 search 与 category=\"all\" 归一成 null（维度被忽略，而不是当成一个字面量去匹配）")
+    void searchProducts_combinedNormalizesBlankSearchAndAllCategory() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByFilters(null, null, 7L, pageable)).thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productService.searchProducts("   ", "all", 7L, pageable, ProductSearchScope.PUBLIC);
+
+        verify(productRepository).searchByFilters(null, null, 7L, pageable);
+    }
+
+    @Test
+    @DisplayName("组合搜索：search 里的 LIKE 通配符按字面量转义（%/_ 不得退化成全表扫描）")
+    void searchProducts_combinedEscapesLikeWildcards() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByFilters("50!%", null, null, pageable)).thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productService.searchProducts("50%", null, null, pageable, ProductSearchScope.PUBLIC);
+
+        verify(productRepository).searchByFilters("50!%", null, null, pageable);
+    }
+
+    @Test
+    @DisplayName("单维度搜索仍走专用查询（三参数重载不变）：不误用组合查询")
+    void searchProducts_singleKeyword_stillUsesDedicatedQuery() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByKeyword("kw", pageable)).thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productService.searchProducts("kw", pageable, ProductSearchScope.PUBLIC);
+
+        verify(productRepository).searchByKeyword("kw", pageable);
+        verify(productRepository, never()).searchByFilters(any(), any(), any(), any());
     }
 }
