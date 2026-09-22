@@ -61,8 +61,20 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")  // 管理端读取（含内部字段）
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
-                .requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()  // 文件查询需登录
+                // OP-96：管理端文件库**必须排在下面那条 `GET /api/files/**` 之前**。
+                // `authorizeHttpRequests` 是"先匹配先赢"——`GET /api/files/**`（.authenticated()）
+                // 若写在前面，`GET /api/files/admin/list` 会先被它匹配走，使这条 ADMIN 规则对 GET
+                // 沦为**死规则**；而 `FileController#listAllFiles` 又恰好是该控制器里**唯一**没写
+                // `@PreAuthorize` 的端点（upload / batch-upload / download-url / delete 四个都有）
+                // → 两道防线同时落空，**任何已审核通过的普通账号**都能读到整个文件库
+                // （返回体含 filePath，sensitive 标记与上传者一并回传）。实测：同一 USER 身份
+                // 打文件端 200、打产品管理端 403，越权成立。
+                // 正确样例就在上面 61/62 行——管理端模式排在宽泛通配之前。
+                // 注：本行只上移到 `GET /api/files/**` 之前，**仍在** OPTIONS 预检那条之后，
+                // 因此不会重新触发 OP-83（预检被 401）。
+                // 回归测试：FileAdminListAuthorizationIntegrationTest（匿名 401 / USER 403 / ADMIN 200）。
                 .requestMatchers("/api/files/admin/**").hasRole("ADMIN")  // 文件管理需ADMIN
+                .requestMatchers(HttpMethod.GET, "/api/files/**").authenticated()  // 文件查询需登录
                 .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()  // 允许公开读取网站设置
                 // OP-09：上面的匹配是**精确路径**，不会自动覆盖子路径，所以单条端点必须单独列出。
                 // 少写这一条的症状很隐蔽：匿名访客 401，而本地带 token 自测（或已登录的浏览器）
