@@ -524,8 +524,33 @@ function New-WebAssets {
 # =============================================================================
 function Push-ReleaseScript {
     # 每次都上传，确保服务器跑的是仓库里这一版引擎 —— 别让服务器跑旧脚本
-    Copy-ToRemote -LocalPath (Join-Path $PSScriptRoot 'release.sh') -RemotePath "$($script:RemoteScript).new"
+    $local = Join-Path $PSScriptRoot 'release.sh'
+    Assert-LfLineEndings -Path $local
+    Copy-ToRemote -LocalPath $local -RemotePath "$($script:RemoteScript).new"
     Invoke-Remote -RemoteCommand "mv -f '$($script:RemoteScript).new' '$($script:RemoteScript)' && chmod +x '$($script:RemoteScript)'"
+}
+
+# 上传前拦下 CRLF：带 CRLF 的 bash 脚本在 Linux 上报
+# `bad interpreter: /usr/bin/env bash^M` 或 `$'\r': command not found`，
+# 而错误信息完全不指向"行尾"，是最费时间的一类排查。
+# 这里**不做静默修复**（悄悄剥掉 CR 会把"行尾策略坏了"这件事藏起来），只报错。
+function Assert-LfLineEndings {
+    param([Parameter(Mandatory)][string]$Path)
+    $txt = [System.IO.File]::ReadAllText($Path)
+    $crlf = ([regex]::Matches($txt, "`r`n")).Count
+    if ($crlf -gt 0) {
+        Fail @"
+$Path 含 $crlf 处 CRLF 行尾 —— 传到 Linux 上 bash 会直接报错。
+
+根因通常是 Windows 的 core.autocrlf=true 把检出转成了 CRLF，而该文件没有被
+.gitattributes 钉住。确认 .gitattributes 里有这一行：
+    deploy/release.sh text eol=lf
+
+修法（二选一）：
+  · 重新检出：git rm --cached deploy/release.sh  然后  git checkout -- deploy/release.sh
+  · 或直接把文件里的 CRLF 换成 LF
+"@
+    }
 }
 
 function Push-Artifact {
