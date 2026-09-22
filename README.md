@@ -4,7 +4,7 @@
 
 ![Next.js](https://img.shields.io/badge/Next.js-16.2.4-000000?style=flat-square&logo=next.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.2.4-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.16-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=flat-square&logo=mysql&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -85,7 +85,7 @@
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| **Spring Boot** | 3.2.0 | 后端 REST 框架 |
+| **Spring Boot** | 3.5.16 | 后端 REST 框架 |
 | **Java** | 21 | 运行环境 (LTS) |
 | **Spring Data JPA** | — | ORM 持久层 |
 | **Hibernate** | 6.x | JPA 实现 |
@@ -135,7 +135,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-**建表与迁移**：表结构由 **Flyway** 管理（`src/main/resources/db/migration/V1__baseline.sql`）。全新空库首次启动自动执行 V1 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `update` 兜底，待现网验证后切 `validate`）。
+**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V11**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表 → **最终 16 张表**）。全新空库首次启动依次执行 V1~V11 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐 V2~V11。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `update` 兜底，待现网验证后切 `validate`）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。
 
 **默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
@@ -183,7 +183,7 @@ klearvoy-main/
 │   │   ├── controller/        # REST 控制器 (13 个模块)
 │   │   ├── service/           # 业务逻辑层
 │   │   ├── repository/        # JPA 数据访问层
-│   │   ├── entity/            # JPA 实体 (11 张表)
+│   │   ├── entity/            # JPA 实体（15 个实体类 / 16 张表）
 │   │   ├── dto/               # 请求 / 响应 DTO
 │   │   ├── exception/         # 全局异常处理
 │   │   ├── security/          # 登录限流
@@ -193,7 +193,7 @@ klearvoy-main/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── db/migration/      # Flyway 迁移（V1 基线 + V2 系列 slug + V3 token_version + V4 种子数据）
+│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V11（V1 基线 12 张表 + V7 翻译表 4 张 → 16 张；V8~V11 破坏性）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档
