@@ -332,15 +332,23 @@ public class ProductService {
         }
     }
 
-    public Page<ProductResponse> getAllProducts(Pageable pageable) {
+    /**
+     * 把一页产品实体组装成响应：批量装载产品译文与系列译文（各一次查询，避免列表页 N+1），
+     * 再逐条 {@code fromEntity}。**所有分页读路径共用本方法**——此前这段 6 行在
+     * getAll/search/material/status/series 五处各抄一遍，任一处漏装译文都会静默退化成空名称。
+     */
+    private Page<ProductResponse> toResponsePage(Page<Product> page) {
         var materialMap = getMaterialNameMap();
         var installMap = getInstallationMethodNameMap();
-        Page<Product> page = productRepository.findAll(pageable);
         var translations = loadTranslations(page.getContent());
         var seriesTranslations = loadSeriesTranslations(page.getContent());
         return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
                 translations.getOrDefault(p.getId(), Collections.emptyMap()),
                 seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+    }
+
+    public Page<ProductResponse> getAllProducts(Pageable pageable) {
+        return toResponsePage(productRepository.findAll(pageable));
     }
 
     public ProductResponse getProductById(Long id) {
@@ -438,39 +446,41 @@ public class ProductService {
      * 就等于把 draft 泄漏成公开结果集（见 {@code ProductController#queryProducts}）。
      */
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
-        var materialMap = getMaterialNameMap();
-        var installMap = getInstallationMethodNameMap();
         String escaped = LikePattern.escape(keyword);
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.searchByKeywordIncludingDrafts(escaped, pageable)
                 : productRepository.searchByKeyword(escaped, pageable);
-        var translations = loadTranslations(page.getContent());
-        var seriesTranslations = loadSeriesTranslations(page.getContent());
-        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
-                translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+        return toResponsePage(page);
+    }
+
+    /**
+     * **组合搜索**：{@code search} / {@code material} / {@code seriesId} 三者可同时生效（AND），
+     * 任一为 {@code null} / 空白即忽略该维度（{@code "all"} 视为不筛材质，与编排层同口径）。
+     *
+     * <p><b>为什么需要它</b>：{@code ProductController#queryProducts} 此前是 if-else 链，
+     * 三者只能选一——前端列表页的 series **AND** material 叠加筛选会退化。本方法把三者交给
+     * 同一条 JPQL（{@code ProductRepository#searchByFilters}），组合语义与单维度语义一致。
+     *
+     * <p><b>PUBLIC scope 不变量（B11）</b>：{@code scope} 由调用方按**端点公开性**决定。
+     * 公开端点误传 {@link ProductSearchScope#ADMIN} 会让 draft 译文变成公开结果集的**存在性探针**
+     * （访客能用只存在于草稿里的词搜出产品）。正因如此本参数用枚举而非 boolean。
+     */
+    public Page<ProductResponse> searchProducts(String keyword, String material, Long seriesId,
+                                                Pageable pageable, ProductSearchScope scope) {
+        String escaped = (keyword == null || keyword.isBlank()) ? null : LikePattern.escape(keyword);
+        String materialFilter = (material == null || material.isEmpty() || "all".equals(material)) ? null : material;
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.searchByFiltersIncludingDrafts(escaped, materialFilter, seriesId, pageable)
+                : productRepository.searchByFilters(escaped, materialFilter, seriesId, pageable);
+        return toResponsePage(page);
     }
 
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
-        var materialMap = getMaterialNameMap();
-        var installMap = getInstallationMethodNameMap();
-        Page<Product> page = productRepository.findByMaterial(material, pageable);
-        var translations = loadTranslations(page.getContent());
-        var seriesTranslations = loadSeriesTranslations(page.getContent());
-        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
-                translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+        return toResponsePage(productRepository.findByMaterial(material, pageable));
     }
 
     public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
-        var materialMap = getMaterialNameMap();
-        var installMap = getInstallationMethodNameMap();
-        Page<Product> page = productRepository.findByStatus(status, pageable);
-        var translations = loadTranslations(page.getContent());
-        var seriesTranslations = loadSeriesTranslations(page.getContent());
-        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
-                translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+        return toResponsePage(productRepository.findByStatus(status, pageable));
     }
 
     /**
@@ -478,14 +488,7 @@ public class ProductService {
      * 同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
      */
     public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable) {
-        var materialMap = getMaterialNameMap();
-        var installMap = getInstallationMethodNameMap();
-        Page<Product> page = productRepository.findBySeriesId(seriesId, pageable);
-        var translations = loadTranslations(page.getContent());
-        var seriesTranslations = loadSeriesTranslations(page.getContent());
-        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
-                translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+        return toResponsePage(productRepository.findBySeriesId(seriesId, pageable));
     }
 
     public boolean checkCompanyCodeExists(String companyCode) {

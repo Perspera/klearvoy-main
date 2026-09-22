@@ -120,4 +120,74 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      */
     @EntityGraph(attributePaths = "series")
     Page<Product> findBySeriesId(Long seriesId, Pageable pageable);
+
+    /**
+     * **组合查询（公开口径）**：{@code search} / {@code material} / {@code seriesId} 三个维度
+     * **可同时生效（AND）**，任一为 {@code null} 即忽略该维度。
+     *
+     * <p><b>为什么需要它</b>：此前 {@code ProductController#queryProducts} 是 if-else 链，
+     * 三者只能选一——后出现的维度会**静默盖掉**前一个。而前端列表页的筛选是 series **AND**
+     * material 可叠加的（服务端化后必须保住这个语义，否则是功能倒退）。
+     *
+     * <p><b>与单维度查询的关系</b>：只给一个维度时语义与
+     * {@link #findByMaterial} / {@link #findBySeriesId} / {@link #searchByKeyword} 等价；
+     * 编排层仍对单维度走各自的专用查询（零行为变更），仅"两个及以上维度同时出现"才落到本方法。
+     *
+     * <p><b>PUBLIC scope 不变量（B11，最危险的错法）</b>：{@code search} 那一支的 EXISTS 子查询
+     * 里 {@code t.reviewStatus = ...REVIEWED} 这条**不能丢**——否则访客能用只存在于草稿里的词
+     * 搜出产品，draft 变成公开结果集的"存在性探针"。
+     *
+     * <p>⚠️ <b>但绝不能给整条查询加 {@code EXISTS(reviewed)} 过滤</b>：{@code review_status}
+     * 管的是**译文**、不是**产品记录**——公开列表**会**包含"只有 draft 译文"的产品
+     * （它没有 reviewed 译文只是取不到名字，整条记录仍应在列表里，由前端走回退链）。给查询
+     * 整体加 reviewed 过滤会让这些产品**整条**从列表消失（有意为之的口径，见跟踪表 v2.60 的 ⑨）。
+     * 故 reviewed 条件**只**出现在 {@code search} 的 EXISTS 里，{@code material} / {@code seriesId}
+     * 两支不带它。
+     *
+     * <p>管理/运营口径见 {@link #searchByFiltersIncludingDrafts}：两条**逐字相同，只差 EXISTS
+     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**，不可互换（互换 = 公开搜索命中 draft）。
+     *
+     * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
+     */
+    @EntityGraph(attributePaths = "series")
+    @Query("SELECT p FROM Product p"
+            + " WHERE (:search IS NULL"
+            + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "                     WHERE t.product = p"
+            + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "                       AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
+            + "   AND (:material IS NULL OR p.material = :material)"
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)")
+    Page<Product> searchByFilters(@Param("search") String search,
+                                  @Param("material") String material,
+                                  @Param("seriesId") Long seriesId,
+                                  Pageable pageable);
+
+    /**
+     * **组合查询（管理/运营口径）**：与 {@link #searchByFilters} **逐字相同，只删掉 EXISTS
+     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**——两条查询的差异**必须仅此一行**，
+     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条，正是要避免的漂移）。
+     *
+     * <p>被谁调用：{@code ProductService#searchProducts(search, material, seriesId, pageable,
+     * ProductSearchScope.ADMIN)}（后台列表 {@code GET /api/products/admin/list} 的组合筛选）。
+     * 运营的复核流程是"机翻生成 draft → 在后台搜到该条 → 校对"，故管理端搜索**必须**能命中 draft。
+     *
+     * <p><b>为什么不能与 {@link #searchByFilters} 互换</b>：互换 = 公开组合搜索命中 draft →
+     * 访客能用只存在于草稿里的词搜出产品（B11 回归）。两条 javadoc 互相指认，就是为了让
+     * "改错一条"在 code review 时可见。
+     */
+    @EntityGraph(attributePaths = "series")
+    @Query("SELECT p FROM Product p"
+            + " WHERE (:search IS NULL"
+            + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "                     WHERE t.product = p"
+            + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'))"
+            + "   AND (:material IS NULL OR p.material = :material)"
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)")
+    Page<Product> searchByFiltersIncludingDrafts(@Param("search") String search,
+                                                 @Param("material") String material,
+                                                 @Param("seriesId") Long seriesId,
+                                                 Pageable pageable);
 }
