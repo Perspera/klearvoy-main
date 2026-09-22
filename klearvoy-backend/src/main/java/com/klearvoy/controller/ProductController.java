@@ -114,7 +114,7 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
         Page<ProductResponse> response = productService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -127,7 +127,7 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
         Page<ProductResponse> response = productService.getProductsByMaterial(material, pageable);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -140,7 +140,7 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
         Page<ProductResponse> response = productService.getProductsByStatus(status, pageable);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -215,6 +215,32 @@ public class ProductController {
             Set.of("createdAt", "updatedAt", "companyCode");
 
     /**
+     * 构造**稳定**的排序：白名单字段（非法值回退 {@code createdAt}）+ **唯一兜底键 {@code id}**。
+     *
+     * <p><b>缺陷溯源（本批引入的分页回归）</b>：此前排序只按单个业务键（如 {@code createdAt}）。
+     * 真实库中 {@code createdAt} 大量并列（实测 15 条公开产品里有 10 条 {@code createdAt} 完全相同），
+     * 而**并列部分的相对顺序由数据库执行计划决定**——同一份数据，{@code size=500} 时并列顺序是
+     * {@code 7,8,15,9,16,10,…}，{@code size=12} 时却变成 {@code 7,8,9,10,…14,15}。两者不一致 →
+     * **页边界漂移** → 同一条产品被两页都返回（重复）、另一条一页都不返回（漏行）。
+     *
+     * <p><b>为什么加 {@code id} 就够</b>：{@code id} 是主键，**唯一且单调**。把它作为**最后**一个
+     * 排序键，等于给每条并列记录一个确定的全序位置 → 任意分页大小下"第 k 条"都唯一确定 →
+     * 页边界稳定、翻页不重不漏。方向与主键一致（{@code asc} 配 {@code id asc}、{@code desc} 配
+     * {@code id desc}），使"最新在前"这类语义在并列内部也保持 id 的单调性。
+     *
+     * <p><b>单一实现点</b>：公开列表（{@link #getAllProducts}）、管理端列表（{@link #listAllAdmin}）
+     * 与三个遗留公开端点（search / material / status）都只调用本方法——"排序永远带兜底键"只有
+     * 这一处实现，杜绝某个入口漏掉兜底键。
+     */
+    private static Sort stableSort(String sortBy, String sortDir) {
+        String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
+        boolean ascending = "asc".equalsIgnoreCase(sortDir);
+        Sort.Direction direction = ascending ? Sort.Direction.ASC : Sort.Direction.DESC;
+        // 兜底键必须是最后一个 order（不是第一个、也不能被挤掉）：主键在前、id 在后。
+        return Sort.by(direction, sortField).and(Sort.by(direction, "id"));
+    }
+
+    /**
      * 公开列表与管理端列表**共用的查询编排**：排序白名单 + 分页收敛 + 按参数分流。
      *
      * <p><b>分流规则（B5）</b>：{@code search} / {@code category} / {@code seriesId} 是三个
@@ -234,10 +260,7 @@ public class ProductController {
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
                                                 String search, String category, Long seriesId,
                                                 ProductSearchScope scope) {
-        String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
-        Sort sort = sortDir.equalsIgnoreCase("asc")
-                ? Sort.by(sortField).ascending()
-                : Sort.by(sortField).descending();
+        Sort sort = stableSort(sortBy, sortDir);
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), sort);
 
         boolean hasSearch = search != null && !search.isEmpty();
