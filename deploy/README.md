@@ -1,8 +1,77 @@
-# deploy/ — 部署配置模板
+# deploy/ — 部署配置模板与上线脚本
 
-> 部署的完整操作手顺在 [docs/handbook/部署手顺.md](../docs/handbook/部署手顺.md)（唯一手顺）；本目录只放
-> **可执行配置模板**，两者通过本 README 互为索引。`<SERVER_IP>`/`<SSH_USER>` 等占位符
+> 部署的完整操作手顺在 [docs/handbook/部署手顺.md](../docs/handbook/部署手顺.md)（唯一手顺）；本目录放
+> **可执行配置模板 + 上线脚本**，两者通过本 README 互为索引。`<SERVER_IP>`/`<SSH_USER>` 等占位符
 > 的实际值见本机运维记录，勿写回真实值（OP-28/OP-43）。
+>
+> **日常上线用脚本，不用手顺。** 手顺讲原理与排查，脚本负责把"照着做"变成"跑一次，且错了能退回去"。
+> 两者的关系是「原理 ↔ 可执行」：脚本的每个步骤在手顺里都能找到对应的解释，脚本头部注释会指回章节。
+
+## 上线脚本
+
+两个脚本，职责**有意分离**，别合并：
+
+| 脚本 | 跑在哪 | 职责 | 为什么必须分开 |
+|---|---|---|---|
+| `release.ps1` | 本地（Windows） | 门禁 → 构建 → 上传 → 编排 | `next build` 需要 >1GB 内存，服务器只有 1GB，**构建只能在本地做** |
+| `release.sh` | 服务器（root） | 备份 → 换入 → 重启 → 核验 → 失败自动回滚 | 它可单独重跑 —— 线上出事时手边总有一个能跑的东西 |
+
+### 日常用法
+
+```powershell
+cp deploy/local.env.example deploy/local.env     # 填服务器地址与私钥（一次性）
+cp deploy/env.prod.example  deploy/env.prod      # 填生产密钥（一次性，首次部署用）
+
+./deploy/release.ps1 plan     # 只读预检：这次会上线哪些迁移、有没有破坏性
+./deploy/release.ps1 deploy   # 一键上线
+./deploy/release.ps1 verify   # 上线后核验
+./deploy/release.ps1 rollback # 出问题回滚
+```
+
+服务器侧也可单独用（`release.ps1` 每次会把它上传，保证跑的是仓库里这一版）：
+
+```bash
+/opt/klearvoy/release.sh plan      # 只读预检
+/opt/klearvoy/release.sh deploy    # 上线
+/opt/klearvoy/release.sh status    # 状态速查
+```
+
+### 有意保留的保守行为（别为了"跑通"改掉）
+
+1. **换 jar 前强制备份数据库。** V8~V11 是破坏性迁移（`DROP COLUMN`），而 MySQL 的 DDL 隐式提交、
+   无法整体回滚 —— 没备份就换 jar 等于把回滚这条路自己堵死。
+2. **破坏性迁移默认拒绝**，须显式 `-AllowDestructive` / `--allow-destructive`。
+   判定分两种口径：**带数据的库**出现真 `DROP`/`TRUNCATE` 即拦；**空库首装**只提示不拦
+   （否则 V1 的 `DROP TABLE IF EXISTS` 幂等建表会把首装挡死）。判不出来一律拒绝（fail-closed）。
+   判定前**先剥掉注释行** —— V2/V3/V5/V6 的 `DROP` 全写在回滚说明里，不剥就是假警报。
+3. **原子换入**：jar 与 `.next` 都走"旧的 `mv` 走、新的 `mv` 进来"，不原地覆盖
+   （原地覆盖正在运行的 jar 会让 scp 写坏文件）。
+4. **健康门禁失败自动回滚** jar / `.next`；**数据库不自动回滚**（自动灌 dump 会覆盖线上新数据，
+   比不回滚更危险），只打印回滚命令。
+5. **不打印密钥**：库口令只经 `MYSQL_PWD` 环境变量传入，不落命令行、不进日志。
+
+### 本地构建的两道防线（`release.ps1`）
+
+前端 `NEXT_PUBLIC_*` 是**构建期**烘进客户端 bundle 的，配错不会报错、只会线上全挂。所以：
+
+- **构建前**：按 Next.js 的**真实优先级**（`.env.production.local` > `.env.local` >
+  `.env.production` > `.env`）算出 `NEXT_PUBLIC_API_URL` 的生效值。这个顺序反直觉 ——
+  `.env.local` 会压过 `.env.production`，所以只把 `.env.production` 置空**不够**，
+  必须让 `.env.production.local` 显式置空。
+- **构建后**：扫一遍 `.next`，出现 `localhost:<port>` 就**构建失败**并点名文件。
+
+### ⚠️ `release.ps1` 必须存为 UTF-8 with BOM
+
+Windows PowerShell 5.1 在没有 BOM 时按 **ANSI（中文机器上是 GBK）** 读 `.ps1`。
+中文注释被误码后会把**下一行代码吞进注释**，于是脚本报出一堆莫名其妙的语法错
+（例如"函数参数列表中缺少 )"），而文件本身看起来完全正常。
+
+改完这个文件请复核头三字节是 `EF BB BF`：
+
+```powershell
+$b = [System.IO.File]::ReadAllBytes('deploy/release.ps1'); "$($b[0].ToString('X2'))$($b[1].ToString('X2'))$($b[2].ToString('X2'))"
+```
+
 
 ## nginx/klearvoy.conf
 
