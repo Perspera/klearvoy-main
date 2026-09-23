@@ -176,21 +176,53 @@ public class FileService {
         return new DownloadUrlResponse(url, true, DOWNLOAD_URL_TTL_SECONDS);
     }
 
-    public List<FileResponse> getFilesByBusinessType(String businessType) {
+    /**
+     * 按业务类型查文件。
+     *
+     * <p><b>{@code includeSensitive} 由控制器按调用者角色决定并显式传入</b>——本方法刻意不依赖
+     * {@code SecurityContextHolder}：与 {@code AliOssUtil.upload(…, sensitive)} 同一取舍，
+     * 少传一个参数就**编译不过**，好过让没有安全上下文的调用方（单测 / 定时任务 / 异步线程 /
+     * 将来新增的内部调用）静默落到某个默认分支——而这个默认值只能是"隐藏"或"显示"，两种都有害。
+     *
+     * <p>过滤放在 Service 而不是 Repository：查询本身仍返回该业务类型的全部行，
+     * "谁能看"是授权决策，与"取哪些行"是两件事，混进 SQL 会让授权规则散进查询层。
+     */
+    public List<FileResponse> getFilesByBusinessType(String businessType, boolean includeSensitive) {
         return fileRepository.findByBusinessType(businessType).stream()
+                .filter(f -> includeSensitive || !Boolean.TRUE.equals(f.getSensitive()))
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
-    public List<FileResponse> getFilesByBusinessTypeAndId(String businessType, String businessId) {
+    /**
+     * 按业务类型 + 业务 ID 查文件。
+     *
+     * <p>过滤逻辑必须与 {@link #getFilesByBusinessType(String, boolean)} **一致**：
+     * 控制器在 {@code businessId} 非空时走的是本方法，只在另一个方法上加过滤会留下一条
+     * "带上 {@code &businessId=x} 就绕过"的路径。
+     */
+    public List<FileResponse> getFilesByBusinessTypeAndId(String businessType, String businessId,
+                                                          boolean includeSensitive) {
         return fileRepository.findByBusinessTypeAndBusinessId(businessType, businessId).stream()
+                .filter(f -> includeSensitive || !Boolean.TRUE.equals(f.getSensitive()))
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
-    public FileResponse getFileById(Long id) {
+    /**
+     * 按 id 查文件。
+     *
+     * <p>非管理员查敏感文件时按**"不存在"**处理（404），而不是 403：403 等于确认
+     * "这个 id 确实存在、而且是一条敏感文档"，把 {@link #getFilesByBusinessType} 那里刚堵上的
+     * 枚举面从"列表"挪到"逐 id 试探"——攻击者只要遍历 id 就能把敏感文档的 id 集合重建出来。
+     * 404 让"不存在"与"存在但你看不到"两种响应不可区分，才真正收口。
+     */
+    public FileResponse getFileById(Long id, boolean includeSensitive) {
         FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
+        if (!includeSensitive && Boolean.TRUE.equals(file.getSensitive())) {
+            throw new ResourceNotFoundException("文件", "id", id);
+        }
         return FileResponse.fromEntity(file);
     }
 

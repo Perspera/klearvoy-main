@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# =============================================================================
+# release.sh 的**纯逻辑**单测（零依赖、纯 bash）。
+#
+# 只测那些"不连服务器、不碰 cmd.exe、不改系统"的函数：env 文件解析、版本号解析、
+# usage 行范围防漂移、以及"sourced 时不进主流程"这条前提本身。
+# 真机步骤（scp/systemctl/nginx/certbot/mysql 建号…）**不在**这里测——它们无法在 CI 里跑。
+#
+# 用法：bash deploy/tests/release-lib.test.sh
+# 退出码：0 全过 / 1 有失败
+#
+# 依赖 release.sh 末尾的 `if [[ "${BASH_SOURCE[0]}" == "${0}" ]]` guard：
+# 没有它，source 会直接执行 main（打印 usage、甚至 mkdir 日志目录），本测试无法进行。
+# =============================================================================
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/../release.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+fail=0
+eq() { # eq <名称> <实际> <期望>
+  if [[ "$2" == "$3" ]]; then
+    echo "  ok   $1"
+  else
+    echo "  FAIL $1: 实际=[$2] 期望=[$3]"
+    fail=1
+  fi
+}
+
+echo "== 前提：source release.sh 不应触发主流程 =="
+srcout="$TMP/source.out"
+# 把 source 的输出重定向到文件：函数仍在当前 shell 定义，但能看到 source 期间打印了什么。
+# shellcheck source=/dev/null
+source "$SCRIPT" >"$srcout" 2>&1
+# 恢复一个适合"跑测试"的 shell 环境：release.sh 顶部开了 set -Eeuo pipefail 并挂了 ERR/EXIT trap，
+# 不清掉的话，下面任何一条"故意返回非零"的用例都会被 ERR trap 直接 exit。
+set +eu
+set +o pipefail
+trap - ERR
+trap - EXIT
+
+if [[ -s "$srcout" ]]; then
+  echo "  FAIL source 期间产生了输出（说明 guard 失效、main 被跑了）："
+  sed 's/^/       /' "$srcout"
+  fail=1
+else
+  echo "  ok   source 期间静默（main 未执行）"
+fi
+if grep -q 'BASH_SOURCE\[0\].*==.*\${0}' "$SCRIPT"; then
+  echo "  ok   脚本含 BASH_SOURCE guard"
+else
+  echo "  FAIL 脚本缺 BASH_SOURCE guard（source 会跑 main）"
+  fail=1
+fi
+
+echo "== migration_version：V11__x.sql → 11 =="
+eq "V11" "$(migration_version 'V11__migrate_cases_to_translations.sql')" "11"
+eq "V8"  "$(migration_version 'V8__x.sql')" "8"
+eq "V1"  "$(migration_version 'V1__baseline.sql')" "1"
+
+echo "== env_get：KEY=value 解析（须与 systemd EnvironmentFile 同口径）=="
+envfile="$TMP/e.env"
+cat >"$envfile" <<'EOF'
+# 注释行应被忽略
+A=1
+B="two words"
+C='single quoted'
+D = spaced
+E=   padded
+F=first
+F=second
+EOF
+eq "普通值"        "$(env_get A "$envfile")" "1"
+eq "双引号剥离"    "$(env_get B "$envfile")" "two words"
+eq "单引号剥离"    "$(env_get C "$envfile")" "single quoted"
+eq "等号两侧空格→读不出（与 systemd 一致）" "$(env_get D "$envfile" || echo MISSING)" "MISSING"
+eq "值两侧空白被裁剪" "$(env_get E "$envfile")" "padded"
+eq "同名键取最后一条" "$(env_get F "$envfile")" "second"
+eq "缺失键返回非零" "$(env_get NOPE "$envfile" >/dev/null 2>&1; echo $?)" "1"
+
+echo "== env_require：必填 / 空值 =="
+ENV_FILE="$envfile"
+eq "有值 → 原样返回" "$(env_require A)" "1"
+# die 会 exit，故放在子 shell 里取退出码
+eq "缺失 → 退出码 1" "$( (env_require NOPE) >/dev/null 2>&1; echo $?)" "1"
+printf 'EMPTY=\n' >"$TMP/empty.env"
+ENV_FILE="$TMP/empty.env"
+eq "空值 → 退出码 1" "$( (env_require EMPTY) >/dev/null 2>&1; echo $?)" "1"
+ENV_FILE="$envfile"   # 还原，避免影响后续
+
+echo "== usage 行范围防漂移 =="
+# usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
+# 这里从**源码**里解析出那个行范围，再与"真实头部注释块末端"比对——比硬编码内容更耐改词。
+set_line="$(grep -n '^set -Eeuo pipefail' "$SCRIPT" | head -1 | cut -d: -f1)"
+if [[ -z "$set_line" ]]; then
+  echo "  FAIL 找不到 'set -Eeuo pipefail' 行——头部结构变了，本测试需同步"
+  fail=1
+else
+  banner_line=$((set_line - 1))   # 闭合的 `# =====` 横幅
+  content_end=$((set_line - 2))   # 最后一行有内容的注释
+  range_end="$(sed -n '/^usage()/,/^}/p' "$SCRIPT" \
+      | grep -oE "sed -n '[0-9]+,[0-9]+p'" | head -1 \
+      | grep -oE ',[0-9]+p' | tr -dc '0-9')"
+  eq "usage 范围末端 == 头部注释块末端" "${range_end:-<未解析到>}" "$content_end"
+  eq "头部末行是闭合横幅" "$(sed -n "${banner_line}p" "$SCRIPT" | grep -cE '^# =+$')" "1"
+  usage_lines="$(usage | grep -c .)"
+  if (( usage_lines >= 20 )); then
+    echo "  ok   usage 输出 ${usage_lines} 行（非空、未截断）"
+  else
+    echo "  FAIL usage 输出只有 ${usage_lines} 行，疑似被截断"
+    fail=1
+  fi
+fi
+
+echo
+if (( fail == 0 )); then
+  echo "✓ release.sh 纯逻辑单测全部通过"
+else
+  echo "✗ release.sh 纯逻辑单测有失败项"
+fi
+exit "$fail"

@@ -8,6 +8,9 @@
 --   news_translations 每条新闻新增 1~2 行（zh 必建、en 仅在有 title_en 时建），均标 reviewed。
 --   ⚠️ 本迁移是**破坏性**的（DROP COLUMN，MySQL DDL 隐式提交、无法整体回滚）。
 --      执行前请备份 news_articles 表。删列前先跑下面的"人工校验查询"，结果必须为 0 行。
+--   ⚠️ 幂等性取舍（V8~V11 统一口径）：**数据搬迁**（下面的 INSERT）已加 `WHERE NOT EXISTS` 守卫，
+--      半途失败后可安全重跑；但 **DDL 刻意保持原样、不可重入**（列若意外缺失应当报错而不是被静默
+--      跳过，loud 优于 silent）。半途失败的恢复步骤见 docs/handbook/迁移半途失败恢复手顺.md。
 -- 回滚：
 --   ALTER TABLE `news_articles`
 --     ADD COLUMN `title` varchar(200) NOT NULL DEFAULT '' AFTER `id`,
@@ -32,16 +35,23 @@
 --       OR (`content_en` IS NOT NULL AND `content_en` <> ''));
 
 -- ② 中文（标题 / 摘要 / 正文）→ news_translations(zh)
---    title 是 NOT NULL，不存在空值行，故不需要 WHERE。
+--    title 是 NOT NULL，不存在空值行，故不需要空值守卫。
+--    WHERE NOT EXISTS 是**幂等守卫**：该新闻已有 zh 行则跳过，重跑不会撞
+--    uk_news_translations_news_lang（1062）。
 INSERT INTO `news_translations` (`news_id`, `lang`, `title`, `summary`, `content`, `review_status`, `created_at`)
-SELECT `id`, 'zh', `title`, `summary`, `content`, 'reviewed', NOW() FROM `news_articles`;
+SELECT n.`id`, 'zh', n.`title`, n.`summary`, n.`content`, 'reviewed', NOW() FROM `news_articles` n
+WHERE NOT EXISTS (SELECT 1 FROM `news_translations` t
+                  WHERE t.`news_id` = n.`id` AND t.`lang` = 'zh');
 
 -- ③ 英文（标题 / 摘要 / 正文）→ news_translations(en)
 --    ⚠️ title_en 可空，而 news_translations.title 是 NOT NULL：英文标题为空时**不建行**
 --    （硬插 title=NULL 会被列约束拒绝、整个迁移失败）；英文缺失时前台走回退链 en→zh。
+--    两个 WHERE：前一个是**空值守卫**，后一个是**幂等守卫**（已有 en 行则跳过）。
 INSERT INTO `news_translations` (`news_id`, `lang`, `title`, `summary`, `content`, `review_status`, `created_at`)
-SELECT `id`, 'en', `title_en`, `summary_en`, `content_en`, 'reviewed', NOW() FROM `news_articles`
-WHERE `title_en` IS NOT NULL AND `title_en` <> '';
+SELECT n.`id`, 'en', n.`title_en`, n.`summary_en`, n.`content_en`, 'reviewed', NOW() FROM `news_articles` n
+WHERE n.`title_en` IS NOT NULL AND n.`title_en` <> ''
+  AND NOT EXISTS (SELECT 1 FROM `news_translations` t
+                  WHERE t.`news_id` = n.`id` AND t.`lang` = 'en');
 
 -- ④ 人工校验（删列前，结果应为 0 行）：每条新闻都有 zh 行
 --   SELECT n.id FROM `news_articles` n

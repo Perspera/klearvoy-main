@@ -305,7 +305,7 @@ public class FileServiceTest {
         List<FileRecord> files = Arrays.asList(testFileEntity);
         when(fileRepository.findByBusinessType("products")).thenReturn(files);
 
-        List<FileResponse> response = fileService.getFilesByBusinessType("products");
+        List<FileResponse> response = fileService.getFilesByBusinessType("products", false);
 
         assertNotNull(response);
         assertEquals(1, response.size());
@@ -323,7 +323,7 @@ public class FileServiceTest {
         List<FileRecord> files = Arrays.asList(fileWithBusinessId);
         when(fileRepository.findByBusinessTypeAndBusinessId("products", "123")).thenReturn(files);
 
-        List<FileResponse> response = fileService.getFilesByBusinessTypeAndId("products", "123");
+        List<FileResponse> response = fileService.getFilesByBusinessTypeAndId("products", "123", false);
 
         assertNotNull(response);
         assertEquals(1, response.size());
@@ -335,7 +335,7 @@ public class FileServiceTest {
     void testGetFileById_Success() {
         when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
 
-        FileResponse response = fileService.getFileById(1L);
+        FileResponse response = fileService.getFileById(1L, false);
 
         assertNotNull(response);
         assertEquals(1L, response.getId());
@@ -348,8 +348,116 @@ public class FileServiceTest {
         when(fileRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () ->
-                fileService.getFileById(999L)
+                fileService.getFileById(999L, false)
         );
+    }
+
+    // ---------------------------------------------------------------------
+    // 敏感文件可见性（includeSensitive 由控制器按角色传入）
+    //
+    // 这组用例的存在理由：过滤逻辑写在 Service 里，只靠"控制器传了什么"的断言（或只靠真实容器
+    // 集成测试）都不足以钉住它——集成测试要起容器、跑得慢，而过滤本身是纯函数式的。这里用最小
+    // 桩把三种组合（非敏感 / 敏感 / 管理员）一次锁住。
+    // ---------------------------------------------------------------------
+
+    /** 造一条 sensitive=true 的文档记录（敏感标记只允许出现在 document 类，见 validateSensitivity）。 */
+    private static FileRecord sensitiveDoc(Long id) {
+        FileRecord doc = new FileRecord();
+        doc.setId(id);
+        doc.setOriginalName("secrets.pdf");
+        doc.setFileName("abc" + id + ".pdf");
+        doc.setFilePath("files/document/abc" + id + ".pdf");
+        doc.setFileType("application/pdf");
+        doc.setBusinessType("document");
+        doc.setBusinessId("doc-" + id);
+        doc.setFileSize(2048L);
+        doc.setSuffix("pdf");
+        doc.setSensitive(true);
+        return doc;
+    }
+
+    /** 造一条同业务类型的**非**敏感记录，用来证明过滤是"挑出敏感"，不是"整个列表被清空"。 */
+    private static FileRecord plainDoc(Long id) {
+        FileRecord doc = new FileRecord();
+        doc.setId(id);
+        doc.setOriginalName("public.pdf");
+        doc.setFileName("pub" + id + ".pdf");
+        doc.setFilePath("files/document/pub" + id + ".pdf");
+        doc.setFileType("application/pdf");
+        doc.setBusinessType("document");
+        doc.setFileSize(1024L);
+        doc.setSuffix("pdf");
+        doc.setSensitive(false);
+        return doc;
+    }
+
+    @Test
+    @DisplayName("非管理员查列表：敏感文件被过滤掉，非敏感文件保留（不是整个列表被清空）")
+    void testGetFilesByBusinessType_nonAdminHidesSensitive() {
+        when(fileRepository.findByBusinessType("document"))
+                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+
+        List<FileResponse> response = fileService.getFilesByBusinessType("document", false);
+
+        assertEquals(1, response.size(), "只剩非敏感那条");
+        assertEquals(2L, response.get(0).getId());
+        assertTrue(response.stream().noneMatch(FileResponse::getSensitive),
+                "返回体里不该出现 sensitive=true 的条目");
+    }
+
+    @Test
+    @DisplayName("管理员查列表：敏感文件一并返回（收紧权限不能把管理员一起挡掉）")
+    void testGetFilesByBusinessType_adminSeesSensitive() {
+        when(fileRepository.findByBusinessType("document"))
+                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+
+        List<FileResponse> response = fileService.getFilesByBusinessType("document", true);
+
+        assertEquals(2, response.size(), "管理员两条都要看到");
+    }
+
+    @Test
+    @DisplayName("非管理员按 businessId 查：敏感文件同样被过滤（这是只改另一个方法会漏掉的绕过路径）")
+    void testGetFilesByBusinessTypeAndId_nonAdminHidesSensitive() {
+        when(fileRepository.findByBusinessTypeAndBusinessId("document", "doc-1"))
+                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+
+        List<FileResponse> response =
+                fileService.getFilesByBusinessTypeAndId("document", "doc-1", false);
+
+        assertEquals(1, response.size(), "businessId 分支必须与列表分支同一口径");
+        assertEquals(2L, response.get(0).getId());
+    }
+
+    @Test
+    @DisplayName("非管理员按 id 查敏感文件 → 404（而不是 403：403 会确认「该 id 是敏感文档」）")
+    void testGetFileById_nonAdminSensitiveIsNotFound() {
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(sensitiveDoc(1L)));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> fileService.getFileById(1L, false),
+                "存在但无权看，必须与「不存在」不可区分");
+    }
+
+    @Test
+    @DisplayName("管理员按 id 查敏感文件 → 正常返回")
+    void testGetFileById_adminSensitiveIsReturned() {
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(sensitiveDoc(1L)));
+
+        FileResponse response = fileService.getFileById(1L, true);
+
+        assertEquals(1L, response.getId());
+        assertTrue(response.getSensitive());
+    }
+
+    @Test
+    @DisplayName("非管理员按 id 查非敏感文件 → 正常返回（防过度收紧）")
+    void testGetFileById_nonAdminPlainIsReturned() {
+        when(fileRepository.findById(2L)).thenReturn(Optional.of(plainDoc(2L)));
+
+        FileResponse response = fileService.getFileById(2L, false);
+
+        assertEquals(2L, response.getId());
     }
 
     @Test
