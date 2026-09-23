@@ -242,6 +242,17 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 - commit 对象的 `parent` 行**必须是完整 40 位 sha**。写短 sha 会让对象**不可解析**，表现为
   `git rev-parse <新 sha>^{tree}` 取空 → 断言报"tree 变了"这种**假象**，很费时间。
 
+**只改 HEAD 一笔的信息段**（比上面那套 python 程序简单，2026-09-23 实证）：
+`GIT_COMMITTER_DATE="<原 %cI>" git commit --amend -F <utf8 信息文件> --date="<原 %aI>"`
+—— `--date` 管 author date、`GIT_COMMITTER_DATE` 管 committer date，**两个都给**才等价于"只换信息段"（少给一个
+时间戳就变了）。断言：`HEAD^{tree}` 与改前相等、`%an/%ae/%aI` 与 `%cn/%ce/%cI` 逐字段相等、`%P` 不变、
+`git status --porcelain` 为空。⚠️ 改前先 `grep -rn <旧 sha> --exclude-dir=node_modules --exclude-dir=.git .`
+确认无引用（2026-09-23 那次 `641ac3f` 零引用）；有引用就要一并回改，**且记忆文件里"本批 N 笔"的提交清单是自指描述，最容易漏**。
+
+⚠️ **提交信息里不写「图标 / 方案」相关数字**（用户 2026-09-23 原话："不要查询图标和方案里的数字"）：
+**尚未拍板 / 待定的数值**（素材方向与尺寸、图标尺寸、清单条数）不固化进提交信息，改成定性描述
+（"方向前提写反了" 而不是 "16:9 应为 9:16"）。数字只留**能一眼核对的结构量**（三段式、N 处更正、成员数）。
+
 **同一个文件里两个独立缺陷要拆成两笔**（2026-09-22 实证）：`git diff -- <file> > all.patch`，
 按 `@@` 把 hunk 切开（一个 `@@` 行起到下一个 `@@` 行前），目标 hunk 连同补丁头（前 4 行
 `diff --git` / `index` / `---` / `+++`）写成新补丁，再 `git apply --cached --check <patch>` →
