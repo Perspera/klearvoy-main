@@ -158,7 +158,7 @@ klearvoy-main/
 │   │   ├── KlearvoyBackendApplication.java   # 启动入口 (@EnableCaching)
 │   │   ├── common/                          # ErrorCode（23 项）/ LikePattern / ProductSearchScope / ReviewStatus / SupportedLangs / QueryGuard / VersionGuard
 │   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
-│   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / PublicRateLimitFilter
+│   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / OssCredentialProductionCheck / PublicRateLimitFilter
 │   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / DictCacheTtlScheduler / CacheNames
 │   │   ├── controller/                      # 14 个 REST 控制器（+ TranslationAdminController）
 │   │   ├── dto/{request,response}/          # 21 请求 DTO / 19 响应 DTO（含 4 对 *Translation、SeriesResponse）
@@ -1380,7 +1380,8 @@ npm run build
 ### 9.1 服务器环境
 
 - Vultr 法兰克福单实例 VPS（1 vCPU / 1 GB RAM / 25 GB SSD），Ubuntu 26.04 LTS x64。
-- Nginx 反向代理 + HTTPS 终止（certbot 托管证书）。
+- Nginx 反向代理 + HTTPS 终止。**站点配置的唯一事实源是 `deploy/nginx/klearvoy.conf`**（80 段只做 ACME 校验 + 301 跳 HTTPS；443 段含 TLS 与安全响应头）。证书用 `certbot certonly --webroot` 签发——**不要用 `certbot --nginx`**，它会改写站点配置、与模板里已有的 443 段重复。
+- 安全响应头（OP-98）：HSTS / X-Content-Type-Options / X-Frame-Options / Referrer-Policy / Permissions-Policy，以及 **Report-Only 模式的 CSP**（观察零违规后再把头名改成 `Content-Security-Policy` 转强制）。
 - 详细拓扑与操作见 docs/handbook/部署手顺.md（唯一部署手顺）。
 
 ### 9.2 后端生产建议
@@ -1389,7 +1390,7 @@ npm run build
 2. **Profile**：`--spring.profiles.active=prod`，敏感值由环境变量注入(`DB_USERNAME/DB_PASSWORD/OSS_*/JWT_SECRET`)。
 3. **CORS**：`WebConfig` 中限制允许的 Origin（不要 `*`）。
 4. **MySQL**：生产账号只授必要权限(非 root)，开启慢查询日志。
-5. **OSS**：使用 RAM 子账号 AK，仅授指定 Bucket Put/Get/Delete。
+5. **OSS**：使用 RAM 子账号 AK，仅授指定 Bucket Put/Get/Delete。⚠️ 凭据只放 `/etc/klearvoy/env`（服务器）或 gitignore 覆盖的 `config/application-dev.yml`（开发机），**不要写进 PATH 或全局环境变量**——每个子进程都会继承，`env` 输出与崩溃转储都会带出去。prod 下凭据为占位符或空时 `OssCredentialProductionCheck` 会在启动打 ERROR：那时 `isConfigured()` 为假、服务层会静默走 dev mock，上传接口返回成功但文件根本没落到 OSS。
 6. **JVM 参数**（1GB 内存机型，与 systemd 单元 -Xmx512m 一致；OP-58 修正旧稿 -Xmx2g）：
    ```bash
    java -Xms256m -Xmx512m \
@@ -1468,8 +1469,8 @@ location /api/ {
 2. **后台"暗色"实为浅色**：`DESIGN_SYSTEM.md` 与类名 `admin-dark` / `admin-glow-cyan` 沿用旧暗色语义，CSS 变量早已是 Bento 2.0 浅色调色板。改名的代价（几十处类名 + 文档）大于收益，**有意保留**。
 3. **`lib/api.ts` 里已无本地可空重包**（2026-09-20 收口）：旧稿写的"两处"、次稿写的"一处"都已不成立——`UserResponse` / `ContactResponse`（2026-09-19）与 `FileResponse`（2026-09-20）先后按数据库列约束补上 `@Schema(nullable = true)`（见 §7），前端现在**零**本地可空声明，可空性只有契约一个来源。本地只剩"补必填"这一件事（`Contract` 的第二个参数）。⚠️ B11 新增的 `translations` 映射沿用同一口径：`name`/`title` 由 `Contract<…, 'name'|'title'>` 补成必填，不引入新的本地可空声明。
 4. **本地仓库卫生**：`logs/`（约 2MB 排查产物）与 `klearvoy-backend/*.sql`（两份含哈希/真实联系方式的备份）**仍在工作区**，应移出仓库目录。属"动本地文件"的人工事项，不由代理执行。
-5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身（**B11 的 V7~V11 尤其要人工复核**，它们是破坏性 `DROP COLUMN` 迁移）、`OssCleanupService` 的真实 OSS 交互、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`）、运维侧（systemd / Nginx / 证书续期）。
-6. **敏感文件功能需私有桶**：未配 `aliyun.oss.private-bucket-name` 时敏感文档上传会被**拒绝**（有意为之，避免静默存进公共桶）。
+5. **测试覆盖的真正盲区**（旧稿那份清单已不成立，见 §5.11）：Flyway 迁移脚本本身（**B11 的 V7~V11 尤其要人工复核**，它们是破坏性 `DROP COLUMN` 迁移）、`OssCleanupService` 的真实 OSS 交互、**机翻上游的真实 LLM 调用**（测试走 `MockTranslationProvider`）、运维侧（systemd / Nginx / 证书续期）。<br>**2026-09-23 补**：迁移的**幂等性**这一半已补上机器守卫——`scripts/check-migration-idempotency.mjs`（CI 的 `docs` job）静态拦截"`INSERT INTO` 一张带 `UNIQUE KEY` 的表却不带 `WHERE NOT EXISTS`"（V8~V11 的 4 条数据搬迁已加守卫；DDL **有意保持原样**，列缺失时应报错而非静默跳过）；半途失败（`flyway_schema_history.success=0`）的应急处置见新增的《[迁移半途失败恢复手顺](./docs/handbook/迁移半途失败恢复手顺.md)》。⚠️ **但"迁移在真实 MySQL 上跑得通"这件事仍然没有自动化覆盖**——测试用 H2 + `ddl-auto=create-drop` + Flyway 关闭，上线前仍须人工过一遍 SQL 并先备份。
+6. **敏感文件功能需私有桶**（**2026-09-23 更新：接线缺口已补齐**）：未配 `aliyun.oss.private-bucket-name` 时敏感文档上传会被**拒绝**（有意为之，避免静默存进公共桶）。⚠️ 此前 **prod 环境在物理上无法配置它**——`application-prod.yml` 里根本没有这个键，即使设了 `OSS_PRIVATE_BUCKET_NAME` 环境变量也**没人读**（键名对不上 = 等于没接），于是 prod 只能落到基线 `application.yml` 的 `your-private-bucket-name` 占位符 → `hasPrivateBucket()` 恒假。现已补上 `private-bucket-name: ${OSS_PRIVATE_BUCKET_NAME:}`（**带冒号的空默认值**：缺变量不阻断启动，只让敏感文档上传被拒 + 启动打一条 WARN；写成裸占位符会把整站挡在门外，代价不成比例）。**剩下的纯人工动作**：在 OSS 控制台建一个 ACL=private 的**独立**桶并把桶名填进 `/etc/klearvoy/env`。
 7. **机翻子系统依赖外部 LLM 配置**（B11，**有意为之**）：`translation.enabled=false` / 未配时，生成端点返回 **503 `TRANSLATION_NOT_CONFIGURED`**（loud 优于 silent），后台翻译管理页据此**禁用生成按钮**。这不是缺陷而是"没配就明说"的取舍；未配置不影响已校对译文的前台展示。
 8. **`sr`/`uk`/`pl` 等新语言的译文质量取决于机翻 + 人工校对**：迁移只搬入原有 zh/en（标 `reviewed`），其余 8 种语言靠机翻生成 `draft` 后人工校对；**未校对的 draft 对前台不可见**（走回退链），这是有意设计而非"缺内容"。
 
