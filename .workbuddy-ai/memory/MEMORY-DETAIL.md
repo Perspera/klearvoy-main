@@ -218,6 +218,14 @@
   **该约定现在立在 3 处**：交付手顺 §0、`docs/handbook/上线脚本使用手顺.md` §1.2、`deploy/local.env.example`；
   同一天踩到两轮（`certbot -m <你的邮箱>`、`ssh <SSH_USER>@<SERVER_IP>`）→ **新写部署类文档时先照抄这条**，
   别等用户再踩一次。
+- ⚠️ **`Permission denied (publickey,password)` 分两种，光看报错文本分不出来**（2026-09-23 真机实测）：
+  加 `-v` 看有没有 **`Server accepts key: …`** ——
+  **有** = 公钥**已装好**、卡在**客户端**（最常见是私钥带口令，`BatchMode=yes` 下永远解不开）；
+  **没有**、只停在 `Authentications that can continue: publickey` = 公钥**没装到**服务器。
+  另外两种一眼可辨的：`no such identity` = 私钥文件不存在/路径错；`UNPROTECTED PRIVATE KEY FILE` = 权限过宽。
+  **判断私钥有没有口令**：`ssh-keygen -y -f <key> -P ""` 静默跑，成功 = 无口令、失败 = 有口令
+  （它只把**公钥**打到 stdout，不泄露私钥内容）。⚠️ 用户说"我设置了密码"**往往是反向线索** ——
+  部署脚本走 `BatchMode=yes`，密码与私钥口令都只会让它更连不上，不是解法。
 
 ## 提交信息（Conventional Commits）· 改写已提交提交的做法
 
