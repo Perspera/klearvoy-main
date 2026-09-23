@@ -241,6 +241,18 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 迁移脚本与实体一旦漂移，`validate` 会在**下次部署启动时**才报出来，而那时是生产环境。
 （**2026-09-22 已按此重跑过一次全量 —— 见 R5**，`V7 ~ V11` 新增后正是最该跑的时候。）
 
+> ✅ **2026-09-23 已固化为一条命令：`bash scripts/verify-migrations.sh`**。它把 R2 的全套动作
+> 打包成一条命令 —— 建一次性 scratch 库（名字固定前缀 `kv_migrate_verify_*`，**绝不碰 `klearvoy_db`**）
+> → Flyway 从空库建全 `V1~V11` → 断言 `flyway_schema_history` **每条 `success=1` 且条数 == 迁移文件数**
+> → 断言业务表 **16 张** → 断言 `ddl-auto=validate` **通过** → drop scratch 库。退出码 0（通过）/ 1（失败）。
+>
+> 它还有两条**防空转**设计（失效的守卫比没有守卫更危险）：扫到的迁移脚本低于下限即**拒绝通过**；
+> 表数/迁移数用**登记制常量**（`EXPECTED_BUSINESS_TABLES`），有意增删表时会红、提醒你确认。
+> **以后新增 `V{n}__*.sql` 后请跑它**（下面那段手工 PowerShell 保留作"原理 / 可读版"，两者等价）。
+>
+> 已挂进 CI：`.github/workflows/ci.yml` 的 **`migration-verify`** job（MySQL 8 service container）
+> —— 这补上了"后端单测用 H2 + Flyway 关闭、迁移 SQL 在自动化里从没跑过"的证据缺口。
+
 > 演练只影响本机进程与临时库，不修改 `application.yml`，也不动现网。
 
 ---
@@ -420,3 +432,4 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.1 | 2026-09 | 新增 §九 决策记录：三方案对比、选定"保留并推进 Flyway"的理由、方案 B 退出清单（备查） |
 | v1.2 | 2026-09 | **顺序更正**：Flyway 是本地新引入、尚未部署（线上仍是旧 jar，无 `flyway_schema_history`），故核验是**部署后**动作；新增 §2.3 部署前核对（V1 与真实库结构一致性，已完成：空库 12/12、与现库逐表一致） |
 | v1.3 | 2026-09-22 | **按当前代码重新核对，修掉一批会误导操作的过期事实。** ① **表数 12 → 16**、**迁移 `V1+V2 → V1~V11`**（`V7` 建 4 张翻译表）—— 原写在 §1.1 / §1.3 / §三 判定表 / §三 预期结果 / §九 四处；② **重点标注 `V8 ~ V11` 是破坏性迁移**（`DROP COLUMN`），新增 §八 风险行、§5.1 备份警告、§六 回滚警告（"只回滚 `validate`，回滚不了已跑过的迁移；旧 jar 换回去也起不来"）、§5.2 顺序警告、§9.4 退出方案警告；③ 新增 §2.0 第 ⑤ 条"部署前确认备份已存在"；④ §三 判定表补"有 `V1` 但缺 `V2 ~ V11`"与"某条 `success=0`（若失败在 `V8 ~ V11` 可能已删列）"两行；⑤ **新增 §四 R5**：2026-09-22 全量重跑 `V1 ~ V11`（`Successfully applied 11 migrations` + `validate` 通过，16 张业务表 / 17 行 `SHOW TABLES`），兑现本节"每次新增 `V{n}` 之后都应重跑 R2"的规矩；⑥ §四 补注说明 R1/R2 的"13 张表"= 12 业务 + 1 记账表（历史记录保留原文不改）、§九 的"11 张表"为更早草稿数字；⑦ §5.3 补"启动日志应出现 Flyway 报告"、§5.4 补"实际打开详情页确认翻译表读得到内容"两条可判读信号；⑧ §三 补注 `V1__baseline.sql` 头部的 `DROP TABLE IF EXISTS` 在已有库上**不会执行**（`baseline-on-migrate` 只记标记），以免读者误以为现网会被删表。**⚠️ 未改动**：§二（`seq` 命令与引号 bug 记录）、§四 R1~R4 的原文、§九 的决策论述。 |
+| v1.4 | 2026-09-23 | **把 §四 的"每次新增 `V{n}` 后重跑 R2"固化成一条命令**：新增 `scripts/verify-migrations.sh`（建一次性 scratch 库 → Flyway 建全 `V1~V11` → 断言全 `success=1` / 业务表 16 张 / `validate` 通过 → 清理；绝不碰 `klearvoy_db`；带防空转下限）。§四 补注指向该脚本，并说明已挂进 CI（`migration-verify` job，MySQL service container）——补上"迁移 SQL 在自动化里从没跑过"的证据缺口。**⚠️ 未改动**：§一 / §二 / §三 / §五 / §六 / §八 / §九 的正文与 §四 R1~R5 的记录。 |
