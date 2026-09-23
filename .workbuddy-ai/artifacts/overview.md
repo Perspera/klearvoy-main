@@ -77,7 +77,9 @@
 
 ## 后续
 
-- **待 push 52 笔**（含本轮 21 笔；推送由你来做）。
+- **待 push**：用 `git rev-list --count origin/main..HEAD` 看当前笔数（推送由你来做）。
+  ⚠️ 这里**刻意不写死数字**——本轮我写了"52 笔"，而记下这个数字的提交本身又让它变成 53
+  （**自指数字必然过期**，与"数字一律当场跑"同一条）。
 - **你这边**：填好 `deploy/env.prod` 的 5 项后重跑 `./deploy/release.ps1 init -Yes`
   （`JWT_SECRET` 用 `openssl rand -base64 48`；`DB_PASSWORD` 别含 `'` `\` `#`）。
 - ⚠️ **服务器侧现在也会**为"键在、值为空"打出那条私有桶警告（此前只有本地 `release.ps1` 打）。
