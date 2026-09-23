@@ -131,3 +131,34 @@ Next.js，`/healthz` 会拿到 404 —— 那时探针就变成"永远失败"或
 | `Restart=` | `on-failure` | `always` | 与 CODE_WIKI §9.2.7 的建议一致；`always` 会把人工 `stop` 也拉起来 |
 
 若暂不迁移低权用户，把模板的 `User=klearvoy` 改回 `root` 即可，其余照用。
+
+### 用 `harden-server.sh` 消除这两处偏差（A2）
+
+上面偏差表里的"下次部署时手工做"，已脚本化为 `deploy/harden-server.sh`（**幂等**，可重复跑）：
+
+```bash
+# 在服务器上以 root 执行
+deploy/harden-server.sh check   --dry-run     # 只读体检：谁在跑 / SSH 现状 / 防火墙
+deploy/harden-server.sh harden  --dry-run     # 预览将要做的改动
+deploy/harden-server.sh harden                # 真正执行（每步都要 y 确认）
+```
+
+它做四件事（可用 `--only user,systemd,ssh,firewall` 只做其中几项）：
+
+| 项 | 做什么 | 幂等判据 |
+|---|---|---|
+| `user` | `useradd -r -s /usr/sbin/nologin klearvoy` + `chown -R klearvoy:klearvoy /opt/klearvoy` | `id -u klearvoy` 已存在则跳过 |
+| `systemd` | 用仓库模板替换 `klearvoy-backend.service` + `daemon-reload` + `restart` + **核验 MainPID 属主确实是 klearvoy** + readiness | 现网单元与模板逐字节一致则跳过 |
+| `ssh` | 写 `sshd_config.d/99-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → `reload` | drop-in 内容一致则跳过 |
+| `firewall` | **只核对 + 提示**（Vultr 组在云边缘，服务器内读不到）；加 `--public-ip <IP>` 时尽力探测 8080/3000 的对外可达性 | 只读 |
+
+**安全设计（别为"跑通"删掉）**：
+
+1. **SSH 加固前先证明密钥能用** —— `/root/.ssh/authorized_keys` 里找不到可用公钥时**拒绝执行**
+   （除非显式 `--allow-ssh-without-key`）。否则关掉密码登录 = 把自己锁在门外。
+2. **改 sshd 只 `reload`、不 `restart`**，脚本自身不做任何 `kill`；`sshd -t` 失败会自动删掉刚写的 drop-in。
+3. **所有被改文件先备份**到 `/root/klearvoy-harden-backup/<时间戳>/`，末尾打印逐条回滚命令。
+4. `--dry-run` 全程只打印不动手；替换 unit / 写 sshd 配置这类动作都要显式 `y` 确认。
+
+⚠️ **真机依赖**：`useradd` / `chown` / `systemctl` / `sshd` / `ufw` / `nc` 这几行**只能在真机跑**，
+CI 覆盖不到——CI 只跑 `bash -n` + `shellcheck -S warning` + `tests/harden-server-lib.test.sh` 的纯逻辑单测。

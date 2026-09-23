@@ -119,8 +119,9 @@ jobs:
         run: node scripts/check-migration-idempotency.mjs
 
   # deploy/ 下的上线脚本有 ~1900 行，此前零测试。这里加"能在无 cmd.exe、无真服务器的
-  # 前提下跑"的三道门禁：语法、shellcheck、release.sh 纯逻辑单测。真机步骤（scp/systemctl/
-  # nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，见 deploy/README.md。
+  # 前提下跑"的四道门禁：语法、shellcheck、release.sh 与 harden-server.sh 的纯逻辑单测。
+  # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
+  # 见 deploy/README.md。
   deploy:
     name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测)
     runs-on: ubuntu-latest
@@ -128,15 +129,22 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: bash 语法检查
-        run: bash -n deploy/release.sh
+        run: |
+          bash -n deploy/release.sh
+          bash -n deploy/harden-server.sh
 
       # ubuntu-latest runner 一般已预装 shellcheck；兜底装一次。
       - name: 确保 shellcheck 可用
         run: command -v shellcheck || sudo apt-get install -y shellcheck
 
       - name: shellcheck（-S warning）
-        run: shellcheck -S warning deploy/release.sh
+        run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh
 
       # 只测纯逻辑（env 解析 / 版本号 / usage 行范围防漂移）——不碰 cmd.exe、不连服务器。
       - name: release.sh 纯逻辑单测
         run: bash deploy/tests/release-lib.test.sh
+
+      # harden-server.sh 同理：只测纯逻辑（--only 解析 / 单元键提取 / sshd 生效指令抽取 /
+      # drop-in 内容 / usage 行范围）。真机步骤（useradd/systemctl/sshd -t/ufw）不在 CI 内，见 deploy/README.md。
+      - name: harden-server.sh 纯逻辑单测
+        run: bash deploy/tests/harden-server-lib.test.sh
