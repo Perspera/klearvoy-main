@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 两个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 三个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -224,3 +224,13 @@ jobs:
         run: |
           node scripts/check-deploy-next-steps.mjs --self-test
           node scripts/check-deploy-next-steps.mjs
+
+      # 原生命令的 stdout 留在成功流里，会**污染调用方的返回值**（OP-106）：
+      # `Invoke-External` 里少写 `| Out-Host` → `Build-Backend` 的返回值变成「Maven 全部
+      # stdout + jar 路径」的数组 → 一路传成"jar 路径"，最后报"找不到属性 Hash"。
+      # R1 查每处 `& cmd …` 是否显式改道（赋值或接管道），R2 查"被 `$x = Fn` 捕获的函数
+      # 是否泄漏"。两条判据独立：R1 能抓当前没有捕获方的潜伏引信，R2 能抓非原生命令来源。
+      - name: 原生命令输出改道守卫
+        run: |
+          node scripts/check-ps-native-output.mjs --self-test
+          node scripts/check-ps-native-output.mjs
