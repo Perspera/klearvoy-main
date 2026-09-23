@@ -83,16 +83,28 @@ public class AliOssUtil {
         }
     }
 
+    /**
+     * 某个配置值是否"真的可用"——空值、未解析的 {@code ${...}}、以及 {@code application.yml} 里的
+     * {@code your-} 形态占位符，都不算。
+     *
+     * <p><b>为什么抽成 static 单一来源</b>：这套判定原先在 {@link #isConfigured()} 与
+     * {@link #hasPrivateBucket()} 里各写了一遍，第三个使用点（{@code OssCredentialProductionCheck}
+     * 的生产启动自检）如果再抄一遍，就变成"同一口径三个实现点"——任一处漏改，都会让
+     * "生产拿占位符凭据静默跑 mock"这条缺陷从某个入口溜回来。
+     *
+     * <p>空白串按"未配置"处理（原实现用 {@code isEmpty()}；只有全空白值的行为变了，方向更严）。
+     */
+    public static boolean isUsableValue(String value) {
+        return value != null && !value.isBlank()
+            && !value.startsWith("${")
+            && !value.startsWith("your-");
+    }
+
     /** OSS 是否已配置（未配置时服务层应跳过真实 OSS 校验，保持 dev mock 流程可用）。对服务层公开。 */
     public boolean isConfigured() {
         // OP-47：同时排除 application.yml 的 your-access-key-id 形态占位符——
         // 此前占位符会被判定为"已配置"，客户端拿垃圾凭据初始化后所有 OSS 调用失败。
-        return accessKeyId != null && !accessKeyId.isEmpty()
-            && !accessKeyId.startsWith("${")
-            && !accessKeyId.startsWith("your-")
-            && accessKeySecret != null && !accessKeySecret.isEmpty()
-            && !accessKeySecret.startsWith("${")
-            && !accessKeySecret.startsWith("your-");
+        return isUsableValue(accessKeyId) && isUsableValue(accessKeySecret);
     }
 
     private OSS getClient() {
@@ -104,9 +116,7 @@ public class AliOssUtil {
 
     /** 是否配置了私有 bucket（占位符不算）。 */
     public boolean hasPrivateBucket() {
-        return privateBucketName != null && !privateBucketName.isBlank()
-            && !privateBucketName.startsWith("${")
-            && !privateBucketName.startsWith("your-");
+        return isUsableValue(privateBucketName);
     }
 
     /**

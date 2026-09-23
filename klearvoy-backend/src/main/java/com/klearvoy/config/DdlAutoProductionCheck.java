@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  * <p>告警落在 {@code com.klearvoy} logger 上，prod 下 root 级别为 INFO，因此会同时进
  * {@code logs/klearvoy-backend.log} 与只收 ERROR 的 {@code logs/klearvoy-backend-error.log}。
  *
- * <p>切换步骤见 {@code docx/Flyway现网核验与ddl-auto切换手顺.md}（§2.1 现网核验、§五 切换）。
+ * <p>切换步骤见 {@code docs/handbook/Flyway现网核验与ddl-auto切换手顺.md}（§2.1 现网核验、§五 切换）。
  */
 @Component
 public class DdlAutoProductionCheck implements CommandLineRunner {
@@ -60,7 +60,7 @@ public class DdlAutoProductionCheck implements CommandLineRunner {
                         + "与 Flyway 双轨演进会把库改成迁移脚本里没有的样子，"
                         + "下次部署做 schema 校验时才会在启动阶段失败。"
                         + "请给服务进程设置环境变量 JPA_DDL_AUTO=validate 后重启；"
-                        + "切换前先按 docx/Flyway现网核验与ddl-auto切换手顺.md §2.1 确认 "
+                        + "切换前先按 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §2.1 确认 "
                         + "flyway_schema_history 已写入 V1/BASELINE/success=1，通过后按 §五 操作。"
                         + "（本检查只报错不中断启动：「忘了设环境变量」不该把线上打挂，但它必须被看见。）",
                 PROD_PROFILE, DDL_AUTO_PROPERTY, actual, REQUIRED_DDL_AUTO);
