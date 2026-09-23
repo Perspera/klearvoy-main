@@ -752,7 +752,7 @@ Klearvoy 本地上线编排（deploy/release.ps1）
 用法：
   ./deploy/release.ps1 deploy    [选项]   # 构建 + 上传 + 上线（默认流程）
   ./deploy/release.ps1 plan      [选项]   # 只构建 jar + 远端只读预检，不改动线上
-  ./deploy/release.ps1 init      [选项]   # 首次部署：上传脚本/配置 + 远端系统初始化
+  ./deploy/release.ps1 init -Yes [选项]   # 首次部署：上传脚本/配置 + 远端系统初始化（-Yes 必加）
   ./deploy/release.ps1 verify             # 远端核验（只读）
   ./deploy/release.ps1 status             # 远端状态速查
   ./deploy/release.ps1 rollback           # 远端回滚到上一次备份
@@ -768,7 +768,7 @@ Klearvoy 本地上线编排（deploy/release.ps1）
   -ForceNpmCi         前端强制重装依赖
   -NoUpload           跳过构建与上传，直接用服务器 incoming/ 里已有的产物
   -DryRun             远端只打印动作、不做修改
-  -Yes                远端所有确认一律通过
+  -Yes                远端所有确认一律通过（init 必加：apt upgrade 的确认会卡住非交互会话）
   -Keep <N>           远端备份保留份数
   -OutDir <path>      本地暂存目录（默认 .workbuddy-ai/tmp/release）
 
