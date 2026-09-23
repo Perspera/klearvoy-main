@@ -97,11 +97,14 @@ logging:
 
 1. **复制模板**：
    ```bash
-   cp src/main/resources/application-dev.example.yml \
-      src/main/resources/application-dev.yml
+   # ⚠️ 目标是 klearvoy-backend/config/application-dev.yml，**不是** src/main/resources/ 下。
+   #    application.yml 用 `spring.config.import: optional:file:./config/application-dev.yml` 导入；
+   #    放进 resources/ 既不生效、又会被打进 jar（OP-27：jar 里曾含明文凭据）。
+   mkdir -p config
+   cp src/main/resources/application-dev.example.yml config/application-dev.yml
    ```
 
-2. **编辑 `application-dev.yml`**，填入以下配置：
+2. **编辑 `config/application-dev.yml`**，填入以下配置：
 
    | 配置项 | 示例值 | 说明 |
    |--------|--------|------|
@@ -110,7 +113,7 @@ logging:
    | `spring.datasource.password` | `xxx` | 数据库密码 |
    | `aliyun.oss.endpoint` | `oss-cn-guangzhou.aliyuncs.com` | OSS 区域节点 |
    | `aliyun.oss.bucket-name` | `your-bucket` | OSS 存储桶名称（公共读，存产品图/视频/普通文档） |
-  | `aliyun.oss.private-bucket-name` | `your-private-bucket` | **私有** bucket，存含密钥/凭据的敏感文档。必须是独立且 ACL=private 的桶——OSS 的 ACL 是桶级的，公共读桶里换前缀并不私有。留空则敏感文档上传被拒绝 |
+  | `aliyun.oss.private-bucket-name` | `your-private-bucket-name` | **私有** bucket，存含密钥/凭据的敏感文档。必须是独立且 ACL=private 的桶——OSS 的 ACL 是桶级的，公共读桶里换前缀并不私有。留空则敏感文档上传被拒绝 |
    | `aliyun.oss.access-key-id` | `LTAI...` | 阿里云 AK |
    | `aliyun.oss.access-key-secret` | `xxx` | 阿里云 SK |
    | `jwt.secret` | 至少 32 字符随机串 | JWT HMAC-SHA256 签名密钥 |
