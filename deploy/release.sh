@@ -205,6 +205,16 @@ env_require() {
   printf '%s' "$v"
 }
 
+# 「键存在」≠「值非空」——判"某项配了没"必须看**值**。
+# ⚠️ 别用 `env_get "$k" >/dev/null` 的**返回码**：env_get 只要求匹配到 `KEY=` 这一行
+#    （刻意与 systemd EnvironmentFile 同口径），对**空值**照样返回 0。用它判配置会让
+#    `KEY=`（空）被当成"已配置"，该报的警告被**静默跳过**。
+#    实测（2026-09-23）：`OSS_PRIVATE_BUCKET_NAME=` 时 release.sh 不警告，而 release.ps1 的
+#    `-not $map[...]`（PowerShell 里空串为假）**会**警告 → 两侧口径漂移，本机说没事、服务器说没事、
+#    运营上传时才炸。同一类判据错在 env_required_problems 上已修过一次，这里漏了。
+#    单测里有一条**白名单式接线守卫**：源码不许再出现 `env_get <KEY> >/dev/null` 这种形态。
+env_has_value() { [[ -n "$(env_get "${1:-}" 2>/dev/null || true)" ]]; }
+
 # 一次算清"必填项有哪些问题"，返回空格分隔的清单；全部正常时输出为空。
 # ⚠️ 必须判**值非空**，不能只看 env_get 的返回码：env_get 对 `KEY=`（空值）同样返回 0，
 #    只用返回码会让空值通过自检、直到更晚的 env_require 才炸 —— 而那时 init 已经跑完
@@ -957,7 +967,9 @@ EOF
   # 但必须被看见——否则首个踩到的是运营（上传含密钥的文档时才报错），
   # 而运营在交付压力下的绕行是"不勾敏感重传"，那一次会静默落进公共读桶。
   # ⚠️ 刻意**不**把 OSS_PRIVATE_BUCKET_NAME 加进上面的 for 循环 die 列表：缺它不该阻断部署。
-  if ! env_get OSS_PRIVATE_BUCKET_NAME >/dev/null 2>&1; then
+  # ⚠️ 判"配了没"用 env_has_value（判**值非空**），不用 env_get 的返回码——后者对 `KEY=` 空值
+  #    也返回 0，会让这条警告在最需要它的场景（键在、值为空）下**静默跳过**（见 env_has_value 注释）。
+  if ! env_has_value OSS_PRIVATE_BUCKET_NAME; then
     warn "${ENV_FILE} 未设 OSS_PRIVATE_BUCKET_NAME —— 含密钥/凭据的敏感文档将无法上传"
     warn "启用方式：OSS 控制台建一个 ACL=private 的独立桶，填入该键后重跑 init"
   fi
