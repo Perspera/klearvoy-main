@@ -90,6 +90,39 @@ ENV_FILE="$TMP/empty.env"
 eq "空值 → 退出码 1" "$( (env_require EMPTY) >/dev/null 2>&1; echo $?)" "1"
 ENV_FILE="$envfile"   # 还原，避免影响后续
 
+echo "== env_get 对空值仍返回 0（这正是自检曾漏判的根因）=="
+# 旧自检写成 `env_get "$k" >/dev/null || missing+=(...)`：env_get 只要求匹配到 "KEY=" 行，
+# 对 `KEY=`（空值）照样返回 0 → 空值通过自检，直到更晚的 env_require 才炸。
+# 把这条口径钉在这里：以后谁再想"用返回码判必填"，会先看到它。
+eq "env_get EMPTY → 返回码 0（空值不是错误）" \
+   "$(env_get EMPTY "$TMP/empty.env" >/dev/null 2>&1; echo $?)" "0"
+
+echo "== env_required_problems：缺失 / 空值 / 短密钥 / 危险字符 =="
+req="$TMP/req.env"
+JWT_OK='0123456789abcdef0123456789abcdef0123456789abcdef'   # 48 字符
+write_req() { # write_req <DB_PASSWORD> <JWT_SECRET>
+  printf 'DB_USERNAME=klearvoy\nDB_PASSWORD=%s\nOSS_ENDPOINT=oss-cn-guangzhou.aliyuncs.com\nOSS_BUCKET_NAME=pub\nOSS_ACCESS_KEY_ID=id\nOSS_ACCESS_KEY_SECRET=sec\nJWT_SECRET=%s\nCORS_ALLOWED_ORIGINS=https://www.klearvoy.com\n' "$1" "$2" >"$req"
+}
+ENV_FILE="$req"
+write_req 'Str0ng-Passw0rd' "$JWT_OK"
+eq "齐备且非空 → 无问题" "$(env_required_problems)" ""
+write_req '' "$JWT_OK"
+eq "空 DB_PASSWORD → 点名（2026-09-23 真机踩的就是这条）" "$(env_required_problems)" "DB_PASSWORD=空"
+# 一次报全：多个空值不该只报第一个（旧实现也是"跑到第 [10] 步一次只炸一个"）
+printf 'DB_USERNAME=klearvoy\nDB_PASSWORD=\nOSS_ENDPOINT=oss-cn-guangzhou.aliyuncs.com\nOSS_BUCKET_NAME=\nOSS_ACCESS_KEY_ID=\nOSS_ACCESS_KEY_SECRET=\nJWT_SECRET=\nCORS_ALLOWED_ORIGINS=https://www.klearvoy.com\n' >"$req"
+eq "多个空值 → 一次列全" "$(env_required_problems)" \
+   "DB_PASSWORD=空 OSS_BUCKET_NAME=空 OSS_ACCESS_KEY_ID=空 OSS_ACCESS_KEY_SECRET=空 JWT_SECRET=空"
+printf 'DB_USERNAME=klearvoy\nOSS_ENDPOINT=e\nOSS_BUCKET_NAME=pub\nOSS_ACCESS_KEY_ID=id\nOSS_ACCESS_KEY_SECRET=sec\nJWT_SECRET=%s\nCORS_ALLOWED_ORIGINS=https://x\n' "$JWT_OK" >"$req"
+eq "整键缺失也点名" "$(env_required_problems)" "DB_PASSWORD=空"
+write_req 'Str0ng-Passw0rd' 'short-secret'
+eq "JWT_SECRET 过短 → 点名（12 < 32）" \
+   "$(env_required_problems | grep -c 'JWT_SECRET 仅 12 字符')" "1"
+write_req 'pa#ss' "$JWT_OK"
+eq "DB_PASSWORD 含 # → 点名" "$(env_required_problems | grep -c 'DB_PASSWORD 含')" "1"
+write_req "pa'ss" "$JWT_OK"
+eq "DB_PASSWORD 含单引号 → 点名" "$(env_required_problems | grep -c 'DB_PASSWORD 含')" "1"
+ENV_FILE="$envfile"   # 还原，避免影响后续
+
 echo "== usage 行范围防漂移 =="
 # usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
 # 这里从**源码**里解析出那个行范围，再与"真实头部注释块末端"比对——比硬编码内容更耐改词。

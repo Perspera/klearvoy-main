@@ -154,6 +154,49 @@ function Read-EnvMap {
     return $map
 }
 
+function Assert-EnvProdReady {
+    param([Parameter(Mandatory)][string]$Path)
+    # 在**跑任何远端动作之前**校验本地 env.prod：缺项/空值在服务器上要等 init 跑到
+    # 「建库建用户」才炸，而那时 apt upgrade / swap 都做完了（2026-09-23 实测：6 个空值
+    # 一路跑到第 [10] 步，且一次只报一个）。
+    # 判据与远端 release.sh 的 env_required_problems() 保持一致；**远端仍是权威**
+    # （手工 `release.sh init --env-file …` 的路径不经过这里）。
+    $required = @(
+        'DB_USERNAME', 'DB_PASSWORD', 'OSS_ENDPOINT', 'OSS_BUCKET_NAME',
+        'OSS_ACCESS_KEY_ID', 'OSS_ACCESS_KEY_SECRET', 'JWT_SECRET', 'CORS_ALLOWED_ORIGINS'
+    )
+    $map = Read-EnvMap -Path $Path
+    $problems = @()
+    foreach ($k in $required) {
+        if (-not $map.ContainsKey($k) -or [string]::IsNullOrWhiteSpace($map[$k])) { $problems += "$k=空" }
+    }
+    if ($map['JWT_SECRET'] -and $map['JWT_SECRET'].Length -lt 32) {
+        $problems += "JWT_SECRET 仅 $($map['JWT_SECRET'].Length) 字符（HS256 要求 >= 32，否则首次签发 token 时抛 WeakKeyException）"
+    }
+    if ($map['DB_PASSWORD']) {
+        foreach ($c in @("'", '\', '#')) {
+            if ($map['DB_PASSWORD'].Contains($c)) {
+                $problems += "DB_PASSWORD 含 $c（要拼进 SQL，转义易错，见《部署手顺》4.2）"
+                break
+            }
+        }
+    }
+    if ($problems.Count -gt 0) {
+        $list = ($problems | ForEach-Object { "  - $_" }) -join "`n"
+        Fail @"
+deploy/env.prod 有问题，已在上传前中止（否则要等服务器跑完 apt/swap 才失败）：
+$list
+
+填好后重跑：./deploy/release.ps1 init -Yes
+模板见 deploy/env.prod.example。
+"@
+    }
+    if (-not $map['OSS_PRIVATE_BUCKET_NAME']) {
+        Write-Warn2 'env.prod 未设 OSS_PRIVATE_BUCKET_NAME —— 含密钥/凭据的敏感文档将无法上传（不阻断部署）'
+    }
+    Write-Ok "env.prod 必填项齐备且非空（$($required.Count) 项）"
+}
+
 # =============================================================================
 # 路径
 # =============================================================================
@@ -693,10 +736,12 @@ function Invoke-PlanOnly {
 
 function Invoke-Init {
     Assert-Preflight
+    $envProd = Join-Path $PSScriptRoot 'env.prod'
+    # 本地先校验：别等服务器把 apt upgrade / swap 都做完、跑到「建库建用户」才因空值中止
+    if (Test-Path -LiteralPath $envProd) { Assert-EnvProdReady -Path $envProd }
     Write-Step '首次部署：上传脚本与配置'
     Push-ReleaseScript
 
-    $envProd = Join-Path $PSScriptRoot 'env.prod'
     $serviceFile = Join-Path $PSScriptRoot 'systemd/klearvoy-backend.service'
     $nginxFile = Join-Path $PSScriptRoot 'nginx/klearvoy.conf'
 
