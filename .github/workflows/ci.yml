@@ -41,6 +41,56 @@ jobs:
           path: klearvoy-backend/target/surefire-reports/
           if-no-files-found: ignore
 
+  # ★ 迁移全量核验（R2/R5 的自动化落点）。
+  #
+  # 为什么需要它：后端单测用 H2 + `ddl-auto=create-drop` + **Flyway 关闭**（见各
+  # @SpringBootTest 的 @TestPropertySource），所以 **V1~V11 的迁移 SQL 在自动化里从来没跑过**
+  # —— 真实 MySQL 上"迁移跑得通、且跑完与实体一致"此前**零自动化证据**。而漂移只会在
+  # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
+  # 跑 `scripts/verify-migrations.sh`：空库建全 V1~V11 + `ddl-auto=validate`。
+  #
+  # 这是"每次新增 `V{n}__*.sql` 都重跑 R2"那条维护口径的自动化落点（手顺 §四）。
+  # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
+  migration-verify:
+    name: 迁移全量核验 (MySQL 8 + Flyway 全量 + validate)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_pw
+          # runner 经 TCP（127.0.0.1:3306）连服务容器，必须让 root 允许非 localhost 来源。
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -pci_root_pw"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # 脚本用 mysql 客户端建/查/删一次性 scratch 库；runner 通常自带，兜底装一次。
+      - name: 确保 mysql 客户端可用
+        run: if ! command -v mysql >/dev/null; then sudo apt-get update && sudo apt-get install -y mysql-client; fi
+
+      - name: 空库建全 + validate
+        env:
+          MVN: mvn
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: ci_root_pw
+        run: bash scripts/verify-migrations.sh
+
   web:
     name: 前端检查 (Node 20 + lint/build/test)
     runs-on: ubuntu-latest

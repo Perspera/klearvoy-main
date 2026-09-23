@@ -21,3 +21,7 @@ klearvoy-web/lib/api-types.ts text eol=lf
 # 且错误信息完全不指向"行尾"，是最费时间的一类排查。
 # 用 `text eol=lf` 钉住：连"编辑器写回 CRLF 再 add"也会被归一成 LF。
 deploy/release.sh text eol=lf
+
+# 迁移全量核验脚本：同一坑——它既在本机 Git Bash 跑，也由 CI（Linux runner）用 `bash` 跑，
+# 带 CRLF 会在 Linux 上报 `$'\r': command not found`。钉成 LF。
+scripts/verify-migrations.sh text eol=lf
