@@ -784,7 +784,14 @@ function Invoke-Init {
     Write-Host ''
     Write-Host '初始化完成。接下来：' -ForegroundColor Green
     Write-Host '  1) ./deploy/release.ps1 plan        # 先只读预检：本次跑哪些迁移、有无破坏性'
-    Write-Host '  2) ./deploy/release.ps1 deploy      # 上线（空库首装判为 ok，无需 -AllowDestructive）'
+    # ⚠️ 这一行**不能写死结论**（OP-105）。原先是"（空库首装判为 ok，无需 -AllowDestructive）"，
+    #    而《部署手顺》§0.3 的现网快照写着：线上**尚无** flyway_schema_history，首次部署会依次
+    #    跑 V2~V11，其中 **V8~V11 是 DROP COLUMN** → `plan` 必然给出 destructive，`deploy` 会
+    #    **直接拒绝**。于是那句"无需"把操作者引向一次注定被拒的命令，而且它与另外三处互相矛盾：
+    #    《上线脚本使用手顺》§2.4（"必须加 -AllowDestructive"）、`release.sh` 自己的收尾提示
+    #    （"仅当 plan 判为 destructive 才需加"）、以及本文件 `plan` 的输出（"上线需加"）。
+    #    → 结论一律由 `plan` 出，这里只指向它，措辞与 release.sh 保持一致（别再各写一份）。
+    Write-Host '  2) ./deploy/release.ps1 deploy      # 上线；仅当 plan 判为 destructive 才需加 -AllowDestructive'
     Write-Host '  3) 域名与 HTTPS：服务器上 certbot certonly --webroot -w /var/www/certbot -d klearvoy.com -d www.klearvoy.com'
     Write-Host '     ⚠️ 别用 certbot --nginx：它会改写服务器上的 klearvoy.conf，见《部署手顺》§14.2'
 }
