@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // =============================================================================
-// 守卫：PowerShell 原生命令的 stdout 不得留在成功流里 —— 它会污染调用方的返回值。
+// 守卫：PowerShell 调用原生命令的卫生 —— 输出改道 / 远端出口 / 编码与错误偏好
 //
 // 为什么需要它
 // ------------
@@ -16,6 +16,11 @@
 // 两个易错点：① 症状与根因隔了 3 层调用，报错行（`Get-LocalSha256`）完全指不到 `Invoke-External`；
 // ② "数组→[string] 用空格拼接"让失败看起来像"路径写错了"，而不是"类型错了"。
 //
+// 第二个实例（同日，OP-107）：`Get-RemotePlan` 里 `$lines = & ssh @a 2>&1` 在
+// `$ErrorActionPreference = 'Stop'` 下**一抛就结束**，后面的 `PLAN_*` 解析根本没机会跑；
+// 而且远端中文被按本机 GBK 解码，报错原文成了 `鏈涓婄嚎浼氭墽琛?4 涓?...`。
+// 于是远端调用收敛到唯一出口 `Invoke-RemoteTool`，由它统一改口径 + 放宽错误偏好。
+//
 // 判据
 // ----
 // R1（逐处）本目录每个 .ps1 里的每处 `& <cmd> …` 都必须**显式改道**：要么被赋值
@@ -23,6 +28,11 @@
 //    **即使当前没有任何调用方在捕获返回值** —— 那是引信，不是"暂时没事"。
 // R2（整体）把"泄漏"沿调用图传递（自身有裸原生命令 / 有 `Write-Output` / 调用了泄漏函数），
 //    凡是**被 `$x = Fn` 形式捕获**的函数都不得泄漏。R1 只覆盖原生命令这一种泄漏来源，R2 兜住其余。
+// R3（出口）`& ssh` / `& scp` 只许出现在统一出口 `Invoke-RemoteTool` 里。理由：出口负责
+//    两件本机环境特有的脏活（见 R4），散落调用就一定漏掉其中一件。
+// R4（出口内容）出口本身必须**真的**做到三件事：① 把 `[Console]::OutputEncoding` 设为 UTF-8；
+//    ② 把 `$ErrorActionPreference` 放宽到 `Continue`/`SilentlyContinue`；③ 在 `finally` 里
+//    把两者都恢复。⚠️ 只查"出口存在"是不够的 —— 一个空壳出口能让 R3 全绿而问题照旧。
 //
 // ⚠️ 这是启发式（自己按括号配平切函数体 + 按词匹配调用关系，不引 PowerShell 解析器）。
 //    为了让"解析失效"不变成"静默全绿"，有：① `--self-test`；② 防空转下限 `FLOOR`
@@ -38,15 +48,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const SCAN_DIR = join(REPO_ROOT, 'deploy');
 
-// release.ps1 当前有 34 个函数 / 5 处原生命令调用 / 8 个"被捕获"的函数。
+// 远端调用的统一出口（R3 / R4 的判据锚点）。改名字要同步改这里。
+const REMOTE_WRAPPER = 'Invoke-RemoteTool';
+const REMOTE_CMD_RE = /^(?:ssh|scp)(?:\.exe)?$/i;
+
+// release.ps1 当前有 35 个函数 / 3 处原生命令调用 / 10 个"被捕获"的函数 / 4 处远端出口调用。
 // 低于下限说明**解析失效**，而不是"这些东西变少了"。真要调低，请把新数一并写进注释。
-const FLOOR = { functions: 30, nativeCalls: 4, captured: 3 };
+// ⚠️ `nativeCalls` 由 5 降到 3 是**收敛**的结果（OP-107 把 `& ssh`/`& scp` 的 4 处收进出口，
+//    出口内部只剩 2 处 `& $Exe`，加上 `Invoke-External` 的 1 处），不是"漏扫"。
+const FLOOR = { functions: 30, nativeCalls: 3, captured: 3, wrapperCalls: 3 };
 
 // ---------------------------------------------------------------------------
 // 把「字符串字面量」与「注释」替换成空格（保留换行与长度）。
 // 不这么做的话，`-What 'a & b'`、`# & cmd` 这类文本会被当成真的原生命令调用。
+// `keepStrings = true` 时**只剥注释**：R4 要读 `$ErrorActionPreference = 'Continue'`
+// 里的那个字面量，把字符串也涂白就分不出 'Continue' 与 'Stop' 了。
+// ⚠️ 两种模式都保持"长度与换行不变"，所以同一个偏移量在两种结果里指向同一处。
 // ---------------------------------------------------------------------------
-function blankOut(text) {
+function blankOut(text, keepStrings = false) {
   const out = text.split('');
   const n = text.length;
   let i = 0;
@@ -81,7 +100,7 @@ function blankOut(text) {
         }
         k++;
       }
-      blank(i, k);
+      if (!keepStrings) blank(i, k);
       i = k;
       continue;
     }
@@ -96,7 +115,7 @@ function blankOut(text) {
         }
         k++;
       }
-      blank(i, k);
+      if (!keepStrings) blank(i, k);
       i = k;
       continue;
     }
@@ -143,7 +162,8 @@ function logicalLines(blank) {
 }
 
 // `&` 后面必须跟空白 + 变量/命令/括号：这样 `2>&1`、`2>$null`、`&&` 都不会被误认。
-const NATIVE_RE = /&[ \t]+[$A-Za-z(]/g;
+// 捕获组是被调用的那个 token（`ssh` / `scp` / `$Exe` …），R3 靠它判"是不是远端命令"。
+const NATIVE_RE = /&[ \t]+([$A-Za-z(][\w$.\-]*)/g;
 // 赋值：`=` 且左右不是比较运算符（`==` / `!=` / `>=` / `<=`）。`+=` 算赋值。
 const ASSIGN_RE = /(?:^|[^=!<>])=(?!=)/;
 
@@ -156,7 +176,13 @@ function scanNativeLines(blank) {
       const at = m.index;
       const assigned = ASSIGN_RE.test(text.slice(0, at));
       const piped = /\|(?![|])/.test(text.slice(at));
-      found.push({ line, assigned, piped, snippet: text.trim().slice(0, 90) });
+      found.push({
+        line,
+        cmd: m[1],
+        assigned,
+        piped,
+        snippet: text.trim().slice(0, 90),
+      });
     }
   }
   return found;
@@ -174,23 +200,88 @@ function extractFunctions(blank) {
     } catch {
       continue;
     }
+    const line = blank.slice(0, m.index).split('\n').length;
+    const body = blank.slice(braceStart, bodyEnd + 1);
     funcs.push({
       name: m[1],
-      line: blank.slice(0, m.index).split('\n').length,
-      body: blank.slice(braceStart, bodyEnd + 1),
+      line,
+      // 函数体的**偏移区间**：R4 要用同一区间去读"只剥注释"的那份文本
+      bodyStart: braceStart,
+      bodyEnd,
+      endLine: line + body.split('\n').length - 1,
+      body,
     });
   }
   return funcs;
 }
 
+// R4：出口函数必须真的设了编码、放宽了错误偏好，并在 finally 里都恢复。
+// 只查"函数存在"是不够的 —— 一个空壳出口能让 R3 全绿而缺陷照旧。
+function checkRemoteWrapper(blankNoStrings, funcs) {
+  const problems = [];
+  const w = funcs.find((f) => f.name === REMOTE_WRAPPER);
+  if (!w) {
+    problems.push(`找不到远端调用出口 ${REMOTE_WRAPPER}()`);
+    return problems;
+  }
+  const body = blankNoStrings.slice(w.bodyStart, w.bodyEnd + 1);
+
+  // ⚠️ 判据是"右值必须提到 UTF"，不能只判 `[Console]::OutputEncoding =` ——
+  //    否则 finally 里的**恢复**行（`= $enc0`）会把"没设编码"这个残缺陷掩盖过去。
+  if (!/\[Console\]::OutputEncoding\s*=\s*[^\r\n]*\bUTF/i.test(body)) {
+    problems.push(`${REMOTE_WRAPPER}() 没有把 [Console]::OutputEncoding 设为 UTF-8（远端 UTF-8 会被按本机 GBK 解成乱码）`);
+  }
+  if (!/\$ErrorActionPreference\s*=\s*['"](?:Continue|SilentlyContinue)['"]/.test(body)) {
+    problems.push(`${REMOTE_WRAPPER}() 没有把 $ErrorActionPreference 放宽到 Continue/SilentlyContinue（EAP=Stop 下 2>&1 的第一条 stderr 就会终止整个调用）`);
+  }
+
+  let restore = false;
+  const re = /\bfinally\b/g;
+  let m;
+  while ((m = re.exec(body)) !== null) {
+    const brace = body.indexOf('{', m.index);
+    if (brace === -1) continue;
+    let end;
+    try {
+      end = matchBracket(body, brace);
+    } catch {
+      continue;
+    }
+    const blk = body.slice(brace, end + 1);
+    if (/\[Console\]::OutputEncoding\s*=/.test(blk) && /\$ErrorActionPreference\s*=/.test(blk)) {
+      restore = true;
+      break;
+    }
+  }
+  if (!restore) {
+    problems.push(`${REMOTE_WRAPPER}() 的 finally 里没有把 [Console]::OutputEncoding 与 $ErrorActionPreference 都恢复（会污染后续本地命令的输出）`);
+  }
+  return problems;
+}
+
 export function audit(text) {
   const blank = blankOut(text);
+  const blankNoStrings = blankOut(text, true);
   const funcs = extractFunctions(blank);
   const names = new Set(funcs.map((f) => f.name));
 
   // ---- R1：逐处原生命令必须显式改道 ----
   const nativeLines = scanNativeLines(blank);
   const r1 = nativeLines.filter((x) => !x.assigned && !x.piped);
+
+  // ---- R3：ssh/scp 只许出现在统一出口里 ----
+  const r3 = nativeLines
+    .filter((x) => REMOTE_CMD_RE.test(x.cmd))
+    .filter((x) => {
+      const owner = funcs.find((f) => f.line <= x.line && x.line <= f.endLine);
+      return !owner || owner.name !== REMOTE_WRAPPER;
+    });
+
+  // ---- R4：出口本身必须做全三件事 ----
+  const r4 = checkRemoteWrapper(blankNoStrings, funcs);
+
+  // ---- 出口调用点计数（防空转：出口被改名/删掉时这里会掉到 0）----
+  const wrapperCalls = (blank.match(/\bInvoke-RemoteTool\s+-Exe\b/g) || []).length;
 
   // ---- 泄漏传递（R2 用）----
   const writeOutput = new Set(funcs.filter((f) => /\bWrite-Output\b/.test(f.body)).map((f) => f.name));
@@ -237,6 +328,9 @@ export function audit(text) {
     nativeLines,
     r1,
     r2,
+    r3,
+    r4,
+    wrapperCalls,
     captured: [...captured].sort(),
     leaky: [...leaky].sort(),
     bareNative: [...bareNative].sort(),
@@ -271,6 +365,7 @@ function walk(dir) {
 
 function runSelfTest() {
   const problems = [];
+  const has = (arr, sub) => arr.some((s) => s.includes(sub));
 
   const bad = `
 function LeakNative {
@@ -332,12 +427,123 @@ $z = Wrap
     problems.push(`Write-Output 泄漏没抓到（实际 ${JSON.stringify(rw.r2)}）`);
   }
 
+  // ---- R3 / R4 ----
+  // 出口的"正确形状"（后续样例都以它为基准做减法）
+  const WRAPPER_OK = `
+function Invoke-RemoteTool {
+    param([string]$Exe, [string[]]$Arguments)
+    $enc0 = [Console]::OutputEncoding
+    $eap0 = $ErrorActionPreference
+    try {
+        [Console]::OutputEncoding = $script:Utf8
+        $ErrorActionPreference = 'Continue'
+        & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+    } finally {
+        [Console]::OutputEncoding = $enc0
+        $ErrorActionPreference = $eap0
+    }
+}
+`;
+
+  const r3bad = `
+function DoRemote {
+    param([string[]]$a)
+    & ssh @a | Out-Host
+}
+`;
+  const r3b = audit(r3bad);
+  if (r3b.r3.length !== 1) problems.push(`R3 坏样例没抓到（期望 1，实际 ${r3b.r3.length}）`);
+  if (r3b.r4.length !== 1) problems.push(`R3 坏样例应同时报「出口不存在」（实际 ${r3b.r4.length}）`);
+
+  const r3good = WRAPPER_OK + `
+function DoRemote {
+    param([string[]]$a)
+    Invoke-RemoteTool -Exe 'ssh' -Arguments $a
+}
+`;
+  const r3g = audit(r3good);
+  if (r3g.r3.length !== 0) problems.push(`R3 好样例被误报（${JSON.stringify(r3g.r3)}）`);
+  if (r3g.r4.length !== 0) problems.push(`R4 好样例被误报（${JSON.stringify(r3g.r4)}）`);
+  if (r3g.wrapperCalls !== 1) problems.push(`出口调用点计数错（期望 1，实际 ${r3g.wrapperCalls}）`);
+
+  // R4-a：出口没设编码
+  const noEnc = `
+function Invoke-RemoteTool {
+    param([string]$Exe, [string[]]$Arguments)
+    $eap0 = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+    } finally {
+        $ErrorActionPreference = $eap0
+    }
+}
+`;
+  const rn = audit(noEnc);
+  if (!has(rn.r4, 'OutputEncoding')) problems.push(`R4 没抓到「出口没设编码」（实际 ${JSON.stringify(rn.r4)}）`);
+
+  // R4-b：出口把错误偏好留着 Stop
+  const eapStop = `
+function Invoke-RemoteTool {
+    param([string]$Exe, [string[]]$Arguments)
+    $enc0 = [Console]::OutputEncoding
+    $eap0 = $ErrorActionPreference
+    try {
+        [Console]::OutputEncoding = $script:Utf8
+        $ErrorActionPreference = 'Stop'
+        & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+    } finally {
+        [Console]::OutputEncoding = $enc0
+        $ErrorActionPreference = $eap0
+    }
+}
+`;
+  const re2 = audit(eapStop);
+  if (!has(re2.r4, 'ErrorActionPreference')) {
+    problems.push(`R4 没抓到「错误偏好没放宽」（实际 ${JSON.stringify(re2.r4)}）`);
+  }
+  if (re2.r4.length !== 1) problems.push(`R4「错误偏好没放宽」样例应只报 1 条（实际 ${re2.r4.length}）`);
+
+  // R4-d：出口只剩 finally 里的恢复行、真正的"设编码"被删掉
+  // （这是 M10 变异暴露出的洞：只判 `[Console]::OutputEncoding =` 会被恢复行骗过）
+  const setRemoved = `
+function Invoke-RemoteTool {
+    param([string]$Exe, [string[]]$Arguments)
+    $enc0 = [Console]::OutputEncoding
+    $eap0 = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+    } finally {
+        [Console]::OutputEncoding = $enc0
+        $ErrorActionPreference = $eap0
+    }
+}
+`;
+  const rs = audit(setRemoved);
+  if (!has(rs.r4, 'UTF-8')) problems.push(`R4 没抓到「设编码被删、只剩恢复行」（实际 ${JSON.stringify(rs.r4)}）`);
+
+  // R4-c：出口没有 finally 恢复
+  const noRestore = `
+function Invoke-RemoteTool {
+    param([string]$Exe, [string[]]$Arguments)
+    [Console]::OutputEncoding = $script:Utf8
+    $ErrorActionPreference = 'Continue'
+    & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+}
+`;
+  const rr = audit(noRestore);
+  if (!has(rr.r4, 'finally')) problems.push(`R4 没抓到「finally 没恢复」（实际 ${JSON.stringify(rr.r4)}）`);
+
   if (problems.length) {
     console.error('✗ 自检失败：');
     for (const p of problems) console.error('    ' + p);
     return 1;
   }
-  console.log('✓ 自检通过（R1 坏样例 1 / 好样例 0；R2 坏样例 1 / 好样例 0；注释与续行不误报）');
+  console.log(
+    '✓ 自检通过（R1 坏 1 / 好 0；R2 坏 1 / 好 0；R3 坏 1 / 好 0；' +
+      'R4 四种残缺陷各抓到；注释与续行不误报）'
+  );
   return 0;
 }
 
@@ -353,34 +559,45 @@ function main() {
   let fnTotal = 0;
   let nativeTotal = 0;
   let capturedTotal = 0;
+  let wrapperTotal = 0;
   const allR1 = [];
   const allR2 = [];
+  const allR3 = [];
+  const allR4 = [];
   for (const f of files) {
     const rel = relative(REPO_ROOT, f).split(sep).join('/');
     const r = audit(readFileSync(f, 'utf8'));
     fnTotal += r.functions.length;
     nativeTotal += r.nativeLines.length;
     capturedTotal += r.captured.length;
+    wrapperTotal += r.wrapperCalls;
     for (const x of r.r1) allR1.push({ ...x, file: rel });
     for (const n of r.r2) allR2.push({ file: rel, func: n });
+    for (const x of r.r3) allR3.push({ ...x, file: rel });
+    for (const s of r.r4) allR4.push({ file: rel, msg: s });
   }
 
   console.log(
     `扫描 ${files.length} 个 .ps1 / ${fnTotal} 个函数 / ${nativeTotal} 处原生命令调用 / ` +
-      `${capturedTotal} 个被捕获的函数`
+      `${capturedTotal} 个被捕获的函数 / ${wrapperTotal} 处远端出口调用`
   );
 
-  if (fnTotal < FLOOR.functions || nativeTotal < FLOOR.nativeCalls || capturedTotal < FLOOR.captured) {
+  if (
+    fnTotal < FLOOR.functions ||
+    nativeTotal < FLOOR.nativeCalls ||
+    capturedTotal < FLOOR.captured ||
+    wrapperTotal < FLOOR.wrapperCalls
+  ) {
     console.error(
       `✗ 扫描量低于下限（函数 ${fnTotal}/${FLOOR.functions}、原生命令 ${nativeTotal}/${FLOOR.nativeCalls}、` +
-        `被捕获 ${capturedTotal}/${FLOOR.captured}）——\n` +
+        `被捕获 ${capturedTotal}/${FLOOR.captured}、远端出口调用 ${wrapperTotal}/${FLOOR.wrapperCalls}）——\n` +
         `  这更像"解析失效"而不是"这些构造变少了"。别把下限调低来让它变绿：先查解析。`
     );
     process.exit(1);
   }
 
-  if (allR1.length === 0 && allR2.length === 0) {
-    console.log('✓ 没有「原生命令 stdout 留在成功流里」的裸调用，也没有「被捕获的函数发生泄漏」');
+  if (allR1.length === 0 && allR2.length === 0 && allR3.length === 0 && allR4.length === 0) {
+    console.log('✓ 原生命令输出全部显式改道；被捕获的函数无泄漏；ssh/scp 只走统一出口且出口三件事齐全');
     process.exit(0);
   }
 
@@ -392,8 +609,18 @@ function main() {
     console.error(`✗ R2：有 ${allR2.length} 个「被 $x = Fn 捕获」的函数会把子进程/多余输出混进返回值：`);
     for (const x of allR2) console.error(`    ${x.file}  ${x.func}()`);
   }
-  console.error('  修法：在函数里把原生命令改成 `& cmd @args | Out-Host`（日志照样实时打印，但成功流为空）；');
-  console.error('        用 `$x = & cmd @args` 也行。别把调用方改成语句形式来绕过 —— 那是把引信留着。');
+  if (allR3.length > 0) {
+    console.error(`✗ R3：有 ${allR3.length} 处 ssh/scp 绕过了统一出口 ${REMOTE_WRAPPER}()：`);
+    for (const x of allR3) console.error(`    ${x.file}:${x.line}  ${x.snippet}`);
+  }
+  if (allR4.length > 0) {
+    console.error(`✗ R4：远端出口 ${REMOTE_WRAPPER}() 不完整：`);
+    for (const x of allR4) console.error(`    ${x.file}  ${x.msg}`);
+  }
+  console.error('  修法：原生命令改成 `& cmd @args | Out-Host`（日志照样实时打印，但成功流为空）；');
+  console.error('        ssh/scp 一律走 `Invoke-RemoteTool -Exe <ssh|scp> -Arguments $a [-Capture]`；');
+  console.error('        出口里必须设 [Console]::OutputEncoding=UTF8、放宽 $ErrorActionPreference，并在 finally 里恢复。');
+  console.error('        别把调用方改成语句形式来绕过 R2 —— 那是把引信留着。');
   process.exit(1);
 }
 
