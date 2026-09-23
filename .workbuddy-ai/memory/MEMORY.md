@@ -20,6 +20,7 @@
 | 段级 `loading.tsx` / 404 / 骨架屏 | `MEMORY-DETAIL.md` §段级 loading.tsx 与 404 |
 | 改提交信息 / 改写已提交的提交信息 | `MEMORY-DETAIL.md` §提交信息 |
 | 改跟踪表状态 / 编号 | 本文件 §仓库约定 + `docs/handbook/优化点.md`（`OP-nn` 唯一事实源） |
+| 图片存储 / 静态资源分发 | `docs/handbook/图片存储迁移方案.md`（方案，可执行）；决策过程与推翻过程在 `artifacts/决策备忘-图片存储选型.md` |
 
 ## 环境禁令
 
@@ -35,6 +36,8 @@
 - **随手产物一律落 `.workbuddy-ai/tmp/`**（**早已在 `.gitignore`**），**别落仓库根**——`_*` / `qa-*`
   这两个前缀**不**被忽略，`git add -A` 会把它们一起提交。⚠️ 该目录下**只有 `tmp/` 被忽略**；
   `memory/` 与 `artifacts/`（交付报告）**有意入仓**（2026-09-22 拍板），**别加忽略规则**。
+  ⚠️ 仓库根的 `deliverables/gstack/`（软件工坊 Expert 的交付报告落点，2026-09-23 起用）**不在
+  `.gitignore`**，`git add -A` 同样会带上——走该 Expert 流程时按它的规范落这里，别误落 `tmp/`。
 - **起后端必须显式给端口**（`server.port` 会被进程环境里的值顶掉）：
   `JAVA_HOME="D:\Developmenttools\jdk-21" ./mvnw.cmd -B spring-boot:run -Dspring-boot.run.arguments=--server.port=8080`。
   ⚠️ 代理起的后台进程**会随其回合结束而退出**——"8080 在跑 PID xxxx"到你接手时多半已不成立，
