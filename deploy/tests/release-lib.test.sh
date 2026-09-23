@@ -161,6 +161,43 @@ eq "DRY-RUN → 不写盘" \
    "$([[ -e "$bakroot/init-$INIT_TS/second.conf" ]] && echo wrote || echo skipped)" "skipped"
 DRY_RUN=0
 
+echo "== is_destructive_ddl：破坏性 DDL 判据（含 MySQL 裸 DROP 写法）=="
+# 这道门守的是**不可逆**的数据丢失，两个方向的代价不对称：
+#   漏判（该拦没拦）= 真丢数据；误判（不该拦拦了）= 让人习惯性加 --allow-destructive。
+# 原先只认 `DROP <关键词>`，而 **MySQL 允许省略 COLUMN**：`ALTER TABLE t DROP c` 会被静默放行。
+ddl_yn() { is_destructive_ddl "$1" && echo yes || echo no; }
+eq "裸 DROP（MySQL 合法写法，原实现漏判）" "$(ddl_yn 'ALTER TABLE t DROP c;')" "yes"
+eq "DROP COLUMN"     "$(ddl_yn 'ALTER TABLE t DROP COLUMN c;')" "yes"
+eq "DROP TABLE"      "$(ddl_yn 'DROP TABLE IF EXISTS t;')" "yes"
+eq "DROP INDEX"      "$(ddl_yn 'DROP INDEX idx ON t;')" "yes"
+eq "TRUNCATE"        "$(ddl_yn 'TRUNCATE TABLE t;')" "yes"
+# 大小写不敏感 + 跨行：迁移正文是多行 SQL，DROP 常在行首
+eq "小写 + 多行缩进" "$(ddl_yn $'ALTER TABLE t\n  drop c;')" "yes"
+# 反向：DROP 必须是**独立记号**，否则 `backdrop` / `drop_date` 这类标识符会误报
+eq "ADD COLUMN backdrop → 不报"  "$(ddl_yn 'ALTER TABLE t ADD COLUMN backdrop VARCHAR(10);')" "no"
+eq "drop_date 列名 → 不报"       "$(ddl_yn 'ALTER TABLE t ADD COLUMN drop_date DATE;')" "no"
+eq "普通建表 → 不报"             "$(ddl_yn 'CREATE TABLE t (id INT);')" "no"
+# 旧判据漏掉的**第二类**写法：`DROP FOREIGN KEY` 同样不含 COLUMN/TABLE/INDEX/DATABASE/CONSTRAINT
+eq "DROP FOREIGN KEY（旧判据同样漏判）" "$(ddl_yn 'ALTER TABLE t DROP FOREIGN KEY fk;')" "yes"
+# 有意保留的**已知误报**——钉住它们，是为了让"放宽/收窄判据"这个决定必须同时改这里，
+# 而不是某天被人悄悄收窄、把上面那条裸 DROP 的洞重新打开。
+# ① `DROP DEFAULT` 删的是默认值、不丢数据；② 字符串字面量里的 drop（判据不解析引号）。
+eq "已知误报（有意保留）：DROP DEFAULT"      "$(ddl_yn 'ALTER TABLE t ALTER COLUMN c DROP DEFAULT;')" "yes"
+eq "已知误报（有意保留）：字面量里的 drop"   "$(ddl_yn "SELECT 'drop down menu';")" "yes"
+# 防空转下限：正向控制项必须**全部**命中——否则"恒返回 no"的实现也能全绿。
+pos_hit=0
+for s in 'ALTER TABLE t DROP c;' 'ALTER TABLE t DROP COLUMN c;' 'DROP TABLE t;' \
+         'TRUNCATE TABLE t;' 'DROP INDEX i ON t;' 'ALTER TABLE t DROP FOREIGN KEY fk;'; do
+  is_destructive_ddl "$s" && pos_hit=$((pos_hit + 1))
+done
+eq "正向控制项命中数（防空转下限）" "$pos_hit" "6"
+
+# 接线守卫：判据抽成常量后，若函数体里又冒出一个本地正则，就是"改了 A 忘了 B"——
+# 常量再对也不生效。这里钉住"函数体真的调用 is_destructive_ddl"，且旧本地变量没复活。
+eq "release.sh 无残留 hard_re" "$(grep -c 'hard_re' "$SCRIPT")" "0"
+eq "check_pending_migrations 内调用 is_destructive_ddl 的次数" \
+   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" | grep -c 'is_destructive_ddl')" "2"
+
 echo "== usage 行范围防漂移 =="
 # usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
 # 这里从**源码**里解析出那个行范围，再与"真实头部注释块末端"比对——比硬编码内容更耐改词。

@@ -356,6 +356,33 @@ db_schema_state() {
   return 0
 }
 
+# --------------------- 破坏性 DDL 的判据（供检查与单测共用）------------------
+# ⚠️ **负向守卫必须枚举"所有能达成同一效果的写法"**（本仓 §其它教训，2026-09-22 固化）。
+#    原先只写 `DROP[[:space:]]+(COLUMN|TABLE|INDEX|DATABASE|CONSTRAINT)`，**要求 `DROP` 后必须
+#    跟一个关键词**；而 **MySQL 允许省略 `COLUMN`** —— `ALTER TABLE t DROP c` 是合法且常见的
+#    写法，会被判为"非破坏性" → **不加 --allow-destructive 也照跑**。
+#    ⚠️ 这是**潜伏**的洞，不是已发生的损失：实测现有 11 个迁移**没有**这种写法（命中的
+#    V1/V8/V9/V10/V11 全带关键词）。但代价不对称——这道门守的是**不可逆**的数据丢失
+#    （MySQL DDL 隐式提交、删掉的列只能靠备份恢复），**"假绿"比"报错"危险得多**：
+#    报错只是多敲一个参数，假绿是数据没了。
+#    改成"DROP 后跟任意记号"，但要求 DROP 前是**非标识符字符**：否则 `ADD COLUMN backdrop`、
+#    `drop_date` 这类标识符会误报（误报的代价是"让人习惯性加 --allow-destructive"，
+#    正是本仓最想避免的"安全门变成形式"）。
+# ⚠️ **已知残留（有意不绕）**：本判据**不解析引号、也不认识 `DROP DEFAULT`**，故
+#    ① 字符串字面量里的 `'drop down menu'`、② `ALTER COLUMN c DROP DEFAULT`（删默认值，
+#    不丢数据）都会**误报**。权衡是有意的：漏判 = 不可逆丢数据；误报 = 显式拒绝 +
+#    **把命中的 DDL 片段打印出来**（操作者一眼看出是假警报，一条命令即可带
+#    --allow-destructive 重跑）。**刻意不用"逐条匹配再过滤 DROP DEFAULT"的写法**：
+#    那会让判据与打印共用同一条正则（判据出错的爆炸半径变大）；现在两者**解耦**——
+#    打印正则写错顶多显示难看，不会让门失效。
+#    实测：换成这条之后，现有 11 个迁移的判定结果与旧正则**逐字一致**（不多不少）。
+DESTRUCTIVE_DDL_RE='(^|[^[:alnum:]_])DROP[[:space:]]+[^[:space:]]|TRUNCATE'
+# 打印用：把命中的 DDL 片段截出来给操作者看（上面那条只管"是不是"）。
+DESTRUCTIVE_DDL_SHOW_RE='(^|[^[:alnum:]_])DROP[[:space:]]+[^,;]*|TRUNCATE[^,;]*'
+
+# 供单测直接调用：一段迁移正文里是否含破坏性 DDL
+is_destructive_ddl() { grep -qiE "$DESTRUCTIVE_DDL_RE" <<<"$1"; }
+
 # 待跑迁移报告；有真·破坏性且未 --allow-destructive 时返回 1
 check_pending_migrations() {
   local jar="$1"
@@ -411,8 +438,7 @@ check_pending_migrations() {
   LAST_FRESH_DB=$fresh
 
   log "待跑迁移 ${#pending[@]} 个："
-  local body hard_re
-  hard_re='DROP[[:space:]]+(COLUMN|TABLE|INDEX|DATABASE|CONSTRAINT)|TRUNCATE'
+  local body
   for v in "${pending[@]}"; do
     body="$(jar_migration_body "$jar" "$v" 2>/dev/null || true)"
     # baseline 版本永不作为阻断项（见常量区注释）
@@ -421,17 +447,17 @@ check_pending_migrations() {
       continue
     fi
     if (( fresh )); then
-      if grep -qiE "$hard_re" <<<"$body"; then
+      if is_destructive_ddl "$body"; then
         log "  · ${v}（含 DROP，但目标库为空库首装，无数据可丢）"
       else
         log "  · ${v}"
       fi
       continue
     fi
-    if grep -qiE "$hard_re" <<<"$body"; then
+    if is_destructive_ddl "$body"; then
       hard+=("$v")
       warn "  ⚠️ 破坏性：${v}"
-      grep -m12 -oiE 'DROP[[:space:]]+(COLUMN|TABLE|INDEX|DATABASE|CONSTRAINT)[^,;]*|TRUNCATE[^,;]*' <<<"$body" \
+      grep -m12 -oiE "$DESTRUCTIVE_DDL_SHOW_RE" <<<"$body" \
         | sed 's/^/        /' || true
     elif grep -qiE 'MODIFY[[:space:]]+COLUMN|CHANGE[[:space:]]+COLUMN|RENAME[[:space:]]+TABLE' <<<"$body"; then
       soft+=("$v")
