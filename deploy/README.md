@@ -75,8 +75,19 @@ $b = [System.IO.File]::ReadAllBytes('deploy/release.ps1'); "$($b[0].ToString('X2
 
 ## nginx/klearvoy.conf
 
-Nginx 站点配置（80 段；443 与证书由 certbot 追加）。与《部署手顺》§8 内嵌配置同源，
-改动需两处同步（模板 + 手顺），或直接让手顺引用本文件。
+Nginx 站点配置的**唯一事实源**。含 **80 段**（ACME 校验 + 301 跳 HTTPS）与 **443 段**
+（TLS + 安全响应头）。《部署手顺》§8 已改为**引用本文件**、不再内嵌副本——此前两处各一份，
+改一处漏一处就会让"服务器上跑的"与"仓库里写的"长期不一致。
+
+⚠️ **证书与配置有先后依赖**：443 段引用了证书文件，证书不存在时 `nginx -t` 会直接失败。
+完整顺序与全新服务器的引导步骤见文件头部说明与《部署手顺》§8.1。
+**签发用 `certbot certonly --webroot`，不要用 `certbot --nginx`**——后者会改写本文件、
+与模板里已有的 443 段重复，且改写结果只活在服务器上（与 OP-43「部署真相入仓」相悖）。
+
+**安全响应头（OP-98）**：HSTS / X-Content-Type-Options / X-Frame-Options / Referrer-Policy /
+Permissions-Policy，以及 **Report-Only 模式的 CSP**（转强制的步骤写在模板对应位置）。
+⚠️ nginx 语义坑：location 里出现任何 `add_header` 就会清空继承来的头——`/_next/static/` 属这种情况，
+模板内有说明，属有意为之。
 
 红线：勿删 `/api/` 的 `X-Real-IP`（限流/审计取真实 IP）与 `X-Request-Id`（全链路串联）。
 
