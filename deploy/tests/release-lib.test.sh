@@ -123,6 +123,44 @@ write_req "pa'ss" "$JWT_OK"
 eq "DB_PASSWORD 含单引号 → 点名" "$(env_required_problems | grep -c 'DB_PASSWORD 含')" "1"
 ENV_FILE="$envfile"   # 还原，避免影响后续
 
+echo "== backup_before_overwrite：覆盖前留一份（模板头部与《部署手顺》§8.1 都要求先备份）=="
+# 线上站点正跑着 /etc/nginx/conf.d/klearvoy.conf，而 init 是**整体替换**它；
+# 原先是靠人手敲 `cp … .bak-$(date +%F)`，走脚本这条路时没人敲。把行为钉住。
+bakroot="$TMP/bakroot"
+BACKUP_DIR="$bakroot"
+INIT_TS="20260923_120000"
+DRY_RUN=0
+mkdir -p "$TMP/srv"
+printf 'listen 80;\n' >"$TMP/srv/klearvoy.conf"
+backup_before_overwrite "$TMP/srv/klearvoy.conf" >/dev/null 2>&1
+eq "有原文件 → 备份件存在" \
+   "$([[ -f "$bakroot/init-$INIT_TS/klearvoy.conf" ]] && echo yes || echo no)" "yes"
+eq "备份件与原文件逐字节相同" \
+   "$(cmp -s "$TMP/srv/klearvoy.conf" "$bakroot/init-$INIT_TS/klearvoy.conf" && echo same || echo diff)" "same"
+backup_before_overwrite "$TMP/srv/never-existed.conf" >/dev/null 2>&1
+eq "目标不存在 → 静默跳过（首次安装没有原文件）" \
+   "$([[ -e "$bakroot/init-$INIT_TS/never-existed.conf" ]] && echo wrote || echo skipped)" "skipped"
+# /etc/klearvoy/env 是 600 root:root：备份件若按 umask 落成 644，就等于凭空多一份可读的密钥副本。
+# ⚠️ **不能把期望值写死成 600**：本机 Git Bash 挂在 **noacl** 的 NTFS 上，模式位不可表达
+#    （实测 `chmod 600` / `700` / `777` 之后 `stat -c %a` **一律报 644**）→ 写死 600 会变成
+#    "本机永远红"。故断言**与源文件模式一致**：本机恒真（无判别力），但在 CI 的
+#    `ubuntu-latest` 上能抓到"用普通 `cp` 代替 `cp -a`"这个真实退化。
+printf 'JWT_SECRET=x\n' >"$TMP/srv/env"; chmod 600 "$TMP/srv/env" 2>/dev/null || true
+touch -d '2020-01-02 03:04:05' "$TMP/srv/env"
+backup_before_overwrite "$TMP/srv/env" >/dev/null 2>&1
+eq "备份件模式与源文件一致（不按 umask 放宽）" \
+   "$(stat -c '%a' "$bakroot/init-$INIT_TS/env" 2>/dev/null)" "$(stat -c '%a' "$TMP/srv/env")"
+# `cp -a` 保留 mtime，普通 `cp` 会把 mtime 刷成"现在" —— 这条在 noacl 的本机上**仍有判别力**，
+# 是"到底用的是 `cp -a` 还是 `cp`"的平台无关证据（实测源 1577905445 → 普通 cp 1790171176）。
+eq "备份件保留源 mtime（证明用的是 cp -a 而非 cp）" \
+   "$(stat -c '%Y' "$bakroot/init-$INIT_TS/env" 2>/dev/null)" "$(stat -c '%Y' "$TMP/srv/env")"
+DRY_RUN=1
+printf 'listen 8080;\n' >"$TMP/srv/second.conf"
+backup_before_overwrite "$TMP/srv/second.conf" >/dev/null 2>&1
+eq "DRY-RUN → 不写盘" \
+   "$([[ -e "$bakroot/init-$INIT_TS/second.conf" ]] && echo wrote || echo skipped)" "skipped"
+DRY_RUN=0
+
 echo "== usage 行范围防漂移 =="
 # usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
 # 这里从**源码**里解析出那个行范围，再与"真实头部注释块末端"比对——比硬编码内容更耐改词。
