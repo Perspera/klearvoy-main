@@ -73,6 +73,8 @@ $ErrorActionPreference = 'Stop'
 # =============================================================================
 $script:StepNo = 0
 $script:LastRemoteRc = 0      # 最近一次远端命令的退出码（见 Invoke-Remote 注释）
+$script:LastNativeRc = 0      # 最近一次经 Invoke-RemoteTool 调用的退出码
+$script:Utf8 = [System.Text.Encoding]::UTF8   # 远端一律 UTF-8；见 Invoke-RemoteTool 注释
 
 function Write-Log  { param([string]$m) Write-Host ("[{0}] {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) }
 function Write-Step { param([string]$m) $script:StepNo++; Write-Host ''; Write-Host ("=== [{0}] {1} ===" -f $script:StepNo, $m) -ForegroundColor Cyan }
@@ -258,6 +260,75 @@ function Resolve-Connection {
 # =============================================================================
 # SSH / SCP
 # =============================================================================
+
+# 远端调用（ssh / scp）的**唯一出口**：本仓所有 ssh/scp 都必须从这里走。
+# 它替调用方扛两件本机环境特有的脏活，缺一样 `plan` 都跑不完（OP-107）：
+#
+# ① 编码口径 —— 本机控制台默认 GBK，远端一律 UTF-8。
+#    `[Console]::OutputEncoding` 在本机实测是 `gb2312` / 代码页 936，而 PowerShell 5.1
+#    正是用它来**解码**子进程的 stdout/stderr。远端 `release.sh` 的中文是 UTF-8，
+#    按 GBK 解就成了 `鏈涓婄嚎浼氭墽琛?4 涓?*鐮村潖鎬ц縼绉?*锛歏8__…`（2026-09-23 真机原文）。
+#    判据不是"看着像乱码"，而是**可逆性**：把看到的那串按 GBK 编回字节、再按 UTF-8 解，
+#    能读出 `上线会执`、`破坏性迁` 这些真汉字 —— 反向成立才说明方向是"UTF-8 被当 GBK 读"。
+#    ⚠️ 只在远端调用前后改口径、并在 finally 里恢复：本地构建（Maven / npm）的输出走的是
+#    平台编码（Windows 上 Java 默认 `file.encoding` 也是 GBK），一起切成 UTF-8 反而会把
+#    它们的中文弄花 —— 这也是**不**把 `Invoke-External` 一起并进来的原因。
+#
+# ② 别让 stderr 中断本地流程 —— 全局 `$ErrorActionPreference = 'Stop'` + `2>&1`。
+#    `2>&1` 会把原生命令的 stderr 提升成 ErrorRecord；EAP=Stop 下**第一条 stderr 就终止**
+#    整个调用（异常类型 `RemoteException`、FQEID `NativeCommandError`，`Message` 就是那行
+#    stderr 原文 —— 真机 trap 打出的"未预期的错误：<stderr 原文>"正是这个形状）。
+#    而远端把"需要人工确认"写在 stderr 上是**正常设计**（`check_pending_migrations` 的
+#    "本次上线会执行 N 个破坏性迁移"就走 `err`），于是 `Get-RemotePlan` 里那句
+#    `$lines = & ssh @a 2>&1` 一抛，**后面的 `PLAN_*` 解析根本没机会跑**。
+#    ⚠️ 反证：`Invoke-External`（Maven / npm）用的是 `| Out-Host`、**没有** `2>&1`，
+#    而 npm 往 stderr 写警告是常态 —— 第 [8] 步照样跑过。所以"抛"是 `2>&1` 带来的，
+#    不是"有 stderr 就抛"。修法因此是"把 stderr 并进来 + 放宽 EAP"，**不是**"把 stderr 丢掉"
+#    （丢掉就看不见远端让我们先备份的那句警告了）。
+#
+# 输出形态：
+#   不带 -Capture：直接流式打到宿主（长任务能实时看进度，不会攒到最后一起吐）。
+#   带 -Capture  ：返回**字符串数组**（stderr 已并入）；退出码放 `$script:LastNativeRc`
+#                 —— 与 `$script:LastRemoteRc` 同套路，避免"函数返回值被退出码污染"。
+# 守卫：`node scripts/check-ps-native-output.mjs` 的 R3 / R4（CI 的 deploy job 会跑）。
+function Invoke-RemoteTool {
+    param(
+        [Parameter(Mandatory)][string]$Exe,
+        [Parameter(Mandatory)][string[]]$Arguments,
+        [switch]$Capture
+    )
+    $enc0 = $null
+    try { $enc0 = [Console]::OutputEncoding } catch { }
+    $eap0 = $ErrorActionPreference
+    $encChanged = $false
+    try {
+        try {
+            [Console]::OutputEncoding = $script:Utf8
+            $encChanged = $true
+        } catch {
+            # 输出被重定向到文件/管道时控制台句柄可能无效。这只是"中文显示得对不对"，
+            # 不该让整个上线流程挂掉 —— 降级为警告后继续。
+            Write-Warn2 "无法把控制台输出编码切到 UTF-8（$($_.Exception.Message)）：远端中文可能显示为乱码"
+        }
+        # 见上方 ②：EAP=Stop + 2>&1 会让第一条 stderr 终止整个调用。
+        $ErrorActionPreference = 'Continue'
+        # `[string]$_` 把 ErrorRecord（stderr）压成它的 Message 文本，与 stdout 行同型，
+        # 后面 `-match '^PLAN_VERDICT='` 这类判断才不会因为对象类型不同而失手。
+        if ($Capture) {
+            $out = @(& $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ })
+            $script:LastNativeRc = $LASTEXITCODE
+            return $out
+        }
+        & $Exe @Arguments 2>&1 | ForEach-Object { [string]$_ } | Out-Host
+        $script:LastNativeRc = $LASTEXITCODE
+    } finally {
+        # 恢复是"尽力而为"：每次调用开头都会重设，所以这里失败最多影响两次调用之间
+        # 本地命令的中文显示，不值得把整个流程炸掉。
+        if ($encChanged) { try { [Console]::OutputEncoding = $enc0 } catch { } }
+        $ErrorActionPreference = $eap0
+    }
+}
+
 function New-SshArgs {
     $a = @('-p', "$($script:SshPort)",
            '-o', 'BatchMode=yes',                 # 只走公钥；失败要快、要响，别卡在密码提示
@@ -282,10 +353,11 @@ function Invoke-Remote {
     $a += $RemoteCommand
     if ($Quiet) { $a = @('-q') + $a }
     Write-Log ("远端: {0}" -f $RemoteCommand)
-    # 同 OP-106：ssh 的 stdout 走宿主，别留在成功流里 —— 否则将来有人写
-    # `$out = Invoke-Remote …` 就会把远端整段日志当成返回值。
-    & ssh @a | Out-Host
-    $script:LastRemoteRc = $LASTEXITCODE
+    # 走统一出口（OP-107）：编码口径 + 不让远端 stderr 中断本地流程，都收在 Invoke-RemoteTool 里。
+    # 它同时满足 OP-106 的"输出必须显式改道"——内部是 `… | Out-Host`，本函数成功流保持为空，
+    # 于是将来有人写 `$out = Invoke-Remote …` 也不会把远端整段日志当成返回值。
+    Invoke-RemoteTool -Exe 'ssh' -Arguments $a
+    $script:LastRemoteRc = $script:LastNativeRc
     if ($script:LastRemoteRc -ne 0 -and -not $AllowFail) {
         Fail "远端命令失败（exit=$($script:LastRemoteRc)）：$RemoteCommand"
     }
@@ -303,9 +375,9 @@ function Copy-ToRemote {
     $a += "$($script:SshUser)@$($script:SshHost):$RemotePath"
     $sizeMb = [math]::Round((Get-Item -LiteralPath $LocalPath).Length / 1MB, 1)
     Write-Log ("上传 {0} ({1} MB) → {2}:{3}" -f (Split-Path -Leaf $LocalPath), $sizeMb, $script:SshHost, $RemotePath)
-    # 同 OP-106：scp 的 stdout 走宿主，别留在成功流里
-    & scp @a | Out-Host
-    if ($LASTEXITCODE -ne 0) { Fail "上传失败：$LocalPath → $RemotePath" }
+    # 同 OP-106 / OP-107：走统一出口 —— 输出显式改道到宿主，编码与 stderr 一并交给它
+    Invoke-RemoteTool -Exe 'scp' -Arguments $a
+    if ($script:LastNativeRc -ne 0) { Fail "上传失败：$LocalPath → $RemotePath" }
 }
 
 # 远端 sha256（用于"内容没变就跳过上传"）
@@ -316,9 +388,12 @@ function Get-RemoteSha256 {
     $a = New-SshArgs
     $a += "$($script:SshUser)@$($script:SshHost)"
     $a += "sha256sum '$RemotePath' 2>/dev/null | cut -d' ' -f1"
-    $out = & ssh @a 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $out) { return $null }
-    return ($out | Select-Object -First 1).Trim()
+    # 走统一出口（OP-107）。⚠️ 出口会把 stderr 并进返回值，所以这里**按哈希形状挑行**，
+    # 不能像原来那样"取第一行"—— 否则远端报个错，"第一行"就是那句错误文本，会被当成哈希。
+    # 挑不到就返回 $null：`Push-Artifact` 判 `if ($remoteHash -and …)`，方向是"重新上传"。
+    $out = Invoke-RemoteTool -Exe 'ssh' -Arguments $a -Capture
+    if ($script:LastNativeRc -ne 0 -or -not $out) { return $null }
+    return ($out | Where-Object { $_ -match '^[0-9a-f]{64}$' } | Select-Object -First 1)
 }
 
 function Get-LocalSha256 {
@@ -665,8 +740,11 @@ function Get-RemotePlan {
     $a += "$($script:SshUser)@$($script:SshHost)"
     $a += "bash '$($script:RemoteScript)' plan --staged-jar '$($script:RemoteIncoming)/$JarName'"
     Write-Log ("远端: bash {0} plan ..." -f $script:RemoteScript)
-    $lines = & ssh @a 2>&1
-    $rc = $LASTEXITCODE
+    # 走统一出口（OP-107）。这里必须把远端 stderr 也收进来 —— 远端把
+    # "本次上线会执行 N 个破坏性迁移"写在 stderr 上（`err`），那正是操作者最需要看到的一句；
+    # 而出口已经把 `$ErrorActionPreference` 放宽，stderr 不会再终止调用。
+    $lines = Invoke-RemoteTool -Exe 'ssh' -Arguments $a -Capture
+    $rc = $script:LastNativeRc
     $lines | ForEach-Object { Write-Host ("  " + $_) }
 
     $verdict = ($lines | Where-Object { $_ -match '^PLAN_VERDICT=' } | Select-Object -Last 1)

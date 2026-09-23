@@ -19,8 +19,9 @@
 // 引用数为 0 即违规。
 //
 // ⚠️ 这是**启发式**（自己按括号配平切函数体，不引 PowerShell 解析器），但它与本机
-//    PowerShell AST 的结果在 `deploy/release.ps1` 上**逐项一致**：34 个函数 / 17 个
-//    Mandatory 参数 / 1 处违规。为了让"解析失效"不变成"静默全绿"，下面有：
+//    PowerShell AST 的结果在 `deploy/release.ps1` 上**逐项一致**。⚠️ 数字是**时点量**，
+//    别当"现状"读：OP-104 修复前实测 34 个函数 / 17 个 Mandatory / 1 处违规；
+//    OP-107（同日）之后是 35 个函数 / 18 个 Mandatory / 0 处违规。为了让"解析失效"不变成"静默全绿"，下面有：
 //      ① `--self-test`：对一好一坏两个内联样例断言（坏样例必须被抓、好样例必须不报）；
 //      ② **防空转下限** `MIN_MANDATORY_PARAMS`：扫到的 Mandatory 参数总数低于下限即判失败
 //         （"失效的守卫比没有守卫更危险"——本仓 §守卫设计第 2 条）。
@@ -35,8 +36,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 const SCAN_DIR = join(REPO_ROOT, 'deploy');
 
-// release.ps1 当前有 17 个 Mandatory 参数。低于这个数说明**解析失效**，而不是"没有 Mandatory
-// 参数了"。真要把它降到 10 以下，请同步改这里（并把新数写进注释）。
+// release.ps1 当前有 18 个 Mandatory 参数（OP-107 之后）。低于这个数说明**解析失效**，
+// 而不是"没有 Mandatory 参数了"。真要把它降到 10 以下，请同步改这里（并把新数写进注释）。
 const MIN_MANDATORY_PARAMS = 10;
 
 // ---------------------------------------------------------------------------
@@ -194,8 +195,12 @@ export function audit(text) {
       const pname = nm[1];
       mandatoryTotal++;
       const outside = body.slice(0, parenStart) + body.slice(parenEnd + 1);
-      // $Name / ${Name} / $script:Name 都算引用
-      const useRe = new RegExp(`\\$(?:\\w+:)?\\{?${pname}\\}?\\b`, 'i');
+      // $Name / ${Name} / $script:Name 都算引用。
+      // ⚠️ `@Name` 也是**真正的引用**（splatting：`& cmd @Arguments` 就是在用 `$Arguments`）。
+      //    只认 `$Name` 会把"整个函数体只用 splat"的参数误判成"声明了没用过"——
+      //    而"会误报的守卫迟早被关掉"（§守卫设计 第 2 条）。
+      //    这条是 OP-107 新增 `Invoke-RemoteTool` 时踩出来的：它的函数体只用 `@Arguments`。
+      const useRe = new RegExp(`(?:\\$|@)(?:\\w+:)?\\{?${pname}\\}?\\b`, 'i');
       const uses = (outside.match(useRe) || []).length;
       const lineNo = text.slice(0, braceStart).split('\n').length;
       if (uses === 0) {
@@ -249,12 +254,27 @@ function Qux {
   if (rg.mandatoryTotal !== 2) {
     problems.push(`好样例的 Mandatory 计数错（期望 2，实际 ${rg.mandatoryTotal}）——解析可能失效`);
   }
+  // splatting（`@Name`）也算"用了" —— 这条是 OP-107 踩出来的误报，必须钉住
+  const splat = `
+function Splat {
+    param([Parameter(Mandatory)][string[]]$Args2)
+    & cmd @Args2
+}
+`;
+  const rsp = audit(splat);
+  if (rsp.mandatoryTotal !== 1) {
+    problems.push(`splatting 样例的 Mandatory 计数错（期望 1，实际 ${rsp.mandatoryTotal}）`);
+  }
+  if (rsp.offenders.length !== 0) {
+    problems.push(`splatting 样例被误报（${JSON.stringify(rsp.offenders)}）`);
+  }
+
   if (problems.length) {
     console.error('✗ 自检失败：');
     for (const p of problems) console.error('    ' + p);
     return 1;
   }
-  console.log('✓ 自检通过（坏样例被抓 1 处、好样例 0 误报、Mandatory 计数 2）');
+  console.log('✓ 自检通过（坏样例被抓 1 处、好样例 0 误报、splatting 0 误报、Mandatory 计数 2）');
   return 0;
 }
 
