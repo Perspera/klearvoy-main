@@ -100,6 +100,12 @@ LAST_PENDING_COUNT=0     # 待跑迁移个数
 LAST_HARD_COUNT=0        # 其中判定为破坏性的个数；-1 = 判不出来（未知）
 LAST_FRESH_DB=0          # 1 = 目标库无业务表（空库首装）
 
+# prod 强读的必填项（application-prod.yml 里无默认值）。放在常量区而不是内联进 cmd_init，
+# 是为了让 deploy/tests/release-lib.test.sh 能直接测这段判据。
+ENV_REQUIRED_KEYS=(DB_USERNAME DB_PASSWORD OSS_ENDPOINT OSS_BUCKET_NAME
+                   OSS_ACCESS_KEY_ID OSS_ACCESS_KEY_SECRET JWT_SECRET CORS_ALLOWED_ORIGINS)
+JWT_SECRET_MIN_LEN=32    # HS256 要求 ≥ 256 bit；短于此 jjwt 的 hmacShaKeyFor 抛 WeakKeyException
+
 # ------------------------------- 输出 ---------------------------------------
 _emit() {
   local lvl="$1"; shift
@@ -178,6 +184,31 @@ env_require() {
   fi
   [[ -n "$v" ]] || die "${ENV_FILE} 里 ${key} 是空值"
   printf '%s' "$v"
+}
+
+# 一次算清"必填项有哪些问题"，返回空格分隔的清单；全部正常时输出为空。
+# ⚠️ 必须判**值非空**，不能只看 env_get 的返回码：env_get 对 `KEY=`（空值）同样返回 0，
+#    只用返回码会让空值通过自检、直到更晚的 env_require 才炸 —— 而那时 init 已经跑完
+#    apt upgrade / swap 等前面的步骤，白白浪费一整轮（2026-09-23 实测：6 个空值一路跑到
+#    第 [10] 步「建库建用户」才停，且一次只报一个）。这里改成一次列全，让人一轮填完。
+env_required_problems() {
+  local k v out=()
+  for k in "${ENV_REQUIRED_KEYS[@]}"; do
+    v="$(env_get "$k" 2>/dev/null || true)"
+    [[ -n "$v" ]] || out+=("${k}=空")
+  done
+  v="$(env_get JWT_SECRET 2>/dev/null || true)"
+  if [[ -n "$v" ]] && (( ${#v} < JWT_SECRET_MIN_LEN )); then
+    out+=("JWT_SECRET 仅 ${#v} 字符（HS256 要求 ≥ ${JWT_SECRET_MIN_LEN}，否则首次签发 token 时抛 WeakKeyException）")
+  fi
+  v="$(env_get DB_PASSWORD 2>/dev/null || true)"
+  if [[ -n "$v" ]]; then
+    if [[ "$v" == *"'"* || "$v" == *'\'* || "$v" == *'#'* ]]; then
+      out+=("DB_PASSWORD 含 ' 或 \\ 或 #（要拼进 SQL，转义易错，见部署手顺 §4.2）")
+    fi
+  fi
+  if (( ${#out[@]} > 0 )); then printf '%s' "${out[*]}"; fi
+  return 0
 }
 
 # ------------------------------- 数据库 -------------------------------------
@@ -863,15 +894,14 @@ EOF
     warn "（该文件含 DB/OSS/JWT 密钥，绝不入仓；模板见 deploy/env.prod.example）"
     die "缺少 ${ENV_FILE}"
   fi
-  # 自检：prod 强读的必填项一个都不能少
-  local k missing=()
-  for k in DB_USERNAME DB_PASSWORD OSS_ENDPOINT OSS_BUCKET_NAME OSS_ACCESS_KEY_ID OSS_ACCESS_KEY_SECRET JWT_SECRET CORS_ALLOWED_ORIGINS; do
-    env_get "$k" >/dev/null 2>&1 || missing+=("$k")
-  done
-  if (( ${#missing[@]} > 0 )); then
-    die "${ENV_FILE} 缺少必填项：${missing[*]}（application-prod.yml 强读，缺了后端起不来）"
+  # 自检：prod 强读的必填项一个都不能少，且**值不能为空**（判据见 env_required_problems）。
+  # 这一步在"建库建用户"之前，所以问题会在这里一次报全，不会等到更晚才炸。
+  local problems
+  problems="$(env_required_problems)"
+  if [[ -n "$problems" ]]; then
+    die "${ENV_FILE} 必填项有问题：${problems}（application-prod.yml 强读、无默认值，缺了后端起不来）"
   fi
-  log "必填项自检通过（DB_* / OSS_* / JWT_SECRET / CORS_ALLOWED_ORIGINS 齐备）"
+  log "必填项自检通过（DB_* / OSS_* / JWT_SECRET / CORS_ALLOWED_ORIGINS 齐备且非空）"
 
   # 私有桶是"安全必需但非启动必需"：不阻断部署（缺了只是敏感文档上传被拒，fail-closed），
   # 但必须被看见——否则首个踩到的是运营（上传含密钥的文档时才报错），
