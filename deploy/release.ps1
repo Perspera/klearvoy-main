@@ -733,8 +733,10 @@ function Invoke-Init {
 
     Write-Host ''
     Write-Host '初始化完成。接下来：' -ForegroundColor Green
-    Write-Host '  1) ./deploy/release.ps1 deploy      # 首次上线（V1~V11 会全跑，含删列，需 -AllowDestructive）'
-    Write-Host '  2) 域名与 HTTPS：服务器上 certbot --nginx -d klearvoy.com -d www.klearvoy.com'
+    Write-Host '  1) ./deploy/release.ps1 plan        # 先只读预检：本次跑哪些迁移、有无破坏性'
+    Write-Host '  2) ./deploy/release.ps1 deploy      # 上线（空库首装判为 ok，无需 -AllowDestructive）'
+    Write-Host '  3) 域名与 HTTPS：服务器上 certbot certonly --webroot -w /var/www/certbot -d klearvoy.com -d www.klearvoy.com'
+    Write-Host '     ⚠️ 别用 certbot --nginx：它会改写服务器上的 klearvoy.conf，见《部署手顺》§14.2'
 }
 
 function Invoke-RemoteSimple {
