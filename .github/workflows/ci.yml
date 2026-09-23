@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + release.ps1 参数守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -198,3 +198,19 @@ jobs:
       # drop-in 内容 / usage 行范围）。真机步骤（useradd/systemctl/sshd -t/ufw）不在 CI 内，见 deploy/README.md。
       - name: harden-server.sh 纯逻辑单测
         run: bash deploy/tests/harden-server-lib.test.sh
+
+      # 本 job 里唯一的 node 步骤就是下面那个守卫：把版本显式钉住，不去赌 runner 镜像
+      # 恰好预装了 node（`web` / `docs` 两个 job 也是这个写法）。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # release.ps1 的静态守卫：`[Parameter(Mandatory)]` 声明了却从未在函数体内使用的参数，
+      # 会让调用点少传一个就**强制提示输入**（交互式看起来像卡住）。
+      # 2026-09-23 实测（OP-104）：`Get-RemotePlan` 的 `$JarPath` 就是这样，而 `plan` 子命令
+      # 正是裸调用 → `./deploy/release.ps1 plan` 一跑就要输入一个根本不参与逻辑的值。
+      # 零依赖 Node 脚本（不需要 npm ci）；`--self-test` 先跑，防止守卫本身失效还报绿。
+      - name: release.ps1 参数守卫
+        run: |
+          node scripts/check-ps-mandatory-params.mjs --self-test
+          node scripts/check-ps-mandatory-params.mjs
