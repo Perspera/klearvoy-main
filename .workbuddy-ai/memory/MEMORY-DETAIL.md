@@ -298,6 +298,18 @@
   `init` 必在 `nginx -t` 死"，核对《部署手顺》§0.3「现网现状快照」后**撤回**——站点
   `https://www.klearvoy.com/` 实测 **200**、证书已签发。**代码里的顺序关系 ≠ 线上当前状态**；
   本仓的现网现状就在 §0.3，**审部署类问题先读它**（这也是"报缺陷前先确认自己的数法"的又一例）。
+- ⚠️ **"声明了却没人用"的接口参数是活缺陷，不是风格问题**（2026-09-23，OP-104）：`release.ps1` 的
+  `Get-RemotePlan` 声明了 `[Parameter(Mandatory)]$JarPath` 却**从不引用**它，而 `plan` 子命令是
+  **裸调用** → 非交互式抛 `ParameterBindingException`（**报错里参数名是空的**，等于没告诉人该传什么）、
+  交互式**卡住等输入**。⚠️ 这类参数**现有检查全都发现不了**（shellcheck 不管 ps1，shell 单测也不解析
+  ps1）→ 改法是**删掉参数**（参数不存在就不可能再漏传），**不是补调用点**（那只让这一次不炸，下次
+  照样能漏）。守卫 `scripts/check-ps-mandatory-params.mjs`（零依赖 Node；CI 的 `deploy` job 已接线）。
+- ⚠️ **PowerShell AST 里 `[Parameter(Mandatory)]` 的"是否强制"不能按字面值判**（2026-09-23，同 OP-104）：
+  `NamedArgument.Argument.Extent.Text` 拿到的是字面量 **`'Mandatory'`**——既不是 `$null` 也不是 `$true`。
+  正确判据是"该命名参数**存在**，且其参数文本**不是 `$false`**"（`Mandatory=$false` 才算不强制）。
+  我一开始写 `-match 'true'` → **17 个 Mandatory 全被判成 0 个**；当时 Python 与 AST 两条路结果相反
+  （17 vs 0），**错的是 AST 那条**。→ **两个实现结果不一致时，别默认简单那个是对的**；两条独立实现
+  对账（本次 34 函数 / 17 Mandatory / 1 违规，逐项一致）是划算的。
 
 ## 提交信息（Conventional Commits）· 改写已提交提交的做法
 
