@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 三个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 四个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -239,3 +239,14 @@ jobs:
         run: |
           node scripts/check-ps-native-output.mjs --self-test
           node scripts/check-ps-native-output.mjs
+
+      # 上线脚本的**文件编码契约**（OP-108）。两件都是"错了不报错"的事：
+      # ① `.ps1` 含非 ASCII 却没有 UTF-8 BOM → PowerShell 5.1 按本机 ANSI(CP936) 读，
+      #    错位解码会**吃掉行尾换行**，把下一行语句并进上一行注释 —— 那行代码静默不执行，
+      #    而 `parse_errors` 仍是 0（实测：AST 的注释 token 文本里出现了下一行的代码）。
+      #    这类失败看起来像"修复没生效"，会把排查方向带偏。
+      # ② `.sh` 有 BOM → Linux 上 shebang 前多 3 字节，报 `bad interpreter: /usr/bin/env bash`。
+      - name: 脚本编码契约守卫（ps1 要 BOM / sh 不能有 BOM）
+        run: |
+          node scripts/check-script-encoding.mjs --self-test
+          node scripts/check-script-encoding.mjs
