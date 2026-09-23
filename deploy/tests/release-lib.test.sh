@@ -123,6 +123,25 @@ write_req "pa'ss" "$JWT_OK"
 eq "DB_PASSWORD 含单引号 → 点名" "$(env_required_problems | grep -c 'DB_PASSWORD 含')" "1"
 ENV_FILE="$envfile"   # 还原，避免影响后续
 
+echo "== env_has_value：「键存在」≠「值非空」（判"配了没"必须看值）=="
+# 同一类判据错在 env_required_problems 上修过一次，但 OSS_PRIVATE_BUCKET_NAME 那处仍写成
+# `! env_get KEY >/dev/null` —— 实测空值时 warn 被**静默跳过**，而 release.ps1 的
+# `-not $map[...]`（空串为假）是**会**警告的 → 两侧漂移。
+hv="$TMP/hv.env"
+printf 'PRESENT=value\nEMPTY=\n' >"$hv"
+ENV_FILE="$hv"
+eq "有值 → 真"     "$(env_has_value PRESENT && echo yes || echo no)" "yes"
+eq "空值 → 假（原实现漏的正是这一格）" "$(env_has_value EMPTY && echo yes || echo no)" "no"
+eq "整键缺失 → 假" "$(env_has_value NOPE && echo yes || echo no)" "no"
+eq "未给键名 → 假（不炸）" "$(env_has_value '' && echo yes || echo no)" "no"
+# 接线守卫（白名单式）：判"配了没"不许再用 env_get 的**返回码**——空值也返回 0。
+# 断言源码里**不存在** `env_get <大写键名> >/dev/null` 这种形态；多了就说明有人又写回去了。
+eq "release.sh 无用返回码判配置的写法" \
+   "$(grep -cE 'env_get[[:space:]]+[A-Z_]+[[:space:]]+>/dev/null' "$SCRIPT")" "0"
+eq "私有桶那处已改走 env_has_value" \
+   "$(grep -c 'env_has_value OSS_PRIVATE_BUCKET_NAME' "$SCRIPT")" "1"
+ENV_FILE="$envfile"   # 还原
+
 echo "== backup_before_overwrite：覆盖前留一份（模板头部与《部署手顺》§8.1 都要求先备份）=="
 # 线上站点正跑着 /etc/nginx/conf.d/klearvoy.conf，而 init 是**整体替换**它；
 # 原先是靠人手敲 `cp … .bak-$(date +%F)`，走脚本这条路时没人敲。把行为钉住。
