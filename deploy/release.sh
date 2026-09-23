@@ -94,6 +94,7 @@ LOG_FILE=""
 TMP_PATHS=()
 STEP_NO=0
 DEPLOY_TS=""
+INIT_TS=""        # init 这一轮的时间戳；覆盖服务器既有文件前用它给备份目录命名
 
 # check_pending_migrations 的结论（供 plan 子命令输出机器可读结果，供本地编排解析）
 LAST_PENDING_COUNT=0     # 待跑迁移个数
@@ -143,6 +144,24 @@ run() {
 
 # 需要判断返回值的探测命令走 probe（--dry-run 下返回「不存在」的语义由调用方定）
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# 覆盖服务器上的既有文件前先留一份。
+# 为什么需要它：`deploy/nginx/klearvoy.conf` 头部与《部署手顺》§8.1 都写着"**先备份**服务器上的
+# 现有配置——本模板**整体替换**该文件"，但 init 是在**原文件上 install**。线上站点正跑着那份
+# 配置，覆盖掉而新配置又有问题时（例如证书路径没改对）就回不去了——本仓的部署红线是"每步可回退"。
+# 备份落 ${BACKUP_DIR}/init-<时间戳>/，与 DB 备份同根，出事时只翻一个目录就够。
+# ⚠️ 用 `cp -a` 保留模式：`/etc/klearvoy/env` 是 600 root:root，备份件不能反而变宽。
+# 目标不存在时什么都不做（首次安装本来就没有"原文件"可备份）。
+# ⚠️ 备份失败**必须**中止（set -e + ERR trap 会兜住）——备不下来就不该覆盖。
+backup_before_overwrite() {
+  local dst="$1" dir="${BACKUP_DIR}/init-${INIT_TS}" base
+  [[ -e "$dst" ]] || return 0
+  base="$(basename "$dst")"
+  if (( DRY_RUN )); then log "DRY-RUN：会先备份 ${dst} → ${dir}/${base}"; return 0; fi
+  run mkdir -p "$dir"
+  run cp -a "$dst" "${dir}/${base}"
+  log "已备份 ${dst} → ${dir}/${base}"
+}
 
 on_err() {
   local code=$?
@@ -790,6 +809,9 @@ cmd_init() {
   step "前置检查"
   (( EUID == 0 )) || die "init 需要 root（sudo -i 后重跑）"
   have systemctl || die "没有 systemd，本脚本面向 Ubuntu 26.04"
+  # 本轮 init 的时间戳：覆盖 /etc/klearvoy/env、systemd unit、Nginx 配置前，
+  # backup_before_overwrite 用它给备份目录命名（同一个目录，不散落）。
+  INIT_TS="$(date '+%Y%m%d_%H%M%S')"
   # 只声明实际用到的变量：原先多声明的 disk_avail 从未被赋值/读取（磁盘可用量是在下面
   # 的 log 行里直接 `df` 内联取的），shellcheck 的 SC2034 会因此报 warning → 删掉。
   local mem_mb
@@ -883,6 +905,8 @@ EOF
   step "环境变量文件 ${ENV_FILE}"
   if [[ -n "$ENV_FILE_SRC" ]]; then
     [[ -f "$ENV_FILE_SRC" ]] || die "找不到 --env-file：${ENV_FILE_SRC}"
+    # 服务器上已有的 env 可能是"当初配对了、后端正跑着"的那一份；本地这份若不全就把它冲掉了。
+    backup_before_overwrite "$ENV_FILE"
     run install -m 600 -o root -g root "$ENV_FILE_SRC" "$ENV_FILE"
     log "已安装 ${ENV_FILE}（600 root:root）"
   elif [[ -f "$ENV_FILE" ]]; then
@@ -938,6 +962,7 @@ EOF
   step "systemd 单元"
   if [[ -n "$SERVICE_FILE_SRC" ]]; then
     [[ -f "$SERVICE_FILE_SRC" ]] || die "找不到 --service-file：${SERVICE_FILE_SRC}"
+    backup_before_overwrite "$SERVICE_FILE"
     run install -m 644 "$SERVICE_FILE_SRC" "$SERVICE_FILE"
     run systemctl daemon-reload
     run systemctl enable "$APP_NAME"
@@ -951,6 +976,9 @@ EOF
   step "Nginx 站点配置"
   if [[ -n "$NGINX_FILE_SRC" ]]; then
     [[ -f "$NGINX_FILE_SRC" ]] || die "找不到 --nginx-file：${NGINX_FILE_SRC}"
+    # 这一处最要紧：站点正跑着这份配置，而模板是**整体替换**。模板头部与《部署手顺》§8.1
+    # 都要求"先备份"——原先是靠人手敲 `cp … .bak-$(date +%F)`，走脚本这条路时没人敲。
+    backup_before_overwrite "$NGINX_CONF"
     run install -m 644 "$NGINX_FILE_SRC" "$NGINX_CONF"
     if [[ -e /etc/nginx/sites-enabled/default ]]; then
       warn "移除 Ubuntu 默认站点 /etc/nginx/sites-enabled/default（它占了 80 端口）"
