@@ -3,8 +3,11 @@
 ## 做了什么
 
 真机跑 `./deploy/release.ps1 init -Yes` 在第 [10] 步「建库建用户」被
-`/etc/klearvoy/env 里 DB_PASSWORD 是空值` 中止 → 顺着这条线往下审，共修**六处**，
-六处同属一个家族：**判据/防线/提示写下了，但写的是"看起来对"的那一条，不是"真正拦住"的那一条。**
+`/etc/klearvoy/env 里 DB_PASSWORD 是空值` 中止 → 顺着这条线往下审，共修**七处**。
+前六处同属一个家族：**判据/防线/提示写下了，但写的是"看起来对"的那一条，不是"真正拦住"的那一条。**
+第七处（OP-106）是另一个家族：**语言语义**类——代码"看起来对"，但 PowerShell 的
+"函数返回值 = 函数体内所有未被捕获输出的并集"这条语义让子进程日志混进了返回值，
+**报错行与根因隔了 3 层调用**。
 
 | # | 缺陷 | 性质 | 提交 |
 |---|---|---|---|
@@ -14,6 +17,7 @@
 | **OP-103** | 判「私有桶配了没」用**返回码**，`KEY=`（空值）被当成"已配置" → 警告被**静默跳过** | 判据错（**同 OP-100 一类**） → **该看见的看不见** | `09086b1` |
 | **OP-104** | `release.ps1` 的 `Get-RemotePlan` 声明了 `[Parameter(Mandatory)]$JarPath` 却**从不使用**，而 `plan` 子命令**裸调用**它 → 交互式**卡住等输入** / 非交互式抛异常（且报错里参数名是空的） | 死接口 → **脚本"莫名卡住/报错"** | `0f8ea1f` |
 | **OP-105** | `init` 收尾提示写死"**无需** `-AllowDestructive`"，而首次部署（V8~V11 `DROP COLUMN`）**必须**加；手顺 §2.4 代码块还让人敲 `certbot --nginx`，而**四处都写着"别用"** | 提示与权威口径矛盾 → **照它做就撞上注定被拒的命令** | `1557774` |
+| **OP-106** | `Invoke-External` 里是裸的 `& $Exe @Arguments`，子进程 stdout 留在成功流里 → `$jarPath = Build-Backend` 拿到的是**「Maven 全部日志 + jar 路径」的数组**，再经"数组→`[string]` 静默空格拼接"被当成"路径" | **语言语义**（输出流 = 返回值）→ `plan` 在第 [8] 步炸，**报错行离根因 3 层** | `813558f` |
 
 ⚠️ **OP-103 与 OP-100 是同一类判据错** —— OP-100 当时**只修了眼前那一处、没扫全仓**，
 这正是 OP-103 的成因。**OP-104 与 OP-105 是"换个问法再扫一遍"的收获**：一次问"有没有**声明与使用
@@ -58,6 +62,19 @@
 - **口径守卫要"只查可执行行"**：本仓"为什么不用 `--nginx`"的说明**正当写在注释里**（nginx 模板、
   `deploy/README.md`、新写的注释共三处），把注释算进去立刻变误报——守卫的"剥"方向要按"要找的东西住在
   字符串里还是注释里"来定，与 §守卫设计 第 2 条**正好相反**。
+- **PowerShell 里"函数的返回值 = 函数体内所有未被捕获输出的并集"**（OP-106）：`& $Exe @args` 把子进程
+  stdout 放进**成功流**；调用方只要写成 `$x = Fn`，这些日志就成了 `$x` 的一部分。修法是
+  `& cmd @args | Out-Host`（**日志照样实时打到控制台** + **成功流保证为空**）。⚠️ 这类缺陷的报错
+  **离根因很远**：`Build-Backend` → `Push-All`（参数是 `[string]`，**数组被用空格拼成一整串且不报错**）
+  → `Get-FileHash` 报"找不到驱动器 / 找不到属性 Hash"，而真正的错在 3 层之外的 `& $Exe`。
+- **守卫要覆盖"引信"，不能只覆盖"已经炸的"**（OP-106）：`Invoke-Remote` / `Copy-ToRemote` 里的裸
+  原生命令**当前没有调用方在捕获**，但那是引信——留着就是等下一行 `$x = …` 引爆，一并改掉。守卫也
+  据此分两条：**R1** 逐处查"是否显式改道"（管引信），**R2** 沿调用图传递泄漏再与"被 `$x = Fn` 捕获"
+  求交（管别的泄漏来源）。**只留 R2 会被"把调用方改成语句形式"绕过**——这一点用变异 M5 证实了。
+- **防御性判据本身也要防误伤**（同 OP-106）：新加的"文件不存在就报错"如果直接写
+  `Test-Path -LiteralPath $Path`，遇到**空串**会自己抛 `ParameterBindingValidationException`，
+  而且 `-ErrorAction SilentlyContinue` **压不住**（那是参数**绑定**校验错误，不是动作偏好）——
+  **必须先 `[string]::IsNullOrWhiteSpace` 短路**，否则"防御"会变成新的噪音源。
 - **不做的事**：`deploy` 不接必填校验（它用的是 `init` 装好的 `/etc/klearvoy/env`）；
   `OSS_PRIVATE_BUCKET_NAME` 只 warn 不阻断（"安全必需、非启动必需"，口径同 `OssCredentialProductionCheck`）。
 
@@ -77,12 +94,17 @@
 | OP-104 变异验红 | 修复前版本 → `34 函数 / 17 Mandatory / 恰好 1 处违规`（`line 628 Get-RemotePlan() $JarPath uses=0`）；工作区 → `16 / 0` |
 | OP-104 双实现对账 | PowerShell AST 与 Node 守卫同为 34 / 17 / 1，逐项一致 |
 | OP-104 文件形态 | BOM 仍 `EF BB BF`、CR 数仍 0（PS 5.1 无 BOM 会按 ANSI 读，中文注释会花） |
-| `ci.yml` 可解析 | 仓库自带 `js-yaml` 解析通过；`deploy` job **9 步**、含 checkout、setup-node 与两个守卫 |
+| `ci.yml` 可解析 | 仓库自带 `js-yaml` 解析通过；`deploy` job **10 步**、含 checkout、setup-node 与**三个**守卫 |
 | OP-105 守卫自检 | `--self-test` → R1 坏样例抓 1 处 / 好样例 0 误报；R2 坏样例抓 1 处 / **注释里的说明 0 误报** |
 | OP-105 守卫扫描 | 2 个脚本 + 2 个文档位置（allow-destructive 提及 29 处 / certbot 提及 40 处）→ 0 违规、rc=0 |
 | OP-105 变异验红 | 副本树上：基线 0 红 → 还原 ps1 那句 → **恰好 1 处 R1 红**（`release.ps1:794`）→ 还原手顺命令 → **恰好 1 处 R2 红**（`上线脚本使用手顺.md:256`）→ 两处同还原 → 1+1 红 → **还原后重新变绿** |
-| 文档表格 | `check-doc-tables.mjs` → **153 张表 / 1169 数据行**，列数一致 |
-| ⚠️ 真机 | `init` / `deploy` **均未复跑**（需先填好 `env.prod`）；本机无 shellcheck |
+| OP-106 守卫自检 | `--self-test` → R1 坏样例 1 / 好样例 0；R2 坏样例 1 / 好样例 0；**注释、字符串、反引号续行 0 误报** |
+| OP-106 修复前基线 | **恰好红在预期处**：R1 三处（`:123` / `:272` / `:291`），R2 三个（`Build-Backend` / `Build-Frontend` / `New-WebAssets` —— **正是那三个被 `$x = Fn` 捕获的函数**） |
+| OP-106 变异验红 | 5 组、只红在目标判据上：M1 撤 `Invoke-External` 的 → R1=1 **且** R2=那 3 个（**复现实机缺陷**）；M2/M3 撤 `Invoke-Remote` / `Copy-ToRemote` 的 → R1=1、R2=0；M4 塞 `Write-Output` → R1=0、R2=1；M5 把调用方改成语句形式 → R2 归零（**只靠 R2 会被绕过**） |
+| OP-106 修复后 | 新守卫 0 违规（`34 函数 / 5 处原生命令 / 9 个被捕获函数`）；`check-ps-mandatory-params.mjs` 仍 0 违规；PowerShell 解析器 `parse_errors=0`；BOM 仍 `EF BB BF` / CR 数仍 0 |
+| OP-106 机制探针 | 本沙箱下 PowerShell **无法创建任何子进程**，改用不需要子进程的探针：`A_leaky_count=3`（泄漏把返回值变成数组）、`B_pure_count=1`（`Out-Host` 让捕获值干净）、`F_transcript_has_leaked_line=True`（输出照样可见） |
+| 文档表格 | `check-doc-tables.mjs` → **153 张表 / 1171 数据行**，列数一致 |
+| ⚠️ 真机 | `init` / `deploy` / `plan` **均未复跑**（`init` 需先填好 `env.prod`）；本机无 shellcheck |
 
 **三处自我更正**（都写进了记录，免得以后照着错的改）：
 ① 注释里写过"本仓 V9 就是这么写的"（指裸 `DROP`）→ `grep` 后**撤回**（V9 显式带 `COLUMN`）；
@@ -105,6 +127,11 @@
   先跑 `plan`（只读）看结论，**并确认已备份**。（OP-102 不改变这条结论——判定结果与改前逐字相同。）
 - ⚠️ **OP-105 修的正是与上面这条相矛盾的提示**：`init` 收尾原先打印"（空库首装判为 ok，**无需**
   `-AllowDestructive`）"，现改为"**仅当 `plan` 判为 destructive 才需加**"。**一律以 `plan` 的结论为准**。
+- ⚠️ **OP-106 修的是"`plan` 连第 [8] 步都过不去"**：`Invoke-External` 的裸原生命令把 Maven 的整段
+  stdout 混进了 `Build-Backend` 的返回值，于是第 [8] 步「上传产物」就炸在 `Get-LocalSha256`。
+  **先跑一次 `plan` 确认它能跑到底并给出结论**，再决定 `deploy` 加不加 `-AllowDestructive`。
+  ⚠️ 这一步的**子进程级行为本机验不了**（沙箱不允许 PowerShell 创建子进程），所以**真机这一次
+  就是最终验证**——若仍报错，请把完整输出贴回来。
 - ⚠️ **`certbot` 别用 `--nginx`**：手顺 §2.4 原先给的命令就是它，现已改为
   `certbot certonly --webroot -w /var/www/certbot`（`--nginx` 会改写站点配置、与"部署真相入仓"相悖）。
 
@@ -137,5 +164,10 @@
 | `759a48f` | `ci(deploy)` 上线提示口径守卫接进 CI |
 | `ed02dd0` | `docs(handbook)` 新开 OP-105 + 修订记录 v2.80 |
 | `d7945d8` | `chore(memory)` 提示写死结论是活缺陷 + 守卫的剥注释方向 |
+| `813558f` | `fix(deploy)` 裸原生命令污染被捕获返回值（OP-106）+ 零依赖静态守卫 |
+| `a2cfd02` | `ci(deploy)` 原生命令输出改道守卫接进 CI |
+| `936628d` | `docs(handbook)` 新开 OP-106 + 修订记录 v2.81 |
+| `ec5dc79` | `chore(memory)` 输出流污染类缺陷 + 沙箱子进程禁令 + 探针自证判据 |
+| （本条） | `docs(artifacts)` 交付报告与总览补 OP-106 |
 
 > 完整交付记录见同目录 `交付报告-上线脚本缺陷修复.md`。
