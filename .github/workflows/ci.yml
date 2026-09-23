@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + release.ps1 参数守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 两个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -214,3 +214,13 @@ jobs:
         run: |
           node scripts/check-ps-mandatory-params.mjs --self-test
           node scripts/check-ps-mandatory-params.mjs
+
+      # 操作者照着敲的命令、以及读到的结论，必须与权威口径一致（OP-105）：
+      # `init` 收尾提示曾写死"无需 -AllowDestructive"，而首次部署（V8~V11 删列）必然需要它；
+      # 手顺 §2.4 的代码块曾让人敲 `certbot --nginx`，而其余四处都写着"别用"。
+      # 只查脚本的**非注释**文本 + 文档**代码块里的可执行行**（"为什么不用"这类说明写在
+      # 注释里是正当的，不该被误报）。
+      - name: 上线提示口径守卫
+        run: |
+          node scripts/check-deploy-next-steps.mjs --self-test
+          node scripts/check-deploy-next-steps.mjs
