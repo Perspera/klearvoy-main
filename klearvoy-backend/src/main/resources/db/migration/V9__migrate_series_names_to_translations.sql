@@ -9,6 +9,9 @@
 --   series_translations 每个系列新增 1~2 行（zh 必建、en 仅在有 name_en 时建），均标 reviewed。
 --   ⚠️ 本迁移是**破坏性**的（DROP INDEX / DROP COLUMN，MySQL DDL 隐式提交、无法整体回滚）。
 --      执行前请备份 series 表。删列前先跑下面的"人工校验查询"，结果必须为 0 行。
+--   ⚠️ 幂等性取舍（V8~V11 统一口径）：**数据搬迁**（下面的 INSERT）已加 `WHERE NOT EXISTS` 守卫，
+--      半途失败后可安全重跑；但 **DDL 刻意保持原样、不可重入**（列若意外缺失应当报错而不是被静默
+--      跳过，loud 优于 silent）。半途失败的恢复步骤见 docs/handbook/迁移半途失败恢复手顺.md。
 -- 回滚：
 --   ALTER TABLE `series`
 --     ADD COLUMN `name` varchar(100) NOT NULL DEFAULT '' AFTER `id`,
@@ -31,25 +34,34 @@ UPDATE `series` SET `slug` = CONCAT('series-', `id`) WHERE `slug` IS NULL OR `sl
 ALTER TABLE `series` MODIFY COLUMN `slug` varchar(100) NOT NULL;
 
 -- ④ 中文名称 + 中文描述 → series_translations(zh)
---    series.name 是 NOT NULL，不存在空值行，故不需要 WHERE。
+--    series.name 是 NOT NULL，不存在空值行，故不需要空值守卫。
 --    series.description 是中文描述（varchar(500)），同样迁入 zh 行。
+--    WHERE NOT EXISTS 是**幂等守卫**：该系列已有 zh 行则跳过，重跑不会撞
+--    uk_series_translations_series_lang（1062）。
 INSERT INTO `series_translations` (`series_id`, `lang`, `name`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'zh', `name`, `description`, 'reviewed', NOW() FROM `series`;
+SELECT s.`id`, 'zh', s.`name`, s.`description`, 'reviewed', NOW() FROM `series` s
+WHERE NOT EXISTS (SELECT 1 FROM `series_translations` t
+                  WHERE t.`series_id` = s.`id` AND t.`lang` = 'zh');
 
 -- ⑤ 英文名称 → series_translations(en)
 --    ⚠️ name_en 可空，而 series_translations.name 是 NOT NULL：英文为空时**不建行**
 --    （硬插 name=NULL 会被列约束拒绝、整个迁移失败）；英文缺失时前台走回退链 en→zh。
+--    这里有两个 WHERE：前一个是**空值守卫**（无英文就不建行），后一个是**幂等守卫**（已有 en 行则跳过）。
 INSERT INTO `series_translations` (`series_id`, `lang`, `name`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'en', `name_en`, NULL, 'reviewed', NOW() FROM `series`
-WHERE `name_en` IS NOT NULL AND `name_en` <> '';
+SELECT s.`id`, 'en', s.`name_en`, NULL, 'reviewed', NOW() FROM `series` s
+WHERE s.`name_en` IS NOT NULL AND s.`name_en` <> ''
+  AND NOT EXISTS (SELECT 1 FROM `series_translations` t
+                  WHERE t.`series_id` = s.`id` AND t.`lang` = 'en');
 
 -- ⑥ 人工校验（在删列之前执行，结果应为 0 行）：每个系列都有 zh 翻译行
 --   SELECT s.id FROM `series` s
 --   LEFT JOIN `series_translations` tz ON tz.series_id = s.id AND tz.lang = 'zh'
 --   WHERE tz.id IS NULL;
 
--- ⑦ 删除旧唯一索引（V1 里这个索引名就叫 `name`，**不是** uk_series_name）与旧三列
-ALTER TABLE `series` DROP INDEX `name`;
+-- ⑦ 删除旧三列（V1 里 `name` 上的唯一索引名就叫 `name`，**不是** uk_series_name）
+--    ⚠️ 合并为**一条** ALTER：删掉 `name` 列会连带自动删掉它上面的唯一索引 `name`，
+--    所以不再需要单独的 `DROP INDEX \`name\``。合并后本迁移只剩这一条 DDL，
+--    消掉了"索引已删、列未删"的中间态（半途失败时更好恢复，见 docs/handbook/迁移半途失败恢复手顺.md）。
 ALTER TABLE `series` DROP COLUMN `name`, DROP COLUMN `name_en`, DROP COLUMN `description`;
 
 -- 说明：不搬迁英文描述 —— series 表**没有** description_en 列，英文描述从来不存在，

@@ -152,34 +152,64 @@ public class FileControllerTest {
     }
 
     @Test
-    @DisplayName("按业务类型查文件")
+    @DisplayName("按业务类型查文件——普通用户：includeSensitive=false 传给服务层")
     @WithMockUser
     void testGetFilesByBusinessType() throws Exception {
-        when(fileService.getFilesByBusinessType("products")).thenReturn(Arrays.asList(testFileResponse));
+        when(fileService.getFilesByBusinessType("products", false)).thenReturn(Arrays.asList(testFileResponse));
         mockMvc.perform(get("/api/files").param("businessType", "products"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].id").value(1));
+
+        verify(fileService).getFilesByBusinessType("products", false);
     }
 
     @Test
-    @DisplayName("按业务类型+ID查文件")
+    @DisplayName("按业务类型查文件——ADMIN：includeSensitive=true 传给服务层")
+    @WithMockUser(roles = "ADMIN")
+    void testGetFilesByBusinessType_adminSeesSensitive() throws Exception {
+        when(fileService.getFilesByBusinessType("document", true)).thenReturn(Arrays.asList(testFileResponse));
+        mockMvc.perform(get("/api/files").param("businessType", "document"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(fileService).getFilesByBusinessType("document", true);
+    }
+
+    @Test
+    @DisplayName("按业务类型+ID查文件——普通用户：businessId 分支同样传 false（绕过路径）")
     @WithMockUser
     void testGetFilesByBusinessTypeAndId() throws Exception {
-        when(fileService.getFilesByBusinessTypeAndId("products", "123")).thenReturn(Arrays.asList(testFileResponse));
+        when(fileService.getFilesByBusinessTypeAndId("products", "123", false)).thenReturn(Arrays.asList(testFileResponse));
         mockMvc.perform(get("/api/files").param("businessType", "products").param("businessId", "123"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].businessId").value("123"));
+
+        verify(fileService).getFilesByBusinessTypeAndId("products", "123", false);
     }
 
     @Test
-    @DisplayName("按ID获取文件")
+    @DisplayName("按ID获取文件——普通用户：includeSensitive=false")
     @WithMockUser
     void testGetFileById() throws Exception {
-        when(fileService.getFileById(1L)).thenReturn(testFileResponse);
+        when(fileService.getFileById(1L, false)).thenReturn(testFileResponse);
         mockMvc.perform(get("/api/files/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(1));
+
+        verify(fileService).getFileById(1L, false);
+    }
+
+    @Test
+    @DisplayName("按ID获取文件——ADMIN：includeSensitive=true")
+    @WithMockUser(roles = "ADMIN")
+    void testGetFileById_adminSeesSensitive() throws Exception {
+        when(fileService.getFileById(1L, true)).thenReturn(testFileResponse);
+        mockMvc.perform(get("/api/files/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(1));
+
+        verify(fileService).getFileById(1L, true);
     }
 
     @Test

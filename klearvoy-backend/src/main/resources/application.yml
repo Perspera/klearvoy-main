@@ -78,7 +78,12 @@ aliyun:
     access-key-secret: your-access-key-secret
 
 jwt:
-  # 无默认值：未注入 JWT_SECRET 时启动即失败（fail-fast），避免用测试密钥签生产 token。
+  # ⚠️ 这里以前写的是"无默认值：未注入 JWT_SECRET 时启动即失败（fail-fast）"，**与实现不符**：
+  #   `${JWT_SECRET:}` 里的 `:` 给了**空串默认**，占位符能解析 → 应用**照常启动**；
+  #   直到**首次签发/校验 token** 时 JwtUtils#getSigningKey() 用空密钥抛 WeakKeyException
+  #   （表现是登录接口 500），而不是启动失败。
+  #   保留空默认是为了让本地开发（config/application-dev.yml 提供密钥）零环境变量启动；
+  #   生产必须注入 JWT_SECRET（deploy/env.prod.example 的必填项之一）。
   secret: ${JWT_SECRET:}
   expiration: 86400000
 

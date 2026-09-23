@@ -111,3 +111,32 @@ jobs:
       # 该脚本零依赖，不需要 npm ci。
       - name: 表格一致性
         run: node scripts/check-doc-tables.mjs docs CODE_WIKI.md
+
+      # V8~V11 是破坏性数据迁移：往带唯一键的表里 INSERT ... SELECT 必须带 `NOT EXISTS`
+      # 幂等守卫，否则半途失败后重跑会撞唯一键、只能整库恢复（见 docs/handbook/迁移半途失败恢复手顺.md）。
+      # 同样是零依赖脚本，不需要 npm ci。
+      - name: 迁移幂等性
+        run: node scripts/check-migration-idempotency.mjs
+
+  # deploy/ 下的上线脚本有 ~1900 行，此前零测试。这里加"能在无 cmd.exe、无真服务器的
+  # 前提下跑"的三道门禁：语法、shellcheck、release.sh 纯逻辑单测。真机步骤（scp/systemctl/
+  # nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，见 deploy/README.md。
+  deploy:
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash 语法检查
+        run: bash -n deploy/release.sh
+
+      # ubuntu-latest runner 一般已预装 shellcheck；兜底装一次。
+      - name: 确保 shellcheck 可用
+        run: command -v shellcheck || sudo apt-get install -y shellcheck
+
+      - name: shellcheck（-S warning）
+        run: shellcheck -S warning deploy/release.sh
+
+      # 只测纯逻辑（env 解析 / 版本号 / usage 行范围防漂移）——不碰 cmd.exe、不连服务器。
+      - name: release.sh 纯逻辑单测
+        run: bash deploy/tests/release-lib.test.sh

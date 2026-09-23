@@ -10,6 +10,19 @@ aliyun:
   oss:
     endpoint: ${OSS_ENDPOINT}
     bucket-name: ${OSS_BUCKET_NAME}
+    # 私有 bucket：含密钥/凭据的敏感文档（V5 起 files.sensitive=true）**唯一**的合法落点。
+    # 必须是一个 ACL=private 的**独立**桶——OSS 的 ACL 是**桶级**的，在公共读桶里换前缀
+    # （如 private/）并不私有：只要 URL 被知道（转发、日志、浏览器历史）就永久可读。
+    #
+    # ⚠️ 默认值必须是**带冒号的空串** `:}`，不能写成裸 `${OSS_PRIVATE_BUCKET_NAME}`。
+    #    取舍：本项缺失只让"敏感文档上传"不可用（FileService.validateSensitivity 会明确
+    #    拒绝，fail-closed，HTTP 400 + 可执行文案，绝不会静默落进公共读桶）；
+    #    而裸占位符会让缺变量时**整个后端启动失败**（Could not resolve placeholder），
+    #    把公开页 / 后台 / API 全部挡在门外——为一个可选功能的配置项把整站打挂，代价不成比例。
+    #    这正是 OssCredentialProductionCheck 只报错不中断启动的同一条判据。
+    # 解析为空 → hasPrivateBucket()=false → 敏感文档上传被明确拒绝，
+    # 并由 OssCredentialProductionCheck 在 prod 启动时打一条 WARN（不是 ERROR：它不静默）。
+    private-bucket-name: ${OSS_PRIVATE_BUCKET_NAME:}
     access-key-id: ${OSS_ACCESS_KEY_ID}
     access-key-secret: ${OSS_ACCESS_KEY_SECRET}
 

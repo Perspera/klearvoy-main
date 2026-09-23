@@ -8,6 +8,9 @@
 --   case_translations 每个案例新增 1~2 行（zh 必建、en 仅在有 title_en 时建），均标 reviewed。
 --   ⚠️ 本迁移是**破坏性**的（DROP COLUMN，MySQL DDL 隐式提交、无法整体回滚）。
 --      执行前请备份 case_projects 表。删列前先跑下面的"人工校验查询"，结果必须为 0 行。
+--   ⚠️ 幂等性取舍（V8~V11 统一口径）：**数据搬迁**（下面的 INSERT）已加 `WHERE NOT EXISTS` 守卫，
+--      半途失败后可安全重跑；但 **DDL 刻意保持原样、不可重入**（列若意外缺失应当报错而不是被静默
+--      跳过，loud 优于 silent）。半途失败的恢复步骤见 docs/handbook/迁移半途失败恢复手顺.md。
 -- 回滚：
 --   ALTER TABLE `case_projects`
 --     ADD COLUMN `title` varchar(200) NOT NULL DEFAULT '' AFTER `id`,
@@ -29,16 +32,23 @@
 --     AND (`description_en` IS NOT NULL AND `description_en` <> '');
 
 -- ② 中文（标题 / 描述）→ case_translations(zh)
---    title 是 NOT NULL，不存在空值行，故不需要 WHERE。
+--    title 是 NOT NULL，不存在空值行，故不需要空值守卫。
+--    WHERE NOT EXISTS 是**幂等守卫**：该案例已有 zh 行则跳过，重跑不会撞
+--    uk_case_translations_case_lang（1062）。
 INSERT INTO `case_translations` (`case_id`, `lang`, `title`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'zh', `title`, `description`, 'reviewed', NOW() FROM `case_projects`;
+SELECT c.`id`, 'zh', c.`title`, c.`description`, 'reviewed', NOW() FROM `case_projects` c
+WHERE NOT EXISTS (SELECT 1 FROM `case_translations` t
+                  WHERE t.`case_id` = c.`id` AND t.`lang` = 'zh');
 
 -- ③ 英文（标题 / 描述）→ case_translations(en)
 --    ⚠️ title_en 可空，而 case_translations.title 是 NOT NULL：英文标题为空时**不建行**
 --    （硬插 title=NULL 会被列约束拒绝、整个迁移失败）；英文缺失时前台走回退链 en→zh。
+--    两个 WHERE：前一个是**空值守卫**，后一个是**幂等守卫**（已有 en 行则跳过）。
 INSERT INTO `case_translations` (`case_id`, `lang`, `title`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'en', `title_en`, `description_en`, 'reviewed', NOW() FROM `case_projects`
-WHERE `title_en` IS NOT NULL AND `title_en` <> '';
+SELECT c.`id`, 'en', c.`title_en`, c.`description_en`, 'reviewed', NOW() FROM `case_projects` c
+WHERE c.`title_en` IS NOT NULL AND c.`title_en` <> ''
+  AND NOT EXISTS (SELECT 1 FROM `case_translations` t
+                  WHERE t.`case_id` = c.`id` AND t.`lang` = 'en');
 
 -- ④ 人工校验（删列前，结果应为 0 行）：每个案例都有 zh 行
 --   SELECT c.id FROM `case_projects` c

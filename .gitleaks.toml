@@ -18,7 +18,27 @@ paths = [
   '''^klearvoy-web/\.env\.example$''',
   '''^klearvoy-backend/src/main/resources/application-dev\.example\.yml$''',
   # 文档中刻意展示的占位符
-  '''^docx/''',
+  #
+  # ⚠️ 已知盲区（2026-09-23 实测）：下面这条 `^docs/` 是**整目录豁免**，让 `docs/` 对扫描器
+  #    **完全不可见**。实测证据：某生产服务器公网 IP 因此长期存活在
+  #    `docs/handbook/优化点-已完成归档.md` 里，CI 的 secret-scan job 从未报红。
+  #    凡是"贴一段真实值举例"的文档，扫描器都看不见 —— 这条豁免的保护范围远超它的本意。
+  #
+  # 📌 可执行的收紧补丁（本轮**未执行**，原因见末尾）：
+  #    把 `'''^docs/''',` 换成下面这三条**精确文件**豁免（2026-09-23 全量扫描确认：`docs/` 下
+  #    含 LTAI / AKIA / sk- / ghp_ / PRIVATE KEY 形态与「关键字=值」形态的，只有这三个文件）：
+  #      '''^docs/Klearvoy-项目优化审核报告\.md$''',
+  #      '''^docs/Klearvoy-项目深度审查报告-2026-09-14\.md$''',
+  #      '''^docs/handbook/项目架构与启停手顺\.md$''',
+  #
+  # ✅ 验收配方（**必须做，否则不算收紧成功** —— 项目规矩是「没红过的绿不算证明」）：
+  #    1) 在 docs/handbook/ 下临时放一个探针文件，内容形如真实 AK（`LTAI` + 20 位字母数字）；
+  #    2) 跑 `gitleaks detect --no-git --config .gitleaks.toml`；
+  #    3) **必须报红**。仍绿 = 收紧没生效（或被别的豁免吃掉）；报红后删掉探针文件、再跑一次确认恢复绿。
+  #
+  # ⚠️ 本轮未执行收紧的原因：本机**没有 gitleaks、没有 docker、网络不通**（下载二进制被 reset），
+  #    改完无法验收；而误报会让 CI 的 secret-scan job 变红、挡住所有合并。
+  #    在有 gitleaks 的机器上按上面的验收配方执行即可。
   '''^docs/''',
   '''^CODE_WIKI\.md$''',
   '''^README\.md$''',

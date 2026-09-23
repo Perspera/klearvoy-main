@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -59,22 +61,35 @@ public class FileController {
         return ResponseEntity.ok(ApiResponse.success("获取下载链接成功", fileService.getDownloadUrl(id)));
     }
 
+    /**
+     * 按业务类型查文件（可带 businessId）。
+     *
+     * <p>本端点保持 {@code .authenticated()}（见 SecurityConfig 的 {@code GET /api/files/**}）——
+     * 它是"已登录用户按业务类型查文件"的既有合法入口，把整条端点收紧成 ADMIN 会把普通用户
+     * 一并挡掉（回归测试 {@code FileAdminListAuthorizationIntegrationTest} 明确锁住了这一点）。
+     * 需要收紧的是**可见字段**：非 ADMIN 看不到敏感文件，见 {@link #canReadSensitiveFiles()}。
+     */
     @GetMapping
     public ResponseEntity<ApiResponse<List<FileResponse>>> getFilesByBusinessType(
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId) {
+        boolean includeSensitive = canReadSensitiveFiles();
         List<FileResponse> response;
         if (businessId != null && !businessId.isEmpty()) {
-            response = fileService.getFilesByBusinessTypeAndId(businessType, businessId);
+            response = fileService.getFilesByBusinessTypeAndId(businessType, businessId, includeSensitive);
         } else {
-            response = fileService.getFilesByBusinessType(businessType);
+            response = fileService.getFilesByBusinessType(businessType, includeSensitive);
         }
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
+    /**
+     * 按 id 查文件。授权口径与列表端点一致——同一资源不该有两套可见性规则
+     * （否则会出现"列表里看不见、按 id 却 403"这种把存在性暴露出去的不一致面）。
+     */
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<FileResponse>> getFileById(@PathVariable Long id) {
-        FileResponse response = fileService.getFileById(id);
+        FileResponse response = fileService.getFileById(id, canReadSensitiveFiles());
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -87,6 +102,10 @@ public class FileController {
 
     /**
      * 管理端 - 所有文件列表（分页+搜索）
+     *
+     * <p>本端点**不做**敏感过滤：它由 SecurityConfig 的 {@code /api/files/admin/**}
+     * （{@code hasRole("ADMIN")}）兜住，是 ADMIN 专用面；后台文件库要靠 {@code sensitive}
+     * 标记渲染徽章、靠 {@code GET /{id}/download-url} 出"获取链接"按钮。
      */
     @GetMapping("/admin/list")
     public ResponseEntity<ApiResponse<Page<FileResponse>>> listAllFiles(
@@ -96,5 +115,20 @@ public class FileController {
             @RequestParam(required = false) String type) {
         return ResponseEntity.ok(ApiResponse.success("查询成功",
                 fileService.listAllFiles(page, size, search, type)));
+    }
+
+    /**
+     * 调用者是否可读敏感文件（= ADMIN）。
+     *
+     * <p>取不到认证信息时返回 <b>false</b>——"隐藏"是安全方向。这里刻意不做成
+     * "取不到就当管理员"：那种写法在任何一个没有安全上下文的调用路径上都会变成静默越权。
+     *
+     * <p>抽成一个方法而不是在两个端点各写一遍：两处口径一旦漂移，症状是
+     * "列表看不见、按 id 看得见"（或反之），而单看任一处都像是对的。
+     */
+    private static boolean canReadSensitiveFiles() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

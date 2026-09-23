@@ -6,6 +6,10 @@
 -- 影响：products 表删除 name_cn / name_en 两列；product_translations 每个产品新增 2 行（zh/en，reviewed）。
 --   ⚠️ 本迁移是**破坏性**的（DROP COLUMN，MySQL DDL 隐式提交、无法整体回滚）。
 --      执行前请备份 products 表。删除前先跑下面的"人工校验查询"，结果必须为 0 行。
+--   ⚠️ 幂等性取舍（V8~V11 统一口径）：**数据搬迁**（下面的 INSERT）已加 `WHERE NOT EXISTS` 守卫，
+--      半途失败后（MySQL DDL 逐条隐式提交，INSERT 已落库、DROP 未执行）可安全重跑；
+--      但 **DDL 刻意保持原样、不可重入** —— 列若意外缺失应当报错而不是被静默跳过（loud 优于 silent）。
+--      半途失败的恢复步骤见 docs/handbook/迁移半途失败恢复手顺.md。
 -- 回滚：
 --   ALTER TABLE `products`
 --     ADD COLUMN `name_cn` varchar(200) NOT NULL DEFAULT '' AFTER `company_code`,
@@ -15,13 +19,19 @@
 --   （再按需去掉 DEFAULT 与残留空串行）
 
 -- ① 中文名称 → product_translations(zh)
---    products.name_cn 是 NOT NULL，不存在空值行，故不需要 WHERE。
+--    products.name_cn 是 NOT NULL，不存在空值行，故不需要空值守卫。
+--    WHERE NOT EXISTS 是**幂等守卫**：该产品已有 zh 行则跳过，半途失败后重跑不会撞
+--    uk_product_translations_product_lang（1062）。
 INSERT INTO `product_translations` (`product_id`, `lang`, `name`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'zh', `name_cn`, NULL, 'reviewed', NOW() FROM `products`;
+SELECT p.`id`, 'zh', p.`name_cn`, NULL, 'reviewed', NOW() FROM `products` p
+WHERE NOT EXISTS (SELECT 1 FROM `product_translations` t
+                  WHERE t.`product_id` = p.`id` AND t.`lang` = 'zh');
 
--- ② 英文名称 → product_translations(en)
+-- ② 英文名称 → product_translations(en)（幂等守卫同上）
 INSERT INTO `product_translations` (`product_id`, `lang`, `name`, `description`, `review_status`, `created_at`)
-SELECT `id`, 'en', `name_en`, NULL, 'reviewed', NOW() FROM `products`;
+SELECT p.`id`, 'en', p.`name_en`, NULL, 'reviewed', NOW() FROM `products` p
+WHERE NOT EXISTS (SELECT 1 FROM `product_translations` t
+                  WHERE t.`product_id` = p.`id` AND t.`lang` = 'en');
 
 -- ③ 人工校验（在删列之前执行，结果应为 0 行）：
 --   SELECT p.id FROM `products` p

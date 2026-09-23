@@ -759,7 +759,9 @@ cmd_init() {
   step "前置检查"
   (( EUID == 0 )) || die "init 需要 root（sudo -i 后重跑）"
   have systemctl || die "没有 systemd，本脚本面向 Ubuntu 26.04"
-  local mem_mb disk_avail
+  # 只声明实际用到的变量：原先多声明的 disk_avail 从未被赋值/读取（磁盘可用量是在下面
+  # 的 log 行里直接 `df` 内联取的），shellcheck 的 SC2034 会因此报 warning → 删掉。
+  local mem_mb
   mem_mb="$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"
   log "内存：${mem_mb} MB；磁盘 / 可用：$(df -h / | awk 'NR==2{print $4}')"
   (( mem_mb < 900 )) && warn "内存不足 1 GB，编译/安装极易被 OOM 杀掉（swap 必须做）"
@@ -870,6 +872,15 @@ EOF
     die "${ENV_FILE} 缺少必填项：${missing[*]}（application-prod.yml 强读，缺了后端起不来）"
   fi
   log "必填项自检通过（DB_* / OSS_* / JWT_SECRET / CORS_ALLOWED_ORIGINS 齐备）"
+
+  # 私有桶是"安全必需但非启动必需"：不阻断部署（缺了只是敏感文档上传被拒，fail-closed），
+  # 但必须被看见——否则首个踩到的是运营（上传含密钥的文档时才报错），
+  # 而运营在交付压力下的绕行是"不勾敏感重传"，那一次会静默落进公共读桶。
+  # ⚠️ 刻意**不**把 OSS_PRIVATE_BUCKET_NAME 加进上面的 for 循环 die 列表：缺它不该阻断部署。
+  if ! env_get OSS_PRIVATE_BUCKET_NAME >/dev/null 2>&1; then
+    warn "${ENV_FILE} 未设 OSS_PRIVATE_BUCKET_NAME —— 含密钥/凭据的敏感文档将无法上传"
+    warn "启用方式：OSS 控制台建一个 ACL=private 的独立桶，填入该键后重跑 init"
+  fi
 
   step "建库建用户"
   if (( DRY_RUN )); then
@@ -1138,4 +1149,9 @@ main() {
   esac
 }
 
-main "$@"
+# 仅在被**直接执行**时进入主流程；被 `source` 时只暴露上面的函数（供 deploy/tests 纯逻辑单测）。
+# 用 BASH_SOURCE[0] == $0 判断是 bash 社区标准做法：`bash release.sh ...` / `./release.sh`
+# 行为完全不变，唯一新增的能力是 `source release.sh` 不再触发 main。
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi
