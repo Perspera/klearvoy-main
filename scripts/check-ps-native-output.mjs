@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+// =============================================================================
+// 守卫：PowerShell 原生命令的 stdout 不得留在成功流里 —— 它会污染调用方的返回值。
+//
+// 为什么需要它
+// ------------
+// `& $Exe @Arguments` 把子进程的 stdout **当作本函数的返回值**发出去。只要调用方写的是
+// `$x = MyFunc`（而不是 `MyFunc` 语句形式），这些日志就会混进 `$x`。
+// 实例（2026-09-23，OP-106）：`deploy/release.ps1` 的 `Invoke-External` 里
+// `& $Exe @Arguments` 没改道 → `Build-Backend` 的返回值变成「Maven 全部 stdout + jar 路径」
+// 的数组 → `$jarPath = Build-Backend` → `Push-All -JarPath $jarPath`（参数是 `[string]`，
+// 而 PowerShell 5.1 把数组绑到 `[string]` 时**用空格拼成一整串、不报错**）→
+// `Get-LocalSha256 -Path <那一整串 Maven 日志>` → `Get-FileHash -LiteralPath` 解析不出驱动器，
+// 报"在此对象上找不到属性 Hash"。实机报错原文里引号内的"驱动器名"正是 Maven 的输出：
+//   找不到驱动器。名为"[INFO] Scanning for projects... [INFO]  [INFO] -------------------< com.klearvoy"…
+// 两个易错点：① 症状与根因隔了 3 层调用，报错行（`Get-LocalSha256`）完全指不到 `Invoke-External`；
+// ② "数组→[string] 用空格拼接"让失败看起来像"路径写错了"，而不是"类型错了"。
+//
+// 判据
+// ----
+// R1（逐处）本目录每个 .ps1 里的每处 `& <cmd> …` 都必须**显式改道**：要么被赋值
+//    （`$x = & cmd …`），要么接管道（`| Out-Host` / `| Out-Null` / …）。裸写 `& cmd …` 即违规，
+//    **即使当前没有任何调用方在捕获返回值** —— 那是引信，不是"暂时没事"。
+// R2（整体）把"泄漏"沿调用图传递（自身有裸原生命令 / 有 `Write-Output` / 调用了泄漏函数），
+//    凡是**被 `$x = Fn` 形式捕获**的函数都不得泄漏。R1 只覆盖原生命令这一种泄漏来源，R2 兜住其余。
+//
+// ⚠️ 这是启发式（自己按括号配平切函数体 + 按词匹配调用关系，不引 PowerShell 解析器）。
+//    为了让"解析失效"不变成"静默全绿"，有：① `--self-test`；② 防空转下限 `FLOOR`
+//    （"失效的守卫比没有守卫更危险"——本仓 §守卫设计第 2 条）。
+//
+// 用法：node scripts/check-ps-native-output.mjs [--self-test]
+// 退出码：0 通过 / 1 有问题（含自检失败）
+// =============================================================================
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
+const SCAN_DIR = join(REPO_ROOT, 'deploy');
+
+// release.ps1 当前有 34 个函数 / 5 处原生命令调用 / 8 个"被捕获"的函数。
+// 低于下限说明**解析失效**，而不是"这些东西变少了"。真要调低，请把新数一并写进注释。
+const FLOOR = { functions: 30, nativeCalls: 4, captured: 3 };
+
+// ---------------------------------------------------------------------------
+// 把「字符串字面量」与「注释」替换成空格（保留换行与长度）。
+// 不这么做的话，`-What 'a & b'`、`# & cmd` 这类文本会被当成真的原生命令调用。
+// ---------------------------------------------------------------------------
+function blankOut(text) {
+  const out = text.split('');
+  const n = text.length;
+  let i = 0;
+  const blank = (from, to) => {
+    for (let k = from; k < to && k < n; k++) {
+      if (out[k] !== '\n' && out[k] !== '\r') out[k] = ' ';
+    }
+  };
+  while (i < n) {
+    const c = text[i];
+    if (c === '<' && text[i + 1] === '#') {
+      const end = text.indexOf('#>', i + 2);
+      const stop = end === -1 ? n : end + 2;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === '#') {
+      let end = text.indexOf('\n', i);
+      if (end === -1) end = n;
+      blank(i, end);
+      i = end;
+      continue;
+    }
+    if (c === "'") {
+      let k = i + 1;
+      while (k < n) {
+        if (text[k] === "'") {
+          if (text[k + 1] === "'") { k += 2; continue; }
+          k++;
+          break;
+        }
+        k++;
+      }
+      blank(i, k);
+      i = k;
+      continue;
+    }
+    if (c === '"') {
+      let k = i + 1;
+      while (k < n) {
+        if (text[k] === '`') { k += 2; continue; }
+        if (text[k] === '"') {
+          if (text[k + 1] === '"') { k += 2; continue; }
+          k++;
+          break;
+        }
+        k++;
+      }
+      blank(i, k);
+      i = k;
+      continue;
+    }
+    i++;
+  }
+  return out.join('');
+}
+
+function matchBracket(blank, start) {
+  const open = blank[start];
+  const close = open === '{' ? '}' : open === '(' ? ')' : null;
+  if (!close) throw new Error(`不是括号：${open}`);
+  let depth = 0;
+  for (let i = start; i < blank.length; i++) {
+    if (blank[i] === open) depth++;
+    else if (blank[i] === close) {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  throw new Error(`括号不配平（起点 ${start}）`);
+}
+
+// 反引号续行要合并成"逻辑行"：否则
+//     & cmd ... `
+//         | Out-Host
+// 会被当成"裸调用"误报。合并后只保留起始物理行号（够定位）。
+function logicalLines(blank) {
+  const raw = blank.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < raw.length) {
+    const line = i + 1;
+    let buf = raw[i];
+    while (/`[ \t]*$/.test(buf) && i + 1 < raw.length) {
+      buf = buf.replace(/`[ \t]*$/, ' ');
+      i++;
+      buf += raw[i];
+    }
+    out.push({ line, text: buf });
+    i++;
+  }
+  return out;
+}
+
+// `&` 后面必须跟空白 + 变量/命令/括号：这样 `2>&1`、`2>$null`、`&&` 都不会被误认。
+const NATIVE_RE = /&[ \t]+[$A-Za-z(]/g;
+// 赋值：`=` 且左右不是比较运算符（`==` / `!=` / `>=` / `<=`）。`+=` 算赋值。
+const ASSIGN_RE = /(?:^|[^=!<>])=(?!=)/;
+
+function scanNativeLines(blank) {
+  const found = [];
+  for (const { line, text } of logicalLines(blank)) {
+    NATIVE_RE.lastIndex = 0;
+    let m;
+    while ((m = NATIVE_RE.exec(text)) !== null) {
+      const at = m.index;
+      const assigned = ASSIGN_RE.test(text.slice(0, at));
+      const piped = /\|(?![|])/.test(text.slice(at));
+      found.push({ line, assigned, piped, snippet: text.trim().slice(0, 90) });
+    }
+  }
+  return found;
+}
+
+function extractFunctions(blank) {
+  const funcs = [];
+  const re = /^[ \t]*function\s+([A-Za-z][\w-]*)\s*\{/gm;
+  let m;
+  while ((m = re.exec(blank)) !== null) {
+    const braceStart = blank.indexOf('{', m.index);
+    let bodyEnd;
+    try {
+      bodyEnd = matchBracket(blank, braceStart);
+    } catch {
+      continue;
+    }
+    funcs.push({
+      name: m[1],
+      line: blank.slice(0, m.index).split('\n').length,
+      body: blank.slice(braceStart, bodyEnd + 1),
+    });
+  }
+  return funcs;
+}
+
+export function audit(text) {
+  const blank = blankOut(text);
+  const funcs = extractFunctions(blank);
+  const names = new Set(funcs.map((f) => f.name));
+
+  // ---- R1：逐处原生命令必须显式改道 ----
+  const nativeLines = scanNativeLines(blank);
+  const r1 = nativeLines.filter((x) => !x.assigned && !x.piped);
+
+  // ---- 泄漏传递（R2 用）----
+  const writeOutput = new Set(funcs.filter((f) => /\bWrite-Output\b/.test(f.body)).map((f) => f.name));
+  const bareNative = new Set();
+  for (const f of funcs) {
+    // 逐函数重扫一次，才能把违规归到函数上
+    const inner = scanNativeLines(f.body).filter((x) => !x.assigned && !x.piped);
+    if (inner.length > 0) bareNative.add(f.name);
+  }
+  const callees = new Map();
+  for (const f of funcs) {
+    const hits = new Set();
+    const re = /\b([A-Z][A-Za-z0-9-]*)\b/g;
+    let m;
+    while ((m = re.exec(f.body)) !== null) {
+      if (m[1] !== f.name && names.has(m[1])) hits.add(m[1]);
+    }
+    callees.set(f.name, hits);
+  }
+
+  const leaky = new Set([...bareNative, ...writeOutput]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const f of funcs) {
+      if (leaky.has(f.name)) continue;
+      for (const c of callees.get(f.name)) {
+        if (leaky.has(c)) { leaky.add(f.name); changed = true; break; }
+      }
+    }
+  }
+
+  // ---- R2：被捕获的函数不得泄漏 ----
+  const captured = new Set();
+  const capRe = /\$[\w:]*\w[ \t]*=[ \t]*([A-Z][A-Za-z0-9-]*)\b/g;
+  let cm;
+  while ((cm = capRe.exec(blank)) !== null) {
+    if (names.has(cm[1])) captured.add(cm[1]);
+  }
+  const r2 = [...captured].filter((n) => leaky.has(n)).sort();
+
+  return {
+    functions: funcs.map((f) => ({ name: f.name, line: f.line })),
+    nativeLines,
+    r1,
+    r2,
+    captured: [...captured].sort(),
+    leaky: [...leaky].sort(),
+    bareNative: [...bareNative].sort(),
+  };
+}
+
+// 把 `Fn → 中间函数 → 泄漏根` 的链条拼出来，让报错直接指到根因（这正是本缺陷最难的地方）
+function chainToRoot(name, callees, roots) {
+  const seen = new Set();
+  const queue = [[name]];
+  while (queue.length) {
+    const path = queue.shift();
+    const cur = path[path.length - 1];
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    if (roots.has(cur) && path.length > 1) return path;
+    if (roots.has(cur) && path.length === 1) return path;
+    for (const c of callees.get(cur) || []) queue.push([...path, c]);
+  }
+  return [name];
+}
+
+function walk(dir) {
+  const out = [];
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) out.push(...walk(p));
+    else if (p.endsWith('.ps1')) out.push(p);
+  }
+  return out;
+}
+
+function runSelfTest() {
+  const problems = [];
+
+  const bad = `
+function LeakNative {
+    param([string]$Exe)
+    & $Exe -v
+}
+function BuildThing {
+    LeakNative -Exe 'node'
+    return 'X'
+}
+$p = BuildThing
+`;
+  const rb = audit(bad);
+  if (rb.r1.length !== 1) problems.push(`R1 坏样例没抓到（期望 1，实际 ${rb.r1.length}）`);
+  if (rb.r2.length !== 1 || rb.r2[0] !== 'BuildThing') {
+    problems.push(`R2 坏样例没抓到 BuildThing（实际 ${JSON.stringify(rb.r2)}）`);
+  }
+
+  const good = `
+function LeakNative {
+    param([string]$Exe)
+    & $Exe -v | Out-Host
+}
+function BuildThing {
+    LeakNative -Exe 'node'
+    return 'X'
+}
+$p = BuildThing
+$q = & $Exe -v
+`;
+  const rg = audit(good);
+  if (rg.r1.length !== 0) problems.push(`R1 好样例被误报（${JSON.stringify(rg.r1)}）`);
+  if (rg.r2.length !== 0) problems.push(`R2 好样例被误报（${JSON.stringify(rg.r2)}）`);
+  if (!rg.captured.includes('BuildThing')) problems.push('好样例的"被捕获"识别失效');
+
+  // 注释 / 字符串里的 `& cmd` 不算调用；反引号续行接管道也不算裸调用
+  const comments = `
+# & $Exe -v
+function Ok1 {
+    param([string]$Exe)
+    Write-Host 'run & $Exe now'
+    & $Exe -v \`
+        | Out-Host
+}
+$r = Ok1 -Exe 'node'
+`;
+  const rc = audit(comments);
+  if (rc.r1.length !== 0) problems.push(`注释/字符串/续行样例被误报（${JSON.stringify(rc.r1)}）`);
+  if (rc.nativeLines.length !== 1) problems.push(`原生命令计数错（期望 1，实际 ${rc.nativeLines.length}）`);
+
+  // Write-Output 也算泄漏（不是只有原生命令）
+  const wo = `
+function Leaker { Write-Output 'x' }
+function Wrap { Leaker; return 'Y' }
+$z = Wrap
+`;
+  const rw = audit(wo);
+  if (rw.r2.length !== 1 || rw.r2[0] !== 'Wrap') {
+    problems.push(`Write-Output 泄漏没抓到（实际 ${JSON.stringify(rw.r2)}）`);
+  }
+
+  if (problems.length) {
+    console.error('✗ 自检失败：');
+    for (const p of problems) console.error('    ' + p);
+    return 1;
+  }
+  console.log('✓ 自检通过（R1 坏样例 1 / 好样例 0；R2 坏样例 1 / 好样例 0；注释与续行不误报）');
+  return 0;
+}
+
+function main() {
+  if (process.argv.includes('--self-test')) process.exit(runSelfTest());
+
+  const files = walk(SCAN_DIR);
+  if (files.length === 0) {
+    console.error(`✗ ${relative(REPO_ROOT, SCAN_DIR)} 下没有 .ps1 —— 扫描路径可能失效`);
+    process.exit(1);
+  }
+
+  let fnTotal = 0;
+  let nativeTotal = 0;
+  let capturedTotal = 0;
+  const allR1 = [];
+  const allR2 = [];
+  for (const f of files) {
+    const rel = relative(REPO_ROOT, f).split(sep).join('/');
+    const r = audit(readFileSync(f, 'utf8'));
+    fnTotal += r.functions.length;
+    nativeTotal += r.nativeLines.length;
+    capturedTotal += r.captured.length;
+    for (const x of r.r1) allR1.push({ ...x, file: rel });
+    for (const n of r.r2) allR2.push({ file: rel, func: n });
+  }
+
+  console.log(
+    `扫描 ${files.length} 个 .ps1 / ${fnTotal} 个函数 / ${nativeTotal} 处原生命令调用 / ` +
+      `${capturedTotal} 个被捕获的函数`
+  );
+
+  if (fnTotal < FLOOR.functions || nativeTotal < FLOOR.nativeCalls || capturedTotal < FLOOR.captured) {
+    console.error(
+      `✗ 扫描量低于下限（函数 ${fnTotal}/${FLOOR.functions}、原生命令 ${nativeTotal}/${FLOOR.nativeCalls}、` +
+        `被捕获 ${capturedTotal}/${FLOOR.captured}）——\n` +
+        `  这更像"解析失效"而不是"这些构造变少了"。别把下限调低来让它变绿：先查解析。`
+    );
+    process.exit(1);
+  }
+
+  if (allR1.length === 0 && allR2.length === 0) {
+    console.log('✓ 没有「原生命令 stdout 留在成功流里」的裸调用，也没有「被捕获的函数发生泄漏」');
+    process.exit(0);
+  }
+
+  if (allR1.length > 0) {
+    console.error(`✗ R1：有 ${allR1.length} 处原生命令没有显式改道（输出会混进调用方的返回值）：`);
+    for (const x of allR1) console.error(`    ${x.file}:${x.line}  ${x.snippet}`);
+  }
+  if (allR2.length > 0) {
+    console.error(`✗ R2：有 ${allR2.length} 个「被 $x = Fn 捕获」的函数会把子进程/多余输出混进返回值：`);
+    for (const x of allR2) console.error(`    ${x.file}  ${x.func}()`);
+  }
+  console.error('  修法：在函数里把原生命令改成 `& cmd @args | Out-Host`（日志照样实时打印，但成功流为空）；');
+  console.error('        用 `$x = & cmd @args` 也行。别把调用方改成语句形式来绕过 —— 那是把引信留着。');
+  process.exit(1);
+}
+
+// 仅在被直接执行时跑主流程；被 import 时只暴露 audit（供变异验证用）。
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
