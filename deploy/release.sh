@@ -954,9 +954,10 @@ EOF
   step "init 完成"
   log "下一步："
   log "  1) 上传后端 jar 与前端产物到 ${INCOMING_DIR}/（本地跑 deploy/release.ps1 即可）"
-  log "  2) ./release.sh deploy --allow-destructive   # 首次部署会跑 V1~V11，其中 V8~V11 删列"
-  log "  3) 域名与 HTTPS：certbot certonly --webroot -w /var/www/certbot -d klearvoy.com -d www.klearvoy.com（需 DNS 已生效；勿用 --nginx，见《部署手顺》§14.2）"
-  log "  4) 核验：./release.sh verify"
+  log "  2) ./release.sh plan          # 先只读预检：本次跑哪些迁移、有无破坏性（空库首装判为 ok）"
+  log "  3) ./release.sh deploy        # 上线；仅当 plan 判为 destructive 才需加 --allow-destructive"
+  log "  4) 域名与 HTTPS：certbot certonly --webroot -w /var/www/certbot -d klearvoy.com -d www.klearvoy.com（需 DNS 已生效；勿用 --nginx，见《部署手顺》§14.2）"
+  log "  5) 核验：./release.sh verify"
   return 0
 }
 
