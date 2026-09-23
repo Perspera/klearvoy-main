@@ -626,7 +626,12 @@ function Push-All {
 # 远端预检（权威判定）
 # =============================================================================
 function Get-RemotePlan {
-    param([Parameter(Mandatory)][string]$JarPath)
+    # ⚠️ **刻意没有参数**：原先这里写的是 `param([Parameter(Mandatory)][string]$JarPath)`，但
+    #    函数体**从头到尾没用过它**——真正用的是 `$script:RemoteIncoming` + `$JarName`（与
+    #    `Push-All` 上传时的落点同源）。于是 `Invoke-PlanOnly`（`plan` 子命令）裸调用就撞上
+    #    Mandatory 校验：交互式终端会**强制提示输入**、非交互式直接抛 ParameterBindingException
+    #    —— 一个"会咬人的死参数"。删掉它比"补上调用点"更稳：参数不存在就不可能再漏传。
+    #    守卫：`node scripts/check-ps-mandatory-params.mjs`（CI 的 deploy job 会跑）。
     Write-Step '远端预检（release.sh plan，只读）'
     $a = New-SshArgs
     $a += "$($script:SshUser)@$($script:SshHost)"
@@ -677,7 +682,7 @@ function Invoke-Deploy {
 
     # 权威判定：交给远端做，本脚本不重实现
     if (-not $SkipBackend) {
-        $plan = Get-RemotePlan -JarPath $jarPath
+        $plan = Get-RemotePlan
         if ($plan.Verdict -eq 'unknown') {
             Fail '远端无法判定待跑迁移是否安全（fail-closed）—— 需人工确认后加 -AllowDestructive'
         }
