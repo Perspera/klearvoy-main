@@ -109,6 +109,17 @@ function Assert-Tool {
 # ⚠️ 本函数**不返回值**：PowerShell 会把函数体里所有未被捕获的输出都当作返回值，
 #    末尾写 `return 0` 会让每次调用都往控制台多打一个 `0`。需要退出码的调用方
 #    自己读 $LASTEXITCODE。
+# ⚠️ 子进程的 stdout **必须显式改道到宿主（`| Out-Host`）**，不能留在成功流里（OP-106）。
+#    留在成功流里的后果不是"多打印几行"，而是**污染调用方的返回值**：`Build-Backend` 这类
+#    函数是用 `$jarPath = Build-Backend` 捕获的，于是 Maven 的整段日志会变成返回值的一部分，
+#    一路传成"jar 路径"。2026-09-23 实测：`./deploy/release.ps1 plan` 在第 [8] 步炸在
+#    `Get-LocalSha256`，而报错原文里引号内的"驱动器名"就是 Maven 的输出 ——
+#    找不到驱动器。名为"[INFO] Scanning for projects... [INFO]  [INFO] -------------------< com.klearvoy"…
+#    难查的原因有两个：① 症状与根因隔了 3 层调用，报错行完全指不到这里；② PowerShell 5.1 把
+#    **数组绑到 `[string]` 参数时用空格拼成一整串、且不报错**，于是失败看起来像"路径写错了"
+#    而不是"类型错了"。（这一条已在 PowerShell 5.1 上实测。）
+#    `| Out-Host` 同时满足两件事：日志照样实时打到控制台 + 本函数的成功流保持为空。
+#    守卫：`node scripts/check-ps-native-output.mjs`（CI 的 deploy job 会跑）。
 function Invoke-External {
     param(
         [Parameter(Mandatory)][string]$Exe,
@@ -120,7 +131,9 @@ function Invoke-External {
     $pushed = $false
     if ($WorkingDirectory) { Push-Location $WorkingDirectory; $pushed = $true }
     try {
-        & $Exe @Arguments
+        # `| Out-Host` 不能省：见上方注释（OP-106）。少了它，本函数的成功流就是子进程的
+        # 全部 stdout，任何 `$x = <调用了本函数的函数>` 都会被污染。
+        & $Exe @Arguments | Out-Host
         $rc = $LASTEXITCODE
     } finally {
         if ($pushed) { Pop-Location }
@@ -269,7 +282,9 @@ function Invoke-Remote {
     $a += $RemoteCommand
     if ($Quiet) { $a = @('-q') + $a }
     Write-Log ("远端: {0}" -f $RemoteCommand)
-    & ssh @a
+    # 同 OP-106：ssh 的 stdout 走宿主，别留在成功流里 —— 否则将来有人写
+    # `$out = Invoke-Remote …` 就会把远端整段日志当成返回值。
+    & ssh @a | Out-Host
     $script:LastRemoteRc = $LASTEXITCODE
     if ($script:LastRemoteRc -ne 0 -and -not $AllowFail) {
         Fail "远端命令失败（exit=$($script:LastRemoteRc)）：$RemoteCommand"
@@ -288,7 +303,8 @@ function Copy-ToRemote {
     $a += "$($script:SshUser)@$($script:SshHost):$RemotePath"
     $sizeMb = [math]::Round((Get-Item -LiteralPath $LocalPath).Length / 1MB, 1)
     Write-Log ("上传 {0} ({1} MB) → {2}:{3}" -f (Split-Path -Leaf $LocalPath), $sizeMb, $script:SshHost, $RemotePath)
-    & scp @a
+    # 同 OP-106：scp 的 stdout 走宿主，别留在成功流里
+    & scp @a | Out-Host
     if ($LASTEXITCODE -ne 0) { Fail "上传失败：$LocalPath → $RemotePath" }
 }
 
@@ -307,6 +323,18 @@ function Get-RemoteSha256 {
 
 function Get-LocalSha256 {
     param([Parameter(Mandatory)][string]$Path)
+    # ⚠️ 先判存在再算哈希（OP-106）。`Get-FileHash -LiteralPath` 对不存在的路径**不报"路径错"**：
+    #    Resolve-Path 先失败（只留一条非终止性错误），取 `.Hash` 时才抛
+    #    "在此对象上找不到属性 Hash" —— 报错完全不指向"这个路径是错的"。
+    #    ⚠️ 必须先挡空串：`Test-Path -LiteralPath ''` 自己会抛 ParameterBindingValidationException，
+    #    而且 `-ErrorAction SilentlyContinue` **压不住**它（那是参数**绑定**校验错误，不是动作偏好），
+    #    于是"防御"会变成新的噪音源。`[string]::IsNullOrWhiteSpace` 先短路掉这一支。
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        $shown = $Path
+        if (-not $shown) { $shown = '(空字符串)' }
+        if ($shown.Length -gt 160) { $shown = $shown.Substring(0, 160) + '…（已截断）' }
+        Fail "找不到本地文件：$shown"
+    }
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLower()
 }
 
@@ -776,7 +804,9 @@ function Invoke-Init {
     } finally {
         if (Test-Path -LiteralPath $envProd) {
             # 无论成败都销毁上传的密钥副本（shred 不可用时退 rm -f）
-            Invoke-Remote -RemoteCommand "shred -u '$tmpEnv' 2>/dev/null || rm -f '$tmpEnv'" -AllowFail | Out-Null
+            # 这里不再接 `| Out-Null`：OP-106 之后 Invoke-Remote 的成功流保证为空，
+            # 留着它反而在暗示"这个调用会产生输出"。
+            Invoke-Remote -RemoteCommand "shred -u '$tmpEnv' 2>/dev/null || rm -f '$tmpEnv'" -AllowFail
             Write-Log '已销毁服务器上临时存放的环境变量文件'
         }
     }
