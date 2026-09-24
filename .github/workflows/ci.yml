@@ -193,6 +193,10 @@ jobs:
       # 只测纯逻辑（env 解析 / 版本号 / usage 行范围防漂移）——不碰 cmd.exe、不连服务器。
       # 2026-09-24 起还含 OP-109 的**行为化**断言：桩掉 `check_pending_migrations`，直接调
       # 真 `cmd_plan` 看它的返回码（`sed|grep` 那种源码扫描会被同形写法骗过）。
+      # 同日 OP-112 再加两组：① `db_backup` 的**备份可信**四用例（完整／半截／tablespaces
+      # 良性／真报错，桩掉 `mysqldump` 与 gzip 管道做端到端判定）；② `ensure_runtime_dirs`
+      # 与「回滚同口径」的结构断言。⚠️ 造「大文件」固件必须用**不可压缩**内容——
+      # 3000 个相同字节会被 gzip 压成 38 字节，反而撞上 `size < 1024` 让用例假失败。
       - name: release.sh 纯逻辑单测
         run: bash deploy/tests/release-lib.test.sh
 
