@@ -453,6 +453,15 @@ eq "db_schema_state 仍排除记账表（fail-closed 探针不受本次改动影
    "$(sed -n '/^db_schema_state()/,/^}/p' "$SCRIPT" \
       | grep -c "table_name <> 'flyway_schema_history'")" "1"
 
+# 表数差 1 张的成因**不能从代码推定**（线上有没有 product_images 取决于该库是否跑过旧版 jar），
+# 所以输出必须点明"这是当次实测值、别跨机对账"，否则读者会把本地的数当成线上应有的值
+# （2026-09-24 实测：本地 16 业务表 + 1 = 17；代码侧 @Entity 15 个映射 15 张表，product_images 已废弃）
+eq "核验段点明该表数是『当次实测』的（跨机可能差 1 张）" \
+   "$(_verify_section_code | grep -c "当次实测")" "1"
+# 并且要提示已废弃的 product_images 是跨机差 1 张的来源——这是实测才拿到的信息
+eq "核验段提示已废弃的 product_images 会造成跨机差 1 张" \
+   "$(_verify_section_code | grep -c 'product_images')" "1"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"
