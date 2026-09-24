@@ -875,15 +875,30 @@ cmd_verify() {
   printf '  %-22s %s\n' "pm2:${PM2_APP}" "$(pm2_status_of "$PM2_APP")"
 
   step "核验：Flyway 记录与表数"
-  local applied tables
+  local applied tables biz
   applied="$(db_applied_versions || true)"
   if [[ -z "$applied" ]]; then
     warn "  flyway_schema_history 为空或不存在（全新库首次启动前属正常）"
   else
     log "  已应用迁移版本：$(tr '\n' ' ' <<<"$applied")"
   fi
+  # ⚠️ 这里**只报数、不做判定**（与 db_schema_state 的 fail-closed 探针不同，别混用）：
+  #    它出现在「核验」段，是给人看的记录，不是门禁。判"空库/带数据库"另有 db_schema_state。
+  #
+  # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过）：
+  #    V1__baseline.sql 里建了 12 张表，但其中 `product_images` **没有任何 JPA 实体映射**
+  #    （它是早年 Product 还有 @OneToMany images 时的遗留表）。V1 是 **baseline**，
+  #    在已有库上**不执行**（Flyway 只记一条 BASELINE），而现网的表是 Hibernate
+  #    (ddl-auto=update) 按**实体**建的 ⇒ `product_images` 在现网**从来就不存在**。
+  #    于是线上实际是 15 张业务表 + 1 张记账表 = 16，而注释里写的「期望 17」是错的，
+  #    每次上线都会打印一行看起来像异常、实际正常的 "16（期望 17）"。
+  #    → 判据改成**从迁移与实体两侧都能自洽的口径**：只报实测值 + 记账表是否计入，
+  #      不再声称一个会腐烂的期望数。真要核对表数，用「已应用迁移版本」那行做交叉验证。
   tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
-  log "  ${DB_NAME} 表数（含 flyway_schema_history）：${tables:-未知}（期望 17 = 16 业务表 + 1 记账表）"
+  biz="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
+  log "  ${DB_NAME} 表数：${biz:-未知} 张业务表 + 1 张记账表（flyway_schema_history），合计 ${tables:-未知}"
+  log "    （业务表 = Hibernate 按实体建的 + V7 建的 4 张 *_translations；V1 是 baseline、在已有库上不执行，"
+  log "      其中 product_images 无实体映射故现网不存在 —— 别拿 V1 的 12 张去对账）"
 
   step "核验：公开接口冒烟"
   local p code

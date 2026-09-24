@@ -28,6 +28,14 @@ eq() { # eq <名称> <实际> <期望>
     fail=1
   fi
 }
+ge() { # ge <名称> <实际> <下限> —— 防空转下限用"≥"语义，避免加一行说明就误红
+  if [[ "$2" =~ ^[0-9]+$ ]] && (( $2 >= $3 )); then
+    echo "  ok   $1（实测 $2）"
+  else
+    echo "  FAIL $1: 实际=[$2] 应 ≥[$3]"
+    fail=1
+  fi
+}
 
 echo "== 前提：source release.sh 不应触发主流程 =="
 srcout="$TMP/source.out"
@@ -410,6 +418,40 @@ eq "失败提示含 chown 修法" \
 eq "diagnose_backend_log 认得 Logback 权限错" \
    "$(sed -n '/^diagnose_backend_log()/,/^}/p' "$SCRIPT" \
       | grep -c 'Logback configuration error detected')" "1"
+
+# ── 核验段：表数**只报数、不硬编码期望值**（2026-09-24）────────────────────────
+# 起因：脚本原写「期望 17 = 16 业务表 + 1 记账表」，但现网实测恒为 16 —— 因为 V1 是
+# baseline（已有库不执行），其中 product_images 又无 JPA 实体映射，现网从来就没有它。
+# 于是**每次上线都打印一行像异常、实际正常的 "16（期望 17）"**。
+#
+# ⚠️ 源码级断言必须**先剥注释**：本段的注释里为了解释来龙去脉，**故意**提到了
+#    "期望 17" 与 "张业务表 + 1 张记账表" 这两个被禁的串。不剥注释就会把注释算成命中，
+#    假失败（这正是"会误报的守卫迟早被关掉"那条坑）。
+#    剥法：只保留 `log ` / `warn ` / `printf ` 开头的行（本段真正会打印的语句）。
+_verify_section_code() {
+  sed -n '/核验：Flyway 记录与表数/,/核验：公开接口冒烟/p' "$SCRIPT" \
+    | grep -E '^[[:space:]]*(log|warn|err|printf|tables=|biz=|applied=)' \
+    || true
+}
+eq "核验段不再硬编码『期望 17』这类会腐烂的期望值" \
+   "$(_verify_section_code | grep -c '期望 17')" "0"
+eq "核验段不再硬编码『16 业务表』" \
+   "$(_verify_section_code | grep -c '16 业务表')" "0"
+# 业务表数必须**排除**记账表，否则又和合计混在一起（判据与 db_schema_state 同口径）
+eq "业务表数查询排除 flyway_schema_history（与 db_schema_state 同口径）" \
+   "$(_verify_section_code | grep -c "table_name <> 'flyway_schema_history'")" "1"
+# 仍要打印两条数（业务表 / 合计），别把信息删了
+eq "核验段仍报业务表数与合计" \
+   "$(_verify_section_code | grep -c '张业务表 + 1 张记账表')" "1"
+# 防空转下限：剥注释后的代码行数不能塌成 0，否则上面几条断言会全绿但什么都没查。
+# 用"下限"语义（≥3 行 log）而不是精确相等 —— 后续往这段加/减一行说明不该误红。
+# 实测当前 4 行（1 行已应用版本 + 1 行表数 + 2 行口径说明）。
+ge "剥离注释后该段仍有代码（防空转下限）" \
+   "$(_verify_section_code | grep -c '^[[:space:]]*log ')" "3"
+# 节级 fail-closed 探针不能被顺手改掉（它的口径是"判态"，与核验段的"只报数"不同）
+eq "db_schema_state 仍排除记账表（fail-closed 探针不受本次改动影响）" \
+   "$(sed -n '/^db_schema_state()/,/^}/p' "$SCRIPT" \
+      | grep -c "table_name <> 'flyway_schema_history'")" "1"
 
 echo
 if (( fail == 0 )); then

@@ -498,6 +498,23 @@ R1 与 R2（既借退出码、结尾又不是 `return 0`），**本就该报 2 �
   → bash 去找叫 `\0` 的命令 → `\0: command not found`，**报错与真问题毫不相干、把人带偏**。
   改用 `PID=$(…); cat -v /proc/$PID/cmdline; echo`。同族：别让人去 `incoming/` 找 jar
   （`deploy` 在 `[4]` 后 `mv -f` 移走，**事后必然为空**，`No zipfiles found` 属正常）。
+- ⚠️ **核验输出里别硬编码"期望值"**（2026-09-24，`release.sh` 表数那行）：期望值会**随遗留资产腐烂**，
+  腐烂后每次上线都打印一行"像异常、实际正常"的噪音 ⇒ **久了没人看核验输出**（狼来了）。
+  实例：脚本写「期望 17 = 16 业务表 + 1 记账表」，现网恒为 **16**。真因两层：
+  ① **V1 是 baseline，已有库上只记 BASELINE、不执行其 SQL**（故不能拿 V1 建的表数对账）；
+  ② `V1` 里的 `product_images` **无任何 JPA 实体映射**（早年 `@OneToMany` 的遗留表），
+  而现网表是 Hibernate 按**实体**建的 ⇒ 它**从来不存在**。正解 = 11 实体表 + 4 张 V7 翻译表
+  +1 记账表 = **16**。→ 改成只报实测（「N 业务表 + 1 记账表，合计 M」），别声称期望数。
+  **判"表数对不对"的正确锚点是 `@Entity` 数（15）+ 迁移建的翻译表（4）**，不是 V1 的 DDL。
+- ⚠️ **源码级断言必须先剥注释**（第二次踩，2026-09-24）：「核验段不含『期望 17』」第一版假失败，
+  因为取段时把**解释性注释**一起取进来，而注释为讲清来龙去脉**故意**提到了被禁的串。
+  剥法：只留 `log|warn|err|printf|xxx=` 开头的行。**防空转下限用「≥」而非精确相等**
+  （`ge` 辅助函数），否则加一行说明就误红。
+- **【未修/待拍板】PowerShell 跑 npm/vitest 的乱码是"有意的取舍"**：`release.ps1` 只对 ssh/scp
+  切 `[Console]::OutputEncoding=UTF8`（`Invoke-RemoteTool`），跑构建/测试的 `Invoke-External`
+  **故意不切**（Java `file.encoding` 在 Windows 也是 GBK，一起切会把 **Maven 的中文**弄花）。
+  症状：**远端中文正常、vitest 的 `✔`/`●` 乱码**（`鉁?[39m` 是 `E2 9C 94` 被当 GBK 读）。
+  要修得单独给 npm 设编码或让 vitest 走纯 ASCII reporter —— 收益 vs 代价需拍板。
 
 ## 提交信息（Conventional Commits）· 改写已提交提交的做法
 
