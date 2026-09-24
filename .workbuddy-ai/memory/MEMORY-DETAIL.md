@@ -248,6 +248,28 @@ UTF-8 BOM** 时，PowerShell 5.1 按本机 ANSI(CP936) 读它，错位解码会*
 `Text`**（吞行会直接显示在里面）。→ 形态化守卫：`scripts/check-script-encoding.mjs`（`.ps1` 含非 ASCII
 必须有 BOM；`.sh` **不得**有 BOM —— 否则 Linux 上 shebang 前多 3 字节 → `bad interpreter`）。
 ⚠️ 判据要写成"**非 ASCII ⇒ 需 BOM**"而不是"一律要 BOM"，否则纯 ASCII 文件会被误报（变异 M3 专验这条）。
+⚠️ **防空转下限要精确到"输出通道还在不在"，不能在注释密度高的文件里按关键词计数**（OP-109）：R3 原先
+数 `PLAN_` **出现次数**，而 `cmd_plan` 里有大段注释在**说明** `PLAN_VERDICT` → 删掉 3 条 `printf` 后仍有
+7 处提及、**守卫照样绿**。改成精确数 `printf` 行，并拆两条判据：R3a 四个变量名**各自至少打印一次**
+（保完整性）+ R3b 总数不低于 6（保通道没被掏空）。→ 教训：**"某关键词出现过" ≠ "那个东西还在工作"**。
+⚠️ **切片式守卫必须先把切片内的注释剥掉**（OP-109 第二次踩）：R4 查 `cmd_deploy` 里有没有
+`check_pending_migrations … || die`，而 `cmd_plan` 的**注释**里**原文照抄**了这句话 —— 于是变异只改
+其中一处时，判据会因为**注释里那句话**而误判成"耦合还在"。先 `^ *#` 剥注释再判。
+⚠️ **自检的期望值也要按实测校准，别照直觉写**（OP-109）：把结尾 `return 0` 改成裸冒泡会**同时**违反
+R1 与 R2（既借退出码、结尾又不是 `return 0`），**本就该报 2 处**，我原先写 1 → 自检红。**改的是期望值，
+不是判据** —— 判据独立、**不许为了让它变绿而互相掩盖**。
+⚠️ **"结论不借退出码表达" ≠ "一律吞掉退出码"**（OP-109）：R1/R2 只保证"不裸冒泡 `$rc`、以 `return 0`
+收尾"，而**删掉整段过滤分支同样满足它们** → `cmd_plan` 变成"无论返回什么都报 0"，真故障被咽成 `ok`。
+变异验红反过来暴露了这个洞，于是补了 R5。→ 通用形状：**修"过松"的同时要修"过严"的反面**，
+两个方向各要一条判据。
+⚠️ **最贵的一条：改"把成功说成失败"的缺陷时，别顺手拆掉反向的安全网**（OP-109）：
+`cmd_plan` 的退出码**可以**改（结论只走 `PLAN_*`），但 `check_pending_migrations` 的 `return 1`
+**绝对不能**改成恒 0 —— `cmd_deploy` 的 `|| die` 正是靠它兜住破坏性迁移，改成恒 0 是**静默放行
+`DROP COLUMN`**。"消灭那行 ERROR"与"拆掉兜底"在代码上是**同一处改动**，所以守卫必须**同时钉住两侧**
+（本仓 `scripts/check-plan-verdict-contract.mjs` 的 R4）。→ 通用形状：**共享函数改了会同时影响
+"友好提示"与"安全门"两侧时，先找出两侧的依赖点，再决定改动落在谁身上。**
+⚠️ **同族扫法（可复用）**：问"**两个子命令对同一个远端结论的处理是否一致**"——OP-109 的第二个缺陷
+（`plan` 漏判 `unknown` 而 `deploy` 判了）就是这么扫出来的，它是**假绿**、比"把成功说成失败"危险。
 
 **复原口径**：**别用 `git checkout -- <path>`**（工作区常有整批未提交改动，会一并抹掉），
 **也别依赖自己拷的 `.bak`** → 手工改回后核 `git hash-object` == 该文件在 `git diff` 里的新侧 blob。
@@ -506,3 +528,53 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 - **OP-09 已收口**：公开单条只返 `PUBLISHED`，草稿/不存在一律 404；列表卡片是**覆盖式链接**、弹窗已删。
 - **联系表单预填**：发起页**显式传 `?type=custom|project`**（`lib/contact-prefill.ts`）。
 - **`.workbuddy-ai/artifacts/`（交付报告）已拍板入仓**（2026-09-22），见 `MEMORY.md` §环境禁令。
+
+## 架构结构现状（2026-09-23 架构设计评审基线 `2449015`）· 报告在 `deliverables/gstack/架构设计评审-整体方案-2026-09-23.md`
+
+> 写"当前状态 + 当场复核命令"，不写会被改掉的数字。**动手改分层/依赖/nginx/索引前先看本节。**
+
+**分层（主干干净，4 条穿透）**：`controller → service → repository → entity` **单向、文件级零循环**
+（前端同样 0 循环）；Controller **零 repository/entity 泄漏**；Service 承担事务边界。
+穿透点：① **`translation/` 反向依赖 8 个 repository + `service.OperationLogService`**（最实质，横切包塞了"服务"）；
+② `config → repository`（`AdminBootstrapInitializer` / `OssReconciliationRunner`）；
+③ `dto → translation`、`exception → translation`（应消）；④ `config → service`（Security 装配，可接受）。
+复核：`grep -rn "^import com.klearvoy.repository\|^import com.klearvoy.entity" <backend>/controller/` 应为空。
+
+**模块划分（按实体切、未按受众分界）**：**9 个控制器同时含公开端点与 `/admin` 端点**
+（`ProductController` 最典型）→ 权限**只能靠 `@PreAuthorize` 逐点声明**，`SecurityConfig` 里
+`/api/admin/**` **没有路径级兜底**（只有 `/api/admin/translations/**` 一条）。
+⚠️ **新增任何 `/api/admin/*` 控制器，必须显式写 `@PreAuthorize("hasRole('ADMIN')")`**，否则任何已审核用户可访问。
+复核：`grep -n "api/admin\|anyRequest" <backend>/config/SecurityConfig.java`。
+
+**性能根因链（改动前必读）**：`app/layout.tsx` 的 `await cookies()` → 全站强制动态；
+`lib/server-api.ts` 的 `cache: init.cache ?? 'no-store'` 是**全局默认**（`admin`/认证面依赖它，**别全局改**）；
+`generateStaticParams` 0 处、`revalidate` 仅 sitemap 一处 → **无一条内容页走 ISR/SSG**。
+→ **引入任何缓存前必须先建失效通道**（`/api/revalidate` + 写后 `revalidateTag`），否则打破"后台改前台立即生效"。
+
+**nginx 三处空缺（`deploy/nginx/klearvoy.conf`）**：**无 `/assets/` location**（72MB 静态含 55MiB 视频全经 Node）、
+**无 gzip**、**无 `upstream`/`keepalive`**。复核：`grep -c "assets\|gzip\|upstream" <conf>`。
+`X-Real-IP` 是**强制覆盖**（`$remote_addr`）——**别改成透传 `$http_x_real_ip`**，否则限流可被伪造绕过。
+
+**取数绕行**：生产**未设 `INTERNAL_API_BASE`** → SSR 取数落回环兜底、**绕过 Nginx**（无日志/无限流/无边缘缓存）；
+且 `fetchApi` **不转发 `X-Request-Id`** → 后端每次新生成 UUID，**链路断在 ②→③**。
+
+**索引缺失（默认排序即 filesort）**：`products` 无 `created_at` 索引；`news_articles`/`case_projects` 仅 PK；
+`contacts`/`operation_logs` 无 `created_at`。搜索一律 `LIKE '%kw%'` 前导通配（`files`/`users` 还叠 `LOWER()`）→ 索引无效。
+
+**扩容顺序不可反**：限流（`IpRateLimiter`/`LoginRateLimiter`）、字典缓存（Spring 默认 `ConcurrentMapCacheManager`，
+**无 TTL 无上限**，靠 `DictCacheTtlScheduler` 5min 全清兜底）、机翻 `inFlight` 锁**全是进程内存态**
+→ **上第二实例之前必须先外置**（反序 = 限流×N 失效 + 缓存不一致 + 机翻重复计费）。
+
+**单机内存已越界**：`-Xmx512m` + JVM 开销 ≈ 700–760MB，MySQL ≈ 250–400MB → **≈1030MB > 1GB**，
+而 **Node 无任何上限**（PM2 无 `max_memory_restart`、全仓 0 处 `NODE_OPTIONS`）→ OOM 时**内核先杀 JVM** → 全站 502。
+
+**构建配置**：`pom.xml` 的 `spring-boot-devtools` 是 `runtime` 且**无 `optional`**、pom 无 `<profiles>`、
+plugin 无 `excludeDevtools` → **已打进生产 fat jar**（改 `optional=true` 或 `excludeDevtools`）。
+
+**契约守卫的真实覆盖**：`lib/api-contract.test.ts` 只点名 16/79 个 schema（**≈19% 字段**）；
+"后端改契约没人重拉快照"这条链**敞开**（后端 `OpenApiContractTest` 只点名少数路径）。
+**`scripts/check-doc-tables.mjs` 只查表格列数、不查表内数字与代码是否相符** —— 文档里的计数漂移它一律漏过。
+
+**文档漂移（2026-09-23 仍未修，5 组 ~15 处）**：`docs/handbook/技术选型方案.md`（React Hook Form / jjwt 0.12.3 /
+Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/README.md`（**同文件自相矛盾**：徽章 vs 表格）、
+根 `README.md` 技术栈表、`CODE_WIKI.md` 测试计数。**P0-4 只修了根 README + CODE_WIKI + `lib/news.ts` 三处。**
