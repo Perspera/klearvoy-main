@@ -278,4 +278,4 @@
 | （本条） | `docs(artifacts)` 交付报告与总览补 OP-109，并记下"免密正常、是网络抖动" |
 
 > 完整交付记录见同目录 `交付报告-上线脚本缺陷修复.md`；
-> 团队协作版（含各成员结论与 Go/No-Go）见 `deliverables/gstack/debug-plan-false-failure-2026-09-24.md`。
+> 团队协作版（含各成员结论与 Go/No-Go）见 `deliverables/gstack/plan预检假失败诊断-结论不借退出码表达-2026-09-24.md`。
