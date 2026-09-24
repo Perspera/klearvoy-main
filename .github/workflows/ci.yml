@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 四个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 五个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,6 +191,8 @@ jobs:
         run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh
 
       # 只测纯逻辑（env 解析 / 版本号 / usage 行范围防漂移）——不碰 cmd.exe、不连服务器。
+      # 2026-09-24 起还含 OP-109 的**行为化**断言：桩掉 `check_pending_migrations`，直接调
+      # 真 `cmd_plan` 看它的返回码（`sed|grep` 那种源码扫描会被同形写法骗过）。
       - name: release.sh 纯逻辑单测
         run: bash deploy/tests/release-lib.test.sh
 
@@ -250,3 +252,11 @@ jobs:
         run: |
           node scripts/check-script-encoding.mjs --self-test
           node scripts/check-script-encoding.mjs
+
+      # cmd_plan 的**返回码语义**（OP-109）。纯逻辑单测里那条行为化断言只看真脚本的返回码，
+      # 看不到"退出码被借去表达结论"这类语义超载在别处是否复发；这一层顺带钉住
+      # 「结论只由 PLAN_* 表达」这条口径与两处 `return 1` 的耦合不被改掉。
+      - name: 预检结论不借退出码表达（cmd_plan 返回码契约）
+        run: |
+          node scripts/check-plan-verdict-contract.mjs --self-test
+          node scripts/check-plan-verdict-contract.mjs
