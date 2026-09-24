@@ -839,9 +839,21 @@ function Invoke-PlanOnly {
     }
     $plan = Get-RemotePlan
     Write-Host ''
+    # fail-closed：与 Invoke-Deploy 同口径（那边在 $plan.Verdict -eq 'unknown' 时 Fail）。
+    # plan 是只读的，操作者看完这行就去跑 deploy —— 这里漏判 unknown 等于把远端的
+    # fail-closed 拒绝当成"没事"吞掉（2026-09-24 复核发现：原先只判 destructive）。
+    if ($plan.Verdict -eq 'unknown') {
+        Fail '远端无法判定待跑迁移是否安全（fail-closed）—— 见上方输出，需人工确认后加 -AllowDestructive'
+    }
     Write-Host ("预检结论：{0}（待跑 {1} 个，其中破坏性 {2} 个）" -f $plan.Verdict, $plan.Pending, $plan.Hard)
     if ($plan.Verdict -eq 'destructive') {
         Write-Warn2 '上线需加 -AllowDestructive'
+        # 远端那三条 [ERROR] 是**结论**不是故障（它同时服务 deploy，不能只在本地消掉），
+        # 而操作者的判断是在本地这一步做的 —— 所以必须由本地明确说一次（OP-109）。
+        Write-Host '  说明：以上是**预检结论**，不是脚本故障（plan 只读，未改动线上）。'
+        Write-Host '  确认已备份、且接受不可逆变更后执行：./deploy/release.ps1 deploy -AllowDestructive'
+    } else {
+        Write-Ok ("待跑迁移 {0} 个，无破坏性变更 —— 可直接 ./deploy/release.ps1 deploy" -f $plan.Pending)
     }
 }
 
