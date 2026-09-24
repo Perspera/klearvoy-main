@@ -33,6 +33,16 @@
 // R4（出口内容）出口本身必须**真的**做到三件事：① 把 `[Console]::OutputEncoding` 设为 UTF-8；
 //    ② 把 `$ErrorActionPreference` 放宽到 `Continue`/`SilentlyContinue`；③ 在 `finally` 里
 //    把两者都恢复。⚠️ 只查"出口存在"是不够的 —— 一个空壳出口能让 R3 全绿而问题照旧。
+// R5（本地子进程编码，逐处按 `-Exe` 分档）`Invoke-External` 的 `-Utf8Output` 开关**不是可选的装饰**：
+//    node/npm 系（`npm.cmd` / `npx.cmd`）**必须**带，`cmd.exe`（Maven）与 `tar` **必须不带**。
+//    为什么必须相反处理（实测，非推断）：
+//      · node 的 stdout 字节**与父进程码页无关** —— `chcp 936` 与 `chcp 65001` 两次跑出的原始字节
+//        完全相同（`4f 4b 20 e9 80 9a e8 bf 87 0a e2 9c 94 …`，即恒定 UTF-8）。所以乱码不是子进程发的
+//        字节变了，而是**本机按 GBK 解码**：vitest 的 `✔`（U+2714 = `E2 9C 94`）被解成 `鉁?`。
+//      · Maven 正相反：默认码页下它的中文**按 GBK 解码才是对的**（`某些输入文件使用或覆盖了已过时的 API`），
+//        而 `chcp 65001` 下它输出的中文**整段消失**（raw 982 字节、非 ASCII 行数为 0）——它检测到码页后
+//        改了输出形态。所以"Maven 也切 UTF-8"是**引入**缺陷，不是修缺陷。
+//    ⚠️ 只查"开关存在于函数签名"是不够的：开关默认关，漏写一处就静默退回旧行为。必须逐调用点查。
 //
 // ⚠️ 这是启发式（自己按括号配平切函数体 + 按词匹配调用关系，不引 PowerShell 解析器）。
 //    为了让"解析失效"不变成"静默全绿"，有：① `--self-test`；② 防空转下限 `FLOOR`
@@ -52,11 +62,19 @@ const SCAN_DIR = join(REPO_ROOT, 'deploy');
 const REMOTE_WRAPPER = 'Invoke-RemoteTool';
 const REMOTE_CMD_RE = /^(?:ssh|scp)(?:\.exe)?$/i;
 
-// release.ps1 当前有 35 个函数 / 3 处原生命令调用 / 10 个"被捕获"的函数 / 4 处远端出口调用。
+// R5：本地子进程统一出口 + 需要/禁止 UTF-8 解码的两档 `-Exe`。
+// ⚠️ 这三处改名都要同步改 release.ps1，否则 R5 会因"找不到调用点"而变成空转（靠下方 FLOOR 兜住）。
+const LOCAL_WRAPPER = 'Invoke-External';
+const UTF8_EXES = new Set(['npm.cmd', 'npx.cmd']); // 子进程恒发 UTF-8 → 本机必须按 UTF-8 解
+const PLATFORM_EXES = new Set(['cmd.exe', 'tar']); // 跟控制台码页 → 绝不能切 UTF-8
+const UTF8_SWITCH = 'Utf8Output';
+
+// release.ps1 当前有 35 个函数 / 3 处原生命令调用 / 10 个"被捕获"的函数 / 4 处远端出口调用 /
+// 10 处本地出口调用（其中 6 处带 -Utf8Output）。
 // 低于下限说明**解析失效**，而不是"这些东西变少了"。真要调低，请把新数一并写进注释。
 // ⚠️ `nativeCalls` 由 5 降到 3 是**收敛**的结果（OP-107 把 `& ssh`/`& scp` 的 4 处收进出口，
 //    出口内部只剩 2 处 `& $Exe`，加上 `Invoke-External` 的 1 处），不是"漏扫"。
-const FLOOR = { functions: 30, nativeCalls: 3, captured: 3, wrapperCalls: 3 };
+const FLOOR = { functions: 30, nativeCalls: 3, captured: 3, wrapperCalls: 3, localCalls: 10, utf8Calls: 6 };
 
 // ---------------------------------------------------------------------------
 // 把「字符串字面量」与「注释」替换成空格（保留换行与长度）。
@@ -259,6 +277,66 @@ function checkRemoteWrapper(blankNoStrings, funcs) {
   return problems;
 }
 
+// 从一处 `Invoke-External` 调用的**逻辑行**里取 `-Exe` 的取值，并判断有没有 `-Utf8Output`。
+// 这一步跑在「保留字符串」的文本上，所以 `-Exe 'npm.cmd'` 会带着引号出现 —— 取值时把引号剥掉。
+//   · 字面量形态：`-Exe 'npm.cmd'`（正常写法）
+//   · 变量形态：`-Exe $someExe` → 取到 `$someExe`，不在两档白名单里 → 报"未归类"（比静默放过更 loud）
+// ⚠️ token 首字符**不能是 `-`**：`-Exe $x -Arguments …` 里若允许前导 `-`，
+//    正则会把下一个参数名 `-Arguments` 当成 Exe 的名字（本守卫第一版就踩了这个）。
+function parseLocalCall(text) {
+  const exeAt = /(?:^|\s)-Exe\s+('[^']*'|[$A-Za-z0-9_.\\:][\w$.\-\\:]*)/.exec(text);
+  if (!exeAt) return null;
+  const exe = exeAt[1].replace(/^'|'$/g, '');
+  return {
+    exe,
+    utf8: new RegExp(`(?:^|\\s)-${UTF8_SWITCH}(?![\\w-])`).test(text),
+  };
+}
+
+// R5：逐处 `Invoke-External` 调用按 `-Exe` 分档查 `-Utf8Output`。
+// ⚠️ 必须传「只剥注释、**保留字符串**」的那份文本（`blankNoStrings`）：
+//    `-Exe 'npm.cmd'` 的取值在单引号里，若字符串也被涂白，取值就成了空 → 全部跳过、守卫静默空转。
+//    （与 R4 要读 `'Continue'` 是同一条理由。）
+function scanLocalCalls(blankKeepStrings) {
+  const found = [];
+  for (const { line, text } of logicalLines(blankKeepStrings)) {
+    // 调用点（排除函数定义行与注释块残留）
+    if (!new RegExp(`\\b${LOCAL_WRAPPER}\\s+-Exe\\b`).test(text)) continue;
+    if (/^\s*function\b/.test(text)) continue;
+    const parsed = parseLocalCall(text);
+    if (!parsed) continue;
+    found.push({ line, ...parsed, snippet: text.trim().slice(0, 110) });
+  }
+  return found;
+}
+
+function checkLocalCalls(localCalls) {
+  const problems = [];
+  for (const c of localCalls) {
+    if (UTF8_EXES.has(c.exe)) {
+      if (!c.utf8) {
+        problems.push(
+          `${LOCAL_WRAPPER} -Exe '${c.exe}' 缺 -${UTF8_SWITCH}（第 ${c.line} 行）：` +
+            `node 恒发 UTF-8，本机按 GBK 解会把 ✔ 显示成 鉁?`
+        );
+      }
+    } else if (PLATFORM_EXES.has(c.exe)) {
+      if (c.utf8) {
+        problems.push(
+          `${LOCAL_WRAPPER} -Exe '${c.exe}' 不该带 -${UTF8_SWITCH}（第 ${c.line} 行）：` +
+            `它跟控制台码页走，切 UTF-8 会让中文显示不出来/变形`
+        );
+      }
+    } else {
+      problems.push(
+        `${LOCAL_WRAPPER} -Exe '${c.exe}' 不在已知两档里（第 ${c.line} 行）：` +
+          `新加的本地命令请明确归类（子进程恒发 UTF-8 → 加 -${UTF8_SWITCH}；跟码页走 → 不加），并同步改本脚本白名单`
+      );
+    }
+  }
+  return problems;
+}
+
 export function audit(text) {
   const blank = blankOut(text);
   const blankNoStrings = blankOut(text, true);
@@ -279,6 +357,12 @@ export function audit(text) {
 
   // ---- R4：出口本身必须做全三件事 ----
   const r4 = checkRemoteWrapper(blankNoStrings, funcs);
+
+  // ---- R5：本地出口逐处按 -Exe 查 -Utf8Output ----
+  // 用 blankNoStrings（保留字符串）：`-Exe 'npm.cmd'` 的取值在引号里。
+  const localCalls = scanLocalCalls(blankNoStrings);
+  const r5 = checkLocalCalls(localCalls);
+  const utf8Calls = localCalls.filter((c) => c.utf8).length;
 
   // ---- 出口调用点计数（防空转：出口被改名/删掉时这里会掉到 0）----
   const wrapperCalls = (blank.match(/\bInvoke-RemoteTool\s+-Exe\b/g) || []).length;
@@ -330,7 +414,10 @@ export function audit(text) {
     r2,
     r3,
     r4,
+    r5,
     wrapperCalls,
+    localCalls,
+    utf8Calls,
     captured: [...captured].sort(),
     leaky: [...leaky].sort(),
     bareNative: [...bareNative].sort(),
@@ -535,6 +622,74 @@ function Invoke-RemoteTool {
   const rr = audit(noRestore);
   if (!has(rr.r4, 'finally')) problems.push(`R4 没抓到「finally 没恢复」（实际 ${JSON.stringify(rr.r4)}）`);
 
+  // ---- R5 ----
+  const r5good = `
+function Invoke-External {
+    param([string]$Exe, [string[]]$Arguments, [switch]${UTF8_SWITCH})
+    & $Exe @Arguments | Out-Host
+}
+Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'test') -${UTF8_SWITCH}
+Invoke-External -Exe 'npx.cmd' -Arguments @('tsc', '--noEmit') -${UTF8_SWITCH}
+Invoke-External -Exe 'cmd.exe' -Arguments @('/c', 'mvnw.cmd', '-B', 'test')
+Invoke-External -Exe 'tar' -Arguments @('-czf', 'x.tgz', '.next')
+`;
+  const r5g = audit(r5good);
+  if (r5g.r5.length !== 0) problems.push(`R5 好样例被误报（${JSON.stringify(r5g.r5)}）`);
+  if (r5g.localCalls.length !== 4) problems.push(`R5 本地出口调用计数错（期望 4，实际 ${r5g.localCalls.length}）`);
+  if (r5g.utf8Calls !== 2) problems.push(`R5 带开关计数错（期望 2，实际 ${r5g.utf8Calls}）`);
+
+  // R5-a：npm 漏了开关（最可能的漏写形态）
+  const r5miss = `
+function Invoke-External {
+    param([string]$Exe, [string[]]$Arguments, [switch]${UTF8_SWITCH})
+    & $Exe @Arguments | Out-Host
+}
+Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'test')
+`;
+  const r5m = audit(r5miss);
+  if (!has(r5m.r5, '缺 -' + UTF8_SWITCH)) {
+    problems.push(`R5 没抓到「npm 漏了开关」（实际 ${JSON.stringify(r5m.r5)}）`);
+  }
+  if (r5m.r5.length !== 1) problems.push(`R5「npm 漏开关」应只报 1 条（实际 ${r5m.r5.length}）`);
+
+  // R5-b：Maven 被误加了开关（"顺手统一"的误修）
+  const r5over = `
+function Invoke-External {
+    param([string]$Exe, [string[]]$Arguments, [switch]${UTF8_SWITCH})
+    & $Exe @Arguments | Out-Host
+}
+Invoke-External -Exe 'cmd.exe' -Arguments @('/c', 'mvnw.cmd', '-B', 'test') -${UTF8_SWITCH}
+Invoke-External -Exe 'tar' -Arguments @('-czf', 'x.tgz', '.') -${UTF8_SWITCH}
+`;
+  const r5o = audit(r5over);
+  if (!has(r5o.r5, '不该带')) problems.push(`R5 没抓到「Maven/tar 被误加开关」（实际 ${JSON.stringify(r5o.r5)}）`);
+  if (r5o.r5.length !== 2) problems.push(`R5「Maven/tar 误加」应报 2 条（实际 ${r5o.r5.length}）`);
+
+  // R5-c：新的本地命令没归类 → 不许静默放过
+  const r5new = `
+function Invoke-External {
+    param([string]$Exe, [string[]]$Arguments, [switch]${UTF8_SWITCH})
+    & $Exe @Arguments | Out-Host
+}
+Invoke-External -Exe 'pnpm.cmd' -Arguments @('run', 'lint')
+`;
+  const r5n = audit(r5new);
+  if (!has(r5n.r5, '不在已知两档里')) {
+    problems.push(`R5 没抓到「新命令未归类」（实际 ${JSON.stringify(r5n.r5)}）`);
+  }
+
+  // R5-d：函数定义头里的 `-Exe`（param 声明）不算调用点，别误报
+  const r5decl = `
+function Invoke-External {
+    param([string]$Exe, [string[]]$Arguments, [switch]${UTF8_SWITCH})
+    & $Exe @Arguments | Out-Host
+}
+`;
+  const r5d = audit(r5decl);
+  if (r5d.localCalls.length !== 0) {
+    problems.push(`R5 把函数定义头当成调用点了（实际 ${JSON.stringify(r5d.localCalls)}）`);
+  }
+
   if (problems.length) {
     console.error('✗ 自检失败：');
     for (const p of problems) console.error('    ' + p);
@@ -542,7 +697,7 @@ function Invoke-RemoteTool {
   }
   console.log(
     '✓ 自检通过（R1 坏 1 / 好 0；R2 坏 1 / 好 0；R3 坏 1 / 好 0；' +
-      'R4 四种残缺陷各抓到；注释与续行不误报）'
+      `R4 四种残缺陷各抓到；R5 五类各验证；注释与续行不误报）`
   );
   return 0;
 }
@@ -560,10 +715,13 @@ function main() {
   let nativeTotal = 0;
   let capturedTotal = 0;
   let wrapperTotal = 0;
+  let localTotal = 0;
+  let utf8Total = 0;
   const allR1 = [];
   const allR2 = [];
   const allR3 = [];
   const allR4 = [];
+  const allR5 = [];
   for (const f of files) {
     const rel = relative(REPO_ROOT, f).split(sep).join('/');
     const r = audit(readFileSync(f, 'utf8'));
@@ -571,33 +729,43 @@ function main() {
     nativeTotal += r.nativeLines.length;
     capturedTotal += r.captured.length;
     wrapperTotal += r.wrapperCalls;
+    localTotal += r.localCalls.length;
+    utf8Total += r.utf8Calls;
     for (const x of r.r1) allR1.push({ ...x, file: rel });
     for (const n of r.r2) allR2.push({ file: rel, func: n });
     for (const x of r.r3) allR3.push({ ...x, file: rel });
     for (const s of r.r4) allR4.push({ file: rel, msg: s });
+    for (const s of r.r5) allR5.push({ file: rel, msg: s });
   }
 
   console.log(
     `扫描 ${files.length} 个 .ps1 / ${fnTotal} 个函数 / ${nativeTotal} 处原生命令调用 / ` +
-      `${capturedTotal} 个被捕获的函数 / ${wrapperTotal} 处远端出口调用`
+      `${capturedTotal} 个被捕获的函数 / ${wrapperTotal} 处远端出口调用 / ` +
+      `${localTotal} 处本地出口调用（${utf8Total} 处标了 -${UTF8_SWITCH}）`
   );
 
   if (
     fnTotal < FLOOR.functions ||
     nativeTotal < FLOOR.nativeCalls ||
     capturedTotal < FLOOR.captured ||
-    wrapperTotal < FLOOR.wrapperCalls
+    wrapperTotal < FLOOR.wrapperCalls ||
+    localTotal < FLOOR.localCalls ||
+    utf8Total < FLOOR.utf8Calls
   ) {
     console.error(
       `✗ 扫描量低于下限（函数 ${fnTotal}/${FLOOR.functions}、原生命令 ${nativeTotal}/${FLOOR.nativeCalls}、` +
-        `被捕获 ${capturedTotal}/${FLOOR.captured}、远端出口调用 ${wrapperTotal}/${FLOOR.wrapperCalls}）——\n` +
+        `被捕获 ${capturedTotal}/${FLOOR.captured}、远端出口调用 ${wrapperTotal}/${FLOOR.wrapperCalls}、` +
+        `本地出口调用 ${localTotal}/${FLOOR.localCalls}、带 -${UTF8_SWITCH} ${utf8Total}/${FLOOR.utf8Calls}）——\n` +
         `  这更像"解析失效"而不是"这些构造变少了"。别把下限调低来让它变绿：先查解析。`
     );
     process.exit(1);
   }
 
-  if (allR1.length === 0 && allR2.length === 0 && allR3.length === 0 && allR4.length === 0) {
-    console.log('✓ 原生命令输出全部显式改道；被捕获的函数无泄漏；ssh/scp 只走统一出口且出口三件事齐全');
+  if (allR1.length === 0 && allR2.length === 0 && allR3.length === 0 && allR4.length === 0 && allR5.length === 0) {
+    console.log(
+      '✓ 原生命令输出全部显式改道；被捕获的函数无泄漏；ssh/scp 只走统一出口且出口三件事齐全；' +
+        `本地出口的 -${UTF8_SWITCH} 按 -Exe 分档正确`
+    );
     process.exit(0);
   }
 
@@ -617,9 +785,14 @@ function main() {
     console.error(`✗ R4：远端出口 ${REMOTE_WRAPPER}() 不完整：`);
     for (const x of allR4) console.error(`    ${x.file}  ${x.msg}`);
   }
+  if (allR5.length > 0) {
+    console.error(`✗ R5：有 ${allR5.length} 处本地出口调用的 -${UTF8_SWITCH} 分档不对：`);
+    for (const x of allR5) console.error(`    ${x.file}  ${x.msg}`);
+  }
   console.error('  修法：原生命令改成 `& cmd @args | Out-Host`（日志照样实时打印，但成功流为空）；');
   console.error('        ssh/scp 一律走 `Invoke-RemoteTool -Exe <ssh|scp> -Arguments $a [-Capture]`；');
   console.error('        出口里必须设 [Console]::OutputEncoding=UTF8、放宽 $ErrorActionPreference，并在 finally 里恢复。');
+  console.error(`        本地命令走 \`${LOCAL_WRAPPER}\`：npm/npx 系加 -${UTF8_SWITCH}，cmd.exe(Maven)/tar 不加。`);
   console.error('        别把调用方改成语句形式来绕过 R2 —— 那是把引信留着。');
   process.exit(1);
 }

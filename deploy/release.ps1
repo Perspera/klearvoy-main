@@ -122,22 +122,49 @@ function Assert-Tool {
 #    而不是"类型错了"。（这一条已在 PowerShell 5.1 上实测。）
 #    `| Out-Host` 同时满足两件事：日志照样实时打到控制台 + 本函数的成功流保持为空。
 #    守卫：`node scripts/check-ps-native-output.mjs`（CI 的 deploy job 会跑）。
+#
+# ⚠️ **子进程的输出编码不是一回事，别一律对待**（2026-09-24 字节级实测）：
+#    `[Console]::OutputEncoding` 是 PowerShell **解码**子进程 stdout 用的编码，而各子进程
+#    实际吐什么编码**由它自己决定**，与父进程的 chcp **无关**：
+#      · **node / npm（vitest 等）**：永远吐 **UTF-8**。实测同一 node 命令在 chcp=936 与
+#        chcp=65001 下 stdout **逐字节相同**（`e9 80 9a e8 bf 87` = 「通过」的 UTF-8）。
+#        而 PS 5.1 默认按 GBK 解 → `鉁?娴嬭瘯`（`鉁?` 就是 U+2714 ✔ 被 GBK 读出来的样子）。
+#      · **Maven（java）**：跟**控制台码页**走。实测默认码页下它的中文正是 **GBK**
+#        （按 UTF-8 读是乱码、按 GBK 读是「某些输入文件使用或覆盖了已过时的 API」）；
+#        而 `chcp 65001` 下它的中文**直接消失**（Maven 检测到码页后改了输出形态）。
+#    ⇒ **两者要相反处理**：npm 那几次要切 UTF-8，Maven **绝对不能**切。
+#    这正是本函数要 `-Utf8Output` 开关、而不是无条件切编码的原因。
 function Invoke-External {
     param(
         [Parameter(Mandatory)][string]$Exe,
         [Parameter(Mandatory)][string[]]$Arguments,
         [Parameter(Mandatory)][string]$What,
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+        # 子进程输出是 UTF-8 时打开（node/npm 系）。Maven 等跟控制台码页的**不要**打开。
+        [switch]$Utf8Output
     )
     Write-Log ("$What`n         > $Exe $($Arguments -join ' ')")
     $pushed = $false
     if ($WorkingDirectory) { Push-Location $WorkingDirectory; $pushed = $true }
+    $enc0 = $null
+    $encChanged = $false
     try {
+        if ($Utf8Output) {
+            try {
+                $enc0 = [Console]::OutputEncoding
+                [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+                $encChanged = $true
+            } catch {
+                # 与 Invoke-RemoteTool 同判据：这只是"中文显示得对不对"，不该让上线流程挂掉。
+                Write-Warn2 "无法把控制台输出编码切到 UTF-8（$($_.Exception.Message)）：$What 的中文可能显示为乱码"
+            }
+        }
         # `| Out-Host` 不能省：见上方注释（OP-106）。少了它，本函数的成功流就是子进程的
         # 全部 stdout，任何 `$x = <调用了本函数的函数>` 都会被污染。
         & $Exe @Arguments | Out-Host
         $rc = $LASTEXITCODE
     } finally {
+        if ($encChanged) { try { [Console]::OutputEncoding = $enc0 } catch { } }
         if ($pushed) { Pop-Location }
     }
     if ($rc -ne 0) {
@@ -467,15 +494,15 @@ function Invoke-Gates {
 
     if (-not $SkipFrontend) {
         Write-Step '门禁：前端类型检查（tsc --noEmit）'
-        Invoke-External -Exe 'npx.cmd' -Arguments @('tsc', '--noEmit') -What '前端类型检查' -WorkingDirectory $WebDir
+        Invoke-External -Exe 'npx.cmd' -Arguments @('tsc', '--noEmit') -What '前端类型检查' -WorkingDirectory $WebDir -Utf8Output
         Write-Ok '类型检查通过'
 
         Write-Step '门禁：前端 lint（要求 0 errors）'
-        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'lint') -What '前端 lint' -WorkingDirectory $WebDir
+        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'lint') -What '前端 lint' -WorkingDirectory $WebDir -Utf8Output
         Write-Ok 'lint 通过'
 
         Write-Step '门禁：前端单测（vitest run）'
-        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'test') -What '前端单测' -WorkingDirectory $WebDir
+        Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'test') -What '前端单测' -WorkingDirectory $WebDir -Utf8Output
         Write-Ok '前端单测通过'
     }
 }
@@ -575,10 +602,10 @@ function Build-Frontend {
     if ($needInstall) {
         # 有 lockfile 就用 ci（可复现、严格按锁文件）；没有才退 install
         if (Test-Path -LiteralPath $lock) {
-            Invoke-External -Exe 'npm.cmd' -Arguments @('ci', '--no-audit', '--no-fund') -What 'npm ci' -WorkingDirectory $WebDir
+            Invoke-External -Exe 'npm.cmd' -Arguments @('ci', '--no-audit', '--no-fund') -What 'npm ci' -WorkingDirectory $WebDir -Utf8Output
         } else {
             Write-Warn2 '没有 package-lock.json，退化用 npm install（构建不可复现）'
-            Invoke-External -Exe 'npm.cmd' -Arguments @('install', '--no-audit', '--no-fund') -What 'npm install' -WorkingDirectory $WebDir
+            Invoke-External -Exe 'npm.cmd' -Arguments @('install', '--no-audit', '--no-fund') -What 'npm install' -WorkingDirectory $WebDir -Utf8Output
         }
     } else {
         Write-Log '依赖已是最新（lockfile 未变），跳过 npm ci'
@@ -591,7 +618,7 @@ function Build-Frontend {
         Remove-Item -LiteralPath $nextDir -Recurse -Force
     }
 
-    Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'build') -What 'next build' -WorkingDirectory $WebDir
+    Invoke-External -Exe 'npm.cmd' -Arguments @('run', 'build') -What 'next build' -WorkingDirectory $WebDir -Utf8Output
 
     if (-not (Test-Path -LiteralPath (Join-Path $nextDir 'static'))) {
         Fail '构建完成但 .next/static 不存在 —— 产物不完整'
