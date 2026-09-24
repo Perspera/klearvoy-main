@@ -241,6 +241,64 @@ else
   fi
 fi
 
+# =============================================================================
+# cmd_plan 的返回码契约（OP-109）
+# =============================================================================
+# 2026-09-24 真机：`./deploy/release.ps1 plan` 判定出破坏性迁移后，远端打出
+#   [ERROR] 脚本在 /opt/klearvoy/release.sh:1241 处失败（exit=1）
+# —— 那是 cmd_plan 把 check_pending_migrations 的"设计性 return 1"原样冒泡，
+#    经 set -e 触发 on_err 打出的通用失败文案（1241 是 main 的 case 臂行号）。
+# 契约：cmd_plan 的退出码只表示"预检本身跑没跑完"；结论只由 PLAN_VERDICT 表达。
+#
+# 行为化而不是源码 grep：桩掉 check_pending_migrations，直接调真 cmd_plan 看它的返回码。
+# ⚠️ 本段覆盖 die / check_pending_migrations，必须留在文件最后。
+echo
+echo "== cmd_plan 的返回码契约（结论不借退出码表达）=="
+
+# 真 die 会 exit，测不到后面的返回码；换成"记一笔并返回 1"的桩。
+die() { echo "DIED: $*" >&2; return 1; }
+ENV_FILE="$TMP/plan-env.fake"; STAGED_JAR="$TMP/plan-jar.fake"
+: >"$ENV_FILE"; : >"$STAGED_JAR"
+
+STUB_RC=0; STUB_PENDING=0; STUB_HARD=0
+check_pending_migrations() { # 桩：只回填三个 LAST_* 并按 STUB_RC 返回
+  LAST_PENDING_COUNT="$STUB_PENDING"
+  LAST_HARD_COUNT="$STUB_HARD"
+  LAST_FRESH_DB=0
+  return "$STUB_RC"
+}
+plan_rc() { # 跑一次真 cmd_plan，输出落 $TMP/plan.out，回显退出码
+  local rc=0
+  cmd_plan >"$TMP/plan.out" 2>&1 || rc=$?
+  printf '%s' "$rc"
+}
+
+# ① 破坏性结论（设计性 return 1）绝不能再变成 cmd_plan 的退出码
+STUB_RC=1; STUB_PENDING=11; STUB_HARD=4
+eq "破坏性结论（桩 return 1）→ cmd_plan 返回 0" "$(plan_rc)" "0"
+eq "仍打印 4 条 PLAN_*（防空转下限）" "$(grep -c '^PLAN_' "$TMP/plan.out")" "4"
+eq "PLAN_VERDICT=destructive（结论由变量表达）" \
+   "$(grep '^PLAN_VERDICT=' "$TMP/plan.out")" "PLAN_VERDICT=destructive"
+eq "PLAN_HARD=4" "$(grep '^PLAN_HARD=' "$TMP/plan.out")" "PLAN_HARD=4"
+eq "PLAN_FRESH_DB=0" "$(grep '^PLAN_FRESH_DB=' "$TMP/plan.out")" "PLAN_FRESH_DB=0"
+
+# ② 正常路径
+STUB_RC=0; STUB_PENDING=0; STUB_HARD=0
+eq "无待跑迁移 → cmd_plan 返回 0" "$(plan_rc)" "0"
+eq "PLAN_VERDICT=ok" "$(grep '^PLAN_VERDICT=' "$TMP/plan.out")" "PLAN_VERDICT=ok"
+
+# ③ 反向：非设计内的非零码必须照旧冒泡（证明不是"一律吞掉"）
+STUB_RC=2; STUB_PENDING=0; STUB_HARD=0
+eq "非设计内的非零码（2）照旧冒泡（不吞真故障）" "$(plan_rc)" "2"
+
+# ④ 耦合守卫（结构断言）：cmd_deploy 的 `|| die` 靠 check_pending_migrations 的非零码兜住
+#    破坏性迁移。这条防的是"下一轮有人把函数改成恒 return 0 来消灭那行 ERROR"。
+eq "check_pending_migrations 仍有 2 处 return 1（真·破坏性 + fail-closed）" \
+   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" | grep -c 'return 1')" "2"
+eq "cmd_deploy 仍靠它的非零码拒绝" \
+   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
+      | grep -cE 'check_pending_migrations.*\|\|[[:space:]]*die')" "1"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"
