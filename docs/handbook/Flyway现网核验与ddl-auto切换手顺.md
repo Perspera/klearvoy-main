@@ -224,7 +224,6 @@ mysql -uroot -p<密码> -e "DROP DATABASE IF EXISTS kv_doc_check; CREATE DATABAS
 ./mvnw.cmd -B spring-boot:run "-Dspring-boot.run.arguments=--server.port=8085 --spring.datasource.url=jdbc:mysql://localhost:3306/kv_doc_check?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8 --spring.jpa.hibernate.ddl-auto=validate"
 # 启动日志应出现：Successfully applied 11 migrations … now at version v11 + Started KlearvoyBackendApplication
 mysql -uroot -p<密码> -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='kv_doc_check';"   # 期望 17（16 业务 + 记账表）
-
 # 用完清理
 mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill_legacy; DROP DATABASE kv_doc_check;"
 ```
@@ -236,6 +235,15 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 > ⚠️ **`--spring.datasource.url` 要显式覆盖**：`config/application-dev.yml` 里的 `spring.datasource.url`
 > 优先级高于 `application.yml`（它由 `spring.config.import` 引入），所以演练指向别的库必须走命令行参数
 > （命令行参数优先级最高）。
+>
+> ⚠️ **这里的 17 只适用于「空库」（如 `kv_doc_check`），别拿它去对现网**（2026-09-24 澄清）：
+> - **空库**：V1 **会执行**（建 12 张）+ V7（建 4 张 `*_translations`）= 16 业务表，+1 记账表 = **17** ✅；
+> - **已有库（现网）**：V1 是 **baseline、不执行**，表由 Hibernate（`ddl-auto=update`）按**实体**建
+>   ⇒ `V1` 里的 `product_images`（**无任何实体映射**的遗留表）现网**从来不存在**
+>   ⇒ 15 业务表 + 1 记账表 = **16** ✅。
+>
+> 所以**两个数都对，前提不同**。`release.sh` 的核验段现在只报数、不再硬编码期望值，
+> 免得再出现"每次上线都打印一行像异常、实际正常的 16（期望 17）"。
 
 **每次新增 `V{n}__*.sql` 之后都应该重跑 R2**（空库建全 + validate）。这条最便宜、也最容易漏：
 迁移脚本与实体一旦漂移，`validate` 会在**下次部署启动时**才报出来，而那时是生产环境。
