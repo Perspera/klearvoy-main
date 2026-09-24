@@ -510,11 +510,20 @@ R1 与 R2（既借退出码、结尾又不是 `return 0`），**本就该报 2 �
   因为取段时把**解释性注释**一起取进来，而注释为讲清来龙去脉**故意**提到了被禁的串。
   剥法：只留 `log|warn|err|printf|xxx=` 开头的行。**防空转下限用「≥」而非精确相等**
   （`ge` 辅助函数），否则加一行说明就误红。
-- **【未修/待拍板】PowerShell 跑 npm/vitest 的乱码是"有意的取舍"**：`release.ps1` 只对 ssh/scp
-  切 `[Console]::OutputEncoding=UTF8`（`Invoke-RemoteTool`），跑构建/测试的 `Invoke-External`
-  **故意不切**（Java `file.encoding` 在 Windows 也是 GBK，一起切会把 **Maven 的中文**弄花）。
-  症状：**远端中文正常、vitest 的 `✔`/`●` 乱码**（`鉁?[39m` 是 `E2 9C 94` 被当 GBK 读）。
-  要修得单独给 npm 设编码或让 vitest 走纯 ASCII reporter —— 收益 vs 代价需拍板。
+- **【已修 2026-09-24】PowerShell 跑 npm/vitest 的乱码：按 `-Exe` 分档切编码，别统一**。
+  `release.ps1` 的 `Invoke-External` 加了 `[switch]$Utf8Output`（保存 → 切 UTF-8 → 跑 → `finally` 还原），
+  **npm/npx 那 6 处加开关，`cmd.exe`(Maven)/`tar` 不加**。判据是**实测**不是推断：
+  - node 系 stdout 字节**与父进程码页无关**——`chcp 936`/`65001` 两次字节**逐字节相同**（恒定 UTF-8）
+    ⇒ 乱码来自**本机按 GBK 解码**（`鉁?[39m` = `E2 9C 94`+`ESC[39m`），不是子进程发错。
+  - Maven **相反**：默认码页下按 GBK 才是对的，`chcp 65001` 会让其中文**整段消失**（改输出形态）
+    ⇒ **"统一切 UTF-8"是引入缺陷**。这就是要**开关**而非无条件切的原因。
+  - 验证法：探针**直接报"调用期间 `[Console]::OutputEncoding` 是什么"**，别去比渲染文本——
+    无真控制台时子进程输出根本不显示（`| Out-Host` 也不例外）。
+  - 守卫 R5（`check-ps-native-output.mjs`）：逐调用点按 `-Exe` 分档；**新 exe 未归类也报红**。
+    ⚠️ 写这类守卫的三个坑：① 取值在引号里 → 必须用「只剥注释、**保留字符串**」的文本，
+    否则取值成空、**全部跳过、守卫静默空转**；② `-Exe` 后 token 首字符**不能允许 `-`**，
+    否则会取到下一个参数名 `-Arguments`；③ 保字符串后要与引号共存（正则吞 `'…'` 再剥）。
+  - 同族教训（与 §守卫设计 一致）：**"源码级断言必须先剥注释"**、**防空转下限用「≥」/计数双保险**。
 
 ## 提交信息（Conventional Commits）· 改写已提交提交的做法
 
