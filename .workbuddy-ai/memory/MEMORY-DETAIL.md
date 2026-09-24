@@ -490,6 +490,14 @@ R1 与 R2（既借退出码、结尾又不是 `return 0`），**本就该报 2 �
 - ⚠️ **回滚成功 ≠ 回到了能用的版本**：`[5]` 门禁失败 → `[6]` 回滚**成功**（`.prev`→现行，systemd
   `ExecStart` 里 jar 名写死）→ 之后手工 `chown`/`systemctl start` ⇒ **"服务健康 + 端点 403"同时成立**。
   **回滚生效的前提是"故障在待回滚的那个产物上"**；故障在**环境/属主**上时，回滚只是把旧版本装回来。
+  **快速判据：`ls -l /opt/klearvoy/*.jar` 比大小**（新 jar 约 70.5 MB / 70,561,425 字节，
+  旧 jar 本例 57,888,270 字节，差 12.7 MB）+ **mtime 与进程启动时间的差**（**回滚只 `cp` 覆盖内容、
+  不改 mtime** ⇒ mtime 是旧 jar 原本时间）。**一行定案，不用 `unzip | grep` 抠 class。**
+- ⚠️ **给"人抄"的命令要按"会被粘贴"来设计**：单条、无 `$()` 嵌套、少引号。
+  反例：`tr '\0' ' ' < /proc/$(systemctl …)/cmdline` 粘贴掉字符 → 只剩 `'\0' ' ' < /proc/…`
+  → bash 去找叫 `\0` 的命令 → `\0: command not found`，**报错与真问题毫不相干、把人带偏**。
+  改用 `PID=$(…); cat -v /proc/$PID/cmdline; echo`。同族：别让人去 `incoming/` 找 jar
+  （`deploy` 在 `[4]` 后 `mv -f` 移走，**事后必然为空**，`No zipfiles found` 属正常）。
 
 ## 提交信息（Conventional Commits）· 改写已提交提交的做法
 
