@@ -25,10 +25,10 @@
 - **产品中心**：系列 / 材质 / 安装方式多维筛选、关键词搜索、产品详情画廊
 - **认证与权限**：JWT 无状态认证 + RBAC（USER / ADMIN 两级角色）
 - **管理后台**：暗色科技风仪表盘、产品 CRUD、字典管理、用户管理、联系表单、操作日志
-- **文件存储**：阿里云 OSS 预签名 URL 直传，支持 500MB 大文件
+- **文件存储**：阿里云 OSS（服务端中转上传，类型/大小白名单 + 真实文件头魔数校验），支持 500MB 大文件
 - **动效交互**：Framer Motion 页面过渡、滚动动画、毛玻璃卡片
 - **响应式设计**：移动端 / 平板 / 桌面端全适配
-- **性能优化**：Turbopack、Image 组件 AVIF/WebP 转换、Critters CSS 内联
+- **性能优化**：Turbopack、Image 组件 AVIF/WebP 转换
 
 ---
 
@@ -77,9 +77,7 @@
 | **Framer Motion** | 12.38 | 页面动效与过渡动画 |
 | **i18next** | 26.0.7 | 10 语言国际化 |
 | **react-i18next** | 17.0.4 | React 国际化绑定 |
-| **React Hook Form** | 7.73.1 | 表单处理与校验 |
 | **Phosphor Icons** | 2.1.10 | 矢量图标库 |
-| **Critters** | 0.0.23 | 关键 CSS 内联优化 |
 
 ### 后端 (klearvoy-backend)
 
@@ -180,7 +178,7 @@ klearvoy-main/
 ├── klearvoy-backend/          # Spring Boot 后端服务
 │   ├── src/main/java/com/klearvoy/
 │   │   ├── config/            # 配置类 (Security / JWT Filter / CORS)
-│   │   ├── controller/        # REST 控制器 (13 个模块)
+│   │   ├── controller/        # REST 控制器 (14 个模块)
 │   │   ├── service/           # 业务逻辑层
 │   │   ├── repository/        # JPA 数据访问层
 │   │   ├── entity/            # JPA 实体（15 个实体类 / 16 张表）
