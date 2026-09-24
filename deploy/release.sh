@@ -886,19 +886,26 @@ cmd_verify() {
   #    它出现在「核验」段，是给人看的记录，不是门禁。判"空库/带数据库"另有 db_schema_state。
   #
   # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过）：
-  #    V1__baseline.sql 里建了 12 张表，但其中 `product_images` **没有任何 JPA 实体映射**
-  #    （它是早年 Product 还有 @OneToMany images 时的遗留表）。V1 是 **baseline**，
-  #    在已有库上**不执行**（Flyway 只记一条 BASELINE），而现网的表是 Hibernate
-  #    (ddl-auto=update) 按**实体**建的 ⇒ `product_images` 在现网**从来就不存在**。
-  #    于是线上实际是 15 张业务表 + 1 张记账表 = 16，而注释里写的「期望 17」是错的，
-  #    每次上线都会打印一行看起来像异常、实际正常的 "16（期望 17）"。
-  #    → 判据改成**从迁移与实体两侧都能自洽的口径**：只报实测值 + 记账表是否计入，
-  #      不再声称一个会腐烂的期望数。真要核对表数，用「已应用迁移版本」那行做交叉验证。
+  #    原注释写「期望 17 = 16 业务表 + 1 记账表」，而线上恒打印 16，看着像异常、其实正常。
+  #    → 判据改成**只报实测值**，不声称一个会腐烂的期望数。
+  #
+  #    为什么两边会差 1 张（2026-09-24 实测，**只写确证的部分**）：
+  #      · 代码侧：`@Entity` **15 个**，`@Table(name=…)` 映射的表恰好 **15 张**（含 V7 建的
+  #        4 张 `*_translations`）——`ProductImage` 实体在 `bb35dd4`(2026-06-02) 已被**删除**
+  #        （`Product` 改用 `image_paths` JSON 列），本轮实测 `grep` 全仓 0 处引用。
+  #        ⇒ Hibernate(`ddl-auto=update`) 现在**建不出** `product_images`，且**update 从不删表**。
+  #      · 库侧：`product_images` 是**已废弃的历史表**，只要某个库跑过 `bb35dd4` 之前的旧版 jar，
+  #        它就会被建出来并**一直留着**。本地库实测**确有**这张表（2 行数据、外键
+  #        `FKqnq71xsohugpqwf3c9gxmsuy` 是 Hibernate 风格命名）。
+  #      ⇒ **所以「线上有没有这张表」取决于线上库的生命周期，不能从代码推出来、只能实测。**
+  #        本段报的那个数就是**当次实测值**——它在哪台机器上跑、报的就是那台的表数，别跨机对比。
+  #    ⚠️ 已登记 OP-114：本地比线上多一张 `product_images` 属**待确认的漂移**（线上真值待实测，
+  #      `.workbuddy-ai/tmp/线上表清单核验.md` 有只读核验命令）。
   tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
   biz="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
   log "  ${DB_NAME} 表数：${biz:-未知} 张业务表 + 1 张记账表（flyway_schema_history），合计 ${tables:-未知}"
-  log "    （业务表 = Hibernate 按实体建的 + V7 建的 4 张 *_translations；V1 是 baseline、在已有库上不执行，"
-  log "      其中 product_images 无实体映射故现网不存在 —— 别拿 V1 的 12 张去对账）"
+  log "    （本值 = **当次实测**：实体表（@Entity 15 个）+ V7 的 4 张 *_translations + 1 张记账表；"
+  log "      若某库跑过旧版 jar，可能多一张已废弃的 product_images ⇒ 跨机差 1 张属已知情形，别跨机对账）"
 
   step "核验：公开接口冒烟"
   local p code
