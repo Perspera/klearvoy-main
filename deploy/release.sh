@@ -1069,8 +1069,22 @@ cmd_plan() {
   [[ -f "$ENV_FILE" ]] || die "缺少 ${ENV_FILE}（先跑 release.sh init）"
   [[ -f "$STAGED_JAR" ]] || die "找不到待检的 jar：${STAGED_JAR}（本地应先上传）"
 
+  # 结论只由下面的 PLAN_VERDICT 表达，退出码只表示"预检本身跑没跑完"（OP-109）。
+  # check_pending_migrations 的 rc=1 是**设计内**的两种结论（判定出真·破坏性且未授权 /
+  # jar 解析不了 fail-closed），它们都已经写进 PLAN_VERDICT。若让它冒泡成 cmd_plan 的
+  # 退出码，set -Eeuo pipefail 会触发 on_err，在 main 的 case 臂行打出一行
+  #   [ERROR] 脚本在 /opt/klearvoy/release.sh:1241 处失败（exit=1）
+  # —— 用"失败"描述一个设计好的拒绝，操作者会以为预检崩了（2026-09-24 真机踩到）。
+  # rc>1 不在设计内（check_pending_migrations 只 return 0/1）→ 照旧非零退出，别把真故障咽成 ok。
+  # ⚠️ 别把这条规则搬到 check_pending_migrations 上：cmd_deploy 的
+  #    `check_pending_migrations "$STAGED_JAR" || die "待跑迁移未通过安全检查"`
+  #    正是靠它的非零码兜住破坏性迁移；把那个函数改成恒 0 等于静默放行 DROP COLUMN。
   local rc=0
   check_pending_migrations "$STAGED_JAR" || rc=$?
+  if (( rc > 1 )); then
+    err "待跑迁移检查异常退出（exit=${rc}）—— 见上方输出"
+    return "$rc"
+  fi
 
   printf '\n'
   printf 'PLAN_PENDING=%s\n'   "$LAST_PENDING_COUNT"
@@ -1083,7 +1097,7 @@ cmd_plan() {
   else
     printf 'PLAN_VERDICT=ok\n'
   fi
-  return $rc
+  return 0
 }
 
 # --------------------------- 增量上线 ---------------------------------------
