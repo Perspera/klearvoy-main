@@ -250,6 +250,168 @@ else
 fi
 
 # =============================================================================
+# 待跑迁移的计数口径（OP-111）
+# =============================================================================
+# 2026-09-24 真机：`plan` 打出 `PLAN_PENDING=11`，但 jar 内 `V1~V11`、已有库实际执行 `V2~V11`
+# ⇒ 应为 10。`V1` 是 `FLYWAY_BASELINE_VERSION`，Flyway 只给它写一条 `type=BASELINE` 记账、
+# 不下发它的 SQL ⇒ 它不是"待跑"。原实现只 `continue` 掉它的**破坏性判定**、没从 `pending`
+# 数组剔除，所以它在 `flyway_schema_history` 还不存在时（`db_applied_versions` 返回空）
+# 被算进了计数。
+#
+# 行为化而不是源码 grep：桩掉"从 jar 取脚本清单"与"从库取已应用版本"，
+# 调**真** check_pending_migrations，直接看它回填的 LAST_PENDING_COUNT。
+# 用的是真 migration_version / 真剔除逻辑，能被"把剔除删掉"这类变异打红。
+echo
+echo "== 待跑迁移的计数口径（baseline 不计入待跑）=="
+
+# 与 release.sh 里 `jar_list_migrations` 对源码目录的产出同形（V1~V11）。
+FAKE_LIST="$(printf '%s\n' \
+  V1__baseline.sql V2__add_series_name_en_and_slug.sql V3__add_user_token_version.sql \
+  V4__seed_dict_data.sql V5__add_file_sensitive_flag.sql V6__add_optimistic_lock_version.sql \
+  V7__create_translation_tables.sql V8__migrate_product_names_to_translations.sql \
+  V9__migrate_series_names_to_translations.sql V10__migrate_news_to_translations.sql \
+  V11__migrate_cases_to_translations.sql)"
+jar_list_migrations() { printf '%s\n' "$FAKE_LIST"; }
+jar_migration_body() { :; }                 # 桩：不读 jar，返回空 body
+db_applied_versions() { printf '%s' "$STUB_APPLIED"; }
+db_schema_state() { printf '%s' "$STUB_STATE"; }
+# check_pending_migrations 开头有 `[[ ! -f "$jar" ]] → 记 0 并 return`，必须先造出这个文件，
+# 否则整段会走"找不到 jar"的早退分支、断言全假绿（首跑就是这么被骗到 0 的）。
+: >"$TMP/plan-jar.fake"
+
+pending_of() { # 跑一次真 check_pending_migrations，回显 LAST_PENDING_COUNT
+  check_pending_migrations "$TMP/plan-jar.fake" >/dev/null 2>&1 || true
+  printf '%s' "$LAST_PENDING_COUNT"
+}
+hard_of() { printf '%s' "$LAST_HARD_COUNT"; }
+
+# ① 首次接 Flyway（history 不存在 → applied 为空）且库已有表：
+#    jar 内 11 个脚本里 V1 是 baseline ⇒ 待跑应是 **10**，不是 11
+STUB_APPLIED=""; STUB_STATE="has"; ALLOW_DESTRUCTIVE=0
+eq "applied 为空 + 已有库 → 待跑 10（不含 baseline V1）" "$(pending_of)" "10"
+eq "  同上：hard 计数为 0（本场景无 DROP）" "$(hard_of)" "0"
+
+# ② 库为空（空库首装）：整条链要跑，但 V1 仍按 baseline 记账、不计入待跑
+STUB_APPLIED=""; STUB_STATE="empty"
+eq "applied 为空 + 空库 → 待跑仍为 10（V1 走 baseline 记账）" "$(pending_of)" "10"
+
+# ③ 已有库且 V1~V11 全在：什么都不待跑
+STUB_APPLIED="$(printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11')"; STUB_STATE="has"
+eq "V1~V11 全在 → 待跑 0" "$(pending_of)" "0"
+
+# ④ jar 里**只有** V1（且库是空的）→ 待跑 0，而不是 1
+FAKE_LIST="V1__baseline.sql"
+STUB_APPLIED=""; STUB_STATE="empty"
+eq "jar 内仅 baseline → 待跑 0（不是 1）" "$(pending_of)" "0"
+
+# ⑤ 反向：baseline 之外的版本确实照常算（防"把所有都剔掉"这种过度剔除）
+FAKE_LIST="$(printf '%s\n' V1__baseline.sql V2__x.sql V3__y.sql)"
+eq "非 baseline 版本照常计入（V2/V3 → 2）" "$(pending_of)" "2"
+
+# 恢复真实 jar 清单，避免影响后面的用例
+FAKE_LIST="$(printf '%s\n' \
+  V1__baseline.sql V2__add_series_name_en_and_slug.sql V3__add_user_token_version.sql \
+  V4__seed_dict_data.sql V5__add_file_sensitive_flag.sql V6__add_optimistic_lock_version.sql \
+  V7__create_translation_tables.sql V8__migrate_product_names_to_translations.sql \
+  V9__migrate_series_names_to_translations.sql V10__migrate_news_to_translations.sql \
+  V11__migrate_cases_to_translations.sql)"
+
+# =============================================================================
+# cmd_verify 的返回码契约（OP-110）
+# =============================================================================
+# 原先 `cmd_verify` 的唯一返回是 `return 0` ⇒「公开接口全 500」也报核验通过，
+# 一个不会失败的核验等于没有核验。2026-09-24 拍板：按两条判据返回非零 ——
+#   ① 后端 readiness 非 2xx → 失败；② 前端首页 5xx 或连不上 → 失败
+#   （前端**容忍 3xx/4xx**：`$WEB_URL` 常被 nginx 重定向，判 !=200 会误报）。
+# 行为化而不是源码 grep：桩掉 curl/服务状态/db/资源占用，调**真** cmd_verify 看返回码。
+echo
+echo "== cmd_verify 的返回码契约（核验会失败了）=="
+
+# ⚠️ **为什么这里每个用例都新起一个 bash 进程、且把 rc 写进文件再读**（2026-09-24 排障 3h 的结论）：
+#   直觉写法是「在本进程里 source release.sh → 桩掉外部命令 → 调 cmd_verify」。
+#   但 release.sh 顶部是 `set -Eeuo pipefail` + `trap on_err ERR` + `trap cleanup EXIT`，
+#   而 cmd_verify 的**失败路径以 `return 1` 收尾**；把它包在 `$( )` / 子 shell / 后台 job 里时，
+#   `set -E` 会把 ERR trap 继承进那些嵌套上下文、EXIT trap 也会在每个子 shell 退出时触发，
+#   叠加本机 Bash 工具链的沙箱限制后表现为**进程阻塞**（实测：CPU 时间冻结、state=S，
+#   即卡在系统调用上而非死循环）。逐层排除后确认与 release.sh 的逻辑**无关**——
+#   `cmd_verify` 在任意一条用例上都给出正确退出码；只是"嵌套调用"这个形态跑不动。
+#   ⇒ 对策：**一个用例一个独立进程**（最接近生产：`./release.sh verify` 本来就是独立进程），
+#     且 rc 走**文件**回读，避免再套一层 `$( )`。
+#   ⚠️ 别"优化"成在本进程里循环调用——实测会在第 3~4 次调用时阻塞。
+#   ⚠️ 子进程脚本里必须 `trap - ERR EXIT` 后再调：这里测的是 cmd_verify 的**返回码契约**，
+#     不该让 on_err（会把 return 1 升级成 exit）/cleanup 参与进来，否则测的不是同一个东西。
+VERIFY_CASE_SH="$TMP/verify-case.sh"
+VERIFY_RC_FILE="$TMP/verify-rc.txt"
+
+# 生成子进程脚本：source release.sh → 桩 → 调 cmd_verify → rc 落文件
+{
+  printf '%s\n' '#!/usr/bin/env bash'
+  printf 'source %q\n' "$SCRIPT"
+  cat <<'INNER'
+# ⚠️ 用「环境变量优先、缺省兜底」而不是硬赋值：这两个值由 verify_rc 从父进程传进来，
+#    硬写会把传进来的用例参数盖掉（2026-09-24 踩过：readiness 失败用例因此假绿成 0）。
+CURL_HEALTH_OK="${CURL_HEALTH_OK:-1}"; CURL_WEB_CODE="${CURL_WEB_CODE:-200}"
+curl() {
+  local url="${*: -1}" out
+  if [[ "$url" == "$HEALTH_URL" ]]; then
+    if (( CURL_HEALTH_OK )); then printf '%s' '{"status":"UP"}'; return 0; fi
+    printf '%s' 'HTTP 503'; return 22
+  fi
+  if [[ "$url" == "$WEB_URL" ]]; then out="$CURL_WEB_CODE"; else out="200"; fi
+  printf '%s' "$out"; return 0
+}
+systemctl() { printf 'active'; }
+pm2_status_of() { printf 'online'; }
+free() { printf '              total        used\nMem:           1.0Gi       0.5Gi'; }
+df() { printf 'Filesystem      Size  Used Avail Use%% Mounted on\n/dev/sda1        40G   20G   20G  50%% /'; }
+db_applied_versions() { printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11'; }
+db_query() { printf '16'; }
+rc=0
+( trap - ERR EXIT; cmd_verify >/dev/null 2>&1 </dev/null ) || rc=$?
+printf '%s' "$rc" > "$VERIFY_RC_FILE"
+INNER
+} >"$VERIFY_CASE_SH"
+
+verify_rc() { # 跑真 cmd_verify（独立进程），回显退出码
+  # $1=前端码 $2=readiness 是否 2xx（1=是）
+  : >"$VERIFY_RC_FILE"
+  CURL_WEB_CODE="$1" CURL_HEALTH_OK="$2" VERIFY_RC_FILE="$VERIFY_RC_FILE" \
+    timeout 30 bash "$VERIFY_CASE_SH"
+  # ⚠️ 超时（rc=124）时文件会是空的 —— 报 "timeout" 而不是空串，免得静默变成"看起来没失败"。
+  if [[ -s "$VERIFY_RC_FILE" ]]; then cat "$VERIFY_RC_FILE"; else printf 'timeout/无输出'; fi
+}
+
+# ① 全好 → 0
+eq "readiness 2xx + 前端 200 → 核验通过（0）" "$(verify_rc 200 1)" "0"
+
+# ② readiness 失败（核心判据）
+eq "readiness 非 2xx → 核验失败（1）" "$(verify_rc 200 0)" "1"
+
+# ③ 前端 500（核心判据）
+eq "前端 500 → 核验失败（1）" "$(verify_rc 500 1)" "1"
+
+# ④ 前端连不上（码 000）→ 失败
+eq "前端连不上（000）→ 核验失败（1）" "$(verify_rc 000 1)" "1"
+
+# ⑤ 反向：前端 3xx 重定向**不算失败**（放开判据的关键，防"判 !=200"式误报）
+eq "前端 301 重定向 → 核验通过（容忍重定向）" "$(verify_rc 301 1)" "0"
+eq "前端 308 重定向 → 核验通过（容忍重定向）" "$(verify_rc 308 1)" "0"
+# ⑥ 前端 404 也容忍（路由/鉴权问题不代表前端没起）
+eq "前端 404 → 核验通过（容忍 4xx）" "$(verify_rc 404 1)" "0"
+
+# ⑦ 结构断言：调用方必须显式吞掉返回码（`|| true`），否则 set -e 会打"脚本失败"
+eq "cmd_deploy 里的 cmd_verify 显式 \|\| true（不反向判上线失败）" \
+   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
+      | sed 's/^[[:space:]]*#.*$//' | grep -c 'cmd_verify || true')" "1"
+eq "cmd_rollback 里的 cmd_verify 显式 \|\| true" \
+   "$(sed -n '/^cmd_rollback()/,/^}/p' "$SCRIPT" \
+      | sed 's/^[[:space:]]*#.*$//' | grep -c 'cmd_verify || true')" "1"
+# ⑧ 结构断言：main 的 verify 臂不得让非零码裸冒泡进 ERR trap（否则打"脚本失败 exit=1"）
+eq "main 的 verify 臂显式收尾（不裸冒泡触发 on_err 通用文案）" \
+   "$(sed -n '/^main()/,/^}/p' "$SCRIPT" \
+      | sed 's/^[[:space:]]*#.*$//' | grep -cE '^\s*verify\)\s*$')" "1"
+
+# =============================================================================
 # cmd_plan 的返回码契约（OP-109）
 # =============================================================================
 # 2026-09-24 真机：`./deploy/release.ps1 plan` 判定出破坏性迁移后，远端打出
@@ -301,8 +463,14 @@ eq "非设计内的非零码（2）照旧冒泡（不吞真故障）" "$(plan_rc
 
 # ④ 耦合守卫（结构断言）：cmd_deploy 的 `|| die` 靠 check_pending_migrations 的非零码兜住
 #    破坏性迁移。这条防的是"下一轮有人把函数改成恒 return 0 来消灭那行 ERROR"。
+# ⚠️ 这条必须先剥注释再数（2026-09-24 又踩一次）：OP-111 的改动在函数里加了说明性注释，
+#    其中**提到** `return 1` 这个字样（讲解"剔除只影响计数、不影响返回码契约"），
+#    直接 grep 会把注释里的那处也算上、假红成 3。判据要的是**真实代码里的 return 1**，
+#    所以先 `sed 's/^[[:space:]]*#.*$//'` 把整行注释抹掉再数。
+#    同类坑见记忆：「源码级断言必须先剥注释」——注释为讲清来龙去脉**故意**会提到被禁／被数的串。
 eq "check_pending_migrations 仍有 2 处 return 1（真·破坏性 + fail-closed）" \
-   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" | grep -c 'return 1')" "2"
+   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" \
+      | sed 's/^[[:space:]]*#.*$//' | grep -c 'return 1')" "2"
 eq "cmd_deploy 仍靠它的非零码拒绝" \
    "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
       | grep -cE 'check_pending_migrations.*\|\|[[:space:]]*die')" "1"

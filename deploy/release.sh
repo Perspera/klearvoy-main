@@ -460,12 +460,43 @@ check_pending_migrations() {
     fi
   done <<<"$list"
 
+  # baseline 版本**从 pending 里剔除**（OP-111，2026-09-24）：它不是"待跑"。
+  #   `FLYWAY_BASELINE_VERSION`（默认 1）这一版**永远不会在已有库上执行**——Flyway 只写一条
+  #   `<< Flyway Baseline >>` 记账（`type=BASELINE`），不下发该版本的 SQL；而"要跑迁移"这个
+  #   判断只在**有数据的库**上做（空库首装的整条链也把 V1 当 baseline 记账，见下方 fresh 分支）。
+  #   ⇒ 它出现在 `pending` 里只因为 **`flyway_schema_history` 尚不存在**（首次接 Flyway 前
+  #   `db_applied_versions` 返回空 ⇒ 全部 jar 内脚本都被算成待跑，含 V1）。
+  #   原实现只让下面的循环 `continue` 掉它的**破坏性判定**、没从数组剔除 ⇒ `PLAN_PENDING`
+  #   在真机多报 1（11 应为 10）。⚠️ 剔除的**只是计数与列举**，**不影响返回码契约**
+  #   （hard/soft 判定与 `return 1` 都在下方，baseline 本就永不进 `hard[]`）。
+  #   ⚠️ 别把"剔除"实现成"整个丢掉"——要单独提示一行，否则读者会疑惑
+  #   「jar 里明明 11 个脚本，怎么说只待跑 10 个」。
+  local baseline_in_pending=0 v0
+  local kept=()
+  for v0 in "${pending[@]}"; do
+    if [[ "$(migration_version "$v0")" == "$FLYWAY_BASELINE_VERSION" ]]; then
+      baseline_in_pending=1
+    else
+      kept+=("$v0")
+    fi
+  done
+  pending=("${kept[@]}")
+
   if (( ${#pending[@]} == 0 )); then
-    log "待跑迁移：无（jar 内迁移与 flyway_schema_history 已一致）"
+    if (( baseline_in_pending )); then
+      # 只剩 baseline：jar 里除 V1 外都与库一致。V1 既已在库上（BASELINE 记账）---
+      # 或在空库首装时按 baseline 记账 --- 两种情况都无"待跑"。
+      log "待跑迁移：无（jar 内仅 ${FLYWAY_BASELINE_VERSION} 为 baseline 版本，已有库不执行）"
+    else
+      log "待跑迁移：无（jar 内迁移与 flyway_schema_history 已一致）"
+    fi
     LAST_PENDING_COUNT=0; LAST_HARD_COUNT=0; LAST_FRESH_DB=0
     return 0
   fi
   LAST_PENDING_COUNT=${#pending[@]}
+  if (( baseline_in_pending )); then
+    log "（jar 内另有 1 个 baseline 版本 V${FLYWAY_BASELINE_VERSION}，已有库不执行、未计入待跑）"
+  fi
 
   # 空库首装 vs 带数据的库增量：两者的 DROP 风险完全不同。
   # 空库首装 = 整条迁移链从零跑，没有任何数据可丢，DROP COLUMN 只是设计好的演进；
@@ -488,9 +519,11 @@ check_pending_migrations() {
   local body
   for v in "${pending[@]}"; do
     body="$(jar_migration_body "$jar" "$v" 2>/dev/null || true)"
-    # baseline 版本永不作为阻断项（见常量区注释）
+    # ⚠️ baseline 版本已在上面从 pending 里剔除（OP-111），正常**不会**走到这里。
+    #    留着这一支是**纵深防御**：万一上面的剔除被改坏/漏掉，这里会显式报警（loud 优于 silent），
+    #    而不是让它悄悄参与破坏性判定。仍然 continue —— 即"漏剔"也不会被误判为 destructive。
     if [[ "$(migration_version "$v")" == "$FLYWAY_BASELINE_VERSION" ]]; then
-      log "  · ${v}（baseline 版本：已有库不执行、空库无数据可丢）"
+      warn "  ⚠️ ${v}：baseline 版本未从待跑列表中剔除（见 OP-111 的剔除逻辑已失效）"
       continue
     fi
     if (( fresh )); then
@@ -858,6 +891,19 @@ print(next((x["pm2_env"]["status"] for x in data if x["name"] == name), "未找�
 }
 
 cmd_verify() {
+  # 返回码契约（OP-110，2026-09-24 拍板）：**核验会失败**了。
+  #   原实现唯一的返回是 `return 0`，于是"公开接口全 500"也会显示为核验通过 —— 这不合理：
+  #   一个不能失败的核验，等于没有核验。现在按下面两条判据返回非零：
+  #     ① **后端 readiness 必须返回 2xx**（服务没起 / DB 不通 / OSS 未配置都会非 2xx）；
+  #     ② **前端首页必须"非 5xx 且非无响应"**（容忍 301/308 重定向 —— `$WEB_URL` 很可能被
+  #        nginx 重定向，判 `!= 200` 会误报；也容忍 4xx，那是路由/鉴权问题、不代表前端没起）。
+  #   ⚠️ 其余项目（服务状态 / Flyway / 表数 / 资源占用 / 单个 API 冒烟码）**仍然只打印**，
+  #     不参与判定 —— 它们要么是给人看的记录，要么在不同环境下取值本就不同（如 `product_images`
+  #     跨机差 1 张、OSS 未配置时某端点 5xx 属已知情形）。
+  #   ⚠️ 调用方（`cmd_deploy` / `cmd_rollback`）**有意只看输出、不判返回码**（同批拍板）：
+  #     `cmd_deploy` 在调本函数**之前**已有独立门禁（后端/前端门禁不过就 `exit 1`），
+  #     不该因为"上线已成功、但某个公开端点返回 500"把一次成功的上线反向判成失败。
+  local verify_failed=0
   step "核验：后端 readiness"
   local body
   if body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null)"; then
@@ -865,6 +911,7 @@ cmd_verify() {
   else
     warn "  readiness 未返回 2xx（服务没起 / DB 不通 / OSS 未配置）。原始输出："
     curl -sS --max-time 10 "$HEALTH_URL" 2>&1 | sed 's/^/        /' || true
+    verify_failed=1
   fi
 
   step "核验：服务状态"
@@ -910,17 +957,33 @@ cmd_verify() {
   log "      线上实测为 15+1=16；若某库跑过旧版 jar 会多一张已废弃的 product_images（本地即如此）⇒ 跨机差 1 张）"
 
   step "核验：公开接口冒烟"
+  # ⚠️ 下面三个 API 的码**只打印、不判失败**（见函数头注释：它们是给人看的记录；
+  #    且 OSS 未配置时某端点 5xx 属已知情形，不该让核验"红"）。
   local p code
   for p in /api/public/settings /api/public/cases "/api/products?page=0&size=1"; do
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${BACKEND_PORT}${p}" || true)"
     printf '  %-40s %s\n' "$p" "${code:-无响应}"
   done
+  # 前端首页**参与判定**，但判据放宽到"非 5xx 且非无响应"：
+  #   容忍 3xx（`$WEB_URL` 很可能被 nginx 重定向到 https，判 !=200 会误报）
+  #   容忍 4xx（路由/鉴权问题，不代表前端没起）
+  #   只把 5xx 与"连不上（码为空 / 000）"当成失败 —— 那才是前端真没起来。
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$WEB_URL" || true)"
   printf '  %-40s %s\n' "前端 ${WEB_URL}" "${code:-无响应}"
+  if [[ -z "$code" || "$code" == "000" || "$code" =~ ^5 ]]; then
+    warn "  前端首页不可用（码=${code:-无响应}）—— 5xx 或连不上 ⇒ 前端没起"
+    verify_failed=1
+  fi
 
   step "核验：资源占用"
   free -h | sed 's/^/  /'
   df -h / | sed 's/^/  /'
+
+  if (( verify_failed )); then
+    err "核验未通过（上面的 readiness / 前端首页 有失败项）"
+    return 1
+  fi
+  log "核验通过（readiness 2xx 且前端首页非 5xx）"
   return 0
 }
 
@@ -1299,7 +1362,12 @@ cmd_deploy() {
   fi
 
   step "上线后核验"
-  cmd_verify
+  # OP-110：`cmd_verify` 现在会失败（readiness / 前端首页不过就 return 1），但这里**有意只看输出**。
+  # 理由：本函数在调它**之前**已有独立门禁（后端/前端门禁不过就 exit 1），不该因为
+  # "上线已成功、但某个公开端点返回 500"把一次成功的上线**反向判成失败**。
+  # ⚠️ 必须显式 `|| true`：`set -Eeuo pipefail` 下裸调用若返回 1 会经 ERR trap 打出
+  #    「脚本在 … 处失败」并 exit 1（OP-109 同族坑：用"失败"描述一个设计内的结论）。
+  cmd_verify || true
 
   prune_backups
 
@@ -1319,7 +1387,9 @@ cmd_rollback() {
   if (( ! SKIP_FRONTEND )); then rollback_frontend || rc=1; fi
   if (( rc == 0 )); then
     log "回滚完成"
-    cmd_verify
+    # OP-110：同上，核验失败**不**让 rollback 整体判失败（回滚动作本身已成功；
+    # 核验只提供"回滚后服务通不通"的信息）。显式 `|| true` 防 set -e 冒泡。
+    cmd_verify || true
   else
     err "回滚过程中有失败项，请对照上面日志人工处理"
   fi
@@ -1384,7 +1454,19 @@ main() {
     plan)     cmd_plan ;;
     deploy)   cmd_deploy ;;
     rollback) cmd_rollback ;;
-    verify)   cmd_verify ;;
+    # OP-110：`verify` 现在会以非零码表达"核验未通过"。**必须在这里吞掉那个码再自己收尾**，
+    # 否则 `set -e` 会因 case 臂非零而触发 `on_err`，打出
+    #   [ERROR] 脚本在 …:NNNN 处失败（exit=1）
+    # —— 与 OP-109「成功被说成失败」是**同一个坑**：拿通用失败文案描述一个设计内的结论。
+    # 这里改成"打完结论行后显式 exit"，让输出是「核验未通过（exit=1）」而不是「脚本失败」。
+    verify)
+      if cmd_verify; then
+        return 0
+      else
+        err "核验未通过（exit=1）—— 见上方 readiness / 前端首页 的失败项"
+        exit 1
+      fi
+      ;;
     status)   cmd_status ;;
   esac
 }
