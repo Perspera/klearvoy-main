@@ -6,9 +6,10 @@
  * 只有单测能稳定守住。
  *
  * 后端契约：`GET /api/public/news` → `ApiResponse<NewsResponse[]>`，字段形状见下面的
- * `NewsArticle`（**从契约派生，不再手写**）。**中文字段是主语言**（`title`/`summary`/`content`），
- * 英文是可选副语言（`titleEn`/`summaryEn`/`contentEn`）；后台可以只填中文，
- * 所以副语言字段在类型里是 `| null`，下面所有取值函数都按"两侧都可能缺"处理。
+ * `NewsArticle`（**从契约派生，不再手写**）。标题/摘要/正文自 B11 起已从"固定双语列"
+ * 迁到 `news_translations`（一行一语言），由服务层批量装载后注入 `translations`，
+ * 取值一律走 `lib/translations.ts#pickTranslated`（回退链：请求语言 → en → zh）——
+ * 别再退回 `titleEn || title` 的两列写法。
  *
  * 排序口径：**前台不再排序**。后端 `NewsService.getPublished()` 用的是
  * `findByStatusOrderBySortOrderAscCreatedAtDesc`，`sortOrder` 是运营在后台的排序权；
