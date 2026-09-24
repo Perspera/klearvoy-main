@@ -407,6 +407,16 @@ R1 与 R2（既借退出码、结尾又不是 `return 0`），**本就该报 2 �
   都写着"别用"**（它会改写站点配置、与"部署真相入仓"相悖）→ **代码块里的命令会被复制执行，所以它比
   正文更需要与权威口径对齐**。
 
+- ⚠️ **"配置明明写了却不生效" → 先看那行有没有被注释**（2026-09-24，deploy 第 [9] 步）：
+  `klearvoy-web/.env.production.local` 里的置空**写成了注释** `# NEXT_PUBLIC_API_URL=`，
+  `Read-EnvMap`（`release.ps1:151`）遇 `#` 即 `continue` ⇒ 该 key 在此文件**"不存在"**，
+  优先级链落到 `.env.local` 的 `http://localhost:8080`，会被烘进客户端 bundle。
+  **判据：不要靠读文件猜生效值——把解析语义当场复刻跑一遍，打印"生效值 + 来自哪个文件"。**
+  同族风险面：`.env*` / `docker-compose.yml` / `nginx.conf` / `application-*.yml`。
+  ⚠️ 本仓库 `.env*` **全部未跟踪**（`klearvoy-web/.gitignore:36` `.env*`，只放行 `.env.example`）
+  ⇒ 这类修复**不进提交、只在本机生效**，换机器必复现——要根治得改已入仓的 `.env.example` 说明
+  或让脚本给出**判据级**报错（"该行存在但是注释"）。
+
 - ⚠️ **本沙箱下 PowerShell 工具无法创建任何子进程**（2026-09-23，OP-106）：`node.exe` / `where.exe` /
   `hostname.exe` / `whoami.exe` / `ping.exe` 从 PowerShell 里调用**一律返回 `$null`、`$LASTEXITCODE`
   为空**（与 `.cmd` 的"静默不执行"同源）；Bash → `powershell.exe` 被安全策略直接拒绝。→ **PS 侧凡是
