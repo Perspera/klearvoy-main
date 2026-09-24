@@ -244,7 +244,12 @@ jobs:
       # 于是 ssh/scp 收敛到唯一出口 `Invoke-RemoteTool`（R3 查"只许出现在这里"），
       # R4 再查出口本身是否真的把编码设为 UTF-8、把 EAP 放宽、并在 finally 里都恢复 ——
       # 只查"出口存在"会被一个空壳出口骗过。
-      - name: 原生命令调用卫生守卫（输出改道 + 远端出口 + 编码/错误偏好）
+      # R5 是同族第三起（本地子进程编码）：本地命令走 `Invoke-External`，但 npm/npx 与 Maven/tar
+      # **必须相反处理** —— node 的 stdout 字节与父进程码页无关（chcp 936/65001 两次字节完全相同），
+      # 恒定 UTF-8，而本机按 GBK 解码就把 `✔` 显示成 `鉁?`；Maven 则相反，默认码页下按 GBK 才是对的，
+      # `chcp 65001` 会让它的中文整段消失。所以 npm.cmd/npx.cmd **必须**带 `-Utf8Output`、
+      # cmd.exe(Maven)/tar **必须不带**。逐调用点按 `-Exe` 分档查，新命令没归类也报红。
+      - name: 原生命令调用卫生守卫（输出改道 + 远端出口 + 编码/错误偏好 + 本地编码分档）
         run: |
           node scripts/check-ps-native-output.mjs --self-test
           node scripts/check-ps-native-output.mjs
