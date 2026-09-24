@@ -259,16 +259,53 @@ db_backup() {
   run mkdir -p "$BACKUP_DIR"
   log "备份数据库 → ${out}"
   if (( DRY_RUN )); then log "DRY-RUN 跳过 mysqldump"; printf '%s' "$out"; return 0; fi
+  # ⚠️ 必须接住 mysqldump 的退出码，不能只看文件大小（2026-09-24 真机事故）：
+  #    缺 PROCESS 权限时 mysqldump 只打一句
+  #        'Access denied; you need (at least one of) the PROCESS privilege(s)
+  #         for this operation' when trying to dump tablespaces
+  #    这是**警告**不是致命错——它照常导出表结构与数据、退出码多为 0，于是"备份成功"
+  #    的假象成立。但**别的**失败（连接断、库名错、磁盘满）也会留下一个 >1024 字节的
+  #    半截文件。本次上线恰好带 4 个 DROP COLUMN，备份是**唯一退路**，所以"够不够大"
+  #    这种间接判据不合格 —— 直接判退出码，并要求 dump 正常收尾。
+  local dump_stderr; dump_stderr="$(mktemp)"
+  # shellcheck disable=SC2064  # 立刻展开 PID，避免退出时才求值
+  trap "rm -f '$dump_stderr'" RETURN
+  local rc=0
+  # PIPESTATUS[0] 才是 mysqldump 的码（管道整体码会被 gzip 掩盖）
   MYSQL_PWD="$pass" mysqldump -h 127.0.0.1 -u"$user" \
     --default-character-set=utf8mb4 --single-transaction --routines --triggers \
-    "$DB_NAME" | gzip >"$out"
+    "$DB_NAME" 2>"$dump_stderr" | gzip >"$out"
+  rc="${PIPESTATUS[0]}"
   local size
   size="$(stat -c '%s' "$out" 2>/dev/null || echo 0)"
+  # tablespaces 警告是**已知良性**（本项目表全是 InnoDB，缺该段不影响数据恢复），
+  # 但要让它可见：其余 stderr 一律当失败处理。
+  if [[ -s "$dump_stderr" ]]; then
+    local benign='trying to dump tablespaces'
+    if grep -qv "$benign" "$dump_stderr"; then
+      err "mysqldump 报错："
+      sed 's/^/        /' "$dump_stderr" >&2
+      err "备份不可信 —— 中止（本次上线若含 DROP COLUMN，备份是唯一退路）"
+      return 1
+    fi
+    warn "mysqldump 提示缺 PROCESS 权限（跳过 tablespaces 段）—— 数据段不受影响，继续"
+  fi
+  if (( rc != 0 )); then
+    err "mysqldump 退出码 ${rc}（备份文件 ${size} 字节）—— 备份不可信，中止"
+    return 1
+  fi
   if (( size < 1024 )); then
     err "备份文件只有 ${size} 字节，明显不对（mysqldump 可能失败了）"
     return 1
   fi
-  log "备份完成：$(basename "$out")（$((size / 1024)) KB）"
+  # 收尾标记：mysqldump 正常结束时最后一行是 '-- Dump completed ...'。
+  # 这是"整库确实导完了"的直接证据，比文件大小强得多（半截文件也可能很大）。
+  if ! gunzip -c "$out" 2>/dev/null | tail -n 5 | grep -q -- '-- Dump completed'; then
+    err "备份缺少 '-- Dump completed' 收尾标记 —— gzip 流可能被截断，备份不可信"
+    err "  文件：$(basename "$out")（${size} 字节）"
+    return 1
+  fi
+  log "备份完成：$(basename "$out")（$((size / 1024)) KB，已验收尾标记）"
   printf '%s' "$out"
 }
 
@@ -548,8 +585,7 @@ diagnose_backend_log() {
   if grep -q 'DdlAutoProductionCheck' <<<"$logs"; then
     warn "命中 DdlAutoProductionCheck：prod 下 ddl-auto 不是 validate（JPA_DDL_AUTO 没生效？）"
   fi
-  if grep -q "Could not resolve placeholder" <<<"$logs"; then
-    err "命中 Could not resolve placeholder：${ENV_FILE} 缺变量"
+  if grep -q "Could not resolve placeholder" <<<"$logs"; then    err "命中 Could not resolve placeholder：${ENV_FILE} 缺变量"
     grep -m3 -o "Could not resolve placeholder '[^']*'" <<<"$logs" | sed 's/^/        /' || true
   fi
   if grep -q 'OSS not configured' <<<"$logs"; then
@@ -561,6 +597,65 @@ diagnose_backend_log() {
   if grep -q 'Successfully baselined' <<<"$logs"; then
     log "Flyway：$(grep -m1 -o 'Successfully baselined schema with version: [0-9]*' <<<"$logs")"
   fi
+  # ⚠️ 2026-09-24 真机事故：这一步的报错原文是 Logback 的
+  #    'RollingFileAppender[FILE] - openFile(logs/klearvoy-backend.log,true) call failed.
+  #     java.io.FileNotFoundException: logs/klearvoy-backend.log (Permission denied)'，
+  #    夹在几十行 Spring 堆栈里，操作者很难一眼看出"是日志目录权限、不是新 jar 有问题"。
+  if grep -q 'Logback configuration error detected' <<<"$logs" \
+     && grep -qE 'openFile\(.*\) call failed|\(Permission denied\)' <<<"$logs"; then
+    err "  ↑ 后端崩在 **Logback 初始化**，不是新 jar 本身有问题：日志目录不可写"
+    err "    根因：systemd 的 WorkingDirectory=${APP_DIR} + application.yml 的"
+    err "          logging.file.path=logs（相对路径 ⇒ ${APP_DIR}/logs）"
+    err "    修法：chown -R ${APP_USER}:${APP_USER} ${APP_DIR}/logs"
+    err "    自检：runuser -u ${APP_USER} -- touch ${APP_DIR}/logs/.probe"
+  fi
+  return 0
+}
+
+# --------------------------- 运行期目录 -------------------------------------
+# ⚠️ 2026-09-24 真机踩坑：`User=klearvoy` + `WorkingDirectory=/opt/klearvoy` +
+#    `application.yml` 的 `logging.file.path: logs`（**相对路径** ⇒ `/opt/klearvoy/logs`）。
+#    Logback 在 ApplicationContext 刷新**之前**初始化（LoggingApplicationListener
+#    .initializeSystem），而它的失败是**致命的**：
+#        IllegalStateException: Logback configuration error detected:
+#        ERROR RollingFileAppender[FILE] - openFile(logs/klearvoy-backend.log,true) failed
+#        java.io.FileNotFoundException: logs/klearvoy-backend.log (Permission denied)
+#    → 后端秒退、健康门禁 150s 白等、**回滚也起不来**（回滚只换 jar，不解决属主）。
+#    所以"服务用户能不能写自己的运行期目录"必须在换 jar 之前就钉住：
+#    这一步既可能在 init（以 root 建目录）之后被别的 root 操作弄脏，也可能因为
+#    历史上的现网 unit 是 `User=root` 而留下 root 属主的 logs/。
+#    判据要**落到具体文件上**（能创建就能写），别只看目录属主——ACL / 挂载选项也算数。
+ensure_runtime_dirs() {
+  if (( DRY_RUN )); then log "DRY-RUN：确保 ${APP_DIR}/logs 属 ${APP_USER} 且可写"; return 0; fi
+  mkdir -p "${APP_DIR}/logs"
+  # 只动运行期目录，不 -R 整个 APP_DIR：incoming/ 里是 root 收下的上传件，
+  # 整体 chown 会顺带改变那些文件的属主（本仓红线是"每步可回退、变更面最小"）。
+  chown "${APP_USER}:${APP_USER}" "${APP_DIR}/logs" 2>/dev/null || true
+  chmod u+rwx "${APP_DIR}/logs" 2>/dev/null || true
+  # 目录属主对了还不够：历史遗留的 root 属主日志文件会让 RollingFileAppender
+  # 在 rename/rotate 时失败（新文件建得出、滚动却炸）。
+  if compgen -G "${APP_DIR}/logs/*" >/dev/null; then
+    chown "${APP_USER}:${APP_USER}" "${APP_DIR}"/logs/* 2>/dev/null || true
+  fi
+  # 真正的判据（loud 优于 silent）：以服务用户身份**实际写一个文件**，写不了就中止。
+  # 用 runuser/su 而非 `sudo -u`（前者是 util-linux 自带，init 已保证在）。
+  local probe="${APP_DIR}/logs/.write-probe.$$"
+  if id -u "$APP_USER" >/dev/null 2>&1; then
+    if have runuser; then
+      if ! runuser -u "$APP_USER" -- touch "$probe" 2>/dev/null; then
+        err "服务用户 ${APP_USER} 无法写入 ${APP_DIR}/logs —— 后端会在 Logback 初始化时直接退出"
+        err "  修法：chown -R ${APP_USER}:${APP_USER} ${APP_DIR}/logs"
+        err "  自检：runuser -u ${APP_USER} -- touch ${APP_DIR}/logs/.probe"
+        return 1
+      fi
+    else
+      warn "没有 runuser，跳过 ${APP_USER} 写权限实测（只按属主判断）"
+    fi
+  else
+    warn "服务用户 ${APP_USER} 不存在（现网 unit 可能仍是 User=root）—— 跳过写权限实测"
+  fi
+  rm -f "$probe" 2>/dev/null || true
+  log "运行期目录就绪：${APP_DIR}/logs（属 ${APP_USER}）"
   return 0
 }
 
@@ -576,6 +671,9 @@ deploy_backend() {
     return 0
   fi
   mkdir -p "$APP_DIR"
+  # 换 jar 之前先确保服务用户能写运行期目录 —— 否则"服务起不来"会在健康门禁里
+  # 被误报成"新 jar 有问题"，还会连带把回滚也拖下水（见本函数上方注释）。
+  ensure_runtime_dirs || die "运行期目录不可写（${APP_DIR}/logs）—— 后端必然启动失败，已中止"
   # 现网 jar 留底：固定名 .prev（回滚用）+ 带时间戳副本（可回溯更早版本）
   if [[ -f "${APP_DIR}/${JAR_NAME}" ]]; then
     cp -f "${APP_DIR}/${JAR_NAME}" "$prev_jar"
@@ -618,6 +716,10 @@ rollback_backend() {
   fi
   systemctl stop "$APP_NAME" 2>/dev/null || true
   cp -f "$prev_jar" "${APP_DIR}/${JAR_NAME}"
+  # ⚠️ 回滚同样要过这一关：2026-09-24 真机事故里，故障原因是 logs/ 属主（**不在被回滚的
+  #    jar 上**），于是"换回旧 jar"照样起不来 —— 回滚形同虚设。回滚路径必须与部署路径
+  #    同口径，否则它只能在"故障确实由新 jar 引起"时才有用。
+  ensure_runtime_dirs || warn "运行期目录仍不可写，回滚后大概率仍起不来（见上方提示）"
   systemctl start "$APP_NAME"
   local body
   if body="$(wait_backend_ready 90)"; then
@@ -1138,7 +1240,10 @@ cmd_deploy() {
     confirm "确认在没有数据库备份的情况下继续？" || die "已取消"
   else
     step "备份数据库（强制）"
-    db_backup >/dev/null
+    # ⚠️ 备份失败**必须**中止（不是 warn）：本次若含 DROP COLUMN，这份 dump 是唯一退路。
+    #    2026-09-24 真机事故里备份其实报了错却"看起来成功"，所以才补上了退出码与
+    #    收尾标记两道验收 —— 在这里把"没过验收"翻译成操作者看得懂的一句话。
+    db_backup >/dev/null || die "数据库备份未通过验收 —— 中止上线（含破坏性迁移时备份是唯一退路）"
   fi
 
   # ---- 部署 ----

@@ -299,6 +299,118 @@ eq "cmd_deploy 仍靠它的非零码拒绝" \
    "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
       | grep -cE 'check_pending_migrations.*\|\|[[:space:]]*die')" "1"
 
+# =============================================================================
+# db_backup 的"备份可信"验收（2026-09-24 真机事故）
+# =============================================================================
+# 真机 [3] 备份数据库（强制）那一步打出：
+#   mysqldump: Error: 'Access denied; you need (at least one of) the PROCESS
+#   privilege(s) for this operation' when trying to dump tablespaces
+# 然后脚本**继续**走了 [4] 换 jar —— 因为原来的唯一判据是"文件 > 1024 字节"。
+# 那是个**良性警告**（数据段照导，只少 tablespaces 段），但它证明了：
+# 只看文件大小无法区分"导完了"与"导了一半"；而本次正好带 4 个 DROP COLUMN，
+# 备份是唯一退路。所以判据升级为：退出码 + 收尾标记 '-- Dump completed'。
+echo
+echo "== db_backup 的备份可信验收 =="
+
+# 桩掉外部依赖：env 读取、run、log/warn/err、以及 mysqldump/gzip/gunzip
+env_require() { printf '%s' "u"; }
+env_get() { printf '%s' "p"; }
+run() { "$@"; }
+log() { :; }
+warn() { echo "WARN: $*" >&2; }
+BACKUP_DIR="$TMP/backup"; DEPLOY_TS="20260924_000000"; DRY_RUN=0
+mkdir -p "$BACKUP_DIR"
+
+# 造一个假的 mysqldump：按 FAKE_DUMP_KIND 决定行为
+#   完整  → 输出正常 dump 文本（末行带 -- Dump completed），rc=0
+#   半截  → 输出一段很大的内容但没有收尾标记，rc=0（模拟"大到骗过 size 判据"）
+#   报错  → stderr 打一句**非** tablespaces 的错，rc=1
+#   表空间 → stderr 只打 tablespaces 警告，rc=0，正文完整
+# ⚠️ 固件必须用**不可压缩**的内容（随机字节）。第一版用 `head -c 3000 /dev/zero | tr`，
+#    3000 个相同字节被 gzip 压成 38 字节 → 撞上代码里的 `size < 1024` 判据，
+#    于是"完整"用例假失败、"半截"用例走错了分支。**这是固件的错，不是代码的错。**
+_fake_dump_pad() { head -c 8192 /dev/urandom | base64; }
+mysqldump() {
+  case "${FAKE_DUMP_KIND:-完整}" in
+    完整) _fake_dump_pad; printf -- '\n-- Dump completed on 2026-09-24\n' ;;
+    半截) _fake_dump_pad ;;
+    报错) _fake_dump_pad; printf 'mysqldump: Got error: 1045: Access denied for user\n' >&2; return 1 ;;
+    表空间) _fake_dump_pad; printf -- '\n-- Dump completed on 2026-09-24\n'
+            printf "mysqldump: Error: 'Access denied; you need (at least one of) the PROCESS privilege(s) for this operation' when trying to dump tablespaces\n" >&2 ;;
+  esac
+}
+
+backup_rc() { local rc=0; db_backup >"$TMP/backup.out" 2>"$TMP/backup.err" || rc=$?; printf '%s' "$rc"; }
+backup_file() { ls -1 "$BACKUP_DIR"/pre_change_*.sql.gz 2>/dev/null | tail -1; }
+reset_backup() { rm -f "$BACKUP_DIR"/pre_change_*.sql.gz "$TMP/backup.err" "$TMP/backup.out"; }
+
+# ① 完整备份：rc=0
+reset_backup; FAKE_DUMP_KIND=完整
+eq "完整 dump → db_backup 返回 0" "$(backup_rc)" "0"
+eq "完整 dump → 打过收尾标记（gzip 里能解出 -- Dump completed）" \
+   "$(gunzip -c "$(backup_file)" 2>/dev/null | grep -c -- '-- Dump completed')" "1"
+
+# ② 半截备份（大到骗过旧的 size 判据，但没收尾标记）→ 必须失败
+#    ⚠️ 这条是"防空转"：删掉收尾标记校验后它一定会红。
+reset_backup; FAKE_DUMP_KIND=半截
+eq "半截 dump（大、无收尾标记）→ 必须返回非 0" "$(backup_rc)" "1"
+eq "  且错因指向收尾标记（不是误报成 size 太小）" \
+   "$(grep -c '收尾标记' "$TMP/backup.err")" "1"
+# 顺带钉住"旧判据确实会被它骗过"：文件比 1024 字节大得多
+big="$(stat -c '%s' "$(backup_file)" 2>/dev/null || echo 0)"
+if (( big > 1024 )); then echo "  ok   半截文件 ${big} 字节 > 1024（证明旧的 size 判据拦不住它）"
+else echo "  FAIL 半截文件只有 ${big} 字节，用例没构造出「比 1024 大」的语义"; fail=1; fi
+
+# ③ mysqldump 真报错（非 tablespaces）→ 必须失败，且错因要可见
+reset_backup; FAKE_DUMP_KIND=报错
+eq "mysqldump 报错（非 tablespaces）→ 必须返回非 0" "$(backup_rc)" "1"
+if grep -q 'mysqldump' "$TMP/backup.err"; then echo "  ok   错因透传到输出（不再是静默继续）"
+else echo "  FAIL 错因未透传：$(cat "$TMP/backup.err")"; fail=1; fi
+
+# ④ tablespaces 权限警告是**良性**（本项目表全 InnoDB）→ 仍应成功
+#    ⚠️ 这条防"矫枉过正"：把已知良性警告也当成失败会让上线彻底卡死。
+reset_backup; FAKE_DUMP_KIND=表空间
+eq "tablespaces 权限警告 → 仍返回 0（已知良性，不拦）" "$(backup_rc)" "0"
+eq "  但仍给出 WARN（让它可见，而不是静默）" \
+   "$(grep -c 'PROCESS 权限' "$TMP/backup.err")" "1"
+
+# ⑤ 结构断言：备份失败必须**中止上线**，不能退化成 warn
+#    （本次事故的要害正是"备份报了错却继续换 jar"）
+eq "cmd_deploy 里备份失败 → die（不是 warn）" \
+   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
+      | grep -cE 'db_backup[[:space:]]*>/dev/null[[:space:]]*\|\|[[:space:]]*die')" "1"
+eq "db_backup 判了 mysqldump 退出码（PIPESTATUS 赋值，不是只在注释里提）" \
+   "$(sed -n '/^db_backup()/,/^}/p' "$SCRIPT" | grep -cE '^[[:space:]]*rc="\$\{PIPESTATUS\[0\]\}"')" "1"
+
+# =============================================================================
+# ensure_runtime_dirs：服务用户必须能写运行期日志目录（2026-09-24 真机事故）
+# =============================================================================
+# 真机 [5] 健康门禁超时的真因：systemd 的 WorkingDirectory=/opt/klearvoy +
+# application.yml 的 logging.file.path=logs（相对路径 ⇒ /opt/klearvoy/logs），
+# 而 logs/ 的属主是 root ⇒ Logback 初始化就 FileNotFoundException(Permission denied)
+# ⇒ 后端秒退 ⇒ 门禁等满 150s ⇒ **回滚也起不来**（回滚只换 jar，不碰 logs/）。
+echo
+echo "== ensure_runtime_dirs 与「回滚同口径」 =="
+
+eq "ensure_runtime_dirs 存在" \
+   "$(grep -c '^ensure_runtime_dirs()' "$SCRIPT")" "1"
+eq "deploy_backend 在换 jar **之前**调它（且失败即 die）" \
+   "$(sed -n '/^deploy_backend()/,/^}/p' "$SCRIPT" \
+      | grep -cE 'ensure_runtime_dirs[[:space:]]*\|\|[[:space:]]*die')" "1"
+eq "rollback_backend 也调它（回滚必须与部署同口径）" \
+   "$(sed -n '/^rollback_backend()/,/^}/p' "$SCRIPT" \
+      | grep -c 'ensure_runtime_dirs')" "1"
+# 判据必须落到"实际写一个文件"，不能只看目录属主（ACL / 挂载选项也算数）
+eq "写权限判据是实际 touch（不是只看属主）" \
+   "$(sed -n '/^ensure_runtime_dirs()/,/^}/p' "$SCRIPT" | grep -c 'touch "\$probe"')" "1"
+# 失败路径要给出可执行的修法，别让操作者自己猜
+eq "失败提示含 chown 修法" \
+   "$(sed -n '/^ensure_runtime_dirs()/,/^}/p' "$SCRIPT" | grep -c 'chown -R')" "1"
+# 诊断：门禁失败时要把 Logback 权限错翻译成人话
+eq "diagnose_backend_log 认得 Logback 权限错" \
+   "$(sed -n '/^diagnose_backend_log()/,/^}/p' "$SCRIPT" \
+      | grep -c 'Logback configuration error detected')" "1"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"
