@@ -37,6 +37,21 @@ ge() { # ge <名称> <实际> <下限> —— 防空转下限用"≥"语义，�
   fi
 }
 
+# ── 源码扫描取值器 fn_code（2026-09-25 统一收敛）─────────────────────────────
+# ⚠️ **凡是"数某函数里出现了几次某某"、"取某函数里某个真实命令的样子"，一律用 fn_code**。
+#   理由（这条坑本项目已踩过两次）：函数体里的注释为了讲清来龙去脉，**故意**会提到
+#   被数的串（例：OP-111 的注释里写着"不影响 return 1 契约"、OP-112 的注释里写着
+#   "不是 warn"）。裸扫 `sed -n '/^fn()/,/^}/p' | grep` 会把注释一起数上、**假红**；
+#   而"会误报的守卫迟早被关掉"。
+#   ⇒ 收敛成一个函数，剥掉整行注释后再取。**别再各写一遍内联 `sed 's/^[[:space:]]*#.*$//'`**
+#     （15 处分散写就漏了 11 处，正是本次修复的由来）。
+#   ⚠️ 别往 release.sh 里写"行内注释 + 代码同一行"来绕：剥法只抹整行注释，
+#     `cmd || die   # 说明` 这种行内注释不会被抹，其上若含被数串仍会假红
+#     （现行 release.sh 无此类写法；真要加行内注释，注释里别写被数的关键字）。
+fn_code() { # fn_code <函数名> —— 取该函数体后**抹掉整行注释**（计数场景的正确取值器）
+  sed -n "/^${1}()/,/^}/p" "$SCRIPT" | sed 's/^[[:space:]]*#.*$//'
+}
+
 echo "== 前提：source release.sh 不应触发主流程 =="
 srcout="$TMP/source.out"
 # 把 source 的输出重定向到文件：函数仍在当前 shell 定义，但能看到 source 期间打印了什么。
@@ -223,7 +238,7 @@ eq "正向控制项命中数（防空转下限）" "$pos_hit" "6"
 # 常量再对也不生效。这里钉住"函数体真的调用 is_destructive_ddl"，且旧本地变量没复活。
 eq "release.sh 无残留 hard_re" "$(grep -c 'hard_re' "$SCRIPT")" "0"
 eq "check_pending_migrations 内调用 is_destructive_ddl 的次数" \
-   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" | grep -c 'is_destructive_ddl')" "2"
+   "$(fn_code check_pending_migrations | grep -c 'is_destructive_ddl')" "2"
 
 echo "== usage 行范围防漂移 =="
 # usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
@@ -235,7 +250,7 @@ if [[ -z "$set_line" ]]; then
 else
   banner_line=$((set_line - 1))   # 闭合的 `# =====` 横幅
   content_end=$((set_line - 2))   # 最后一行有内容的注释
-  range_end="$(sed -n '/^usage()/,/^}/p' "$SCRIPT" \
+  range_end="$(fn_code usage \
       | grep -oE "sed -n '[0-9]+,[0-9]+p'" | head -1 \
       | grep -oE ',[0-9]+p' | tr -dc '0-9')"
   eq "usage 范围末端 == 头部注释块末端" "${range_end:-<未解析到>}" "$content_end"
@@ -401,15 +416,12 @@ eq "前端 404 → 核验通过（容忍 4xx）" "$(verify_rc 404 1)" "0"
 
 # ⑦ 结构断言：调用方必须显式吞掉返回码（`|| true`），否则 set -e 会打"脚本失败"
 eq "cmd_deploy 里的 cmd_verify 显式 \|\| true（不反向判上线失败）" \
-   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
-      | sed 's/^[[:space:]]*#.*$//' | grep -c 'cmd_verify || true')" "1"
+   "$(fn_code cmd_deploy | grep -c 'cmd_verify || true')" "1"
 eq "cmd_rollback 里的 cmd_verify 显式 \|\| true" \
-   "$(sed -n '/^cmd_rollback()/,/^}/p' "$SCRIPT" \
-      | sed 's/^[[:space:]]*#.*$//' | grep -c 'cmd_verify || true')" "1"
+   "$(fn_code cmd_rollback | grep -c 'cmd_verify || true')" "1"
 # ⑧ 结构断言：main 的 verify 臂不得让非零码裸冒泡进 ERR trap（否则打"脚本失败 exit=1"）
 eq "main 的 verify 臂显式收尾（不裸冒泡触发 on_err 通用文案）" \
-   "$(sed -n '/^main()/,/^}/p' "$SCRIPT" \
-      | sed 's/^[[:space:]]*#.*$//' | grep -cE '^\s*verify\)\s*$')" "1"
+   "$(fn_code main | grep -cE '^\s*verify\)\s*$')" "1"
 
 # =============================================================================
 # cmd_plan 的返回码契约（OP-109）
@@ -463,17 +475,16 @@ eq "非设计内的非零码（2）照旧冒泡（不吞真故障）" "$(plan_rc
 
 # ④ 耦合守卫（结构断言）：cmd_deploy 的 `|| die` 靠 check_pending_migrations 的非零码兜住
 #    破坏性迁移。这条防的是"下一轮有人把函数改成恒 return 0 来消灭那行 ERROR"。
-# ⚠️ 这条必须先剥注释再数（2026-09-24 又踩一次）：OP-111 的改动在函数里加了说明性注释，
+# ⚠️ 这条必须剥注释再数（2026-09-24 踩过）：OP-111 的改动在函数里加了说明性注释，
 #    其中**提到** `return 1` 这个字样（讲解"剔除只影响计数、不影响返回码契约"），
-#    直接 grep 会把注释里的那处也算上、假红成 3。判据要的是**真实代码里的 return 1**，
-#    所以先 `sed 's/^[[:space:]]*#.*$//'` 把整行注释抹掉再数。
+#    直接 grep 会把注释里的那处也算上、假红成 3。判据要的是**真实代码里的 return 1**。
+#    2026-09-25 收敛：所有计数型源码扫描统一改走 `fn_code`（见文件头该函数定义），
+#    它内置了剥注释；别再用内联 `sed 's/^[[:space:]]*#.*$//'` 各写一遍（易漏、易不一致）。
 #    同类坑见记忆：「源码级断言必须先剥注释」——注释为讲清来龙去脉**故意**会提到被禁／被数的串。
 eq "check_pending_migrations 仍有 2 处 return 1（真·破坏性 + fail-closed）" \
-   "$(sed -n '/^check_pending_migrations()/,/^}/p' "$SCRIPT" \
-      | sed 's/^[[:space:]]*#.*$//' | grep -c 'return 1')" "2"
+   "$(fn_code check_pending_migrations | grep -c 'return 1')" "2"
 eq "cmd_deploy 仍靠它的非零码拒绝" \
-   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
-      | grep -cE 'check_pending_migrations.*\|\|[[:space:]]*die')" "1"
+   "$(fn_code cmd_deploy | grep -cE 'check_pending_migrations.*\|\|[[:space:]]*die')" "1"
 
 # =============================================================================
 # db_backup 的"备份可信"验收（2026-09-24 真机事故）
@@ -553,10 +564,9 @@ eq "  但仍给出 WARN（让它可见，而不是静默）" \
 # ⑤ 结构断言：备份失败必须**中止上线**，不能退化成 warn
 #    （本次事故的要害正是"备份报了错却继续换 jar"）
 eq "cmd_deploy 里备份失败 → die（不是 warn）" \
-   "$(sed -n '/^cmd_deploy()/,/^}/p' "$SCRIPT" \
-      | grep -cE 'db_backup[[:space:]]*>/dev/null[[:space:]]*\|\|[[:space:]]*die')" "1"
+   "$(fn_code cmd_deploy | grep -cE 'db_backup[[:space:]]*>/dev/null[[:space:]]*\|\|[[:space:]]*die')" "1"
 eq "db_backup 判了 mysqldump 退出码（PIPESTATUS 赋值，不是只在注释里提）" \
-   "$(sed -n '/^db_backup()/,/^}/p' "$SCRIPT" | grep -cE '^[[:space:]]*rc="\$\{PIPESTATUS\[0\]\}"')" "1"
+   "$(fn_code db_backup | grep -cE '^[[:space:]]*rc="\$\{PIPESTATUS\[0\]\}"')" "1"
 
 # =============================================================================
 # ensure_runtime_dirs：服务用户必须能写运行期日志目录（2026-09-24 真机事故）
@@ -571,21 +581,18 @@ echo "== ensure_runtime_dirs 与「回滚同口径」 =="
 eq "ensure_runtime_dirs 存在" \
    "$(grep -c '^ensure_runtime_dirs()' "$SCRIPT")" "1"
 eq "deploy_backend 在换 jar **之前**调它（且失败即 die）" \
-   "$(sed -n '/^deploy_backend()/,/^}/p' "$SCRIPT" \
-      | grep -cE 'ensure_runtime_dirs[[:space:]]*\|\|[[:space:]]*die')" "1"
+   "$(fn_code deploy_backend | grep -cE 'ensure_runtime_dirs[[:space:]]*\|\|[[:space:]]*die')" "1"
 eq "rollback_backend 也调它（回滚必须与部署同口径）" \
-   "$(sed -n '/^rollback_backend()/,/^}/p' "$SCRIPT" \
-      | grep -c 'ensure_runtime_dirs')" "1"
+   "$(fn_code rollback_backend | grep -c 'ensure_runtime_dirs')" "1"
 # 判据必须落到"实际写一个文件"，不能只看目录属主（ACL / 挂载选项也算数）
 eq "写权限判据是实际 touch（不是只看属主）" \
-   "$(sed -n '/^ensure_runtime_dirs()/,/^}/p' "$SCRIPT" | grep -c 'touch "\$probe"')" "1"
+   "$(fn_code ensure_runtime_dirs | grep -c 'touch "\$probe"')" "1"
 # 失败路径要给出可执行的修法，别让操作者自己猜
 eq "失败提示含 chown 修法" \
-   "$(sed -n '/^ensure_runtime_dirs()/,/^}/p' "$SCRIPT" | grep -c 'chown -R')" "1"
+   "$(fn_code ensure_runtime_dirs | grep -c 'chown -R')" "1"
 # 诊断：门禁失败时要把 Logback 权限错翻译成人话
 eq "diagnose_backend_log 认得 Logback 权限错" \
-   "$(sed -n '/^diagnose_backend_log()/,/^}/p' "$SCRIPT" \
-      | grep -c 'Logback configuration error detected')" "1"
+   "$(fn_code diagnose_backend_log | grep -c 'Logback configuration error detected')" "1"
 
 # ── 核验段：表数**只报数、不硬编码期望值**（2026-09-24）────────────────────────
 # 起因：脚本原写「期望 17 = 16 业务表 + 1 记账表」，但现网实测恒为 16 —— 因为 V1 是
@@ -618,8 +625,7 @@ ge "剥离注释后该段仍有代码（防空转下限）" \
    "$(_verify_section_code | grep -c '^[[:space:]]*log ')" "3"
 # 节级 fail-closed 探针不能被顺手改掉（它的口径是"判态"，与核验段的"只报数"不同）
 eq "db_schema_state 仍排除记账表（fail-closed 探针不受本次改动影响）" \
-   "$(sed -n '/^db_schema_state()/,/^}/p' "$SCRIPT" \
-      | grep -c "table_name <> 'flyway_schema_history'")" "1"
+   "$(fn_code db_schema_state | grep -c "table_name <> 'flyway_schema_history'")" "1"
 
 # 表数差 1 张的成因**不能默认读者知道**（线上 15+1=16、本地 16+1=17，差在已废弃的 product_images），
 # 所以输出必须点明"这是当次实测值、线上实测为 15+1=16、跨机可能差 1 张"，
