@@ -36,28 +36,55 @@ public class AuthService {
     private static final String IP_KEY_PREFIX = "ip:";
     private static final String ACCOUNT_KEY_PREFIX = "account:";
 
+    /**
+     * A-08（架构评审）：注册审核开关的 key 与默认值。
+     *
+     * <p>默认值取 {@code "true"} 是**刻意**的——它必须与 {@link SystemSettingService}
+     * 里 {@code registration_approval} 的种子值一致。若设置表里这一行被删掉（例如运维手工
+     * 清理数据、或迁移脚本漏插），这里回落成 {@code "false"} 就等于**把待审核用户直接放行**，
+     * 属静默的安全降级。回落值必须落在"更严"的一侧。
+     */
+    private static final String REGISTRATION_APPROVAL_KEY = "registration_approval";
+    private static final String REGISTRATION_APPROVAL_DEFAULT = "true";
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final AuthenticationManager authenticationManager;
     private final OperationLogService logService;
     private final LoginRateLimiter rateLimiter;
+    private final SystemSettingService systemSettingService;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                       JwtUtils jwtUtils, AuthenticationManager authenticationManager,
-                      OperationLogService logService, LoginRateLimiter rateLimiter) {
+                      OperationLogService logService, LoginRateLimiter rateLimiter,
+                      SystemSettingService systemSettingService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.authenticationManager = authenticationManager;
         this.logService = logService;
         this.rateLimiter = rateLimiter;
+        this.systemSettingService = systemSettingService;
     }
 
+    /**
+     * 注册。
+     *
+     * <p>A-08（架构评审）：`register` 原先把 {@code enabled=false} **硬编码**，而
+     * {@code SystemSettingService} 里 {@code registration_approval}（"注册需审核"，BOOLEAN，
+     * 默认 true）从建表起就**没有任何读取点**——后台设置页能改、改完不生效，是典型的**死开关**。
+     * 更糟的是它是**对外公开承诺**：注册页向用户明示"注册后需管理员审核"，开关失效时承诺与行为脱节。
+     *
+     * <p>接线后语义：{@code registration_approval=true} → 落库为待审核（{@code enabled=false}，
+     * 与旧行为一致）；{@code false} → 直接启用（{@code enabled=true}，即注册即可登录）。
+     */
     public UserResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new BusinessException("EMAIL_ALREADY_EXISTS");
         }
+
+        boolean needsApproval = isRegistrationApprovalRequired();
 
         User user = new User();
         user.setEmail(request.getEmail());
@@ -69,12 +96,36 @@ public class AuthService {
         user.setPosition(request.getPosition());
         user.setSourceChannel(request.getSource());
         user.setRole("USER");
-        user.setEnabled(false);
+        // A-08：由 registration_approval 设置决定，不再硬编码。
+        // enabled=!needsApproval —— 需审核则落库为未启用，等待管理员在用户列表里启用。
+        user.setEnabled(!needsApproval);
 
         User savedUser = userRepository.save(user);
         logService.log("REGISTER", "USER", savedUser.getId(), savedUser.getName(),
                 "新用户注册：" + savedUser.getEmail());
         return convertToUserResponse(savedUser);
+    }
+
+    /**
+     * 读取"注册需审核"开关（A-08）。
+     *
+     * <p>取值口径：仅当值**明确等于** {@code "true"}（{@code Boolean.parseBoolean}，忽略大小写、
+     * 去两端空白）才开启审核；{@code "false"} 与任何无法识别的取值都视为**不开启**。
+     *
+     * <p>但有一个例外必须单独处理：**空值按默认值（严）处理**。{@code getValue} 只在
+     * **行不存在**时回落默认值，行存在但值为空串时会原样透出——若直接交给
+     * {@code Boolean.parseBoolean("")} 会得到 {@code false}，等于把管理员手工改空的配置
+     * 静默解释成"无需审核、直接放行"。宁可多审一次，也不要静默降级。
+     */
+    private boolean isRegistrationApprovalRequired() {
+        String raw = systemSettingService.getValue(
+                REGISTRATION_APPROVAL_KEY, REGISTRATION_APPROVAL_DEFAULT);
+        if (raw == null || raw.isBlank()) {
+            // 行缺失（getValue 已回落默认值）不会走到这里；能走到说明行存在但值为空/空白。
+            // 不放行：宁可让管理员审核，也不要静默把待审核用户变成可直接登录。
+            return Boolean.parseBoolean(REGISTRATION_APPROVAL_DEFAULT);
+        }
+        return Boolean.parseBoolean(raw.trim());
     }
 
     public LoginResponse login(LoginRequest request) {

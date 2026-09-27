@@ -119,7 +119,7 @@
 | JJWT (api/impl/jackson) | 0.12.6 | JWT HMAC-SHA256 签发/验证 |
 | spring-boot-starter-validation | — | `@Valid` 参数校验 |
 | mysql-connector-j | 8.x | JDBC 驱动 (runtime) |
-| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 **V1~V11**，见 §8.2） |
+| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 **V1~V12**，见 §8.2） |
 | springdoc-openapi-starter-webmvc-ui | 2.8.17 | OpenAPI 契约（`/v3/api-docs`；ADMIN 可见，prod 关闭） |
 | Lombok | Boot BOM 管理 | 减少样板代码 (provided) |
 | aliyun-sdk-oss | 3.17.4 | 对象存储 / 预签名 URL |
@@ -170,7 +170,7 @@ klearvoy-main/
 │   │   ├── translation/                     # 机翻子包（12 类：Provider 接口/实现 + 编排 + 校验 + 配置 + 枚举）
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V11) / logback-spring.xml
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V12) / logback-spring.xml
 │   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（54 个测试类 / 420 用例）
 │   ├── pom.xml
 │   └── README.md
@@ -1289,7 +1289,7 @@ mysql -u root -p
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V11`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；**V7 建四张 `*_translations` 翻译表，V8~V11 分别把 products / series / news_articles / case_projects 的存量中英内容搬入并删除旧双语列**（B11 / OP-69，见 §5.5.1）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V12`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；**V7 建四张 `*_translations` 翻译表，V8~V11 分别把 products / series / news_articles / case_projects 的存量中英内容搬入并删除旧双语列**（B11 / OP-69，见 §5.5.1）；**V12 给三张内容表的默认排序列补索引**（架构评审 P0-3，纯 DDL 加索引、不改列不动数据）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
 >
 > ⚠️ **V8~V11 是破坏性迁移**（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），故拆成"V7 建表 + 四实体各自搬迁"以便逐个验证/逐个回滚、降低线上风险。⚠️ **迁移脚本不在测试覆盖内**（测试用 H2 + `ddl-auto=create-drop`，见 §5.11）——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 
