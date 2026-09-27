@@ -93,10 +93,19 @@
             <artifactId>h2</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 热重载仅开发用，**绝不能进生产 fat jar**（架构评审 A-06）。
+             原写法只有 `runtime` 且无 `optional`，而本项目没有 `<profiles>`、
+             spring-boot-maven-plugin 也没配 `excludeDevtools` → devtools 被打进生产 jar：
+             生产 classpath 里躺着热重载组件（含额外的 restart 类加载器与静态资源
+             缓存旁路），是不必要的攻击面与内存开销。
+             `optional=true` 的效果 = 只在本模块编译/运行可见，**不被下游与打包包含**，
+             这也是 Spring 官方文档对 devtools 的推荐写法。
+             守卫：`DeploymentArtifactConventionTest` 断言此处必须带 optional（未带即红）。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-devtools</artifactId>
             <scope>runtime</scope>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

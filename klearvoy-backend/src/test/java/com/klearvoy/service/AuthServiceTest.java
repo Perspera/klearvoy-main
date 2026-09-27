@@ -53,10 +53,12 @@ public class AuthServiceTest {
     private OperationLogService logService;
     @Mock
     private LoginRateLimiter rateLimiter;
+    @Mock
+    private SystemSettingService systemSettingService;
 
     private AuthService service() {
         return new AuthService(userRepository, passwordEncoder, jwtUtils,
-                authenticationManager, logService, rateLimiter);
+                authenticationManager, logService, rateLimiter, systemSettingService);
     }
 
     @AfterEach
@@ -84,11 +86,12 @@ public class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("注册成功：role=USER、enabled=false（待管理员启用）")
+    @DisplayName("注册成功：role=USER、enabled=false（开关开启审核 → 待管理员启用）")
     void register_success_savesPendingUser() {
         when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
         when(passwordEncoder.encode("secret123")).thenReturn("encoded");
         when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
 
         UserResponse resp = service().register(registerRequest());
 
@@ -98,6 +101,82 @@ public class AuthServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
         assertEquals(false, captor.getValue().getEnabled());
+    }
+
+    // ==================== A-08：registration_approval 开关接线 ====================
+    //
+    // 这组用例守的是**死开关**：SystemSettingService 从建表起就定义了 registration_approval
+    // （"注册需审核"，默认 true），但 register() 一直硬编码 setEnabled(false)，全仓零读取点——
+    // 后台能改、改完不生效。以下双向断言（true→待审核 / false→直接启用）是接线是否真的生效的
+    // 唯一证据；变异验红时把 isRegistrationApprovalRequired() 换回硬编码 false，本组必须变红。
+
+    @Test
+    @DisplayName("A-08：开关=false → 注册直接启用（enabled=true，注册即可登录）")
+    void register_approvalOff_enablesImmediately() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("false");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(true, captor.getValue().getEnabled(),
+                "registration_approval=false 时必须直接启用；落库仍为 false 说明开关没被读取（死开关）");
+    }
+
+    @Test
+    @DisplayName("A-08：开关=TRUE（大写） → 仍按需审核，取值必须忽略大小写")
+    void register_approvalOn_uppercase_treatedAsOn() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("TRUE");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(false, captor.getValue().getEnabled(),
+                "\"TRUE\" 必须被识别为开启审核（忽略大小写），否则后台填 TRUE 会静默放行");
+    }
+
+    @Test
+    @DisplayName("A-08：行存在但值为空白 → 按默认值（严）处理，不放行")
+    void register_approvalBlankValue_failsClosed() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        // 行存在、值为空串：getValue 不会回落默认值，会把空串原样透出
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("   ");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(false, captor.getValue().getEnabled(),
+                "空值必须 fail-closed（按默认值\"需审核\"处理）；照 Boolean.parseBoolean(\"\") 会得到 false，静默放行");
+    }
+
+    @Test
+    @DisplayName("A-08：行缺失 → getValue 回落默认 true → 待审核（与旧行为一致）")
+    void register_approvalMissingRow_fallsBackToApproval() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        // 未 stub → Mockito 返回 null；但 getValue 的 contract 是"未命中回落默认值"，
+        // 这里显式模拟"回落后的值"以钉住 register 端不再做二次判断。
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(false, captor.getValue().getEnabled());
+        // 关键契约：回落值必须是 "true" 这侧（严）。若有人把常量改成 "false"，
+        // 删掉设置行的环境会静默变成"无需审核"，本断言即把该改动钉住。
+        verify(systemSettingService).getValue("registration_approval", "true");
     }
 
     @Test

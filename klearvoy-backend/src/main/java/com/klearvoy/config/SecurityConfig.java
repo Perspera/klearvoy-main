@@ -103,6 +103,19 @@ public class SecurityConfig {
                 // （= 静默伪造已校对内容，绕过人工校对）。这是本批最大的安全陷阱。
                 // 放在 `anyRequest()` **之前**（authorizeHttpRequests 是"先匹配先赢"）。
                 .requestMatchers("/api/admin/translations/**").hasRole("ADMIN")
+                // A-08（架构评审）：**管理面路径级兜底**。
+                // 此前只有上面那一条 `/api/admin/translations/**`，其余 `/api/admin/{logs,users}` 与
+                // 将来的管理端点**全部落到末尾的 `anyRequest().authenticated()`** → 权限纯靠
+                // `@PreAuthorize` 逐点声明。已逐一核对**当前无现存漏洞**（`OperationLogController`
+                // 与 `UserAdminController` 都写了**类级** `@PreAuthorize`），但这是**结构性脆弱**：
+                // 新增一个忘写注解的 `/api/admin/*` 控制器 = 任何"已登录但非 ADMIN"的普通采购商
+                // 即可访问，且**不会有任何测试或门禁变红**。
+                // 兜底把该风险从"靠人记得"降为"不可能"——漏注解也仍是 ADMIN-only（默认拒绝）。
+                // 位置：必须在 `anyRequest()` **之前**（先匹配先赢）；放在 translations 那条之后
+                // 不影响后者（更具体的规则先命中，两者结论一致，无遮蔽）。
+                // 回归测试：AdminAreaAuthorizationIntegrationTest（USER 403 / ADMIN 200 +
+                // 一条**故意不带注解的探针控制器**证明兜底真实生效）。
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
             .authenticationProvider(authenticationProvider())
