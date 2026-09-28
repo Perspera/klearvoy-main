@@ -138,6 +138,22 @@ fi
 eq "历史 drop-in 名不同于当前" "$([[ "$SSHD_DROPIN_LEGACY" != "$SSHD_DROPIN" ]] && echo yes || echo no)" "yes"
 eq "历史 drop-in 名是 99- 前缀" "$(basename "$SSHD_DROPIN_LEGACY" | grep -cE '^99-')" "1"
 
+echo "== do_ssh 写/删顺序：必须先写新、再删旧（2026-09-28 真机踩出的空窗） =="
+# 背景：写入 drop-in 那步要 `y` 确认；在非交互环境（`ssh host 'cmd'`）里 confirm 会直接取消。
+# 若脚本**先删旧再写新**，一旦写入被取消，服务器就落到"新旧都没有"的空窗
+# （实测连带让 permitrootlogin 退回主配置的 yes）。故断言：删 LEGACY 的行号 > 写 SSHD_DROPIN 的行号。
+line_write="$(grep -n 'render_sshd_dropin >"\$SSHD_DROPIN"' "$SCRIPT" | head -1 | cut -d: -f1)"
+line_rm_legacy="$(grep -n 'rm -f "\$SSHD_DROPIN_LEGACY"' "$SCRIPT" | head -1 | cut -d: -f1)"
+if [[ -z "$line_write" || -z "$line_rm_legacy" ]]; then
+  echo "  FAIL 找不到写入行(${line_write:-无}) 或 删旧行(${line_rm_legacy:-无}) —— 脚本结构变了，本测试需同步"
+  fail=1
+elif (( line_rm_legacy > line_write )); then
+  echo "  ok   删旧(${line_rm_legacy}) 在写新(${line_write}) 之后 —— 中间态最坏是"新旧并存"，无空窗"
+else
+  echo "  FAIL 删旧(${line_rm_legacy}) 在写新(${line_write}) 之前 —— 写入被取消时会留下"一个 drop-in 都没有"的空窗"
+  fail=1
+fi
+
 echo "== usage 行范围防漂移 =="
 set_line="$(grep -n '^set -Eeuo pipefail' "$SCRIPT" | head -1 | cut -d: -f1)"
 if [[ -z "$set_line" ]]; then

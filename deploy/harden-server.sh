@@ -315,17 +315,11 @@ do_ssh() {
     fi
   fi
 
-  if [[ -f "$SSHD_DROPIN_LEGACY" ]]; then
-    # 旧 `99-` 前缀文件（2026-09-28 前写入）：虽被 01- 压住，但留着是隐患与误导，删掉。
-    if (( DRY_RUN )); then
-      log "DRY-RUN 跳过删除历史 drop-in：${SSHD_DROPIN_LEGACY}"
-    else
-      backup_file "$SSHD_DROPIN_LEGACY" >/dev/null 2>&1 || true
-      rm -f "$SSHD_DROPIN_LEGACY"
-      log "已删除历史 drop-in（99- 前缀，会因字典序落后于 50-cloud-init 而失效）：${SSHD_DROPIN_LEGACY}"
-    fi
-  fi
-
+  # ⚠️ 顺序要紧：**先写新的、成功后再删旧的**。2026-09-28 踩到的真实中间态：
+  #    脚本原本先删 `99-` 再写 `01-`，而写入那步要 `y` 确认 —— 在非交互环境（如 `ssh host 'cmd'`）
+  #    里 `confirm` 直接取消，于是**旧的删了、新的没写**，服务器一度落到"一个 Klearvoy drop-in
+  #    都没有"的状态（`permitrootlogin` 连带退回主配置第 146 行的 `yes`）。
+  #    改成"写成功 → 再删"，最坏情况只是"新旧并存"（新前缀 01- 获胜，旧文件无害），不会出现空窗。
   if [[ -f "$SSHD_DROPIN" ]] && cmp -s <(render_sshd_dropin) "$SSHD_DROPIN"; then
     log "drop-in 已是最新内容（幂等：跳过写回）"
   else
@@ -338,6 +332,18 @@ do_ssh() {
       render_sshd_dropin >"$SSHD_DROPIN"
       chmod 644 "$SSHD_DROPIN"
       log "已写入 ${SSHD_DROPIN}"
+    fi
+  fi
+
+  # 新文件已就位（或被确认跳过），此时删旧的才安全 —— 任何时刻都至少有一份 Klearvoy 配置在场。
+  if [[ -f "$SSHD_DROPIN_LEGACY" ]]; then
+    # 旧 `99-` 前缀文件（2026-09-28 前写入）：虽被 01- 压住，但留着是隐患与误导，删掉。
+    if (( DRY_RUN )); then
+      log "DRY-RUN 跳过删除历史 drop-in：${SSHD_DROPIN_LEGACY}"
+    else
+      backup_file "$SSHD_DROPIN_LEGACY" >/dev/null 2>&1 || true
+      rm -f "$SSHD_DROPIN_LEGACY"
+      log "已删除历史 drop-in（99- 前缀，会因字典序落后于 50-cloud-init 而失效）：${SSHD_DROPIN_LEGACY}"
     fi
   fi
 
