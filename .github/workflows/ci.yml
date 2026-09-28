@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 五个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 六个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -272,3 +272,15 @@ jobs:
         run: |
           node scripts/check-plan-verdict-contract.mjs --self-test
           node scripts/check-plan-verdict-contract.mjs
+
+      # 凭据残留（OP-27 / A1 的真实教训）。2026-09-28 做 OSS AK 轮换时，卡住收尾的
+      # **不是轮换本身**，而是散落的旧凭据副本：`/root/env.bak-*`（旧 AK 明文）、
+      # `/root/.bash_history`（凭据被当命令行参数敲过）、`logs/filter-replacements.txt`。
+      # 三条都在**服务器**上，gitleaks 一条都管不着。
+      # 这个 job 只能扫**仓库侧**两件事：① 该被 .gitignore 覆盖的凭据文件有没有误入仓；
+      # ② 跟踪文件里有没有 `LTAI`+长串形态（白名单逐文件登记、每条写理由）。
+      # 服务器侧靠同脚本 `--scan-dir /root`，见 docs/handbook/部署手顺.md §15.4。
+      - name: 凭据残留守卫（仓库侧）
+        run: |
+          node scripts/check-credential-residue.mjs --self-test
+          node scripts/check-credential-residue.mjs

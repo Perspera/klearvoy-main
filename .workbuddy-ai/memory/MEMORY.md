@@ -19,6 +19,7 @@
 | **写守卫 / 变异验红 / 竞态类疑难** | **`MEMORY-DETAIL.md` §守卫设计 + §其它教训** |
 | 段级 `loading.tsx` / 404 / 骨架屏 | `MEMORY-DETAIL.md` §段级 loading.tsx 与 404 |
 | 改提交信息 / 改写已提交的提交信息 | `MEMORY-DETAIL.md` §提交信息 |
+| **轮换凭据 / 查凭据残留 / 写新守卫** | **`MEMORY-DETAIL.md` §守卫设计 第 12 条**（`spawnSync` 沙箱坑 + `--files-from` 后门）+ `docs/handbook/部署手顺.md` §15.4 |
 | 改跟踪表状态 / 编号 | 本文件 §仓库约定 + `docs/handbook/优化点.md`（`OP-nn` 唯一事实源） |
 | **写 / 合并 / 搬 `deliverables/gstack/` 报告** | **`MEMORY-DETAIL.md` §`deliverables/gstack/` 报告约定** |
 | 图片存储 / 静态资源分发 | `docs/handbook/图片存储迁移方案.md`（方案，可执行）；决策过程与推翻过程在 `artifacts/决策备忘-图片存储选型.md` |
