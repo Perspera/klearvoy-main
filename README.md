@@ -251,7 +251,7 @@ klearvoy-main/
 
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
-- **[评审报告](./docs/Klearvoy-项目优化审核报告.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
+- **[评审报告](./deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
 - **[架构评估与改进建议](./docs/handbook/架构评估与改进建议.md)** — 现状架构、S0–S6 改进清单、路线图与开放项
 - **[本地启动与测试手顺](./docs/handbook/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
 - **[Flyway 迁移准备报告](./docs/handbook/Flyway-迁移准备报告.md)** — 建表策略迁移演练与上线窗口执行清单

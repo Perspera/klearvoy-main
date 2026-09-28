@@ -29,8 +29,8 @@ paths = [
   #
   # ⛔ 原注释那句"含 LTAI / AKIA / sk- / ghp_ / PRIVATE KEY 形态与「关键字=值」形态的只有这三个
   #    文件"——**经独立扫描不成立**，别照抄它的理由：
-  #      · 它点名的 `docs/Klearvoy-项目优化审核报告.md` **一个 token 字面量都没有**（只有散文里的
-  #        "token" / "password" 字样）；
+  #      · 它点名的 `Klearvoy-项目优化审核报告.md` **一个 token 字面量都没有**（只有散文里的
+  #        "token" / "password" 字样；2026-09-28 该文件已从 `docs/` 移到 `deliverables/gstack/`）；
   #      · 它**漏掉**了含 token 字面量的文件：`优化点-已完成归档.md`（`LTAI..` + `PRIVATE KEY`）、
   #        `部署手顺.md`（`LTAI…`）、`上线脚本使用手顺.md`（`UNPROTECTED PRIVATE KEY FILE`）——
   #        但这三处都是**散文 / 省略号**，不是真实值；
@@ -47,12 +47,17 @@ paths = [
   #
   # 📌 收紧补丁（**本轮仍未执行**，理由见末尾）。若将来执行：
   #    ① 把 `'''^docs/''',` 换成下面这三条**精确文件**豁免（原三条可保留——它是
-  #       "1 个真命中 + 2 个无命中的超额"，错的是**理由文字**，不是这三行）：
-  #         '''^docs/Klearvoy-项目优化审核报告\.md$''',
-  #         '''^docs/Klearvoy-项目深度审查报告-2026-09-14\.md$''',
+  #       "1 个真命中 + 2 个无命中的超额"，错的是**理由文字**，不是这三行）。
+  #       ⚠️ **2026-09-28 路径已变**：`docs/` 根下那两份审查报告已迁往 `deliverables/gstack/`
+  #       （且 `Klearvoy-项目优化审核报告.md` 更名为 `…-2026-09-08.md`），故这前两条的**路径要重算**
+  #       —— 它们已不在 `docs/` 下，`^docs/…` 形式匹配不到；而 `deliverables/` **不在**任何
+  #       `paths` 豁免里（下面 `^docs/` 那条整目录豁免同样不覆盖它）⇒ 这两份文件**现在对扫描器是可见的**。
+  #       将来收紧时应实测：先跑一遍 `gitleaks detect` 看这两份文件报不报红 ——
+  #       报红且为真值 → 轮换清洗；报红但为散文/占位符 → 加精确豁免；不报红 → **什么都不用加**：
   #         '''^docs/handbook/项目架构与启停手顺\.md$''',
+  #       （另两条原计划豁免，因本次搬目录已不再需要，故有意不列出。）
   #    ② **顺带修正**下面 regexes 里一条已失效的豁免（它匹配不上文档里的真实值，
-  #       现因 `^docs/` 整目录豁免而"看起来没事"）：
+  #       现因 `^docs/` 整目录豁免而"看起来没事"）—— ✅ **2026-09-28 已修**（见 regexes 段注释）：
   #         '''eyJhbGciOiJIUzI1NiJ9\.\.\.'''  →  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\.'''
   #    ③ 已知的**候选补充文件**（只在第 4 步报红时才加）：`优化点-已完成归档.md` /
   #       `部署手顺.md` / `上线脚本使用手顺.md`（均只含散文 / 省略号字面量，预计不报红）。
@@ -81,7 +86,16 @@ regexes = [
   '''your-(access-key-id|access-key-secret|jwt-secret|password|secret|api-key|token|db-password|database-password)''',
   '''<[^>]+>''',
   # 文档里的示例 JWT（仅头部片段，非真实签名）
+  #
+  # ⚠️ 2026-09-28 修一处**失效豁免**：原写法是 `'''eyJhbGciOiJIUzI1NiJ9\.\.\.'''`——它匹配的是
+  #    **短头部** `{"alg":"HS256"}` 的 base64（`…NiJ9`）。而文档里实际展示的是**长头部**
+  #    `{"alg":"HS256","typ":"JWT"}`（`…NiJ9` → `…J9` 前的 `InR5cCI6IkpXVCJ9`），两者**不是同一个串**，
+  #    所以这条正则一直匹配不上真实值、形同不存在。此前看不出来，是因为 `paths` 里那条 `^docs/`
+  #    整目录豁免把 `docs/` 整个遮住了；一旦将来收紧 `paths`，这条**失效豁免**会让
+  #    `docs/handbook/项目架构与启停手顺.md:223` 的示例 JWT 变成未豁免命中而使 `secret-scan` 变红。
+  #    改为同时覆盖两种头部形态（`NiJ9` 短式 与 `J9` 长式）：
   '''eyJhbGciOiJIUzI1NiJ9\.\.\.''',
+  '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.\.\.''',
   # 本地开发专用固定值（非任何环境的生产密钥）
   '''VGVzdFNlY3JldEtleUZvckp3dTMzNDQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MA==''',
   '''klearvoy_jwt_secret_key_must_be_at_least_32_characters_long_for_hs256''',

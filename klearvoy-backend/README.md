@@ -689,4 +689,4 @@ location /api/ {
   - [Flyway 迁移脚本模板与规范](../docs/handbook/Flyway迁移脚本模板与规范.md)
   - [优化点跟踪表（OP-nn）](../docs/handbook/优化点.md)
   - [部署手顺](../docs/handbook/部署手顺.md)（唯一部署手册：Ubuntu 26.04 · 含表结构/防火墙/域名与 HTTPS）
-- 评审报告：[优化审核报告](../docs/Klearvoy-项目优化审核报告.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）
+- 评审报告：[优化审核报告](../deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）
