@@ -109,6 +109,35 @@ has "关空密码"          "$dp" "PermitEmptyPasswords no"
 has "放行公钥"          "$dp" "PubkeyAuthentication yes"
 eq "不含 PasswordAuthentication yes" "$(printf '%s\n' "$dp" | grep -c 'PasswordAuthentication yes')" "0"
 
+echo "== drop-in 文件名前缀：必须排在 50-cloud-init 之前（2026-09-28 真机踩坑） =="
+# 背景：OpenSSH 规则是「第一个出现的值获胜」，drop-in 之间按**文件名字典序**加载。
+# Ubuntu 云镜像自带 `50-cloud-init.conf`（把密码认证设为"开"）；若本脚本的 drop-in 用 `99-`，
+# 就会排在 50- 之后、被它压住 —— 实测 `sshd -T` 仍显示 passwordauthentication=yes，
+# 而日志只打印一行生效值、看起来像成功。故前缀必须是**字典序小于 50** 的值。
+dropin_base="$(basename "$SSHD_DROPIN")"
+prefix="$(printf '%s' "$dropin_base" | grep -oE '^[0-9]+' || true)"
+if [[ -z "$prefix" ]]; then
+  echo "  FAIL drop-in 文件名无数字前缀（无法确定加载顺序）：$dropin_base"
+  fail=1
+else
+  if (( 10#$prefix < 50 )); then
+    echo "  ok   前缀 ${prefix} 排在 50-cloud-init.conf 之前（字符串比较：'${dropin_base}' < '50-…'）"
+  else
+    echo "  FAIL 前缀 ${prefix} 排在 50-cloud-init.conf 之后 —— 会被云镜像文件压住、加固静默失效"
+    fail=1
+  fi
+  # 双重判据：直接用字符串比较验证字典序（不只看数字）
+  if [[ "$dropin_base" < "50-cloud-init.conf" ]]; then
+    echo "  ok   字典序确在 50-cloud-init.conf 之前"
+  else
+    echo "  FAIL 字典序不在 50-cloud-init.conf 之前：'$dropin_base' vs '50-cloud-init.conf'"
+    fail=1
+  fi
+fi
+# 历史文件名常量必须存在且与当前文件名不同（供 do_ssh 清理旧文件）
+eq "历史 drop-in 名不同于当前" "$([[ "$SSHD_DROPIN_LEGACY" != "$SSHD_DROPIN" ]] && echo yes || echo no)" "yes"
+eq "历史 drop-in 名是 99- 前缀" "$(basename "$SSHD_DROPIN_LEGACY" | grep -cE '^99-')" "1"
+
 echo "== usage 行范围防漂移 =="
 set_line="$(grep -n '^set -Eeuo pipefail' "$SCRIPT" | head -1 | cut -d: -f1)"
 if [[ -z "$set_line" ]]; then
