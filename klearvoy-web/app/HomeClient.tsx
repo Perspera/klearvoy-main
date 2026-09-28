@@ -13,11 +13,42 @@ import ProductShowcase from '../components/home/ProductShowcase';
 import StatisticsBand from '../components/home/StatisticsBand';
 import { ArrowRight } from '@/components/icons';
 
+/**
+ * 工厂视频播放列表（OP-62）。
+ *
+ * `captions` 是**字幕文件名前缀**，实际请求路径由 `captionSrc()` 按当前语言拼出。
+ * 之所以不写死 `.vtt` 全路径：`<video>` 的 `src` 是**运行时切换**的，`<track>` 必须跟着切
+ * （见下方 `<track key={...}>` 的注释），把"语言"这个维度留到渲染期拼比预生成 3×10 个
+ * 常量更不容易漂移。字幕产物由 `scripts/gen-captions.mjs` 从 `captions-source.mjs` 生成，
+ * 源与产物不一致时 `lib/video-captions.test.ts` 会红。
+ */
 const videoList = [
-  { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4' },
-  { key: 'productionLine', src: '/assets/videos/factory-production-line.mp4' },
-  { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4' },
+  { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4', captions: 'factory-overview' },
+  { key: 'productionLine', src: '/assets/videos/factory-production-line.mp4', captions: 'factory-production-line' },
+  { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4', captions: 'factory-showcase' },
 ];
+
+/**
+ * 字幕**有意只做 zh + en**（站点虽 10 语言）：字幕是逐句人工翻译，10 语言 = 30 份长期维护量。
+ * 当前语言不在其中时返回 null —— 不加 `<track>`，浏览器**不会**因 `srclang` 不匹配而报错
+ * （若强行挂一个 srcLang 不符的 track，CC 菜单里会出现对不上的语言，比没有更糟）。
+ * 扩语言：在 `scripts/captions-source.mjs` 的 `CAPTION_LANGS` 加键 + 重新生成即可。
+ */
+const CAPTION_LANGS = ['zh', 'en'] as const;
+
+/**
+ * 找出当前语言对应的字幕语言码；不支持则 null。
+ *
+ * ⚠️ **不要从 `.vtt` 路径反推语言**（`src.slice(src.lastIndexOf('.') + 1, -4)`）：
+ * `.vtt` 的点就是最后一个点，`+1` 之后只剩 `vtt`、再 `-4` 正好切空 —— 得到 `srcLang=""`。
+ * 浏览器不会因此报错，但 CC 菜单里这一轨**没有语言标识**（辅助技术拿不到语言，
+ * 多语言用户也无法辨认），属静默失效。2026-09-28 由真实浏览器探针实测抓到。
+ * 同批删掉了原来那个「拼路径 + 反推语言」的 `captionSrc()` —— 留着会有两个真相来源。
+ */
+function captionLang(lang: string): string | null {
+  const base = lang.split('-')[0];
+  return (CAPTION_LANGS as readonly string[]).includes(base) ? base : null;
+}
 
 /**
  * `latestNews` 是一个**服务端组件插槽**：首页的「最新动态」区块要在首屏 HTML 里就有内容，
@@ -26,7 +57,7 @@ const videoList = [
  * 取不到时是什么（那边返回 null，这里什么都不渲染）。
  */
 const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const reduceMotion = useReducedMotion();
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const [activeVideo, setActiveVideo] = React.useState(0);
@@ -212,9 +243,35 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
               此前这里写的是"22~24MB、moov 在文件尾部导致无 faststart，需在资产侧重新编码"——
               两条都对不上现状（三个文件在本仓只有一次提交，大小从未变过），会把人引去做无用功，已改正。
               体积偏大是可选项（要再压只能降码率/分辨率），不是缺陷。
-              已知缺口：工厂视频有音轨但无字幕轨（WCAG 1.2.2），补 captions 需要字幕稿 + .vtt 资产。 */}
+              字幕轨已于 2026-09-28 补上（OP-62，见下方 <track>）；逐句稿仍是占位文本，
+              待真实字幕稿替换 `scripts/captions-source.mjs` 后重新生成即可，代码侧不需再改。 */}
           <div className="rounded-2xl overflow-hidden bg-black mb-4">
             <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
+              {/*
+                OP-62 字幕轨（WCAG 1.2.2）。
+                ⚠️ `key` 必须同时含**视频索引**与**语言**：React 对 `<track>` 不保证在属性变化时
+                重新加载字幕（它走的是媒体元素子节点的资源选择，只在 DOM 节点被替换/`load()` 时
+                重跑）。只改 `src` 属性会静默沿用旧字幕 —— 与 `<video src>` 必须从 `<source>`
+                挪到元素自身、且切视频后要 `load()` 是同一类坑（见 switchVideo 上方注释）。
+                带上 key 后切换视频/语言会重建该节点，字幕随之更新。
+                语言不在支持列表时 `captionSrc` 返回 null —— 不渲染 track，而不是挂一个
+                语言对不上的空 track（后者会在 CC 菜单里出现错语言，比没有更糟）。
+              */}
+              {(() => {
+                const lang = captionLang(i18n.language);
+                if (!lang) return null;
+                const cs = `/assets/videos/captions/${videoList[activeVideo].captions}.${lang}.vtt`;
+                return (
+                  <track
+                    key={`${activeVideo}-${cs}`}
+                    kind="captions"
+                    src={cs}
+                    srcLang={lang}
+                    label={lang === 'zh' ? '中文' : 'English'}
+                    default
+                  />
+                );
+              })()}
               {t('home.factoryVideo.browserFallback')}
             </video>
           </div>
