@@ -149,13 +149,18 @@ deploy/harden-server.sh harden                # 真正执行（每步都要 y �
 |---|---|---|
 | `user` | `useradd -r -s /usr/sbin/nologin klearvoy` + `chown -R klearvoy:klearvoy /opt/klearvoy` | `id -u klearvoy` 已存在则跳过 |
 | `systemd` | 用仓库模板替换 `klearvoy-backend.service` + `daemon-reload` + `restart` + **核验 MainPID 属主确实是 klearvoy** + readiness | 现网单元与模板逐字节一致则跳过 |
-| `ssh` | 写 `sshd_config.d/99-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → `reload` | drop-in 内容一致则跳过 |
+| `ssh` | 写 `sshd_config.d/01-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → **判定生效值** → `reload`，并删掉历史 `99-` 前缀文件 | drop-in 内容一致则跳过 |
 | `firewall` | **只核对 + 提示**（Vultr 组在云边缘，服务器内读不到）；加 `--public-ip <IP>` 时尽力探测 8080/3000 的对外可达性 | 只读 |
 
 **安全设计（别为"跑通"删掉）**：
 
 1. **SSH 加固前先证明密钥能用** —— `/root/.ssh/authorized_keys` 里找不到可用公钥时**拒绝执行**
    （除非显式 `--allow-ssh-without-key`）。否则关掉密码登录 = 把自己锁在门外。
+   ⚠️ **drop-in 前缀必须是 `01-`，不能用 `99-`**（2026-09-28 真机踩坑）：OpenSSH 的规则是
+   「**第一个出现的值获胜**」，drop-in 之间按**文件名字典序**加载；Ubuntu 云镜像自带的
+   `50-cloud-init.conf` 里设了 `PasswordAuthentication yes`，`99-*` 排在它**之后** → 静默失效
+   （`sshd -T` 仍显示 `passwordauthentication yes`，而 `permitrootlogin` 因云镜像没设它而成功，
+   这个"成功"极具迷惑性）。脚本现在写完会**判定**生效值并在不达标时返回非零，不再只打印。
 2. **改 sshd 只 `reload`、不 `restart`**，脚本自身不做任何 `kill`；`sshd -t` 失败会自动删掉刚写的 drop-in。
 3. **所有被改文件先备份**到 `/root/klearvoy-harden-backup/<时间戳>/`，末尾打印逐条回滚命令。
 4. `--dry-run` 全程只打印不动手；替换 unit / 写 sshd 配置这类动作都要显式 `y` 确认。

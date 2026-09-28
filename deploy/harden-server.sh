@@ -40,7 +40,17 @@ SERVICE_NAME="klearvoy-backend.service"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}"
 SSHD_CONFIG="/etc/ssh/sshd_config"
 SSHD_DROPIN_DIR="/etc/ssh/sshd_config.d"
-SSHD_DROPIN="${SSHD_DROPIN_DIR}/99-klearvoy-hardening.conf"
+# ⚠️ 前缀必须是 `01-`，**不能**用 `99-`。这是 2026-09-28 真机实测踩出来的：
+#   Ubuntu 云镜像自带 `/etc/ssh/sshd_config.d/50-cloud-init.conf`（内容 `PasswordAuthentication yes`）；
+#   OpenSSH 的规则是「**第一个出现的值获胜**」，drop-in 之间按**文件名字典序**加载，
+#   所以 `99-*` 排在 `50-*` **之后** → 被云镜像那个文件压住、`PasswordAuthentication no` **不生效**
+#   （实测：`sshd -T` 仍是 `passwordauthentication yes`，而 `permitrootlogin` 因云镜像没设它而加固成功
+#    —— 后者的"成功"极具迷惑性，会让人以为整个 drop-in 都生效了）。
+#   `01-` 排在 `50-` 之前，才是真正"优先"。
+SSHD_DROPIN="${SSHD_DROPIN_DIR}/01-klearvoy-hardening.conf"
+# 历史文件名：2026-09-28 之前用 `99-`。若服务器上还留着它，**必须删掉**，
+# 否则旧文件里的配置依旧躺在加载链里（虽然被 01- 压住，但留着是隐患与误导）。
+SSHD_DROPIN_LEGACY="${SSHD_DROPIN_DIR}/99-klearvoy-hardening.conf"
 SSHD_SERVICE="ssh"                 # Ubuntu 26.04 上 sshd 的 unit 名是 ssh.service
 AUTHORIZED_KEYS="/root/.ssh/authorized_keys"
 BACKEND_PORT=8080
@@ -138,7 +148,12 @@ render_sshd_dropin() {
   cat <<'EOF'
 # Klearvoy SSH 加固 —— 由 deploy/harden-server.sh 写入，勿手工改（改脚本）。
 # 背景：生产公网 IP + 用户名 root 已进过 git 历史且无法收回 → 把"密码面"关死。
-# 生效顺序：Ubuntu 的 sshd_config 顶部 `Include sshd_config.d/*.conf`，本文件优先。
+# 生效顺序：OpenSSH 规则是「第一个出现的值获胜」。Ubuntu 的 sshd_config 顶部
+#   `Include /etc/ssh/sshd_config.d/*.conf` 先于主配置正文，所以 drop-in 优先于正文；
+#   而 drop-in **之间按文件名字典序**加载，故本文件前缀取 `01-`，排在云镜像自带的
+#   `50-cloud-init.conf`（其中把密码认证设为"开"）**之前**，才能真正生效。
+#   ⚠️ 曾用 `99-` 前缀 —— 排在 `50-` 之后、被云镜像压住，"关密码认证"这条静默失效
+#   （2026-09-28 真机实测：sshd -T 仍显示 passwordauthentication=yes）。
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitEmptyPasswords no
@@ -300,6 +315,17 @@ do_ssh() {
     fi
   fi
 
+  if [[ -f "$SSHD_DROPIN_LEGACY" ]]; then
+    # 旧 `99-` 前缀文件（2026-09-28 前写入）：虽被 01- 压住，但留着是隐患与误导，删掉。
+    if (( DRY_RUN )); then
+      log "DRY-RUN 跳过删除历史 drop-in：${SSHD_DROPIN_LEGACY}"
+    else
+      backup_file "$SSHD_DROPIN_LEGACY" >/dev/null 2>&1 || true
+      rm -f "$SSHD_DROPIN_LEGACY"
+      log "已删除历史 drop-in（99- 前缀，会因字典序落后于 50-cloud-init 而失效）：${SSHD_DROPIN_LEGACY}"
+    fi
+  fi
+
   if [[ -f "$SSHD_DROPIN" ]] && cmp -s <(render_sshd_dropin) "$SSHD_DROPIN"; then
     log "drop-in 已是最新内容（幂等：跳过写回）"
   else
@@ -329,7 +355,25 @@ do_ssh() {
   log "sshd -t 通过"
   systemctl reload "$SSHD_SERVICE" || systemctl reload sshd || warn "reload 失败，请人工 systemctl reload ${SSHD_SERVICE}"
   log "sshd 已 reload（**未**断开任何现有会话）"
-  log "生效值：$(sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin) ' | tr '\n' ' ' || true)"
+
+  # ⚠️ 只打印生效值是不够的 —— 必须**判定**。本项就是 2026-09-28 踩出来的：
+  #    写入 drop-in 后 `passwordauthentication` 仍是 yes（被 50-cloud-init 按字典序压住），
+  #    而日志只打了一行 `生效值：… passwordauthentication yes`，**看起来像成功**。
+  local eff
+  eff="$(sshd -T 2>/dev/null || true)"
+  log "生效值：$(printf '%s\n' "$eff" | grep -E '^(passwordauthentication|permitrootlogin) ' | tr '\n' ' ' || true)"
+  if grep -qiE '^passwordauthentication yes$' <<<"$eff"; then
+    err "❌ 加固未生效：sshd 生效值里 PasswordAuthentication 仍是 yes（drop-in 被其他文件压住了）"
+    err "   排查：ls -la ${SSHD_DROPIN_DIR}/ —— drop-in **按文件名字典序**加载，**第一个出现的值获胜**。"
+    err "   若存在比 $(basename "$SSHD_DROPIN") 更靠前的文件（如 50-cloud-init.conf）且其中设了 yes，它会赢。"
+    err "   处置：确认本脚本写的 ${SSHD_DROPIN} 前缀足够靠前；或把那处的 yes 改掉后 systemctl reload ${SSHD_SERVICE}。"
+    return 1
+  fi
+  if grep -qiE '^permitrootlogin yes$' <<<"$eff"; then
+    err "❌ 加固未生效：sshd 生效值里 PermitRootLogin 仍是 yes。"
+    return 1
+  fi
+  log "✅ 生效值已确认：PasswordAuthentication no / PermitRootLogin prohibit-password"
   warn "⚠️ 先别关当前这个 SSH 会话：**另开一个新终端**验证密钥登录可用，再关这个。"
   return 0
 }
@@ -392,16 +436,44 @@ cmd_check() {
   fi
 
   log "sshd 生效的认证相关指令（sshd -T 合并结果）："
+  local eff=""
   if have sshd; then
-    sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication) ' | sed 's/^/    /' || warn "    sshd -T 无输出（需要 root）"
+    eff="$(sshd -T 2>/dev/null || true)"
+    printf '%s\n' "$eff" | grep -E '^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|permitemptypasswords|pubkeyauthentication) ' | sed 's/^/    /' || warn "    sshd -T 无输出（需要 root）"
   else
     warn "没有 sshd 可执行文件"
   fi
+
+  # ⚠️ 列出 drop-in 目录**全部**文件（不只本脚本那个）—— drop-in 之间按**文件名字典序**加载、
+  #    **第一个出现的值获胜**，所以"目录里还有谁"直接决定加固是否生效。2026-09-28 实测：
+  #    云镜像的 50-cloud-init.conf 压在 99-klearvoy-hardening.conf 前面，导致 Pauth no 静默失效。
+  if [[ -d "$SSHD_DROPIN_DIR" ]]; then
+    log "drop-in 目录内容（**按字典序加载、第一个出现的值获胜**）："
+    ls -1 "$SSHD_DROPIN_DIR" 2>/dev/null | sed 's/^/    /' || true
+  fi
   local dropin_state key_state
   if [[ -f "$SSHD_DROPIN" ]]; then dropin_state="是（${SSHD_DROPIN}）"; else dropin_state="否"; fi
-  log "drop-in 是否已装：${dropin_state}"
+  log "本脚本的 drop-in 是否已装：${dropin_state}"
+  if [[ -f "$SSHD_DROPIN_LEGACY" ]]; then
+    warn "发现历史 drop-in（99- 前缀，会因字典序落后于 50-* 而失效）：${SSHD_DROPIN_LEGACY} —— 建议删掉"
+  fi
   if check_ssh_key_present; then key_state="有（${AUTHORIZED_KEYS}）"; else key_state="无 ⚠️"; fi
   log "可用公钥：${key_state}"
+
+  # 判定（不只打印）：这三项是 SSH 加固的目标，任一不达标就明说
+  if [[ -n "$eff" ]]; then
+    if grep -qiE '^passwordauthentication yes$' <<<"$eff"; then
+      err "❌ 密码认证仍开着（passwordauthentication yes）—— 加固未生效或未做"
+    fi
+    if grep -qiE '^permitrootlogin yes$' <<<"$eff"; then
+      err "❌ root 仍可密码登录（permitrootlogin yes）—— 加固未生效或未做"
+    fi
+    if ! grep -qiE '^passwordauthentication no$' <<<"$eff" || ! grep -qiE '^permitrootlogin prohibit-password$' <<<"$eff"; then
+      log "（目标态：passwordauthentication no / permitrootlogin prohibit-password）"
+    else
+      log "✅ SSH 认证面已达到目标态"
+    fi
+  fi
 
   do_firewall
   return 0
@@ -418,7 +490,12 @@ cmd_harden() {
 
   if only_has user;    then do_user;    fi
   if only_has systemd; then do_systemd; fi
-  if only_has ssh;     then do_ssh;     fi
+  # ⚠️ SSH 项**必须判返回码**：do_ssh 会在"生效值复核不通过"时返回 1。
+  #    放在裸 `if only_has ssh; then do_ssh; fi` 里会被 `if` 静默吞掉、fi 之后继续跑完并报"完成"
+  #    —— 那正是 2026-09-28 那次"看起来成功、实际 passwordauthentication 仍是 yes"的形态。
+  if only_has ssh; then
+    do_ssh || die "SSH 加固未生效（见上方 ❌ 行）—— 已中止，请按提示排查后重跑"
+  fi
   if only_has firewall;then do_firewall;fi
 
   print_rollback
