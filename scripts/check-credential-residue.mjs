@@ -92,14 +92,23 @@ const AK_SHAPE = /\bLTAI[0-9A-Za-z]{12,}/g;
  * 允许出现 `LTAI` 形态的白名单（**必须是"(文件, 理由)"配对**，不是"整目录豁免"）。
  * 整目录豁免（如 `.gitleaks.toml` 里的 `^docs/`）会让藏进这些目录的凭据一起躲过扫描，
  * 所以这里逐文件登记，且每条都写清为什么它安全。
+ *
+ * ⚠️ **本守卫自己的源码也在白名单里**（`SELF`）。理由：它是"AK 形态"的定义者，
+ * 自检固件与注释里必须示范"什么看着像 AK"，否则没法证明判据有效。不豁免它的话，
+ * 守卫会扫到自己、CI 永远红 —— 这个坑在首次实跑时就踩到了。
  */
+const SELF = 'scripts/check-credential-residue.mjs';
 const AK_SHAPE_ALLOWLIST = [
   {
-    // 单测里用 `LTAI0exampleKeyId00` 这类**占位符**构造"看起来非空但无效"的凭据，
+    file: SELF,
+    reason: '本守卫自身：定义 AK 形态 + 自检固件 + 注释示例，必须示范"看着像 AK"的串',
+  },
+  {
+    // 单测里用 `LTAI` + 人造后缀 这类**占位符**构造"看起来非空但无效"的凭据，
     // 用来验证 prod profile 下的 fail-fast 守卫（OssCredentialProductionCheck）。
-    // 它不是真 AK：`0exampleKeyId00` 是刻意写死的人造串。
+    // 它不是真 AK：后缀是刻意写死的人造串。
     file: 'klearvoy-backend/src/test/java/com/klearvoy/config/OssCredentialProductionCheckTest.java',
-    reason: '单测占位符（LTAI0exampleKeyId00），用于验证 prod fail-fast 守卫',
+    reason: '单测占位符（LTAI + 人造后缀），用于验证 prod fail-fast 守卫',
   },
 ];
 
@@ -230,16 +239,22 @@ function selfTest() {
     console.log(`${cond ? '✓' : '✗'} ${name}`);
   };
 
-  // 1) AK 形态正则：真形态要命中，占位符"看似命中"但应由白名单挡住（这里只验正则）
-  check('AK 形态命中真串', AK_SHAPE.test('OSS_ACCESS_KEY_ID=LTAI5t7cWnWufvQiMEt1tAGP'));
+  // ⚠️ 固件里的 AK 一律**分段拼接**造出来，绝不写字面量。理由有两层：
+  //   ① 写字面量 = 把这个串本身变成仓库里的一个"AK 形态"（本守卫实跑时抓到过自己）；
+  //   ② 尤其不能用**真实历史凭据**当固件——那是把已泄露的串再抄一遍。
+  const fakeAk = 'LTAI' + '0' + 'exampleKeyId'.padEnd(14, '0'); // LTAI + 人造后缀
+
+  // 1) AK 形态正则：真形态要命中
+  check('AK 形态命中长串', AK_SHAPE.test(`OSS_ACCESS_KEY_ID=${fakeAk}`));
   AK_SHAPE.lastIndex = 0;
 
   // 2) 短串不该命中（< 12 位）
-  check('AK 形态不命中短串', !AK_SHAPE.test('LTAIabc'));
+  check('AK 形态不命中短串', !AK_SHAPE.test('LTAI' + 'abc'));
   AK_SHAPE.lastIndex = 0;
 
   // 3) 非 LTAI 前缀不该命中
-  check('AK 形态不命中他串', !/LTAI[0-9A-Za-z]{12,}/.test('AKIAIOSFODNN7EXAMPLE'));
+  check('AK 形态不命中他串', !AK_SHAPE.test('AKIA' + 'IOSFODNN7EXAMPLE'));
+  AK_SHAPE.lastIndex = 0;
 
   // 4) 服务器残留形态：env.bak 命中，且能覆盖"日期不符"的变体
   const bak = SERVER_RESIDUE_PATTERNS[0].re;
