@@ -16,7 +16,9 @@
     "i18n:probe": "node scripts/i18n-ssr-concurrency.mjs",
     "lcp": "node scripts/lcp-probe.mjs",
     "contract:pull": "node scripts/pull-contract.mjs",
-    "contract:gen": "node scripts/gen-api-types.mjs"
+    "contract:gen": "node scripts/gen-api-types.mjs",
+    "gen:captions": "node scripts/gen-captions.mjs",
+    "gen:captions:check": "node scripts/gen-captions.mjs --check"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
