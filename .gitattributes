@@ -25,3 +25,13 @@ deploy/release.sh text eol=lf
 # 迁移全量核验脚本：同一坑——它既在本机 Git Bash 跑，也由 CI（Linux runner）用 `bash` 跑，
 # 带 CRLF 会在 Linux 上报 `$'\r': command not found`。钉成 LF。
 scripts/verify-migrations.sh text eol=lf
+
+# 字幕产物：与 `contract/openapi.json` / `api-types.ts` 是**同一类**契约产物，同一个坑。
+# `klearvoy-web/lib/video-captions.test.ts` 对 `.vtt` 做**逐字节**比对（产物 vs 源现场渲染），
+# 并断言文件**以空行结尾**（`endsWith('\n\n')`，WebVTT 规范要求）。`core.autocrlf=true` 的
+# Windows 上新检出会得到 CRLF ⇒ 末尾变成 `\r\n\r\n`，`endsWith('\n\n')` **为假** ⇒
+# 守卫在新 clone 上直接变红（只有写下它的机器是绿的）。
+# ⚠️ 这条是本文件第 3-7 行那句"守卫只在作者机器上成立"的绿比没有守卫更糟的**第二例**——
+# 2026-09-29 提交 `8c5a807` 后由 `git commit` 的 "LF will be replaced by CRLF" 提示发现。
+# 整个 captions 目录一并钉住：将来加语言/加视频都是同族文件。
+klearvoy-web/public/assets/videos/captions/** text eol=lf
