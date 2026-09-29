@@ -248,6 +248,45 @@ describe('工厂视频字幕（OP-62）', () => {
     });
   });
 
+  describe('行尾契约：.vtt 必须钉成 LF（否则新 clone 上守卫必红）', () => {
+    /**
+     * 2026-09-29 提交 `8c5a807` 后由 `git commit` 的 "LF will be replaced by CRLF" 提示发现：
+     * 本仓 `core.autocrlf=true`，新检出会把 `.vtt` 转成 CRLF ⇒ 文件末尾变成 `\r\n\r\n`，
+     * 上面那条 `endsWith('\n\n')` 断言**为假** ⇒ 守卫在**新 clone 上直接变红**，
+     * 只有"写下这个文件的机器"是绿的。
+     *
+     * 这正是 `.gitattributes` 开头那段注释说的"守卫只在作者机器上成立"的绿比没有守卫更糟 ——
+     * 而它在 `contract/openapi.json` / `lib/api-types.ts` 上**已经踩过一次**。
+     *
+     * ⚠️ 为什么这条守卫必要：**本机永远发现不了**。工作区是 LF、测试是绿的，
+     * 只有"换台机器 clone 下来"才暴露。所以必须**静态断言 `.gitattributes` 里有这条规则**。
+     *
+     * 实测（`git checkout-index -a --prefix=…` 走一遍 smudge 转换）：
+     *   - 有规则 → 末尾 `\n \n`
+     *   - 无规则 → 末尾 `\r \n \r \n`（守卫必红）
+     */
+    it('.gitattributes 把 captions 目录钉成 text eol=lf', () => {
+      const repoRoot = join(WEB_ROOT, '..');
+      const gaPath = join(repoRoot, '.gitattributes');
+      expect(existsSync(gaPath), `.gitattributes 不存在：${gaPath}`).toBe(true);
+
+      const ga = readFileSync(gaPath, 'utf8');
+      // 只要有一条覆盖 captions 的 `text eol=lf` 即可（目录通配或逐文件都算）
+      const coversCaptions = ga
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('#') && l.includes('captions'))
+        .some((l) => /text\s+eol=lf/.test(l));
+
+      expect(
+        coversCaptions,
+        '.gitattributes 里缺「captions 目录 text eol=lf」这条规则 —— ' +
+          'core.autocrlf=true 的机器新 clone 后 .vtt 会变成 CRLF，本文件的 `endsWith(\'\\n\\n\')` ' +
+          '断言会直接变红（而本机永远是绿的，发现不了）。' +
+          ' 补一行：klearvoy-web/public/assets/videos/captions/** text eol=lf'
+      ).toBe(true);
+    });
+  });
+
   describe('组件接线：<track> 真的挂上了', () => {
     /** 剥掉块注释与整行 //（本文件注释里大段在讲这套机制，不剥会误判）。 */
     const stripComments = (s: string) =>

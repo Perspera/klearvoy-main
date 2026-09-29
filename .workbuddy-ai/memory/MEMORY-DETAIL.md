@@ -340,6 +340,24 @@ CI（Ubuntu）却正常 → 这类守卫会变成"只有 CI 红过、本地从�
 某个变量"、**全绿**；是**真实浏览器探针**（读 `track.track.cues.length` / `srcLang` 实际值）抓到的。
 ⇒ **形状守卫 + 端到端探针，两条都要**；只写形状守卫会给"接上了但值是错的"发绿牌。
 
+**第 16 条（2026-09-29 补，OP-62 字幕行尾契约）**：⚠️ **「逐字节比对」类守卫必须同时钉住行尾策略**
+——`core.autocrlf=true` 的机器新 clone 会把文本文件转成 CRLF，于是 `endsWith('\n\n')` /
+逐字节相等这类断言**在别人机器上必红**，而**作者本机永远是绿的**（工作区是 LF）。
+`.gitattributes` 开头那段注释已写明这类坑（"守卫只在作者机器上成立的绿比没有守卫更糟"），
+本轮在 `.vtt` 上**第二次**踩到（第一次是 `contract/openapi.json` / `lib/api-types.ts`）。
+→ **做法**：① 给该路径加 `text eol=lf`；② **加一条静态守卫断言该规则存在** ——
+因为本机发现不了，不静态断就等于没人守；③ **变异坐实必要性**：临时删掉规则，
+`git checkout-index -a -f --prefix=<tmp>/` 走一遍 smudge 转换，看新检出是不是 `\r \n`。
+⚠️ 判据：**凡是"只在换机器/换环境才暴露"的缺陷，都必须用静态断言钉住**，靠跑测试是发现不了的。
+
+**第 17 条（2026-09-29 补，OP-62）**：⚠️ **`.mjs` 被 `import` 时，JSDoc 类型会影响消费方的类型推断**
+——**`checkJs` 关闭 ≠ JSDoc 无效**。本轮 `export const REAL_TIMELINE = {}`（裸对象字面量）
++ `estimateTimeline()` 缺 `@returns` ⇒ `TIMELINE` 的推断类型退化成 `{}` ⇒
+调用方 `.test.ts` 里 `as { TIMELINE: Record<...> }` 被 tsc 判为 *"Conversion … may be a mistake"*，
+**报错指向测试文件、根因在 `.mjs` 的注解缺失**。
+→ 跨 `.ts` / `.mjs` 边界的导出，**JSDoc 的 `@param` / `@returns` / `@type` 要当类型契约写**：
+函数返回值、以及"由三元/条件表达式合成的导出量"最容易退化成 `{}`。
+
 ## 其它教训
 
 - **我的误报史**（四次全是我错、工程师零次）：`grep @RestController` 会命中 `@RestControllerAdvice`
