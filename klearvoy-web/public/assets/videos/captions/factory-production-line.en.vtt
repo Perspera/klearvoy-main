@@ -1,14 +1,18 @@
 WEBVTT
 
 1
-00:00:00.000 --> 00:00:04.000
+00:00:00.000 --> 00:00:02.700
 This is our automated assembly line.
 
 2
-00:00:04.000 --> 00:00:08.600
-Robotic arms and manual stations work in alternation — balancing throughput with flexibility.
+00:00:03.200 --> 00:00:10.200
+Robotic arms and manual stations work in alternation, balancing takt efficiency with product flexibility.
 
 3
-00:00:08.600 --> 00:00:13.400
-Line takt can be adjusted quickly to match the order mix.
+00:00:10.700 --> 00:00:15.500
+The line can be switched over to a new order mix within fifteen minutes.
+
+4
+00:00:16.000 --> 00:00:21.900
+An in-line vision system inspects every single unit, with defects diverted automatically.
 
