@@ -6,7 +6,7 @@ import { PROJECT_ROOT } from './sourceScan';
 /**
  * 工厂视频字幕守卫（OP-62）。
  *
- * **守的是什么**：`.vtt` 字幕的**存在性、形态、与源的一致性**，以及 `<track>` 真的接上了。
+ * **守的是什么**：`.vtt` 字幕的**存在性、形态、覆盖率、与源的一致性**，以及 `<track>` 真的接上了。
  *
  * **为什么值得一个测试**：`.vtt` 出错**不会报错**。缺 `WEBVTT` 头、时间戳用逗号而非点、
  * 文件不以空行结尾、`<track>` 的 `src` 拼错——浏览器一律**静默不显示字幕**（页面不崩、
@@ -21,8 +21,13 @@ import { PROJECT_ROOT } from './sourceScan';
  * "半成品"状态（资产做了、接线忘了）。这里直接扫 `app/HomeClient.tsx` 源码断言。
  * ⚠️ 扫描前**先剥注释**——该文件里正好大段注释在讲这套机制，不剥会假绿/假红。
  *
+ * **为什么要断覆盖率**（2026-09-28 造测试数据时实测踩到）：`factory-overview.mp4` 真实时长
+ * **82.6s**，而当时那版字幕只铺到 **42.9s** —— **48% 的视频没有字幕**，且完全静默
+ * （页面照常播、进度条照常走、`readyState` 照常 `LOADED`）。反方向同理：字幕比视频长，
+ * 末尾几句**永远不会显示**。这里双向钉住 90% ~ 105%。
+ *
  * **覆盖不到的**（别以为这里绿了就万事大吉）：
- *   - 字幕**文本内容对不对 / 时间轴与实际音轨是否对齐**（当前是占位稿，见下）；
+ *   - 字幕**文本内容对不对 / 时间轴与实际音轨是否对齐**（当前是本地造的测试数据，见下）；
  *   - 浏览器里 CC 按钮实际能不能点开（需真实浏览器 + 真实媒体解码，本测试不做；
  *     媒体元素行为由 `npm run smoke` 之外的专项验证覆盖）；
  *   - `.vtt` 的响应 `Content-Type`（2026-09-28 已实测 Next 直出为
@@ -40,6 +45,23 @@ const GEN_SCRIPT = join(WEB_ROOT, 'scripts', 'gen-captions.mjs');
 const EXPECTED_LANGS = ['zh', 'en'];
 /** 三个视频 id（与 HomeClient 的 videoList[].captions 对齐）。 */
 const EXPECTED_VIDEOS = ['factory-overview', 'factory-production-line', 'factory-showcase'];
+
+/**
+ * 三个视频的**真实时长（秒）**，与 `scripts/gen-captions.mjs` 的 `VIDEO_DURATION_S` 同源。
+ *
+ * ⚠️ 两处必须一致 —— 生成脚本用判"覆盖够不够"，本守卫用判"生成脚本的那张表没被改烂"。
+ * 之所以两边都写：生成脚本要能在**不依赖测试**的情况下独立跑（CI 里 `--check` 是独立一步），
+ * 而测试要能在**不执行生成脚本**的前提下验证（沙箱 spawnSync EBUSY）。
+ * 下面有一条用例专门断言两处**逐字相同**，防止它们各自漂移。
+ */
+const VIDEO_DURATION_S: Record<string, number> = {
+  'factory-overview': 82.6,
+  'factory-production-line': 22.1,
+  'factory-showcase': 54.7,
+};
+/** 覆盖率允许区间（与生成脚本同口径）。 */
+const COVERAGE_MIN = 0.9;
+const COVERAGE_MAX = 1.05;
 
 /** 把扫描结果与期望对比，失败时把差异打清楚（而不是只报"不相等"）。 */
 function diff(actual: string[], expected: string[]): { missing: string[]; extra: string[] } {
@@ -183,6 +205,46 @@ describe('工厂视频字幕（OP-62）', () => {
       expect(checked, '只核对到 0 个文件，源结构可能被破坏').toBeGreaterThanOrEqual(
         EXPECTED_VIDEOS.length * EXPECTED_LANGS.length
       );
+    });
+  });
+
+  describe('覆盖率达到视频时长（防空转：字幕比视频短一截 / 长出一截）', () => {
+    it('生成脚本里的 VIDEO_DURATION_S 与守卫登记表逐字相同（防两处漂移）', () => {
+      // 这张表是"覆盖率判据的前提"。它要是被改了而守卫不知道，判的就是过期前提
+      // —— 比没有守卫更危险（会把人引向错误结论）。所以这里断"两处相同"。
+      const genSrc = readFileSync(GEN_SCRIPT, 'utf8');
+      for (const [vid, dur] of Object.entries(VIDEO_DURATION_S)) {
+        const re = new RegExp(`'${vid}'\\s*:\\s*([0-9.]+)`);
+        const m = re.exec(genSrc);
+        expect(m, `gen-captions.mjs 里找不到 ${vid} 的时长登记`).not.toBeNull();
+        expect(Number(m![1]), `${vid} 的时长在生成脚本(${m![1]}) 与守卫(${dur}) 不一致`).toBe(dur);
+      }
+    });
+
+    it.each(EXPECTED_VIDEOS)('%s 的字幕覆盖 90% ~ 105%', async (vid) => {
+      const src = (await import('../scripts/captions-source.mjs')) as {
+        TIMELINE: Record<string, { start: number; end: number }[]>;
+      };
+      const cues = src.TIMELINE[vid];
+      expect(cues, `captions-source.mjs 里缺 ${vid} 的时间轴`).toBeTruthy();
+      expect(cues.length, `${vid} 的时间轴是空的`).toBeGreaterThan(0);
+
+      const dur = VIDEO_DURATION_S[vid];
+      const covered = cues[cues.length - 1].end;
+      const ratio = covered / dur;
+
+      // 下界：覆盖太少 = 视频后半段没有字幕，且**静默**（页面照常播）
+      expect(
+        ratio,
+        `${vid} 字幕只覆盖到 ${covered}s / 视频 ${dur}s = ${(ratio * 100).toFixed(0)}%` +
+          `（下限 ${COVERAGE_MIN * 100}%）—— 后半段没有字幕，且这是静默的`
+      ).toBeGreaterThanOrEqual(COVERAGE_MIN);
+      // 上界：覆盖超过视频 = 末尾几句永远不会显示
+      expect(
+        ratio,
+        `${vid} 字幕覆盖到 ${covered}s / 视频 ${dur}s = ${(ratio * 100).toFixed(0)}%` +
+          `（上限 ${COVERAGE_MAX * 100}%）—— 末尾几句在视频结束后永远不会显示`
+      ).toBeLessThanOrEqual(COVERAGE_MAX);
     });
   });
 
