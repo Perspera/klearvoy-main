@@ -233,7 +233,7 @@ export default {
       title: '价格优势',
       description: '工厂直供价格，无中间商赚差价。',
     },
-    heroSubtitle: '15年+精密制造经验，产品远销全球50多个国家',
+    heroSubtitle: '15年+精密制造经验，产品方案远销全球50多个国家',
     factoryTitle: '生产基地',
     factoryDescription: '配备先进 CNC 加工设备、自动化电镀生产线和专用品控实验室。15,000 平方米生产基地执行标准化品控流程，确保每件产品符合国际标准。',
     ctaTitle: '预约验厂参观',
