@@ -10,7 +10,6 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
-import StatisticsBand from '../components/home/StatisticsBand';
 import { ArrowRight } from '@/components/icons';
 
 /**
@@ -162,13 +161,6 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
           </div>
         </div>
       </section>
-
-      {/* ===== Conversion data band（B5）=====
-          纯展示的 4 项数据带，紧接 Hero 之下。文案（home.statistics.*）10 语言早已齐备、
-          此前从未渲染。刻意**不含**认证/资质条：客户已确认那 4 项认证**一项都不持有**
-          （OP-64 已撤下认证条与全部 ISO 文案），挂上去等于替客户做事实声明。
-          整块零交互，不引入键盘停靠点。 */}
-      <StatisticsBand />
 
       {/* ===== About — Split layout (taste-skill: asymmetric) ===== */}
       <section className="py-32 bg-white">
