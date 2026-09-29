@@ -251,7 +251,7 @@ describe('工厂视频字幕（OP-62）', () => {
   /**
    * 行尾契约（`.vtt` 必须钉成 LF）**不在这里断** —— 已集中到 `lib/gitattributes-eol.test.ts`。
    *
-   * 起因：2026-09-29 提交 `8c5a807` 后由 `git commit` 的 "LF will be replaced by CRLF" 提示发现，
+   * 起因：2026-09-29 提交 `aa8f032` 后由 `git commit` 的 "LF will be replaced by CRLF" 提示发现，
    * 本仓 `core.autocrlf=true` ⇒ 新 clone 的 `.vtt` 末尾变 `\r\n\r\n` ⇒ 上面那条
    * `endsWith('\n\n')` 断言**在别人机器上为假**，而本机永远是绿的。
    *
