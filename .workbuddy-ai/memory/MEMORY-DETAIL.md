@@ -358,6 +358,17 @@ CI（Ubuntu）却正常 → 这类守卫会变成"只有 CI 红过、本地从�
 → 跨 `.ts` / `.mjs` 边界的导出，**JSDoc 的 `@param` / `@returns` / `@type` 要当类型契约写**：
 函数返回值、以及"由三元/条件表达式合成的导出量"最容易退化成 `{}`。
 
+**第 18 条（2026-09-29 补，`.gitattributes` 行尾契约守卫）**：⚠️ **"该钉哪些路径"这个知识必须只有一份**
+——本轮先给 captions 在 `video-captions.test.ts` 里写了一份行尾检查，随后发现
+`contract/openapi.json` / `lib/api-types.ts` **规则有、守卫无**；若再在那个文件里补一份，
+就会变成**两份同样逻辑**（`.gitattributes` 写法一变只会有人修其中一份）。
+→ 收敛为 `lib/gitattributes-eol.test.ts`：**唯一一份 `PINNED_LF_PATHS` 登记表**（每条写明理由）
++ **双向**断言（登记的路径必须被某条规则覆盖 / `.gitattributes` 里每条 `eol` 规则必须已登记）
++ 防空转下限 + glob 匹配的**反证**用例。
+⚠️ 判据要**同时**要求 `text` 与 `eol=lf`：只写 `-text` 是"关掉转换"，脏行尾照样原样入库，不算钉住。
+⚠️ **撤掉旧的那份**（而不是留着"双保险"）—— 同一约束的两个实现点，是漂移的温床。
+**配套**：登记表里每条的 `guardedBy` 字段要写清"**哪个守卫**依赖它"，否则将来没人敢删、也没人敢改。
+
 ## 其它教训
 
 - **我的误报史**（四次全是我错、工程师零次）：`grep @RestController` 会命中 `@RestControllerAdvice`
