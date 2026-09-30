@@ -25,6 +25,12 @@
 !public/assets/**/*.pdf
 !public/**/*.pdf
 
+# 大体积生成产物（≈6MB，>2MB 不入仓政策）
+#   docs/design/image-contact-sheet.html 由 scripts/import-2026-products.mjs 生成，
+#   内联 208 张 base64 缩略图，仅作人工抽样校验（R9）的本地产物；重跑脚本即可重建。
+#   数据来源 xlsx 与三份文字报告（import-report / material-code-mapping）仍入仓。
+docs/design/image-contact-sheet.html
+
 # Build outputs
 klearvoy-backend/target/
 **/*.class
@@ -108,3 +114,7 @@ coverage/
 # ⚠️ `.workbuddy-ai/artifacts/`（交付报告）**有意入仓**，别顺手给它加忽略规则——
 # 用户 2026-09-22 拍板：这些报告是工作产物，应当随仓库留档。
 # （此前它不在任何规则里，`git add -A` 会顺手捞进来，属于"没拍板"的中间状态。）
+
+# 2026 导入图文对照表：内嵌 208 张 base64 缩略图（≈6MB），是按需重生成的人工校验工具，
+# 不版本化（仓库有"阻止 >2MB 大文件"政策）。用 `node scripts/import-2026-products.mjs --dry-run` 重生成。
+docs/design/image-contact-sheet.html
