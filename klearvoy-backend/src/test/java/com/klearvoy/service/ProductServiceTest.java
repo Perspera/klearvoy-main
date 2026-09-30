@@ -11,10 +11,17 @@ import com.klearvoy.entity.Series;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.ProductCategoryTranslationRepository;
+import com.klearvoy.repository.ProductFinishRepository;
+import com.klearvoy.repository.ProductImageRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductStyleTranslationRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
+import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +63,27 @@ public class ProductServiceTest {
 
     @Mock
     private SeriesTranslationRepository seriesTranslationRepository;
+
+    @Mock
+    private ProductMaterialRepository productMaterialRepository;
+
+    @Mock
+    private ProductFinishRepository productFinishRepository;
+
+    @Mock
+    private ProductVariantRepository productVariantRepository;
+
+    @Mock
+    private ProductImageRepository productImageRepository;
+
+    @Mock
+    private ProductCategoryTranslationRepository productCategoryTranslationRepository;
+
+    @Mock
+    private ProductStyleTranslationRepository productStyleTranslationRepository;
+
+    @Mock
+    private SurfaceFinishTranslationRepository surfaceFinishTranslationRepository;
 
     @Mock
     private DictLookupService dictLookupService;
@@ -183,8 +211,11 @@ public class ProductServiceTest {
     }
 
     private void stubDictMaps() {
-        when(dictLookupService.materialNameMap()).thenReturn(Collections.emptyMap());
-        when(dictLookupService.installationMethodNameMap()).thenReturn(Collections.emptyMap());
+        // 共享 helper：create/update/copy 等会真正 assemble 的用例需要它；但部分用例（如
+        // 空分页的搜索路由断言）不触发 assemble，字典映射不会被消费。用 lenient 避免
+        // "未使用的桩" 误报（严格模式会把这些空转的桩判为失败）。
+        lenient().when(dictLookupService.materialNameMap()).thenReturn(Collections.emptyMap());
+        lenient().when(dictLookupService.installationMethodNameMap()).thenReturn(Collections.emptyMap());
     }
 
     private ProductTranslationRequest tr(String name, String description) {

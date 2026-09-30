@@ -1,4 +1,3 @@
-
 package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
@@ -7,25 +6,52 @@ import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
+import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
+import com.klearvoy.dto.response.DictTranslationResponse;
+import com.klearvoy.dto.response.ProductCategoryResponse;
+import com.klearvoy.dto.response.ProductCategoryTranslationResponse;
+import com.klearvoy.dto.response.ProductFinishResponse;
+import com.klearvoy.dto.response.ProductImageResponse;
+import com.klearvoy.dto.response.ProductMaterialResponse;
 import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.dto.response.ProductStyleResponse;
+import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.dto.response.ProductTranslationResponse;
+import com.klearvoy.dto.response.ProductVariantResponse;
 import com.klearvoy.dto.response.SeriesTranslationResponse;
+import com.klearvoy.dto.response.SurfaceFinishTranslationResponse;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductCategory;
+import com.klearvoy.entity.ProductCategoryTranslation;
+import com.klearvoy.entity.ProductFinish;
+import com.klearvoy.entity.ProductImage;
+import com.klearvoy.entity.ProductMaterial;
+import com.klearvoy.entity.ProductStyle;
+import com.klearvoy.entity.ProductStyleTranslation;
 import com.klearvoy.entity.ProductTranslation;
+import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
+import com.klearvoy.entity.SurfaceFinishTranslation;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.util.Csv;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.repository.ProductCategoryTranslationRepository;
+import com.klearvoy.repository.ProductFinishRepository;
+import com.klearvoy.repository.ProductImageRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductStyleTranslationRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
+import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +61,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +77,13 @@ public class ProductService {
     private final ProductTranslationRepository translationRepository;
     private final SeriesRepository seriesRepository;
     private final SeriesTranslationRepository seriesTranslationRepository;
+    private final ProductMaterialRepository productMaterialRepository;
+    private final ProductFinishRepository productFinishRepository;
+    private final ProductVariantRepository productVariantRepository;
+    private final ProductImageRepository productImageRepository;
+    private final ProductCategoryTranslationRepository productCategoryTranslationRepository;
+    private final ProductStyleTranslationRepository productStyleTranslationRepository;
+    private final SurfaceFinishTranslationRepository surfaceFinishTranslationRepository;
     private final DictLookupService dictLookupService;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
@@ -126,21 +160,259 @@ public class ProductService {
                 .getOrDefault(product.getSeries().getId(), Collections.emptyMap());
     }
 
-    /** 用已装载的翻译组装响应。 */
-    private ProductResponse toResponse(Product product, Map<String, ProductTranslationResponse> translations) {
-        return ProductResponse.fromEntity(product, getMaterialNameMap(), getInstallationMethodNameMap(),
-                translations, seriesTranslationsOf(product));
+    // ==================== 多值维度批量装载（V14）====================
+
+    /** 产品 ↔ 材质（复合材质拆分后每产品多条），按 productId 分组，按展示顺序排序。 */
+    private Map<Long, List<ProductMaterialResponse>> loadMaterials(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<ProductMaterial> rows = productMaterialRepository.findByProductIdIn(productIds);
+        if (rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, DictTranslationResponse>> translations = dictLookupService.materialTranslations();
+        Map<Long, List<ProductMaterialResponse>> grouped = new HashMap<>();
+        for (ProductMaterial row : rows) {
+            Long pid = row.getProduct() == null ? null : row.getProduct().getId();
+            if (pid == null) {
+                continue;
+            }
+            Long materialId = row.getMaterial() == null ? null : row.getMaterial().getId();
+            Map<String, DictTranslationResponse> tr = materialId == null
+                    ? Collections.emptyMap()
+                    : translations.getOrDefault(materialId, Collections.emptyMap());
+            grouped.computeIfAbsent(pid, k -> new ArrayList<>()).add(ProductMaterialResponse.fromEntity(row, tr));
+        }
+        grouped.values().forEach(list -> list.sort(Comparator
+                .comparing(ProductMaterialResponse::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductMaterialResponse::getMaterialId, Comparator.nullsLast(Comparator.naturalOrder()))));
+        return grouped;
     }
 
-    /** 操作日志用的显示名：优先 zh，其次 en（名称恒非空，V8 保证每产品有 zh+en 行）。 */
-    private String displayName(Map<String, ProductTranslationResponse> translations) {
-        for (String lang : List.of("zh", "en")) {
-            ProductTranslationResponse entry = translations.get(lang);
-            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
-                return entry.getName();
+    /** 产品 ↔ 表面处理/颜色（多值拆分后每产品多条），按 productId 分组，按展示顺序排序。 */
+    private Map<Long, List<ProductFinishResponse>> loadFinishes(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<ProductFinish> rows = productFinishRepository.findByProductIdIn(productIds);
+        if (rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> finishIds = rows.stream()
+                .map(ProductFinish::getFinish)
+                .filter(Objects::nonNull)
+                .map(f -> f.getId())
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Map<String, SurfaceFinishTranslationResponse>> translations = new HashMap<>();
+        if (!finishIds.isEmpty()) {
+            for (SurfaceFinishTranslation row : surfaceFinishTranslationRepository.findByFinishIdIn(finishIds)) {
+                translations.computeIfAbsent(row.getFinish().getId(), k -> new LinkedHashMap<>())
+                        .put(row.getLang(), SurfaceFinishTranslationResponse.fromEntity(row));
             }
         }
-        return "(未命名)";
+        Map<Long, List<ProductFinishResponse>> grouped = new HashMap<>();
+        for (ProductFinish row : rows) {
+            Long pid = row.getProduct() == null ? null : row.getProduct().getId();
+            if (pid == null) {
+                continue;
+            }
+            Long finishId = row.getFinish() == null ? null : row.getFinish().getId();
+            Map<String, SurfaceFinishTranslationResponse> tr = finishId == null
+                    ? Collections.emptyMap()
+                    : translations.getOrDefault(finishId, Collections.emptyMap());
+            grouped.computeIfAbsent(pid, k -> new ArrayList<>()).add(ProductFinishResponse.fromEntity(row, tr));
+        }
+        grouped.values().forEach(list -> list.sort(Comparator
+                .comparing(ProductFinishResponse::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductFinishResponse::getFinishId, Comparator.nullsLast(Comparator.naturalOrder()))));
+        return grouped;
+    }
+
+    /** 产品变体/SKU（规格 × 安装方式），按 productId 分组，按展示顺序排序。 */
+    private Map<Long, List<ProductVariantResponse>> loadVariants(Collection<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<ProductVariant> rows = productVariantRepository.findByProductIdIn(productIds);
+        if (rows.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, List<ProductVariantResponse>> grouped = new HashMap<>();
+        for (ProductVariant row : rows) {
+            Long pid = row.getProduct() == null ? null : row.getProduct().getId();
+            if (pid == null) {
+                continue;
+            }
+            grouped.computeIfAbsent(pid, k -> new ArrayList<>()).add(ProductVariantResponse.fromEntity(row));
+        }
+        grouped.values().forEach(list -> list.sort(Comparator
+                .comparing(ProductVariantResponse::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductVariantResponse::getId, Comparator.nullsLast(Comparator.naturalOrder()))));
+        return grouped;
+    }
+
+    /**
+     * 产品图片（{@code product_images}），按 productId 分组，封面在前、再按展示顺序。
+     *
+     * <p>某产品在 {@code product_images} 无行时由 {@link ProductImageResponse#legacyFromProduct} 回退合成，
+     * 保证历史 demo 数据在详情页仍有图。
+     */
+    private Map<Long, List<ProductImageResponse>> loadImages(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> ids = products.stream().map(Product::getId).filter(Objects::nonNull).toList();
+        Map<Long, List<ProductImageResponse>> grouped = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (ProductImage row : productImageRepository.findByProductIdIn(ids)) {
+                Long pid = row.getProduct() == null ? null : row.getProduct().getId();
+                if (pid == null) {
+                    continue;
+                }
+                grouped.computeIfAbsent(pid, k -> new ArrayList<>()).add(ProductImageResponse.fromEntity(row));
+            }
+        }
+        grouped.values().forEach(list -> list.sort(Comparator
+                .comparing((ProductImageResponse i) -> Boolean.TRUE.equals(i.getIsCover()) ? 0 : 1)
+                .thenComparing(ProductImageResponse::getSortOrder, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductImageResponse::getId, Comparator.nullsLast(Comparator.naturalOrder()))));
+        return grouped;
+    }
+
+    /** 本页产品的类目（去重后批量装载译文）。 */
+    private Map<Long, ProductCategoryResponse> loadCategories(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, ProductCategory> categories = new LinkedHashMap<>();
+        for (Product p : products) {
+            ProductCategory c = p.getCategory();
+            if (c != null && c.getId() != null) {
+                categories.putIfAbsent(c.getId(), c);
+            }
+        }
+        if (categories.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, ProductCategoryTranslationResponse>> translations = new HashMap<>();
+        for (ProductCategoryTranslation row : productCategoryTranslationRepository.findByCategoryIdIn(categories.keySet())) {
+            translations.computeIfAbsent(row.getCategory().getId(), k -> new LinkedHashMap<>())
+                    .put(row.getLang(), ProductCategoryTranslationResponse.fromEntity(row));
+        }
+        Map<Long, ProductCategoryResponse> out = new HashMap<>();
+        for (ProductCategory c : categories.values()) {
+            out.put(c.getId(), ProductCategoryResponse.fromEntity(c,
+                    translations.getOrDefault(c.getId(), Collections.emptyMap())));
+        }
+        return out;
+    }
+
+    /** 本页产品的风格系列（去重后批量装载译文）。 */
+    private Map<Long, ProductStyleResponse> loadStyles(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, ProductStyle> styles = new LinkedHashMap<>();
+        for (Product p : products) {
+            ProductStyle s = p.getStyle();
+            if (s != null && s.getId() != null) {
+                styles.putIfAbsent(s.getId(), s);
+            }
+        }
+        if (styles.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Map<String, ProductStyleTranslationResponse>> translations = new HashMap<>();
+        for (ProductStyleTranslation row : productStyleTranslationRepository.findByStyleIdIn(styles.keySet())) {
+            translations.computeIfAbsent(row.getStyle().getId(), k -> new LinkedHashMap<>())
+                    .put(row.getLang(), ProductStyleTranslationResponse.fromEntity(row));
+        }
+        Map<Long, ProductStyleResponse> out = new HashMap<>();
+        for (ProductStyle s : styles.values()) {
+            out.put(s.getId(), ProductStyleResponse.fromEntity(s,
+                    translations.getOrDefault(s.getId(), Collections.emptyMap())));
+        }
+        return out;
+    }
+
+    /** 一次装载一页产品所需的全部关联，避免逐条查询（N+1）。 */
+    private Context loadContext(Collection<Product> products) {
+        if (products == null || products.isEmpty()) {
+            return Context.empty();
+        }
+        List<Long> ids = products.stream().map(Product::getId).filter(Objects::nonNull).toList();
+        return new Context(
+                loadTranslations(products),
+                loadSeriesTranslations(products),
+                loadMaterials(ids),
+                loadFinishes(ids),
+                loadVariants(ids),
+                loadImages(products),
+                loadCategories(products),
+                loadStyles(products));
+    }
+
+    private ProductResponse assemble(Product product, Context ctx) {
+        Long pid = product.getId();
+        ProductCategoryResponse category = product.getCategory() == null
+                ? null
+                : ctx.categories().get(product.getCategory().getId());
+        ProductStyleResponse style = product.getStyle() == null
+                ? null
+                : ctx.styles().get(product.getStyle().getId());
+        return ProductResponse.fromEntity(product, getMaterialNameMap(), getInstallationMethodNameMap(),
+                ctx.translations().getOrDefault(pid, Collections.emptyMap()),
+                product.getSeries() == null ? Collections.emptyMap()
+                        : ctx.seriesTranslations().getOrDefault(product.getSeries().getId(), Collections.emptyMap()),
+                category,
+                style,
+                ctx.materials().getOrDefault(pid, Collections.emptyList()),
+                ctx.finishes().getOrDefault(pid, Collections.emptyList()),
+                ctx.variants().getOrDefault(pid, Collections.emptyList()),
+                imagesFor(product, ctx));
+    }
+
+    /** 结构化图片；无 {@code product_images} 行时回退到遗留 image_path/image_paths。 */
+    private List<ProductImageResponse> imagesFor(Product product, Context ctx) {
+        List<ProductImageResponse> images = ctx.images().getOrDefault(product.getId(), Collections.emptyList());
+        if (images.isEmpty()) {
+            return ProductImageResponse.legacyFromProduct(product);
+        }
+        return images;
+    }
+
+    private ProductResponse assembleSingle(Product product) {
+        return assemble(product, loadContext(List.of(product)));
+    }
+
+    /**
+     * 把一页产品实体组装成响应：一次批量装载产品译文、系列译文与全部多值维度（各一次查询，避免 N+1）。
+     * **所有分页读路径共用本方法**。
+     */
+    private Page<ProductResponse> toResponsePage(Page<Product> page) {
+        Context ctx = loadContext(page.getContent());
+        return page.map(p -> assemble(p, ctx));
+    }
+
+    /** 一页产品所需的全部已装载关联（一次装载、多次复用）。 */
+    private record Context(
+            Map<Long, Map<String, ProductTranslationResponse>> translations,
+            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations,
+            Map<Long, List<ProductMaterialResponse>> materials,
+            Map<Long, List<ProductFinishResponse>> finishes,
+            Map<Long, List<ProductVariantResponse>> variants,
+            Map<Long, List<ProductImageResponse>> images,
+            Map<Long, ProductCategoryResponse> categories,
+            Map<Long, ProductStyleResponse> styles) {
+
+        static Context empty() {
+            return new Context(Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(),
+                    Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(),
+                    Collections.emptyMap(), Collections.emptyMap());
+        }
     }
 
     // ==================== 翻译写入（upsert / 删除）====================
@@ -285,7 +557,7 @@ public class ProductService {
         String name = displayName(translations);
         logService.log("CREATE", "PRODUCT", savedProduct.getId(), name,
                 "创建产品：" + name + " (" + savedProduct.getCompanyCode() + ")");
-        return toResponse(savedProduct, translations);
+        return assembleSingle(savedProduct);
     }
 
     @Transactional
@@ -321,7 +593,7 @@ public class ProductService {
         String sourceName = displayName(translationsOf(source));
         logService.log("CREATE", "PRODUCT", saved.getId(), name,
                 "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
-        return toResponse(saved, translations);
+        return assembleSingle(saved);
     }
 
     private String toJson(List<String> paths) {
@@ -332,20 +604,15 @@ public class ProductService {
         }
     }
 
-    /**
-     * 把一页产品实体组装成响应：批量装载产品译文与系列译文（各一次查询，避免列表页 N+1），
-     * 再逐条 {@code fromEntity}。**所有分页读路径共用本方法**——此前这段 6 行在
-     * getAll/search/material/status/series 五处各抄一遍，任一处漏装译文都会静默退化成空名称。
-     */
-    private Page<ProductResponse> toResponsePage(Page<Product> page) {
-        var materialMap = getMaterialNameMap();
-        var installMap = getInstallationMethodNameMap();
-        var translations = loadTranslations(page.getContent());
-        var seriesTranslations = loadSeriesTranslations(page.getContent());
-        return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
-                translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                p.getSeries() == null ? Collections.emptyMap()
-                        : seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+    /** 操作日志用的显示名：优先 zh，其次 en（名称恒非空，V8 保证每产品有 zh+en 行）。 */
+    private String displayName(Map<String, ProductTranslationResponse> translations) {
+        for (String lang : List.of("zh", "en")) {
+            ProductTranslationResponse entry = translations.get(lang);
+            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
+                return entry.getName();
+            }
+        }
+        return "(未命名)";
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
@@ -355,13 +622,13 @@ public class ProductService {
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
-        return toResponse(product, translationsOf(product));
+        return assembleSingle(product);
     }
 
     public ProductResponse getProductByCompanyCode(String companyCode) {
         Product product = productRepository.findByCompanyCode(companyCode)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "companyCode", companyCode));
-        return toResponse(product, translationsOf(product));
+        return assembleSingle(product);
     }
 
     @Transactional
@@ -413,7 +680,7 @@ public class ProductService {
         Map<String, ProductTranslationResponse> translations = translationsOf(updatedProduct);
         String name = displayName(translations);
         logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), name, "更新产品：" + name);
-        return toResponse(updatedProduct, translations);
+        return assembleSingle(updatedProduct);
     }
 
     @Transactional
@@ -435,16 +702,9 @@ public class ProductService {
     /**
      * 关键字搜索。**可见范围由 {@code scope} 决定**：
      * <ul>
-     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文
-     *       （{@code ProductRepository#searchByKeyword}）；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文
-     *       （{@code ProductRepository#searchByKeywordIncludingDrafts}），
-     *       与后台列表、CSV 导出、运营复核流程同口径。</li>
+     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文；</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文（与后台列表、CSV 导出同口径）。</li>
      * </ul>
-     *
-     * <p><b>为什么是枚举而不是 boolean</b>：调用点必须显式表态，理由见 {@code ProductSearchScope} 类注释。
-     * <b>本方法不做鉴权</b>：{@code scope} 由调用方按**端点公开性**决定；公开端点误传 {@code ADMIN}
-     * 就等于把 draft 泄漏成公开结果集（见 {@code ProductController#queryProducts}）。
      */
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
         String escaped = LikePattern.escape(keyword);
@@ -455,16 +715,9 @@ public class ProductService {
     }
 
     /**
-     * **组合搜索**：{@code search} / {@code material} / {@code seriesId} 三者可同时生效（AND），
-     * 任一为 {@code null} / 空白即忽略该维度（{@code "all"} 视为不筛材质，与编排层同口径）。
-     *
-     * <p><b>为什么需要它</b>：{@code ProductController#queryProducts} 此前是 if-else 链，
-     * 三者只能选一——前端列表页的 series **AND** material 叠加筛选会退化。本方法把三者交给
-     * 同一条 JPQL（{@code ProductRepository#searchByFilters}），组合语义与单维度语义一致。
-     *
-     * <p><b>PUBLIC scope 不变量（B11）</b>：{@code scope} 由调用方按**端点公开性**决定。
-     * 公开端点误传 {@link ProductSearchScope#ADMIN} 会让 draft 译文变成公开结果集的**存在性探针**
-     * （访客能用只存在于草稿里的词搜出产品）。正因如此本参数用枚举而非 boolean。
+     * **组合搜索**：{@code search} / {@code material} / {@code seriesId} 三者可同时生效（AND）。
+     * 公开端传 {@link ProductSearchScope#PUBLIC}（只命中 reviewed），管理端传
+     * {@link ProductSearchScope#ADMIN}（含 draft）。
      */
     public Page<ProductResponse> searchProducts(String keyword, String material, Long seriesId,
                                                 Pageable pageable, ProductSearchScope scope) {
@@ -474,6 +727,48 @@ public class ProductService {
                 ? productRepository.searchByFiltersIncludingDrafts(escaped, materialFilter, seriesId, pageable)
                 : productRepository.searchByFilters(escaped, materialFilter, seriesId, pageable);
         return toResponsePage(page);
+    }
+
+    /**
+     * **多维筛选**（T03）：类目 / 风格系列 / 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间
+     * 七个维度可同时生效（AND）。归一化（空白 search、空集合、"all"）后交给
+     * {@code ProductRepository#searchByMultiFilters*}（EXISTS 子查询，分页留在 DB）。
+     *
+     * <p>公开端传 {@link ProductSearchScope#PUBLIC}（只命中 reviewed），管理端传
+     * {@link ProductSearchScope#ADMIN}（含 draft）。
+     */
+    public Page<ProductResponse> searchProducts(ProductMultiFilterRequest filter, Pageable pageable,
+                                                ProductSearchScope scope) {
+        String search = normalizeSearch(filter.getSearch());
+        List<String> materialCodes = normalizeCodes(filter.getMaterialCodes());
+        List<String> finishCodes = normalizeCodes(filter.getFinishCodes());
+        List<String> installCodes = normalizeCodes(filter.getInstallCodes());
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.searchByMultiFiltersIncludingDrafts(search, filter.getCategoryId(),
+                        filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
+                        filter.getSizeMin(), filter.getSizeMax(), pageable)
+                : productRepository.searchByMultiFilters(search, filter.getCategoryId(),
+                        filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
+                        filter.getSizeMin(), filter.getSizeMax(), pageable);
+        return toResponsePage(page);
+    }
+
+    private static String normalizeSearch(String keyword) {
+        return (keyword == null || keyword.isBlank()) ? null : LikePattern.escape(keyword.trim());
+    }
+
+    /** 归一化多值 code：去空白、丢弃空串与 "all"；结果为空返回 null（= 该维度不生效）。 */
+    private static List<String> normalizeCodes(List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return null;
+        }
+        List<String> cleaned = codes.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && !"all".equals(s))
+                .distinct()
+                .toList();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {

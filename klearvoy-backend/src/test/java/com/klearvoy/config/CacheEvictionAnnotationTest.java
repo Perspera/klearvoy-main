@@ -2,7 +2,10 @@ package com.klearvoy.config;
 
 import com.klearvoy.controller.InstallationMethodController;
 import com.klearvoy.controller.MaterialController;
+import com.klearvoy.controller.ProductCategoryController;
+import com.klearvoy.controller.ProductStyleController;
 import com.klearvoy.controller.SeriesController;
+import com.klearvoy.controller.SurfaceFinishController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.annotation.CacheEvict;
@@ -28,11 +31,15 @@ public class CacheEvictionAnnotationTest {
     private static final Map<Class<?>, String> CACHE_BY_CONTROLLER = Map.of(
             SeriesController.class, CacheNames.SERIES,
             MaterialController.class, CacheNames.MATERIALS,
-            InstallationMethodController.class, CacheNames.INSTALLATION_METHODS
+            InstallationMethodController.class, CacheNames.INSTALLATION_METHODS,
+            // T03 新增的三个字典控制器：与上面三个同范式（公开读 @Cacheable + 写 @CacheEvict(allEntries)）。
+            ProductCategoryController.class, CacheNames.PRODUCT_CATEGORIES,
+            ProductStyleController.class, CacheNames.PRODUCT_STYLES,
+            SurfaceFinishController.class, CacheNames.SURFACE_FINISHES
     );
 
     @Test
-    @DisplayName("三个字典控制器：写方法均带 @CacheEvict(allEntries=true) 且缓存名一致")
+    @DisplayName("六个字典控制器：写方法均带 @CacheEvict(allEntries=true) 且缓存名一致")
     void dictWriteMethods_carryCacheEvictWithAllEntries() {
         for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
             for (Method method : entry.getKey().getDeclaredMethods()) {
@@ -49,7 +56,7 @@ public class CacheEvictionAnnotationTest {
     }
 
     @Test
-    @DisplayName("三个字典控制器：公开读方法带 @Cacheable 且缓存名一致；管理端读**不得**缓存")
+    @DisplayName("六个字典控制器：公开读方法带 @Cacheable 且缓存名一致；管理端读**不得**缓存")
     void dictReadMethods_carryCacheableWithMatchingName() {
         for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
             for (Method method : entry.getKey().getDeclaredMethods()) {
@@ -74,11 +81,11 @@ public class CacheEvictionAnnotationTest {
     }
 
     @Test
-    @DisplayName("守卫自身有效：确实扫到了 3 个控制器 × 3 个写方法 × 1 个公开读（+ G1 的 1 个管理端读）")
+    @DisplayName("守卫自身有效：确实扫到了 6 个控制器 × 3 个写方法 × 1 个公开读")
     void guardActuallySeesEveryControllerAndMapping() {
         // 上面两条是"对每个扫到的方法断言"——扫不到就全绿。这里把覆盖面本身钉住：
         // 控制器改名/迁移包、或写方法被合并时，守卫的覆盖面变了，必须显式确认而不是静默变窄。
-        assertEquals(3, CACHE_BY_CONTROLLER.size(), "字典控制器数量变了：新增/改名后要同步这张表，否则本守卫会空转");
+        assertEquals(6, CACHE_BY_CONTROLLER.size(), "字典控制器数量变了：新增/改名后要同步这张表，否则本守卫会空转");
         for (Map.Entry<Class<?>, String> entry : CACHE_BY_CONTROLLER.entrySet()) {
             long writes = Arrays.stream(entry.getKey().getDeclaredMethods()).filter(this::isWriteMapping).count();
             long publicReads = Arrays.stream(entry.getKey().getDeclaredMethods())

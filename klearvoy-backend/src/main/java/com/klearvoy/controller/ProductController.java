@@ -1,4 +1,3 @@
-
 package com.klearvoy.controller;
 
 import com.klearvoy.common.ProductSearchScope;
@@ -6,11 +5,20 @@ import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.ProductCreateRequest;
+import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.dto.response.DictTranslationResponse;
+import com.klearvoy.dto.response.ProductCategoryResponse;
+import com.klearvoy.dto.response.ProductCategoryTranslationResponse;
+import com.klearvoy.dto.response.ProductFinishResponse;
+import com.klearvoy.dto.response.ProductMaterialResponse;
 import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.dto.response.ProductStyleResponse;
+import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.dto.response.ProductTranslationResponse;
 import com.klearvoy.dto.response.SeriesTranslationResponse;
+import com.klearvoy.dto.response.SurfaceFinishTranslationResponse;
 import com.klearvoy.service.ProductService;
 import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,6 +35,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +44,12 @@ import java.util.Set;
 /**
  * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark，置 null 且
  * NON_NULL 序列化 → 不出现在 JSON）；管理端使用 /api/products/admin/** 读取完整字段。
+ *
+ * <p><b>T03 多维筛选</b>：{@code GET /api/products}（与 {@code /admin/list}）支持 类目 / 风格系列 /
+ * 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间 七个维度组合筛选（AND）。多值参数
+ * （{@code materialCodes} / {@code finishCodes} / {@code installCodes}）支持逗号分隔或重复参数
+ * （Spring 的 {@code List<String>} 绑定两种都认）。旧的 {@code category}（= 材质 code 精确匹配）
+ * 与 {@code seriesId} 保持向后兼容；一旦出现任一**新**维度，整组条件交给多维查询（EXISTS 子查询）。
  */
 @RestController
 @RequestMapping("/api/products")
@@ -51,7 +66,7 @@ public class ProductController {
                 .body(ApiResponse.success("产品创建成功", response));
     }
 
-    /** 公开：产品列表（对外隐藏内部字段）。 */
+    /** 公开：产品列表（对外隐藏内部字段 + 只回已校对译文）。 */
     @GetMapping
     public ResponseEntity<ApiResponse<Page<ProductResponse>>> getAllProducts(
             @RequestParam(defaultValue = "0") int page,
@@ -60,9 +75,17 @@ public class ProductController {
             @RequestParam(defaultValue = "desc") String sortDir,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) Long seriesId) {
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long styleId,
+            @RequestParam(required = false) Long seriesId,
+            @RequestParam(required = false) List<String> materialCodes,
+            @RequestParam(required = false) List<String> finishCodes,
+            @RequestParam(required = false) List<String> installCodes,
+            @RequestParam(required = false) BigDecimal sizeMin,
+            @RequestParam(required = false) BigDecimal sizeMax) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId,
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category,
+                categoryId, styleId, seriesId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax,
                 ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -179,7 +202,7 @@ public class ProductController {
 
     // ==================== 管理端读取（返回完整内部字段） ====================
 
-    /** 管理端：产品分页列表（含 status/creator/remark）。 */
+    /** 管理端：产品分页列表（含 status/creator/remark，含 draft 译文）。 */
     @GetMapping("/admin/list")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<ProductResponse>>> listAllAdmin(
@@ -189,9 +212,17 @@ public class ProductController {
             @RequestParam(defaultValue = "desc") String sortDir,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
-            @RequestParam(required = false) Long seriesId) {
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long styleId,
+            @RequestParam(required = false) Long seriesId,
+            @RequestParam(required = false) List<String> materialCodes,
+            @RequestParam(required = false) List<String> finishCodes,
+            @RequestParam(required = false) List<String> installCodes,
+            @RequestParam(required = false) BigDecimal sizeMin,
+            @RequestParam(required = false) BigDecimal sizeMax) {
 
-        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category, seriesId,
+        Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category,
+                categoryId, styleId, seriesId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax,
                 ProductSearchScope.ADMIN);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -206,37 +237,15 @@ public class ProductController {
     // ==================== Helpers ====================
 
     /**
-     * OP-44：sortBy 白名单——此前 Sort.by(sortBy) 直接透传，非法字段抛 PropertyReferenceException 落 500，
+     * sortBy 白名单——此前 Sort.by(sortBy) 直接透传，非法字段抛 PropertyReferenceException 落 500，
      * 且可按 password/remark 等内部字段名探测排序。非法值回退 createdAt。
-     *
-     * <p>多语言改造后 {@code nameCn}/{@code nameEn} 不再是 {@code products} 的列（已迁到
-     * {@code product_translations}），保留在排序白名单里会指向不存在的属性 → 排序落 500，故移除。
      */
     private static final Set<String> SORTABLE_FIELDS =
             Set.of("createdAt", "updatedAt", "companyCode");
 
     /**
      * 构造**稳定**的排序：白名单字段（非法值回退 {@code createdAt}）+ **唯一兜底键 {@code id}**。
-     *
-     * <p><b>缺陷溯源（本批引入的分页回归）</b>：此前排序只按单个业务键（如 {@code createdAt}）。
-     * 真实库中 {@code createdAt} 大量并列（实测 15 条公开产品里有 10 条 {@code createdAt} 完全相同），
-     * 而**并列部分的相对顺序由数据库执行计划决定**——同一份数据，{@code size=500} 时并列顺序是
-     * {@code 7,8,15,9,16,10,…}，{@code size=12} 时却变成 {@code 7,8,9,10,…14,15}。两者不一致 →
-     * **页边界漂移** → 同一条产品被两页都返回（重复）、另一条一页都不返回（漏行）。
-     *
-     * <p><b>为什么加 {@code id} 就够</b>：{@code id} 是主键，**唯一且单调**。把它作为**最后**一个
-     * 排序键，等于给每条并列记录一个确定的全序位置 → 任意分页大小下"第 k 条"都唯一确定 →
-     * 页边界稳定、翻页不重不漏。方向与主键一致（{@code asc} 配 {@code id asc}、{@code desc} 配
-     * {@code id desc}），使"最新在前"这类语义在并列内部也保持 id 的单调性。
-     *
-     * <p><b>本方法只负责"产品字段白名单"</b>：公开列表（{@link #getAllProducts}）、管理端列表
-     * （{@link #listAllAdmin}）与三个遗留公开端点（search / material / status）都只调用本方法，
-     * 于是产品接口这一面没有旁路。
-     *
-     * <p><b>兜底键的追加规则不在本类</b>：已收敛到 {@link StableSort}——它是**全仓**唯一实现点，
-     * 管理端其余列表（用户 / 案例 / 联系表单 / 文件 / 新闻 / 操作日志）共用同一处规则。
-     * 产品这里只是在它之上多一层字段白名单（{@link #SORTABLE_FIELDS}），
-     * 白名单过滤后仍交给 {@code StableSort} 决定"主键在前、id 在后"的形状。
+     * 兜底键追加规则收敛在 {@link StableSort}（全仓唯一实现点）。
      */
     private static Sort stableSort(String sortBy, String sortDir) {
         String sortField = SORTABLE_FIELDS.contains(sortBy) ? sortBy : "createdAt";
@@ -247,27 +256,43 @@ public class ProductController {
     /**
      * 公开列表与管理端列表**共用的查询编排**：排序白名单 + 分页收敛 + 按参数分流。
      *
-     * <p><b>分流规则（B5）</b>：{@code search} / {@code category} / {@code seriesId} 是三个
-     * **可叠加**的维度（AND）。两个及以上同时出现时必须走同一条查询
-     * （{@link ProductService#searchProducts(String, String, Long, Pageable, ProductSearchScope)}），
-     * 否则后出现的维度会**静默盖掉**前一个——前端列表页的 series AND material 叠加筛选就是
-     * 这么退化的。单维度仍走各自的专用查询（零行为变更），全空回全量。
+     * <p><b>分流规则</b>：
+     * <ol>
+     *   <li>出现任一**新**维度（{@code categoryId}/{@code styleId}/多值 code/尺寸区间）→ 走多维查询
+     *       （{@code ProductService#searchProducts(ProductMultiFilterRequest, ...)}），七个维度 AND 生效。
+     *       此路径下旧的 {@code category}（材质 code 精确匹配）不参与——新维度以 M2M 语义为准。</li>
+     *   <li>否则保持既有行为：{@code search}/{@code category}/{@code seriesId} 两个及以上 → 组合查询
+     *       （{@code searchByFilters}）；单维度 → 各自专用查询；全空 → 全量。</li>
+     * </ol>
      *
      * <p><b>scope 由调用方按端点公开性决定</b>：公开端点 {@link #getAllProducts} 传
      * {@link ProductSearchScope#PUBLIC}，管理端 {@link #listAllAdmin} 传
      * {@link ProductSearchScope#ADMIN}。它只影响"关键字搜索查不查 draft"。
-     *
-     * <p><b>最危险的错法</b>：公开端点误传 {@link ProductSearchScope#ADMIN} → draft 译文变成
-     * 公开结果集的**存在性探针**（访客能用只存在于草稿里的词搜出产品）。正因如此本参数用枚举
-     * 而非 boolean，让每个调用点都必须把 PUBLIC/ADMIN 显式写出来（见 {@code ProductSearchScope}）。
      */
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
-                                                String search, String category, Long seriesId,
+                                                String search, String category, Long categoryId, Long styleId,
+                                                Long seriesId, List<String> materialCodes, List<String> finishCodes,
+                                                List<String> installCodes, BigDecimal sizeMin, BigDecimal sizeMax,
                                                 ProductSearchScope scope) {
         // 排序内联成 stableSort(...)：口径守卫（PaginationSortConventionTest）按字面扫描
         // PageRequest.of 的第三个实参，先赋给局部变量会让"这个分页排序到底稳不稳"需要数据流分析才看得出。
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
                 stableSort(sortBy, sortDir));
+
+        // 新维度优先：只要出现一个，就走多维查询（EXISTS 子查询，分页留在 DB）。
+        if (hasNewDimensions(categoryId, styleId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax)) {
+            ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+            filter.setSearch(search);
+            filter.setCategoryId(categoryId);
+            filter.setStyleId(styleId);
+            filter.setSeriesId(seriesId);
+            filter.setMaterialCodes(materialCodes);
+            filter.setFinishCodes(finishCodes);
+            filter.setInstallCodes(installCodes);
+            filter.setSizeMin(sizeMin);
+            filter.setSizeMax(sizeMax);
+            return productService.searchProducts(filter, pageable, scope);
+        }
 
         boolean hasSearch = search != null && !search.isEmpty();
         boolean hasCategory = category != null && !category.isEmpty() && !category.equals("all");
@@ -291,8 +316,21 @@ public class ProductController {
         return productService.getAllProducts(pageable);
     }
 
+    /** 是否出现任一"新"维度（非空即算；多值参数只要有一个非空白元素即算）。 */
+    private static boolean hasNewDimensions(Long categoryId, Long styleId, List<String> materialCodes,
+                                            List<String> finishCodes, List<String> installCodes,
+                                            BigDecimal sizeMin, BigDecimal sizeMax) {
+        return categoryId != null || styleId != null
+                || hasValues(materialCodes) || hasValues(finishCodes) || hasValues(installCodes)
+                || sizeMin != null || sizeMax != null;
+    }
+
+    private static boolean hasValues(List<String> values) {
+        return values != null && values.stream().anyMatch(v -> v != null && !v.isBlank());
+    }
+
     /**
-     * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version）+ 只保留已校对翻译。
+     * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version）+ 只保留已校对译文。
      * 管理端不调用本方法——内部字段与草稿翻译都要可见可编辑。
      */
     private void hideInternalForPublic(Page<ProductResponse> page) {
@@ -305,6 +343,11 @@ public class ProductController {
         // 反规范化的系列译文同样要过 reviewed 过滤：它是 draft 机翻时，公开读不得泄漏，
         // 否则"未校对内容不上前台"这条不变量会从 seriesTranslations 这条侧路被绕过。
         stripUnreviewedSeriesTranslations(response);
+        // 类目 / 风格系列 / 材质 / 表面处理的内嵌译文同样过 reviewed 过滤（同一口径）。
+        stripUnreviewedCategory(response);
+        stripUnreviewedStyle(response);
+        stripUnreviewedMaterials(response);
+        stripUnreviewedFinishes(response);
     }
 
     /** 公开读接口：隐藏内部字段（置 null，配合 NON_NULL 序列化后不出现在 JSON）。 */
@@ -347,10 +390,7 @@ public class ProductController {
 
     /**
      * 公开读接口：只保留反规范化系列译文里 {@code review_status='reviewed'} 的行。
-     *
-     * <p>与 {@link #stripUnreviewedTranslations(ProductResponse)} 同一口径，作用于
-     * {@code ProductResponse.seriesTranslations}——V9 起系列名称同样有 draft/reviewed 之分，
-     * 公开读不得把未校对的系列名展示给访客。管理端不调用本方法（草稿要能编辑）。
+     * 管理端不调用本方法（草稿要能编辑）。
      */
     private void stripUnreviewedSeriesTranslations(ProductResponse response) {
         Map<String, SeriesTranslationResponse> seriesTranslations = response.getSeriesTranslations();
@@ -365,5 +405,84 @@ public class ProductController {
             }
         }
         response.setSeriesTranslations(reviewed);
+    }
+
+    private void stripUnreviewedCategory(ProductResponse response) {
+        ProductCategoryResponse category = response.getCategory();
+        if (category == null || category.getTranslations() == null) {
+            return;
+        }
+        Map<String, ProductCategoryTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, ProductCategoryTranslationResponse> entry : category.getTranslations().entrySet()) {
+            ProductCategoryTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        category.setTranslations(reviewed);
+    }
+
+    private void stripUnreviewedStyle(ProductResponse response) {
+        ProductStyleResponse style = response.getStyle();
+        if (style == null || style.getTranslations() == null) {
+            return;
+        }
+        Map<String, ProductStyleTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, ProductStyleTranslationResponse> entry : style.getTranslations().entrySet()) {
+            ProductStyleTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        style.setTranslations(reviewed);
+    }
+
+    private void stripUnreviewedMaterials(ProductResponse response) {
+        List<ProductMaterialResponse> materials = response.getMaterials();
+        if (materials == null || materials.isEmpty()) {
+            return;
+        }
+        for (ProductMaterialResponse material : materials) {
+            material.setTranslations(stripUnreviewedDict(material.getTranslations()));
+        }
+    }
+
+    private void stripUnreviewedFinishes(ProductResponse response) {
+        List<ProductFinishResponse> finishes = response.getFinishes();
+        if (finishes == null || finishes.isEmpty()) {
+            return;
+        }
+        for (ProductFinishResponse finish : finishes) {
+            finish.setTranslations(stripUnreviewedFinishTranslations(finish.getTranslations()));
+        }
+    }
+
+    private Map<String, DictTranslationResponse> stripUnreviewedDict(Map<String, DictTranslationResponse> translations) {
+        if (translations == null || translations.isEmpty()) {
+            return translations;
+        }
+        Map<String, DictTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, DictTranslationResponse> entry : translations.entrySet()) {
+            DictTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        return reviewed;
+    }
+
+    private Map<String, SurfaceFinishTranslationResponse> stripUnreviewedFinishTranslations(
+            Map<String, SurfaceFinishTranslationResponse> translations) {
+        if (translations == null || translations.isEmpty()) {
+            return translations;
+        }
+        Map<String, SurfaceFinishTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, SurfaceFinishTranslationResponse> entry : translations.entrySet()) {
+            SurfaceFinishTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        return reviewed;
     }
 }

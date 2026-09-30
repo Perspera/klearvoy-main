@@ -14,7 +14,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 字典缓存兜底 TTL：定时清理三个字典缓存，避免异常写路径导致列表长期过期。
+ * 字典缓存兜底 TTL：定时清理全部字典缓存，避免异常写路径导致列表长期过期。
+ *
+ * <p>覆盖 6 个缓存（3 个旧字典 + T03 新增的类目 / 风格系列 / 表面处理）。
  */
 @ExtendWith(MockitoExtension.class)
 public class DictCacheTtlSchedulerTest {
@@ -26,13 +28,13 @@ public class DictCacheTtlSchedulerTest {
     private Cache cache;
 
     @Test
-    @DisplayName("定时清理覆盖三个字典缓存")
+    @DisplayName("定时清理覆盖全部 6 个字典缓存")
     void clearDictCaches_clearsAllDictCaches() {
         when(cacheManager.getCache(anyString())).thenReturn(cache);
 
         new DictCacheTtlScheduler(cacheManager).clearDictCaches();
 
-        verify(cacheManager, times(3)).getCache(anyString());
-        verify(cache, times(3)).clear();
+        verify(cacheManager, times(6)).getCache(anyString());
+        verify(cache, times(6)).clear();
     }
 }
