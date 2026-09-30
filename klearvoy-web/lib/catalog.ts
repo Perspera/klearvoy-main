@@ -13,11 +13,17 @@
 
 import type {
   Contract,
+  ProductCategoryItem,
+  ProductFinishItem,
+  ProductImageItem,
+  ProductMaterialItem,
+  ProductStyleItem,
   ProductTranslationEntry,
+  ProductVariantItem,
   Schemas,
   SeriesTranslationEntry,
 } from './contract';
-import { hasReadableName, pickTranslated, type Translations } from './translations';
+import { hasReadableName, pickTranslated, type TranslationEntry, type Translations } from './translations';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const REQUEST_TIMEOUT_MS = 6000;
@@ -55,6 +61,30 @@ export type SeriesItem = Omit<
 export type AdminSeriesItem = SeriesItem & { version?: number };
 
 /**
+ * 筛选条用的字典项（类目 / 风格系列 / 材质 / 表面处理 / 安装方式共用的形状）。
+ *
+ * 五个字典的主表都是「`code` 单列 + `*_translations` 多语言表」范式（材质/安装方式另有单列
+ * `name` 作扁平回退）。筛选条只需要三样东西：`id`（拼后端 `categoryId`/`styleId`）、
+ * `code`（进 URL，语言无关）、`translations`（按访客语言显示）。`name` 是扁平回退名
+ * （材质/安装方式有；类目/风格/表面处理为空串）。
+ *
+ * 为什么不用 `any` 或契约里的完整响应类型：筛选条是**弱依赖**——后端抖动时它应退化成空
+ * 选项、而不是把页面拖崩；这里只声明真正会读的字段，多出来的（`sortOrder`/`version`）不收。
+ */
+export interface DictOption {
+  id: number;
+  code: string;
+  /** 扁平回退名（材质/安装方式有；其余字典为空串）。 */
+  name: string;
+  translations: Record<string, TranslationEntry>;
+}
+
+/** 字典项显示名：按访客语言取 `translations.name` → 扁平回退名 → `code`（永不为空）。 */
+export function dictOptionLabel(option: DictOption, lang: string): string {
+  return pickTranslated(option.translations, lang, 'name') || text(option.name) || option.code;
+}
+
+/**
  * 产品条目（`GET /api/products` 的返回体，公开读接口）。
  *
  * **字段名与字段类型来自后端契约**（`ProductResponse`），**"哪些字段一定在"来自数据库约束**
@@ -69,7 +99,11 @@ export type AdminSeriesItem = SeriesItem & { version?: number };
  *   在字典查不到时回退成代码本身，而代码列是 NOT NULL，所以它永远不会是 null；
  * - **`images` 一定在且是数组**：`parseImagePaths` 把 null/空串折成 `[]`
  *   （"空数组"与"null"是两件事，标成可空会让调用方去防一个不存在的 null）；
- * - **`seriesSlug` 一定在**：V9 起它是 series 的 NOT NULL 唯一键（语言无关的 URL 标识）；
+ * - **`seriesSlug` / `seriesId` 不再保证非空**（T04）：`series_id` 现在可空（2026 导入的 209 条
+ *   产品全为 NULL），后端把它们序列化成 `null`。取值一律 `?? null` 兜底，**不要**假定有值；
+ * - **T03 聚合字段一定在**：`category`/`style`（可空 ManyToOne，值可为 `null`）、
+ *   `materials`/`finishes`/`variants`/`productImages`（恒为数组，无数据时空数组）。
+ *   嵌套 `translations` 已由 `lib/contract.ts` 的条目类型重包（防"外层严、嵌套松"地静默退化）。
  * - **`translations` / `seriesTranslations` 一定在且恒为对象**：名称/描述已随 B11 迁到
  *   `product_translations` / `series_translations`（一行一语言），无译文时后端给 `{}`（不是 null）。
  *   它们的**值**由 `ProductTranslationEntry` / `SeriesTranslationEntry` 收窄——`Map<String,X>`
@@ -96,16 +130,37 @@ export type CatalogProduct = Omit<
     | 'installationMethodName'
     | 'material'
     | 'materialName'
-    | 'seriesId'
-    | 'seriesSlug'
     | 'subtype'
     | 'imagePath'
     | 'images'
   >,
-  'status' | 'creator' | 'remark' | 'version' | 'createdAt' | 'updatedAt' | 'translations' | 'seriesTranslations'
+  | 'status'
+  | 'creator'
+  | 'remark'
+  | 'version'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'translations'
+  | 'seriesTranslations'
+  | 'category'
+  | 'style'
+  | 'materials'
+  | 'finishes'
+  | 'variants'
+  | 'productImages'
 > & {
   translations: Record<string, ProductTranslationEntry>;
   seriesTranslations: Record<string, SeriesTranslationEntry>;
+  // ⚠️ `category`/`style` 是**可空** ManyToOne，后端序列化成 null；但 openapi-typescript
+  // 遇到"`type` 与 `$ref` 并存"会**丢掉 null**，只生成 `category?: ProductCategoryResponse`。
+  // 所以本地只保留"键可能在"（不写 `| null`），取值一律 `?.`/`?? null` 兜底——
+  // 与 `lib/api.ts` 的 `ProductResponse` 严格一致，避免同一份对象在两边之间赋值时报错。
+  category?: ProductCategoryItem;
+  style?: ProductStyleItem;
+  materials: ProductMaterialItem[];
+  finishes: ProductFinishItem[];
+  variants: ProductVariantItem[];
+  productImages: ProductImageItem[];
 };
 
 /**
@@ -331,10 +386,22 @@ export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
  * 客户端组件把它拼回 URL。两者都只经 `productsFilterPath`，不在别处手拼。
  */
 export interface ProductsFilter {
-  /** 系列 URL 键（优先 slug，兼容旧的中文系列名）→ `?series=`。 */
+  /** 类目**代码**（语言无关业务键，如 `HANDLE`）→ `?category=`。 */
+  category?: string | null;
+  /** 风格系列**代码**（如 `MODERN_MINIMAL`）→ `?style=`。 */
+  style?: string | null;
+  /** 结构系列 URL 键（优先 slug，兼容旧的中文系列名）→ `?series=`。 */
   series?: string | null;
-  /** **后端材质代码**（不是显示名）→ `?category=`。 */
-  material?: string | null;
+  /** **后端材质代码**（不是显示名）→ `?material=`；多个用逗号分隔。 */
+  material?: string | readonly string[] | null;
+  /** **后端表面处理代码** → `?finish=`；多个用逗号分隔。 */
+  finish?: string | readonly string[] | null;
+  /** **后端安装方式代码** → `?install=`；多个用逗号分隔。 */
+  install?: string | readonly string[] | null;
+  /** 尺寸下限（mm）→ `?sizeMin=`。 */
+  sizeMin?: number | string | null;
+  /** 尺寸上限（mm）→ `?sizeMax=`。 */
+  sizeMax?: number | string | null;
   /** 关键字搜索 → `?search=`。 */
   search?: string | null;
   /** 排序键（白名单内，见 `lib/products-query.ts#PRODUCT_SORT_OPTIONS`）→ `?sort=`；默认值省略。 */
@@ -347,28 +414,68 @@ export interface ProductsFilter {
 }
 
 /**
+ * 多值筛选参数 → 去重、去空白、保序的代码数组（接受单个字符串或数组）。
+ * 数组写进 URL 时用**逗号分隔**（`code` 是 `[A-Z0-9_]`，不含逗号，安全且 URL 稳定）。
+ */
+function codeList(value: string | readonly string[] | null | undefined): string[] {
+  if (value === null || value === undefined) return [];
+  const raw = typeof value === 'string' ? [value] : value;
+  const out: string[] = [];
+  for (const part of raw) {
+    for (const token of String(part).split(',')) {
+      const code = token.trim();
+      if (code !== '' && !out.includes(code)) out.push(code);
+    }
+  }
+  return out;
+}
+
+/** 数值型筛选参数（尺寸）→ 规范化字符串；非法/空返回空串（不写进 URL）。 */
+function numberText(value: number | string | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  // 空串/纯空白视为"没给"：`Number('')` 与 `Number('  ')` 都是 0，不拦会写成 `?sizeMin=0`。
+  if (typeof value === 'string' && value.trim() === '') return '';
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num < 0) return '';
+  return String(num);
+}
+
+/**
  * 产品列表的筛选 / 分页 / 排序地址 —— **唯一口径**（页内筛选、分页、卡片链接共用）。
  *
- * 为什么必须收敛成一处：`?series=` / `?category=` 这对参数原先只在 `ProductsClient` 的
- * `syncUrl` 里拼过一次，卡片要链到同一个筛选时就会再拼一遍。两处口径一旦漂移，交出来的
+ * 为什么必须收敛成一处：卡片要链到同一个筛选时就会再拼一遍，两处口径一旦漂移，交出来的
  * 是一批"点了没反应"的链接 —— 服务端按 URL 取数，参数名/取值对不上不会报错，只会安静地
  * 显示另一批产品（或全量）。这与 `newsDetailPath` / `caseDetailPath` 是同一条约定。
  *
- * ⚠️ `material` 收的是**后端材质代码**（`product.material`，如 `steel`），不是显示名
- * （`materialName`）—— 与 `/api/products?category=` 的语义同源。传显示名会得到一个
- * 永远匹配不上的 URL。
+ * ⚠️ 维度取值分两类：
+ * - `category`/`style`/`series` 用**代码/slug**（语言无关，可读、可外链），服务端再解析成 id；
+ * - `material`/`finish`/`install` 用**后端代码**（不是显示名）——传显示名会得到一个永远
+ *   匹配不上的 URL。
  *
- * 参数顺序固定（series → category → search → sort → page），保证同一状态只产出一个 URL
- * （`URLSearchParams` 保留插入顺序）。`page <= 1` 与空白值一律省略，不留 `?` 或空参数。
+ * 参数顺序固定（category → style → series → material → finish → install → sizeMin → sizeMax
+ * → search → sort → page），保证同一状态只产出一个 URL（`URLSearchParams` 保留插入顺序）。
+ * `page <= 1` 与空白值一律省略，不留 `?` 或空参数。
  */
 export function productsFilterPath(filter: ProductsFilter = {}): string {
   const params = new URLSearchParams();
+  const category = text(filter.category);
+  const style = text(filter.style);
   const series = text(filter.series);
-  const material = text(filter.material);
+  const material = codeList(filter.material);
+  const finish = codeList(filter.finish);
+  const install = codeList(filter.install);
+  const sizeMin = numberText(filter.sizeMin);
+  const sizeMax = numberText(filter.sizeMax);
   const search = text(filter.search);
   const sort = text(filter.sort);
+  if (category) params.set('category', category);
+  if (style) params.set('style', style);
   if (series) params.set('series', series);
-  if (material) params.set('category', material);
+  if (material.length > 0) params.set('material', material.join(','));
+  if (finish.length > 0) params.set('finish', finish.join(','));
+  if (install.length > 0) params.set('install', install.join(','));
+  if (sizeMin) params.set('sizeMin', sizeMin);
+  if (sizeMax) params.set('sizeMax', sizeMax);
   if (search) params.set('search', search);
   if (sort) params.set('sort', sort);
   // `page` 是 1 起的页码：第 1 页省略（否则同一状态会有 /products 与 /products?page=1 两个地址）。
@@ -413,47 +520,113 @@ export function productDescription(product: CatalogProduct, lang: string): strin
 }
 
 /**
- * 图集：优先多图字段，否则退到封面单图。
+ * 图集：**首选结构化图片**（`productImages`，来自复活的 `product_images` 表，T03 起），
+ * 否则退到遗留 `images`（`image_paths` JSON 镜像）与封面单图。
  * 过滤空串——`<Image src="">` 会让 next/image 抛错并渲染成破图。
+ *
+ * ⚠️ 详情页/卡片取图**必须**走本函数（它优先用结构化图）。遗留的 `images` 是 `image_paths`
+ * JSON 的字符串镜像、只在回滚窗口内保留，直接读它会绕过"图文对照表核对过"的权威来源。
  */
 export function productImages(product: CatalogProduct): string[] {
-  const list = Array.isArray(product.images)
+  const structured = Array.isArray(product.productImages)
+    ? product.productImages.map((image) => text(image.imagePath)).filter((url) => url !== '')
+    : [];
+  if (structured.length > 0) return structured;
+  const legacy = Array.isArray(product.images)
     ? product.images.map(text).filter((url) => url !== '')
     : [];
-  if (list.length > 0) return list;
+  if (legacy.length > 0) return legacy;
   const cover = text(product.imagePath);
   return cover ? [cover] : [];
 }
 
+/**
+ * 多值维度（材质 / 表面处理）的显示名列表：每条按语言取 `translations.name`
+ * → 扁平回退名 → `code`，去重、去空。
+ */
+function labelList(
+  items: readonly { code: string; name: string; translations: Record<string, TranslationEntry> }[],
+  lang: string
+): string[] {
+  const out: string[] = [];
+  for (const item of items ?? []) {
+    const label = pickTranslated(item.translations, lang, 'name') || text(item.name) || text(item.code);
+    if (label !== '' && !out.includes(label)) out.push(label);
+  }
+  return out;
+}
+
+/** 产品类目显示名（按语言取 `category.translations.name`；无类目返回空串）。 */
+export function productCategoryLabel(product: CatalogProduct, lang: string): string {
+  return pickTranslated(product.category?.translations, lang, 'name');
+}
+
+/** 风格系列显示名（按语言取 `style.translations.name`；无风格系列返回空串）。 */
+export function productStyleLabel(product: CatalogProduct, lang: string): string {
+  return pickTranslated(product.style?.translations, lang, 'name');
+}
+
+/** SPU 级材质显示名列表（复合材质拆分后每条一个）。 */
+export function productMaterialLabels(product: CatalogProduct, lang: string): string[] {
+  return labelList(product.materials, lang);
+}
+
+/** SPU 级表面处理/颜色显示名列表（多值拆分后每条一个）。 */
+export function productFinishLabels(product: CatalogProduct, lang: string): string[] {
+  return labelList(product.finishes, lang);
+}
+
+/** 变体的规格原文（去重、去空白、保序）；供尺寸展示与回归测试用。 */
+export function productVariantSizes(product: CatalogProduct): string[] {
+  const out: string[] = [];
+  for (const variant of product.variants ?? []) {
+    const size = text(variant.sizeText);
+    if (size !== '' && !out.includes(size)) out.push(size);
+  }
+  return out;
+}
+
 export interface ProductSpecItem {
   /** 稳定的键，用于 React key，与文案无关。 */
-  key: 'series' | 'material' | 'installation' | 'subtype';
+  key: 'category' | 'series' | 'style' | 'material' | 'finish' | 'installation' | 'subtype';
   label: string;
   value: string;
 }
 
 /**
- * 参数表：顺序固定（系列 → 材质 → 安装方式 → 子类型），缺值的项直接不产出，
- * 避免渲染出空槽（此前详情页是"有则渲染"的散点写法，项数随数据变化且顺序不定）。
+ * 参数表：顺序固定（类目 → 结构系列 → 风格系列 → 材质 → 表面处理 → 安装方式 → 子类型），
+ * 缺值的项直接不产出，避免渲染出空槽（此前详情页是"有则渲染"的散点写法，项数随数据变化且顺序不定）。
  * `t` 用 react-i18next 的 t 函数签名，调用方从 useTranslation() 传入；
- * `lang` 用于取**本地化**的系列名（系列名已迁到翻译表，不再有扁平字段可读）。
+ * `lang` 用于取**本地化**的名称（类目/风格系列/材质/表面处理/结构系列名都已迁到翻译表）。
+ *
+ * ⚠️ 规格/尺寸**不在这里**：它属于变体（SKU）维度，由详情页的变体选择器承载
+ * （`productVariantSizes` / `ProductDetailClient`），否则"选了某规格"与"参数表列出全部规格"会打架。
  */
 export function productSpecs(
   product: CatalogProduct,
   t: (key: string) => string,
   lang: string
 ): ProductSpecItem[] {
+  const materialLabels = productMaterialLabels(product, lang);
+  const finishLabels = productFinishLabels(product, lang);
   const specs: ProductSpecItem[] = [
+    { key: 'category', label: t('products.category'), value: productCategoryLabel(product, lang) },
     {
       key: 'series',
       label: t('productDetail.series'),
       value: pickTranslated(product.seriesTranslations, lang, 'name'),
     },
+    { key: 'style', label: t('products.style'), value: productStyleLabel(product, lang) },
     {
       key: 'material',
       label: t('products.material'),
-      value: text(product.materialName) || text(product.material),
+      // 多值（复合材质）优先；没有结构化材质时回退到遗留的扁平字段（旧 demo 数据）。
+      value:
+        materialLabels.length > 0
+          ? materialLabels.join(' · ')
+          : text(product.materialName) || text(product.material),
     },
+    { key: 'finish', label: t('products.finish'), value: finishLabels.join(' · ') },
     {
       key: 'installation',
       label: t('productDetail.installation'),

@@ -11,17 +11,24 @@ import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 import type { CatalogProduct } from './catalog';
 import {
+  dictOptionLabel,
   findSeriesByKey,
   groupBySeries,
+  productCategoryLabel,
   productDescription,
   productDisplayName,
+  productFinishLabels,
   productImages,
+  productMaterialLabels,
   productsFilterPath,
   productSpecs,
+  productStyleLabel,
+  productVariantSizes,
   seriesDisplayName,
   seriesKeyFromGroup,
   seriesKeyFromProduct,
   seriesLabelFromProduct,
+  type DictOption,
 } from './catalog';
 
 /**
@@ -37,12 +44,21 @@ const BLANK_PRODUCT: Omit<CatalogProduct, 'id'> = {
   installationMethodName: '',
   material: '',
   materialName: '',
+  // `seriesId`/`seriesSlug` 不再是必填（T04：`series_id` 现可空，209 条新导入产品全为 NULL）。
+  // 仍给出默认值，供"有结构系列"的用例就地覆盖。
   seriesId: 1,
   seriesSlug: '',
   seriesTranslations: {},
   subtype: null,
   imagePath: null,
   images: [],
+  // T03 聚合字段：`category`/`style` 是后端可空 ManyToOne（序列化成 null），
+  // 但 openapi-typescript 在 `$ref` 旁丢掉 null，故本地类型只保留"键可能在"（不写 `| null`）；
+  // 其余四项恒为数组（无数据时空数组）。
+  materials: [],
+  finishes: [],
+  variants: [],
+  productImages: [],
 };
 
 /**
@@ -120,6 +136,19 @@ const REQUIRED_PRODUCTS_KEYS = [
   'clearFilters',
   'clearSeries',
   'clearMaterial',
+  // T04 新增筛选维度：类目 / 风格系列 / 表面处理 / 尺寸区间（10 种语言都要有）。
+  'category',
+  'style',
+  'finish',
+  'clearCategory',
+  'clearStyle',
+  'clearFinish',
+  'clearInstall',
+  'clearSize',
+  'sizeRangeLabel',
+  'sizeMinPlaceholder',
+  'sizeMaxPlaceholder',
+  'sizeApply',
   // 列表页服务端化后新增：搜索 / 排序 / 分页 / 空态（见 lib/products-query.ts 与 ProductsClient）
   'searchLabel',
   'searchPlaceholder',
@@ -158,6 +187,9 @@ const REQUIRED_PRODUCT_DETAIL_KEYS = [
   'relatedHint',
   'inquireSeries',
   'seriesInquiryMessage',
+  // T04：变体（SKU）选择器文案。
+  'variantsTitle',
+  'variantDefault',
 ] as const;
 
 describe('i18n 文案完整性（10 种语言）', () => {
@@ -966,6 +998,43 @@ describe('productDescription（描述取值：回退链 + 空值返回空串）'
 });
 
 describe('productImages（图集取值与清洗）', () => {
+  it('优先用结构化 productImages（product_images 表，T03 起）', () => {
+    const result = productImages(
+      p({
+        productImages: [
+          { imagePath: '/struct/a.png', isCover: true },
+          { imagePath: '/struct/b.png', isCover: false },
+        ],
+        images: ['/legacy/x.png'],
+        imagePath: '/legacy/cover.png',
+      })
+    );
+    expect(result).toEqual(['/struct/a.png', '/struct/b.png']);
+  });
+
+  it('结构化图为空时回退遗留 images，再回退封面', () => {
+    expect(productImages(p({ productImages: [], images: ['/legacy/x.png'], imagePath: '/legacy/cover.png' }))).toEqual([
+      '/legacy/x.png',
+    ]);
+    expect(productImages(p({ productImages: [], images: [], imagePath: '/legacy/cover.png' }))).toEqual([
+      '/legacy/cover.png',
+    ]);
+  });
+
+  it('结构化图里的空串被过滤（<Image src=""> 会渲染成破图）', () => {
+    expect(
+      productImages(
+        p({
+          productImages: [
+            { imagePath: '', isCover: true },
+            { imagePath: '/struct/a.png', isCover: false },
+          ],
+          images: [],
+        })
+      )
+    ).toEqual(['/struct/a.png']);
+  });
+
   it('多图优先', () => {
     expect(productImages(p({ images: ['a.png', 'b.png'], imagePath: 'cover.png' }))).toEqual(['a.png', 'b.png']);
   });
@@ -992,12 +1061,14 @@ describe('productImages（图集取值与清洗）', () => {
 describe('productSpecs（参数表顺序与空槽）', () => {
   const fakeT = (key: string) => `label:${key}`;
 
-  it('顺序固定为 系列 → 材质 → 安装方式 → 子类型', () => {
+  it('顺序固定为 类目 → 结构系列 → 风格系列 → 材质 → 表面处理 → 安装方式 → 子类型', () => {
     const specs = productSpecs(
       p({
+        category: { id: 1, code: 'HANDLE', translations: names({ zh: '拉手' }) },
         seriesTranslations: names({ zh: '隐藏式' }),
-        material: 'WO',
-        materialName: '实木',
+        style: { id: 2, code: 'MODERN', translations: names({ zh: '现代简约' }) },
+        materials: [{ code: 'WO', name: '实木', translations: names({ zh: '实木' }) }],
+        finishes: [{ code: 'MATTE', name: '哑光', translations: names({ zh: '哑光' }) }],
         installationMethod: 'CLIP',
         installationMethodName: '卡扣安装',
         subtype: 'Gola C型',
@@ -1005,8 +1076,24 @@ describe('productSpecs（参数表顺序与空槽）', () => {
       fakeT,
       'zh'
     );
-    expect(specs.map((s) => s.key)).toEqual(['series', 'material', 'installation', 'subtype']);
-    expect(specs.map((s) => s.value)).toEqual(['隐藏式', '实木', '卡扣安装', 'Gola C型']);
+    expect(specs.map((s) => s.key)).toEqual([
+      'category',
+      'series',
+      'style',
+      'material',
+      'finish',
+      'installation',
+      'subtype',
+    ]);
+    expect(specs.map((s) => s.value)).toEqual([
+      '拉手',
+      '隐藏式',
+      '现代简约',
+      '实木',
+      '哑光',
+      '卡扣安装',
+      'Gola C型',
+    ]);
   });
 
   it('缺值的项不产出（不渲染空槽）', () => {
@@ -1014,10 +1101,26 @@ describe('productSpecs（参数表顺序与空槽）', () => {
     expect(specs.map((s) => s.key)).toEqual(['series', 'material']);
   });
 
-  it('优先用字典中文名，缺失时退回原始代码', () => {
+  it('材质/安装方式优先用字典名，缺失时退回原始代码', () => {
     const specs = productSpecs(p({ material: 'WO', installationMethod: 'CLIP' }), fakeT, 'zh');
     expect(specs.find((s) => s.key === 'material')?.value).toBe('WO');
     expect(specs.find((s) => s.key === 'installation')?.value).toBe('CLIP');
+  });
+
+  it('结构化材质优先于遗留扁平列（复合材质用 · 连接）', () => {
+    const specs = productSpecs(
+      p({
+        material: 'LEGACY',
+        materialName: '遗留名',
+        materials: [
+          { code: 'WO', name: '实木', translations: names({ zh: '实木' }) },
+          { code: 'MT', name: '金属', translations: names({ zh: '金属' }) },
+        ],
+      }),
+      fakeT,
+      'zh'
+    );
+    expect(specs.find((s) => s.key === 'material')?.value).toBe('实木 · 金属');
   });
 
   it('只有空白字符的值视为缺失', () => {
@@ -1088,36 +1191,154 @@ describe('findSeriesByKey（系列页 URL 键匹配）', () => {
 });
 
 /**
- * 产品列表筛选地址（B12/OP-70）。
+ * T04 新增的多语言维度取值（类目 / 风格系列 / 材质 / 表面处理 / 变体 / 字典项）。
  *
- * 这个函数存在的唯一理由是"口径只能有一处"：页内筛选（`ProductsClient.syncUrl`）与卡片上的
- * 材质链接共用它。写错的代价不是报错，而是**静默失效**——`ProductsClient` 只在筛选值命中
- * 真实数据时才采用 URL 里的参数，对不上的 URL 只会安静地显示全量列表。
+ * 共同口径：都走 `pickTranslated` 的回退链（请求语言 → en → zh，仅 reviewed 可读），
+ * 缺值时返回空串（调用方据此决定"要不要渲染这一项"），绝不渲染字面量 `undefined`。
+ */
+describe('productCategoryLabel / productStyleLabel（可空 ManyToOne）', () => {
+  it('按语言取类目/风格系列名', () => {
+    const product = p({
+      category: { id: 1, code: 'HANDLE', translations: names({ zh: '拉手', en: 'Handle' }) },
+      style: { id: 2, code: 'MODERN', translations: names({ zh: '现代简约', en: 'Modern Minimal' }) },
+    });
+    expect(productCategoryLabel(product, 'zh')).toBe('拉手');
+    expect(productCategoryLabel(product, 'en')).toBe('Handle');
+    expect(productStyleLabel(product, 'ru')).toBe('Modern Minimal'); // 无 ru → 回退 en
+    expect(productStyleLabel(product, 'zh')).toBe('现代简约');
+  });
+
+  it('category/style 不存在时返回空串（不 NPE、不渲染 undefined）', () => {
+    const product = p({});
+    expect(productCategoryLabel(product, 'en')).toBe('');
+    expect(productStyleLabel(product, 'en')).toBe('');
+    expect(productCategoryLabel(product, 'en')).not.toBe('undefined');
+  });
+});
+
+describe('productMaterialLabels / productFinishLabels（多值显示名）', () => {
+  it('每条按语言取 translations.name，缺失回退扁平 name 再回退 code', () => {
+    const product = p({
+      materials: [
+        { code: 'WO', name: '实木', translations: names({ zh: '实木', en: 'Solid Wood' }) },
+        { code: 'MT', name: '金属', translations: {} }, // 无译文 → 回退扁平 name
+        { code: 'GL', name: '', translations: {} }, // 无译文无名字 → 回退 code
+      ],
+    });
+    expect(productMaterialLabels(product, 'zh')).toEqual(['实木', '金属', 'GL']);
+    expect(productMaterialLabels(product, 'en')).toEqual(['Solid Wood', '金属', 'GL']);
+  });
+
+  it('去重且去空（不渲染重复或空槽）', () => {
+    const product = p({
+      finishes: [
+        { code: 'MATTE', name: '哑光', translations: names({ zh: '哑光' }) },
+        { code: 'MATTE', name: '哑光', translations: names({ zh: '哑光' }) },
+        { code: '', name: '', translations: {} },
+      ],
+    });
+    expect(productFinishLabels(product, 'zh')).toEqual(['哑光']);
+  });
+
+  it('空数组返回空数组（无数据时不产生显示项）', () => {
+    expect(productMaterialLabels(p({ materials: [] }), 'zh')).toEqual([]);
+    expect(productFinishLabels(p({ finishes: [] }), 'zh')).toEqual([]);
+  });
+});
+
+describe('productVariantSizes（变体规格原文）', () => {
+  it('取每个变体的 sizeText，去重、去空白、保序', () => {
+    const product = p({
+      variants: [
+        { id: 1, sizeText: '300mm' },
+        { id: 2, sizeText: ' 300mm ' },
+        { id: 3, sizeText: '600mm' },
+        { id: 4, sizeText: '   ' },
+        { id: 5, sizeText: '' },
+      ],
+    });
+    expect(productVariantSizes(product)).toEqual(['300mm', '600mm']);
+  });
+
+  it('无变体返回空数组', () => {
+    expect(productVariantSizes(p({ variants: [] }))).toEqual([]);
+  });
+});
+
+describe('dictOptionLabel（筛选条字典项显示名）', () => {
+  const option = (over: Partial<DictOption> = {}): DictOption => ({
+    id: 1,
+    code: 'STEEL',
+    name: '',
+    translations: {},
+    ...over,
+  });
+
+  it('优先按语言取 translations.name', () => {
+    expect(dictOptionLabel(option({ translations: names({ zh: '不锈钢', en: 'Stainless Steel' }) }), 'en')).toBe(
+      'Stainless Steel'
+    );
+  });
+
+  it('无译文时回退扁平 name，再回退 code（永不为空）', () => {
+    expect(dictOptionLabel(option({ name: '扁平名', translations: {} }), 'en')).toBe('扁平名');
+    expect(dictOptionLabel(option({ code: 'CLIP', name: '', translations: {} }), 'en')).toBe('CLIP');
+  });
+});
+
+/**
+ * 产品列表筛选地址（B12/OP-70，T04 扩成 7 维）。
+ *
+ * 这个函数存在的唯一理由是"口径只能有一处"：页内筛选（`ProductsClient`）、分页、卡片上的
+ * 材质链接共用它。写错的代价不是报错，而是**静默失效**——服务端按 URL 取数，参数名/取值对不上
+ * 只会安静地显示另一批产品（或全量）。
+ *
+ * 维度取值分两类（这是 T04 最容易写错的地方）：
+ * - 单值维度 `category`/`style`/`series` 用**代码/slug**；
+ * - 多值维度 `material`/`finish`/`install` 用**后端代码**（逗号分隔）。
  */
 describe('productsFilterPath（筛选地址唯一口径）', () => {
   it('空筛选回到裸路径，不留下 "?" 或空参数', () => {
     expect(productsFilterPath()).toBe('/products');
     expect(productsFilterPath({})).toBe('/products');
-    expect(productsFilterPath({ series: null, material: null })).toBe('/products');
-    expect(productsFilterPath({ series: '', material: '' })).toBe('/products');
-    expect(productsFilterPath({ series: '   ', material: '\t' })).toBe('/products');
+    expect(productsFilterPath({ category: null, style: null, series: null })).toBe('/products');
+    expect(productsFilterPath({ category: '', style: '', series: '' })).toBe('/products');
+    expect(productsFilterPath({ category: '   ', style: '\t', series: '' })).toBe('/products');
+    expect(productsFilterPath({ material: [], finish: [], install: [] })).toBe('/products');
+    expect(productsFilterPath({ material: '', finish: '  ', install: null })).toBe('/products');
   });
 
-  it('材质参数叫 category（不是 material）——与后端 /api/products?category= 对齐', () => {
-    expect(productsFilterPath({ material: 'steel' })).toBe('/products?category=steel');
-    // 参数名写错的话页面照样渲染，只是筛选不生效，所以这条必须钉死。
-    expect(productsFilterPath({ material: 'steel' })).not.toContain('material=');
-  });
-
-  it('系列参数叫 series，两个筛选可同时存在且顺序稳定（series 在前）', () => {
+  it('单值维度用代码：category / style / series', () => {
+    expect(productsFilterPath({ category: 'HANDLE' })).toBe('/products?category=HANDLE');
+    expect(productsFilterPath({ style: 'MODERN_MINIMAL' })).toBe('/products?style=MODERN_MINIMAL');
     expect(productsFilterPath({ series: 'one-bar' })).toBe('/products?series=one-bar');
-    expect(productsFilterPath({ series: 'one-bar', material: 'steel' })).toBe(
-      '/products?series=one-bar&category=steel',
-    );
-    // 顺序固定：反过来传也要得到同一个字符串，否则同一状态会产出两个 URL。
-    expect(productsFilterPath({ material: 'steel', series: 'one-bar' })).toBe(
-      '/products?series=one-bar&category=steel',
-    );
+  });
+
+  it('多值维度用后端代码：material / finish / install（不是显示名）', () => {
+    expect(productsFilterPath({ material: 'steel' })).toBe('/products?material=steel');
+    expect(productsFilterPath({ finish: 'matte' })).toBe('/products?finish=matte');
+    expect(productsFilterPath({ install: 'CLIP' })).toBe('/products?install=CLIP');
+    // 参数名写错的话页面照样渲染，只是筛选不生效，所以这条必须钉死。
+    expect(productsFilterPath({ material: 'steel' })).not.toContain('category=');
+  });
+
+  it('多值参数：数组与逗号串等价，去重、去空白、保序', () => {
+    const path = productsFilterPath({ material: ['steel', 'wood'] });
+    const qs = new URLSearchParams(path.split('?')[1]);
+    expect(qs.get('material')).toBe('steel,wood');
+    // 单个逗号串与数组产出同一个 URL（同一状态只产出一个地址）。
+    expect(productsFilterPath({ material: 'steel,wood' })).toBe(path);
+    expect(productsFilterPath({ material: ['steel', ' steel ', 'wood', ''] })).toBe(path);
+  });
+
+  it('尺寸区间：sizeMin / sizeMax 只在有非负数值时出现', () => {
+    expect(productsFilterPath({ sizeMin: 100, sizeMax: 500 })).toBe('/products?sizeMin=100&sizeMax=500');
+    expect(productsFilterPath({ sizeMin: 100 })).toBe('/products?sizeMin=100');
+    expect(productsFilterPath({ sizeMin: null, sizeMax: null })).toBe('/products');
+    expect(productsFilterPath({ sizeMin: '' })).toBe('/products');
+    expect(productsFilterPath({ sizeMin: '  ' })).toBe('/products');
+    expect(productsFilterPath({ sizeMin: -5 })).toBe('/products');
+    expect(productsFilterPath({ sizeMin: Number.NaN })).toBe('/products');
   });
 
   it('值做 URL 编码（中文系列名是旧链接的合法形态）', () => {
@@ -1137,7 +1358,7 @@ describe('productsFilterPath（筛选地址唯一口径）', () => {
     expect(productsFilterPath({ search: '   ' })).toBe('/products');
   });
 
-  it('排序参数叫 sort；页码参数叫 page，且只在 >0 的整数时出现', () => {
+  it('排序参数叫 sort；页码参数叫 page，且只在 >1 的整数时出现', () => {
     expect(productsFilterPath({ sort: 'code' })).toBe('/products?sort=code');
     expect(productsFilterPath({ page: 2 })).toBe('/products?page=2');
     // 第 1 页是默认值，不写进 URL（否则同一状态会有 /products 与 /products?page=1 两个地址）。
@@ -1149,18 +1370,38 @@ describe('productsFilterPath（筛选地址唯一口径）', () => {
     expect(productsFilterPath({ page: 2.7 })).toBe('/products?page=2');
   });
 
-  it('五个参数同时存在时顺序稳定：series → category → search → sort → page', () => {
+  it('全部维度同时存在时顺序稳定：category → style → series → material → finish → install → sizeMin → sizeMax → search → sort → page', () => {
     const path = productsFilterPath({
       page: 3,
       sort: 'code',
       search: 'hinge',
+      install: 'CLIP',
+      finish: 'matte',
       material: 'steel',
       series: 'one-bar',
+      style: 'MODERN_MINIMAL',
+      category: 'HANDLE',
+      sizeMin: 100,
+      sizeMax: 500,
     });
-    expect(path).toBe('/products?series=one-bar&category=steel&search=hinge&sort=code&page=3');
+    expect(path).toBe(
+      '/products?category=HANDLE&style=MODERN_MINIMAL&series=one-bar&material=steel&finish=matte&install=CLIP&sizeMin=100&sizeMax=500&search=hinge&sort=code&page=3'
+    );
     // 逆序传入也必须得到同一个字符串，否则同一状态会产出两个 URL。
     expect(
-      productsFilterPath({ series: 'one-bar', material: 'steel', search: 'hinge', sort: 'code', page: 3 })
+      productsFilterPath({
+        sizeMax: 500,
+        sizeMin: 100,
+        install: 'CLIP',
+        finish: 'matte',
+        material: 'steel',
+        series: 'one-bar',
+        style: 'MODERN_MINIMAL',
+        category: 'HANDLE',
+        search: 'hinge',
+        sort: 'code',
+        page: 3,
+      })
     ).toBe(path);
   });
 });

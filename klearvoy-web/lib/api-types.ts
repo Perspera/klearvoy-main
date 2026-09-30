@@ -465,9 +465,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getAll_2"];
+        get: operations["getAll_5"];
         put?: never;
-        post: operations["create_2"];
+        post: operations["create_5"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/installation-methods/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin_6"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -482,9 +498,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_2"];
+        put: operations["update_5"];
         post?: never;
-        delete: operations["delete_2"];
+        delete: operations["delete_5"];
         options?: never;
         head?: never;
         patch?: never;
@@ -497,9 +513,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getAll_1"];
+        get: operations["getAll_4"];
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_4"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin_5"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -514,9 +546,105 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["update_1"];
+        put: operations["update_4"];
         post?: never;
-        delete: operations["delete_1"];
+        delete: operations["delete_4"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAll_3"];
+        put?: never;
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-categories/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_3"];
+        post?: never;
+        delete: operations["delete_3"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAll_2"];
+        put?: never;
+        post: operations["create_2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-styles/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/product-styles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_2"];
+        post?: never;
+        delete: operations["delete_2"];
         options?: never;
         head?: never;
         patch?: never;
@@ -545,7 +673,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["listAllAdmin_1"];
+        get: operations["listAllAdmin_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -833,6 +961,54 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get: operations["getAll_1"];
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/admin/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAllAdmin_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["update_1"];
+        post?: never;
+        delete: operations["delete_1"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/surface-finishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         get: operations["getAll"];
         put?: never;
         post: operations["create"];
@@ -842,7 +1018,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/series/admin/list": {
+    "/api/surface-finishes/admin/list": {
         parameters: {
             query?: never;
             header?: never;
@@ -858,7 +1034,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/series/{id}": {
+    "/api/surface-finishes/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -969,8 +1145,32 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
+        ApiResponseListProductCategoryResponse: {
+            data?: components["schemas"]["ProductCategoryResponse"][];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseListProductStyleResponse: {
+            data?: components["schemas"]["ProductStyleResponse"][];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseListSeriesResponse: {
             data?: components["schemas"]["SeriesResponse"][];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseListSurfaceFinishResponse: {
+            data?: components["schemas"]["SurfaceFinishResponse"][];
             description?: string;
             message?: string;
             path?: string;
@@ -1067,8 +1267,24 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
+        ApiResponseProductCategoryResponse: {
+            data?: components["schemas"]["ProductCategoryResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseProductResponse: {
             data?: components["schemas"]["ProductResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseProductStyleResponse: {
+            data?: components["schemas"]["ProductStyleResponse"];
             description?: string;
             message?: string;
             path?: string;
@@ -1085,6 +1301,14 @@ export interface components {
         };
         ApiResponseSettingsResponse: {
             data?: components["schemas"]["SettingsResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseSurfaceFinishResponse: {
+            data?: components["schemas"]["SurfaceFinishResponse"];
             description?: string;
             message?: string;
             path?: string;
@@ -1205,8 +1429,15 @@ export interface components {
             /** Format: int64 */
             id?: number;
             name?: string;
+            translations?: {
+                [key: string]: components["schemas"]["DictTranslationResponse"];
+            };
             /** Format: int64 */
             version?: number;
+        };
+        DictTranslationResponse: {
+            name?: string;
+            reviewStatus?: string;
         };
         DictUpdateRequest: {
             code?: string;
@@ -1453,6 +1684,22 @@ export interface components {
             sort?: components["schemas"]["SortObject"];
             unpaged?: boolean;
         };
+        ProductCategoryResponse: {
+            code?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            translations?: {
+                [key: string]: components["schemas"]["ProductCategoryTranslationResponse"];
+            };
+            /** Format: int64 */
+            version?: number;
+        };
+        ProductCategoryTranslationResponse: {
+            name?: string;
+            reviewStatus?: string;
+        };
         ProductCreateRequest: {
             companyCode: string;
             creator: string;
@@ -1469,11 +1716,48 @@ export interface components {
                 [key: string]: components["schemas"]["ProductTranslationRequest"];
             };
         };
+        ProductFinishResponse: {
+            code?: string;
+            /** Format: int64 */
+            finishId?: number;
+            name?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            sourceToken?: string | null;
+            translations?: {
+                [key: string]: components["schemas"]["SurfaceFinishTranslationResponse"];
+            };
+        };
+        ProductImageResponse: {
+            altText?: string | null;
+            /** Format: int64 */
+            id?: number;
+            imagePath?: string;
+            isCover?: boolean;
+            /** Format: int32 */
+            sortOrder?: number | null;
+            /** Format: int64 */
+            variantId?: number | null;
+        };
+        ProductMaterialResponse: {
+            code?: string;
+            /** Format: int64 */
+            materialId?: number;
+            name?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            sourceToken?: string | null;
+            translations?: {
+                [key: string]: components["schemas"]["DictTranslationResponse"];
+            };
+        };
         ProductResponse: {
+            category?: components["schemas"]["ProductCategoryResponse"];
             companyCode?: string;
             /** Format: date-time */
             createdAt?: string;
             creator?: string;
+            finishes?: components["schemas"]["ProductFinishResponse"][];
             /** Format: int64 */
             id?: number;
             imagePath?: string | null;
@@ -1482,6 +1766,8 @@ export interface components {
             installationMethodName?: string;
             material?: string;
             materialName?: string;
+            materials?: components["schemas"]["ProductMaterialResponse"][];
+            productImages?: components["schemas"]["ProductImageResponse"][];
             remark?: string | null;
             /** Format: int64 */
             seriesId?: number;
@@ -1489,15 +1775,39 @@ export interface components {
             seriesTranslations?: {
                 [key: string]: components["schemas"]["SeriesTranslationResponse"];
             };
+            shtModel?: string | null;
             status?: string;
+            style?: components["schemas"]["ProductStyleResponse"];
             subtype?: string | null;
             translations?: {
                 [key: string]: components["schemas"]["ProductTranslationResponse"];
             };
             /** Format: date-time */
             updatedAt?: string | null;
+            variants?: components["schemas"]["ProductVariantResponse"][];
             /** Format: int64 */
             version?: number;
+        };
+        ProductStyleResponse: {
+            code?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            translations?: {
+                [key: string]: components["schemas"]["ProductStyleTranslationResponse"];
+            };
+            /** Format: int64 */
+            version?: number;
+        };
+        ProductStyleTranslationResponse: {
+            description?: string | null;
+            designFeatures?: string | null;
+            name?: string;
+            pricePositioning?: string | null;
+            reviewStatus?: string;
+            styleKeywords?: string | null;
+            targetCustomers?: string | null;
         };
         ProductTranslationRequest: {
             description?: string;
@@ -1524,6 +1834,23 @@ export interface components {
             };
             /** Format: int64 */
             version?: number;
+        };
+        ProductVariantResponse: {
+            heightMm?: number | null;
+            /** Format: int64 */
+            id?: number;
+            installMethodCode?: string | null;
+            isDefault?: boolean;
+            lengthMm?: number | null;
+            needsReview?: boolean;
+            sizeText?: string | null;
+            /** Format: int32 */
+            sortOrder?: number;
+            thicknessMm?: number | null;
+            variantCode?: string | null;
+            /** Format: int64 */
+            version?: number;
+            widthMm?: number | null;
         };
         RegisterRequest: {
             company?: string;
@@ -1593,6 +1920,40 @@ export interface components {
             empty?: boolean;
             sorted?: boolean;
             unsorted?: boolean;
+        };
+        SurfaceFinishResponse: {
+            code?: string;
+            /** Format: int64 */
+            id?: number;
+            /** Format: int32 */
+            sortOrder?: number;
+            translations?: {
+                [key: string]: components["schemas"]["SurfaceFinishTranslationResponse"];
+            };
+            /** Format: int64 */
+            version?: number;
+        };
+        SurfaceFinishTranslationResponse: {
+            name?: string;
+            reviewStatus?: string;
+        };
+        TaxonomyDictRequest: {
+            code?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            translations?: {
+                [key: string]: components["schemas"]["TaxonomyTranslationRequest"];
+            };
+            /** Format: int64 */
+            version?: number;
+        };
+        TaxonomyTranslationRequest: {
+            description?: string;
+            designFeatures?: string;
+            name?: string;
+            pricePositioning?: string;
+            styleKeywords?: string;
+            targetCustomers?: string;
         };
         TranslationGenerationResponse: {
             failed?: {
@@ -2574,7 +2935,7 @@ export interface operations {
             };
         };
     };
-    getAll_2: {
+    getAll_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -2594,7 +2955,7 @@ export interface operations {
             };
         };
     };
-    create_2: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -2618,7 +2979,27 @@ export interface operations {
             };
         };
     };
-    update_2: {
+    listAllAdmin_6: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDictResponse"];
+                };
+            };
+        };
+    };
+    update_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -2644,7 +3025,7 @@ export interface operations {
             };
         };
     };
-    delete_2: {
+    delete_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -2666,7 +3047,7 @@ export interface operations {
             };
         };
     };
-    getAll_1: {
+    getAll_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -2686,7 +3067,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -2710,7 +3091,27 @@ export interface operations {
             };
         };
     };
-    update_1: {
+    listAllAdmin_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListDictResponse"];
+                };
+            };
+        };
+    };
+    update_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -2736,7 +3137,231 @@ export interface operations {
             };
         };
     };
-    delete_1: {
+    delete_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getAll_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListProductCategoryResponse"];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProductCategoryResponse"];
+                };
+            };
+        };
+    };
+    listAllAdmin_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListProductCategoryResponse"];
+                };
+            };
+        };
+    };
+    update_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProductCategoryResponse"];
+                };
+            };
+        };
+    };
+    delete_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getAll_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListProductStyleResponse"];
+                };
+            };
+        };
+    };
+    create_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProductStyleResponse"];
+                };
+            };
+        };
+    };
+    listAllAdmin_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListProductStyleResponse"];
+                };
+            };
+        };
+    };
+    update_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseProductStyleResponse"];
+                };
+            };
+        };
+    };
+    delete_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -2767,7 +3392,14 @@ export interface operations {
                 sortDir?: string;
                 search?: string;
                 category?: string;
+                categoryId?: number;
+                styleId?: number;
                 seriesId?: number;
+                materialCodes?: string[];
+                finishCodes?: string[];
+                installCodes?: string[];
+                sizeMin?: number;
+                sizeMax?: number;
             };
             header?: never;
             path?: never;
@@ -2810,7 +3442,7 @@ export interface operations {
             };
         };
     };
-    listAllAdmin_1: {
+    listAllAdmin_2: {
         parameters: {
             query?: {
                 page?: number;
@@ -2819,7 +3451,14 @@ export interface operations {
                 sortDir?: string;
                 search?: string;
                 category?: string;
+                categoryId?: number;
+                styleId?: number;
                 seriesId?: number;
+                materialCodes?: string[];
+                finishCodes?: string[];
+                installCodes?: string[];
+                sizeMin?: number;
+                sizeMax?: number;
             };
             header?: never;
             path?: never;
@@ -3261,7 +3900,7 @@ export interface operations {
             };
         };
     };
-    getAll: {
+    getAll_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3281,7 +3920,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3305,7 +3944,7 @@ export interface operations {
             };
         };
     };
-    listAllAdmin: {
+    listAllAdmin_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3325,7 +3964,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -3347,6 +3986,118 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseSeriesResponse"];
+                };
+            };
+        };
+    };
+    delete_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListSurfaceFinishResponse"];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSurfaceFinishResponse"];
+                };
+            };
+        };
+    };
+    listAllAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListSurfaceFinishResponse"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxonomyDictRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseSurfaceFinishResponse"];
                 };
             };
         };

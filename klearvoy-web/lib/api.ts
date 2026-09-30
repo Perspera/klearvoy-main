@@ -14,9 +14,16 @@ import type {
   AssertTrue,
   Contract,
   IsAssignable,
+  ProductCategoryItem,
+  ProductFinishItem,
+  ProductImageItem,
+  ProductMaterialItem,
+  ProductStyleItem,
   ProductTranslationEntry,
+  ProductVariantItem,
   Schemas,
   SeriesTranslationEntry,
+  SurfaceFinishTranslationEntry,
 } from './contract';
 // 仅类型引用（`import type` 会被 `tsc` 擦除，不产生运行时耦合）：系列字典的形状与前台
 // `lib/catalog.ts#SeriesItem` 是同一份，复用而不重抄。管理端还要用 `version`（乐观锁令牌），
@@ -118,6 +125,15 @@ type UserResponse = Contract<
  * 只是去掉了 `status`/`creator`/`remark`/`version` 与两个时间戳）。两边不一致的症状是
  * "同一个后端字段在管理端是必填、在前台是可空"，而且只在把一份对象传给另一边的函数时才报错，
  * 很难一眼看出根因——本轮就是靠 `tsc` 撞出来的。
+ *
+ * ⚠️ **`seriesId` / `seriesSlug` 已从必填名单移除**（T04）：`series_id` 现在可空
+ * （2026 导入的 209 条产品全为 NULL），后端对无结构系列的产品把它们序列化成 `null`
+ * （DTO 上没标 `@Schema(nullable = true)`，故契约里仍是 `number`/`string` 可选、而非 `| null`）。
+ * 声明成必填 `number` 就是**假声明**，故这里只保留"键可能在"，取值一律 `?? null` 兜底。
+ *
+ * ⚠️ **T03 新增聚合字段**：`category`/`style`（可空 ManyToOne）、`materials`/`finishes`
+ * （SPU 级多对多）、`variants`（SKU 层）、`productImages`（复活的 `product_images` 结构化图）。
+ * 它们恒为数组/对象，故列为必填并在本地重包（嵌套 `translations` 的 `$ref` 会被生成器降级）。
  */
 type ProductResponse = Omit<
   Contract<
@@ -128,18 +144,34 @@ type ProductResponse = Omit<
     | 'installationMethodName'
     | 'material'
     | 'materialName'
-    | 'seriesId'
-    | 'seriesSlug'
     | 'subtype'
     | 'imagePath'
     | 'images'
     | 'createdAt'
     | 'updatedAt'
   >,
-  'translations' | 'seriesTranslations'
+  | 'translations'
+  | 'seriesTranslations'
+  | 'category'
+  | 'style'
+  | 'materials'
+  | 'finishes'
+  | 'variants'
+  | 'productImages'
 > & {
   translations: Record<string, ProductTranslationEntry>;
   seriesTranslations: Record<string, SeriesTranslationEntry>;
+  // ⚠️ `category`/`style` 是**可空** ManyToOne（无类目/风格系列时后端序列化成 null）。
+  // 契约里写成 `{"type":"null","$ref":…}`，但 `openapi-typescript` 遇到"`type` 与 `$ref` 并存"
+  // 会**丢掉 null**、只生成 `category?: ProductCategoryResponse`——所以这里**不能**手写 `| null`
+  // （那是本地假声明，会让 `PaginationContractAnchor` 的结构兼容断言报错），
+  // 与 `seriesId`/`seriesSlug` 同一取向：只保留"键可能在"，取值一律 `?.`/`?? null` 兜底。
+  category?: ProductCategoryItem;
+  style?: ProductStyleItem;
+  materials: ProductMaterialItem[];
+  finishes: ProductFinishItem[];
+  variants: ProductVariantItem[];
+  productImages: ProductImageItem[];
 };
 
 /**
@@ -207,6 +239,20 @@ type SeriesUpdateRequest = Contract<Schemas['SeriesUpdateRequest'], 'version'>;
  * 成 `{ code; name }[]`（**丢了 `id`**），后台只能靠断言把 `id` 捞回来——正是本次要消灭的形态。
  */
 type DictItemResponse = Contract<Schemas['DictResponse'], 'id' | 'code' | 'name'>;
+
+/**
+ * 表面处理/颜色字典项（`GET /api/surface-finishes`）。
+ *
+ * 与 `ProductCategoryItem`/`ProductStyleItem` 同范式（主表 `code` + `translations` 多语言），
+ * 但**不能**复用 `ProductFinishItem`：后者是产品↔表面处理的多对多条目（含 `finishId`/`sourceToken`），
+ * 与本字典项（`id`/`sortOrder`/`version`）不是同一个 schema。名称恒在 `translations`（主表无名称列）。
+ */
+type SurfaceFinishDictItem = Omit<
+  Contract<Schemas['SurfaceFinishResponse'], 'id' | 'code' | 'sortOrder' | 'version'>,
+  'translations'
+> & {
+  translations: Record<string, SurfaceFinishTranslationEntry>;
+};
 
 type ContactResponse = Contract<
   Schemas['ContactResponse'],
@@ -668,6 +714,32 @@ class ApiClient {
         return this.handleResponse<DictItemResponse[]>(response);
     }
 
+    // T03/T04：类目 / 风格系列 / 表面处理三个新字典（公开读，只回 reviewed 译文）。
+    // 与 `getSeries`/`getMaterials` 同取向——形状直接复用契约收窄类型，不手抄。
+    async getProductCategories(): Promise<ApiResponse<ProductCategoryItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/product-categories`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<ProductCategoryItem[]>(response);
+    }
+
+    async getProductStyles(): Promise<ApiResponse<ProductStyleItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/product-styles`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<ProductStyleItem[]>(response);
+    }
+
+    async getSurfaceFinishes(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/surface-finishes`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<SurfaceFinishDictItem[]>(response);
+    }
+
     async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
         const response = await this.request(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
             method: 'GET',
@@ -887,4 +959,4 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
-export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, SeriesCreateRequest, SeriesUpdateRequest, DictItemResponse, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, DownloadUrlResponse, SettingsResponse, SettingItem };
+export type { ApiResponse, LoginRequest, RegisterRequest, UserResponse, LoginResponse, ProductResponse, ProductCreateRequest, ProductUpdateRequest, SeriesCreateRequest, SeriesUpdateRequest, DictItemResponse, ContactResponse, ContactCreateRequest, ContactReplyRequest, PageResponse, FileResponse, BatchUploadResponse, DownloadUrlResponse, SettingsResponse, SettingItem, ProductCategoryItem, ProductStyleItem, SurfaceFinishDictItem, ProductMaterialItem, ProductFinishItem, ProductVariantItem, ProductImageItem };

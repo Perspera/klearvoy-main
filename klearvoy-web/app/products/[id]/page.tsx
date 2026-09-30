@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
-import { productDescription, productDisplayName, productImages, seriesLabelFromProduct } from '@/lib/catalog';
+import { productDescription, productDisplayName, productImages, productMaterialLabels, seriesLabelFromProduct } from '@/lib/catalog';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
@@ -108,8 +108,9 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  // 获取同系列相关产品（OP-71：改为后端按 seriesId 分页查询，不再拉全量 500 条）
-  const relatedProducts = (await getRelatedProducts(product.seriesId))
+  // 获取同系列相关产品（OP-71：改为后端按 seriesId 分页查询，不再拉全量 500 条）。
+  // `seriesId` 现在可空（2026 导入的产品无结构系列）→ 缺失时不查相关产品。
+  const relatedProducts = (await getRelatedProducts(product.seriesId ?? null))
     .filter((p) => p.id !== product.id)
     .slice(0, 4);
 
@@ -138,9 +139,12 @@ export default async function ProductDetailPage({
   // Product 结构化数据：只声明页面上真实可见的信息（名称/编码/图片/系列/材质/安装方式）。
   // 字段名保持 schema.org 惯例（description/sku），不随页面语言切换——这是给机器读的；
   // 其中的文案值按 cookie 语言取，与可见内容一致。
+  // 材质优先用结构化的 `materials`（复合材质拆分后的本地化名），回退遗留扁平列。
+  const materialName =
+    productMaterialLabels(product, lang).join(' · ') || product.materialName || product.material;
   const specsText = [
     seriesName,
-    product.materialName || product.material,
+    materialName,
     product.installationMethodName || product.installationMethod,
   ]
     .map((v) => (v || '').trim())

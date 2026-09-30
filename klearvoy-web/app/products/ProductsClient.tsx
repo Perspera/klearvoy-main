@@ -7,10 +7,12 @@ import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import type { ProductResponse } from '@/lib/api';
 import {
+  dictOptionLabel,
   productDisplayName,
   productsFilterPath,
   seriesDisplayName,
   seriesKeyFromGroup,
+  type DictOption,
   type ProductsFilter,
   type SeriesItem,
 } from '@/lib/catalog';
@@ -21,12 +23,6 @@ import { ChevronEnd, ChevronStart, Cube, MagnifyingGlass, Warning, XMark } from 
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
-/** 材质筛选项：`code` 是后端材质码（URL 用它），`name` 是显示名。 */
-export interface MaterialOption {
-  code: string;
-  name: string;
-}
-
 interface ProductsClientProps {
   products: ProductResponse[];
   totalElements: number;
@@ -34,16 +30,36 @@ interface ProductsClientProps {
   /** 当前页码（**1 起**，与 URL `?page=` 同口径；服务端已把后端 0 起 index 转成 1 起）。 */
   page: number;
   search: string;
-  /** 已解析的当前系列 slug（解析不到时为 null）。 */
+  /** 已采用的类目代码（字典里没有时为 null）。 */
+  activeCategory: string | null;
+  /** 已采用的风格系列代码。 */
+  activeStyle: string | null;
+  /** 已解析的当前结构系列 slug（解析不到时为 null）。 */
   activeSeries: string | null;
-  /** 已采用的当前材质代码（字典里没有时为 null）。 */
-  activeMaterial: string | null;
+  /** 已采用的材质代码（多值）。 */
+  activeMaterial: string[];
+  /** 已采用的表面处理代码（多值）。 */
+  activeFinish: string[];
+  /** 已采用的安装方式代码（多值）。 */
+  activeInstall: string[];
+  /** 已采用的尺寸下限（mm）。 */
+  activeSizeMin: number | null;
+  /** 已采用的尺寸上限（mm）。 */
+  activeSizeMax: number | null;
   /** 当前排序键（白名单内，见 PRODUCT_SORT_OPTIONS）。 */
   sort: string;
-  /** 系列筛选选项（来自 `GET /api/series`，不再从产品数组里推）。 */
+  /** 类目筛选选项（来自 `GET /api/product-categories`）。 */
+  categoryOptions: DictOption[];
+  /** 风格系列筛选选项（来自 `GET /api/product-styles`）。 */
+  styleOptions: DictOption[];
+  /** 结构系列筛选选项（来自 `GET /api/series`）。 */
   seriesOptions: SeriesItem[];
-  /** 材质筛选选项（来自 `GET /api/materials`，不再从产品数组里推）。 */
-  materialOptions: MaterialOption[];
+  /** 材质筛选选项（来自 `GET /api/materials`）。 */
+  materialOptions: DictOption[];
+  /** 表面处理筛选选项（来自 `GET /api/surface-finishes`）。 */
+  finishOptions: DictOption[];
+  /** 安装方式筛选选项（来自 `GET /api/installation-methods`）。 */
+  installOptions: DictOption[];
   fetchError?: string;
 }
 
@@ -54,9 +70,9 @@ interface ProductsClientProps {
  * 交互走**真实导航**（`router.push`）改写 URL → 服务端重新取数。因此浏览器前进/后退天然可用，
  * 页面状态与 URL 不可能不一致。
  *
- * 为什么不再用 `window.history.pushState`（OP-63 的旧实现）：那样写 URL 但不触发服务端取数，
- * 于是筛选只能在**已经全量拉下来的产品数组**上做——产品数一旦超过一次拉取的上限（`size=500`）
- * 就静默漏数据。改成真实导航后，筛选/分页/搜索都下推到 DB，数量不再有上限。
+ * 七个筛选维度：类目 / 结构系列 / 风格系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间。
+ * 单值维度（类目/结构系列/风格系列）点选即替换、点"All"清除；多值维度（材质/表面处理/安装方式）
+ * **点选切换**（再点取消），拼进 URL 时用逗号分隔（口径见 `lib/catalog.ts#productsFilterPath`）。
  */
 export default function ProductsClient({
   products,
@@ -64,50 +80,85 @@ export default function ProductsClient({
   totalPages,
   page,
   search,
+  activeCategory,
+  activeStyle,
   activeSeries,
   activeMaterial,
+  activeFinish,
+  activeInstall,
+  activeSizeMin,
+  activeSizeMax,
   sort,
+  categoryOptions,
+  styleOptions,
   seriesOptions,
   materialOptions,
+  finishOptions,
+  installOptions,
   fetchError,
 }: ProductsClientProps) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const lang = i18n.language;
 
-  // 系列/材质选项：键用于 URL（slug / 后端材质码），显示名按当前语言取（系列名已迁到翻译表）。
+  // 字典项 → chips（键用于 URL，显示名按当前语言取）。
+  const categoryChips = categoryOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
+  const styleChips = styleOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
   const seriesChips = seriesOptions
     .map((option) => ({ key: seriesKeyFromGroup(option), label: seriesDisplayName(option, lang) }))
     .filter((chip) => chip.key !== '' && chip.label !== '');
-  const materialChips = materialOptions.map((option) => ({
-    key: option.code,
-    label: option.name || option.code,
-  }));
+  const materialChips = materialOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
+  const finishChips = finishOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
+  const installChips = installOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
 
   /**
-   * 把一次交互写进地址栏并触发服务端重新取数。
-   *
-   * 拼接一律交给 `lib/catalog.ts#productsFilterPath`（**唯一口径**：卡片上的材质链接、系列链接、
-   * 分页链接都用它）。这里只决定"带上哪些当前状态"——除被改动的维度外全部保留，且**换筛选/排序/
-   * 搜索时回到第 1 页**（`page: null`），否则会停在一个新结果集里不存在的页码上。
+   * 当前筛选状态（除 `page` 外全带），供所有链接/跳转共用。
+   * `sort` 为默认值时省略（保持 URL 干净）。
    */
-  const go = (over: Partial<ProductsFilter>) => {
-    router.push(
-      productsFilterPath({
-        series: activeSeries,
-        material: activeMaterial,
-        search,
-        sort: sort === DEFAULT_PRODUCT_SORT ? null : sort,
-        page: null,
-        ...over,
-      })
-    );
+  const baseFilter: ProductsFilter = {
+    category: activeCategory,
+    style: activeStyle,
+    series: activeSeries,
+    material: activeMaterial,
+    finish: activeFinish,
+    install: activeInstall,
+    sizeMin: activeSizeMin,
+    sizeMax: activeSizeMax,
+    search,
+    sort: sort === DEFAULT_PRODUCT_SORT ? null : sort,
   };
+
+  /**
+   * 生成一个筛选/分页链接：默认**回到第 1 页**（换筛选后停在新结果集里不存在的页码是静默漏数据），
+   * 分页链接通过 `over.page` 显式覆盖。
+   */
+  const hrefFor = (over: Partial<ProductsFilter> = {}) =>
+    productsFilterPath({ ...baseFilter, page: null, ...over });
+
+  /** 走真实导航改写 URL（搜索、排序、尺寸区间用）。 */
+  const go = (over: Partial<ProductsFilter>) => router.push(hrefFor(over));
+
+  /** 多值维度切换：已选则移除、未选则追加（保序）。 */
+  const toggleCode = (codes: string[], code: string): string[] =>
+    codes.includes(code) ? codes.filter((existing) => existing !== code) : [...codes, code];
 
   const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get('search');
     go({ search: typeof value === 'string' ? value.trim() : '' });
+  };
+
+  /** 尺寸输入 → 非负数值；空/非法 → null（= 该端点不生效）。 */
+  const sizeValue = (value: FormDataEntryValue | null): number | null => {
+    if (typeof value !== 'string' || value.trim() === '') return null;
+    const num = Number(value);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+
+  const submitSize = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    go({ sizeMin: sizeValue(data.get('sizeMin')), sizeMax: sizeValue(data.get('sizeMax')) });
   };
 
   const handleCustomize = (product: ProductResponse) => {
@@ -117,7 +168,16 @@ export default function ProductsClient({
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
   };
 
-  const hasFilters = activeSeries !== null || activeMaterial !== null || search !== '';
+  const hasFilters =
+    activeCategory !== null ||
+    activeStyle !== null ||
+    activeSeries !== null ||
+    activeMaterial.length > 0 ||
+    activeFinish.length > 0 ||
+    activeInstall.length > 0 ||
+    activeSizeMin !== null ||
+    activeSizeMax !== null ||
+    search !== '';
   const showError = Boolean(fetchError) && products.length === 0;
   const showNoResults = !fetchError && products.length === 0 && hasFilters;
   const showEmpty = !fetchError && products.length === 0 && !hasFilters;
@@ -126,8 +186,20 @@ export default function ProductsClient({
   const chipOn = 'bg-zinc-900 text-white';
   // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
   const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
-  const activeMaterialLabel = materialChips.find((m) => m.key === activeMaterial)?.label ?? activeMaterial;
-  const activeSeriesLabel = seriesChips.find((s) => s.key === activeSeries)?.label ?? activeSeries;
+
+  // 已选值 → 显示名（用于"分项清除"区）。
+  const labelFor = (chips: { key: string; label: string }[], key: string) =>
+    chips.find((chip) => chip.key === key)?.label ?? key;
+  const activeMaterialLabels = activeMaterial.map((code) => labelFor(materialChips, code));
+  const activeFinishLabels = activeFinish.map((code) => labelFor(finishChips, code));
+  const activeInstallLabels = activeInstall.map((code) => labelFor(installChips, code));
+  const sizeLabel =
+    activeSizeMin !== null || activeSizeMax !== null
+      ? `${activeSizeMin ?? ''}–${activeSizeMax ?? ''} mm`
+      : '';
+
+  const clearLinkClass =
+    'inline-flex min-h-11 items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900';
 
   return (
     <div className="min-h-dvh bg-white">
@@ -192,48 +264,122 @@ export default function ProductsClient({
             </div>
           </div>
 
-          {/* 系列 chips（来自 GET /api/series）*/}
+          {/* 类目 chips（来自 GET /api/product-categories）*/}
+          {categoryChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.category')}>
+              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
+              <Link href={hrefFor({ category: null })} aria-current={activeCategory === null ? 'true' : undefined} className={`${chipBase} ${activeCategory === null ? chipOn : chipOff}`}>
+                {t('products.allProducts')}
+              </Link>
+              {categoryChips.map((c) => (
+                <Link key={c.key} href={hrefFor({ category: c.key })} aria-current={activeCategory === c.key ? 'true' : undefined} className={`${chipBase} ${activeCategory === c.key ? chipOn : chipOff}`}>
+                  {c.label}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* 结构系列 chips（来自 GET /api/series）*/}
           {seriesChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
-              <Link
-                href={productsFilterPath({ material: activeMaterial, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                aria-current={activeSeries === null ? 'true' : undefined}
-                className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
+              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.filterSeriesLabel')}</span>
+              <Link href={hrefFor({ series: null })} aria-current={activeSeries === null ? 'true' : undefined} className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
                 {t('products.allProducts')}
               </Link>
               {seriesChips.map((s) => (
-                <Link
-                  key={s.key}
-                  href={productsFilterPath({ series: s.key, material: activeMaterial, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                  aria-current={activeSeries === s.key ? 'true' : undefined}
-                  className={`${chipBase} ${activeSeries === s.key ? chipOn : chipOff}`}>
+                <Link key={s.key} href={hrefFor({ series: s.key })} aria-current={activeSeries === s.key ? 'true' : undefined} className={`${chipBase} ${activeSeries === s.key ? chipOn : chipOff}`}>
                   {s.label}
                 </Link>
               ))}
             </div>
           )}
 
-          {/* 材质 chips（来自 GET /api/materials；值用后端材质码，不是显示名）*/}
+          {/* 风格系列 chips（来自 GET /api/product-styles）*/}
+          {styleChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.style')}>
+              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.style')}</span>
+              <Link href={hrefFor({ style: null })} aria-current={activeStyle === null ? 'true' : undefined} className={`${chipBase} ${activeStyle === null ? chipOn : chipOff}`}>
+                {t('products.allProducts')}
+              </Link>
+              {styleChips.map((s) => (
+                <Link key={s.key} href={hrefFor({ style: s.key })} aria-current={activeStyle === s.key ? 'true' : undefined} className={`${chipBase} ${activeStyle === s.key ? chipOn : chipOff}`}>
+                  {s.label}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* 材质 chips（多选；值用后端材质码，不是显示名）*/}
           {materialChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.material')}>
               <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
-              <Link
-                href={productsFilterPath({ series: activeSeries, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                aria-current={activeMaterial === null ? 'true' : undefined}
-                className={`${chipBase} ${activeMaterial === null ? chipOn : chipOff}`}>
+              <Link href={hrefFor({ material: null })} aria-current={activeMaterial.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeMaterial.length === 0 ? chipOn : chipOff}`}>
                 {t('products.allProducts')}
               </Link>
               {materialChips.map((m) => (
-                <Link
-                  key={m.key}
-                  href={productsFilterPath({ series: activeSeries, material: m.key, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                  aria-current={activeMaterial === m.key ? 'true' : undefined}
-                  className={`${chipBase} ${activeMaterial === m.key ? chipOn : chipOff}`}>
+                <Link key={m.key} href={hrefFor({ material: toggleCode(activeMaterial, m.key) })} aria-current={activeMaterial.includes(m.key) ? 'true' : undefined} className={`${chipBase} ${activeMaterial.includes(m.key) ? chipOn : chipOff}`}>
                   {m.label}
                 </Link>
               ))}
             </div>
           )}
+
+          {/* 表面处理 chips（多选）*/}
+          {finishChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.finish')}>
+              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.finish')}</span>
+              <Link href={hrefFor({ finish: null })} aria-current={activeFinish.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeFinish.length === 0 ? chipOn : chipOff}`}>
+                {t('products.allProducts')}
+              </Link>
+              {finishChips.map((f) => (
+                <Link key={f.key} href={hrefFor({ finish: toggleCode(activeFinish, f.key) })} aria-current={activeFinish.includes(f.key) ? 'true' : undefined} className={`${chipBase} ${activeFinish.includes(f.key) ? chipOn : chipOff}`}>
+                  {f.label}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* 安装方式 chips（多选）*/}
+          {installChips.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('productDetail.installation')}>
+              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.installation')}</span>
+              <Link href={hrefFor({ install: null })} aria-current={activeInstall.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeInstall.length === 0 ? chipOn : chipOff}`}>
+                {t('products.allProducts')}
+              </Link>
+              {installChips.map((c) => (
+                <Link key={c.key} href={hrefFor({ install: toggleCode(activeInstall, c.key) })} aria-current={activeInstall.includes(c.key) ? 'true' : undefined} className={`${chipBase} ${activeInstall.includes(c.key) ? chipOn : chipOff}`}>
+                  {c.label}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* 尺寸区间（mm，按变体长度）*/}
+          <form onSubmit={submitSize} className="flex flex-wrap items-center gap-2" aria-label={t('products.sizeRangeLabel')}>
+            <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.sizeRangeLabel')}</span>
+            <input
+              key={`sizeMin-${activeSizeMin ?? ''}`}
+              name="sizeMin"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              defaultValue={activeSizeMin ?? ''}
+              placeholder={t('products.sizeMinPlaceholder')}
+              className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
+            />
+            <span aria-hidden="true" className="text-zinc-500">–</span>
+            <input
+              key={`sizeMax-${activeSizeMax ?? ''}`}
+              name="sizeMax"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              defaultValue={activeSizeMax ?? ''}
+              placeholder={t('products.sizeMaxPlaceholder')}
+              className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
+            />
+            <button type="submit" className="btn-secondary">{t('products.sizeApply')}</button>
+          </form>
         </div>
       </section>
 
@@ -254,37 +400,56 @@ export default function ProductsClient({
                   total: formatCount(totalElements, lang),
                 })}
               </p>
-              {activeSeries && (
-                <Link
-                  href={productsFilterPath({ material: activeMaterial, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
-                  aria-label={t('products.clearSeries')}>
-                  {activeSeriesLabel}
+              {activeCategory && (
+                <Link href={hrefFor({ category: null })} className={clearLinkClass} aria-label={t('products.clearCategory')}>
+                  {labelFor(categoryChips, activeCategory)}
                   <XMark size={14} />
                 </Link>
               )}
-              {activeMaterial && (
-                <Link
-                  href={productsFilterPath({ series: activeSeries, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
-                  aria-label={t('products.clearMaterial')}>
-                  {activeMaterialLabel}
+              {activeSeries && (
+                <Link href={hrefFor({ series: null })} className={clearLinkClass} aria-label={t('products.clearSeries')}>
+                  {labelFor(seriesChips, activeSeries)}
+                  <XMark size={14} />
+                </Link>
+              )}
+              {activeStyle && (
+                <Link href={hrefFor({ style: null })} className={clearLinkClass} aria-label={t('products.clearStyle')}>
+                  {labelFor(styleChips, activeStyle)}
+                  <XMark size={14} />
+                </Link>
+              )}
+              {activeMaterialLabels.length > 0 && (
+                <Link href={hrefFor({ material: null })} className={clearLinkClass} aria-label={t('products.clearMaterial')}>
+                  {activeMaterialLabels.join(' · ')}
+                  <XMark size={14} />
+                </Link>
+              )}
+              {activeFinishLabels.length > 0 && (
+                <Link href={hrefFor({ finish: null })} className={clearLinkClass} aria-label={t('products.clearFinish')}>
+                  {activeFinishLabels.join(' · ')}
+                  <XMark size={14} />
+                </Link>
+              )}
+              {activeInstallLabels.length > 0 && (
+                <Link href={hrefFor({ install: null })} className={clearLinkClass} aria-label={t('products.clearInstall')}>
+                  {activeInstallLabels.join(' · ')}
+                  <XMark size={14} />
+                </Link>
+              )}
+              {sizeLabel !== '' && (
+                <Link href={hrefFor({ sizeMin: null, sizeMax: null })} className={clearLinkClass} aria-label={t('products.clearSize')}>
+                  {sizeLabel}
                   <XMark size={14} />
                 </Link>
               )}
               {search !== '' && (
-                <Link
-                  href={productsFilterPath({ series: activeSeries, material: activeMaterial, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl text-sm font-medium text-zinc-700 underline underline-offset-4 hover:text-zinc-900"
-                  aria-label={t('products.clearSearch')}>
+                <Link href={hrefFor({ search: null })} className={clearLinkClass} aria-label={t('products.clearSearch')}>
                   {search}
                   <XMark size={14} />
                 </Link>
               )}
               {hasFilters && (
-                <Link
-                  href="/products"
-                  className="inline-flex min-h-11 items-center rounded-2xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
+                <Link href="/products" className="inline-flex min-h-11 items-center rounded-2xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
                   {t('products.clearFilters')}
                 </Link>
               )}
@@ -339,9 +504,7 @@ export default function ProductsClient({
           {totalPages > 1 && (
             <nav aria-label={t('products.paginationLabel')} className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
               {page > 1 ? (
-                <Link
-                  href={productsFilterPath({ series: activeSeries, material: activeMaterial, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort, page: page - 1 })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                <Link href={hrefFor({ page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
                   <ChevronStart size={16} />
                   {t('products.prevPage')}
                 </Link>
@@ -355,9 +518,7 @@ export default function ProductsClient({
                 {t('products.pageStatus', { page, total: totalPages })}
               </p>
               {page < totalPages ? (
-                <Link
-                  href={productsFilterPath({ series: activeSeries, material: activeMaterial, search, sort: sort === DEFAULT_PRODUCT_SORT ? null : sort, page: page + 1 })}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                <Link href={hrefFor({ page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
                   {t('products.nextPage')}
                   <ChevronEnd size={16} />
                 </Link>
