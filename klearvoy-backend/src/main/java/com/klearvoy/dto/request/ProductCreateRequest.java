@@ -39,6 +39,36 @@ public class ProductCreateRequest {
     @NotNull(message = "系列ID不能为空")
     private Long seriesId;
 
+    /**
+     * 尚宏堂型号（可空，与 {@code companyCode} 构成双型号映射）。留空即不填。
+     */
+    @Size(max = 50, message = "尚宏堂型号长度不能超过50")
+    private String shtModel;
+
+    /**
+     * 产品类目 id（可空）。**与结构系列 {@code seriesId}、风格系列 {@code styleId} 三者正交**。
+     * 传了就必须存在，不存在 → 404（不静默置空）。
+     */
+    private Long categoryId;
+
+    /** 风格系列 id（可空）。语义见 {@link #categoryId} 的正交说明。 */
+    private Long styleId;
+
+    /**
+     * SPU 级材质 code 列表（多对多）。整组写入：重复 code 自动去重，按列表顺序定 {@code sort_order}。
+     * 不传（null）= 不挂任何材质。
+     */
+    private List<String> materialCodes;
+
+    /** SPU 级表面处理/颜色 code 列表（多对多）。语义同 {@link #materialCodes}。 */
+    private List<String> finishCodes;
+
+    /**
+     * 变体（SKU）列表。整组写入（先删后插）；**空数组非法**（每个产品至少 1 个变体）。
+     * 不传（null）= 不建任何变体。
+     */
+    private List<ProductVariantRequest> variants;
+
     @Size(max = 50, message = "子类型长度不能超过50")
     private String subtype;
 

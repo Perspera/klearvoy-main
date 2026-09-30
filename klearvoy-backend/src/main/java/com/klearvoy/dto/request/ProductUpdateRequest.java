@@ -27,6 +27,40 @@ public class ProductUpdateRequest {
 
     private Long seriesId;
 
+    /**
+     * 尚宏堂型号。**部分更新语义**：不出现（null）= 不动；空串 = 清除该型号。
+     */
+    @Size(max = 50, message = "尚宏堂型号长度不能超过50")
+    private String shtModel;
+
+    /**
+     * 产品类目 id。**部分更新语义**：不出现（null）= 不动；**传 0 = 清除（置 NULL）**。
+     *
+     * <p>为什么"清除"要用 0 这个哨兵而不是 null：null 已经被"不动"占用了，JSON 里
+     * 显式 {@code "categoryId": null} 与"整个字段不出现"在 Jackson 里无法区分。
+     * 0 不是任何类目的 id（自增从 1 起），与前端"结构系列未选择用 0"是同一口径。
+     */
+    private Long categoryId;
+
+    /** 风格系列 id（可空）。语义同 {@link #categoryId}：null = 不动，0 = 清除。 */
+    private Long styleId;
+
+    /**
+     * SPU 级材质 code 列表。**整组替换**：出现即先删后插；{@code []} = 清空全部材质。
+     * 不出现（null）= 一个都不动——这是刻意的：老客户端只更新名称/图片时，不该顺手
+     * 把导入进来的材质关系抹掉。
+     */
+    private List<String> materialCodes;
+
+    /** SPU 级表面处理/颜色 code 列表。语义同 {@link #materialCodes}。 */
+    private List<String> finishCodes;
+
+    /**
+     * 变体（SKU）列表。语义同 {@link #materialCodes}（整组替换），但**空数组非法**：
+     * 实体层不变量是"每个产品至少 1 个变体"，想清空请连带删产品，不要留一个没有 SKU 的 SPU。
+     */
+    private List<ProductVariantRequest> variants;
+
     @Size(max = 50, message = "子类型长度不能超过50")
     private String subtype;
 

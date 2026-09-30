@@ -1,7 +1,10 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.DictCreateRequest;
+import com.klearvoy.dto.request.DictTranslationRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
 import com.klearvoy.dto.response.DictTranslationResponse;
@@ -64,9 +67,10 @@ public class InstallationMethodService {
         InstallationMethod entity = new InstallationMethod();
         entity.setCode(request.getCode());
         entity.setName(request.getName());
-        DictResponse saved = toResponse(repository.save(entity), Collections.emptyMap());
+        InstallationMethod saved = repository.save(entity);
+        applyTranslations(saved, request.getTranslations());
         logService.log("CREATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "创建安装方式：" + saved.getName());
-        return saved;
+        return toResponse(saved, translationsOf(saved));
     }
 
     public DictResponse update(Long id, DictUpdateRequest request) {
@@ -76,15 +80,61 @@ public class InstallationMethodService {
         VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
-        DictResponse saved = toResponse(repository.save(entity), translationsOf(entity));
+        // 放在 setName 之后：传了 translations.zh 就以它为准（两者必须收敛到同一个值）。
+        applyTranslations(entity, request.getTranslations());
+        InstallationMethod saved = repository.save(entity);
         logService.log("UPDATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "更新安装方式：" + saved.getName());
-        return saved;
+        return toResponse(saved, translationsOf(saved));
+    }
+
+    /**
+     * 按请求里的 {@code translations} 增删改安装方式译文行（T05：管理端 10 语言维护）。
+     *
+     * <p>语义与产品译文一致：**非空 upsert、空名删行、键缺失不动**；手写内容一律标
+     * {@code reviewed}。写了 {@code zh} 同步覆盖遗留列 {@code name}（公开读从它取值）。
+     */
+    private void applyTranslations(InstallationMethod method, Map<String, DictTranslationRequest> translations) {
+        if (translations == null || translations.isEmpty()) {
+            return;
+        }
+        Map<String, InstallationMethodTranslation> existing = new HashMap<>();
+        for (InstallationMethodTranslation row : translationRepository.findByMethodId(method.getId())) {
+            existing.put(row.getLang(), row);
+        }
+        for (Map.Entry<String, DictTranslationRequest> entry : translations.entrySet()) {
+            String lang = entry.getKey();
+            if (!SupportedLangs.isSupported(lang)) {
+                throw new BusinessException("不支持的语言码：" + lang);
+            }
+            DictTranslationRequest body = entry.getValue();
+            String name = body == null || body.getName() == null ? "" : body.getName().trim();
+            InstallationMethodTranslation row = existing.get(lang);
+            if (name.isEmpty()) {
+                if (row != null) {
+                    translationRepository.delete(row);
+                }
+                continue;
+            }
+            if (row == null) {
+                row = new InstallationMethodTranslation();
+                row.setMethod(method);
+                row.setLang(lang);
+            }
+            row.setName(name);
+            row.setReviewStatus(ReviewStatus.REVIEWED);
+            translationRepository.save(row);
+            if ("zh".equals(lang)) {
+                method.setName(name);
+            }
+        }
     }
 
     public void delete(Long id) {
         if (!repository.existsById(id)) {
             throw new ResourceNotFoundException("安装方式", "id", id);
         }
+        // 显式删译文行（同 MaterialService：ddl-auto 不生成 CASCADE，导入数据带译文行）。
+        translationRepository.deleteByMethodId(id);
         repository.deleteById(id);
         logService.log("DELETE", "INSTALL_METHOD", id, null, "删除安装方式 (ID: " + id + ")");
     }

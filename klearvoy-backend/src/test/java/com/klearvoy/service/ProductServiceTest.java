@@ -5,22 +5,35 @@ import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
+import com.klearvoy.dto.request.ProductVariantRequest;
+import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.entity.Material;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductCategory;
+import com.klearvoy.entity.ProductFinish;
+import com.klearvoy.entity.ProductMaterial;
+import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.entity.ProductTranslation;
+import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
+import com.klearvoy.entity.SurfaceFinish;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductFinishRepository;
 import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductStyleTranslationRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +56,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
@@ -84,6 +98,18 @@ public class ProductServiceTest {
 
     @Mock
     private SurfaceFinishTranslationRepository surfaceFinishTranslationRepository;
+
+    @Mock
+    private ProductCategoryRepository productCategoryRepository;
+
+    @Mock
+    private ProductStyleRepository productStyleRepository;
+
+    @Mock
+    private MaterialRepository materialRepository;
+
+    @Mock
+    private SurfaceFinishRepository surfaceFinishRepository;
 
     @Mock
     private DictLookupService dictLookupService;
@@ -460,6 +486,194 @@ public class ProductServiceTest {
         assertEquals(ReviewStatus.DRAFT, copied.get("ru").getReviewStatus());
         // 副本行指向新产品
         assertEquals(200L, copied.get("zh").getProduct().getId());
+    }
+
+    // ==================== T05：新维度写（类目 / 风格 / 材质 / 表面处理 / 变体）====================
+    //
+    // 这一组锁的是 T03 遗留的一个**静默**缺口：读接口早就把这五个维度聚合进 ProductResponse，
+    // 写接口却只落 products 主表的旧列——后台填的类目/材质/变体不报错、也不入库。
+
+    private ProductCategory stubCategory(Long id) {
+        ProductCategory category = new ProductCategory();
+        category.setId(id);
+        category.setCode("hinge");
+        return category;
+    }
+
+    private ProductStyle stubStyle(Long id) {
+        ProductStyle style = new ProductStyle();
+        style.setId(id);
+        style.setCode("modern");
+        return style;
+    }
+
+    private Material stubMaterial(String code) {
+        Material material = new Material();
+        material.setId(31L);
+        material.setCode(code);
+        return material;
+    }
+
+    private SurfaceFinish stubFinish(String code) {
+        SurfaceFinish finish = new SurfaceFinish();
+        finish.setId(41L);
+        finish.setCode(code);
+        return finish;
+    }
+
+    /** 建产品的最小合法请求（zh+en 名称、系列、创建人齐全）。 */
+    private ProductCreateRequest baseCreateRequest(String companyCode) {
+        ProductCreateRequest req = new ProductCreateRequest();
+        req.setCompanyCode(companyCode);
+        req.setInstallationMethod("screw");
+        req.setMaterial("steel");
+        req.setSeriesId(5L);
+        req.setCreator("tester");
+        Map<String, ProductTranslationRequest> translations = new LinkedHashMap<>();
+        translations.put("zh", tr("铰链", null));
+        translations.put("en", tr("Hinge", null));
+        req.setTranslations(translations);
+        return req;
+    }
+
+    @Test
+    @DisplayName("创建产品：shtModel / 类目 / 风格 / 材质 / 表面处理 / 变体 一并落库（此前会被静默丢弃）")
+    void createProduct_persistsNewDimensions() {
+        when(productRepository.existsByCompanyCode("ML-NEW-DIM")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(productCategoryRepository.findById(11L)).thenReturn(Optional.of(stubCategory(11L)));
+        when(productStyleRepository.findById(22L)).thenReturn(Optional.of(stubStyle(22L)));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(surfaceFinishRepository.findByCode("bronze")).thenReturn(Optional.of(stubFinish("bronze")));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(100L);
+            return p;
+        });
+        when(translationRepository.findByProductId(100L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductCreateRequest req = baseCreateRequest("ML-NEW-DIM");
+        req.setShtModel("  Q-139  "); // 前后空白由服务层 trim
+        req.setCategoryId(11L);
+        req.setStyleId(22L);
+        req.setMaterialCodes(List.of("zinc", "zinc")); // 重复 code：唯一键 (product, material) 只留一条
+        req.setFinishCodes(List.of("bronze"));
+        ProductVariantRequest variant = new ProductVariantRequest();
+        variant.setSizeText("2.4M");
+        req.setVariants(List.of(variant));
+
+        ProductResponse response = productService.createProduct(req);
+
+        assertEquals("Q-139", response.getShtModel());
+        verify(productCategoryRepository).findById(11L);
+        verify(productStyleRepository).findById(22L);
+
+        ArgumentCaptor<ProductMaterial> materialCaptor = ArgumentCaptor.forClass(ProductMaterial.class);
+        verify(productMaterialRepository).save(materialCaptor.capture()); // 重复 code 只存一条
+        assertEquals("zinc", materialCaptor.getValue().getMaterial().getCode());
+        assertEquals(0, materialCaptor.getValue().getSortOrder());
+        verify(productFinishRepository).save(any(ProductFinish.class));
+
+        ArgumentCaptor<ProductVariant> variantCaptor = ArgumentCaptor.forClass(ProductVariant.class);
+        verify(productVariantRepository).save(variantCaptor.capture());
+        assertEquals("2.4M", variantCaptor.getValue().getSizeText());
+        // 列表里没人标默认 → 第一条兜底为默认变体（"没有默认"不是合法状态）
+        assertEquals(Boolean.TRUE, variantCaptor.getValue().getIsDefault());
+    }
+
+    @Test
+    @DisplayName("创建产品：材质 code 不存在 → 404（不静默跳过，否则运营以为挂上了）")
+    void createProduct_unknownMaterialCodeRejected() {
+        when(productRepository.existsByCompanyCode("ML-BAD-CODE")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("nonexistent")).thenReturn(Optional.empty());
+
+        ProductCreateRequest req = baseCreateRequest("ML-BAD-CODE");
+        req.setMaterialCodes(List.of("nonexistent"));
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.createProduct(req));
+    }
+
+    @Test
+    @DisplayName("更新产品：请求未带材质/表面处理/变体 → 关联行一个都不动（老客户端不该顺手抹掉导入数据）")
+    void updateProduct_absentRelationListsLeaveRowsUntouched() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        // 本用例不带 translations，applyTranslations 不会查库；只有组装响应时的批量装载会。
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setShtModel("Q-139");
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("Q-139", p.getShtModel());
+        verify(productMaterialRepository, never()).deleteByProductId(anyLong());
+        verify(productFinishRepository, never()).deleteByProductId(anyLong());
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
+    @DisplayName("更新产品：variants 传空数组 → 拒绝（不许留下没有 SKU 的 SPU）")
+    void updateProduct_emptyVariantListRejected() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setVariants(List.of());
+
+        assertThrows(BusinessException.class, () -> productService.updateProduct(1L, req));
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
+    @DisplayName("更新产品：categoryId=0 → 清除类目（0 是清除哨兵，null 才是不动）")
+    void updateProduct_categoryIdZeroClearsCategory() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setCategory(stubCategory(11L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setCategoryId(0L);
+
+        productService.updateProduct(1L, req);
+
+        assertNull(p.getCategory());
+        verify(productCategoryRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("删除产品：连带删除变体/材质/表面处理/图片关联行（否则导入的产品删不掉，撞外键 500）")
+    void deleteProduct_deletesRelationRows() {
+        Product product = productWithImages(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        productService.deleteProduct(1L);
+
+        verify(productVariantRepository).deleteByProductId(1L);
+        verify(productMaterialRepository).deleteByProductId(1L);
+        verify(productFinishRepository).deleteByProductId(1L);
+        verify(productImageRepository).deleteByProductId(1L);
     }
 
     // ==================== B5：组合查询（search + material + seriesId AND）====================

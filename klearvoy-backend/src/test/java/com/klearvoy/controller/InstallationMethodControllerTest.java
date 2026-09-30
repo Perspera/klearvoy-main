@@ -63,7 +63,7 @@ public class InstallationMethodControllerTest {
     void testCreate_Success() {
         DictResponse resp = new DictResponse(4L, "NEW", "新方式", 0L);
         when(service.create(any(DictCreateRequest.class))).thenReturn(resp);
-        var response = controller.create(new DictCreateRequest("新方式", "NEW", null, null, null));
+        var response = controller.create(new DictCreateRequest("新方式", "NEW", null, null, null, null));
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
     }
 
