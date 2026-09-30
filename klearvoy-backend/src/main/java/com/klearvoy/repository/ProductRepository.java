@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,38 +18,43 @@ import java.util.Optional;
  * OP-49：列表/详情/导出路径的 fromEntity 都会访问 LAZY 的 product.series——
  * 此前靠 OSIV 逐条触发 series 查询（每页 N+1；CSV 导出全表 N+1）。
  * 相关查询统一加 @EntityGraph 联表取回 series，显式消除 N+1。
+ *
+ * <p>V14 起 products 又多了两个可空 LAZY 关联 {@code category}（类目）与 {@code style}
+ * （风格系列），服务层组装响应时会以同样方式访问它们，故一并纳入 @EntityGraph——
+ * 否则详情/列表会为每个产品各触发一次类目/风格查询（新的 N+1）。二者都是 ManyToOne
+ * （至多一行），不会造成集合 fetch 的内存分页问题。
  */
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
     @Override
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Optional<Product> findById(Long id);
 
     @Override
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     List<Product> findAll();
 
     @Override
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Optional<Product> findByCompanyCode(String companyCode);
 
     boolean existsByCompanyCode(String companyCode);
 
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findByStatus(String status, Pageable pageable);
 
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findByMaterial(String material, Pageable pageable);
 
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findByInstallationMethod(String installationMethod, Pageable pageable);
 
     /**
-     * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码。
+     * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码 + 尚宏堂型号。
      *
      * <p>名称已迁到 {@code product_translations}（一个产品每语言一行），故用 EXISTS 子查询
      * 命中任意语言的 {@code name}——访客用任意语言都能搜到产品（主理人拍板：搜索命中所有语言）。
@@ -59,7 +66,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * draft 当成了"存在性探针"（B11 回归：EXISTS 缺 reviewStatus 条件）。写法与
      * {@code SeriesRepository#findBySlugOrTranslationName} 保持一致（全限定枚举字面量）。
      *
-     * <p>{@code companyCode} 那一支**不带**该条件：编码不在翻译表里，没有校对状态可言。
+     * <p>{@code companyCode} 与 {@code shtModel} 那两支**不带**该条件：编码/型号不在翻译表里，
+     * 没有校对状态可言。
      *
      * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.PUBLIC)}——
      * 公开搜索端点 {@code GET /api/products?search=} 与 {@code GET /api/products/search}。
@@ -72,9 +80,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * <p>ESCAPE 配合服务层转义（OP-44）：%/_ 按字面量匹配，防 `%%%` 全表扫描放大。
      * 转义符用 {@code '!'} 而非反斜杠——后者在 H2 上不可用（详见 {@code LikePattern} 类注释）。
      */
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
             + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " OR p.shtModel LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "            WHERE t.product = p"
             + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
@@ -82,7 +91,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Page<Product> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
 
     /**
-     * 关键字搜索（**管理/运营口径**）：命中**所有语言**的名称 + 公司编码，**含 draft 译文**。
+     * 关键字搜索（**管理/运营口径**）：命中**所有语言**的名称 + 公司编码 + 尚宏堂型号，**含 draft 译文**。
      *
      * <p>与 {@link #searchByKeyword} **逐字相同，只删掉 EXISTS 子查询里那一行
      * {@code AND t.reviewStatus = ...REVIEWED}**——两条查询的差异**必须仅此一行**，
@@ -97,20 +106,21 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 访客能用只存在于草稿里的词搜出产品，draft 变成公开结果集的"存在性探针"（B11 回归）。
      * 两条 javadoc 互相指认，就是为了让"改错一条"在 code review 时可见。
      *
-     * <p>{@code companyCode} 那一支同样**不带** reviewStatus 条件：编码不在翻译表里，
-     * 没有校对状态可言（与 {@link #searchByKeyword} 一致）。
+     * <p>{@code companyCode} 与 {@code shtModel} 那一支同样**不带** reviewStatus 条件：编码/型号
+     * 不在翻译表里，没有校对状态可言（与 {@link #searchByKeyword} 一致）。
      *
      * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
      */
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
             + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " OR p.shtModel LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "            WHERE t.product = p"
             + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!')")
     Page<Product> searchByKeywordIncludingDrafts(@Param("keyword") String keyword, Pageable pageable);
 
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     List<Product> findBySeriesId(Long seriesId);
 
     /**
@@ -118,7 +128,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 产品数超 500 后同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
      * 同 seriesId 的产品按 createdAt desc 排序（与公开列表默认一致），由调用方传入 Pageable。
      */
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findBySeriesId(Long seriesId, Pageable pageable);
 
     /**
@@ -149,7 +159,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      *
      * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
      */
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
             + " WHERE (:search IS NULL"
             + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
@@ -177,7 +187,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 访客能用只存在于草稿里的词搜出产品（B11 回归）。两条 javadoc 互相指认，就是为了让
      * "改错一条"在 code review 时可见。
      */
-    @EntityGraph(attributePaths = "series")
+    @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
             + " WHERE (:search IS NULL"
             + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
@@ -190,4 +200,100 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                                  @Param("material") String material,
                                                  @Param("seriesId") Long seriesId,
                                                  Pageable pageable);
+
+    /**
+     * **多维筛选（公开口径）**：类目 / 风格系列 / 结构系列 / 材质 / 表面处理 / 安装方式 /
+     * 尺寸区间 七个维度**可同时生效（AND）**，任一为 {@code null}（或空集合）即忽略该维度。
+     *
+     * <p><b>为什么用 EXISTS 而不是 JOIN</b>：材质/表面处理/变体都是"一产品多行"的集合关联，
+     * 若直接 JOIN 会把一个产品摊成多行 → {@code Page} 的 {@code totalElements} 与每页条数都错，
+     * Hibernate 还会打印 {@code firstResult/maxResults specified with collection fetch; applying
+     * in memory} 退化成内存分页。EXISTS 子查询把"是否存在匹配的关联行"表达成布尔条件，
+     * 结果集仍是一产品一行 → **分页稳定在 DB 完成**（H4）。各维度列都有索引
+     * （{@code products.category_id/style_id/series_id}、{@code product_materials.material_id}、
+     * {@code product_finishes.finish_id}、{@code product_variants.length_mm}）。
+     *
+     * <p><b>PUBLIC scope 不变量（B11）</b>：{@code search} 那一支的 EXISTS 必须带
+     * {@code t.reviewStatus = ...REVIEWED}（否则 draft 成为公开结果集的存在性探针）；
+     * 但**不能**给整条查询加 reviewed 过滤（只有 draft 译文的记录仍应出现在列表里）。
+     *
+     * <p>管理/运营口径见 {@link #searchByMultiFiltersIncludingDrafts}：两条**逐字相同，只差
+     * EXISTS 里那一行 {@code AND t.reviewStatus = ...REVIEWED}**，不可互换。
+     *
+     * <p>{@code materialCodes} / {@code finishCodes} / {@code installCodes} 传 {@code null}
+     * 表示不按该维度过滤（传空集合语义由调用方保证为"不过滤"，即传 null）；{@code sizeMin} /
+     * {@code sizeMax} 按变体的 {@code length_mm}（mm）过滤。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p"
+            + " WHERE (:search IS NULL"
+            + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR p.shtModel LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "                     WHERE t.product = p"
+            + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "                       AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
+            + "   AND (:categoryId IS NULL OR p.category.id = :categoryId)"
+            + "   AND (:styleId IS NULL OR p.style.id = :styleId)"
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
+            + "   AND (:materialCodes IS NULL OR EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                     WHERE pm.product = p AND pm.material.code IN :materialCodes))"
+            + "   AND (:finishCodes IS NULL OR EXISTS (SELECT 1 FROM ProductFinish pf"
+            + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
+            + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
+            + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
+            + "   AND (:sizeMin IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMin"
+            + "                     WHERE pvMin.product = p AND pvMin.lengthMm >= :sizeMin))"
+            + "   AND (:sizeMax IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMax"
+            + "                     WHERE pvMax.product = p AND pvMax.lengthMm <= :sizeMax))")
+    Page<Product> searchByMultiFilters(@Param("search") String search,
+                                       @Param("categoryId") Long categoryId,
+                                       @Param("styleId") Long styleId,
+                                       @Param("seriesId") Long seriesId,
+                                       @Param("materialCodes") Collection<String> materialCodes,
+                                       @Param("finishCodes") Collection<String> finishCodes,
+                                       @Param("installCodes") Collection<String> installCodes,
+                                       @Param("sizeMin") BigDecimal sizeMin,
+                                       @Param("sizeMax") BigDecimal sizeMax,
+                                       Pageable pageable);
+
+    /**
+     * **多维筛选（管理/运营口径）**：与 {@link #searchByMultiFilters} **逐字相同，只删掉 EXISTS
+     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**——差异**必须仅此一行**，
+     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条）。
+     *
+     * <p><b>为什么不能与 {@link #searchByMultiFilters} 互换</b>：互换 = 公开多维筛选命中 draft →
+     * 访客能用只存在于草稿里的词搜出产品（B11 回归）。两条 javadoc 互相指认，便于 code review。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p"
+            + " WHERE (:search IS NULL"
+            + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR p.shtModel LIKE CONCAT('%', :search, '%') ESCAPE '!'"
+            + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
+            + "                     WHERE t.product = p"
+            + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'))"
+            + "   AND (:categoryId IS NULL OR p.category.id = :categoryId)"
+            + "   AND (:styleId IS NULL OR p.style.id = :styleId)"
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
+            + "   AND (:materialCodes IS NULL OR EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                     WHERE pm.product = p AND pm.material.code IN :materialCodes))"
+            + "   AND (:finishCodes IS NULL OR EXISTS (SELECT 1 FROM ProductFinish pf"
+            + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
+            + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
+            + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
+            + "   AND (:sizeMin IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMin"
+            + "                     WHERE pvMin.product = p AND pvMin.lengthMm >= :sizeMin))"
+            + "   AND (:sizeMax IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMax"
+            + "                     WHERE pvMax.product = p AND pvMax.lengthMm <= :sizeMax))")
+    Page<Product> searchByMultiFiltersIncludingDrafts(@Param("search") String search,
+                                                      @Param("categoryId") Long categoryId,
+                                                      @Param("styleId") Long styleId,
+                                                      @Param("seriesId") Long seriesId,
+                                                      @Param("materialCodes") Collection<String> materialCodes,
+                                                      @Param("finishCodes") Collection<String> finishCodes,
+                                                      @Param("installCodes") Collection<String> installCodes,
+                                                      @Param("sizeMin") BigDecimal sizeMin,
+                                                      @Param("sizeMax") BigDecimal sizeMax,
+                                                      Pageable pageable);
 }
