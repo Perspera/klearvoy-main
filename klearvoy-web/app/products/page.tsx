@@ -8,11 +8,13 @@ import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
 import type { ProductResponse } from '@/lib/api';
-import type { SeriesItem } from '@/lib/catalog';
+import type { DictOption, SeriesItem } from '@/lib/catalog';
+import type { TranslationEntry } from '@/lib/translations';
 import {
   buildProductsApiPath,
-  isKnownMaterial,
+  filterKnownCodes,
   parseProductQuery,
+  resolveDictId,
   resolveSeriesId,
   type ProductQuery,
 } from '@/lib/products-query';
@@ -47,52 +49,82 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** 材质字典项（`GET /api/materials`）：`code` 是筛选用的后端材质码，`name` 是显示名。 */
-export interface MaterialOption {
-  code: string;
-  name: string;
-}
-
 interface ProductPageData {
   products: ProductResponse[];
   totalElements: number;
   totalPages: number;
   /** 当前页码（**1 起**；后端回显的 0 起 index 已在此 +1）。 */
   page: number;
-  /** 已解析的系列 slug（解析不到时为 null = 未按系列筛）。 */
+  /** 已采用的类目代码（字典里没有时收敛为 null = 未按类目筛）。 */
+  activeCategory: string | null;
+  /** 已采用的风格系列代码。 */
+  activeStyle: string | null;
+  /** 已解析的结构系列 slug（解析不到时为 null = 未按结构系列筛）。 */
   activeSeries: string | null;
-  /** 已采用的材质代码（字典里没有时收敛为 null = 未按材质筛）。 */
-  activeMaterial: string | null;
-  series: SeriesItem[];
-  materials: MaterialOption[];
+  /** 已采用的材质代码（字典里没有的被剔除）。 */
+  activeMaterial: string[];
+  /** 已采用的表面处理代码。 */
+  activeFinish: string[];
+  /** 已采用的安装方式代码。 */
+  activeInstall: string[];
+  /** 已采用的尺寸下限（mm）。 */
+  activeSizeMin: number | null;
+  /** 已采用的尺寸上限（mm）。 */
+  activeSizeMax: number | null;
+  categoryOptions: DictOption[];
+  styleOptions: DictOption[];
+  seriesOptions: SeriesItem[];
+  materialOptions: DictOption[];
+  finishOptions: DictOption[];
+  installOptions: DictOption[];
   error?: string;
 }
 
-/** 公开系列字典（已缓存、已 permitAll）。失败返回 []，页面仍能用产品数据渲染。 */
-async function fetchSeriesList(): Promise<SeriesItem[]> {
+/** 取一个公开端点并解出 `data`（信封里的 `success` 为真）；失败返回 null。 */
+async function fetchJson(path: string): Promise<unknown> {
   try {
-    const res = await fetchApi('/api/series');
-    if (!res.ok) return [];
+    const res = await fetchApi(path);
+    if (!res.ok) return null;
     const json = await res.json();
-    return json?.success && Array.isArray(json.data) ? (json.data as SeriesItem[]) : [];
+    return json?.success ? json.data : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
-/** 公开材质字典（已缓存、已 permitAll）。失败返回 []。 */
-async function fetchMaterialList(): Promise<MaterialOption[]> {
-  try {
-    const res = await fetchApi('/api/materials');
-    if (!res.ok) return [];
-    const json = await res.json();
-    if (!json?.success || !Array.isArray(json.data)) return [];
-    return (json.data as { code?: string; name?: string }[])
-      .map((item) => ({ code: (item.code ?? '').trim(), name: (item.name ?? '').trim() }))
-      .filter((item) => item.code !== '');
-  } catch {
-    return [];
+/** 公开结构系列字典（已缓存、已 permitAll）。失败返回 []，页面仍能用产品数据渲染。 */
+async function fetchSeriesList(): Promise<SeriesItem[]> {
+  const data = await fetchJson('/api/series');
+  return Array.isArray(data) ? (data as SeriesItem[]) : [];
+}
+
+/**
+ * 字典响应（`[{ id, code, name?, translations }]`）→ 筛选条用的 `DictOption[]`。
+ *
+ * 筛选条对字典是**弱依赖**：后端抖动时它应退化成空选项（该维度不生效），而不是把页面拖崩。
+ * 所以这里对形状做防御式校验，脏项直接丢弃，不抛异常。
+ */
+function toDictOptions(data: unknown): DictOption[] {
+  if (!Array.isArray(data)) return [];
+  const options: DictOption[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as { id?: unknown; code?: unknown; name?: unknown; translations?: unknown };
+    const id = typeof item.id === 'number' ? item.id : Number(item.id);
+    const code = typeof item.code === 'string' ? item.code.trim() : '';
+    if (!Number.isFinite(id) || code === '') continue;
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    const translations =
+      item.translations && typeof item.translations === 'object'
+        ? (item.translations as Record<string, TranslationEntry>)
+        : {};
+    options.push({ id, code, name, translations });
   }
+  return options;
+}
+
+async function fetchDictOptions(path: string): Promise<DictOption[]> {
+  return toDictOptions(await fetchJson(path));
 }
 
 /**
@@ -102,15 +134,32 @@ async function fetchMaterialList(): Promise<MaterialOption[]> {
  * ① URL 成为唯一状态源，交互走真实导航（`router.push`）→ 浏览器前进/后退天然可用；
  * ② 筛选/分页/搜索下推到 DB，不再受 `size=500` 静默截断限制；
  * ③ 首屏 HTML 就是筛选后的结果（可索引、无内容跳动）。
+ *
+ * **七个维度**（类目/风格系列/结构系列/材质/表面处理/安装方式/尺寸区间）全部进 URL；
+ * 代码型维度（category/style/material/finish/install）先解析/校验成后端认的 id 或 code，
+ * 解析不到的**不采用**（脏 URL 不产生空列表）。
  */
 async function getProductPageData(query: ProductQuery): Promise<ProductPageData> {
-  // 系列/材质字典与产品页并行取：三者互不依赖，串行会白等两个 RTT。
-  const [series, materials] = await Promise.all([fetchSeriesList(), fetchMaterialList()]);
+  // 六份字典与产品页并行取：互不依赖，串行会白等 5 个 RTT。
+  const [series, categories, styles, materials, finishes, installs] = await Promise.all([
+    fetchSeriesList(),
+    fetchDictOptions('/api/product-categories'),
+    fetchDictOptions('/api/product-styles'),
+    fetchDictOptions('/api/materials'),
+    fetchDictOptions('/api/surface-finishes'),
+    fetchDictOptions('/api/installation-methods'),
+  ]);
 
-  // 系列 URL 用 slug（兼容旧中文名），后端只认 seriesId → 解析。解析不到 = 不筛（脏 URL 不产生空列表）。
+  // 代码 → id / slug → id / 多值 code 校验；解析不到的维度不采用。
+  const categoryId = resolveDictId(categories, query.categoryCode);
+  const styleId = resolveDictId(styles, query.styleCode);
   const seriesId = resolveSeriesId(series, query.seriesSlug);
-  // 材质用后端代码；不在字典里的代码不采用（同上：脏 URL 不产生空列表）。
-  const materialCode = isKnownMaterial(materials, query.materialCode) ? query.materialCode : null;
+  const materialCodes = filterKnownCodes(materials, query.materialCodes);
+  const finishCodes = filterKnownCodes(finishes, query.finishCodes);
+  const installCodes = filterKnownCodes(installs, query.installCodes);
+
+  const activeCategory = categoryId === null ? null : query.categoryCode;
+  const activeStyle = styleId === null ? null : query.styleCode;
   // 已解析的系列 slug：命中时用字典里的 slug（把旧的中文名 URL 归一到 slug）。
   const activeSeries = seriesId === null ? null : series.find((s) => s.id === seriesId)?.slug ?? null;
 
@@ -119,10 +168,20 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
     totalElements: 0,
     totalPages: 0,
     page: query.page,
+    activeCategory,
+    activeStyle,
     activeSeries,
-    activeMaterial: materialCode,
-    series,
-    materials,
+    activeMaterial: materialCodes,
+    activeFinish: finishCodes,
+    activeInstall: installCodes,
+    activeSizeMin: query.sizeMin,
+    activeSizeMax: query.sizeMax,
+    categoryOptions: categories,
+    styleOptions: styles,
+    seriesOptions: series,
+    materialOptions: materials,
+    finishOptions: finishes,
+    installOptions: installs,
   };
 
   try {
@@ -130,8 +189,14 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
       buildProductsApiPath({
         page: query.page,
         search: query.search,
-        material: materialCode,
+        categoryId,
+        styleId,
         seriesId,
+        materialCodes,
+        finishCodes,
+        installCodes,
+        sizeMin: query.sizeMin,
+        sizeMax: query.sizeMax,
         sortBy: query.sort.sortBy,
         sortDir: query.sort.sortDir,
       })
@@ -186,11 +251,21 @@ async function ProductsContent({ query }: { query: ProductQuery }) {
       totalPages={data.totalPages}
       page={data.page}
       search={query.search}
+      activeCategory={data.activeCategory}
+      activeStyle={data.activeStyle}
       activeSeries={data.activeSeries}
       activeMaterial={data.activeMaterial}
+      activeFinish={data.activeFinish}
+      activeInstall={data.activeInstall}
+      activeSizeMin={data.activeSizeMin}
+      activeSizeMax={data.activeSizeMax}
       sort={query.sort.value}
-      seriesOptions={data.series}
-      materialOptions={data.materials}
+      categoryOptions={data.categoryOptions}
+      styleOptions={data.styleOptions}
+      seriesOptions={data.seriesOptions}
+      materialOptions={data.materialOptions}
+      finishOptions={data.finishOptions}
+      installOptions={data.installOptions}
       fetchError={data.error}
     />
   );

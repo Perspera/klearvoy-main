@@ -279,6 +279,18 @@ export default {
     clearFilters: 'Clear filters',
     clearSeries: 'Clear series filter',
     clearMaterial: 'Clear material filter',
+    // 新增筛选维度（T04）：类目 / 风格系列 / 表面处理 / 安装方式 / 尺寸区间
+    category: 'Category',
+    style: 'Style',
+    clearCategory: 'Clear category filter',
+    clearStyle: 'Clear style filter',
+    clearFinish: 'Clear finish filter',
+    clearInstall: 'Clear installation filter',
+    clearSize: 'Clear size filter',
+    sizeRangeLabel: 'Size (mm)',
+    sizeMinPlaceholder: 'Min',
+    sizeMaxPlaceholder: 'Max',
+    sizeApply: 'Apply',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'Search',
     searchPlaceholder: 'Search by name or code…',
@@ -556,6 +568,9 @@ export default {
     zoomOut: 'Zoom out',
     specsTitle: 'Specifications',
     relatedHint: 'More from the same series',
+    // 变体选择器（SKU：规格 × 安装方式）
+    variantsTitle: 'Available Options',
+    variantDefault: 'Standard',
   },
   seriesPage: {
     metaDescription: 'Explore the {{series}} collection from Klearvoy — factory-direct hardware furniture components, custom finishes and trade pricing.',

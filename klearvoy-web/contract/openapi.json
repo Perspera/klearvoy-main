@@ -1473,7 +1473,7 @@
     },
     "/api/installation-methods": {
       "get": {
-        "operationId": "getAll_2",
+        "operationId": "getAll_5",
         "responses": {
           "200": {
             "content": {
@@ -1491,7 +1491,7 @@
         ]
       },
       "post": {
-        "operationId": "create_2",
+        "operationId": "create_5",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1519,9 +1519,29 @@
         ]
       }
     },
+    "/api/installation-methods/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin_6",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListDictResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "installation-method-controller"
+        ]
+      }
+    },
     "/api/installation-methods/{id}": {
       "delete": {
-        "operationId": "delete_2",
+        "operationId": "delete_5",
         "parameters": [
           {
             "in": "path",
@@ -1550,7 +1570,7 @@
         ]
       },
       "put": {
-        "operationId": "update_2",
+        "operationId": "update_5",
         "parameters": [
           {
             "in": "path",
@@ -1591,7 +1611,7 @@
     },
     "/api/materials": {
       "get": {
-        "operationId": "getAll_1",
+        "operationId": "getAll_4",
         "responses": {
           "200": {
             "content": {
@@ -1609,7 +1629,7 @@
         ]
       },
       "post": {
-        "operationId": "create_1",
+        "operationId": "create_4",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1637,9 +1657,29 @@
         ]
       }
     },
+    "/api/materials/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin_5",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListDictResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "material-controller"
+        ]
+      }
+    },
     "/api/materials/{id}": {
       "delete": {
-        "operationId": "delete_1",
+        "operationId": "delete_4",
         "parameters": [
           {
             "in": "path",
@@ -1668,7 +1708,7 @@
         ]
       },
       "put": {
-        "operationId": "update_1",
+        "operationId": "update_4",
         "parameters": [
           {
             "in": "path",
@@ -1704,6 +1744,282 @@
         },
         "tags": [
           "material-controller"
+        ]
+      }
+    },
+    "/api/product-categories": {
+      "get": {
+        "operationId": "getAll_3",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListProductCategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-category-controller"
+        ]
+      },
+      "post": {
+        "operationId": "create_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseProductCategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-category-controller"
+        ]
+      }
+    },
+    "/api/product-categories/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin_4",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListProductCategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-category-controller"
+        ]
+      }
+    },
+    "/api/product-categories/{id}": {
+      "delete": {
+        "operationId": "delete_3",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-category-controller"
+        ]
+      },
+      "put": {
+        "operationId": "update_3",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseProductCategoryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-category-controller"
+        ]
+      }
+    },
+    "/api/product-styles": {
+      "get": {
+        "operationId": "getAll_2",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListProductStyleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-style-controller"
+        ]
+      },
+      "post": {
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseProductStyleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-style-controller"
+        ]
+      }
+    },
+    "/api/product-styles/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin_3",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListProductStyleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-style-controller"
+        ]
+      }
+    },
+    "/api/product-styles/{id}": {
+      "delete": {
+        "operationId": "delete_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-style-controller"
+        ]
+      },
+      "put": {
+        "operationId": "update_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseProductStyleResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "product-style-controller"
         ]
       }
     },
@@ -1767,11 +2083,78 @@
           },
           {
             "in": "query",
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "styleId",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
             "name": "seriesId",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "materialCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "finishCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "installCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "sizeMin",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sizeMax",
+            "required": false,
+            "schema": {
+              "type": "number"
             }
           }
         ],
@@ -1822,7 +2205,7 @@
     },
     "/api/products/admin/list": {
       "get": {
-        "operationId": "listAllAdmin_1",
+        "operationId": "listAllAdmin_2",
         "parameters": [
           {
             "in": "query",
@@ -1880,11 +2263,78 @@
           },
           {
             "in": "query",
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "styleId",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
             "name": "seriesId",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "materialCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "finishCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "installCodes",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "in": "query",
+            "name": "sizeMin",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sizeMax",
+            "required": false,
+            "schema": {
+              "type": "number"
             }
           }
         ],
@@ -2508,7 +2958,7 @@
     },
     "/api/series": {
       "get": {
-        "operationId": "getAll",
+        "operationId": "getAll_1",
         "responses": {
           "200": {
             "content": {
@@ -2526,7 +2976,7 @@
         ]
       },
       "post": {
-        "operationId": "create",
+        "operationId": "create_1",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2556,7 +3006,7 @@
     },
     "/api/series/admin/list": {
       "get": {
-        "operationId": "listAllAdmin",
+        "operationId": "listAllAdmin_1",
         "responses": {
           "200": {
             "content": {
@@ -2576,7 +3026,7 @@
     },
     "/api/series/{id}": {
       "delete": {
-        "operationId": "delete",
+        "operationId": "delete_1",
         "parameters": [
           {
             "in": "path",
@@ -2605,7 +3055,7 @@
         ]
       },
       "put": {
-        "operationId": "update",
+        "operationId": "update_1",
         "parameters": [
           {
             "in": "path",
@@ -2641,6 +3091,144 @@
         },
         "tags": [
           "series-controller"
+        ]
+      }
+    },
+    "/api/surface-finishes": {
+      "get": {
+        "operationId": "getAll",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSurfaceFinishResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "surface-finish-controller"
+        ]
+      },
+      "post": {
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSurfaceFinishResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "surface-finish-controller"
+        ]
+      }
+    },
+    "/api/surface-finishes/admin/list": {
+      "get": {
+        "operationId": "listAllAdmin",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListSurfaceFinishResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "surface-finish-controller"
+        ]
+      }
+    },
+    "/api/surface-finishes/{id}": {
+      "delete": {
+        "operationId": "delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "surface-finish-controller"
+        ]
+      },
+      "put": {
+        "operationId": "update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxonomyDictRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseSurfaceFinishResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "surface-finish-controller"
         ]
       }
     }
@@ -2925,6 +3513,58 @@
           }
         }
       },
+      "ApiResponseListProductCategoryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductCategoryResponse"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseListProductStyleResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductStyleResponse"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseListSeriesResponse": {
         "type": "object",
         "properties": {
@@ -2932,6 +3572,32 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SeriesResponse"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseListSurfaceFinishResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SurfaceFinishResponse"
             }
           },
           "description": {
@@ -3203,11 +3869,57 @@
           }
         }
       },
+      "ApiResponseProductCategoryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProductCategoryResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseProductResponse": {
         "type": "object",
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ProductResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseProductStyleResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ProductStyleResponse"
           },
           "description": {
             "type": "string"
@@ -3254,6 +3966,29 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/SettingsResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseSurfaceFinishResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SurfaceFinishResponse"
           },
           "description": {
             "type": "string"
@@ -3642,9 +4377,26 @@
           "name": {
             "type": "string"
           },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DictTranslationResponse"
+            }
+          },
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DictTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
           }
         }
       },
@@ -4313,6 +5065,43 @@
           }
         }
       },
+      "ProductCategoryResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductCategoryTranslationResponse"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductCategoryTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
+          }
+        }
+      },
       "ProductCreateRequest": {
         "type": "object",
         "properties": {
@@ -4379,9 +5168,110 @@
           "seriesId"
         ]
       },
+      "ProductFinishResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "finishId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SurfaceFinishTranslationResponse"
+            }
+          }
+        }
+      },
+      "ProductImageResponse": {
+        "type": "object",
+        "properties": {
+          "altText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "imagePath": {
+            "type": "string"
+          },
+          "isCover": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "variantId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "ProductMaterialResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DictTranslationResponse"
+            }
+          }
+        }
+      },
       "ProductResponse": {
         "type": "object",
         "properties": {
+          "category": {
+            "type": "null",
+            "$ref": "#/components/schemas/ProductCategoryResponse"
+          },
           "companyCode": {
             "type": "string"
           },
@@ -4391,6 +5281,12 @@
           },
           "creator": {
             "type": "string"
+          },
+          "finishes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductFinishResponse"
+            }
           },
           "id": {
             "type": "integer",
@@ -4420,6 +5316,18 @@
           "materialName": {
             "type": "string"
           },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductMaterialResponse"
+            }
+          },
+          "productImages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductImageResponse"
+            }
+          },
           "remark": {
             "type": [
               "string",
@@ -4439,8 +5347,18 @@
               "$ref": "#/components/schemas/SeriesTranslationResponse"
             }
           },
+          "shtModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "type": "string"
+          },
+          "style": {
+            "type": "null",
+            "$ref": "#/components/schemas/ProductStyleResponse"
           },
           "subtype": {
             "type": [
@@ -4461,9 +5379,82 @@
             ],
             "format": "date-time"
           },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantResponse"
+            }
+          },
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProductStyleResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ProductStyleTranslationResponse"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProductStyleTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "designFeatures": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pricePositioning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewStatus": {
+            "type": "string"
+          },
+          "styleKeywords": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetCustomers": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -4552,6 +5543,71 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProductVariantResponse": {
+        "type": "object",
+        "properties": {
+          "heightMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "installMethodCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "lengthMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "needsReview": {
+            "type": "boolean"
+          },
+          "sizeText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thicknessMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "variantCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "widthMm": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       },
@@ -4751,6 +5807,102 @@
           },
           "unsorted": {
             "type": "boolean"
+          }
+        }
+      },
+      "SurfaceFinishResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SurfaceFinishTranslationResponse"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SurfaceFinishTranslationResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reviewStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxonomyDictRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TaxonomyTranslationRequest"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TaxonomyTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "designFeatures": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "pricePositioning": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          },
+          "styleKeywords": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "targetCustomers": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
           }
         }
       },

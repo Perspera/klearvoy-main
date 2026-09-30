@@ -62,6 +62,13 @@ const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
   images: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+  // T03 聚合字段：多值/数组置空（卡片对它们都有空兜底）。
+  // `category`/`style` 可空但 openapi-typescript 在 `$ref` 旁丢掉 null，本地类型只写可选，
+  // 故夹具中省略它们（用 `undefined` 语义）而非显式写 `null`。
+  materials: [],
+  finishes: [],
+  variants: [],
+  productImages: [],
   // 名称/系列名已随 B11 迁到翻译表：卡片按 `lang` 走 pickTranslated 取值（回退链见 lib/translations.ts）。
   // ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
   translations: {
@@ -218,15 +225,14 @@ describe('ProductCard', () => {
   });
 
   /**
-   * 材质链接（B12/OP-70）。
+   * 材质链接（B12/OP-70，T04 参数改为 `?material=`）。
    *
-   * 这一项的全部价值都在"链到了对的地方"：`ProductsClient` 只在筛选值**命中真实数据**时
-   * 才采用 URL 里的 `?category=`（`products.some((p) => p.material === urlMaterial)`），
-   * 所以拿显示名（`materialName`）去拼 URL，会得到一个"点了没反应、页面也不报错"的链接——
-   * 这正是这条链路最容易写错的地方，故单独锁住。
+   * 这一项的全部价值都在"链到了对的地方"：服务端按 URL 取数，参数名/取值对不上**不报错**，
+   * 只会安静地显示另一批产品（或全量）。所以拿显示名（`materialName`）去拼 URL，或写成旧的
+   * `?category=`，都会得到一个"点了没反应、页面也不报错"的链接——这正是这条链路最容易写错的地方。
    */
   describe('材质链接：链到按材质筛选', () => {
-    it('href 用后端材质码拼 ?category=，而不是显示名', () => {
+    it('href 用后端材质码拼 ?material=，而不是显示名', () => {
       render(
         <ProductCard
           product={product({ material: 'stainless-steel', materialName: '不锈钢' })}
@@ -235,9 +241,28 @@ describe('ProductCard', () => {
       );
 
       const link = screen.getByRole('link', { name: /products\.material/ });
-      expect(link.getAttribute('href')).toBe('/products?category=stainless-steel');
+      expect(link.getAttribute('href')).toBe('/products?material=stainless-steel');
       // 可见文本是显示名、链接目标是代码——两者本来就不同，别把显示名塞进 URL。
       expect(link.textContent).toBe('不锈钢');
+    });
+
+    it('结构化材质优先：用 materials[0].code 拼链接，显示名取本地化名', () => {
+      render(
+        <ProductCard
+          product={product({
+            material: 'legacy-code',
+            materialName: '遗留名',
+            materials: [
+              { code: 'STAINLESS', name: '', sortOrder: 0, translations: { en: { name: 'Stainless', reviewStatus: 'reviewed' } } },
+            ],
+          })}
+          lang="en"
+        />,
+      );
+
+      const link = screen.getByRole('link', { name: /products\.material/ });
+      expect(link.getAttribute('href')).toBe('/products?material=STAINLESS');
+      expect(link.textContent).toBe('Stainless');
     });
 
     it('没有材质码时退回纯文本，不渲染一个指向空筛选的链接', () => {
@@ -261,7 +286,7 @@ describe('ProductCard', () => {
 
       const link = screen.getByRole('link', { name: /products\.material/ });
       expect(link.textContent).toBe('steel');
-      expect(link.getAttribute('href')).toBe('/products?category=steel');
+      expect(link.getAttribute('href')).toBe('/products?material=steel');
     });
 
     it('压在整卡链接之上（z-10），否则整卡链接会盖住它、点不到', () => {

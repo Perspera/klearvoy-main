@@ -41,6 +41,8 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
     'translations',
     'seriesTranslations',
     // OP-06 系列 slug（语言无关的 URL 键，前端按它过滤）。
+    // ⚠️ T04：`seriesId`/`seriesSlug` 仍在契约里（故仍点名），但 `series_id` 现可空，
+    // 后端对无结构系列的产品序列化成 `null`——前端一律 `?? null` 兜底，不再当必填。
     'seriesSlug',
     'subtype',
     'imagePath',
@@ -53,6 +55,16 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
     'installationMethodName',
     'materialName',
     'images',
+    // ── T03/T04：产品聚合维度（前台筛选条、卡片、详情页参数表/图集都读它们）──
+    // `shtModel`：品牌型号；`category`/`style`：可空 ManyToOne（值可为 null）；
+    // `materials`/`finishes`：SPU 级多对多；`variants`：SKU 层；`productImages`：结构化图。
+    'shtModel',
+    'category',
+    'style',
+    'materials',
+    'finishes',
+    'variants',
+    'productImages',
   ],
   ProductUpdateRequest: ['version'],
   PageProductResponse: ['content', 'totalElements', 'totalPages', 'size', 'number', 'first', 'last', 'empty'],
@@ -81,6 +93,22 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   // （`nameEn`/`slug`/`description` 是"只有 series 有"的字段，已随拆分删除）。
   // 前端只读 `code`/`name`（`apiClient.getMaterials()` / `getInstallationMethods()`）。
   DictResponse: ['id', 'code', 'name'],
+  // ── T03/T04：类目 / 风格系列 / 表面处理字典 + 产品聚合条目 ──
+  // 这些 schema 被 `lib/contract.ts` 的收窄类型（`ProductCategoryItem` 等）与
+  // `lib/api.ts` 的 `getProductCategories()`/`getProductStyles()`/`getSurfaceFinishes()`
+  // 直接消费。缺任一键 → 取值函数读到 undefined，**静默**。
+  ProductCategoryResponse: ['id', 'code', 'sortOrder', 'translations'],
+  ProductStyleResponse: ['id', 'code', 'sortOrder', 'translations'],
+  SurfaceFinishResponse: ['id', 'code', 'sortOrder', 'translations'],
+  ProductMaterialResponse: ['code', 'name', 'sortOrder', 'translations'],
+  ProductFinishResponse: ['code', 'name', 'sortOrder', 'translations'],
+  ProductVariantResponse: ['id', 'isDefault', 'needsReview', 'sortOrder', 'version'],
+  ProductImageResponse: ['imagePath', 'isCover'],
+  // 四实体的「单语言译文条目」schema（T03 新增三张字典译文 + 已有的 Dict 译文）。
+  ProductCategoryTranslationResponse: ['name', 'reviewStatus'],
+  ProductStyleTranslationResponse: ['name', 'reviewStatus'],
+  SurfaceFinishTranslationResponse: ['name', 'reviewStatus'],
+  DictTranslationResponse: ['name', 'reviewStatus'],
   ApiResponseListDictResponse: ['success', 'data'],
 };
 
@@ -125,6 +153,14 @@ const NULLABLE_CONTRACT_FIELDS: Record<string, string[]> = {
   // 边界，仍然标——实测 `GET /api/files/admin/list` 的存量行里它们**本来就是 null**，
   // 正好说明那个"总会填"的假设不成立（判据只有 DDL 一条）。
   FileResponse: ['fileUrl', 'businessId', 'suffix', 'uploaderId', 'uploaderName', 'updatedAt'],
+  // ── T03/T04：产品聚合条目的可空字段（按 DDL 的 NULL 约束）──
+  // `sourceToken`：复合材质/表面处理拆分前的原始 token，可空；
+  // 变体的尺寸/型号/安装方式列可空（2026 导入的 SKU 大多只填 sizeText 或全空）；
+  // 结构化图的 `variantId`/`altText`/`sortOrder` 可空。
+  ProductMaterialResponse: ['sourceToken'],
+  ProductFinishResponse: ['sourceToken'],
+  ProductVariantResponse: ['sizeText', 'lengthMm', 'widthMm', 'heightMm', 'thicknessMm', 'installMethodCode', 'variantCode'],
+  ProductImageResponse: ['variantId', 'altText', 'sortOrder'],
 };
 
 type Spec = {

@@ -279,6 +279,18 @@ export default {
     clearFilters: '清除筛选',
     clearSeries: '清除系列筛选',
     clearMaterial: '清除材质筛选',
+    // 新增筛选维度（T04）：类目 / 风格系列 / 表面处理 / 安装方式 / 尺寸区间
+    category: '类目',
+    style: '风格系列',
+    clearCategory: '清除类目筛选',
+    clearStyle: '清除风格系列筛选',
+    clearFinish: '清除表面处理筛选',
+    clearInstall: '清除安装方式筛选',
+    clearSize: '清除尺寸筛选',
+    sizeRangeLabel: '尺寸 (mm)',
+    sizeMinPlaceholder: '最小',
+    sizeMaxPlaceholder: '最大',
+    sizeApply: '应用',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: '搜索',
     searchPlaceholder: '按名称或编码搜索…',
@@ -555,6 +567,9 @@ export default {
     zoomOut: '缩小图片',
     specsTitle: '产品参数',
     relatedHint: '同系列的其他产品',
+    // 变体选择器（SKU：规格 × 安装方式）
+    variantsTitle: '可选规格',
+    variantDefault: '标准',
   },
   seriesPage: {
     metaDescription: '浏览 Klearvoy {{series}} 系列——工厂直供五金家具配件，支持定制与批量采购。',

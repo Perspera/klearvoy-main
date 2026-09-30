@@ -32,7 +32,9 @@ export default function AdminEditProduct() {
         companyCode: p.companyCode,
         installationMethod: p.installationMethod,
         material: p.material,
-        seriesId: p.seriesId,
+        // T04：`series_id` 现可空（无结构系列的产品返回 null），而表单的 seriesId 用 0 作
+        // "未选择"哨兵（见 ProductForm 的校验 `if (!formData.seriesId)`），故 `?? 0` 兜底。
+        seriesId: p.seriesId ?? 0,
         // subtype 是 DB 可空列（V1__baseline.sql 的 products.subtype），表单初值必须是字符串。
         // 此前契约把可空性丢了（DTO 上没标 @Schema(nullable = true)），所以这处漏了兜底
         // 而 `tsc` 一路放行——现在契约如实表达可空，它变成了编译错误。同批的 status/remark

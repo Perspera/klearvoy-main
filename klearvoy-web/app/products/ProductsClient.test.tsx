@@ -79,11 +79,21 @@ const base = {
   totalElements: 0,
   totalPages: 3,
   search: '',
+  activeCategory: null,
+  activeStyle: null,
   activeSeries: null,
-  activeMaterial: null,
+  activeMaterial: [],
+  activeFinish: [],
+  activeInstall: [],
+  activeSizeMin: null,
+  activeSizeMax: null,
   sort: 'newest',
+  categoryOptions: [],
+  styleOptions: [],
   seriesOptions: [],
   materialOptions: [],
+  finishOptions: [],
+  installOptions: [],
 };
 
 /** 只取分页条（`<nav aria-label=…>`）里的链接 href，避免混入 CTA / 空态里的链接。 */

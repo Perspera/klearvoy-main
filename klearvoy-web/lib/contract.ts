@@ -60,6 +60,71 @@ export type NewsTranslationEntry = Contract<Schemas['NewsTranslationResponse'], 
 export type CaseTranslationEntry = Contract<Schemas['CaseTranslationResponse'], 'title'>;
 
 /**
+ * T04：产品聚合维度（类目 / 风格系列 / 表面处理 / 材质 / 变体 / 结构化图片）的收窄类型。
+ *
+ * 为什么放在这里而不是 `lib/api.ts`：`lib/catalog.ts`（服务端组件也 import 的纯数据模块）
+ * 与 `lib/api.ts`（顶层 `import i18n` 有运行时副作用）**都要**用它们，而 `catalog.ts`
+ * 绝不能 import `api.ts`。所以把这份**纯类型**放在共享的 `contract.ts`，两边都从这取，
+ * 避免各自手抄一份后静默漂移（本轮新增 6 个聚合字段，正是最容易漂移的地方）。
+ *
+ * 两件事：
+ * 1. **补必填**（`Contract` 第二参）：DB 里 NOT NULL 的列运行时一定在，但 DTO 上无校验注解、
+ *    springdoc 推不出 `required`，故逐个点名；
+ * 2. **重包 `translations`**：`Map<String,X>` 生成 `additionalProperties`，其值的 `$ref` 会被
+ *    生成器降级成全可选——不重包就"外层严、嵌套松"地**静默**退化（本仓库反复踩的坑）。
+ */
+export type ProductCategoryTranslationEntry = Contract<Schemas['ProductCategoryTranslationResponse'], 'name'>;
+export type ProductStyleTranslationEntry = Contract<Schemas['ProductStyleTranslationResponse'], 'name'>;
+export type SurfaceFinishTranslationEntry = Contract<Schemas['SurfaceFinishTranslationResponse'], 'name'>;
+export type DictTranslationEntry = Contract<Schemas['DictTranslationResponse'], 'name'>;
+
+/** 产品类目（`ProductResponse.category`，可空 ManyToOne）。 */
+export type ProductCategoryItem = Omit<
+  Contract<Schemas['ProductCategoryResponse'], 'id' | 'code' | 'sortOrder' | 'version'>,
+  'translations'
+> & {
+  translations: Record<string, ProductCategoryTranslationEntry>;
+};
+
+/** 风格系列（`ProductResponse.style`，可空；与结构系列 series 正交）。 */
+export type ProductStyleItem = Omit<
+  Contract<Schemas['ProductStyleResponse'], 'id' | 'code' | 'sortOrder' | 'version'>,
+  'translations'
+> & {
+  translations: Record<string, ProductStyleTranslationEntry>;
+};
+
+/** SPU 级材质条目（`ProductResponse.materials[]`）。 */
+export type ProductMaterialItem = Omit<
+  Contract<Schemas['ProductMaterialResponse'], 'code' | 'name' | 'sortOrder'>,
+  'translations'
+> & {
+  translations: Record<string, DictTranslationEntry>;
+};
+
+/** SPU 级表面处理/颜色条目（`ProductResponse.finishes[]`）。 */
+export type ProductFinishItem = Omit<
+  Contract<Schemas['ProductFinishResponse'], 'code' | 'name' | 'sortOrder'>,
+  'translations'
+> & {
+  translations: Record<string, SurfaceFinishTranslationEntry>;
+};
+
+/** SKU 变体（`ProductResponse.variants[]`，维度 = 规格 × 安装方式）。 */
+export type ProductVariantItem = Contract<
+  Schemas['ProductVariantResponse'],
+  'id' | 'isDefault' | 'needsReview' | 'sortOrder' | 'version'
+>;
+
+/**
+ * 结构化图片（`ProductResponse.productImages[]`，来自 `product_images`）。
+ *
+ * ⚠️ 只补 `imagePath`/`isCover`：`id` 在遗留回退（`legacyFromProduct`）里被置为 `null`，
+ * 故不补必填（补了就是假声明）。详情页/卡片取图一律走这里，**不再**用遗留的 `images`。
+ */
+export type ProductImageItem = Contract<Schemas['ProductImageResponse'], 'imagePath' | 'isCover'>;
+
+/**
  * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
  * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
  */
