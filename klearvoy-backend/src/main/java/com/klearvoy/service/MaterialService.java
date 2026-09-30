@@ -1,7 +1,10 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.DictCreateRequest;
+import com.klearvoy.dto.request.DictTranslationRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
 import com.klearvoy.dto.response.DictTranslationResponse;
@@ -64,9 +67,10 @@ public class MaterialService {
         Material entity = new Material();
         entity.setCode(request.getCode());
         entity.setName(request.getName());
-        DictResponse saved = toResponse(repository.save(entity), Collections.emptyMap());
+        Material saved = repository.save(entity);
+        applyTranslations(saved, request.getTranslations());
         logService.log("CREATE", "MATERIAL", saved.getId(), saved.getName(), "创建材质：" + saved.getName());
-        return saved;
+        return toResponse(saved, translationsOf(saved));
     }
 
     public DictResponse update(Long id, DictUpdateRequest request) {
@@ -76,15 +80,65 @@ public class MaterialService {
         VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
-        DictResponse saved = toResponse(repository.save(entity), translationsOf(entity));
+        // 放在 setName 之后：传了 translations.zh 就以它为准（两者必须收敛到同一个值）。
+        applyTranslations(entity, request.getTranslations());
+        Material saved = repository.save(entity);
         logService.log("UPDATE", "MATERIAL", saved.getId(), saved.getName(), "更新材质：" + saved.getName());
-        return saved;
+        return toResponse(saved, translationsOf(saved));
+    }
+
+    /**
+     * 按请求里的 {@code translations} 增删改材质译文行（T05：管理端 10 语言维护）。
+     *
+     * <p>语义与产品译文一致：**非空 upsert、空名删行、键缺失不动**。手写内容一律标
+     * {@code reviewed}（人工录入 = 已校对，不是机翻草稿）。
+     *
+     * <p>写了 {@code zh} 就同步覆盖遗留列 {@code name}——公开读的 {@code materialNameMap()}
+     * 至今从 {@code name} 取值，不同步就会出现"后台改名、产品页显示旧名"。
+     */
+    private void applyTranslations(Material material, Map<String, DictTranslationRequest> translations) {
+        if (translations == null || translations.isEmpty()) {
+            return;
+        }
+        Map<String, MaterialTranslation> existing = new HashMap<>();
+        for (MaterialTranslation row : translationRepository.findByMaterialId(material.getId())) {
+            existing.put(row.getLang(), row);
+        }
+        for (Map.Entry<String, DictTranslationRequest> entry : translations.entrySet()) {
+            String lang = entry.getKey();
+            if (!SupportedLangs.isSupported(lang)) {
+                throw new BusinessException("不支持的语言码：" + lang);
+            }
+            DictTranslationRequest body = entry.getValue();
+            String name = body == null || body.getName() == null ? "" : body.getName().trim();
+            MaterialTranslation row = existing.get(lang);
+            if (name.isEmpty()) {
+                if (row != null) {
+                    translationRepository.delete(row);
+                }
+                continue;
+            }
+            if (row == null) {
+                row = new MaterialTranslation();
+                row.setMaterial(material);
+                row.setLang(lang);
+            }
+            row.setName(name);
+            row.setReviewStatus(ReviewStatus.REVIEWED);
+            translationRepository.save(row);
+            if ("zh".equals(lang)) {
+                material.setName(name);
+            }
+        }
     }
 
     public void delete(Long id) {
         if (!repository.existsById(id)) {
             throw new ResourceNotFoundException("材质", "id", id);
         }
+        // 显式删译文行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成，且导入数据
+        // （V16）已带 10 语言译文行——漏删会让"删除材质"直接撞外键 500。
+        translationRepository.deleteByMaterialId(id);
         repository.deleteById(id);
         logService.log("DELETE", "MATERIAL", id, null, "删除材质 (ID: " + id + ")");
     }

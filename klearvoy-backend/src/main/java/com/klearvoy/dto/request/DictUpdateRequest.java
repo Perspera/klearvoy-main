@@ -4,6 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -26,4 +28,12 @@ public class DictUpdateRequest {
      * 创建时留空。缺失或不一致都会被拒绝——可选的话，"忘了传"就静默退化成"没有并发保护"。
      */
     private Long version;
+
+    /**
+     * 多语言名称（键 = 语言码，值 = 该语言的名称）。
+     *
+     * <p>**部分更新语义**：不出现（null）= 一行都不动；出现则"非空 upsert、空名删行"，
+     * 与产品译文同一口径。写了 {@code translations.zh} 会同步覆盖遗留列 {@code name}。
+     */
+    private Map<String, DictTranslationRequest> translations;
 }
