@@ -4,11 +4,8 @@ import com.klearvoy.config.CacheNames;
 import com.klearvoy.entity.InstallationMethod;
 import com.klearvoy.entity.Material;
 import com.klearvoy.repository.InstallationMethodRepository;
-import com.klearvoy.repository.InstallationMethodTranslationRepository;
 import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.MaterialTranslationRepository;
-import com.klearvoy.repository.SurfaceFinishRepository;
-import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,19 +36,9 @@ public class DictLookupServiceTest {
     @Mock
     private MaterialTranslationRepository materialTranslationRepository;
 
-    @Mock
-    private InstallationMethodTranslationRepository installationMethodTranslationRepository;
-
-    @Mock
-    private SurfaceFinishRepository surfaceFinishRepository;
-
-    @Mock
-    private SurfaceFinishTranslationRepository surfaceFinishTranslationRepository;
-
     private DictLookupService service() {
         return new DictLookupService(materialRepository, installationMethodRepository,
-                surfaceFinishRepository, materialTranslationRepository,
-                installationMethodTranslationRepository, surfaceFinishTranslationRepository);
+                materialTranslationRepository);
     }
 
     @Test
