@@ -321,9 +321,14 @@ export function parseSpec(rawSpec) {
     if (slashParts.length > 1 && (allComplete || slashParts.length >= 3 || labeledMulti)) {
       let anyOk = false;
       for (const p of slashParts) {
-        const r = parseSizeToken(label ? `${label}${p}` : p);
+        // 带标签的多值组：标签作用于**整组**（`门板厚18/25MM` → `门板厚18` + `门板厚25MM`），
+        // 每个子项都带上标签。否则不同组的同名子项（`门板厚25MM` 与 `面板厚25MM`）会归一成
+        // 同一个 size_text，撞 product_variants 唯一键 uk_product_variants_product_size。
+        // 注意：组内首个子项通常已含标签（`门板厚18`），此时不再重复前置。
+        const sizeText = label && !p.startsWith(label) ? `${label}${p}` : p;
+        const r = parseSizeToken(sizeText);
         if (r.lengthMm != null || r.widthMm != null || r.heightMm != null || r.thicknessMm != null) {
-          pushParsed(p, r);
+          pushParsed(sizeText, r);
           anyOk = true;
         }
       }
