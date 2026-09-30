@@ -115,8 +115,11 @@ public class ProductResponse {
         response.setMaterial(product.getMaterial());
         response.setMaterialName(materialNameMap.getOrDefault(
                 product.getMaterial(), product.getMaterial()));
-        response.setSeriesId(product.getSeries().getId());
-        response.setSeriesSlug(product.getSeries().getSlug());
+        // series 可空（2026 导入无结构系列信息 → series_id=NULL）；缺失时不注入，避免 NPE。
+        if (product.getSeries() != null) {
+            response.setSeriesId(product.getSeries().getId());
+            response.setSeriesSlug(product.getSeries().getSlug());
+        }
         response.setSeriesTranslations(seriesTranslations == null ? Collections.emptyMap() : seriesTranslations);
         response.setSubtype(product.getSubtype());
         response.setStatus(product.getStatus());
