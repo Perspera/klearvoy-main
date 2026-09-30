@@ -4358,6 +4358,12 @@
           },
           "slug": {
             "type": "string"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DictTranslationRequest"
+            }
           }
         },
         "required": [
@@ -4389,6 +4395,16 @@
           }
         }
       },
+      "DictTranslationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
+          }
+        }
+      },
       "DictTranslationResponse": {
         "type": "object",
         "properties": {
@@ -4417,6 +4433,12 @@
           },
           "slug": {
             "type": "string"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DictTranslationRequest"
+            }
           },
           "version": {
             "type": "integer",
@@ -5105,6 +5127,10 @@
       "ProductCreateRequest": {
         "type": "object",
         "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
           "companyCode": {
             "type": "string",
             "maxLength": 50,
@@ -5114,6 +5140,12 @@
             "type": "string",
             "maxLength": 50,
             "minLength": 0
+          },
+          "finishCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "imagePath": {
             "type": "string",
@@ -5136,6 +5168,12 @@
             "maxLength": 50,
             "minLength": 0
           },
+          "materialCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "remark": {
             "type": "string"
           },
@@ -5143,10 +5181,19 @@
             "type": "integer",
             "format": "int64"
           },
+          "shtModel": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0
+          },
           "status": {
             "type": "string",
             "maxLength": 20,
             "minLength": 0
+          },
+          "styleId": {
+            "type": "integer",
+            "format": "int64"
           },
           "subtype": {
             "type": "string",
@@ -5157,6 +5204,12 @@
             "type": "object",
             "additionalProperties": {
               "$ref": "#/components/schemas/ProductTranslationRequest"
+            }
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantRequest"
             }
           }
         },
@@ -5491,10 +5544,20 @@
       "ProductUpdateRequest": {
         "type": "object",
         "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
           "creator": {
             "type": "string",
             "maxLength": 50,
             "minLength": 0
+          },
+          "finishCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "imagePath": {
             "type": "string",
@@ -5517,6 +5580,12 @@
             "maxLength": 50,
             "minLength": 0
           },
+          "materialCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "remark": {
             "type": "string"
           },
@@ -5524,10 +5593,19 @@
             "type": "integer",
             "format": "int64"
           },
+          "shtModel": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0
+          },
           "status": {
             "type": "string",
             "maxLength": 20,
             "minLength": 0
+          },
+          "styleId": {
+            "type": "integer",
+            "format": "int64"
           },
           "subtype": {
             "type": "string",
@@ -5540,9 +5618,54 @@
               "$ref": "#/components/schemas/ProductTranslationRequest"
             }
           },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariantRequest"
+            }
+          },
           "version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ProductVariantRequest": {
+        "type": "object",
+        "properties": {
+          "heightMm": {
+            "type": "number"
+          },
+          "installMethodCode": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 0
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "lengthMm": {
+            "type": "number"
+          },
+          "sizeText": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "thicknessMm": {
+            "type": "number"
+          },
+          "variantCode": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0
+          },
+          "widthMm": {
+            "type": "number"
           }
         }
       },
