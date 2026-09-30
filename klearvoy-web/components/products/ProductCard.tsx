@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productImages, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
+import { productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import { Photo } from '@/components/icons';
 
@@ -69,14 +69,23 @@ export default function ProductCard({
   const images = productImages(product);
   // 系列名已迁到翻译表（seriesTranslations），按当前语言取（回退链见 lib/translations.ts）。
   const seriesLabel = seriesLabelFromProduct(product, lang);
-  // 材质有两个来源：`material` 是**后端材质代码**（`?category=` 用的就是它，如 `steel`），
-  // `materialName` 是给人看的显示名。只有代码能拼筛选链接——显示名与筛选语义对不上。
-  // 显示名先 trim 再回退：`'  '` 这种"看着有值其实没有"的字段不能把代码挡掉。
-  const materialCode = (product.material || '').trim();
-  const materialLabel = (product.materialName || '').trim() || materialCode;
+  // 材质/表面处理有**两个来源**：结构化的 `materials`/`finishes`（T03 起，来自 M2M 表）优先，
+  // 回退到遗留的扁平列（`material`/`materialName`，旧 demo 数据）。新导入的 209 条产品只填
+  // M2M、不填遗留列，所以**必须**先读结构化维度，否则卡片上什么都不显示。
+  const materialLabels = productMaterialLabels(product, lang);
+  const finishLabels = productFinishLabels(product, lang);
+  // 材质筛选链接要用**后端材质代码**（`?material=` 的语义就是它），显示名与筛选语义对不上。
+  // 优先结构化第一条的 code，回退遗留 `material` 列。
+  const legacyMaterialCode = (product.material || '').trim();
+  const materialCode = (product.materials[0]?.code || '').trim() || legacyMaterialCode;
+  const materialLabel =
+    materialLabels.length > 0
+      ? materialLabels.join(' · ')
+      : (product.materialName || '').trim() || legacyMaterialCode;
+  const finishLabel = finishLabels.join(' · ');
 
   // 只显示真的有值的元信息，不做占位——空 chip 比没有 chip 更差。
-  const meta = [materialLabel, (product.subtype || '').trim()].filter((v) => v !== '');
+  const meta = [materialLabel, finishLabel, (product.subtype || '').trim()].filter((v) => v !== '');
   const description =
     (fallbackDescription || '').trim() || meta.join(' · ') || t('products.defaultDescription');
 
@@ -132,9 +141,9 @@ export default function ProductCard({
                 {seriesLabel}
               </span>
             )}
-            {/* 材质链到"按材质筛选"（B12/OP-70）。下划线是唯一的可点信号——元信息行里
-                塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把卡片
-                的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
+            {/* 材质链到"按材质筛选"（B12/OP-70；URL 参数是 `?material=<后端材质码>`）。下划线是唯一的
+                可点信号——元信息行里塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把
+                卡片的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
                 `relative z-10` 必须在 stretched link 之上，否则整卡链接会盖住它（同"定制"按钮）。
                 可访问名带上 `products.material` 前缀：单独念一个"steel"没有上下文，而前缀
                 不遮住可见文本（WCAG 2.5.3 要求可访问名包含可见标签）。 */}
@@ -150,6 +159,9 @@ export default function ProductCard({
               ) : (
                 <span className="text-xs text-zinc-500">{materialLabel}</span>
               ))}
+            {/* 表面处理/颜色：纯文本（不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地，
+                焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"）。 */}
+            {finishLabel !== '' && <span className="text-xs text-zinc-500">{finishLabel}</span>}
           </div>
         )}
 

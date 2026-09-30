@@ -80,6 +80,13 @@ const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
   images: [],
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+  // T03 聚合字段：多值/数组置空（详情页对它们都有空兜底）。
+  // `category`/`style` 可空但 openapi-typescript 在 `$ref` 旁丢掉 null，本地类型只写可选，
+  // 故夹具中省略它们（用 `undefined` 语义）而非显式写 `null`。
+  materials: [],
+  finishes: [],
+  variants: [],
+  productImages: [],
   // 名称/系列名已随 B11 迁到翻译表：询价正文里的系列名走 pickTranslated（按访客语言取）。
   // ⚠️ 带 `reviewStatus: 'reviewed'`：取值口径是严格白名单，缺了它这些夹具会被当成不可读。
   translations: {

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDescription, productDisplayName, productImages, productSpecs, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
+import { productCategoryLabel, productDescription, productDisplayName, productImages, productSpecs, productStyleLabel, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import ProductCard from '@/components/products/ProductCard';
@@ -32,10 +32,15 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const lang = i18n.language;
   const [activeImage, setActiveImage] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
+  // 变体（SKU）选择器：默认选第 1 个变体（后端按 sort_order 排序，`isDefault` 的排在前面）。
+  const [selectedVariant, setSelectedVariant] = React.useState(0);
 
   const productName = productDisplayName(product, lang);
   // 系列名已迁到翻译表（seriesTranslations）：chip 显示、参数表、询价预填三处共用同一个本地化值。
   const seriesLabel = seriesLabelFromProduct(product, lang);
+  // T03 起：类目 / 风格系列也可空，按语言取本地化名（无则空串 → 不渲染该 chip）。
+  const categoryLabel = productCategoryLabel(product, lang);
+  const styleLabel = productStyleLabel(product, lang);
   // B11：产品自带的正文描述（可空）。为空则不渲染段落——空描述是合法状态，
   // 与 SEO 回退（page.tsx）用的是同一个取值函数，保证正文与 metadata 一致。
   const description = productDescription(product, lang);
@@ -46,6 +51,17 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const safeIndex = activeImage < allImages.length ? activeImage : 0;
   const currentImage = hasImages ? allImages[safeIndex] : '';
   const showPager = allImages.length > 1;
+
+  // 变体选择器：后端保证每个产品至少 1 个变体（无规格分化时 = 1 个默认变体）。
+  const variants = product.variants;
+  const safeVariant = variants.length > 0 && selectedVariant < variants.length ? selectedVariant : 0;
+  const currentVariant = variants.length > 0 ? variants[safeVariant] : null;
+  /** 变体按钮文案：规格原文 → 安装方式代码 → "标准"。 */
+  const variantLabel = (variant: ProductResponse['variants'][number]) =>
+    (variant.sizeText ?? '').trim() || (variant.installMethodCode ?? '').trim() || t('productDetail.variantDefault');
+  const currentVariantDetail = currentVariant
+    ? [(currentVariant.sizeText ?? '').trim(), (currentVariant.installMethodCode ?? '').trim()].filter((v) => v !== '').join(' · ')
+    : '';
 
   const goTo = (index: number) => {
     setActiveImage(index);
@@ -178,22 +194,37 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
             {/* Info — 2/5 on desktop */}
             <div className="flex flex-col lg:col-span-2">
-              {seriesLabel !== '' && (
+              {(categoryLabel !== '' || styleLabel !== '' || seriesLabel !== '') && (
                 <div className="mb-4 flex flex-wrap items-center gap-2">
-                  <Link
-                    // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
-                    href={`/series/${encodeURIComponent(seriesKey)}`}
-                    className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                    {seriesLabelFromProduct(product, lang)}
-                  </Link>
-                  {/* 系列 chip 只负责"看该系列的产品"，这里补一条"直接问该系列"——
-                      两条路紧挨着，访客不必先跳到列表页再找联系方式。 */}
-                  <Link
-                    href={seriesInquiryHref}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-zinc-200 px-3 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:text-zinc-900">
-                    <Envelope size={14} />
-                    {t('productDetail.inquireSeries')}
-                  </Link>
+                  {/* 类目 / 风格系列：SPU 级静态属性，只展示（筛选入口在列表页筛选条）。 */}
+                  {categoryLabel !== '' && (
+                    <span className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700">
+                      {categoryLabel}
+                    </span>
+                  )}
+                  {styleLabel !== '' && (
+                    <span className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700">
+                      {styleLabel}
+                    </span>
+                  )}
+                  {seriesLabel !== '' && (
+                    <>
+                      <Link
+                        // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
+                        href={`/series/${encodeURIComponent(seriesKey)}`}
+                        className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                        {seriesLabel}
+                      </Link>
+                      {/* 系列 chip 只负责"看该系列的产品"，这里补一条"直接问该系列"——
+                          两条路紧挨着，访客不必先跳到列表页再找联系方式。 */}
+                      <Link
+                        href={seriesInquiryHref}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-zinc-200 px-3 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:text-zinc-900">
+                        <Envelope size={14} />
+                        {t('productDetail.inquireSeries')}
+                      </Link>
+                    </>
+                  )}
                 </div>
               )}
               <h1 className="mb-2 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{productName}</h1>
@@ -216,6 +247,31 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       </div>
                     ))}
                   </dl>
+                </div>
+              )}
+
+              {/* 变体选择器（SKU 层：规格 × 安装方式）。
+                  每个产品至少 1 个变体；无规格分化时只有 1 个默认变体（按钮显示"标准"）。
+                  变体只切换规格/安装方式的展示——材质/表面处理是 SPU 级列表（在参数表里），
+                  图片本轮也是 SPU 级（product_images.variant_id 留空）。 */}
+              {variants.length > 0 && (
+                <div className="mb-8">
+                  <h2 className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.variantsTitle')}</h2>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label={t('productDetail.variantsTitle')}>
+                    {variants.map((variant, i) => (
+                      <button
+                        key={variant.id ?? i}
+                        type="button"
+                        onClick={() => setSelectedVariant(i)}
+                        aria-pressed={i === safeVariant}
+                        className={`min-h-11 rounded-2xl px-4 text-sm font-medium transition-colors ${i === safeVariant ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}>
+                        {variantLabel(variant)}
+                      </button>
+                    ))}
+                  </div>
+                  {currentVariantDetail !== '' && (
+                    <p className="mt-3 text-sm text-zinc-600">{currentVariantDetail}</p>
+                  )}
                 </div>
               )}
 
