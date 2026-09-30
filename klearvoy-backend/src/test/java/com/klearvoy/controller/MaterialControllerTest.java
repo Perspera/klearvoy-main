@@ -63,7 +63,7 @@ public class MaterialControllerTest {
     void testCreate_Success() {
         DictResponse resp = new DictResponse(4L, "BR", "黄铜", 0L);
         when(service.create(any(DictCreateRequest.class))).thenReturn(resp);
-        var response = controller.create(new DictCreateRequest("黄铜", "BR", null, null, null));
+        var response = controller.create(new DictCreateRequest("黄铜", "BR", null, null, null, null));
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("BR", response.getBody().getData().getCode());
     }

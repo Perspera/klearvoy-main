@@ -9,6 +9,7 @@ import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
+import com.klearvoy.dto.request.ProductVariantRequest;
 import com.klearvoy.dto.response.DictTranslationResponse;
 import com.klearvoy.dto.response.ProductCategoryResponse;
 import com.klearvoy.dto.response.ProductCategoryTranslationResponse;
@@ -27,8 +28,10 @@ import com.klearvoy.entity.ProductCategory;
 import com.klearvoy.entity.ProductCategoryTranslation;
 import com.klearvoy.entity.ProductFinish;
 import com.klearvoy.entity.ProductImage;
+import com.klearvoy.entity.Material;
 import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductStyle;
+import com.klearvoy.entity.SurfaceFinish;
 import com.klearvoy.entity.ProductStyleTranslation;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.ProductVariant;
@@ -41,16 +44,20 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductFinishRepository;
 import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductStyleTranslationRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -64,9 +71,11 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -84,6 +93,12 @@ public class ProductService {
     private final ProductCategoryTranslationRepository productCategoryTranslationRepository;
     private final ProductStyleTranslationRepository productStyleTranslationRepository;
     private final SurfaceFinishTranslationRepository surfaceFinishTranslationRepository;
+    // T05：写接口此前只落 products 主表的旧列，类目/风格/材质/表面处理/变体这五个新维度
+    // **读得回、写不进**（表单填了被静默丢弃）。下面四个字典仓库是为写路径补上的。
+    private final ProductCategoryRepository productCategoryRepository;
+    private final ProductStyleRepository productStyleRepository;
+    private final MaterialRepository materialRepository;
+    private final SurfaceFinishRepository surfaceFinishRepository;
     private final DictLookupService dictLookupService;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
@@ -520,6 +535,153 @@ public class ProductService {
         }
     }
 
+    // ==================== 新维度写（类目 / 风格 / 材质 / 表面处理 / 变体） ====================
+    //
+    // 读接口在 T03 就把这五个维度聚合进 ProductResponse 了，但写接口一直只落 products 主表的
+    // 旧列——后台表单填的类目/材质/变体会被**静默丢弃**（不报错、不入库）。T05 把它们补齐，
+    // 口径与读接口保持一致。
+    //
+    // 两套语义（别混）：
+    //   · 标量（shtModel / categoryId / styleId）——**部分更新**：null = 不动，0 = 清除。
+    //   · 集合（materialCodes / finishCodes / variants）——**整组替换**：null = 不动，[] = 清空。
+    // 集合不能用"部分更新"：多对多关系没有"第几条"这种稳定标识，逐条 diff 必然漂移。
+
+    /** 空白串归一成 null（'' / '   ' 都当"没填"，避免把空格写进库里）。 */
+    private static String blankToNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    /**
+     * 类目：{@code null} = 不动，{@code 0} = 清除。id 非 0 但不存在 → 404（不静默置空，
+     * 否则运营以为选上了、实际存成了 NULL）。
+     */
+    private ProductCategory resolveCategory(Long categoryId) {
+        if (categoryId == null || categoryId == 0L) {
+            return null;
+        }
+        return productCategoryRepository.findById(categoryId)
+                .orElseThrow(() -> new ResourceNotFoundException("产品类目", "id", categoryId));
+    }
+
+    /** 风格系列：语义同 {@link #resolveCategory(Long)}。 */
+    private ProductStyle resolveStyle(Long styleId) {
+        if (styleId == null || styleId == 0L) {
+            return null;
+        }
+        return productStyleRepository.findById(styleId)
+                .orElseThrow(() -> new ResourceNotFoundException("产品风格系列", "id", styleId));
+    }
+
+    /** 整组替换产品的材质关系。{@code codes == null} = 不动。 */
+    private void replaceMaterials(Product product, List<String> codes) {
+        if (codes == null) {
+            return;
+        }
+        productMaterialRepository.deleteByProductId(product.getId());
+        int order = 0;
+        // 唯一键 (product_id, material_id)：同一 code 重复出现只算一条，否则直接撞唯一键 500。
+        for (String code : new LinkedHashSet<>(codes)) {
+            String normalized = blankToNull(code);
+            if (normalized == null) {
+                continue;
+            }
+            Material material = materialRepository.findByCode(normalized)
+                    .orElseThrow(() -> new ResourceNotFoundException("材质", "code", normalized));
+            ProductMaterial row = new ProductMaterial();
+            row.setProduct(product);
+            row.setMaterial(material);
+            row.setSortOrder(order++);
+            productMaterialRepository.save(row);
+        }
+    }
+
+    /** 整组替换产品的表面处理关系。{@code codes == null} = 不动。 */
+    private void replaceFinishes(Product product, List<String> codes) {
+        if (codes == null) {
+            return;
+        }
+        productFinishRepository.deleteByProductId(product.getId());
+        int order = 0;
+        for (String code : new LinkedHashSet<>(codes)) {
+            String normalized = blankToNull(code);
+            if (normalized == null) {
+                continue;
+            }
+            SurfaceFinish finish = surfaceFinishRepository.findByCode(normalized)
+                    .orElseThrow(() -> new ResourceNotFoundException("表面处理", "code", normalized));
+            ProductFinish row = new ProductFinish();
+            row.setProduct(product);
+            row.setFinish(finish);
+            row.setSortOrder(order++);
+            productFinishRepository.save(row);
+        }
+    }
+
+    /**
+     * 整组替换产品的变体（SKU）。{@code items == null} = 不动。
+     *
+     * <p>空列表**拒绝**而不是清空：实体层不变量是"每个产品至少 1 个变体"，放行会留下一个
+     * 没有 SKU 的 SPU，前台详情页的选择器就没有可选项了。
+     */
+    private void replaceVariants(Product product, List<ProductVariantRequest> items) {
+        if (items == null) {
+            return;
+        }
+        if (items.isEmpty()) {
+            throw new BusinessException("产品至少需要保留一个变体（规格）");
+        }
+        productVariantRepository.deleteByProductId(product.getId());
+        boolean hasExplicitDefault = items.stream()
+                .filter(Objects::nonNull)
+                .anyMatch(item -> Boolean.TRUE.equals(item.getIsDefault()));
+        // 唯一键 (product_id, size_text)：size_text 相同的条目只留第一条；size_text 为空的
+        // 不受唯一键约束（MySQL 唯一键里 NULL 互不相同），故不去重。
+        Set<String> seen = new LinkedHashSet<>();
+        int added = 0;
+        for (ProductVariantRequest item : items) {
+            if (item == null) {
+                continue;
+            }
+            String sizeText = blankToNull(item.getSizeText());
+            if (sizeText != null && !seen.add(sizeText)) {
+                continue;
+            }
+            ProductVariant row = new ProductVariant();
+            row.setProduct(product);
+            row.setVariantCode(blankToNull(item.getVariantCode()));
+            row.setSizeText(sizeText);
+            row.setLengthMm(item.getLengthMm());
+            row.setWidthMm(item.getWidthMm());
+            row.setHeightMm(item.getHeightMm());
+            row.setThicknessMm(item.getThicknessMm());
+            row.setInstallMethodCode(blankToNull(item.getInstallMethodCode()));
+            // 没人标默认 → 第一条兜底。手艺填的规格视为确定，不带 needs_review。
+            row.setIsDefault(hasExplicitDefault ? Boolean.TRUE.equals(item.getIsDefault()) : added == 0);
+            row.setSortOrder(item.getSortOrder() != null ? item.getSortOrder() : added);
+            row.setNeedsReview(false);
+            productVariantRepository.save(row);
+            added++;
+        }
+    }
+
+    /** 把已有变体行折成写接口的请求形状（复制产品时用）。 */
+    private static ProductVariantRequest toVariantRequest(ProductVariant row) {
+        ProductVariantRequest item = new ProductVariantRequest();
+        item.setVariantCode(row.getVariantCode());
+        item.setSizeText(row.getSizeText());
+        item.setLengthMm(row.getLengthMm());
+        item.setWidthMm(row.getWidthMm());
+        item.setHeightMm(row.getHeightMm());
+        item.setThicknessMm(row.getThicknessMm());
+        item.setInstallMethodCode(row.getInstallMethodCode());
+        item.setIsDefault(row.getIsDefault());
+        item.setSortOrder(row.getSortOrder());
+        return item;
+    }
+
     // ==================== 业务 ====================
 
     @Transactional
@@ -550,7 +712,14 @@ public class ProductService {
             product.setImagePaths(toJson(imagePaths));
         }
 
+        // 新维度先落（需要产品 id 才能建关联行），再回写主表上的类目/风格/型号。
         Product savedProduct = productRepository.save(product);
+        savedProduct.setShtModel(blankToNull(request.getShtModel()));
+        savedProduct.setCategory(resolveCategory(request.getCategoryId()));
+        savedProduct.setStyle(resolveStyle(request.getStyleId()));
+        replaceMaterials(savedProduct, request.getMaterialCodes());
+        replaceFinishes(savedProduct, request.getFinishCodes());
+        replaceVariants(savedProduct, request.getVariants());
         applyTranslations(savedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = translationsOf(savedProduct);
@@ -575,9 +744,12 @@ public class ProductService {
 
         Product copy = new Product();
         copy.setCompanyCode(newCode);
+        copy.setShtModel(source.getShtModel());
         copy.setInstallationMethod(source.getInstallationMethod());
         copy.setMaterial(source.getMaterial());
         copy.setSeries(source.getSeries());
+        copy.setCategory(source.getCategory());
+        copy.setStyle(source.getStyle());
         copy.setSubtype(source.getSubtype());
         copy.setStatus("正常");
         copy.setCreator(source.getCreator());
@@ -587,6 +759,19 @@ public class ProductService {
 
         Product saved = productRepository.save(copy);
         copyTranslations(source, saved);
+        // 新维度的关联行也要跟着复制，否则"复制产品"会静默丢掉类目/风格以外的材质·表面处理·变体。
+        replaceMaterials(saved, productMaterialRepository.findByProductIdOrderBySortOrderAsc(source.getId())
+                .stream().map(row -> row.getMaterial().getCode()).toList());
+        replaceFinishes(saved, productFinishRepository.findByProductIdOrderBySortOrderAsc(source.getId())
+                .stream().map(row -> row.getFinish().getCode()).toList());
+        // 变体只在源产品确实有变体时复制：`replaceVariants` 拒绝空列表（产品至少 1 个变体），
+        // 而历史产品（V16 之前的手工数据）本来就没有变体行，复制它们不该失败。
+        List<ProductVariantRequest> variantSnapshot = productVariantRepository
+                .findByProductIdOrderBySortOrderAsc(source.getId())
+                .stream().map(ProductService::toVariantRequest).toList();
+        if (!variantSnapshot.isEmpty()) {
+            replaceVariants(saved, variantSnapshot);
+        }
 
         Map<String, ProductTranslationResponse> translations = translationsOf(saved);
         String name = displayName(translations);
@@ -658,6 +843,16 @@ public class ProductService {
         if (request.getStatus() != null) {
             product.setStatus(request.getStatus());
         }
+        // 新维度（部分更新：null = 不动，0 = 清除；集合出现即整组替换）
+        if (request.getShtModel() != null) {
+            product.setShtModel(blankToNull(request.getShtModel()));
+        }
+        if (request.getCategoryId() != null) {
+            product.setCategory(resolveCategory(request.getCategoryId()));
+        }
+        if (request.getStyleId() != null) {
+            product.setStyle(resolveStyle(request.getStyleId()));
+        }
         if (request.getCreator() != null) {
             product.setCreator(request.getCreator());
         }
@@ -675,6 +870,9 @@ public class ProductService {
         }
 
         Product updatedProduct = productRepository.save(product);
+        replaceMaterials(updatedProduct, request.getMaterialCodes());
+        replaceFinishes(updatedProduct, request.getFinishCodes());
+        replaceVariants(updatedProduct, request.getVariants());
         applyTranslations(updatedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = translationsOf(updatedProduct);
@@ -688,9 +886,14 @@ public class ProductService {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
 
-        // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE，
-        // 显式删除保证 prod/test 行为一致。
+        // 显式删除翻译行与全部关联行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成
+        // CASCADE，显式删除保证 prod/test 行为一致。
+        // 关联行必须删：2026 导入的产品都带变体/材质/表面处理，漏删会让"删除产品"直接撞外键 500。
         translationRepository.deleteByProductId(id);
+        productVariantRepository.deleteByProductId(id);
+        productMaterialRepository.deleteByProductId(id);
+        productFinishRepository.deleteByProductId(id);
+        productImageRepository.deleteByProductId(id);
         productRepository.deleteById(id);
         // DB 提交后再清理产品封面/多图引用的 OSS 对象，避免删除产品留下孤儿图片
         for (String key : collectImageObjectKeys(product)) {

@@ -67,7 +67,7 @@ class MaterialServiceTest {
             return m;
         });
 
-        DictResponse resp = service.create(new DictCreateRequest("铝合金", "AL", null, null, null));
+        DictResponse resp = service.create(new DictCreateRequest("铝合金", "AL", null, null, null, null));
 
         assertEquals(7L, resp.getId());
         assertEquals("AL", resp.getCode());
@@ -79,7 +79,7 @@ class MaterialServiceTest {
     @DisplayName("创建：code 为空 → BusinessException，且不查重不落库")
     void createBlankCodeRejected() {
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.create(new DictCreateRequest("铝合金", null, null, null, null)));
+                () -> service.create(new DictCreateRequest("铝合金", null, null, null, null, null)));
 
         assertTrue(ex.getMessage().contains("编码不能为空"));
         verify(repository, never()).existsByCode(anyString());
@@ -90,7 +90,7 @@ class MaterialServiceTest {
     @DisplayName("创建：code 全为空白字符也算空 → 拒绝")
     void createWhitespaceCodeRejected() {
         assertThrows(BusinessException.class,
-                () -> service.create(new DictCreateRequest("铝合金", "   ", null, null, null)));
+                () -> service.create(new DictCreateRequest("铝合金", "   ", null, null, null, null)));
 
         verify(repository, never()).save(any(Material.class));
     }
@@ -99,7 +99,7 @@ class MaterialServiceTest {
     @DisplayName("创建：name 为空 → BusinessException（DTO 层漏网时服务兜底）")
     void createBlankNameRejected() {
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.create(new DictCreateRequest(null, "AL", null, null, null)));
+                () -> service.create(new DictCreateRequest(null, "AL", null, null, null, null)));
 
         assertTrue(ex.getMessage().contains("名称不能为空"));
         verify(repository, never()).save(any(Material.class));
@@ -111,7 +111,7 @@ class MaterialServiceTest {
         when(repository.existsByCode("AL")).thenReturn(true);
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> service.create(new DictCreateRequest("铝合金", "AL", null, null, null)));
+                () -> service.create(new DictCreateRequest("铝合金", "AL", null, null, null, null)));
 
         assertTrue(ex.getMessage().contains("编码已存在"));
         verify(repository, never()).save(any(Material.class));
@@ -164,7 +164,7 @@ class MaterialServiceTest {
         when(repository.findById(404L)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.update(404L, new DictUpdateRequest("x", null, null, null, null, 0L)));
+                () -> service.update(404L, new DictUpdateRequest("x", null, null, null, null, 0L, null)));
         verify(repository, never()).save(any(Material.class));
     }
 
