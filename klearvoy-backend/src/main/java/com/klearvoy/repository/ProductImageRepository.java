@@ -1,0 +1,27 @@
+package com.klearvoy.repository;
+
+import com.klearvoy.entity.ProductImage;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * 产品图片仓储（复活的历史死表）。
+ *
+ * <p>批量方法 {@link #findByProductIdIn(Collection)} 是避免 N+1 的关键：列表端点先拿到
+ * 本页产品 id，一次查完它们的全部图片，再按 productId 分组注入响应。
+ */
+@Repository
+public interface ProductImageRepository extends JpaRepository<ProductImage, Long> {
+
+    /** 单产品的全部图片（封面在前、再按展示顺序）。 */
+    List<ProductImage> findByProductIdOrderByIsCoverDescSortOrderAsc(Long productId);
+
+    /** 一批产品的全部图片（列表批量装载，避免 N+1）。 */
+    List<ProductImage> findByProductIdIn(Collection<Long> productIds);
+
+    /** 删除某产品的全部图片（改产品时重建；测试用的 create-drop 不生成 CASCADE，须显式删）。 */
+    void deleteByProductId(Long productId);
+}
