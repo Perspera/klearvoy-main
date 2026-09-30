@@ -33,6 +33,14 @@ public class Product {
     
     @Column(name = "company_code", unique = true, nullable = false, length = 50)
     private String companyCode;
+
+    /**
+     * 尚宏堂型号（内部检索字段，可空）。与 {@link #companyCode}（克莱恩路型号，对外主键）构成
+     * 双型号映射（R1）：供应商/目录对账按尚宏堂型号检索。1:1 为主，故用列而不建独立实体。
+     * 来源：2026 对应表 F 列 + 壁挂 sheet，按 company_code join 补齐。
+     */
+    @Column(name = "sht_model", length = 50)
+    private String shtModel;
     
     // 产品名称与描述已迁到翻译表 product_translations（V7 建表 / V8 搬迁）：
     // 一行 = 一个产品的一种语言，含 name/description/review_status。
@@ -49,6 +57,23 @@ public class Product {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "series_id", nullable = false)
     private Series series;
+
+    /**
+     * 产品类目（可空；对应表缺类的行不阻塞导入）。与结构系列 {@link #series}、
+     * 风格系列 {@link #style} **三者正交**。名称在 {@link ProductCategoryTranslation}。
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private ProductCategory category;
+
+    /**
+     * 风格系列（可空；缺失置空 + {@link #needsReview}）。**注意与结构系列 {@link #series} 语义不同**
+     * （见 {@link ProductStyle}）：series 是拉手结构分类，本字段是营销风格维度。名称在
+     * {@link ProductStyleTranslation}。
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "style_id")
+    private ProductStyle style;
     
     @Column(name = "subtype", length = 50)
     private String subtype;
@@ -58,6 +83,13 @@ public class Product {
     
     @Column(nullable = false, length = 50)
     private String creator;
+
+    /**
+     * 导入后待人工复核（系列缺失 / 规格解析不确定 / 无图等）。loud 优于 silent：
+     * 不确定即标记并进导入报告，不静默跳过。默认 false。
+     */
+    @Column(name = "needs_review", nullable = false)
+    private Boolean needsReview = false;
     
     @Column(columnDefinition = "TEXT")
     private String remark;
