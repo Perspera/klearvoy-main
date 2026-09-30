@@ -344,7 +344,8 @@ public class ProductService {
         var seriesTranslations = loadSeriesTranslations(page.getContent());
         return page.map(p -> ProductResponse.fromEntity(p, materialMap, installMap,
                 translations.getOrDefault(p.getId(), Collections.emptyMap()),
-                seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
+                p.getSeries() == null ? Collections.emptyMap()
+                        : seriesTranslations.getOrDefault(p.getSeries().getId(), Collections.emptyMap())));
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {

@@ -54,8 +54,13 @@ public class Product {
     @Column(nullable = false, length = 50)
     private String material;
     
+    /**
+     * 结构系列（可空；2026 导入源无结构系列信息 → NULL）。与风格系列 {@link #style}、
+     * 类目 {@link #category} 三者正交。**不新建"其他"占位系列**：缺失即 NULL + {@link #needsReview}，
+     * 口径与 category/style 一致（见 V16 迁移放开列约束）。
+     */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "series_id", nullable = false)
+    @JoinColumn(name = "series_id")
     private Series series;
 
     /**
