@@ -483,10 +483,25 @@ function buildProducts(main, corr) {
     }
 
     // 规格 → 变体
-    const { variants, garbled } = parseSpec(raw.rawSize);
+    const { variants: rawVariants, garbled } = parseSpec(raw.rawSize);
     if (garbled.length) {
       anomalies.push(`${raw.companyCode} 规格无法解析：${garbled.map((g) => JSON.stringify(g)).join(', ')}`);
       if (!reasons.includes('size_garbled')) reasons.push('size_garbled');
+    }
+
+    // 安全网：同一产品的变体 size_text 必须唯一（DB 有 uk_product_variants_product_size）。
+    // parseSpec 已按「标签作用于整组」消歧，但源数据若真出现同组重复（如 `门板厚18/18`）→ 此处兜底去重，loud。
+    const variants = [];
+    const seenSizeText = new Set();
+    for (const v of rawVariants) {
+      const key = v.sizeText ?? '\u0000NULL';
+      if (seenSizeText.has(key)) {
+        anomalies.push(`${raw.companyCode} 变体 size_text 重复（${JSON.stringify(v.sizeText)}）→ 保留首个，丢弃重复项（避免撞 uk_product_variants_product_size）`);
+        if (!reasons.includes('variant_dup_dropped')) reasons.push('variant_dup_dropped');
+        continue;
+      }
+      seenSizeText.add(key);
+      variants.push(v);
     }
 
     // 备注：分号后是否有补充信息；纯名称重复丢弃，实质段 → description(zh)
