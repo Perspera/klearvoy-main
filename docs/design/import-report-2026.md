@@ -135,11 +135,27 @@
 > 说明：修完 join 补齐（一格多型号拆分 + 壁挂 sheet 补 sht_model/类目）后，
 > needs_review 从"两源都找不到"的 6 行 + 风格缺失 98 行等大幅收敛。
 
-## 8. 待确认事项（设计缺口）
+## 8. 安装方式（installation_method）来源分布
+
+源数据**无安装方式列** → 三级优先推断，取值一律落字典 code（不写裸中文，前端才能 code→name 映射）：
+
+1. company_code 前缀命中字典（`LM.`/`LQ.`/`LJ.`/`LT.` → `LM`/`LQ`/`LJ`/`LT`）；
+2. 名称变体（`（侧装）`→`SM`、`（顶装）`→`TM`；`SM`/`TM` 为本轮**新增字典 code**，见 V16 §1.5）；
+3. 都推断不出 → 回落 `LM`（螺钉安装，通用默认）。
+
+| 来源 | 产品数 | 说明 |
+|---|---|---|
+| ① company_code 前缀命中字典 | 99 | LM./LQ./LJ./LT. |
+| ② 名称变体 | 8 | （侧装）→SM /（顶装）→TM |
+| ③ 回落 LM | 102 | FI./WA./LG./LH./KI. 等前缀无对应、且名称无安装语义 |
+| **合计** | 209 | |
+
+> ⚠️ 「回落」= 源数据**确无**安装方式信息（非解析失败），置通用默认 `LM`；如需精确区分请业务补充源列。
+
+## 9. 待确认事项（设计缺口）
 
 1. **series_id 放宽为可空**：2026 数据无结构系列信息，V16 头部 `ALTER TABLE products MODIFY COLUMN series_id bigint(20) DEFAULT NULL`（保留 FK），产品 series_id 一律 NULL；不新建「其他」系列。
-2. **installation_method 取值**：源数据无安装方式列，本轮按名称变体（侧装/顶装）推断，其余回落 `LM`。
-   ⚠️ 备选口径：company_code 前缀（LM/LQ/LJ… 恰是 V4 的安装方式代码），语义更准；如需切换请主理人确认。
+2. **installation_method 取值**：源数据无安装方式列，已按**三级优先**推断（company_code 前缀 → 名称变体 → 回落 `LM`），取值一律落字典 code；来源分布见 §8。`SM`/`TM` 为本轮新增字典 code（V16 §1.5 补录），非既有 6 code。
 3. **图片落点**：本设计取 OSS（经 /api/files/upload）。--dry-run 下 image_path 为占位地址，执行前须 --commit。
 4. **复合色归并**：见 §5.2；source_token 保留原词，归并规则已显式列出。
 5. **FI.0166**（壁挂 sheet 新增，尚宏堂 Q-139）：无图/无规格/无材质/无表面处理，needs_review=1，待运营补全。
