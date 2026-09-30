@@ -1,0 +1,16 @@
+{
+  "name": "klearvoy-main",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Klearvoy 仓库根工具链：2026 产品数据导入流水线（外部脚本生成 Flyway 迁移 V16）。",
+  "type": "module",
+  "scripts": {
+    "import:2026": "node scripts/import-2026-products.mjs",
+    "import:2026:commit": "node scripts/import-2026-products.mjs --commit",
+    "check:migration-idempotency": "node scripts/check-migration-idempotency.mjs"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.2",
+    "fast-xml-parser": "^4.5.0"
+  }
+}
