@@ -1,10 +1,12 @@
 package com.klearvoy.controller;
 
+import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.config.CacheNames;
 import com.klearvoy.dto.request.DictCreateRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.DictResponse;
+import com.klearvoy.dto.response.DictTranslationResponse;
 import com.klearvoy.service.InstallationMethodService;
 import jakarta.validation.Valid;
 import org.springframework.cache.annotation.CacheEvict;
@@ -14,8 +16,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+/**
+ * 安装方式字典接口。公开读 {@code GET /api/installation-methods} 只返回
+ * {@code review_status='reviewed'} 的译文；管理端 {@code /admin/list} 回全部。
+ */
 @RestController
 @RequestMapping("/api/installation-methods")
 public class InstallationMethodController {
@@ -26,9 +34,19 @@ public class InstallationMethodController {
         this.service = service;
     }
 
+    /** 公开：安装方式列表（只回已校对译文）。 */
     @GetMapping
     @Cacheable(value = CacheNames.INSTALLATION_METHODS, key = "'all'")
     public ResponseEntity<ApiResponse<List<DictResponse>>> getAll() {
+        List<DictResponse> data = service.getAll();
+        data.forEach(InstallationMethodController::stripUnreviewedTranslations);
+        return ResponseEntity.ok(ApiResponse.success("查询成功", data));
+    }
+
+    /** 管理端：安装方式列表（**含 draft 译文**）。不缓存。 */
+    @GetMapping("/admin/list")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<List<DictResponse>>> listAllAdmin() {
         return ResponseEntity.ok(ApiResponse.success("查询成功", service.getAll()));
     }
 
@@ -53,5 +71,21 @@ public class InstallationMethodController {
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         service.delete(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
+    }
+
+    /** 公开读：只保留 {@code review_status='reviewed'} 的译文行。 */
+    private static void stripUnreviewedTranslations(DictResponse response) {
+        Map<String, DictTranslationResponse> translations = response.getTranslations();
+        if (translations == null || translations.isEmpty()) {
+            return;
+        }
+        Map<String, DictTranslationResponse> reviewed = new LinkedHashMap<>();
+        for (Map.Entry<String, DictTranslationResponse> entry : translations.entrySet()) {
+            DictTranslationResponse value = entry.getValue();
+            if (value != null && ReviewStatus.REVIEWED.value().equals(value.getReviewStatus())) {
+                reviewed.put(entry.getKey(), value);
+            }
+        }
+        response.setTranslations(reviewed);
     }
 }

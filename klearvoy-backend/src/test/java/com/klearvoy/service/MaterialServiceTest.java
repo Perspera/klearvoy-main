@@ -7,6 +7,7 @@ import com.klearvoy.entity.Material;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.MaterialTranslationRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +35,9 @@ class MaterialServiceTest {
 
     @Mock
     private MaterialRepository repository;
+
+    @Mock
+    private MaterialTranslationRepository translationRepository;
 
     @Mock
     private OperationLogService logService;

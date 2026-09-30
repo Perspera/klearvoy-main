@@ -92,6 +92,26 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/series/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
+                // T03：字典管理端读（含 draft 译文）必须显式登记为 ADMIN——上面那两条是**精确路径**，
+                // 不覆盖子路径；漏登记会让 `/admin/list` 落到末尾的 anyRequest().authenticated()，
+                // 于是任何已登录用户都能读到含草稿的译文（= 把未校对的机翻提前泄露给普通用户）。
+                // 与 series 的 G1 处理同口径（先匹配先赢，放在宽泛规则之前）。
+                .requestMatchers(HttpMethod.GET, "/api/materials/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/installation-methods/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/product-categories/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/product-styles/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/surface-finishes/admin/**").hasRole("ADMIN")
+                // T03：产品类目 / 风格系列 / 表面处理 三个新字典。
+                // 公开读只回 reviewed 译文；管理端读（/admin/list，含 draft）必须显式登记为 ADMIN——
+                // 上面的 `GET /api/product-categories` 等是**精确路径**，不覆盖子路径，漏登记会让
+                // `/admin/list` 落到末尾的 anyRequest().authenticated()（任何已登录用户都能读到草稿）。
+                // 放在 anyRequest() 之前（先匹配先赢）。
+                .requestMatchers(HttpMethod.GET, "/api/product-categories").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/product-categories/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/product-styles").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/product-styles/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/surface-finishes").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/surface-finishes/admin/**").hasRole("ADMIN")
                 // OP-59：API 契约面要求 ADMIN，且**不给 permitAll**。契约面会完整列出全部端点
                 // 与内部字段结构（含 /api/products/admin/** 这类管理端接口），permitAll 等于把
                 // 接口清单对全网公开；要求 ADMIN 让"将来有人在 prod 误开 springdoc"只影响

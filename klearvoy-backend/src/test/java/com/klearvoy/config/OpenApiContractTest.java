@@ -224,4 +224,46 @@ class OpenApiContractTest {
                 .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='seriesId')].required")
                         .value(false));
     }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("T03 契约：新增字典端点、多维筛选参数、聚合 schema 均已登记")
+    void contractExposesT03TaxonomyAndFilters() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                // ① 新增字典端点（公开读）已登记
+                .andExpect(jsonPath("$.paths['/api/product-categories']").exists())
+                .andExpect(jsonPath("$.paths['/api/product-styles']").exists())
+                .andExpect(jsonPath("$.paths['/api/surface-finishes']").exists())
+                // ② 多维筛选参数全部是 query（前端按 query key 拼装；被登记成 path/body 会发错位置）
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='categoryId')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='styleId')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='materialCodes')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='finishCodes')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='installCodes')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='sizeMin')].in").value("query"))
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='sizeMax')].in").value("query"))
+                // 多值参数（List<String>）必须登记为数组，否则前端类型生成会当单值处理
+                .andExpect(jsonPath("$.paths['/api/products'].get.parameters[?(@.name=='materialCodes')].schema.type")
+                        .value("array"))
+                // ③ 聚合值对象 schema 已生成
+                .andExpect(jsonPath("$.components.schemas.ProductCategoryResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductStyleResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.SurfaceFinishResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductVariantResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductMaterialResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductFinishResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductImageResponse").exists())
+                // ④ ProductResponse 新增聚合字段：category/style 为对象（可空 → type 数组带 null），
+                //    其余恒为数组（不标可空）。
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.category").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.style").exists())
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.materials.type").value("array"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.finishes.type").value("array"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.variants.type").value("array"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.productImages.type").value("array"))
+                // ⑤ 变体里 installMethodCode 可空（DDL DEFAULT NULL）→ 类型数组带 null
+                .andExpect(jsonPath("$.components.schemas.ProductVariantResponse.properties.installMethodCode.type",
+                        hasItem("null")));
+    }
 }
