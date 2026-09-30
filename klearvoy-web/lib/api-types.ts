@@ -1423,6 +1423,9 @@ export interface components {
             name: string;
             nameEn?: string;
             slug?: string;
+            translations?: {
+                [key: string]: components["schemas"]["DictTranslationRequest"];
+            };
         };
         DictResponse: {
             code?: string;
@@ -1435,6 +1438,9 @@ export interface components {
             /** Format: int64 */
             version?: number;
         };
+        DictTranslationRequest: {
+            name?: string;
+        };
         DictTranslationResponse: {
             name?: string;
             reviewStatus?: string;
@@ -1445,6 +1451,9 @@ export interface components {
             name?: string;
             nameEn?: string;
             slug?: string;
+            translations?: {
+                [key: string]: components["schemas"]["DictTranslationRequest"];
+            };
             /** Format: int64 */
             version?: number;
         };
@@ -1701,20 +1710,28 @@ export interface components {
             reviewStatus?: string;
         };
         ProductCreateRequest: {
+            /** Format: int64 */
+            categoryId?: number;
             companyCode: string;
             creator: string;
+            finishCodes?: string[];
             imagePath?: string;
             imagePaths?: string[];
             installationMethod: string;
             material: string;
+            materialCodes?: string[];
             remark?: string;
             /** Format: int64 */
             seriesId: number;
+            shtModel?: string;
             status?: string;
+            /** Format: int64 */
+            styleId?: number;
             subtype?: string;
             translations?: {
                 [key: string]: components["schemas"]["ProductTranslationRequest"];
             };
+            variants?: components["schemas"]["ProductVariantRequest"][];
         };
         ProductFinishResponse: {
             code?: string;
@@ -1819,21 +1836,41 @@ export interface components {
             reviewStatus?: string;
         };
         ProductUpdateRequest: {
+            /** Format: int64 */
+            categoryId?: number;
             creator?: string;
+            finishCodes?: string[];
             imagePath?: string;
             imagePaths?: string[];
             installationMethod?: string;
             material?: string;
+            materialCodes?: string[];
             remark?: string;
             /** Format: int64 */
             seriesId?: number;
+            shtModel?: string;
             status?: string;
+            /** Format: int64 */
+            styleId?: number;
             subtype?: string;
             translations?: {
                 [key: string]: components["schemas"]["ProductTranslationRequest"];
             };
+            variants?: components["schemas"]["ProductVariantRequest"][];
             /** Format: int64 */
             version?: number;
+        };
+        ProductVariantRequest: {
+            heightMm?: number;
+            installMethodCode?: string;
+            isDefault?: boolean;
+            lengthMm?: number;
+            sizeText?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            thicknessMm?: number;
+            variantCode?: string;
+            widthMm?: number;
         };
         ProductVariantResponse: {
             heightMm?: number | null;
