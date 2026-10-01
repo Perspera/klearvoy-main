@@ -47,7 +47,9 @@ export type TranslationForm = Record<string, LangFields>;
 /** 面板字段规格：字段键（与请求体字段同名）+ 中文标签 + 控件类型。 */
 export interface TranslationFieldSpec {
   /**
-   * 字段键，取 `TranslatableField`（`name` / `title` / `description` / `summary` / `content`）。
+   * 字段键，取 `TranslatableField`（`name` / `title` / `description` / `summary` / `content`，
+   * 以及风格系列的 4 个营销属性 `styleKeywords` / `targetCustomers` / `pricePositioning` /
+   * `designFeatures`）。
    * 用这个联合而不是裸 `string`：`readForm` 要按它去索引 `TranslationEntry`，裸 `string` 会因为
    * `TranslationEntry` 没有索引签名而编译不过——这个类型正是"只能读这些字段"的编译期保证。
    */

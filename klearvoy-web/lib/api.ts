@@ -231,6 +231,22 @@ type SeriesCreateRequest = Schemas['SeriesCreateRequest'];
 type SeriesUpdateRequest = Contract<Schemas['SeriesUpdateRequest'], 'version'>;
 
 /**
+ * 类目 / 风格系列 / 表面处理三个字典的写入请求（`TaxonomyDictRequest`，创建与更新共用）。
+ *
+ * 契约里字段全可选（DTO 上只有 `@Size`，没有 `@NotBlank`，springdoc 推不出 `required`），
+ * 但两处约束是**服务层才会拒绝**、契约表达不了的，故在这里补必填（照抄契约会让它们变成静默失败）：
+ *
+ * - **创建**：`code` 必填（`ProductCategoryService.create` 里 `normalizeCode` 空串即 400）；
+ *   `translations` 必含 `zh`（`validateForCreate` 要求 `translations.zh.name` 非空，否则 400）。
+ * - **更新**：`version` 必填（`VersionGuard.requireMatch`，缺失或不一致一律 409——乐观锁 OP-49）。
+ *
+ * `translations` 的值类型沿用契约里的 `TaxonomyTranslationRequest`（全可选，与实际相符），
+ * 不重包（它没有"运行时一定在"的字段，无从收窄）。
+ */
+type TaxonomyDictCreateRequest = Contract<Schemas['TaxonomyDictRequest'], 'code' | 'translations'>;
+type TaxonomyDictUpdateRequest = Contract<Schemas['TaxonomyDictRequest'], 'version'>;
+
+/**
  * 材质 / 安装方式字典项（`DictResponse` 收窄）。
  *
  * 契约里 `DictResponse` 的字段都是可选的（DTO 上没有 Jakarta 校验注解，springdoc 推不出
@@ -740,6 +756,36 @@ class ApiClient {
         return this.handleResponse<SurfaceFinishDictItem[]>(response);
     }
 
+    // T05-B：三个字典的**管理端**读（`GET /admin/list`，含 draft 译文，不缓存）。
+    //
+    // 为什么字典页要用它而不是公开读：公开 `GET /api/product-categories`（及 styles/finishes）
+    // 在控制器里 `stripUnreviewedTranslations`，只回 `review_status='reviewed'` 的译文行；
+    // 运营在字典页要编辑的正是"还没校对/刚建"的条目，用公开读会**看不见草稿、改不动它**
+    // （与 `getSeriesAdmin` 同因，见其注释）。`/admin/list` 回全部译文且带 `version`（乐观锁）。
+    async getProductCategoriesAdmin(): Promise<ApiResponse<ProductCategoryItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/product-categories/admin/list`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<ProductCategoryItem[]>(response);
+    }
+
+    async getProductStylesAdmin(): Promise<ApiResponse<ProductStyleItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/product-styles/admin/list`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<ProductStyleItem[]>(response);
+    }
+
+    async getSurfaceFinishesAdmin(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
+        const response = await this.request(`${API_BASE_URL}/api/surface-finishes/admin/list`, {
+            method: 'GET',
+            headers: this.getHeaders(),
+        });
+        return this.handleResponse<SurfaceFinishDictItem[]>(response);
+    }
+
     async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
         const response = await this.request(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
             method: 'GET',
@@ -802,6 +848,50 @@ class ApiClient {
     }
     async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    // ====== T05-B：类目 / 风格系列 / 表面处理三个新字典的写接口 ======
+    //
+    // 三者共用 `TaxonomyDictRequest`（`code` 单列 + `translations` 多语言表），端点前缀不同。
+    // 创建返回 201 + 该条目；更新需回传 `version`（乐观锁）；删除返回 200。
+
+    async createProductCategory(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductCategoryItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-categories`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<ProductCategoryItem>(r);
+    }
+    async updateProductCategory(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductCategoryItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<ProductCategoryItem>(r);
+    }
+    async deleteProductCategory(id: number): Promise<ApiResponse<void>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    async createProductStyle(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductStyleItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-styles`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<ProductStyleItem>(r);
+    }
+    async updateProductStyle(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductStyleItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<ProductStyleItem>(r);
+    }
+    async deleteProductStyle(id: number): Promise<ApiResponse<void>> {
+        const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
+
+    async createSurfaceFinish(data: TaxonomyDictCreateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/surface-finishes`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<SurfaceFinishDictItem>(r);
+    }
+    async updateSurfaceFinish(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
+        const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+        return this.handleResponse<SurfaceFinishDictItem>(r);
+    }
+    async deleteSurfaceFinish(id: number): Promise<ApiResponse<void>> {
+        const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
