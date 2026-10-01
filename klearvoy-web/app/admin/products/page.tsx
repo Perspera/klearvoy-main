@@ -142,9 +142,9 @@ export default function AdminProducts() {
       <div className="admin-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>{['图片','编码','名称','系列','材质','状态',''].map(h => <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>{['图片','编码','名称','系列','类目','风格系列','材质','状态',''].map(h => <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
             <tbody>
-              {products.length === 0 ? <tr><td colSpan={7} className="text-center py-20" style={sm}>暂无产品数据</td></tr> :
+              {products.length === 0 ? <tr><td colSpan={9} className="text-center py-20" style={sm}>暂无产品数据</td></tr> :
                 products.map(p => (
                   <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
                     <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>
@@ -154,7 +154,16 @@ export default function AdminProducts() {
                     <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
                     <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{translationEntry(p.translations, 'zh')?.name || ''}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
                     <td className="py-3 px-4 text-sm" style={ss}>{translationEntry(p.seriesTranslations, 'zh')?.name || '-'}</td>
-                    <td className="py-3 px-4 text-sm" style={ss}>{p.materialName || p.material || '-'}</td>
+                    {/* 类目 / 风格系列（T03 起在响应里；此前列表页看不到，运营得点进详情才知道）。
+                        `category`/`style` 可空（导入时缺类不阻塞），故取不到时显示 '-'。 */}
+                    <td className="py-3 px-4 text-sm" style={ss}>{p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-'}</td>
+                    <td className="py-3 px-4 text-sm" style={ss}>{p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-'}</td>
+                    <td className="py-3 px-4 text-sm" style={ss}>
+                      {/* 材质改看多对多关系（复合材质能列全）；关系为空时才回退到遗留单列。 */}
+                      {p.materials && p.materials.length > 0
+                        ? p.materials.map(m => m.name || m.code).join('、')
+                        : (p.materialName || p.material || '-')}
+                    </td>
                     <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === 'ACTIVE' || p.status === '正常' ? '' : ''}`} style={p.status === 'ACTIVE' || p.status === '正常' ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>{p.status || '正常'}</span></td>
                     <td className="py-3 px-4"><div className="flex items-center gap-1"><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button onClick={() => setShowDeleteConfirm(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]"><Trash size={16} /></button></div></td>
                   </tr>
