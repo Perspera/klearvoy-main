@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { SUPPORTED_LANGS } from './lang';
 import { pickTranslated, type Translations } from './translations';
 import {
+  NO_TAXONOMY_ID,
   PRODUCT_PRIMARY_FIELD,
+  emptyVariantRow,
+  normalizeCodeList,
+  normalizeDimensions,
+  normalizeVariants,
+  toDimensionNumber,
   toForm,
   toPayload,
   validate,
+  validateVariants,
   type ProductForm,
+  type ProductVariantFormRow,
 } from './product-form-mapping';
 
 /**
@@ -87,5 +95,105 @@ describe('product-form-mapping', () => {
     expect(
       validate({ zh: { name: '名', description: '' }, en: { name: 'Name', description: '' } }),
     ).toEqual({});
+  });
+});
+
+/**
+ * T05 新维度（尚宏堂型号 / 类目 / 风格系列 / 材质多对多 / 表面处理多对多 / 变体）的表单归一。
+ *
+ * 这里锁的是四条**静默**错误：
+ * ① 用户点了「加一行」没填 → 被当成"一个没有规格的变体"提交；
+ * ② 变体 `sizeText` 重复 → 撞 `(product_id, size_text)` 唯一键，后端 500；
+ * ③ 材质/表面处理 code 重复或带空白 → 撞 `(product_id, material_id)` 唯一键，后端 500；
+ * ④ 空串当 0：把"没填尺寸"与"尺寸真的是 0"混成一种，下游再也分不开。
+ */
+describe('product-form-mapping · T05 新维度', () => {
+  const variant = (patch: Partial<ProductVariantFormRow>): ProductVariantFormRow => ({
+    ...emptyVariantRow(),
+    ...patch,
+  });
+
+  it('emptyVariantRow：新行只有空的规格 + 非默认（默认变体必须由用户显式勾选）', () => {
+    expect(emptyVariantRow()).toEqual({ sizeText: '', isDefault: false });
+  });
+
+  it('normalizeVariants：丢掉"点了加一行但没填"的空行，并重排 sortOrder', () => {
+    const rows = [
+      variant({ sizeText: '2.4M', isDefault: true }),
+      emptyVariantRow(), // 用户点了「加一行」没填
+      variant({ sizeText: ' 199*52*13MM ' }), // 前后空白要 trim
+    ];
+    expect(normalizeVariants(rows)).toEqual([
+      { variantCode: undefined, sizeText: '2.4M', lengthMm: undefined, widthMm: undefined, heightMm: undefined, thicknessMm: undefined, installMethodCode: undefined, isDefault: true, sortOrder: 0 },
+      { variantCode: undefined, sizeText: '199*52*13MM', lengthMm: undefined, widthMm: undefined, heightMm: undefined, thicknessMm: undefined, installMethodCode: undefined, isDefault: false, sortOrder: 1 },
+    ]);
+  });
+
+  it('normalizeVariants：一行都不剩 → null（调用方据此**省略** variants 键，而不是发空数组）', () => {
+    // 空数组会被后端 400 拒绝（实体不变量"每产品至少 1 个变体"），
+    // 所以"没有变体"必须以"键不出现"表达。
+    expect(normalizeVariants([])).toBeNull();
+    expect(normalizeVariants([emptyVariantRow(), emptyVariantRow()])).toBeNull();
+  });
+
+  it('normalizeVariants：整表最多一个默认变体（保留第一个被勾选的，其余降级）', () => {
+    const rows = [
+      variant({ sizeText: 'A', isDefault: true }),
+      variant({ sizeText: 'B', isDefault: true }),
+    ];
+    const normalized = normalizeVariants(rows);
+    expect(normalized?.map(r => r.isDefault)).toEqual([true, false]);
+  });
+
+  it('validateVariants：非空行缺规格 → 报错；全空行**不算**错（否则每次点「加一行」都立刻飘红）', () => {
+    const rows = [
+      variant({ lengthMm: 100 }), // 填了尺寸但没填规格原文 → 错
+      emptyVariantRow(), // 全空 → 不算错
+    ];
+    expect(validateVariants(rows)).toMatchObject({
+      'variants.0.sizeText': expect.any(String),
+    });
+    expect(validateVariants([emptyVariantRow()])).toEqual({});
+  });
+
+  it('validateVariants：勾了多个默认变体 → 报错', () => {
+    const rows = [variant({ sizeText: 'A', isDefault: true }), variant({ sizeText: 'B', isDefault: true })];
+    expect(validateVariants(rows)).toMatchObject({ 'variants.default': expect.any(String) });
+  });
+
+  it('normalizeCodeList：去空白项、去重、保序（重复 code 会撞 (product_id, material_id) 唯一键）', () => {
+    expect(normalizeCodeList(['zinc', ' zinc ', '', '   ', 'steel', 'zinc'])).toEqual(['zinc', 'steel']);
+    expect(normalizeCodeList(undefined)).toEqual([]);
+    expect(normalizeCodeList([])).toEqual([]);
+  });
+
+  it('toDimensionNumber：空串 → undefined（**不是 0**：0 是合法尺寸，混同后分不开）', () => {
+    expect(toDimensionNumber('')).toBeUndefined();
+    expect(toDimensionNumber('   ')).toBeUndefined();
+    expect(toDimensionNumber('0')).toBe(0);
+    expect(toDimensionNumber('12.5')).toBe(12.5);
+    expect(toDimensionNumber('abc')).toBeUndefined();
+  });
+
+  it('normalizeDimensions：整体清洗，未选择的类目/风格系列落成 0 哨兵（与后端 0=清除 对齐）', () => {
+    const normalized = normalizeDimensions({
+      shtModel: '  Q-139  ',
+      categoryId: undefined,
+      styleId: 7,
+      materialCodes: ['zinc', 'zinc', ''],
+      finishCodes: undefined,
+      variants: [variant({ sizeText: '2.4M' })],
+    });
+    expect(normalized.shtModel).toBe('Q-139');
+    expect(normalized.categoryId).toBe(NO_TAXONOMY_ID);
+    expect(normalized.categoryId).toBe(0);
+    expect(normalized.styleId).toBe(7);
+    expect(normalized.materialCodes).toEqual(['zinc']);
+    expect(normalized.finishCodes).toEqual([]);
+    expect(normalized.variants).toHaveLength(1);
+  });
+
+  it('normalizeDimensions：变体全空 → 空数组（页面据此省略 variants 键）', () => {
+    expect(normalizeDimensions({ variants: [emptyVariantRow()] }).variants).toEqual([]);
   });
 });

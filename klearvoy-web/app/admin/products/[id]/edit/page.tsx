@@ -42,6 +42,25 @@ export default function AdminEditProduct() {
         subtype: p.subtype ?? '',
         status: p.status ?? '正常',
         remark: p.remark ?? '',
+        // T05 新维度回填。类目/风格系列用 **0 = 未选择**（与后端 `categoryId=0 → 清除` 同一哨兵）；
+        // 多选维度取关系行的 code；变体逐字段 `?? undefined`（可空列 → 表单的"未填"）。
+        shtModel: p.shtModel ?? '',
+        categoryId: p.category?.id ?? 0,
+        styleId: p.style?.id ?? 0,
+        // `code` 在契约里是可选字段，故过滤掉空值再回填（不能让 undefined 进 `string[]`）。
+        materialCodes: (p.materials ?? []).map(m => m.code).filter((c): c is string => Boolean(c)),
+        finishCodes: (p.finishes ?? []).map(f => f.code).filter((c): c is string => Boolean(c)),
+        variants: p.variants?.map(v => ({
+          variantCode: v.variantCode ?? undefined,
+          sizeText: v.sizeText ?? undefined,
+          lengthMm: v.lengthMm ?? undefined,
+          widthMm: v.widthMm ?? undefined,
+          heightMm: v.heightMm ?? undefined,
+          thicknessMm: v.thicknessMm ?? undefined,
+          installMethodCode: v.installMethodCode ?? undefined,
+          isDefault: v.isDefault,
+          sortOrder: v.sortOrder,
+        })) ?? [],
         // B11：名称/描述已迁到翻译表，10 语言编辑面板的初值经 `toForm` 读入
         // （**数据口径**：只有真的存在该语言行才进模型，未翻译的语言不出现）。
         translations: toForm(p),
@@ -71,6 +90,12 @@ export default function AdminEditProduct() {
     try {
       // B11：逐字段显式构造（`...data` 会把本地表单模型原样塞进去），译文经 `toPayload`
       // 折成契约形状；`version` 必须回传（乐观锁，缺了后端 409）。
+      // T05 新维度的"发 / 不发"是**刻意分开**的（更新是部分更新语义）：
+      // · `categoryId` / `styleId` **总是发**：表单用 0 表示"未选择"，而 null 在更新接口里
+      //   是"不动"——不发就永远清不掉已选的类目；
+      // · `materialCodes` / `finishCodes` **总是发**：空数组 = 清空全部，是合法且明确的意图；
+      // · `variants` **仅非空时发**：空数组会被后端 400 拒绝（每产品至少 1 个变体），
+      //   而"一行都没有"在这里只可能是用户删光了所有行，本就不该被当成"清空变体"提交。
       const payload: ProductUpdateRequest = {
         installationMethod: data.installationMethod,
         material: data.material,
@@ -79,6 +104,12 @@ export default function AdminEditProduct() {
         status: data.status,
         remark: data.remark,
         imagePaths: uploadedUrls,
+        shtModel: data.shtModel ?? '',
+        categoryId: data.categoryId ?? 0,
+        styleId: data.styleId ?? 0,
+        materialCodes: data.materialCodes ?? [],
+        finishCodes: data.finishCodes ?? [],
+        variants: data.variants && data.variants.length > 0 ? data.variants : undefined,
         version: product.version,
         ...toPayload(data.translations),
       };
