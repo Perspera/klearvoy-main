@@ -23,6 +23,12 @@ import { adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 import { QuestionMarkCircle } from '@/components/icons';
 
 /**
+ * 下拉值需要转成数字的字段（`<select>` 的 `value` 恒为字符串）。
+ * 「未选择」统一落成 **0**——与 `NO_TAXONOMY_ID`、后端 `categoryId=0 → 清除` 同一口径。
+ */
+const NUMERIC_SELECT_FIELDS = new Set(['seriesId', 'categoryId', 'styleId']);
+
+/**
  * 产品表单模型。
  *
  * 维度字段（`shtModel` / `categoryId` / `styleId` / `materialCodes` / `finishCodes` /
@@ -30,12 +36,6 @@ import { QuestionMarkCircle } from '@/components/icons';
  * `ProductVariantRequest`。**不在这里手抄一遍形状**：手抄的副本会与契约漂移，而漂移的
  * 表现是"前端能填、后端收不到"（`tsc` 因为类型是手写的而一路放行）。
  */
-/**
- * 下拉值需要转成数字的字段（`<select>` 的 `value` 恒为字符串）。
- * 「未选择」统一落成 **0**——与 `NO_TAXONOMY_ID`、后端 `categoryId=0 → 清除` 同一口径。
- */
-const NUMERIC_SELECT_FIELDS = new Set(['seriesId', 'categoryId', 'styleId']);
-
 export interface ProductFormData extends ProductDimensionForm {
   companyCode: string;
   installationMethod: string;
