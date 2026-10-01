@@ -28,8 +28,27 @@
  * （新闻/案例详情页、`app/sitemap.ts`、首页 `LatestNews`）import，不能顺带初始化浏览器端单例。
  */
 
-/** 可翻译字段名（四实体字段集的并集：产品/系列=`name`+`description`；新闻=`title`+`summary`+`content`；案例=`title`+`description`）。 */
-export type TranslatableField = 'name' | 'title' | 'description' | 'summary' | 'content';
+/**
+ * 可翻译字段名（五实体字段集的并集：产品/系列=`name`+`description`；
+ * 新闻=`title`+`summary`+`content`；案例=`title`+`description`；
+ * **风格系列（`product_styles`）=`name`+`description`+ 4 个营销属性**）。
+ *
+ * 风格系列的 4 个营销属性（风格关键词 / 目标客户 / 价格定位 / 设计特征）与名称/描述同存于
+ * `product_style_translations` 一行里，后台字典页要**逐语言**编辑它们。把它们加进本并集，
+ * `lib/translation-form.ts#readForm`（按 `field.key` 索引 `TranslationEntry`）与
+ * `TranslationFieldSpec` 才能覆盖这 4 个键——否则 `style-form-mapping.ts` 只能靠 `as` 断言，
+ * 那正是本模块想消灭的"把类型系统关掉"。
+ */
+export type TranslatableField =
+  | 'name'
+  | 'title'
+  | 'description'
+  | 'summary'
+  | 'content'
+  | 'styleKeywords'
+  | 'targetCustomers'
+  | 'pricePositioning'
+  | 'designFeatures';
 
 /**
  * 单语言译文条目的**最小结构形状**。
