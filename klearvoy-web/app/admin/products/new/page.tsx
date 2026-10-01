@@ -35,6 +35,11 @@ export default function AdminAddProduct() {
       // B11：名称/描述不再是扁平双语字段，`...data` 展开会把 `translations`（表单模型）
       // 原样塞进请求体——那是**本地表单形状**，不是契约里的 `Record<lang, {name,description}>`。
       // 必须经 `toPayload` 折成契约形状（且只带用户碰过的语言）。故这里逐字段显式构造。
+      // T05 新维度：表单模型 → 契约形状。
+      // `|| undefined` / `length > 0 ? ... : undefined` 不是"偷懒省略"，而是两种**语义不同**的
+      // 空值表达：创建时"没填"就该整个键不出现（后端按 null 处理），发 0/'' 会被当成真值。
+      // 尤其是 `variants`：**空数组会被后端 400 拒绝**（实体不变量"每产品至少 1 个变体"），
+      // 所以空时必须省略该键，而不是发 `[]`。
       const payload: ProductCreateRequest = {
         companyCode: data.companyCode,
         installationMethod: data.installationMethod,
@@ -45,6 +50,12 @@ export default function AdminAddProduct() {
         creator,
         remark: data.remark,
         imagePaths: uploadedUrls,
+        shtModel: data.shtModel || undefined,
+        categoryId: data.categoryId || undefined,
+        styleId: data.styleId || undefined,
+        materialCodes: data.materialCodes,
+        finishCodes: data.finishCodes,
+        variants: data.variants && data.variants.length > 0 ? data.variants : undefined,
         ...toPayload(data.translations),
       };
       const response = await apiClient.createProduct(payload);
