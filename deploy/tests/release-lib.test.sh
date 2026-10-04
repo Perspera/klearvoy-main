@@ -202,6 +202,14 @@ ge "env_bucket_alias_problem 内含 env_get 调用（防空转下限）" \
 # 变异验红：把 cmd_init 里的 `die "$alias_problem"` 改成 `warn`，本行必须红。
 eq "cmd_init 用 die（不是 warn）拦截两桶同名" \
    "$(fn_code cmd_init | grep -c 'die "\$alias_problem"')" "1"
+# 接线守卫（cmd_deploy 侧）：同一判据必须**也**接在 deploy 的前置检查里——只接 init 等于没拦
+# 最常走的日常更新（init 一台机器一般只跑一次）。用 ge（≥1）钉"接了"，将来多引用一次不该误红。
+ge "cmd_deploy 接入了 env_bucket_alias_problem" \
+   "$(fn_code cmd_deploy | grep -c 'env_bucket_alias_problem')" 1
+# 且必须用 die 而非 warn（与 init 同款）。变异验红：把 deploy 里的 die 改成 warn，本行必须红；
+# 删掉那三行调用，本行与上一条必须同时红。
+eq "cmd_deploy 用 die（不是 warn）拦截两桶同名" \
+   "$(fn_code cmd_deploy | grep -c 'die "\$alias_problem"')" "1"
 ENV_FILE="$envfile"   # 还原
 
 echo "== backup_before_overwrite：覆盖前留一份（模板头部与《部署手顺》§8.1 都要求先备份）=="
