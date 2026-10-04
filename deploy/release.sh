@@ -957,27 +957,28 @@ cmd_verify() {
   #
   # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过）：
   #    原注释写「期望 17 = 16 业务表 + 1 记账表」，而线上恒打印 16，看着像异常、其实正常。
-  #    → 判据改成**只报实测值**，不声称一个会腐烂的期望数。
+  #    → 判据改成**只报实测值**，不声称一个会腐烂的期望数（此设计原则沿用，别推翻）。
   #
-  #    为什么两边会差 1 张（2026-09-24 已**确证**，线上实测回填）：
-  #      · 代码侧：`@Entity` **15 个**，`@Table(name=…)` 映射的表恰好 **15 张**（含 V7 建的
-  #        4 张 `*_translations`）——`ProductImage` 实体在 `bb35dd4`(2026-06-02) 已被**删除**
-  #        （`Product` 改用 `image_paths` JSON 列），实测 `grep` 全仓 0 处引用。
-  #        ⇒ Hibernate(`ddl-auto=update`) 现在**建不出** `product_images`，且**update 从不删表**。
-  #      · 库侧：`product_images` 是**已废弃的历史表**，只要某个库跑过 `bb35dd4` 之前的旧版 jar，
-  #        它就会被建出来并**一直留着**。本地库实测**确有**这张表（2 行数据、外键
-  #        `FKqnq71xsohugpqwf3c9gxmsuy` 是 Hibernate 风格命名）。
-  #      ⇒ **线上实测（2026-09-24，服务器上跑只读查询）：没有这张表** ——
-  #        线上 = 15 张业务表 + 1 记账表 = **16**；本地 = 16 业务表 + 1 = **17**。
-  #        且**除 `product_images` 外，本地与线上 15 张业务表逐名一致**（已比对）。
-  #      ⇒ 本段报的那个数就是**当次实测值**——它在哪台机器上跑、报的就是那台的表数，别跨机对比。
-  #    ⚠️ 已登记 OP-114：`product_images` 属**本地独有的废弃残留**（线上无），
-  #      那 2 行数据只存在于本地；若仍有业务入口在读写它，线上会静默失效。
+  #    ⚠️ 2026-10-04 修订：V13/V14 之后下面这段旧叙述**已全部失效**，别再拿旧数字对账。
+  #      · 代码侧：`@Entity` 现为 **27 个**，`@Table(name=…)` 映射 **27 张业务表**
+  #        （18 主表 + 9 张 `*_translations`，与实体一一对应）。业务表增长账：
+  #        V1 基线 12 → V7 加 4 张译文 = 16 → V13 加 8 张（类目/风格系列/表面处理各 2 +
+  #        材质·安装方式译文各 1）= 24 → V14 加 3 张（product_materials / product_finishes /
+  #        product_variants）= **27**。
+  #      · 库侧：`product_images` 自 **V14（2026-09-30）起被有意复活**（已补 `ProductImage`
+  #        实体 + `ProductImageRepository`，V14 明写「复活死表并加列」）；它现在**建在所有库上**，
+  #        **不再是「本地独有的废弃残留」** ⇒ V13/V14 部署后**线上与本地表数一致**（27 + 1 = 28）。
+  #      · 历史（2026-09-24 曾记「线上比本地少 1 张」）：**该差异自 V14 起已消失**，
+  #        旧数字见 git 历史，此处不复述，以免被误读成当前值。
+  #    ⇒ 本段报的那个数就是**当次实测值**——它在哪台机器上跑、报的就是那台的表数，别跨机对比。
+  #      （跨机差异只会在「某库跑过 V13 之前的旧 jar、尚未补齐后续迁移」时出现，与 product_images 无关。）
   tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
   biz="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
   log "  ${DB_NAME} 表数：${biz:-未知} 张业务表 + 1 张记账表（flyway_schema_history），合计 ${tables:-未知}"
-  log "    （本值 = **当次实测**：实体表（@Entity 15 个）+ V7 的 4 张 *_translations + 1 张记账表；"
-  log "      线上实测为 15+1=16；若某库跑过旧版 jar 会多一张已废弃的 product_images（本地即如此）⇒ 跨机差 1 张）"
+  log "    （本值 = **当次实测**：@Entity 27 个 ↔ 27 张业务表（18 主表 + 9 张 *_translations："
+  log "      V7 建 4 + V13 建 5）；增长账 V1 12 + V7 4 + V13 8 + V14 3 = 27，+ 1 张记账表 = 28）"
+  log "      product_images 自 V14（2026-09-30）起**有意复活**（已补 ProductImage 实体），不再是"
+  log "      『本地独有残留』⇒ V13/V14 部署后线上与本地表数一致（27 + 1 = 28）。"
 
   step "核验：公开接口冒烟"
   # ⚠️ 下面三个 API 的码**只打印、不判失败**（见函数头注释：它们是给人看的记录；
