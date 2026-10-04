@@ -48,6 +48,15 @@ import java.util.List;
  * 最可能的绕行是"不勾敏感重传一次"——那一次会**静默落进公共读桶**。所以它必须在启动时被看见，
  * 只是不该占用 ERROR 通道（那会让真正的静默失效被淹没）。要更"响"的杠杆在**部署期**
  * （{@code deploy/release.sh} 的自检），不在运行期的日志级别。
+ *
+ * <p><b>本类还会检查"公共桶与私有桶是否被配成同一个"，级别是 ERROR</b>（2026-10-04 补）。
+ * 判据仍是"这条缺陷**静不静默**"：两桶同名时 {@code AliOssUtil.hasPrivateBucket()} 返回 true，
+ * 敏感文档被**放行**、静默落进公共读桶——上传照常返回成功、没有任何报错；而为满足该桶的 private ACL
+ * 又会把公共桶设成 private，导致**全站产品图 403**。**静默 ⇒ 满足 ERROR 的判据**（与缺私有桶取 WARN
+ * 恰成对照：后者由 {@code FileService.validateSensitivity} 明确 400 拒绝，fail-closed 且响亮）。
+ * 这条不变量此前只写在注释里（"私有桶必须独立于公共桶"），代码里没有任何一处断言它——本分支把它变成
+ * 运行期断言（判定见 {@link AliOssUtil#isSameBucket(String, String)}）；部署期那一道在
+ * {@code deploy/release.sh}。
  */
 @Component
 public class OssCredentialProductionCheck implements CommandLineRunner {
@@ -56,6 +65,7 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
 
     static final String ACCESS_KEY_ID_PROPERTY = "aliyun.oss.access-key-id";
     static final String ACCESS_KEY_SECRET_PROPERTY = "aliyun.oss.access-key-secret";
+    static final String PUBLIC_BUCKET_PROPERTY = "aliyun.oss.bucket-name";
     static final String PRIVATE_BUCKET_PROPERTY = "aliyun.oss.private-bucket-name";
     static final String PROD_PROFILE = "prod";
 
@@ -71,6 +81,8 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
             return;
         }
         // 只收集"哪个配置项不可用"，**不打印取值**——凭据不该进日志。
+        // （例外：下面"两桶同名"分支会打印桶名——桶名不是凭据，且运维需要知道是哪个桶才改得动，
+        //  不交代它就无法照做修法。）
         List<String> unusable = new ArrayList<>();
         if (!AliOssUtil.isUsableValue(environment.getProperty(ACCESS_KEY_ID_PROPERTY))) {
             unusable.add(ACCESS_KEY_ID_PROPERTY);
@@ -100,6 +112,24 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
                             + "OSS_PRIVATE_BUCKET_NAME（清单见 deploy/env.prod.example），重启后确认启动日志"
                             + "出现 \"OSS private bucket configured\"。",
                     PROD_PROFILE, PRIVATE_BUCKET_PROPERTY);
+        }
+        // 两桶同名：与上面**分开判**（同样不早退）。这不是"缺配置"，而是"把两个桶配成了同一个"。
+        // 级别取 ERROR：本类 ERROR 判据是"这条缺陷**静不静默**"。两桶同名**不 fail-closed**——
+        // AliOssUtil.hasPrivateBucket() 为真，敏感文档被放行、**静默落进公共读桶**，上传照常返回成功、
+        // 没有任何报错；而为满足该桶的 private ACL 又必须把公共桶设成 private，导致**全站产品图 403**。
+        // 静默 ⇒ 满足 ERROR 判据（对照：缺私有桶由 FileService.validateSensitivity 明确 400 拒绝，故取 WARN）。
+        // 桶名进日志是本类"不打印取值"的唯一例外（见上面注释）：桶名不是凭据，且不点名桶名运维无从下手。
+        if (AliOssUtil.isSameBucket(environment.getProperty(PUBLIC_BUCKET_PROPERTY),
+                environment.getProperty(PRIVATE_BUCKET_PROPERTY))) {
+            log.error("{} profile 下公共桶与私有桶被配成了同一个（{} / {} 指向同一个桶 {}）："
+                            + "AliOssUtil.hasPrivateBucket() 会返回 true，含密钥/凭据的敏感文档（files.sensitive=true）"
+                            + "被放行、**静默落进公共读桶**——上传照常返回成功、没有任何报错；"
+                            + "而为满足该桶的 private ACL 又会把公共桶设成 private，导致**全站产品图 403**。"
+                            + "修法：在 OSS 控制台另建一个 ACL=private 的**独立**桶，把环境变量 OSS_PRIVATE_BUCKET_NAME "
+                            + "改成它（OSS_BUCKET_NAME 保持指向公共读桶），重跑 deploy/release.sh init。"
+                            + "（本检查只报错不中断启动，但它必须被看见。）",
+                    PROD_PROFILE, PUBLIC_BUCKET_PROPERTY, PRIVATE_BUCKET_PROPERTY,
+                    environment.getProperty(PUBLIC_BUCKET_PROPERTY));
         }
     }
 }
