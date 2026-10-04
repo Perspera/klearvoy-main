@@ -12,9 +12,9 @@
 > §四（干跑演练：四个场景 + 一个对照实验，见该节的表格）。**现在只剩 §2.1 这一件必须连现网才能做的核验**；
 > 它通过后按 §五 切换即可。
 >
-> ⚠️ **进度（2026-09-22）**：迁移脚本此后又新增 **`V7 ~ V11`**（`V7` 建 4 张翻译表，`V8 ~ V11` 是
-> "把存量双语字段搬进翻译表、再删掉原列"的**破坏性迁移**，见 §八）。因此 §一 / §三 / §五 / §八 里
-> "12 张表"的说法**已过期 —— 现在是 16 张业务表、11 个迁移脚本**。§四 的 R1~R4 是 2026-09-18 当时的
+> ⚠️ **进度（2026-09-22）**：迁移脚本此后又新增 **`V7 ~ V21`**（`V7` 建 4 张翻译表，`V8 ~ V11` 是
+> "把存量双语字段搬进翻译表、再删掉原列"的**破坏性迁移**，见 §八；`V13 ~ V21` 建 8 张产品字典/译文表、加 3 张关系表、灌种子与 2026 产品数据、回填/修图修数据）。因此 §一 / §三 / §五 / §八 里
+> "12 张表"的说法**已过期 —— 现在是 27 张业务表、21 个迁移脚本**。§四 的 R1~R4 是 2026-09-18 当时的
 > 记录（**保留原文不改**），本次全量重跑另记为 **R5**。
 >
 > **关联文档**：[Flyway-迁移准备报告](./Flyway-迁移准备报告.md) · [Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
@@ -28,7 +28,7 @@
 
 | 机制 | 作用 | 现状 |
 |---|---|---|
-| **Flyway** | 用 `db/migration/V{n}__*.sql` 脚本**声明式**地定义表结构，每次执行都记一条到 `flyway_schema_history` | 已接入（`V1__baseline.sql` 为 12 张表的基线，此后 **`V2 ~ V11`** 演进到 **16 张表**） |
+| **Flyway** | 用 `db/migration/V{n}__*.sql` 脚本**声明式**地定义表结构，每次执行都记一条到 `flyway_schema_history` | 已接入（`V1__baseline.sql` 为 12 张表的基线，此后 **`V2 ~ V21`** 演进到 **27 张业务表**） |
 | **Hibernate `ddl-auto`** | 由 JPA 实体**反向推导**表结构，可自动改库 | 目前是 `update` |
 
 `update` 的含义是：**Hibernate 会按实体自动改生产库的表结构**——加列、改类型，静默进行、无记录、无审计、无回滚。这正是要关掉它的原因。
@@ -59,7 +59,7 @@ Flyway 每次执行迁移都往这张表写一行。关键列：
 两种合法状态：
 
 - **已有库**：`version=1, type=BASELINE, success=1` —— 说明该库在接入 Flyway 前就存在，Flyway 只做了标记，表结构仍是历史遗留（可能由更早的 Hibernate `update` 生成）；
-- **全新库**：`version=1, type=SQL, success=1` —— 说明是 Flyway 执行 `V1__baseline.sql` 建的 12 张表（此后 `V2 ~ V11` 继续演进，最终 16 张）。
+- **全新库**：`version=1, type=SQL, success=1` —— 说明是 Flyway 执行 `V1__baseline.sql` 建的 12 张表（此后 `V2 ~ V21` 继续演进，最终 27 张业务表）。
 
 **两者都可切 `validate`**，但"已有库"那一种更需要确认实体与库是否漂移——因为它从未经过 Flyway 校验。
 
@@ -80,7 +80,7 @@ Flyway 每次执行迁移都往这张表写一行。关键列：
 | V1 与真实库结构一致性 | 导出本机 `klearvoy_db` 结构 → 导入临时库 → 与 V1 建的表逐表比对 | ✅ **12 张表完全一致**（唯一多出的是 `flyway_schema_history`，Flyway 自身记账表） |
 
 > 本节只验 `V1__baseline.sql` 本身（该文件自 2026-09-09 引入后**从未改动**，仍是 12 张业务表）。
-> `V2 ~ V11` 之后的演进由 §四 的干跑演练覆盖，最新一次全量重跑见 **R5**。
+> `V2 ~ V21` 之后的演进由 §四 的干跑演练覆盖，最新一次全量重跑见 **R5**。
 
 复现命令（本机，任意时刻可重跑）：
 
@@ -141,7 +141,7 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 ```
 
 导出后与 `klearvoy-backend/src/main/resources/db/migration/` 下的迁移脚本（`V1__baseline.sql` 是基线，
-`V2 ~ V11` 是增量）做 diff，可提前发现列级漂移。
+`V2 ~ V21` 是增量）做 diff，可提前发现列级漂移。
 
 ---
 
@@ -149,21 +149,21 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 
 | 观察结果 | 判定 | 下一步 |
 |---|---|---|
-| 有 `version=1` / `type=BASELINE` / `success=1`，**且 `V2 ~ V11` 全部 `success=1`**，表数 = 16（+ `flyway_schema_history`） | ✅ 基线正确、增量迁移已补齐 | 可切 `validate`（先做 §四 演练） |
-| 有 `version=1` / `type=SQL` / `success=1`，**且 `V2 ~ V11` 全部 `success=1`**，表数 = 16（+ `flyway_schema_history`） | ✅ 全新库正常建表 | 可切 `validate`（先做 §四 演练） |
-| 有 `V1` 记录但**缺 `V2 ~ V11`**（表数停在 12） | ❌ 迁移没跑完（启动中途失败 / 部署的 jar 不含新迁移） | **先别切**：查日志与 jar 版本，补齐后重查 |
+| 有 `version=1` / `type=BASELINE` / `success=1`，**且 `V2 ~ V21` 全部 `success=1`**，表数 = 27（+ `flyway_schema_history`） | ✅ 基线正确、增量迁移已补齐 | 可切 `validate`（先做 §四 演练） |
+| 有 `version=1` / `type=SQL` / `success=1`，**且 `V2 ~ V21` 全部 `success=1`**，表数 = 27（+ `flyway_schema_history`） | ✅ 全新库正常建表 | 可切 `validate`（先做 §四 演练） |
+| 有 `V1` 记录但**缺 `V2 ~ V21`**（表数停在 12） | ❌ 迁移没跑完（启动中途失败 / 部署的 jar 不含新迁移） | **先别切**：查日志与 jar 版本，补齐后重查 |
 | 表里**没有** `flyway_schema_history` | ❌ 新 jar 还没跑起来（或部署未生效） | **先别切**：确认部署的是含 Flyway 的 jar，重启后重查 |
 | `flyway_schema_history` 存在但某条 `success=0` | ❌ 迁移失败过 | **先别切**：查失败原因（`description` / 日志）；⚠️ 若失败的是 `V8 ~ V11`，**它可能已经删掉了部分列**，先确认数据是否已备份再决定补救 |
-| 表数量 ≠ 16（或缺少关键表如 `products` / `users`） | ❌ 结构异常或另有手工表 | **先别切**：先排查 |
+| 表数量 ≠ 27（或缺少关键表如 `products` / `users`） | ❌ 结构异常或另有手工表 | **先别切**：先排查 |
 | `success=1` 但 `type` 既非 BASELINE 也非 SQL | ⚠️ 非预期状态 | 贴输出给我判定 |
 
 > **首次部署的预期结果**：现网库已有 12 张表 → 新 jar 首次启动时 Flyway 走 `baseline-on-migrate`
-> （`baseline-version: 1`），写入 **`V1 / BASELINE / success=1`**（不执行建表 SQL），随后**依次执行 `V2 ~ V11`**：
+> （`baseline-version: 1`），写入 **`V1 / BASELINE / success=1`**（不执行建表 SQL），随后**依次执行 `V2 ~ V21`**：
 > 给 `series` 加 `name_en`/`slug`、给 `users` 加 `token_version`、灌字典种子、给 `files` 加 `sensitive`、
 > 给各业务表加 `version`、建 4 张翻译表并把产品 / 系列 / 新闻 / 案例的多语言字段**搬进去**，
 > **最后 4 个（`V8 ~ V11`）删掉原列**。
 >
-> 所以预期终点是 **11 条记录全部 `success=1` + 16 张业务表**（+1 张记账表 = `SHOW TABLES` 17 行）。
+> 所以预期终点是 **21 条记录全部 `success=1` + 27 张业务表**（+1 张记账表 = `SHOW TABLES` **28** 行）。
 >
 > ⚠️ **`V8 ~ V11` 是破坏性迁移**（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚）：
 > **跑之前必须先 `mysqldump` 备份**（§5.1）。另注意脚本头部那几条"人工校验查询"**只是注释、
@@ -191,14 +191,14 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 
 > 📌 **R1 / R2 的"13 张表 / V2~V6"是 2026-09-18 当时的记录，保留原文不改。** 那时迁移只到 `V6`，
 > 表数是 `SHOW TABLES` 的行数 = **12 张业务表 + 1 张 `flyway_schema_history`**。（§九 决策记录里
-> "11 张表"是更早草稿的数字，同属历史陈述。）此后新增 `V7 ~ V11`，现为 **16 张业务表**；
+> "11 张表"是更早草稿的数字，同属历史陈述。）此后新增 `V7 ~ V21`，现为 **27 张业务表**；
 > 最新一次全量重跑见 **R5**。
 
 **R3 是这批演练里最重要的一步**：没有它，"R1/R2 启动成功"可能只是**校验压根没跑**（例如配置写错、
 校验被跳过），那结论就是假的。它证明 `validate` 确实在逐列比对，于是 R1/R2/R4 的"启动成功"才有意义。
 
 **R4 的额外收获**：现网不必"先部署新 jar → 核验 → 再切 validate"分两次重启。
-**部署 + 切 `validate` 放在同一次重启里也是安全的**（Flyway 会先打 BASELINE、再补 `V2 ~ V11`，然后才轮到
+**部署 + 切 `validate` 放在同一次重启里也是安全的**（Flyway 会先打 BASELINE、再补 `V2 ~ V21`，然后才轮到
 Hibernate 校验），所以切换窗口可以更短。当然 §2.1 的核验仍然值得做——它验的是**现网真实结构**，
 而本节验的是**仓库里的迁移脚本与实体**，两者不能互相替代。
 
@@ -252,7 +252,7 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 > ✅ **2026-09-23 已固化为一条命令：`bash scripts/verify-migrations.sh`**。它把 R2 的全套动作
 > 打包成一条命令 —— 建一次性 scratch 库（名字固定前缀 `kv_migrate_verify_*`，**绝不碰 `klearvoy_db`**）
 > → Flyway 从空库建全 `V1~V11` → 断言 `flyway_schema_history` **每条 `success=1` 且条数 == 迁移文件数**
-> → 断言业务表 **16 张** → 断言 `ddl-auto=validate` **通过** → drop scratch 库。退出码 0（通过）/ 1（失败）。
+> → 断言业务表 **27 张** → 断言 `ddl-auto=validate` **通过** → drop scratch 库。退出码 0（通过）/ 1（失败）。
 >
 > 它还有两条**防空转**设计（失效的守卫比没有守卫更危险）：扫到的迁移脚本低于下限即**拒绝通过**；
 > 表数/迁移数用**登记制常量**（`EXPECTED_BUSINESS_TABLES`），有意增删表时会红、提醒你确认。
@@ -285,7 +285,7 @@ ssh <SSH_USER>@<SERVER_IP> "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klea
 ```
 
 > 部署新 jar 与切 `validate` **可以放在同一次重启里**（§四 R4 已演练：Flyway 先打 BASELINE、再补
-> `V2 ~ V11`，之后才轮到 Hibernate 校验）。但 §2.1 的核验仍建议先做一遍 —— 它验的是现网真实结构，
+> `V2 ~ V21`，之后才轮到 Hibernate 校验）。但 §2.1 的核验仍建议先做一遍 —— 它验的是现网真实结构，
 > 与 §四 验的"仓库脚本 ↔ 实体"是两件事。若想更稳，也可以先只部署（`ddl-auto` 仍是 `update`）、
 > 确认服务正常，再单独切 —— 代价是多一次重启。
 >
@@ -311,7 +311,7 @@ ssh <SSH_USER>@<SERVER_IP> "sudo journalctl -u klearvoy-backend --since '2 min a
 ```
 
 启动日志里**应当看到 Flyway 的报告**：`Successfully baselined schema with version: 1`（已有库首次）
-→ `Successfully applied 10 migrations`（`V2 ~ V11`）→ `now at version v11`，之后才是
+→ `Successfully applied 20 migrations`（`V2 ~ V21`）→ `now at version v21`，之后才是
 `Started KlearvoyBackendApplication`。**没有这几行就说明迁移没跑**，按 §三 判定表处理。
 
 ### 5.4 功能冒烟
