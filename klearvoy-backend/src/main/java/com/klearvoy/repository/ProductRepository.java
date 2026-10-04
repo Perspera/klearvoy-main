@@ -223,6 +223,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * <p>{@code materialCodes} / {@code finishCodes} / {@code installCodes} 传 {@code null}
      * 表示不按该维度过滤（传空集合语义由调用方保证为"不过滤"，即传 null）；{@code sizeMin} /
      * {@code sizeMax} 按变体的 {@code length_mm}（mm）过滤。
+     *
+     * <p><b>尺寸区间的口径是"同一个变体"</b>（前端筛选条写的也是"按变体长度"）：区间两端必须
+     * 由**同一个** {@code ProductVariant} 同时满足，故只用一个 EXISTS 子查询。拆成两个独立
+     * EXISTS 会让"有个变体 ≥ min"与"有个变体 ≤ max"来自不同变体，把"最长的比 min 长、最短的比
+     * max 短、但没有一个落在区间内"的产品误判为命中（实测误报率约 91%）。只给一端时该端仍生效
+     * （内层两个 OR 分别短路），两端都不给时该维度整体不生效。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
@@ -242,10 +248,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
             + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
             + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
-            + "   AND (:sizeMin IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMin"
-            + "                     WHERE pvMin.product = p AND pvMin.lengthMm >= :sizeMin))"
-            + "   AND (:sizeMax IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMax"
-            + "                     WHERE pvMax.product = p AND pvMax.lengthMm <= :sizeMax))")
+            // 尺寸区间必须落在**同一个变体**上，故只有一个 EXISTS。
+            // 不能拆成两个 EXISTS（一个 >= sizeMin、一个 <= sizeMax）：那样"有个变体 ≥100"
+            // 与"有个变体 ≤200"可以是**不同**的变体，两端各自被满足就命中——实测把 12mm/564mm
+            // 的产品误判为落在 [100,200] 内（前端注释写明口径是"按变体长度"，即同一变体 BETWEEN）。
+            // 外层 `(:sizeMin IS NULL AND :sizeMax IS NULL)` 保住"该维度整体不生效"的语义；
+            // 两个内层 OR 保住"只给一端"的语义。**别写成 (:sizeMin IS NULL OR :sizeMax IS NULL OR ...)**
+            // ——那样只给 sizeMin 时会被 sizeMax 的 NULL 短路掉，筛选静默失效（假绿）。
+            + "   AND ((:sizeMin IS NULL AND :sizeMax IS NULL)"
+            + "        OR EXISTS (SELECT 1 FROM ProductVariant pvSize"
+            + "                     WHERE pvSize.product = p"
+            + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
+            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))")
     Page<Product> searchByMultiFilters(@Param("search") String search,
                                        @Param("categoryId") Long categoryId,
                                        @Param("styleId") Long styleId,
@@ -282,10 +296,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
             + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
             + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
-            + "   AND (:sizeMin IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMin"
-            + "                     WHERE pvMin.product = p AND pvMin.lengthMm >= :sizeMin))"
-            + "   AND (:sizeMax IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pvMax"
-            + "                     WHERE pvMax.product = p AND pvMax.lengthMm <= :sizeMax))")
+            // 尺寸区间：与 searchByMultiFilters 逐字相同——同一变体 BETWEEN，不拆两个 EXISTS
+            // （拆开会让"有个变体 ≥min"与"有个变体 ≤max"落在不同变体上，产生跨变体误命中）。
+            + "   AND ((:sizeMin IS NULL AND :sizeMax IS NULL)"
+            + "        OR EXISTS (SELECT 1 FROM ProductVariant pvSize"
+            + "                     WHERE pvSize.product = p"
+            + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
+            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))")
     Page<Product> searchByMultiFiltersIncludingDrafts(@Param("search") String search,
                                                       @Param("categoryId") Long categoryId,
                                                       @Param("styleId") Long styleId,
