@@ -38,6 +38,7 @@ public class OssCredentialProductionCheckTest {
     private static final String ID_PROPERTY = OssCredentialProductionCheck.ACCESS_KEY_ID_PROPERTY;
     private static final String SECRET_PROPERTY = OssCredentialProductionCheck.ACCESS_KEY_SECRET_PROPERTY;
     private static final String BUCKET_PROPERTY = OssCredentialProductionCheck.PRIVATE_BUCKET_PROPERTY;
+    private static final String PUBLIC_BUCKET_PROPERTY = OssCredentialProductionCheck.PUBLIC_BUCKET_PROPERTY;
 
     /**
      * 一个"可用"的私有桶名。
@@ -65,6 +66,12 @@ public class OssCredentialProductionCheckTest {
     }
 
     private static MockEnvironment env(String profile, String keyId, String secret, String privateBucket) {
+        // 不设公共桶的旧调用：等价于公共桶属性不存在（getProperty 返回 null ⇒ 同名判定为 false）。
+        return env(profile, keyId, secret, privateBucket, null);
+    }
+
+    private static MockEnvironment env(String profile, String keyId, String secret, String privateBucket,
+                                       String publicBucket) {
         MockEnvironment environment = new MockEnvironment();
         if (profile != null) {
             environment.setActiveProfiles(profile);
@@ -78,11 +85,19 @@ public class OssCredentialProductionCheckTest {
         if (privateBucket != null) {
             environment.setProperty(BUCKET_PROPERTY, privateBucket);
         }
+        if (publicBucket != null) {
+            environment.setProperty(PUBLIC_BUCKET_PROPERTY, publicBucket);
+        }
         return environment;
     }
 
     private static void runWith(String profile, String keyId, String secret, String privateBucket) {
         new OssCredentialProductionCheck(env(profile, keyId, secret, privateBucket)).run();
+    }
+
+    private static void runWith(String profile, String keyId, String secret, String privateBucket,
+                                String publicBucket) {
+        new OssCredentialProductionCheck(env(profile, keyId, secret, privateBucket, publicBucket)).run();
     }
 
     @Test
@@ -189,6 +204,74 @@ public class OssCredentialProductionCheckTest {
         assertTrue(appender.list.isEmpty(), "dev 与默认 profile 不得告警：" + appender.list);
     }
 
+    @Test
+    @DisplayName("prod + 私有桶与公共桶同名 → 恰好一条 ERROR（不是 WARN），点名两个属性与两个环境变量")
+    void prodWithSameBucket_logsError() {
+        // 钉住"两桶同名必须是 ERROR"这个判断本身：实现退化成 WARN → 级别断言红；
+        // 漏掉这条分支 → 数量断言（应恰好一条）红；文案漏字段 → contains 断言红。
+        runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                "klearvoy", "klearvoy");
+
+        assertEquals(1, appender.list.size(), "应恰好一条告警：" + appender.list);
+        ILoggingEvent event = appender.list.get(0);
+        assertEquals(Level.ERROR, event.getLevel(),
+                "两桶同名是静默降级（敏感文档静默落进公共读桶）⇒ 必须是 ERROR 而非 WARN");
+        String message = event.getFormattedMessage();
+        assertTrue(message.contains(PUBLIC_BUCKET_PROPERTY), "要点出公共桶配置项：" + message);
+        assertTrue(message.contains(BUCKET_PROPERTY), "要点出私有桶配置项：" + message);
+        assertTrue(message.contains("OSS_BUCKET_NAME"), "要给出公共桶环境变量名：" + message);
+        assertTrue(message.contains("OSS_PRIVATE_BUCKET_NAME"), "要给出私有桶环境变量名：" + message);
+    }
+
+    @Test
+    @DisplayName("prod + 两桶仅大小写不同 → 同样 ERROR（OSS 桶名只允许小写，大小写差异不可能对应两个桶）")
+    void prodWithCaseOnlyDifferentBuckets_logsError() {
+        // 钉住 equalsIgnoreCase 而非 equals：实现退化成 equals → 这条红
+        // （Klearvoy / klearvoy 是同一个桶，却被当成两个不同桶而放行）。
+        runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                "Klearvoy", "klearvoy");
+
+        assertEquals(1, appender.list.size(), "应恰好一条告警：" + appender.list);
+        assertEquals(Level.ERROR, appender.list.get(0).getLevel(),
+                "大小写不同仍是同一个桶 ⇒ 必须 ERROR");
+    }
+
+    @Test
+    @DisplayName("prod + 两桶不同名 → 静默（正常配置不该刷日志）")
+    void prodWithDistinctBuckets_isSilent() {
+        // 钉住"不误报"：正常配置（公共 klearvoy / 私有 klearvoy-private）不得产生任何日志，
+        // 否则一条常驻 ERROR 会被当成噪声忽略。实现把判定写成"总是 true" → 这条红。
+        runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                "klearvoy-private", "klearvoy");
+
+        assertTrue(appender.list.isEmpty(), "两桶不同名时不得刷日志：" + appender.list);
+    }
+
+    @Test
+    @DisplayName("非 prod + 两桶同名 → 静默（dev / CI 不该刷日志）")
+    void nonProdWithSameBucket_isSilent() {
+        // 钉住 profile 闸门在"两桶同名"分支之前仍然生效：dev / 默认 profile 下即使配错也不告警
+        // （dev mock 是特性）。实现把同名分支挪到 profile 判断之前 → 这条红。
+        runWith("dev", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                "klearvoy", "klearvoy");
+        runWith(null, "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                "klearvoy", "klearvoy");
+
+        assertTrue(appender.list.isEmpty(), "非 prod 不得因两桶同名而告警：" + appender.list);
+    }
+
+    @Test
+    @DisplayName("prod + 两桶同名且凭据不可用 → 两条 ERROR（不许早退把第二条藏起来）")
+    void prodWithBadCredentialsAndSameBucket_reportsBothErrors() {
+        // 钉住"不早退"：凭据 ERROR 与同名 ERROR 是两个独立缺陷。实现若在第一条 ERROR 后 return
+        // （或把同名分支塞进 else）→ 只剩一条，数量断言红。
+        runWith("prod", "", "", "klearvoy", "klearvoy");
+
+        assertEquals(2, appender.list.size(), "两个独立缺陷各应有一条 ERROR：" + appender.list);
+        assertEquals(Level.ERROR, appender.list.get(0).getLevel());
+        assertEquals(Level.ERROR, appender.list.get(1).getLevel());
+    }
+
     /**
      * 键名必须真的能解析出值。
      *
@@ -216,5 +299,9 @@ public class OssCredentialProductionCheckTest {
         // （比"不响"更难察觉——一条永远在响的告警会被当成噪声忽略）。
         assertNotNull(environment.getProperty(BUCKET_PROPERTY),
                 "application.yml 里取不到 " + BUCKET_PROPERTY + "：常量拼错了，这条自检会变成常驻噪声");
+        // 公共桶键同受此守卫：常量拼错 → 取值恒为 null → "两桶同名"的判定永远不响
+        // （application.yml:72 有 bucket-name: your-bucket-name，键名对得上）。
+        assertNotNull(environment.getProperty(PUBLIC_BUCKET_PROPERTY),
+                "application.yml 里取不到 " + PUBLIC_BUCKET_PROPERTY + "：常量拼错了，两桶同名这条守卫永远不会响");
     }
 }

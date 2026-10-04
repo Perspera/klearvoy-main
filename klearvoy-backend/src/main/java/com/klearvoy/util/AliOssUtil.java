@@ -100,6 +100,30 @@ public class AliOssUtil {
             && !value.startsWith("your-");
     }
 
+    /**
+     * 两个 OSS 桶名是否**指向同一个桶**——把"公共桶与私有桶必须不同"这条此前只写在注释里的不变量，
+     * 变成运行期可执行的断言（部署期那一道在 {@code deploy/release.sh}，不在这里）。
+     *
+     * <p><b>为什么任一侧不是可用值就返回 false（不算同名冲突）</b>：缺私有桶由
+     * {@code OssCredentialProductionCheck} 已有的 WARN 覆盖，缺公共桶由 {@code deploy/release.sh}
+     * 的必填自检覆盖——这里若再报一次，真正的冲突会被这些噪声淹掉。只有两侧都是"真的可用值"时，
+     * "它们是不是同一个桶"才是个有意义的问题。
+     *
+     * <p><b>为什么 {@code trim()} 后比较</b>：占位符解析 / 环境变量都可能带空白（例如 systemd 的
+     * {@code KEY=value } 尾部空格），而 OSS 桶名规范不允许空白字符 ⇒ 两侧带不同空白仍是同一个桶。
+     *
+     * <p><b>为什么用 {@code equalsIgnoreCase} 而不是 {@code equals}</b>：OSS 桶名规范只允许**小写**
+     * 字母、数字、连字符 ⇒ 大小写差异**不可能**对应两个不同的桶；用 {@code equals} 会把
+     * {@code Klearvoy} / {@code klearvoy} 这个真实同桶场景漏掉。
+     *
+     * <p><b>为什么放在本类而不是新开一个 util</b>：与 {@link #isUsableValue(String)} 同处，
+     * "什么算可用值"的口径只有一个来源，避免两处实现漂移。
+     */
+    public static boolean isSameBucket(String left, String right) {
+        return isUsableValue(left) && isUsableValue(right)
+            && left.trim().equalsIgnoreCase(right.trim());
+    }
+
     /** OSS 是否已配置（未配置时服务层应跳过真实 OSS 校验，保持 dev mock 流程可用）。对服务层公开。 */
     public boolean isConfigured() {
         // OP-47：同时排除 application.yml 的 your-access-key-id 形态占位符——
