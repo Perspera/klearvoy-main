@@ -51,7 +51,7 @@
 - **业务领域与目标用户**：高端五金家具（衣柜五金、拉手、铰链、滑轨等）制造与销售；目标用户为全球采购商（前台 10 语言浏览、注册后需审核）与企业管理员（后台 CMS）。**核心定位**：企业品牌官网 + 采购商门户 + 内容管理后台。（合并自旧版维基 §1）
 - **架构形态**：Next.js 16（SSR/SSG）+ Spring Boot 3（REST API）+ MySQL 8 + 阿里云 OSS。
 - **部署环境**：Vultr 法兰克福单实例 VPS，Ubuntu 26.04 LTS，Nginx 反向代理 + HTTPS（以 docs/handbook/部署手顺.md 为唯一事实来源；OP-58 修正，旧稿"阿里云 ECS"过时）。
-- **代码规模**：后端 **15** 个实体 / **16** 张表（12 张基线表 + 4 张 `*_translations`）/ **14** 个 Controller / **14** 个 Service / **15** 个 Repository / **21 请求 + 19 响应** DTO；前端 **27** 个页面（**14 前台 + 13 后台**）/ **24** 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单相矛盾；本稿按实际清单计数为准。⚠️ 2026-09-18 全量复核时把计数**按目录实际文件重新数过**：旧稿的 12/12/22/13 都落后了——Controller 多出 `PublicHealthController`，Service 多出 `DictLookupService`/`OssCleanupService`，页面多出 `/privacy`、`/series/[slug]`、`/admin/logs`，组件多出 7 个（见 §6.3）。⚠️ **2026-09-21（B11 / OP-69 多语言改造）**：产品/系列/新闻/案例的名称·描述·正文从「固定双语列」迁到 4 张 `*_translations` 表（Flyway V7~V11），故实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`；前端多出 `/admin/translations` 独立页与 `TranslationsPanel` 组件，页面 26→**27**、组件 22→**23**。）
+- **代码规模**：后端 **27** 个实体 / **27** 张业务表 / **17** 个 Controller / **17** 个 Service / **27** 个 Repository / **26 请求 + 30 响应** DTO；前端 **27** 个页面（**14 前台 + 13 后台**）/ **24** 个公共组件 / 10 种语言。（注：旧版维基记「13 Controller / 12 实体表 / 13 Repository」，与其自身列出的实体/控制器清单相矛盾；本稿按实际清单计数为准。⚠️ 2026-09-18 全量复核时把计数**按目录实际文件重新数过**：旧稿的 12/12/22/13 都落后了——Controller 多出 `PublicHealthController`，Service 多出 `DictLookupService`/`OssCleanupService`，页面多出 `/privacy`、`/series/[slug]`、`/admin/logs`，组件多出 7 个（见 §6.3）。⚠️ **2026-09-21（B11 / OP-69 多语言改造）**：产品/系列/新闻/案例的名称·描述·正文从「固定双语列」迁到 4 张 `*_translations` 表（Flyway V7~V11），故实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`；前端多出 `/admin/translations` 独立页与 `TranslationsPanel` 组件，页面 26→**27**、组件 22→**23**。⚠️ **2026-10-04（2026 产品数据落库）**：实体 15→**27**、业务表 16→**27**（`V13` 加 8 张类目/风格系列/表面处理字典及其译文表、`V14` 加 `product_materials`/`product_finishes`/`product_variants` 并复活 `product_images`）、Repository 15→**27**、Controller 14→**17**（新增 ProductCategory/ProductStyle/SurfaceFinish 三个控制器）、Service 14→**17**、DTO 21+19→**26+30**；前端组件维持 **24**（实测无新增）。）
 
 ---
 
@@ -119,7 +119,7 @@
 | JJWT (api/impl/jackson) | 0.12.6 | JWT HMAC-SHA256 签发/验证 |
 | spring-boot-starter-validation | — | `@Valid` 参数校验 |
 | mysql-connector-j | 8.x | JDBC 驱动 (runtime) |
-| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 **V1~V12**，见 §8.2） |
+| flyway-core / flyway-mysql | — | 数据库结构迁移（`db/migration`，当前 **V1~V21**，见 §8.2） |
 | springdoc-openapi-starter-webmvc-ui | 2.8.17 | OpenAPI 契约（`/v3/api-docs`；ADMIN 可见，prod 关闭） |
 | Lombok | Boot BOM 管理 | 减少样板代码 (provided) |
 | aliyun-sdk-oss | 3.17.4 | 对象存储 / 预签名 URL |
@@ -160,18 +160,18 @@ klearvoy-main/
 │   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
 │   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / OssCredentialProductionCheck / PublicRateLimitFilter
 │   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / DictCacheTtlScheduler / CacheNames
-│   │   ├── controller/                      # 14 个 REST 控制器（+ TranslationAdminController）
-│   │   ├── dto/{request,response}/          # 21 请求 DTO / 19 响应 DTO（含 4 对 *Translation、SeriesResponse）
-│   │   ├── entity/                          # 15 个 JPA 实体（11 主表 + 4 个 *Translation）
+│   │   ├── controller/                      # 17 个 REST 控制器（+ TranslationAdminController）
+│   │   ├── dto/{request,response}/          # 26 请求 DTO / 30 响应 DTO（含 *Translation 请求 7 个 / 响应 9 个、SeriesResponse）
+│   │   ├── entity/                          # 27 个 JPA 实体（18 主表 + 9 个 *Translation）
 │   │   ├── exception/                       # 7 个异常类（含 GlobalExceptionHandler + 2 个机翻异常）
-│   │   ├── repository/                      # 15 个 JPA Repository（+ 4 个 *TranslationRepository）
+│   │   ├── repository/                      # 27 个 JPA Repository（+ 9 个 *TranslationRepository）
 │   │   ├── security/                        # LoginRateLimiter（登录限流）/ IpRateLimiter（公开接口限流）
-│   │   ├── service/                         # 14 个业务服务
+│   │   ├── service/                         # 17 个业务服务
 │   │   ├── translation/                     # 机翻子包（12 类：Provider 接口/实现 + 编排 + 校验 + 配置 + 枚举）
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V12) / logback-spring.xml
-│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（54 个测试类 / 420 用例）
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V21) / logback-spring.xml
+│   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（67 个测试类 / 526 用例）
 │   ├── pom.xml
 │   └── README.md
 │
@@ -181,7 +181,7 @@ klearvoy-main/
 │   │   ├── admin/                    # 后台管理 13 页 (Bento 浅色主题，+ translations)
 │   │   ├── layout.tsx / template.tsx / globals.css / error.tsx / not-found.tsx
 │   │   └── sitemap.ts / robots.ts / manifest.ts
-│   ├── components/                   # 23 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState,TranslationsPanel}
+│   ├── components/                   # 24 个组件：layout/{Navbar,Footer} admin/{Sidebar,ProductForm,AdminDialog,ListState,TranslationsPanel}
 │   │                                 #   auth/{AuthField,AuthErrorBanner,AuthBrandPanel}（login/register/contact 三张表单共用，2026-09-20）
 │   │                                 #   home/{LatestNews,ProductShowcase} products/ProductCard icons/ + 顶层 9 个
 │   ├── contract/openapi.json         # 后端契约快照（**入仓**，见 §7「API 契约类型」）
@@ -353,12 +353,24 @@ klearvoy-main/
 
 ### 5.5 Entity 实体层与数据库设计
 
-所有实体使用 Lombok `@Data + @NoArgsConstructor + @AllArgsConstructor`，标注 `@Entity @Table`，多数在 `@PrePersist/@PreUpdate` 维护时间戳。共 **15 个实体**对应 **16 张表**：**12 张基线表** + **4 张 `*_translations` 翻译表**（B11 多语言改造新增）。**15 与 16 的差在 `product_images`**——它是 `V1` 基线里的遗留表，**无对应实体、全仓 0 处引用**（`Product.imagePaths` 的 JSON 列已取代其用途），故计"表"是 16、计"实体"是 15，两个数都对，**别混着报**。⚠️ **四个翻译实体都只持 `@ManyToOne` 父实体、父级不加 `@OneToMany` 集合**——本仓库列表/详情查询都挂 `@EntityGraph` + 分页，把翻译做成父级集合并在分页查询里 fetch，Hibernate 会打印 `firstResult/maxResults specified with collection fetch; applying in memory` 并**退化成内存分页**（产品量一大就静默出错）；故译文由服务层按 `findBy*IdIn(本页 ids)` 批量装载后传入 DTO 的 `fromEntity`。
+所有实体使用 Lombok `@Data + @NoArgsConstructor + @AllArgsConstructor`，标注 `@Entity @Table`，多数在 `@PrePersist/@PreUpdate` 维护时间戳。共 **27 个实体**对应 **27 张业务表，一一对应**。增长账：`V1` 基线 **12 张** → `V7` 加 **4 张** `*_translations` = **16** → `V13` 加 **8 张**类目/风格系列/表面处理字典及其译文表 = **24** → `V14` 加 **3 张**关系表（`product_materials` / `product_finishes` / `product_variants`，并复活 `product_images`）= **27**。（旧稿"实体 15 / 表 16、差的 `product_images` 是无实体死表、全仓 0 处引用"已**完全不成立**——`product_images` 已在 `V14` 复活并补上 `ProductImage` 实体。）⚠️ **九张 `*_translations` 翻译实体（`V7` 四张 + `V13` 五张）都只持 `@ManyToOne` 父实体、父级不加 `@OneToMany` 集合**——本仓库列表/详情查询都挂 `@EntityGraph` + 分页，把翻译做成父级集合并在分页查询里 fetch，Hibernate 会打印 `firstResult/maxResults specified with collection fetch; applying in memory` 并**退化成内存分页**（产品量一大就静默出错）；故译文由服务层按 `findBy*IdIn(本页 ids)` 批量装载后传入 DTO 的 `fromEntity`。
 
 | 实体 | 表名 | 业务领域 | 关键字段 |
 |---|---|---|---|
 | **User** | users | 用户/认证 | id, email(unique), password, name, phone, company, country, position, sourceChannel, role(USER/ADMIN), enabled, createdAt/updatedAt。**实现 UserDetails**，`getAuthorities()` 返回 `ROLE_<role>` |
-| **Product** | products | 产品主数据 | companyCode(unique), installationMethod, material, seriesId(ManyToOne→Series, LAZY), subtype, status, creator, remark, imagePath, **imagePaths(JSON 列存多图)**、version(乐观锁)。⚠️ **V8 起 `name_cn`/`name_en` 两列已删除**——名称在 `product_translations` |
+| **Product** | products | 产品主数据 | companyCode(unique), installationMethod, material, seriesId(ManyToOne→Series, LAZY), **shtModel(50, 尚宏堂双型号)**, **category(ManyToOne→ProductCategory, LAZY)**, **style(ManyToOne→ProductStyle, LAZY)**, subtype, status, creator, remark, **needsReview(NOT NULL, 默认 false)**, imagePath, **imagePaths(JSON 列存多图)**、version(乐观锁)。⚠️ **V8 起 `name_cn`/`name_en` 两列已删除**——名称在 `product_translations`。⚠️ **`V14` 有意保留旧列 `material`(String) / `imagePath` / `imagePaths`(JSON) 尚未删除**（回滚窗口），勿写成"已取代/已删除" |
+| **ProductCategory** | product_categories | 产品类目字典 | code(unique, 50), sortOrder, version |
+| **ProductCategoryTranslation** | product_category_translations | 类目多语言 | category(ManyToOne→ProductCategory), lang, name, reviewStatus, createdAt/updatedAt；UK `(category_id, lang)` |
+| **ProductStyle** | product_styles | 风格系列字典 | code(unique, 50), sortOrder, version |
+| **ProductStyleTranslation** | product_styles_translations | 风格系列多语言 | style(ManyToOne→ProductStyle), lang, name, description(500), styleKeywords(255), targetCustomers(255), pricePositioning(100), designFeatures(500), reviewStatus；UK `(style_id, lang)` |
+| **SurfaceFinish** | surface_finishes | 表面处理/颜色字典 | code(unique, 50), sortOrder, version |
+| **SurfaceFinishTranslation** | surface_finish_translations | 表面处理多语言 | finish(ManyToOne→SurfaceFinish), lang, name, reviewStatus；UK `(finish_id, lang)` |
+| **MaterialTranslation** | material_translations | 材质多语言 | material(ManyToOne→Material), lang, name, reviewStatus；UK `(material_id, lang)` |
+| **InstallationMethodTranslation** | installation_method_translations | 安装方式多语言 | method(ManyToOne→InstallationMethod), lang, name, reviewStatus；UK `(installation_method_id, lang)` |
+| **ProductVariant** | product_variants | 产品规格变体 | product(ManyToOne), variantCode(80), sizeText(200), lengthMm/widthMm/heightMm/thicknessMm(10,2), installMethodCode(50), isDefault, needsReview, sortOrder, version, createdAt/updatedAt；UK `(product_id, size_text)` |
+| **ProductImage** | product_images | 产品图片 | product(ManyToOne, NOT NULL), variant(ManyToOne, 可空), imagePath(NOT NULL, 500), altText(200), sortOrder, isCover(NOT NULL, 默认 false), sourceRow, createdAt |
+| **ProductMaterial** | product_materials | 产品↔材质 M2M | product(ManyToOne), material(ManyToOne), sortOrder, sourceToken(100)；UK `(product_id, material_id)` |
+| **ProductFinish** | product_finishes | 产品↔表面处理 M2M | product(ManyToOne), finish(ManyToOne→SurfaceFinish), sortOrder, sourceToken(100)；UK `(product_id, finish_id)` |
 | **Series** | series | 产品系列字典 | **slug(unique, NOT NULL)**、version。⚠️ **V9 起 `name`/`name_en`/`description` 三列已删除**、唯一键由 `name` 迁到 `slug`——名称/描述在 `series_translations` |
 | **Material** | materials | 材质字典 | code(unique, ZA/SS/AL/BR/PL/WO), name |
 | **InstallationMethod** | installation_methods | 安装方式字典 | code(unique, LM/LQ/ZA/LJ/LT/WL), name |
@@ -381,13 +393,17 @@ klearvoy-main/
 - `system_settings`：setting_key UNIQUE
 - `materials / installation_methods`：code UNIQUE 自带索引
 - `series`：`slug` UNIQUE（V9 起；旧 `name` 唯一索引已删）
-- 四张 `*_translations`：`(父实体_id, lang)` UNIQUE + `review_status` 索引（`idx_*_review`，支撑"待校对清单"）
+- `product_categories` / `product_styles` / `surface_finishes`：`code` UNIQUE 自带索引
+- `product_variants`：UK `(product_id, size_text)`
+- `product_materials`：UK `(product_id, material_id)`
+- `product_finishes`：UK `(product_id, finish_id)`
+- 九张 `*_translations`：`(父实体_id, lang)` UNIQUE + `review_status` 索引（`idx_*_review`，支撑"待校对清单"）
 
 #### 5.5.1 多语言翻译表（B11 / OP-69）
 
-四张 `*_translations` 表在 **V7** 一次建好（`V7__create_translation_tables.sql`），由 **V8~V11** 分别把 products / series / news_articles / case_projects 的存量中英内容搬进去、标 `reviewed`、再删各自的旧双语列。**为什么拆成 V7（建表）+ V8~V11（四实体各自搬迁）而不是一条大迁移**：搬迁是**破坏性**的（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），拆开便于逐个验证、逐个回滚、降低线上风险。
+四张 `*_translations` 表在 **V7** 一次建好（`V7__create_translation_tables.sql`），由 **V8~V11** 分别把 products / series / news_articles / case_projects 的存量中英内容搬进去、标 `reviewed`、再删各自的旧双语列。**为什么拆成 V7（建表）+ V8~V11（四实体各自搬迁）而不是一条大迁移**：搬迁是**破坏性**的（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），拆开便于逐个验证、逐个回滚、降低线上风险。⚠️ **2026-10-04 补**：`V13` 按同一范式又加了 **5 张**（`product_category_translations` / `product_styles_translations` / `surface_finish_translations` / `material_translations` / `installation_method_translations`），故全仓现为 **9 张**。
 
-**公共列**（四表一致）：
+**公共列**（各翻译表一致）：
 
 | 列 | 定义 | 口径 |
 |---|---|---|
@@ -417,7 +433,7 @@ klearvoy-main/
 
 ### 5.6 Repository 数据访问层
 
-共 **15 个 Repository**（11 主表 + 4 个 `*TranslationRepository`）。
+共 **27 个 Repository**（18 主表 + 9 个 `*TranslationRepository`）。
 
 - **实现方式**：Spring Data JPA，全部为接口，继承 `JpaRepository<T, Long>`，标注 `@Repository`，无任何实现类，依赖运行时代理。
 - **方法命名约定查询**：`findByEmail`、`existsByCompanyCode`、`findByStatusOrderBySortOrderAscCreatedAtDesc`。
@@ -427,7 +443,7 @@ klearvoy-main/
   - `SeriesRepository.findBySlugOrTranslationName`：旧链接兼容（`slug` **或**任一语言的**已校对**译文名精确匹配，见 §5.6.3）。
   - `OperationLogRepository.findByFilters`：`:action IS NULL OR o.action = :action` 可选过滤。
   - `FileRepository.findByUploaderId`：自定义排序查询。
-- **翻译仓储**：四个 `*TranslationRepository` 提供 `findBy*Id(单个)` / `findBy*IdIn(批量，避免 N+1)` / `deleteBy*Id`。**批量装载**是本仓库消除列表页 N+1 的关键（服务层按本页 ids 一次查回、按父 id 分组）。
+- **翻译仓储**：九个 `*TranslationRepository` 提供 `findBy*Id(单个)` / `findBy*IdIn(批量，避免 N+1)` / `deleteBy*Id`。**批量装载**是本仓库消除列表页 N+1 的关键（服务层按本页 ids 一次查回、按父 id 分组）。
 
 #### 5.6.1 产品搜索的两条口径（公开 reviewed-only / 管理端含 draft）
 
@@ -648,7 +664,7 @@ klearvoy-main/
 ### 5.11 测试结构
 
 - **位置**：`src/test/java/com/klearvoy/` 下按层分目录：`config/`(23) / `service/`(12) / `controller/`(6) / `util/`(2) / `common/`(1) / `dto/request/`(1) / `exception/`(1) / `security/`(1) / `translation/`(4)。⚠️ 另有 1 个**共用支撑类** `config/AuthTestSupport.java`（造 token / 用户的工具，**不是测试类**，不计入上面这个数）。
-- **规模**：**54 个测试类 / 420 用例**（2026-09-22 实测，`mvn clean test` 全绿）。⚠️ `find src/test/java -name "*.java"` 会数出 **55** 个文件，多出来的那个是支撑类 `AuthTestSupport`，**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 / OP-91 等项陆续补上，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分；**2026-09-22 产品中心服务端化 +17**——`ProductQueryCombinationIntegrationTest`（真实容器 9 例）+ `ProductServiceTest` +5 + `DraftOnlyTranslationPublicListIntegrationTest`（真实容器 3 例）；**同日分页稳定性 +5**——`ProductControllerSortTest`（4 例，反射断言 `Sort` 形状）+ `ProductPaginationStabilityIntegrationTest`（1 例，真实容器）；**同日续批 +9**——`StableSortTest`（4 例，确定性断言 `Sort` 形状）+ `PaginationSortConventionTest`（1 例，**源码口径守卫**）+ `FileAdminListAuthorizationIntegrationTest`（4 例，真实容器授权接线，见 §5.6.4 与 §3 的 `SecurityConfig` 小节）。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
+- **规模**：**67 个测试类 / 526 用例**（2026-10-04 实测，`mvn -B test` 全绿 / 0 failures / 0 errors）。⚠️ `find src/test/java -name "*.java"` 会数出 **69** 个文件，多出来的是 **2** 个支撑类（`config/AuthTestSupport.java`、`config/CapturingStatementInspector.java`），**不是测试类**——两个数别混着报。⚠️ 旧稿记「5 个测试类」是文档生成时（2026-09-07）的状态，此后 OP-09 / OP-12 / OP-49 / OP-59 / OP-75 / OP-80 / OP-83 / OP-85 / OP-86 / OP-91 等项陆续补上，**不要照旧稿估工作量**。（2026-09-20 删掉直传链路时净减 19 个用例；**2026-09-21 B11 又加回一批**——4 个 `translation/` 单测 + `TranslationEndpointIntegrationTest`/`TranslationGenerationIntegrationTest` 两个真实容器类 + 公开/管理端搜索口径拆分；**2026-09-22 产品中心服务端化 +17**——`ProductQueryCombinationIntegrationTest`（真实容器 9 例）+ `ProductServiceTest` +5 + `DraftOnlyTranslationPublicListIntegrationTest`（真实容器 3 例）；**同日分页稳定性 +5**——`ProductControllerSortTest`（4 例，反射断言 `Sort` 形状）+ `ProductPaginationStabilityIntegrationTest`（1 例，真实容器）；**同日续批 +9**——`StableSortTest`（4 例，确定性断言 `Sort` 形状）+ `PaginationSortConventionTest`（1 例，**源码口径守卫**）+ `FileAdminListAuthorizationIntegrationTest`（4 例，真实容器授权接线，见 §5.6.4 与 §3 的 `SecurityConfig` 小节）。**测试数变化只反映"测了什么"，不等于覆盖变好或变差**。）
 - **框架**：JUnit 5 (Jupiter) + Mockito (`@ExtendWith(MockitoExtension.class)`) + spring-boot-starter-test + spring-security-test。
 - **两类测试，别混为一谈**：
   - **单元隔离**（`service/` `controller/` `util/` `security/` `common/` 的多数）：`@Mock + @InjectMocks`，不起 Spring 上下文；`@DisplayName` 中文用例描述；`MockMultipartFile` 模拟上传。
@@ -659,24 +675,24 @@ klearvoy-main/
 
 ### 5.12 依赖关系总览
 
-（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 **14 控制器 / 14 服务 / 15 仓库 / 15 实体**）
+（本节合并自旧版维基 §6「依赖关系」，计数按 §1/§5.5/§5.6 修正为 **17 控制器 / 17 服务 / 27 仓库 / 27 实体**）
 
 **后端分层依赖**：
 
 ```
-Controller (14)
+Controller (17)
     │  依赖
     ▼
-Service (14) ──── 依赖 ────► OperationLogService (日志横切)
+Service (17) ──── 依赖 ────► OperationLogService (日志横切)
     │                            ▲
     ▼                            │
-Repository (15) ── JPA ──► Entity (15)
+Repository (27) ── JPA ──► Entity (27)
     │
     ▼
 MySQL 8.x
 ```
 
-> ⚠️ **B11 起 Controller 不直接碰 `*TranslationRepository`**：译文由 Service 按"本页 ids 批量装载"后注入 DTO（`findBy*IdIn`），故 15 个 Repository 里 4 个 `*TranslationRepository` 只被对应 Service 使用（见 §5.6）。`TranslationAdminController` 也不直接落库——它调 `TranslationGenerationService` 编排机翻与校对。
+> ⚠️ **B11 起 Controller 不直接碰 `*TranslationRepository`**：译文由 Service 按"本页 ids 批量装载"后注入 DTO（`findBy*IdIn`），故 27 个 Repository 里 9 个 `*TranslationRepository` 只被对应 Service 使用（见 §5.6）。`TranslationAdminController` 也不直接落库——它调 `TranslationGenerationService` 编排机翻与校对。
 
 **服务间依赖**：
 - `AuthService` → `UserRepository`、`JwtUtils`、`AuthenticationManager`、`OperationLogService`、`LoginRateLimiter`
@@ -1289,7 +1305,7 @@ mysql -u root -p
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V12`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；**V7 建四张 `*_translations` 翻译表，V8~V11 分别把 products / series / news_articles / case_projects 的存量中英内容搬入并删除旧双语列**（B11 / OP-69，见 §5.5.1）；**V12 给三张内容表的默认排序列补索引**（架构评审 P0-3，纯 DDL 加索引、不改列不动数据）；`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
+> 启动后端后，表结构与字典/演示数据由 **Flyway 迁移**（`db/migration/V1..V21`）自动完成——V1 基线建表、V2 系列英名与 slug、V3 用户 token 版本、V4 种子化字典/演示数据（INSERT IGNORE 幂等）、V5 文件敏感标记、V6 乐观锁版本列；**V7 建四张 `*_translations` 翻译表，V8~V11 分别把 products / series / news_articles / case_projects 的存量中英内容搬入并删除旧双语列**（B11 / OP-69，见 §5.5.1）；**V12 给三张内容表的默认排序列补索引**（架构评审 P0-3，纯 DDL 加索引、不改列不动数据）；**V13 建 8 张产品字典/译文表**（类目/风格系列/表面处理三组字典及其译文 + 材质·安装方式译文）、**V14 扩 `products` 列并建 3 张关系表**（`product_materials`/`product_finishes`/`product_variants`，并复活 `product_images`）、**V15 灌字典种子**、**V16 导入 2026 产品数据（209 条）**、**V17 回填变体安装方式与默认标记**、**V18 修 2026 产品图占位地址为真实 OSS URL**、**V19 修重号型号 LM.2003 的错位图**、**V20 回填 `files` 表幻影 `file_path`**、**V21 清除 15 条历史测试产品**；⚠️ **`V13~V21` 都不是 DDL 破坏性迁移**（无 `DROP COLUMN`/`DROP TABLE`），但 **`V21` 会删数据**（`DELETE FROM products`/`product_images`）。`schema.sql`/`data.sql` 均已删除。默认管理员由 `AdminBootstrapInitializer` 依 `ADMIN_EMAIL`/`ADMIN_PASSWORD` 环境变量幂等创建（`data.sql` 不含账号）。
 >
 > ⚠️ **V8~V11 是破坏性迁移**（`DROP COLUMN`，MySQL DDL 隐式提交、无法整体回滚），故拆成"V7 建表 + 四实体各自搬迁"以便逐个验证/逐个回滚、降低线上风险。⚠️ **迁移脚本不在测试覆盖内**（测试用 H2 + `ddl-auto=create-drop`，见 §5.11）——改 `db/migration/*.sql` 必须人工复核，跑绿了也不代表迁移可用。
 
@@ -1483,7 +1499,7 @@ location /api/ {
 | ③ download 页 PDF 资源缺失（下载 404） | ✅ **已解决**：`public/assets/catalogs/` 下有两份 PDF（`closet-accessories.pdf`、`new-klearvoy-catalog-2026.pdf`）。⚠️ 这两份**都不对应任何产品系列**（OP-17） |
 | ④ `react-hook-form` 声明未使用 | ✅ **已解决**：OP-53 已把该依赖从 `package.json` / 锁文件 / `node_modules` 三处一并删除（全站零 `import` 确认过）；三张表单的重复校验状态机**有意未重构**，属独立条目，不必先补回依赖 |
 | ⑦ `klearvoy-web/env` 无扩展名且含密钥 | ✅ **已解决**：该文件已不存在，统一为 `.env.example`（占位符，入仓）+ `.env.local` / `.env.production*`（真实值，被 `.gitignore` 的 `.env*` 排除） |
-| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **54 个测试类 / 420 用例**，含 **12 个**真实容器集成测试 |
+| ⑧ 测试覆盖盲区（Auth/JWT/各 Service 无测试） | ✅ **已解决**：见 §5.11，现为 **67 个测试类 / 526 用例**，含 **12 个**真实容器集成测试 |
 | ⑨ `setSecure(false)` 生产应改 true | ✅ **已解决**：改为读配置 `app.jwt.cookie-secure`（dev 缺省 `false`），`application-prod.yml` 里已设 `true`，也可用 `APP_JWT_COOKIE_SECURE` 覆盖（属性名是 `app.jwt.cookie-secure`，Spring 松散绑定只认 `APP_` 前缀；写 `JWT_COOKIE_SECURE` 会映射成 `jwt.cookie-secure`、无人读取，不报错也不生效） |
 | ⑩ 管理员账号注入路径不一致 | ✅ **已解决**：`AdminBootstrapInitializer` 依 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 幂等创建 `role=ADMIN` 账号（`data.sql` 不含账号） |
 | **B11-① i18n SSR 并发串语言**（约 3% 请求渲染成别的语言） | ✅ **已解决**（2026-09-21，方案 A）：模块单例的 `i18n.language` 是**进程级可变状态**，SSR 并发下被 `changeLanguage` 互相改写。修法 = 请求级实例工厂 `createRequestI18n`（SSR）+ 浏览器端单例 `ensureClientI18n`，由 `Providers` 按 `typeof window === 'undefined'` 分流。可复现证据 = `scripts/i18n-ssr-concurrency.mjs`（60 并发 × 4 轮）；守卫 = `lib/i18nSsrIsolation.test.ts` + `i18n/request-i18n.test.ts`。详见 §6.5.2 |
@@ -1505,6 +1521,6 @@ location /api/ {
 
 ---
 
-*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。⚠️ **2026-09-22 更新（B5 + B10 + B13）**：首页转化数据带落地（B5 = OP-61 的 A 档，组件 23→**24**）；`/products` **服务端化**（B10 = OP-68 完成）——搜索 / 排序 / 分页全部 URL 驱动、真实导航，新增 `lib/products-query.ts` 纯函数（页码 **1 起**、0/1 转换全链路唯一），后端新增 `search` + `category` + `seriesId` **组合查询**（`searchByFilters` / `searchByFiltersIncludingDrafts`，保公开读不泄露 draft 不变量）；`/products` 不再 `size=500`（B13 = OP-72 部分：缓存口径仍未拍板）；后端测试 47→**49** 类 / 389→**406** 用例（真实容器 8→**10**）、前端 403→**441** 用例（43→**46** 文件）。⚠️ **2026-09-22 补充（分页稳定性修复，OP-95）**：`/products` 服务端分页上线后**端到端实测**发现翻页**重复 + 漏行**——真库 15 条公开产品里有 **10 条 `createdAt` 完全相同**，排序只按 `createdAt desc`、无兜底键 → 并列顺序随执行计划漂移（`page=0` ∪ `page=1` 并集 **14/15**、id 14 重复、**id 16 一页都没有**）。抽出 `ProductController#stableSort` 统一追加唯一兜底键 `id`（公开列表 + 管理端列表 + 三个遗留公开端点共用一处实现），并补两条守卫（反射断言 `Sort` 形状 + 真容器全并列翻页，见 §5.6.4）；修复后同库实测并集 **15/15**、重复 `[]`、漏行 `[]`。后端测试 49→**51** 类 / 406→**411** 用例（真实容器 10→**11**），前端未改动。**同批发现但未修（已登记）**：`GET /api/files/admin/list` 越权（`SecurityConfig` 规则顺序写反 → 任何已审核的普通账号可读整个文件库，OP-96）、管理端 6 处分页点同类排序隐患（OP-95 遗留面）。⚠️ **2026-09-22 续批（OP-96 已修 + OP-95 遗留面收口）**：① `SecurityConfig` 里 `/api/files/admin/**` 提到 `GET /api/files/**` **之前**（先匹配先赢 → ADMIN 规则此前对 GET 是死规则；`FileController#listAllFiles` 又是该控制器**唯一**没写 `@PreAuthorize` 的端点），新增真实容器回归 `FileAdminListAuthorizationIntegrationTest`（匿名 401 / USER 403 / ADMIN 200 / 合法入口仍 200），变异把顺序改回去即**精确变红**；② 排序口径抽成 **`common/StableSort`（全仓唯一实现点）**，管理端 6 处分页点全部改调它，`ProductController#stableSort` 降级为白名单包装并委派，`queryProducts` 的排序内联进 `PageRequest.of`；新增 `StableSortTest`（4 例确定性）+ `PaginationSortConventionTest`（1 例**源码口径守卫**，扫 `src/main/java` 全部 `PageRequest.of`，含注释剥离与防空转断言）；③ **纠正一处错误知识**——`AuthService#getAllUsers` 原注释称"`createdAt` 同一微秒内并列概率可忽略"，而 DDL 里 `users.created_at` / `files.created_at` 是**秒级** `datetime`（不是 `datetime(6)`），同秒批量写入即并列；④ `ContactService#getAllContactsForExport` 同用该排序但**不分页**（无页边界），有意不改；⑤ 一条既有测试 `AuthServiceTest#getAllUsers_returnsPage` 被本批改红（它断言的是缺陷口径 `Sort.by("createdAt").descending()`），已改为 `Sort.by(DESC, "createdAt", "id")`。后端测试 51→**54** 类 / 411→**420** 用例（真实容器 11→**12**），前端本批**零改动**。
+*文档生成时间：2026-09-07｜**2026-09-18 全量复核**（按目录实际文件重数计数、逐条实测 §10 的 10 条"已知问题"、把两处"两版说法不一致"按代码收敛）。⚠️ **2026-09-20 局部更新**：删掉客户端直传 OSS 链路（response DTO 14→**13**、测试类 39→**38**、用例 299→**280**、真实容器集成测试 5→**4**），并收敛三张表单的校验状态机（组件 19→**22**、前端用例 279→**305**）。⚠️ **2026-09-21 更新（B11 / OP-69 多语言改造）**：四实体名称·描述·正文从固定双语列迁到 4 张 `*_translations` 表（Flyway V7~V11）——实体 11→**15**、Repository 11→**15**、DTO 增 4 对 `*Translation` 与 `SeriesResponse`/`TranslationGenerationResponse`、新增机翻子系统（`translation/` 12 类 + `TranslationAdminController`）与公开/管理端**两条搜索口径**；前端新增 `/admin/translations` 独立页与 `TranslationsPanel` 组件、`lib/translations.ts`+`lib/translation-form.ts`+四个 `*-form-mapping.ts` 数据层，并修复 i18n SSR 并发串语言（方案 A）。⚠️ **2026-09-22 更新（B5 + B10 + B13）**：首页转化数据带落地（B5 = OP-61 的 A 档，组件 23→**24**）；`/products` **服务端化**（B10 = OP-68 完成）——搜索 / 排序 / 分页全部 URL 驱动、真实导航，新增 `lib/products-query.ts` 纯函数（页码 **1 起**、0/1 转换全链路唯一），后端新增 `search` + `category` + `seriesId` **组合查询**（`searchByFilters` / `searchByFiltersIncludingDrafts`，保公开读不泄露 draft 不变量）；`/products` 不再 `size=500`（B13 = OP-72 部分：缓存口径仍未拍板）；后端测试 47→**49** 类 / 389→**406** 用例（真实容器 8→**10**）、前端 403→**441** 用例（43→**46** 文件）。⚠️ **2026-09-22 补充（分页稳定性修复，OP-95）**：`/products` 服务端分页上线后**端到端实测**发现翻页**重复 + 漏行**——真库 15 条公开产品里有 **10 条 `createdAt` 完全相同**，排序只按 `createdAt desc`、无兜底键 → 并列顺序随执行计划漂移（`page=0` ∪ `page=1` 并集 **14/15**、id 14 重复、**id 16 一页都没有**）。抽出 `ProductController#stableSort` 统一追加唯一兜底键 `id`（公开列表 + 管理端列表 + 三个遗留公开端点共用一处实现），并补两条守卫（反射断言 `Sort` 形状 + 真容器全并列翻页，见 §5.6.4）；修复后同库实测并集 **15/15**、重复 `[]`、漏行 `[]`。后端测试 49→**51** 类 / 406→**411** 用例（真实容器 10→**11**），前端未改动。**同批发现但未修（已登记）**：`GET /api/files/admin/list` 越权（`SecurityConfig` 规则顺序写反 → 任何已审核的普通账号可读整个文件库，OP-96）、管理端 6 处分页点同类排序隐患（OP-95 遗留面）。⚠️ **2026-09-22 续批（OP-96 已修 + OP-95 遗留面收口）**：① `SecurityConfig` 里 `/api/files/admin/**` 提到 `GET /api/files/**` **之前**（先匹配先赢 → ADMIN 规则此前对 GET 是死规则；`FileController#listAllFiles` 又是该控制器**唯一**没写 `@PreAuthorize` 的端点），新增真实容器回归 `FileAdminListAuthorizationIntegrationTest`（匿名 401 / USER 403 / ADMIN 200 / 合法入口仍 200），变异把顺序改回去即**精确变红**；② 排序口径抽成 **`common/StableSort`（全仓唯一实现点）**，管理端 6 处分页点全部改调它，`ProductController#stableSort` 降级为白名单包装并委派，`queryProducts` 的排序内联进 `PageRequest.of`；新增 `StableSortTest`（4 例确定性）+ `PaginationSortConventionTest`（1 例**源码口径守卫**，扫 `src/main/java` 全部 `PageRequest.of`，含注释剥离与防空转断言）；③ **纠正一处错误知识**——`AuthService#getAllUsers` 原注释称"`createdAt` 同一微秒内并列概率可忽略"，而 DDL 里 `users.created_at` / `files.created_at` 是**秒级** `datetime`（不是 `datetime(6)`），同秒批量写入即并列；④ `ContactService#getAllContactsForExport` 同用该排序但**不分页**（无页边界），有意不改；⑤ 一条既有测试 `AuthServiceTest#getAllUsers_returnsPage` 被本批改红（它断言的是缺陷口径 `Sort.by("createdAt").descending()`），已改为 `Sort.by(DESC, "createdAt", "id")`。后端测试 51→**54** 类 / 411→**420** 用例（真实容器 11→**12**），前端本批**零改动**。⚠️ **2026-10-04 更新（2026 产品数据落库）**：实体 15→**27**、业务表 16→**27**（`V13` 加 8 张类目/风格系列/表面处理字典及其译文表、`V14` 加 `product_materials`/`product_finishes`/`product_variants` 并复活 `product_images`）、Repository 15→**27**、Controller 14→**17**（新增 ProductCategory/ProductStyle/SurfaceFinish 三个控制器）、Service 14→**17**、DTO 21+19→**26+30**；前端组件维持 **24**（实测无新增）；Flyway `V1~V12` → **`V1~V21`**；测试 54 类/420 例 → **67 类/526 例**。
 
-当前基线：后端 **15 实体 / 14 控制器 / 14 服务 / 15 仓库 / 21 请求 + 19 响应 DTO / 54 测试类 420 用例**；前端 **27 页面 / 24 组件** / 10 语言 / **441 用例（46 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 **54** 才是真实测试类数（`find` 会数出 **55** 个文件）——两个数别混着报。本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。⚠️ **2026-09-23 计数口径修正（架构评审复核）**：§1 与 §5.5 原写"**15 张实体表** / 15 张表"——把"实体"与"表"混用了：**实体 15 个、表 16 张**（`V1` 12 张 + `V7` 4 张），差的 `product_images` 是无对应实体的遗留死表（全仓 0 处引用）；同处"**23** 个公共组件"更正为 **24**（与本文件 §6.3 及文末基线的 24 一致）。*
+当前基线：后端 **27 实体 / 17 控制器 / 17 服务 / 27 仓库 / 26 请求 + 30 响应 DTO / 67 测试类 526 用例**；前端 **27 页面 / 24 组件** / 10 语言 / **545 用例（51 文件）**。⚠️ 此前记的"40 个测试类"把共用支撑类 `config/AuthTestSupport.java` 也算进去了（它不是测试类），故 **54** 才是真实测试类数（`find` 会数出 **55** 个文件）——两个数别混着报。（**2026-10-04 现状**：已是 **67 个测试类**、`find` 数出 **69** 个 `.java`，多出的 2 个是支撑类 `AuthTestSupport` 与 `CapturingStatementInspector`。）本文件于 2026-09 由 CODE_WIKI.md 与 CODE_WIKI.local.md 合并而成，此后仅此一份权威版本（CODE_WIKI.local.md 已删除）。⚠️ **2026-09-23 计数口径修正（架构评审复核）**：§1 与 §5.5 原写"**15 张实体表** / 15 张表"——把"实体"与"表"混用了：**实体 15 个、表 16 张**（`V1` 12 张 + `V7` 4 张），差的 `product_images` 是无对应实体的遗留死表（全仓 0 处引用）；同处"**23** 个公共组件"更正为 **24**（与本文件 §6.3 及文末基线的 24 一致）。*
