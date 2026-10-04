@@ -141,7 +141,9 @@ public class FileService {
             throw new BusinessException("只有文档类文件可以标记为敏感");
         }
         if (aliOssUtil.isConfigured() && !aliOssUtil.hasPrivateBucket()) {
-            throw new BusinessException("未配置私有存储，无法上传敏感文档，请联系管理员");
+            // 中性措辞：hasPrivateBucket() 为 false 有两种原因——没配、或与公共桶配成同一个，
+            // 文案不能只说"未配置"（同名时会把排查方向带偏）。
+            throw new BusinessException("未配置可用的私有存储，无法上传敏感文档，请联系管理员");
         }
     }
 
