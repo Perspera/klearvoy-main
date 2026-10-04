@@ -54,8 +54,8 @@
 # 可用环境变量覆盖（CI 与变异测试用）：
 #   MIGRATION_DIR          迁移目录（默认仓库内 db/migration）。**指向别处时**会显式把
 #                          `spring.flyway.locations` 切到 `filesystem:<dir>`（变异测试用）。
-#   MIN_MIGRATIONS         防空转下限（默认 11）。扫到的迁移数低于它即拒绝通过。
-#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 16）。新增表时**请更新**——它红了是在提醒你确认。
+#   MIN_MIGRATIONS         防空转下限（默认 21）。扫到的迁移数低于它即拒绝通过。
+#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 27）。新增表时**请更新**——它红了是在提醒你确认。
 #   APP_START_TIMEOUT      等待应用启动的秒数（默认 150）。
 #   MYSQL_BIN/MYSQL_HOST/MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD  连接参数
 #                          （口令默认从 config/application-dev.yml 读；CI 走 MYSQL_PASSWORD 环境变量）
@@ -103,8 +103,8 @@ MIGRATION_DIR="${MIGRATION_DIR:-$DEFAULT_MIGRATION_DIR}"
 MIGRATION_DIR_IS_OVERRIDE=0
 [ "$MIGRATION_DIR" != "$DEFAULT_MIGRATION_DIR" ] && MIGRATION_DIR_IS_OVERRIDE=1
 
-MIN_MIGRATIONS="${MIN_MIGRATIONS:-11}"
-EXPECTED_BUSINESS_TABLES="${EXPECTED_BUSINESS_TABLES:-16}"
+MIN_MIGRATIONS="${MIN_MIGRATIONS:-21}"
+EXPECTED_BUSINESS_TABLES="${EXPECTED_BUSINESS_TABLES:-27}"
 APP_START_TIMEOUT="${APP_START_TIMEOUT:-150}"
 
 MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
