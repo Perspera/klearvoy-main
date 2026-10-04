@@ -770,8 +770,23 @@ function renderSql(model, { committed, imageUrls }) {
     out.push('');
   }
 
+  // 变体行：随产品带上两个字段（此前漏传，导致 D-2/D-3 两个导入缺陷）：
+  //   · installMethod：源数据无逐变体安装方式 → 沿用该产品三级推断出的 installationMethod
+  //     （否则变体的 install_method_code 恒为 NULL，「安装方式」筛选维度整条失效）；
+  //   · isDefault：源数据无显式默认标记 → 每个产品的**第一个**变体（i===0）为默认
+  //     （含「无规格分化 → 单个 size_text=NULL 变体」的兜底分支，它天然 i===0）。
   const varRows = [];
-  for (const p of products) p.variants.forEach((v, i) => varRows.push({ code: p.companyCode, ...v, sort: i }));
+  for (const p of products) {
+    p.variants.forEach((v, i) =>
+      varRows.push({
+        code: p.companyCode,
+        ...v,
+        sort: i,
+        installMethod: p.installationMethod,
+        isDefault: v.isDefault ?? i === 0,
+      }),
+    );
+  }
   out.push('-- ============================================================');
   out.push('-- 6) 产品变体（规格；无规格分化的产品 = 1 个 is_default 变体，size_text 为 NULL）');
   out.push('-- ============================================================');
@@ -779,7 +794,7 @@ function renderSql(model, { committed, imageUrls }) {
   out.push('  (`product_id`, `variant_code`, `size_text`, `length_mm`, `width_mm`, `height_mm`, `thickness_mm`,');
   out.push('   `install_method_code`, `is_default`, `needs_review`, `sort_order`, `version`, `created_at`)');
   out.push('SELECT p.`id`, NULL, v.`size_text`, v.`length_mm`, v.`width_mm`, v.`height_mm`, v.`thickness_mm`,');
-  out.push('       NULL, v.`is_default`, v.`needs_review`, v.`sort_order`, 0, NOW()');
+  out.push('       v.`install_method_code`, v.`is_default`, v.`needs_review`, v.`sort_order`, 0, NOW()');
   out.push('  FROM (');
   out.push('    ' + renderUnion(varRows, [
     { name: 'company_code', render: (r) => sqlStr(r.code) },
@@ -788,6 +803,7 @@ function renderSql(model, { committed, imageUrls }) {
     { name: 'width_mm', render: (r) => sqlNum(r.widthMm) },
     { name: 'height_mm', render: (r) => sqlNum(r.heightMm) },
     { name: 'thickness_mm', render: (r) => sqlNum(r.thicknessMm) },
+    { name: 'install_method_code', render: (r) => sqlStr(r.installMethod) },
     { name: 'is_default', render: (r) => (r.isDefault ? 1 : 0) },
     { name: 'needs_review', render: (r) => (r.needsReview ? 1 : 0) },
     { name: 'sort_order', render: (r) => String(r.sort) },
