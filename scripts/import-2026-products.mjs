@@ -3,18 +3,22 @@
  * 2026 产品数据导入流水线（一次性脚本）。
  *
  * 做什么：读两个源 xlsx（主数据表 + 目录型号对应表），归一化后生成
- *   ① `V16__import_2026_products.sql`（幂等 Flyway 迁移）
+ *   ① `V16__import_2026_products.sql` 的**草稿**（dry-run 落 `.workbuddy-ai/tmp/V16.draft.sql`，仅审阅；
+ *      已执行过的 V16 由 V18 承接真实图片，绝不重写——见下）
  *   ② `docs/design/import-report-2026.md`（异常清单）
  *   ③ `docs/design/material-code-mapping.md`（材质/表面处理源词 → code 映射，供人工勾选）
  *   ④ `docs/design/image-contact-sheet.html`（行号｜型号｜缩略图 图文对照页）
  *
  * 两种模式（默认 dry-run）：
  *   · `--dry-run`（默认）：**只读源、只产报告与 SQL 草稿**，不写库、不上传图片。
- *     SQL 草稿里图片 URL 用不可解析的占位前缀（`PENDING-OSS-UPLOAD.invalid`），
- *     并在文件头警告"必须用 --commit 重新生成后再执行"。
+ *     V16 草稿落 `.workbuddy-ai/tmp/V16.draft.sql`（**不再覆盖仓库里的 V16**：V16 已被库执行，
+ *     改了会让 Flyway checksum 失配、后端起不来），图片 URL 用不可解析的占位前缀
+ *     （`PENDING-OSS-UPLOAD.invalid`）。
  *   · `--commit --token=<ADMIN JWT> [--api-base=http://localhost:8080]`：
- *     逐张把图片经后端 `POST /api/files/upload`（businessType=products）传 OSS，
- *     用返回的 `fileUrl` 生成可执行的 V16。**本轮不执行 --commit（会写生产 OSS 桶）**。
+ *     逐张把图片经后端 `POST /api/files/upload`（businessType=products）传 OSS，用返回的
+ *     `fileUrl` 生成 **V18 向前修复迁移** `V18__fix_2026_image_paths.sql`（把库里仍是占位地址的
+ *     `product_images.image_path` UPDATE 成真实 URL）。**不重写 V16**。
+ *     ⚠️ 会写生产 OSS 桶；每张图对象名带随机 hex，**重复跑会产生重复对象** → 只跑一次。
  *
  * 为什么是"外部脚本生成 SQL"而不是 Java 导入器：见设计 §1.2①（不引 POI、不污染生产 jar、
  *   复用 Flyway 版本历史与幂等门禁）。
@@ -53,6 +57,14 @@ const REPO_ROOT = path.resolve(process.cwd());
 const MAIN_XLSX = path.join(REPO_ROOT, 'docx', 'KLEARVOY_2026产品数据表.xlsx');
 const CORR_XLSX = path.join(REPO_ROOT, 'docs', 'handbook', '尚宏堂&克莱 目录型号对应 V2.xlsx');
 const OUT_V16 = path.join(REPO_ROOT, 'klearvoy-backend', 'src', 'main', 'resources', 'db', 'migration', 'V16__import_2026_products.sql');
+/** --commit 的真实图片 URL 向前修复迁移（**新增迁移，不重写已执行的 V16**）。 */
+const OUT_V18 = path.join(REPO_ROOT, 'klearvoy-backend', 'src', 'main', 'resources', 'db', 'migration', 'V18__fix_2026_image_paths.sql');
+/**
+ * dry-run 的 V16 草稿落点：**不落仓库**（`.workbuddy-ai/tmp/` 已 gitignore）。
+ * V16 已被本地库执行（`flyway_schema_history` version=16 success=1），覆盖它 → checksum 失配 →
+ * 所有已迁移的库 Flyway 校验失败、后端起不来。故草稿只写 tmp 供审阅。
+ */
+const OUT_V16_DRAFT = path.join(REPO_ROOT, '.workbuddy-ai', 'tmp', 'V16.draft.sql');
 const OUT_REPORT = path.join(REPO_ROOT, 'docs', 'design', 'import-report-2026.md');
 const OUT_MATERIAL = path.join(REPO_ROOT, 'docs', 'design', 'material-code-mapping.md');
 const OUT_CONTACT = path.join(REPO_ROOT, 'docs', 'design', 'image-contact-sheet.html');
@@ -850,6 +862,61 @@ function renderSql(model, { committed, imageUrls }) {
 }
 
 // ---------------------------------------------------------------------------
+// V18：真实图片 URL 的**向前修复**迁移（仅 --commit）
+// ---------------------------------------------------------------------------
+/**
+ * 生成 `V18__fix_2026_image_paths.sql`：把库里仍是占位地址的 `product_images.image_path`
+ * UPDATE 成真实 OSS URL。
+ *
+ * ## 为什么是"新增迁移"而不是重写 V16
+ *
+ * V16 已被本地库执行（`flyway_schema_history` version=16 success=1）。重写 V16 → 其 checksum
+ * 与库里记录不符 → 所有已迁移的库 Flyway 校验失败、后端起不来。所以 V16 **冻结不动**，
+ * 真实 URL 由这条新增迁移**向前修复**。
+ *
+ * ## 幂等
+ *
+ * `WHERE` 只命中 `image_path` 仍以占位前缀开头的行；重复执行不再改动（过
+ * `scripts/check-migration-idempotency.mjs`——它只盯 `INSERT ... SELECT`，UPDATE 不在其列，
+ * 但幂等仍是本迁移的硬要求：半途失败后要能原地续跑）。
+ *
+ * @param {object} model      buildProducts 产出的模型
+ * @param {Map<string,string>} imageUrls 型号 → 真实 fileUrl（来自 uploadImages）
+ */
+function renderImageFixup(model, { imageUrls }) {
+  const { products } = model;
+  const out = [];
+  const now = new Date().toISOString();
+  out.push('-- V18__fix_2026_image_paths.sql');
+  out.push('-- 由 scripts/import-2026-products.mjs --commit 生成（勿手改；重跑脚本覆盖）。');
+  out.push(`-- 生成时间：${now}｜模式：--commit（图片已上传 OSS）`);
+  out.push('--');
+  out.push('-- 背景：V16__import_2026_products.sql 是生成器的 --dry-run 草稿被误执行进库，');
+  out.push(`--   product_images.image_path 落的是占位地址 ${PENDING_URL_PREFIX}/...（前端 100% 裂图）。`);
+  out.push('-- 为什么是新增迁移而不是改 V16：V16 已被已迁移的库执行，重写它 → checksum 失配 →');
+  out.push('--   Flyway 校验失败 → 后端起不来。故 V16 冻结，真实 URL 由本迁移向前修复。');
+  out.push('-- 做法：把仍是占位地址的行 UPDATE 成真实 OSS URL（一型号一条；导入时每产品 1 张封面图）。');
+  out.push('-- 幂等：WHERE 只命中 image_path 仍以占位前缀开头的行；重复执行不再改动。');
+  out.push('');
+  let count = 0;
+  for (const p of products) {
+    if (!p.image) continue;
+    const url = imageUrls.get(p.companyCode);
+    if (!url) continue;
+    count += 1;
+    out.push('UPDATE `product_images` pi');
+    out.push('  JOIN `products` p ON p.`id` = pi.`product_id`');
+    out.push(`   SET pi.\`image_path\` = ${sqlStr(url)}`);
+    out.push(` WHERE p.\`company_code\` = ${sqlStr(p.companyCode)}`);
+    out.push(`   AND pi.\`image_path\` LIKE ${sqlStr(`${PENDING_URL_PREFIX}/%`)};`);
+    out.push('');
+  }
+  out.push(`-- 共 ${count} 条产品图 URL 向前修复。`);
+  out.push('');
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------
 // 报告生成
 // ---------------------------------------------------------------------------
 function renderImportReport(model, main, corr, opts) {
@@ -1091,11 +1158,15 @@ function renderContactSheet(model, main) {
 // ---------------------------------------------------------------------------
 // 图片上传（仅 --commit）
 // ---------------------------------------------------------------------------
-async function uploadImages(main, { apiBase, token }) {
+async function uploadImages(model, main, { apiBase, token }) {
   const mediaByName = new Map(main.media.map((m) => [m.name, m.bytes]));
   const urls = new Map();
   let done = 0;
-  for (const p of main.products) {
+  // 遍历**模型产品**（而非主表原始行）：模型里重号型号已加 `#n` 后缀（见 buildProducts），
+  // 这样 imageUrls 的键与 renderImageFixup 里 `model.products` 的 companyCode 一一对应。
+  // 若改用主表原始行，两行同基码会共用同一个键 → 后一次上传覆盖前一次 → 前一张图丢失、
+  // 且带 `#n` 的产品在 renderImageFixup 里查不到 URL（本仓真实踩过：LM.2003（表面安装拉手））。
+  for (const p of model.products) {
     if (!p.image) continue;
     const bytes = mediaByName.get(p.image.mediaPath);
     if (!bytes) {
@@ -1169,19 +1240,24 @@ async function main() {
   let imageUrls = new Map();
   if (opts.committed) {
     log('  上传图片到 OSS（经后端 /api/files/upload）…');
-    imageUrls = await uploadImages(mainWb, opts);
+    imageUrls = await uploadImages(model, mainWb, opts);
   }
 
-  mkdirSync(path.dirname(OUT_V16), { recursive: true });
+  // --commit：产出 V18 向前修复迁移（**不重写 V16**）；--dry-run：V16 草稿落 gitignore 的 tmp。
+  // 两条路径都**不碰**仓库里的 V16__import_2026_products.sql（已执行，改了会 checksum 失配、后端起不来）。
+  const sqlOut = opts.committed
+    ? { path: OUT_V18, content: renderImageFixup(model, { imageUrls }) }
+    : { path: OUT_V16_DRAFT, content: renderSql(model, { committed: false, imageUrls }) };
+  mkdirSync(path.dirname(sqlOut.path), { recursive: true });
   mkdirSync(path.dirname(OUT_REPORT), { recursive: true });
-  writeFileSync(OUT_V16, renderSql(model, { committed: opts.committed, imageUrls }), 'utf8');
+  writeFileSync(sqlOut.path, sqlOut.content, 'utf8');
   writeFileSync(OUT_REPORT, renderImportReport(model, mainWb, corr, opts), 'utf8');
   writeFileSync(OUT_MATERIAL, renderMaterialMapping(model), 'utf8');
   writeFileSync(OUT_CONTACT, renderContactSheet(model, mainWb), 'utf8');
 
   log('');
   log('✔ 已生成：');
-  log(`  · ${path.relative(REPO_ROOT, OUT_V16)}`);
+  log(`  · ${path.relative(REPO_ROOT, sqlOut.path)}`);
   log(`  · ${path.relative(REPO_ROOT, OUT_REPORT)}`);
   log(`  · ${path.relative(REPO_ROOT, OUT_MATERIAL)}`);
   log(`  · ${path.relative(REPO_ROOT, OUT_CONTACT)}`);
