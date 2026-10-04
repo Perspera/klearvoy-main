@@ -50,11 +50,24 @@ import java.util.List;
  * （{@code deploy/release.sh} 的自检），不在运行期的日志级别。
  *
  * <p><b>本类还会检查"公共桶与私有桶是否被配成同一个"，级别是 ERROR</b>（2026-10-04 补）。
- * 判据仍是"这条缺陷**静不静默**"：两桶同名时 {@code AliOssUtil.hasPrivateBucket()} 返回 true，
- * 敏感文档被**放行**、静默落进公共读桶——上传照常返回成功、没有任何报错；而为满足该桶的 private ACL
- * 又会把公共桶设成 private，导致**全站产品图 403**。**静默 ⇒ 满足 ERROR 的判据**（与缺私有桶取 WARN
- * 恰成对照：后者由 {@code FileService.validateSensitivity} 明确 400 拒绝，fail-closed 且响亮）。
- * 这条不变量此前只写在注释里（"私有桶必须独立于公共桶"），代码里没有任何一处断言它——本分支把它变成
+ *
+ * <p><b>判据修订（2026-10-04 二次补）</b>：本条最初的理由是"两桶同名时
+ * {@code AliOssUtil.hasPrivateBucket()} 返回 true，敏感文档被放行、静默落进公共读桶"。此后
+ * {@code hasPrivateBucket()} 已改为在同名时返回 false（fail-closed），**那条泄漏路径已被堵住**，
+ * 故判据改为下面两条：
+ *
+ * <ol>
+ *   <li><b>第二条后果仍然静默</b>：为满足该桶的 private ACL，运维会把公共桶设成 private →
+ *       **全站产品图 403**，而这件事在后端日志里**一个字都不会出现**（后端不设 ACL）。"静默"这条
+ *       判据在这里依然成立。</li>
+ *   <li>它不是"少配了一项"，而是"**配错到自相矛盾**"：运维**以为**配好了，看到的现象却是"上传被拒"，
+ *       需要一条点名根因的 ERROR 才不会查错方向。</li>
+ * </ol>
+ *
+ * <p>放在 ERROR 通道还意味着它会同时进只收 ERROR 的 {@code logs/klearvoy-backend-error.log}，被运维的
+ * 日志监控捞到；降成 WARN 会淹在普通的"未配置"告警里。**故不因泄漏路径被堵住而降级为 WARN。**
+ *
+ * <p>这条不变量此前只写在注释里（"私有桶必须独立于公共桶"），代码里没有任何一处断言它——本分支把它变成
  * 运行期断言（判定见 {@link AliOssUtil#isSameBucket(String, String)}）；部署期那一道在
  * {@code deploy/release.sh}。
  */
@@ -114,17 +127,18 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
                     PROD_PROFILE, PRIVATE_BUCKET_PROPERTY);
         }
         // 两桶同名：与上面**分开判**（同样不早退）。这不是"缺配置"，而是"把两个桶配成了同一个"。
-        // 级别取 ERROR：本类 ERROR 判据是"这条缺陷**静不静默**"。两桶同名**不 fail-closed**——
-        // AliOssUtil.hasPrivateBucket() 为真，敏感文档被放行、**静默落进公共读桶**，上传照常返回成功、
-        // 没有任何报错；而为满足该桶的 private ACL 又必须把公共桶设成 private，导致**全站产品图 403**。
-        // 静默 ⇒ 满足 ERROR 判据（对照：缺私有桶由 FileService.validateSensitivity 明确 400 拒绝，故取 WARN）。
+        // 级别取 ERROR（判据见类注释的"判据修订"）：泄漏路径虽已被 hasPrivateBucket() 堵住（fail-closed），
+        // 但"为满足该桶的 private ACL 会把公共桶设成 private → 全站产品图 403"这条后果在后端日志里
+        // 一个字都不会出现（后端不设 ACL），仍属静默；且它是"配错到自相矛盾"（运维以为配好了、
+        // 看到的却是上传被拒），需要点名根因的 ERROR 才不会查错方向。
         // 桶名进日志是本类"不打印取值"的唯一例外（见上面注释）：桶名不是凭据，且不点名桶名运维无从下手。
         if (AliOssUtil.isSameBucket(environment.getProperty(PUBLIC_BUCKET_PROPERTY),
                 environment.getProperty(PRIVATE_BUCKET_PROPERTY))) {
             log.error("{} profile 下公共桶与私有桶被配成了同一个（{} / {} 指向同一个桶 {}）："
-                            + "AliOssUtil.hasPrivateBucket() 会返回 true，含密钥/凭据的敏感文档（files.sensitive=true）"
-                            + "被放行、**静默落进公共读桶**——上传照常返回成功、没有任何报错；"
-                            + "而为满足该桶的 private ACL 又会把公共桶设成 private，导致**全站产品图 403**。"
+                            + "AliOssUtil.hasPrivateBucket() 现在会返回 false，含密钥/凭据的敏感文档（files.sensitive=true）"
+                            + "上传会被明确拒绝（HTTP 400）、**不会**静默落进公共读桶；"
+                            + "但为满足该桶的 private ACL 会把公共桶设成 private，导致**全站产品图 403**"
+                            + "（这件事在后端日志里不会出现）。"
                             + "修法：在 OSS 控制台另建一个 ACL=private 的**独立**桶，把环境变量 OSS_PRIVATE_BUCKET_NAME "
                             + "改成它（OSS_BUCKET_NAME 保持指向公共读桶），重跑 deploy/release.sh init。"
                             + "（本检查只报错不中断启动，但它必须被看见。）",

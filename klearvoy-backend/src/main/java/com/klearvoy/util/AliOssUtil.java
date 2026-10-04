@@ -48,7 +48,8 @@ public class AliOssUtil {
      * 私有 bucket（可选）。含密钥/凭据的文档必须放这里——OSS 的 ACL 是**桶级**的，
      * 公共读桶里换个前缀并不能让对象变私有：只要 URL 被知道（转发、日志、浏览器历史）
      * 就永久可读。只有独立私有桶 + 预签名下载才真正收得回来。
-     * 未配置时（留空）敏感文件的上传会被拒绝，而不是悄悄存进公共桶。
+     * 未配置时（留空）**或与公共桶同名时**，敏感文件的上传会被拒绝，而不是悄悄存进公共桶
+     * （同名不算私有桶，见 {@link #hasPrivateBucket()}）。
      */
     @Value("${aliyun.oss.private-bucket-name:}")
     private String privateBucketName;
@@ -66,7 +67,14 @@ public class AliOssUtil {
         if (isConfigured()) {
             this.ossClient = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
             log.info("OSS client initialized for bucket: {}", bucketName);
-            if (hasPrivateBucket()) {
+            // 刻意**先判"同名"再判 hasPrivateBucket()**：hasPrivateBucket() 已把"同名"并入 false，
+            // 若把它放在前面，同名会被吞进"已配置"或"未配置"两支，运维看到的文案与事实不符。
+            // 先判同名也让这一支独立于 hasPrivateBucket() 的实现，可被测试单独钉住。
+            if (isSameBucket(bucketName, privateBucketName)) {
+                // 同名：私有桶配置指向了公共桶本身。它不是私有桶——ACL 是桶级的，写进去等于写进公共读桶。
+                log.warn("私有 bucket（aliyun.oss.private-bucket-name）与公共桶配成了同一个（{}）——"
+                        + "它不是私有桶，敏感文档的上传将被拒绝", privateBucketName);
+            } else if (hasPrivateBucket()) {
                 log.info("OSS private bucket configured: {}", privateBucketName);
             } else {
                 log.warn("未配置私有 bucket（aliyun.oss.private-bucket-name）——敏感文档的上传将被拒绝");
@@ -138,23 +146,34 @@ public class AliOssUtil {
         return ossClient;
     }
 
-    /** 是否配置了私有 bucket（占位符不算）。 */
+    /**
+     * 是否配置了**一个可用的**私有 bucket——留空 / 占位符 / **与公共桶同名**都不算。
+     *
+     * <p><b>为什么把"同名"也算作不可用</b>：同名时它**不是**一个私有桶——OSS 的 ACL 是**桶级**的，
+     * 写进去等于写进公共读桶（敏感文档会对全网可读）。判为 false 之后，
+     * {@code FileService.validateSensitivity} 会明确 400 拒绝、{@link #resolveBucket(boolean)} 会抛异常，
+     * 两条路都**不会**静默落进公共读桶。这正是 {@link #resolveBucket(boolean)} 已有判据的延伸：
+     * 宁可上传失败，也不能让"以为存进了私有区"的文件实际对全网可读。
+     */
     public boolean hasPrivateBucket() {
-        return isUsableValue(privateBucketName);
+        return isUsableValue(privateBucketName) && !isSameBucket(bucketName, privateBucketName);
     }
 
     /**
      * 按是否敏感解析目标 bucket。
      *
-     * <p>敏感但未配置私有桶时**抛异常**而不是回退到公共桶——静默降级会让"以为存进了私有区"
-     * 的文件实际对全网可读，这比上传失败危险得多。
+     * <p>敏感但没有**可用的**私有桶时**抛异常**而不是回退到公共桶——静默降级会让"以为存进了私有区"
+     * 的文件实际对全网可读，这比上传失败危险得多。文案覆盖 {@link #hasPrivateBucket()} 的两种否定
+     * 原因（未配 / 与公共桶同名），避免同名时把人往"是不是忘了配"的方向带。
      */
     public String resolveBucket(boolean sensitive) {
         if (!sensitive) {
             return bucketName;
         }
         if (!hasPrivateBucket()) {
-            throw new IllegalStateException("敏感文件需要配置私有 bucket（aliyun.oss.private-bucket-name）");
+            throw new IllegalStateException(
+                    "敏感文件需要配置一个可用的私有 bucket（aliyun.oss.private-bucket-name）："
+                  + "留空/占位符、或与公共桶（aliyun.oss.bucket-name）配成同一个，都不算");
         }
         return privateBucketName;
     }
@@ -292,6 +311,6 @@ public class AliOssUtil {
 
     /** dev mock 模式下也要如实反映目标桶，便于日志里看出敏感文件本该去哪。 */
     private String resolveBucketForMock(boolean sensitive) {
-        return sensitive ? (hasPrivateBucket() ? privateBucketName : "<未配置私有桶>") : bucketName;
+        return sensitive ? (hasPrivateBucket() ? privateBucketName : "<无可用私有桶>") : bucketName;
     }
 }

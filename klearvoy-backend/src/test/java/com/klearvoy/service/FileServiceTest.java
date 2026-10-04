@@ -584,7 +584,7 @@ public class FileServiceTest {
         BusinessException ex = assertThrows(BusinessException.class, () ->
                 fileService.uploadFile(pdfFile(), "document", null, null, null, true));
 
-        assertTrue(ex.getMessage().contains("未配置私有存储"));
+        assertTrue(ex.getMessage().contains("未配置可用的私有存储"));
         verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
     }
 
