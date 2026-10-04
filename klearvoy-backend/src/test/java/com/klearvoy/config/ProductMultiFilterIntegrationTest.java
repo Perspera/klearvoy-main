@@ -21,16 +21,20 @@ import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SurfaceFinishRepository;
+import com.klearvoy.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,6 +78,9 @@ class ProductMultiFilterIntegrationTest {
     private static final String TOKEN = "ZzMultiFilterTokenQ9";
     private static final String DRAFT_TOKEN = "ZzMultiFilterDraftOnlyQ9";
 
+    /** 管理端多维查询用例的 ADMIN 凭证（与其它集成测试用不同邮箱，避免互相重造用户）。 */
+    private static final String MF_ADMIN_EMAIL = "mf-admin@example.com";
+
     private static final String CAT_A = "it-mf-cat-a";
     private static final String CAT_B = "it-mf-cat-b";
     private static final String STYLE_A = "it-mf-style-a";
@@ -97,6 +104,9 @@ class ProductMultiFilterIntegrationTest {
     @Autowired private ProductMaterialRepository productMaterialRepository;
     @Autowired private ProductFinishRepository productFinishRepository;
     @Autowired private ProductVariantRepository productVariantRepository;
+    @Autowired private UserRepository userRepository;
+
+    private String adminToken;
 
     private Long catA;
     private Long catB;
@@ -113,9 +123,18 @@ class ProductMultiFilterIntegrationTest {
     private Long p4;
     /** P5：无类目/风格/材质/表面处理，只有 draft 译文（含 DRAFT_TOKEN）。 */
     private Long p5;
+    /** P6：**两个**变体，长度 12 与 564——跨区间反例（12 < 100、564 > 200，但没有一个在 [100,200]）。 */
+    private Long p6;
+    /** P7：单个变体，长度 150——区间内正例。 */
+    private Long p7;
 
     @BeforeEach
     void seed() {
+        // 管理端多维查询用例需要 ADMIN **真凭证**（/api/products/admin/** 需 ADMIN）：
+        // 幂等造用户 + 签一个 ver=0 的 token（复用 AuthTestSupport，claim 结构与生产一致）。
+        AuthTestSupport.createUser(userRepository, MF_ADMIN_EMAIL, "ADMIN", true);
+        adminToken = AuthTestSupport.token(MF_ADMIN_EMAIL, "ADMIN", 0L, Duration.ofHours(1));
+
         catA = ensureCategory(CAT_A, "IT-MF 类目A");
         catB = ensureCategory(CAT_B, "IT-MF 类目B");
         styleA = ensureStyle(STYLE_A, "IT-MF 风格A");
@@ -130,6 +149,11 @@ class ProductMultiFilterIntegrationTest {
         p3 = ensureProduct("IT-MF-03", catA, styleB, INST_X, 1500, "IT MF P3 " + TOKEN);
         p4 = ensureProduct("IT-MF-04", catB, styleA, INST_Y, 2500, "IT MF P4 " + TOKEN);
         p5 = ensureProduct("IT-MF-05", null, null, null, 9999, "IT MF P5 no token");
+        // 尺寸区间的两个对照产品：P6 的两个变体分别落在区间两侧（跨变体反例），P7 落在区间内。
+        // 都不挂类目/风格/材质/表面处理、安装方式留空、名称不含 TOKEN——避免干扰本类其它
+        // "恰好等于" 的断言（那些用例断言的是精确结果集）。
+        p6 = ensureMultiVariantProduct("IT-MF-06", new int[]{12, 564}, "IT MF P6 two variants");
+        p7 = ensureMultiVariantProduct("IT-MF-07", new int[]{150}, "IT MF P7 in range");
 
         ensureMaterialLink(p1, matAl);
         ensureMaterialLink(p2, matSteel);
@@ -246,6 +270,54 @@ class ProductMultiFilterIntegrationTest {
         productVariantRepository.save(v);
     }
 
+    /**
+     * 造一个**多规格**产品（一个 SPU 下多个 SKU）——T03 之后的真实形态。
+     *
+     * <p>刻意不挂类目/风格/材质/表面处理、安装方式留空、名称不含 {@link #TOKEN}：本类其它用例
+     * 用的是"精确结果集"断言，新种的数据只要能被它们的任一维度命中就会把它们打红。
+     */
+    private Long ensureMultiVariantProduct(String code, int[] lengthsMm, String zhName) {
+        Product product = productRepository.findByCompanyCode(code).orElseGet(() -> {
+            Product p = new Product();
+            p.setCompanyCode(code);
+            p.setInstallationMethod("screw");
+            p.setMaterial(code + "-legacy");
+            p.setSubtype("");
+            p.setStatus("正常");
+            p.setCreator("it-mf");
+            p.setVersion(0L);
+            p.setCreatedAt(LocalDateTime.now());
+            p.setUpdatedAt(LocalDateTime.now());
+            return productRepository.save(p);
+        });
+        ensureTranslation(product.getId(), "zh", zhName, ReviewStatus.REVIEWED);
+        ensureTranslation(product.getId(), "en", zhName + " en", ReviewStatus.REVIEWED);
+        for (int lengthMm : lengthsMm) {
+            ensureVariantOfLength(product.getId(), lengthMm);
+        }
+        return product.getId();
+    }
+
+    /** 幂等加一个变体：`sizeText` 用长度本身，好让同一产品下的多个规格互不撞唯一键。 */
+    private void ensureVariantOfLength(Long pid, int lengthMm) {
+        String sizeText = lengthMm + "mm";
+        boolean exists = productVariantRepository.findByProductIdOrderBySortOrderAsc(pid).stream()
+                .anyMatch(v -> sizeText.equals(v.getSizeText()));
+        if (exists) {
+            return;
+        }
+        ProductVariant v = new ProductVariant();
+        v.setProduct(productRepository.getReferenceById(pid));
+        v.setSizeText(sizeText);
+        v.setLengthMm(BigDecimal.valueOf(lengthMm));
+        v.setInstallMethodCode(null);
+        v.setIsDefault(false);
+        v.setNeedsReview(false);
+        v.setSortOrder(lengthMm);
+        v.setVersion(0L);
+        productVariantRepository.save(v);
+    }
+
     private void ensureMaterialLink(Long pid, Long materialId) {
         boolean exists = productMaterialRepository.findByProductIdOrderBySortOrderAsc(pid).stream()
                 .anyMatch(pm -> pm.getMaterial() != null && materialId.equals(pm.getMaterial().getId()));
@@ -276,6 +348,31 @@ class ProductMultiFilterIntegrationTest {
     private List<Long> queryIds(String query) {
         ResponseEntity<String> resp = rest.getForEntity("/api/products?" + query + "&size=200", String.class);
         assertEquals(200, resp.getStatusCode().value(), "GET /api/products?" + query + " 应返回 200");
+        try {
+            JsonNode content = JSON.readTree(resp.getBody()).path("data").path("content");
+            List<Long> ids = new ArrayList<>();
+            for (JsonNode node : content) {
+                ids.add(node.path("id").asLong());
+            }
+            return ids;
+        } catch (Exception e) {
+            throw new AssertionError("响应不是合法 JSON：" + resp.getBody(), e);
+        }
+    }
+
+    /**
+     * 管理端列表查询（{@code GET /api/products/admin/list}）的结果集 id——**需 ADMIN 真凭证**。
+     *
+     * <p>用来验证"两条逐字相同的 query 行为一致"：公开那条已有 {@link #queryIds} 覆盖，
+     * 管理端这条如果只在公开路径上断言，就永远测不到它。
+     */
+    private List<Long> adminQueryIds(String query) {
+        HttpEntity<?> entity = new HttpEntity<>(AuthTestSupport.bearer(adminToken));
+        ResponseEntity<String> resp = rest.exchange(
+                "/api/products/admin/list?" + query + "&size=200",
+                HttpMethod.GET, entity, String.class);
+        assertEquals(200, resp.getStatusCode().value(),
+                "GET /api/products/admin/list?" + query + " 应返回 200（凭证/权限正确时）");
         try {
             JsonNode content = JSON.readTree(resp.getBody()).path("data").path("content");
             List<Long> ids = new ArrayList<>();
@@ -329,6 +426,65 @@ class ProductMultiFilterIntegrationTest {
     @DisplayName("单维度：尺寸区间 sizeMin=1600&sizeMax=2600 → P2/P4")
     void sizeRange() {
         assertIdsExactly(List.of(p2, p4), queryIds("sizeMin=1600&sizeMax=2600"));
+    }
+
+    // ==================== 尺寸区间必须落在**同一个变体**上 ====================
+    //
+    // 这一组锁的是一个**假绿**：把 sizeMin / sizeMax 写成两个独立 EXISTS 时，"有个变体 ≥ min"
+    // 与"有个变体 ≤ max"可以来自**不同**的变体，于是"最长的比 min 长、最短的比 max 短、但没有
+    // 任何一个落在区间内"的产品被误判命中。前端口径（筛选条写的是"按变体长度"）是同一变体 BETWEEN。
+
+    @Test
+    @DisplayName("尺寸区间：同一产品不同变体跨区间 → 不得命中（P6 的 12 与 564 都不在 [100,200]）")
+    void sizeRangeDoesNotMatchAcrossDifferentVariants() {
+        // 反例的判别力：564 满足 ≥100、12 满足 ≤200，但**没有任何一个变体**在 [100,200] 内。
+        // 旧实现（两个独立 EXISTS）下本断言会失败——这就是"能验红"的那条。
+        assertFalse(queryIds("sizeMin=100&sizeMax=200").contains(p6),
+                "跨变体误命中：564 满足 ≥100、12 满足 ≤200，但二者不是同一个变体");
+    }
+
+    @Test
+    @DisplayName("尺寸区间：同一变体落在区间内 → 必须命中（P7 的 150 ∈ [100,200]）")
+    void sizeRangeMatchesWhenSameVariantInRange() {
+        assertTrue(queryIds("sizeMin=100&sizeMax=200").contains(p7),
+                "150 落在 [100,200] 内，必须命中");
+    }
+
+    @Test
+    @DisplayName("尺寸区间只给一端：只给 sizeMin 仍生效（不得因 sizeMax 缺省而整支被短路）")
+    void sizeMinAloneStillApplies() {
+        // 防的是把外层写成 `(:sizeMin IS NULL OR :sizeMax IS NULL OR EXISTS(...))`：
+        // 那样只给 sizeMin 时会被 sizeMax 的 NULL 短路掉，筛选**静默失效**（另一种假绿）。
+        List<Long> ids = queryIds("sizeMin=560");
+        assertTrue(ids.contains(p6), "P6 有 564 ≥ 560，只给 sizeMin 时应命中");
+        assertFalse(ids.contains(p7), "P7 最大 150 < 560，不应命中");
+    }
+
+    @Test
+    @DisplayName("尺寸区间只给一端：只给 sizeMax 仍生效")
+    void sizeMaxAloneStillApplies() {
+        List<Long> ids = queryIds("sizeMax=13");
+        assertTrue(ids.contains(p6), "P6 有 12 ≤ 13，只给 sizeMax 时应命中");
+        assertFalse(ids.contains(p7), "P7 是 150 > 13，不应命中");
+    }
+
+    @Test
+    @DisplayName("尺寸区间两端都不给 → 该维度整体不生效（外层短路为真，不筛掉任何产品）")
+    void sizeRangeBothNullDoesNotFilter() {
+        // 本类数据里 P6/P7 都无类目，用 search 收敛到本类自己的产品再看区间是否"什么都没筛掉"。
+        List<Long> ids = queryIds("search=" + TOKEN + "&sizeMin=&sizeMax=");
+        assertTrue(ids.containsAll(List.of(p1, p2, p3, p4)),
+                "两端都空时尺寸维度不该生效，期望 P1/P2/P3/P4 全在，实际 " + ids);
+    }
+
+    @Test
+    @DisplayName("管理端口径与公开口径一致：/admin/list 同样不得跨变体误命中")
+    void adminSizeRangeDoesNotMatchAcrossDifferentVariants() {
+        // 两条 query 是逐字复制的（只差 reviewStatus 一行），但"逐字复制"这件事本身没有守卫——
+        // 只测公开那条的话，管理端那条被改回两个 EXISTS 不会被发现。
+        List<Long> ids = adminQueryIds("sizeMin=100&sizeMax=200");
+        assertFalse(ids.contains(p6), "管理端多维查询把尺寸区间拆成了两个 EXISTS → 跨变体误命中");
+        assertTrue(ids.contains(p7), "150 ∈ [100,200]，管理端应命中");
     }
 
     // ==================== 多维度 AND ====================
