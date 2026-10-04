@@ -165,6 +165,45 @@ eq "私有桶那处已改走 env_has_value" \
    "$(grep -c 'env_has_value OSS_PRIVATE_BUCKET_NAME' "$SCRIPT")" "1"
 ENV_FILE="$envfile"   # 还原
 
+echo "== env_bucket_alias_problem：公共读桶与私有桶配成同一个（部署期拦截）=="
+# 2026-10-04 真机：公共读桶与私有桶被填成同一个（都写 klearvoy）。两条后果都**不在部署期显形**：
+#   ① 敏感文档被放行、**静默**落进公共读桶；② 为满足该桶的 private ACL 把 klearvoy 设成 private
+#   → 全站产品图 403。这里把「两桶同名」的判据钉住：同桶必须报，不同桶 / 单桶缺失一律不报。
+# ⚠️ 大小写不敏感是**故意**的：OSS 桶名只允许小写 ⇒ `Klearvoy`/`klearvoy` 必是同桶，用 `==`
+#   会漏掉这个真实场景（第 3 条用例正是钉它；实现退化成 `${pub} == ${priv}` 时只有它会红）。
+# 断言用 `grep -c '同一个桶'` 命中数、不断言整句文案——否则改一个词就假红，守卫迟早被关掉。
+aliasfile="$TMP/alias.env"
+write_alias() { # write_alias <公共桶> <私有桶> —— 只写这两个键，其余与判据无关
+  printf 'OSS_BUCKET_NAME=%s\nOSS_PRIVATE_BUCKET_NAME=%s\n' "$1" "$2" >"$aliasfile"
+}
+alias_of() { env_bucket_alias_problem; }
+ENV_FILE="$aliasfile"
+# ① 同名 → 报
+write_alias pub pub
+eq "两桶同名 → 报" "$(alias_of | grep -c '同一个桶')" "1"
+# ② 不同名 → 输出为空
+write_alias pub pub-other
+eq "两桶不同名 → 不报" "$(alias_of)" ""
+# ③ 仅大小写不同 → 报（同桶；这条是大小写不敏感的实现守卫）
+write_alias klearvoy Klearvoy
+eq "仅大小写不同 → 报（同桶）" "$(alias_of | grep -c '同一个桶')" "1"
+# ④ 私有桶为空 → 不报（缺私有桶由 cmd_init 的 WARN 覆盖，这里不重复报）
+write_alias pub ''
+eq "私有桶为空 → 不报（由缺私有桶 WARN 覆盖）" "$(alias_of)" ""
+# ⑤ 公共桶为空 → 不报（由 env_required_problems 必填自检覆盖）
+write_alias '' pub
+eq "公共桶为空 → 不报（由必填自检覆盖）" "$(alias_of)" ""
+# 防空转下限：函数体里必须**真的**有取值——否则"输出为空"的期望可以靠"函数根本不存在 / 空壳"满足。
+# 用 ge（≥）不用 eq：多一处取值不该误红。fn_code 剥整行注释，避免注释里的 env_get 被数上。
+ge "env_bucket_alias_problem 内含 env_get 调用（防空转下限）" \
+   "$(fn_code env_bucket_alias_problem | grep -c 'env_get')" 2
+# 接线守卫：判据抽成纯函数后，cmd_init 必须**真的**调用它，且用 die 而**不是** warn。
+# 否则"改了判据忘了接"或"误降级成 warn"时，两桶同名仍会照常上线——正是本判据要拦的场景。
+# 变异验红：把 cmd_init 里的 `die "$alias_problem"` 改成 `warn`，本行必须红。
+eq "cmd_init 用 die（不是 warn）拦截两桶同名" \
+   "$(fn_code cmd_init | grep -c 'die "\$alias_problem"')" "1"
+ENV_FILE="$envfile"   # 还原
+
 echo "== backup_before_overwrite：覆盖前留一份（模板头部与《部署手顺》§8.1 都要求先备份）=="
 # 线上站点正跑着 /etc/nginx/conf.d/klearvoy.conf，而 init 是**整体替换**它；
 # 原先是靠人手敲 `cp … .bak-$(date +%F)`，走脚本这条路时没人敲。把行为钉住。

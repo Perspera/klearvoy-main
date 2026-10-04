@@ -14,6 +14,13 @@ aliyun:
   oss:
     endpoint: oss-cn-guangzhou.aliyuncs.com
     bucket-name: your-bucket-name
+    # 含密钥/凭据的敏感文档（files.sensitive=true）的**唯一**合法落点。
+    # 必须是 ACL=private 的**独立**桶，**不能与上面的 bucket-name 相同**——同名会让敏感文档
+    # 静默落进公共读桶，且为满足该桶的 private ACL 会把公共桶设成 private → 全站产品图 403。
+    # 不填 → 敏感文档上传被明确拒绝（HTTP 400），其余功能不受影响（fail-closed）。
+    # ⚠️ 必须保留 your- 前缀：AliOssUtil.isUsableValue 正是靠这个前缀把占位符判为不可用；
+    #    写成一个像真名的值，会让照模板搭环境的人误以为已经配好了。
+    private-bucket-name: your-private-bucket-name
     access-key-id: your-access-key-id
     access-key-secret: your-access-key-secret
 

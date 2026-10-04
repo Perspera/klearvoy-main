@@ -240,6 +240,29 @@ env_required_problems() {
   return 0
 }
 
+# 「公共读桶与私有桶是不是同一个」的判据：正常输出为空；两桶同名时输出一句可直接照做的人话。
+# ⚠️ 为什么抽成**纯函数**并接受可选 env 文件参数（默认 $ENV_FILE）：与 env_required_problems
+#    同理——放在常量区而不是内联进 cmd_init，是为了让 deploy/tests/release-lib.test.sh 能
+#    直接测这段判据，不必去跑 cmd_init 的真机步骤（apt/mysql/nginx…）。
+# ⚠️ 为什么比较**大小写不敏感**（用 ${var,,} 而非 ==）：OSS 桶名规范只允许**小写**字母/数字/
+#    连字符 ⇒ `Klearvoy` 与 `klearvoy` **不可能**对应两个不同的桶，必然指向同一个。用 `==`
+#    会把 `Klearvoy` / `klearvoy` 这个真实同桶场景漏掉（正是 2026-10-04 踩到的形态）。
+# ⚠️ 取值用 `v="$(env_get "$k" 2>/dev/null || true)"`（与 env_required_problems 同口径），
+#    **不**写 `env_get <KEY> >/dev/null`——单测有一条白名单式接线守卫专门断言后者出现 0 次。
+env_bucket_alias_problem() {   # 可选参数：env 文件路径，默认 $ENV_FILE
+  local file="${1:-$ENV_FILE}" pub priv
+  pub="$(env_get OSS_BUCKET_NAME "$file" 2>/dev/null || true)"
+  priv="$(env_get OSS_PRIVATE_BUCKET_NAME "$file" 2>/dev/null || true)"
+  # 私有桶取不到值 / 为空：由 cmd_init 里已有的 WARN 覆盖（缺私有桶是「配置不完整」、
+  # 后果 fail-closed）。在这里重复报只会淹掉真正的冲突，故直接返回空。
+  [[ -n "$priv" ]] || return 0
+  # 公共桶取不到值 / 为空：由 env_required_problems 的必填自检覆盖，这里不重复报。
+  [[ -n "$pub" ]] || return 0
+  # 大小写不敏感比较（理由见上方注释）。
+  [[ "${pub,,}" == "${priv,,}" ]] || return 0
+  printf '%s' "OSS_BUCKET_NAME 与 OSS_PRIVATE_BUCKET_NAME 指向同一个桶（${pub}）：① 含密钥/凭据的敏感文档会被静默放进公共读桶；② 为满足该桶的 private ACL，运维会把公共桶设成 private → 全站产品图 403。修法：OSS 控制台另建一个 ACL=private 的独立桶 → 改 OSS_PRIVATE_BUCKET_NAME → 重跑 init"
+}
+
 # ------------------------------- 数据库 -------------------------------------
 db_query() {  # db_query "<SQL>" → 制表符分隔、无表头的裸输出
   local sql="$1" user pass
@@ -1161,6 +1184,17 @@ EOF
   if ! env_has_value OSS_PRIVATE_BUCKET_NAME; then
     warn "${ENV_FILE} 未设 OSS_PRIVATE_BUCKET_NAME —— 含密钥/凭据的敏感文档将无法上传"
     warn "启用方式：OSS 控制台建一个 ACL=private 的独立桶，填入该键后重跑 init"
+  fi
+
+  # 两桶同名是「配置自相矛盾」，与「缺私有桶」性质不同，必须在部署期**拦住**、die 而非 warn：
+  #   缺私有桶是「配置不完整」，后果 fail-closed（敏感上传被明确拒绝，不会静默放行）⇒ warn 即可；
+  #   两桶同名则是 ① 敏感文档被放行、**静默**落进公共读桶（没有任何报错）；② 为满足该桶的
+  #   private ACL，运维会把公共桶设成 private → 全站产品图 403。两条都不在部署期显形，
+  #   不能让它上线。判据见 env_bucket_alias_problem。
+  local alias_problem
+  alias_problem="$(env_bucket_alias_problem)"
+  if [[ -n "$alias_problem" ]]; then
+    die "$alias_problem"
   fi
 
   step "建库建用户"
