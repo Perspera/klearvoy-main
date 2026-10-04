@@ -1329,6 +1329,16 @@ cmd_deploy() {
   (( EUID == 0 )) || die "deploy 需要 root"
   have systemctl || die "没有 systemd"
   [[ -f "$ENV_FILE" ]] || die "缺少 ${ENV_FILE}（先跑 release.sh init）"
+  # 两桶同名（配置自相矛盾）与 cmd_init 里那道是**同一判据的两处接线**：init 与 deploy 两条路
+  # 都必须拦——只拦 init 等于没拦最常走的日常更新（init 一台机器一般只跑一次）。
+  # ⚠️ 必须排在数据库备份与部署**之前**：这一步只读 env 文件，极便宜；先跑能让"配置自相矛盾"
+  #    这种必然失败的场景在花掉一次全库 dump 之前就退出（与下面 check_pending_migrations 的
+  #    排布理由一致）。
+  local alias_problem
+  alias_problem="$(env_bucket_alias_problem)"
+  if [[ -n "$alias_problem" ]]; then
+    die "$alias_problem"
+  fi
   have mysqldump || die "缺少 mysqldump（apt install mysql-client）"
 
   local avail_kb
