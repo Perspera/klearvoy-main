@@ -59,14 +59,14 @@ public class FileService {
 
         String originalName = file.getOriginalFilename();
         String suffix = getFileSuffix(originalName);
-        String fileName = aliOssUtil.generateFileName(originalName);
-        String filePath = aliOssUtil.getBasePath(businessType) + fileName;
 
-        String fileUrl;
+        AliOssUtil.UploadResult uploaded;
         try {
-            // 敏感文件返回 null——私有 bucket 的对象没有可公开访问的地址，
+            // 敏感文件 fileUrl 为 null——私有 bucket 的对象没有可公开访问的地址，
             // 落库一个"看起来能点开"的 URL 只会让人误以为它是公开的。
-            fileUrl = aliOssUtil.upload(file, businessType, sensitive);
+            // 无论敏感与否，uploaded.objectName() 都是 putObject 实际使用的对象 key，
+            // 落库的 file_path 必须原样用它（见 AliOssUtil.UploadResult 的说明）。
+            uploaded = aliOssUtil.upload(file, businessType, sensitive);
         } catch (Exception e) {
             // OP-47：内部细节（OSS SDK 异常）只入日志，客户端拿到脱敏后的固定文案
             log.error("OSS upload failed for businessType={} sensitive={}: {}", businessType, sensitive, e.getMessage());
@@ -75,9 +75,13 @@ public class FileService {
 
         FileRecord fileEntity = new FileRecord();
         fileEntity.setOriginalName(originalName);
-        fileEntity.setFileName(fileName);
-        fileEntity.setFileUrl(fileUrl);
-        fileEntity.setFilePath(filePath);
+        // file_path 必须与 putObject 的对象名**逐字相同**，file_name 取它的 basename。
+        // 此前两者由两次独立的 generateFileName() 生成（这里一次、upload() 内部一次），
+        // file_path 成了"幻影名"：按它删除删的是不存在的对象（真实对象永不被删）、
+        // 按它签预签名下载得到 404。详见 AliOssUtil.UploadResult。
+        fileEntity.setFileName(baseName(uploaded.objectName()));
+        fileEntity.setFileUrl(uploaded.fileUrl());
+        fileEntity.setFilePath(uploaded.objectName());
         fileEntity.setFileType(file.getContentType());
         fileEntity.setBusinessType(businessType);
         fileEntity.setBusinessId(businessId);
@@ -91,10 +95,24 @@ public class FileService {
             FileRecord savedFile = fileRepository.save(fileEntity);
             return FileResponse.fromEntity(savedFile);
         } catch (Exception e) {
-            ossCleanupService.deleteQuietly(filePath, sensitive);
-            log.error("File record save failed after OSS upload, cleaned {}: {}", filePath, e.getMessage());
+            ossCleanupService.deleteQuietly(uploaded.objectName(), sensitive);
+            log.error("File record save failed after OSS upload, cleaned {}: {}", uploaded.objectName(), e.getMessage());
             throw new BusinessException("文件上传失败，请稍后重试");
         }
+    }
+
+    /**
+     * 取对象 key 的 basename（{@code file_name} 落库的就是它）。
+     *
+     * <p>刻意从 {@code upload()} 回传的 {@code objectName} 派生，而不是再生成一次——
+     * 只有"同一份对象名派生"才能保证 {@code file_name} 与 {@code file_path} 指向同一对象。
+     */
+    private static String baseName(String objectKey) {
+        if (objectKey == null) {
+            return null;
+        }
+        int slash = objectKey.lastIndexOf('/');
+        return slash >= 0 ? objectKey.substring(slash + 1) : objectKey;
     }
 
     /** 兼容旧调用：非敏感文件。 */
