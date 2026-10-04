@@ -166,24 +166,48 @@ public class AliOssUtil {
     }
 
     /**
+     * 一次上传的结果：**实际写入 OSS 的对象 key**，以及（仅非敏感时的）公开访问 URL。
+     *
+     * <p><b>为什么把 {@code objectName} 显式回传，而不是只回 URL</b>：调用方落库的
+     * {@code file_path} 必须与 {@code putObject} 用的对象名**逐字相同**。此前 {@code upload()}
+     * 只回 URL，而调用方（{@code FileService}）在调它之前又自己 {@code generateFileName()}
+     * 造了第二个名字落库——两次生成各用各的，{@code file_path} 永远指不到真实对象：
+     * <ul>
+     *   <li>按 {@code file_path} 删除 → 删的是**不存在**的对象 → 真实对象永不被删，
+     *       存储只增不减（孤儿对象持续累积）；</li>
+     *   <li>按 {@code file_path} 签预签名下载 → 签的是不存在对象的链接 → **404**
+     *       （「私有桶 + 预签名下载」整条路不通）。</li>
+     * </ul>
+     * 现在对象名**只生成一次**、随结果显式回传，落库值与对象名不可能再分叉。
+     *
+     * <p>敏感文件的 {@code fileUrl} 为 {@code null}（私有桶没有可公开访问的地址），但
+     * {@code objectName} 依然有效——私有桶那条路（删除 / 预签名下载）靠的正是它。
+     */
+    public record UploadResult(String objectName, String fileUrl) {}
+
+    /**
      * 上传文件到 OSS。
      *
-     * @param sensitive 是否敏感（含密钥/凭据的文档）。敏感文件写入私有 bucket，且**不返回 URL**——
-     *                  返回值只在非敏感时是可直接访问的公开地址，敏感时为 null。调用方据此决定
-     *                  是否落库 fileUrl；敏感文件一律走鉴权后的预签名下载。
+     * @param sensitive 是否敏感（含密钥/凭据的文档）。敏感文件写入私有 bucket，且结果的
+     *                  {@code fileUrl} 为 {@code null}——调用方据此决定是否落库 fileUrl；
+     *                  敏感文件一律走鉴权后的预签名下载（用结果的 {@code objectName}）。
+     * @return {@link UploadResult}：{@code objectName} 是 {@code putObject} 实际使用的对象 key，
+     *         调用方**必须原样**用它落库 {@code file_path}（{@code file_name} 取它的 basename）。
      */
-    public String upload(MultipartFile file, String businessType, boolean sensitive) throws IOException {
+    public UploadResult upload(MultipartFile file, String businessType, boolean sensitive) throws IOException {
         String originalName = file.getOriginalFilename();
         String fileName = generateFileName(originalName);
         String objectName = getBasePath(businessType) + fileName;
 
         if (!isConfigured()) {
             log.warn("OSS not configured, returning mock URL for development");
-            return sensitive ? null : "https://mock-oss.example.com/" + bucketName + "/" + objectName;
+            String mockUrl = sensitive ? null : "https://mock-oss.example.com/" + bucketName + "/" + objectName;
+            return new UploadResult(objectName, mockUrl);
         }
 
         getClient().putObject(resolveBucket(sensitive), objectName, file.getInputStream());
-        return sensitive ? null : "https://" + bucketName + "." + endpoint + "/" + objectName;
+        String fileUrl = sensitive ? null : "https://" + bucketName + "." + endpoint + "/" + objectName;
+        return new UploadResult(objectName, fileUrl);
     }
 
     /**

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -101,10 +102,9 @@ public class FileServiceTest {
     @Test
     @DisplayName("测试单文件上传成功")
     void testUploadFile_Success() throws Exception {
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
-                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg",
+                        "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         FileResponse response = fileService.uploadFile(
@@ -128,10 +128,9 @@ public class FileServiceTest {
     @Test
     @DisplayName("测试上传后落库失败触发 OSS 对象删除兜底（OP-35）")
     void testUploadFile_SaveFailureDeletesOssObject() throws Exception {
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
-                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg",
+                        "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenThrow(new RuntimeException("db down"));
 
         // OP-35：上传已移出事务，落库失败无回滚可依赖——必须显式删除已上传的 OSS 对象防孤儿
@@ -139,6 +138,60 @@ public class FileServiceTest {
                 () -> fileService.uploadFile(testFile, "products", "123", 1L, "Admin"));
 
         verify(ossCleanupService, times(1)).deleteQuietly(startsWith("images/products/"), eq(false));
+    }
+
+    // ---------------------------------------------------------------------
+    // 幻影 file_path 回归守卫（对象名只生成一次）
+    //
+    // 背景：FileService 曾在调 upload() 前先 generateFileName() 造名落库，而 upload() 内部
+    // 又造了第二个名字去 putObject —— 落库的 file_path 永远指不到真实对象：按它删除删的是
+    // 不存在的对象（真实对象永不被删、存储只增不减），按它签预签名下载得到 404。
+    // 修法：upload() 回传 UploadResult(objectName, fileUrl)，落库原样用它。
+    // 这两条用例直接锁"落库值 == 对象名"，任何一侧再分叉都会立刻变红。
+    // ---------------------------------------------------------------------
+
+    @Test
+    @DisplayName("落库 file_path 必须逐字等于 putObject 的对象名、file_name 为其 basename（幻影名守卫）")
+    void testUploadFile_PersistsActualObjectName() throws Exception {
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult(
+                        "images/products/deadbeefcafe.jpg",
+                        "https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/deadbeefcafe.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        fileService.uploadFile(testFile, "products", "123", 1L, "Admin");
+
+        ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
+        verify(fileRepository).save(captor.capture());
+        FileRecord saved = captor.getValue();
+
+        assertEquals("images/products/deadbeefcafe.jpg", saved.getFilePath(),
+                "file_path 必须逐字等于 putObject 的对象名——否则按它删除/签下载都指向不存在的对象");
+        assertEquals("deadbeefcafe.jpg", saved.getFileName(),
+                "file_name 必须是对象名的 basename（与 file_path 指向同一对象）");
+        assertEquals("https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/deadbeefcafe.jpg",
+                saved.getFileUrl());
+    }
+
+    @Test
+    @DisplayName("敏感文件 file_url 为 null，但 file_path 仍必须是真实对象名（私有桶删除/预签名靠它）")
+    void testUploadFile_SensitivePersistsObjectNameWithNullUrl() throws Exception {
+        when(aliOssUtil.isConfigured()).thenReturn(true);
+        when(aliOssUtil.hasPrivateBucket()).thenReturn(true);
+        when(aliOssUtil.upload(any(), eq("document"), eq(true)))
+                .thenReturn(new AliOssUtil.UploadResult("files/document/cafebabe.pdf", null));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        fileService.uploadFile(pdfFile(), "document", null, 1L, "Admin", true);
+
+        ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
+        verify(fileRepository).save(captor.capture());
+        FileRecord saved = captor.getValue();
+
+        assertNull(saved.getFileUrl(), "敏感文件不能落可直接访问的 URL");
+        assertEquals("files/document/cafebabe.pdf", saved.getFilePath(),
+                "敏感文件的 file_path 也必须指向真实对象——否则预签名下载 404、删除删不掉");
+        assertEquals("cafebabe.pdf", saved.getFileName());
     }
 
     @Test
@@ -227,9 +280,8 @@ public class FileServiceTest {
     @Test
     @DisplayName("真实 JPEG 头通过校验（避免误杀）")
     void testUploadFile_RealJpegAccepted() throws Exception {
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
-        when(aliOssUtil.upload(any(), eq("products"), anyBoolean())).thenReturn("https://bucket/x.jpg");
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         assertNotNull(fileService.uploadFile(testFile, "products", null, null, null));
@@ -242,9 +294,8 @@ public class FileServiceTest {
         MockMultipartFile txt = new MockMultipartFile(
                 "test", "notes.txt", "text/plain", "hello 纯文本".getBytes());
 
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.txt");
-        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
-        when(aliOssUtil.upload(any(), eq("document"), anyBoolean())).thenReturn("https://bucket/notes.txt");
+        when(aliOssUtil.upload(any(), eq("document"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("files/document/abc123.txt", "https://bucket/notes.txt"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         assertNotNull(fileService.uploadFile(txt, "document", null, null, null));
@@ -256,10 +307,9 @@ public class FileServiceTest {
     void testBatchUpload_Success() throws Exception {
         List<MultipartFile> files = Arrays.asList(testFile, testFile);
 
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
-                .thenReturn("https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg");
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg",
+                        "https://bucket. oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
         BatchUploadResponse response = fileService.batchUpload(
@@ -279,10 +329,9 @@ public class FileServiceTest {
     @Test
     @DisplayName("批量上传单文件失败不影响其他文件（逐文件独立提交）")
     void testBatchUpload_PartialFailure() throws Exception {
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.jpg");
-        when(aliOssUtil.getBasePath("products")).thenReturn("images/products/");
         when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
-                .thenReturn("https://bucket.oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg")
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg",
+                        "https://bucket.oss-cn-guangzhou.aliyuncs.com/images/products/abc123.jpg"))
                 .thenThrow(new RuntimeException("upload fail"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
@@ -505,9 +554,8 @@ public class FileServiceTest {
     void testUploadFile_SensitiveDocumentHasNoPublicUrl() throws Exception {
         when(aliOssUtil.isConfigured()).thenReturn(true);
         when(aliOssUtil.hasPrivateBucket()).thenReturn(true);
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.pdf");
-        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
-        when(aliOssUtil.upload(any(), eq("document"), eq(true))).thenReturn(null);
+        when(aliOssUtil.upload(any(), eq("document"), eq(true)))
+                .thenReturn(new AliOssUtil.UploadResult("files/document/abc123.pdf", null));
         when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
 
         FileResponse resp = fileService.uploadFile(pdfFile(), "document", null, 1L, "Admin", true);
@@ -544,9 +592,8 @@ public class FileServiceTest {
     @DisplayName("dev（OSS 未配置）：敏感文档仍走 mock 流程，但同样不落 URL")
     void testUploadFile_SensitiveInDevModeAllowed() throws Exception {
         when(aliOssUtil.isConfigured()).thenReturn(false);
-        when(aliOssUtil.generateFileName(anyString())).thenReturn("abc123.pdf");
-        when(aliOssUtil.getBasePath("document")).thenReturn("files/document/");
-        when(aliOssUtil.upload(any(), eq("document"), eq(true))).thenReturn(null);
+        when(aliOssUtil.upload(any(), eq("document"), eq(true)))
+                .thenReturn(new AliOssUtil.UploadResult("files/document/abc123.pdf", null));
         when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
 
         FileResponse resp = fileService.uploadFile(pdfFile(), "document", null, null, null, true);
