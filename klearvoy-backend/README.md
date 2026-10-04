@@ -27,7 +27,7 @@
 | **JJWT** | 0.12.6 | JWT HMAC-SHA256 签发 / 验证 |
 | **Spring Validation** | — | `@Valid` 参数校验 |
 | **MySQL Connector/J** | 8.x | JDBC 驱动 |
-| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V11） |
+| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V21） |
 | **springdoc-openapi** | 2.8.17 | OpenAPI 契约（`/v3/api-docs`，ADMIN + prod 关闭） |
 | **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
 | **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名下载（私有桶） |
@@ -125,9 +125,9 @@ logging:
 -- 1. 创建数据库
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V11），**不需要手工建表**：
---    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V11（含 4 张翻译表，最终 16 张）；
---    已有库首次启动自动 baseline（写 flyway_schema_history）后再补齐 V2 ~ V11。
+-- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V21），**不需要手工建表**：
+--    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V21（含 4 张翻译表 + 8 张产品字典/译文表 + 3 张关系表，最终 27 张业务表）；
+--    已有库首次启动自动 baseline（写 flyway_schema_history）后再补齐 V2 ~ V21。
 --    Hibernate ddl-auto 只是过渡期兜底，不要依赖它建表。
 --    ⚠️ V8 ~ V11 是破坏性迁移（DROP COLUMN）；在**已有数据的库**上跑之前必须先备份，见《部署手顺》§5.2。
 --    （字典 / 演示数据已并入 V4__seed_dict_data.sql；仓库根 data.sql 已删除）
@@ -181,7 +181,7 @@ curl http://localhost:8080/api/auth/me
 
 ## 🗃️ 数据库初始化
 
-- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V11`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表 → **最终 16 张表**）。全新空库首次启动依次执行 V1~V11 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐 V2~V11。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。
+- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V21`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表 → **最终 27 张业务表**）。全新空库首次启动依次执行 V1~V21 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐 V2~V21。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。
 - **Hibernate 的角色**：`ddl-auto` 现为 `update` 兜底，仅作过渡；待现网确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1` 后切换为 `validate`，彻底关闭 Hibernate 改表能力（避免 Flyway 与 Hibernate 双轨分叉）。手工快照 `schema.sql` 已移除。**过渡期内"忘了在服务器上设 `JPA_DDL_AUTO=validate`"不会静默**：prod profile 下 `ddl-auto` 不是 `validate` 时，启动自检 `DdlAutoProductionCheck` 会打一条 ERROR（见 P3 表该行）。
 - **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）
@@ -464,26 +464,36 @@ src/main/java/com/klearvoy/
 ├── security/
 │   └── LoginRateLimiter.java             # 登录限流（防暴力破解）
 │
-├── controller/                            # REST 控制器 (13 个)
+├── controller/                            # REST 控制器 (17 个)
 │   ├── AuthController.java               # 认证 register/login/logout/me
 │   ├── ProductController.java            # 产品 CRUD + 搜索 + CSV 导出
 │   ├── SeriesController.java             # 系列字典 CRUD（带缓存）
 │   ├── MaterialController.java           # 材质字典 CRUD（带缓存）
 │   ├── InstallationMethodController.java # 安装方式字典 CRUD（带缓存）
+│   ├── ProductCategoryController.java    # 产品类目字典 CRUD（带缓存）
+│   ├── ProductStyleController.java       # 风格系列字典 CRUD（带缓存）
+│   ├── SurfaceFinishController.java      # 表面处理字典 CRUD（带缓存）
+│   ├── TranslationAdminController.java   # 多语言译文管理（翻译表 CRUD）
 │   ├── CaseController.java               # 案例（public list + admin CRUD）
 │   ├── NewsController.java               # 新闻（public list + admin CRUD）
 │   ├── ContactController.java            # 联系表单（提交 + 回复 + CSV）
 │   ├── FileController.java               # 文件上传 / OSS 预签名 / 列表
+│   ├── PublicHealthController.java       # 公开探活端点 /api/public/health
 │   ├── UserAdminController.java          # 用户管理（状态 + 角色）
 │   ├── OperationLogController.java       # 操作日志分页查询
 │   └── SystemSettingController.java      # 系统设置（public + admin）
 │
-├── service/                               # 业务逻辑层 (12 个)
+├── service/                               # 业务逻辑层 (17 个)
 │   ├── AuthService.java
 │   ├── ProductService.java
 │   ├── SeriesService.java
 │   ├── MaterialService.java
 │   ├── InstallationMethodService.java
+│   ├── ProductCategoryService.java       # 产品类目字典
+│   ├── ProductStyleService.java          # 风格系列字典
+│   ├── SurfaceFinishService.java         # 表面处理字典
+│   ├── DictLookupService.java            # 字典批量装载（供产品列表 / 详情复用）
+│   ├── OssCleanupService.java            # OSS 对象清理（删文件 / 回滚）
 │   ├── CaseService.java
 │   ├── NewsService.java
 │   ├── ContactService.java
@@ -492,27 +502,59 @@ src/main/java/com/klearvoy/
 │   ├── SystemSettingService.java
 │   └── CustomUserDetailsService.java     # Spring Security loadUserByUsername
 │
-├── repository/                            # JPA Repository (13 个)
-│   ├── UserRepository.java
-│   ├── ProductRepository.java
-│   ├── SeriesRepository.java
-│   ├── MaterialRepository.java
-│   ├── InstallationMethodRepository.java
+├── repository/                            # JPA Repository (27 个)
 │   ├── CaseRepository.java
-│   ├── NewsRepository.java
+│   ├── CaseTranslationRepository.java
 │   ├── ContactRepository.java
 │   ├── FileRepository.java
+│   ├── InstallationMethodRepository.java
+│   ├── InstallationMethodTranslationRepository.java
+│   ├── MaterialRepository.java
+│   ├── MaterialTranslationRepository.java
+│   ├── NewsRepository.java
+│   ├── NewsTranslationRepository.java
 │   ├── OperationLogRepository.java
-│   └── SystemSettingRepository.java
+│   ├── ProductCategoryRepository.java
+│   ├── ProductCategoryTranslationRepository.java
+│   ├── ProductFinishRepository.java
+│   ├── ProductImageRepository.java
+│   ├── ProductMaterialRepository.java
+│   ├── ProductRepository.java
+│   ├── ProductStyleRepository.java
+│   ├── ProductStyleTranslationRepository.java
+│   ├── ProductTranslationRepository.java
+│   ├── ProductVariantRepository.java
+│   ├── SeriesRepository.java
+│   ├── SeriesTranslationRepository.java
+│   ├── SurfaceFinishRepository.java
+│   ├── SurfaceFinishTranslationRepository.java
+│   ├── SystemSettingRepository.java
+│   └── UserRepository.java
 │
-├── entity/                                # JPA 实体（15 个实体类 / 16 张表）
+├── entity/                                # JPA 实体（27 个实体类 / 27 张业务表）
 │   ├── User.java                         # 用户（email/password/name/phone/company/role/enabled）
-│   ├── Product.java                      # 产品（companyCode/nameCn/nameEn/material/series/images）
+│   ├── Product.java                      # 产品（companyCode/shtModel/material/series/category/style/status/needsReview/images）
+│   ├── ProductTranslation.java           # 产品多语言译文（product_translations）
 │   ├── Series.java                       # 系列字典
+│   ├── SeriesTranslation.java            # 系列多语言译文（series_translations）
 │   ├── Material.java                     # 材质字典（code/name）
+│   ├── MaterialTranslation.java          # 材质多语言译文（material_translations）
 │   ├── InstallationMethod.java           # 安装方式字典（code/name）
+│   ├── InstallationMethodTranslation.java # 安装方式多语言译文（installation_method_translations）
+│   ├── ProductCategory.java              # 产品类目字典（product_categories）
+│   ├── ProductCategoryTranslation.java   # 类目多语言译文（product_category_translations）
+│   ├── ProductStyle.java                 # 风格系列字典（product_styles）
+│   ├── ProductStyleTranslation.java      # 风格系列多语言译文（product_styles_translations）
+│   ├── SurfaceFinish.java                # 表面处理 / 颜色字典（surface_finishes）
+│   ├── SurfaceFinishTranslation.java     # 表面处理多语言译文（surface_finish_translations）
+│   ├── ProductVariant.java               # 产品规格变体（product_variants）
+│   ├── ProductImage.java                 # 产品图片（product_images，V14 复活）
+│   ├── ProductMaterial.java              # 产品 ↔ 材质 M2M（product_materials）
+│   ├── ProductFinish.java                # 产品 ↔ 表面处理 M2M（product_finishes）
 │   ├── CaseEntity.java                   # 案例
+│   ├── CaseTranslation.java              # 案例多语言译文（case_translations）
 │   ├── NewsEntity.java                   # 新闻
+│   ├── NewsTranslation.java              # 新闻多语言译文（news_translations）
 │   ├── Contact.java                      # 联系表单留言
 │   ├── FileRecord.java                   # 文件上传记录
 │   ├── OperationLog.java                 # 操作日志
@@ -670,8 +712,8 @@ location /api/ {
 
 | 项 | 内容 |
 |---|---|
-| `ddl-auto` 切 `validate` | 目前仍是 `${JPA_DDL_AUTO:update}`。**默认值有意保持保守**（新 clone、CI、任何没配环境变量的环境都要能起来），代价是"忘了在服务器上设环境变量"会**静默**退回"Hibernate 可以改生产表结构"。为堵这个静默口加了启动自检 `DdlAutoProductionCheck`：**prod profile 下若 `spring.jpa.hibernate.ddl-auto` 不是 `validate` 就打一条 ERROR**（prod 下会同时进 `logs/klearvoy-backend-error.log`），把"忘了切"从静默变成可见；**只报错、不中断启动**（漏设一个环境变量不该把线上服务拒之门外，而"实体与库不一致"这种真正该 fail-fast 的错由 `validate` 自己负责）。该自检在 §七 切完默认值之后**仍保留**，成为"有人把 `JPA_DDL_AUTO` 设回 `update`/`none`"的常驻守卫。**本地该做的验证都已做完（2026-09-18；2026-09-22 补全量重跑）**：① `V1__baseline.sql` 与真实库结构逐表一致（手顺 §2.3）；② 干跑演练四场景全过 + 一个对照实验（手顺 §四）——已有库+`validate` 正常启动、空库由 Flyway 建全后 `validate` 通过、**故意删列则如预期启动失败**（证明校验真在跑）、V1 结构首次开 Flyway 且同一次重启内切 `validate` 也通过；③ `V7 ~ V11` 新增后按本节规矩**重跑了一次全量**（手顺 §四 **R5**）：空库执行 `V1 ~ V11` + `validate` → `Successfully applied 11 migrations … now at version v11`、`Started KlearvoyBackendApplication`、**16 张业务表**（+ 记账表 = 17 行 `SHOW TABLES`）、11 条记录全 `success=1`。**唯一剩余的动作必须连现网**：确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1`（手顺 §2.1），通过后按 §五 切换。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`（手顺 §四 R2），否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2） |
-| 测试覆盖 | `test/java` 现为 **39 个类**，各 service 已有针对性用例（`ProductServiceTest` / `CaseServiceTest` / `NewsServiceTest` / `ContactServiceTest` / `MaterialServiceTest` / `SeriesServiceTest` 等），并有真实容器的接线测试（`PublicContentIntegrationTest` / `CorsPreflightIntegrationTest` / `RequestShapeIntegrationTest`）。**仍缺** `SystemSettingService` 的针对性用例，随该模块下次改动补 |
+| `ddl-auto` 切 `validate` | 目前仍是 `${JPA_DDL_AUTO:update}`。**默认值有意保持保守**（新 clone、CI、任何没配环境变量的环境都要能起来），代价是"忘了在服务器上设环境变量"会**静默**退回"Hibernate 可以改生产表结构"。为堵这个静默口加了启动自检 `DdlAutoProductionCheck`：**prod profile 下若 `spring.jpa.hibernate.ddl-auto` 不是 `validate` 就打一条 ERROR**（prod 下会同时进 `logs/klearvoy-backend-error.log`），把"忘了切"从静默变成可见；**只报错、不中断启动**（漏设一个环境变量不该把线上服务拒之门外，而"实体与库不一致"这种真正该 fail-fast 的错由 `validate` 自己负责）。该自检在 §七 切完默认值之后**仍保留**，成为"有人把 `JPA_DDL_AUTO` 设回 `update`/`none`"的常驻守卫。**本地该做的验证都已做完（2026-09-18；2026-09-22 补全量重跑）**：① `V1__baseline.sql` 与真实库结构逐表一致（手顺 §2.3）；② 干跑演练四场景全过 + 一个对照实验（手顺 §四）——已有库+`validate` 正常启动、空库由 Flyway 建全后 `validate` 通过、**故意删列则如预期启动失败**（证明校验真在跑）、V1 结构首次开 Flyway 且同一次重启内切 `validate` 也通过；③ `V7 ~ V11` 新增后按本节规矩**重跑了一次全量**（手顺 §四 **R5**）：空库执行 `V1 ~ V11` + `validate` → `Successfully applied 11 migrations … now at version v11`、`Started KlearvoyBackendApplication`、**16 张业务表**（+ 记账表 = 17 行 `SHOW TABLES`）、11 条记录全 `success=1`。**唯一剩余的动作必须连现网**：确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1`（手顺 §2.1），通过后按 §五 切换。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`（手顺 §四 R2），否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2）。⚠️ **2026-10-04 现状**：迁移已到 **`V1 ~ V21`**（21 条）、业务表 **27 张**（`SHOW TABLES` 28 行）；上面"11 条 / 16 张 / v11"是 2026-09-22 那次 R5 的实测值，保留不改。后续每次新增 `V{n}` 都应重跑一遍（用 `scripts/verify-migrations.sh` 一条命令）。 |
+| 测试覆盖 | `test/java` 现为 **67 个类 / 526 用例**（2026-10-04 实测，`mvn -B test` 全绿），各 service 已有针对性用例（`ProductServiceTest` / `CaseServiceTest` / `NewsServiceTest` / `ContactServiceTest` / `MaterialServiceTest` / `SeriesServiceTest` 等），并有真实容器的接线测试（`PublicContentIntegrationTest` / `CorsPreflightIntegrationTest` / `RequestShapeIntegrationTest`）。（`SystemSettingService` 的针对性用例已补：`SystemSettingServiceTest`） |
 
 ---
 
