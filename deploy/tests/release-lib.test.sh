@@ -284,8 +284,50 @@ eq "正向控制项命中数（防空转下限）" "$pos_hit" "6"
 # 接线守卫：判据抽成常量后，若函数体里又冒出一个本地正则，就是"改了 A 忘了 B"——
 # 常量再对也不生效。这里钉住"函数体真的调用 is_destructive_ddl"，且旧本地变量没复活。
 eq "release.sh 无残留 hard_re" "$(grep -c 'hard_re' "$SCRIPT")" "0"
-eq "check_pending_migrations 内调用 is_destructive_ddl 的次数" \
-   "$(fn_code check_pending_migrations | grep -c 'is_destructive_ddl')" "2"
+eq "check_pending_migrations 内调用 is_destructive_migration 的次数" \
+   "$(fn_code check_pending_migrations | grep -c 'is_destructive_migration')" "2"
+
+echo "== is_destructive_dml：删数据判据（含 ON DELETE 排除）=="
+# 这道门守的是「不可逆地删行」：V21 用 DELETE 删了 15 条历史测试产品，而旧判据只认 DDL ⇒ 被放行。
+# 反向排除最关键：`ON DELETE CASCADE|SET NULL` 是**外键声明**、本身不删数据；
+# 不排除会让 V1/V7/V13/V14 全被判成「会删数据」，安全门被训练成形式。
+dml_yn() { is_destructive_dml "$1" && echo yes || echo no; }
+# 正向：两种 DELETE 形态（`DELETE FROM t` 与 MySQL 多表写法 `DELETE p FROM t p`）
+eq "DELETE FROM t"                     "$(dml_yn 'DELETE FROM t WHERE x=1;')" "yes"
+eq "MySQL 多表写法 DELETE p FROM t p"  "$(dml_yn 'DELETE p FROM products p WHERE p.id IN (1);')" "yes"
+eq "小写 + 多行缩进"                   "$(dml_yn $'delete from t\n   where x=1;')" "yes"
+# 反向：外键子句与其它 DML/DDL 一律不报
+eq "ON DELETE CASCADE → 不报"           "$(dml_yn 'FOREIGN KEY (a) REFERENCES b(id) ON DELETE CASCADE')" "no"
+eq "ON DELETE SET NULL → 不报"          "$(dml_yn 'FOREIGN KEY (a) REFERENCES b(id) ON DELETE SET NULL')" "no"
+eq "ALTER ADD COLUMN deleted_at → 不报" "$(dml_yn 'ALTER TABLE t ADD COLUMN deleted_at DATETIME;')" "no"
+eq "is_deleted 列名 → 不报"             "$(dml_yn 'ALTER TABLE t ADD COLUMN is_deleted TINYINT;')" "no"
+eq "INSERT → 不报"                      "$(dml_yn 'INSERT INTO t VALUES (1);')" "no"
+eq "CREATE TABLE → 不报"                "$(dml_yn 'CREATE TABLE t (id INT);')" "no"
+# 混合（防「按行跳过」的错实现）：同一段正文里既有 `ON DELETE CASCADE` 又有真 `DELETE` → 必须 yes
+eq "混合：ON DELETE CASCADE + DELETE FROM → yes" \
+   "$(dml_yn $'FOREIGN KEY (a) REFERENCES b(id) ON DELETE CASCADE;\nDELETE FROM t WHERE x=1;')" "yes"
+# 同一行同时含 ON DELETE 与 DELETE —— 只有「全局替换」才对，「整行跳过」会误判为 no
+eq "混合（同一行）：ON DELETE CASCADE 与 DELETE 同行 → yes" \
+   "$(dml_yn 'DELETE FROM t WHERE id IN (1); -- 依赖 ON DELETE CASCADE')" "yes"
+# 防空转下限：5 条正向控制项必须**全部**命中，否则「恒返回 no」的实现也能全绿
+dml_hit=0
+for s in 'DELETE FROM t;' 'DELETE p FROM products p WHERE p.id IN (1);' \
+         'delete from t;' $'DELETE FROM a;\nDELETE FROM b;' 'DELETE   FROM t'; do
+  is_destructive_dml "$s" && dml_hit=$((dml_hit + 1))
+done
+eq "正向控制项命中数（防空转下限）" "$dml_hit" "5"
+# is_destructive_migration：DDL 或 DML 任一命中即 yes
+mig_yn() { is_destructive_migration "$1" && echo yes || echo no; }
+eq "合并判据：纯 DDL 正文 → yes" "$(mig_yn 'DROP TABLE t;')" "yes"
+eq "合并判据：纯 DML 正文 → yes" "$(mig_yn 'DELETE FROM t;')" "yes"
+eq "合并判据：两者皆无 → no"     "$(mig_yn 'CREATE TABLE t (id INT);')" "no"
+
+# 接线守卫：判据换名后，check_pending_migrations 必须真的走合并入口，且删数据数组**既被填、也被报**。
+# 只填不报 = 操作者仍然看不到「会删数据」；只报不填 = 报出来的是空名单。
+eq "check_pending_migrations 内填充 hard_dml" \
+   "$(fn_code check_pending_migrations | grep -c 'hard_dml+=')" "1"
+eq "check_pending_migrations 内报告 hard_dml" \
+   "$(fn_code check_pending_migrations | grep -c 'hard_dml\[\*\]')" "1"
 
 echo "== usage 行范围防漂移 =="
 # usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
