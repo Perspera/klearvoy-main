@@ -41,9 +41,11 @@ cp deploy/env.prod.example  deploy/env.prod      # 填生产密钥（一次性�
 1. **换 jar 前强制备份数据库。** V8~V11 是破坏性迁移（`DROP COLUMN`），而 MySQL 的 DDL 隐式提交、
    无法整体回滚 —— 没备份就换 jar 等于把回滚这条路自己堵死。
 2. **破坏性迁移默认拒绝**，须显式 `-AllowDestructive` / `--allow-destructive`。
-   判定分两种口径：**带数据的库**出现真 `DROP`/`TRUNCATE` 即拦；**空库首装**只提示不拦
+   判定分两种口径：**带数据的库**出现真 `DROP`/`TRUNCATE`/`DELETE` 即拦；**空库首装**只提示不拦
    （否则 V1 的 `DROP TABLE IF EXISTS` 幂等建表会把首装挡死）。判不出来一律拒绝（fail-closed）。
    判定前**先剥掉注释行** —— V2/V3/V5/V6 的 `DROP` 全写在回滚说明里，不剥就是假警报。
+   `DELETE` 同样算破坏性——**数据删除与结构破坏一样不可回滚**（`V21` 清历史测试产品即属此类，
+   此前只认 DDL 故不被拦）；外键子句里的 `ON DELETE CASCADE / SET NULL` **不算**（它不删任何数据）。
 3. **原子换入**：jar 与 `.next` 都走"旧的 `mv` 走、新的 `mv` 进来"，不原地覆盖
    （原地覆盖正在运行的 jar 会让 scp 写坏文件）。
 4. **健康门禁失败自动回滚** jar / `.next`；**数据库不自动回滚**（自动灌 dump 会覆盖线上新数据，
