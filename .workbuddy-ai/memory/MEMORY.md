@@ -48,12 +48,21 @@
   `subprocess.run(['taskkill','/F','/T','/PID',pid])`，PID 取 `netstat -ano | grep LISTENING`。
 - `curl` 默认走本机代理 → 核本地端口必须 `--noproxy '*'`。
 - ⚠️ **本环境跑不了 `.cmd`**（Bash 工具与 PowerShell 工具**都**禁 `cmd.exe`：PowerShell 里
-  `& .\x.cmd` **静默不执行**、`$LASTEXITCODE` 为空）→ 跑 Maven 用 java 直调 wrapper 主类：
-  `java -classpath "<abs>/.mvn/wrapper/maven-wrapper.jar"
-  -Dmaven.multiModuleProjectDirectory="<abs>" org.apache.maven.wrapper.MavenWrapperMain -B <goals>`。
+  `& .\x.cmd` **静默不执行**、`$LASTEXITCODE` 为空）→ 跑 Maven 用 java 直调 wrapper 主类。
+  ⚠️ **`maven-wrapper.jar` 在 `klearvoy-backend/.mvn/wrapper/`，不是仓库根**（2026-10-05 实测）：
+  `cd klearvoy-backend && java -classpath "D:/<repo>/klearvoy-backend/.mvn/wrapper/maven-wrapper.jar"
+  -Dmaven.multiModuleProjectDirectory="D:/<repo>" org.apache.maven.wrapper.MavenWrapperMain -B <goals>`。
 - 本地库 `klearvoy_db`@3306（口令在 `config/application-dev.yml`）；**产品 id 从 5 起**；插数据
   **SQL 写文件 + 全 ASCII 文案**、用完即删；查中文列加 `--default-character-set=utf8mb4`。
   ⚠️ 两张 CMS 表**常为空**（就是"用完即删"的产物）——依赖它们的测试要**自备数据**，别指望库里有。
+- ⚠️⚠️ **dev 库与现网库的表集合本来就不一致**（2026-10-05 血案）：现网 `flyway_schema_history`
+  rank1 = `<< Flyway Baseline >>` ⇒ **`V1__baseline.sql` 的 DDL 从未在现网执行**（只打标记）；
+  dev 库从 `V1` **完整跑起** ⇒ 真执行了建表。**凡迁移脚本引用"以为库里有的表"，一律写
+  `CREATE TABLE IF NOT EXISTS`**（按 baseline 模式下"可能没有"处理）——这是"dev 绿、现网红"的通用形态。
+  排查同类问题的**验证神器**：建 scratch 库（要 root 授权，`klearvoy_db` 用户库外无权）从 `V1` 全量跑，
+  断言 `MIGRATED / TABLES / FAILED_ROWS=0` + 关键列存在，并核对 checksum 是否等于现网记账值。
+  ⚠️ `flyway repair()` 有副作用：会把**未成功的上一个版本也标 `type='DELETE'`**（新增墓碑行、
+  schema_history 出现两条同版本），修法要手工删墓碑行 + `INSERT` 一条成功记录。
 - **Windows 路径坑**：`tar -czf "D:/…"` 会把 `D:` 当**远程主机**（改 `/d/…`）；`git --git-dir=/d/…`
   被 Windows git 判成非仓库（改 `D:/…`）；`grep -rn` 扫整个 `klearvoy-web` 会超时（含 node_modules）。
 - ⚠️ **同一文件多处编辑必须串行**——**同批多 Edit 会静默丢掉前面的**且每次都"报成功"（已踩两批）
@@ -66,6 +75,9 @@
   `python` 按行号插入（`lines[idx:idx] = [new_line]`）——**追加表格行优先用 ②**。
   验证：改完 `git diff --stat` 应只有"1 增 0 删"；**行数不增反不减少 = 可疑**。
   诊断：发现行被吃掉后，`git show HEAD:<path>` 取回原文，用 python 按行号重建（别靠 Edit 补救）。
+- ⚠️ **改含 Markdown 反引号的文档内容，别用 `python -c "..."` 内联** —— 反引号会被 **bash 命令替换**，
+  整段内容（含 `` `logs/` ``、`` `backup.sql` `` 等）被当命令执行（报 `Is a directory` / `command not found`），
+  python 最终因字符串被破坏而 `SyntaxError`。**做法**：写 `.py` 脚本文件再执行，脚本里用 `chr(96)` 拼反引号。
 
 ## 仓库约定
 
