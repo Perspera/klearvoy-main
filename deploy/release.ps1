@@ -821,10 +821,11 @@ function Invoke-Deploy {
         }
         if ($plan.Verdict -eq 'destructive' -and -not $AllowDestructive) {
             Fail @"
-远端判定本次上线含**破坏性迁移**（DROP / TRUNCATE），已拒绝继续。
+远端判定本次上线含**破坏性迁移**（DROP / TRUNCATE / DELETE），已拒绝继续。
   待跑迁移 $($plan.Pending) 个，其中破坏性 $($plan.Hard) 个。
 
-MySQL 的 DDL 隐式提交、无法整体回滚 —— 删掉的列只能靠备份恢复。
+MySQL 的 DDL 隐式提交、无法整体回滚 —— 删掉的列只能靠备份恢复；
+DELETE 删掉的行同样不可回滚（Flyway 不会替你回滚）。上方远端输出会点名是哪几个迁移、删了什么。
 确认已备份、且接受不可逆变更后，重跑并加 -AllowDestructive：
     ./deploy/release.ps1 deploy -AllowDestructive
 "@
@@ -968,7 +969,7 @@ Klearvoy 本地上线编排（deploy/release.ps1）
   -IdentityFile <key>   -RemoteDir <path>
 
 行为：
-  -AllowDestructive   允许含 DROP/TRUNCATE 的迁移（远端默认拒绝；有备份才用）
+  -AllowDestructive   允许含 DROP/TRUNCATE/DELETE 的迁移（远端默认拒绝；有备份才用）
   -SkipTests          跳过测试门禁（后端 test / 前端 tsc+lint+test）
   -SkipBackend        只发前端        -SkipFrontend  只发后端
   -ForceNpmCi         前端强制重装依赖
