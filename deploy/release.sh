@@ -16,7 +16,7 @@
 # 通用选项：
 #   --dry-run              只打印将要执行的动作，不做任何修改
 #   --yes                  非交互：所有确认一律通过（无人值守用）
-#   --allow-destructive    允许执行含 DROP / TRUNCATE 的待跑迁移（**默认拒绝**）
+#   --allow-destructive    允许执行含 DROP / TRUNCATE / DELETE 的待跑迁移（**默认拒绝**）
 #                          仅在「带数据的库增量上线」时才有意义；空库首装不会拦。
 #   --skip-db-backup       跳过数据库备份（**极不推荐**，仅在确认无结构变更时用）
 #   --skip-backend         跳过后端部署
@@ -34,8 +34,8 @@
 #   1. 后端部署**默认强制备份数据库**。V8~V11 是破坏性迁移（DROP COLUMN），
 #      MySQL DDL 隐式提交、不可整体回滚 —— 没备份就换 jar 等于把回滚这条路自己堵死。
 #   2. 待跑迁移的破坏性判定分两种口径（先看目标库里有没有业务表，判不出来按「有」处理）：
-#      · 带数据的库增量上线：出现真·DROP / TRUNCATE 即**默认拒绝**，须显式 --allow-destructive；
-#      · 空库首装：整条链从零跑、没有数据可丢，DROP 只提示不阻断（否则 V1 的
+#      · 带数据的库增量上线：出现真·DROP / TRUNCATE / DELETE 即**默认拒绝**，须显式 --allow-destructive；
+#      · 空库首装：整条链从零跑、没有数据可丢，DROP / DELETE 只提示不阻断（否则 V1 的
 #        `DROP TABLE IF EXISTS` 幂等建表会把首装挡死）。
 #      判定前**必须剥掉注释行** —— V2/V3/V5/V6 的 DROP 全写在回滚说明里，不剥就是假警报。
 #      baseline 版本（flyway.baseline-version）永不作为阻断项：已有库不执行、空库无数据可丢。
@@ -446,6 +446,16 @@ db_schema_state() {
 #    那会让判据与打印共用同一条正则（判据出错的爆炸半径变大）；现在两者**解耦**——
 #    打印正则写错顶多显示难看，不会让门失效。
 #    实测：换成这条之后，现有 11 个迁移的判定结果与旧正则**逐字一致**（不多不少）。
+#
+# ⚠️ 2026-10-04 追加：破坏性判据**不止 DDL**，还要纳入「删数据」（DML）。
+#    ① 起因：`V21__purge_legacy_test_products.sql` 用 `DELETE FROM` 删了 15 条历史测试产品，
+#       但旧判据只认 `DROP`/`TRUNCATE` ⇒ `plan` 报 `ok`、`deploy` 不要求 `--allow-destructive`，
+#       操作者**看不到「本次会删数据」**。这道门守的是**不可逆**损失，`loud 优于 silent` 没做到。
+#    ② 必须排除 `ON DELETE …`：V1/V7/V13/V14 等建表脚本里有大量 `ON DELETE CASCADE|SET NULL`，
+#       那是**声明**父行删除时子行的动作、本身不删任何数据；不排除会把整条链误判成「会删数据」，
+#       结果是操作者被训练成习惯性加 `--allow-destructive`（安全门变成形式）。
+#    ③ **剥注释不在这里做**：迁移正文由 `jar_migration_body` 负责剥掉整行注释与行尾注释
+#       （故 V16 注释里那 2 处 `DELETE FROM` 不会进入判据）。下面的判据函数只处理「已剥注释的正文」。
 DESTRUCTIVE_DDL_RE='(^|[^[:alnum:]_])DROP[[:space:]]+[^[:space:]]|TRUNCATE'
 # 打印用：把命中的 DDL 片段截出来给操作者看（上面那条只管"是不是"）。
 DESTRUCTIVE_DDL_SHOW_RE='(^|[^[:alnum:]_])DROP[[:space:]]+[^,;]*|TRUNCATE[^,;]*'
@@ -453,10 +463,30 @@ DESTRUCTIVE_DDL_SHOW_RE='(^|[^[:alnum:]_])DROP[[:space:]]+[^,;]*|TRUNCATE[^,;]*'
 # 供单测直接调用：一段迁移正文里是否含破坏性 DDL
 is_destructive_ddl() { grep -qiE "$DESTRUCTIVE_DDL_RE" <<<"$1"; }
 
+# 「删数据」的判据（DML）：`DELETE FROM t`，以及 MySQL 的多表写法 `DELETE p FROM products p`。
+# ⚠️ 必须排除外键子句里的 `ON DELETE CASCADE|SET NULL|RESTRICT` —— 那是**声明**父行删除时子行
+#    的动作，本身不删任何数据；不排除的话 V1/V7 这类建表脚本会全被判成「会删数据」，
+#    结果是操作者被训练成习惯性加 --allow-destructive（安全门变成形式）。
+DESTRUCTIVE_DML_RE='(^|[^[:alnum:]_])DELETE[[:space:]]'
+DESTRUCTIVE_DML_SHOW_RE='(^|[^[:alnum:]_])DELETE[[:space:]][^;]*'
+
+# 把外键子句里的 `ON DELETE …` 抹掉，只留真正会删行的 `DELETE`。
+# 判据与**打印**共用同一份文本：否则警告里会打印出一堆 `ON DELETE CASCADE`，
+# 让人对着它找半天「到底删了什么」。
+# ⚠️ 用**全局替换**（`s///Ig`）而不是「按行跳过」：一份脚本里可能既建外键又删数据，
+#    按行跳过会漏判后者。
+strip_on_delete() { sed -E 's/ON[[:space:]]+DELETE//Ig' <<<"$1"; }
+
+# 供单测直接调用：一段迁移正文里是否**会删数据**（DML）
+is_destructive_dml() { grep -qiE "$DESTRUCTIVE_DML_RE" <<<"$(strip_on_delete "$1")"; }
+
+# 「本次上线会不会不可逆地动数据或结构」——DDL 与 DML 的统一入口（检查与单测共用）。
+is_destructive_migration() { is_destructive_ddl "$1" || is_destructive_dml "$1"; }
+
 # 待跑迁移报告；有真·破坏性且未 --allow-destructive 时返回 1
 check_pending_migrations() {
   local jar="$1"
-  local list pending=() hard=() soft=() v
+  local list pending=() hard=() soft=() hard_dml=() v
   if [[ ! -f "$jar" ]]; then
     warn "找不到新 jar（${jar}），跳过待跑迁移检查"
     LAST_PENDING_COUNT=0; LAST_HARD_COUNT=0; LAST_FRESH_DB=0
@@ -550,18 +580,21 @@ check_pending_migrations() {
       continue
     fi
     if (( fresh )); then
-      if is_destructive_ddl "$body"; then
-        log "  · ${v}（含 DROP，但目标库为空库首装，无数据可丢）"
+      if is_destructive_migration "$body"; then
+        log "  · ${v}（含 DROP/DELETE，但目标库为空库首装，无数据可丢）"
       else
         log "  · ${v}"
       fi
       continue
     fi
-    if is_destructive_ddl "$body"; then
+    if is_destructive_migration "$body"; then
       hard+=("$v")
       warn "  ⚠️ 破坏性：${v}"
       grep -m12 -oiE "$DESTRUCTIVE_DDL_SHOW_RE" <<<"$body" \
         | sed 's/^/        /' || true
+      strip_on_delete "$body" | grep -m12 -oiE "$DESTRUCTIVE_DML_SHOW_RE" \
+        | sed 's/^/        /' || true
+      if is_destructive_dml "$body"; then hard_dml+=("$v"); fi
     elif grep -qiE 'MODIFY[[:space:]]+COLUMN|CHANGE[[:space:]]+COLUMN|RENAME[[:space:]]+TABLE' <<<"$body"; then
       soft+=("$v")
       warn "  ⚠️ 可能收窄/改名（请人工确认）：${v}"
@@ -574,6 +607,10 @@ check_pending_migrations() {
   if (( ${#hard[@]} > 0 )); then
     err "本次上线会执行 ${#hard[@]} 个**破坏性迁移**：${hard[*]}"
     err "MySQL 的 DDL 隐式提交、无法整体回滚；删掉的列只能靠备份恢复。"
+    if (( ${#hard_dml[@]} > 0 )); then
+      err "其中 ${#hard_dml[@]} 个会**删数据**（DELETE）：${hard_dml[*]}"
+      err "删掉的行只能靠备份恢复 —— Flyway 不会替你回滚。"
+    fi
     if (( ALLOW_DESTRUCTIVE )); then
       warn "已显式 --allow-destructive，继续（备份是唯一退路）"
     else
