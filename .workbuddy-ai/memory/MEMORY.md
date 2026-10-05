@@ -63,6 +63,11 @@
   断言 `MIGRATED / TABLES / FAILED_ROWS=0` + 关键列存在，并核对 checksum 是否等于现网记账值。
   ⚠️ `flyway repair()` 有副作用：会把**未成功的上一个版本也标 `type='DELETE'`**（新增墓碑行、
   schema_history 出现两条同版本），修法要手工删墓碑行 + `INSERT` 一条成功记录。
+- ✅ **日志轮转上限"已配好"，不是待办**（2026-10-05 实测定性，别再重复讨论）：`logback-spring.xml`
+  已带 `SizeAndTimeBasedRollingPolicy` —— 主日志 50MB/文件 + `maxHistory=30` + `totalSizeCap=1GB`；
+  错误日志 500MB。**本地 `klearvoy-backend/logs/` 数百 MB 属正常**（1GB 上限内），
+  大头来自 **dev profile 的 DEBUG/TRACE**（`com.klearvoy=DEBUG`、`hibernate.SQL=DEBUG`、bind `TRACE`）；
+  **服务器 prod 只有个位数 MB**（5.9M 实测）⇒ 生产无此问题。**故不做改动**（用户 2026-10-05 拍板选 A）。
 - **Windows 路径坑**：`tar -czf "D:/…"` 会把 `D:` 当**远程主机**（改 `/d/…`）；`git --git-dir=/d/…`
   被 Windows git 判成非仓库（改 `D:/…`）；`grep -rn` 扫整个 `klearvoy-web` 会超时（含 node_modules）。
 - ⚠️ **同一文件多处编辑必须串行**——**同批多 Edit 会静默丢掉前面的**且每次都"报成功"（已踩两批）
