@@ -24,14 +24,15 @@ spring:
     open-in-view: false
     hibernate:
       # Flyway 已接管表结构演进（见 db/migration）。
-      # TODO(等现网核验)：本地验证已全部做完（V1 与真实库结构一致；干跑演练四场景 + 一个对照实验全过，
-      # 见 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §2.3 与 §四），**只剩"现网 flyway_schema_history
-      # 是否写入 V1/BASELINE/success=1"这一件必须连现网才能做的核验**（手顺 §2.1）。通过后即可把默认值
-      # 改为 validate，彻底关闭 Hibernate 改表能力；在那之前保留 update 以免现网启动失败。
-      # 临时切换（不动本文件、可随时回滚）：给进程设 JPA_DDL_AUTO=validate。
-      # 过渡期内"忘了设这个环境变量"不会静默：DdlAutoProductionCheck 在 prod profile 下发现该项不是
-      # validate 就打一条 ERROR（只报错、不中断启动）。切完默认值之后这条自检仍保留，见手顺 §七。
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      # 2026-10-05：现网核验已通过 —— 发版跑到 `V21`（`flyway_schema_history` 21 条全 `success=1`、
+      # 表数 27+1），随后重启切 `validate`，日志 `Successfully validated 22 migrations`、无
+      # `SchemaManagementException`（见 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §五）。
+      # 默认值据此由 `update` 切为 `validate`，彻底关闭 Hibernate 改表能力（结构漂移会直接启动失败）。
+      # 现网仍由 `/etc/klearvoy/env` 的 `JPA_DDL_AUTO=validate` 显式控制，本默认值只影响新环境与本地。
+      # 想临时回退：把环境变量设回 update 或删掉该行（不动本文件）。
+      # DdlAutoProductionCheck 在 prod profile 下发现该项不是 validate 仍会打一条 ERROR
+      # （只报错、不中断启动），用于拦住"有人在服务器上改回 update"的情况，见手顺 §七。
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: false
     properties:
       hibernate:

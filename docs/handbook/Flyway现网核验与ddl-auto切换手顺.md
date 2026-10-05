@@ -12,7 +12,17 @@
 > §四（干跑演练：四个场景 + 一个对照实验，见该节的表格）。**现在只剩 §2.1 这一件必须连现网才能做的核验**；
 > 它通过后按 §五 切换即可。
 >
-> ✅ **进度（2026-10-05）**：**§2.1 现网核验首次真机执行完成** —— 实现在网停在 **`MAX(version)=12`**、
+> ✅ **进度（2026-10-05，已执行完毕）**：**本手顺的核验 → 切换 → 回滚准备全部走完，A5 / OP-75 已关闭。**
+> 按 v1.5 得出的**硬顺序**，本轮把三步一次做完：**发版跑到 `V21` 全绿 → 核验（§四 R6）→ 按 §五 切 `validate`**。
+> 真机执行读数：发版 `Successfully applied 7 migrations to schema klearvoy_db, now at version v21`；
+> 记账 **21 条全 `success=1`**、`success=0` **0 条**、业务表 **27 + 1 记账 = 28**；切 `validate` 后重启日志
+> `Successfully validated 22 migrations`、`Started KlearvoyBackendApplication in 33.269 seconds`，
+> **无任何 `SchemaManagementException`**；冒烟公开页与详情页全绿。**详细步骤读数见 §五「切换执行结果」。**
+> ⚠️ 过程里修掉一起事故（`product_images` 表在现网从来不存在，dev 与现网表集合不一致）——
+> 修法是在 `V14` 里补 `CREATE TABLE IF NOT EXISTS` 实现自愈，见 §五。
+> 仓库默认值已随之由 `update` 切为 `validate`（见 §七）。
+>
+> ✅ **进度（2026-10-05，核验首次真机执行）**：**§2.1 现网核验首次真机执行完成** —— 实现在网停在 **`MAX(version)=12`**、
 > 记账 12 条全 `success=1`、业务表 **16 张**（详见 §三 补记）。⚠️ **核验的结论不是"可以切了"，而是
 > 得出一条硬顺序：必须先发版跑完 `V13 ~ V21`、之后才能切 `validate`** ——
 > 实体层 27 个 `@Table` vs 现网 16 张表，缺的 11 张正是 `V13`/`V14` 建的，提前切会让服务起不来。
@@ -374,6 +384,37 @@ curl.exe -s https://www.klearvoy.com/api/public/health/readiness
 > 新闻标题 / 案例标题现在都从翻译表读**。冒烟时请**实际打开一个产品详情页与一个新闻详情页**，
 > 确认名称、标题、正文都正常显示（而不是空白）—— 这是判断"搬字段有没有搬干净"最直接的信号。
 
+### 5.5 ✅ 切换执行结果（2026-10-05 真机实测，A5 / OP-75 关闭）
+
+> 本节是**已执行的事实记录**（不是步骤）。§5.1 ~ §5.4 的步骤即本轮实际走过的路径。
+
+**① 发版（含备份）**：用修正后 jar 走 `deploy --allow-destructive --yes`（`V21` 的 `DELETE` 已由 v2.98 的 DML 判据拦住 ⇒ 必须带该参数）。启动日志：
+`Flyway：Successfully applied 7 migrations to schema klearvoy_db, now at version v21`、`已应用迁移版本：1 2 3 … 20 21`；
+`readiness` → `{"db":"UP","oss":"UP"}`；服务 `active`；`SHOW TABLES` = **28 行**（27 业务表 + 1 记账表），与本地一致。
+
+**② 独立核验（查库、非脚本自报）**：`MAX(version) = 21`、`success=1` 记录 **21 条**、`success=0` 记录 **0 条**、
+表数 **28**、`products` **209** 行、`product_images` **208** 行（**9 列含 `variant_id`**）、`product_variants` **350** 行。
+
+**③ 切 `validate`（§5.2）**：`echo "JPA_DDL_AUTO=validate" | tee -a /etc/klearvoy/env` → restart。启动日志：
+`Successfully validated 22 migrations`、`Started KlearvoyBackendApplication in 33.269 seconds`、
+`Current version of schema klearvoy_db: 21` / `Schema klearvoy_db is up to date. No migration necessary.`；
+**无任何 `SchemaManagementException`、无 DDL 相关 ERROR**。`DdlAutoProductionCheck` 的最后一条 WARN 时间戳是
+**05:39:50（切换前的旧进程 PID 1050449）**，切换后（05:42 起、新进程 PID 1051117）**无新增** ⇒ 属"已切、且生效"。
+
+**④ 功能冒烟（§5.4）**：前端 `/`、`/products`、`/cases`、`/news`、`/about`、`/contact` 全 **200**；
+`/products` 渲染出真实数据（`FI.0166` / `Q-139` / `FI.0135`）；所有页面 `127.0.0.1` 命中 **0**（无 localhost 烘入）。
+
+**⚠️ 过程中的事故与修复（方案 A：V14 自愈建表）**：首次发版失败于
+`Table 'klearvoy_db.product_images' doesn't exist`。根因：现网 `V1` 走 **BASELINE 模式**（只打标记、**不执行建表 SQL**），
+而 `product_images` 在现网**从来不存在**（现网库更早由 Hibernate `ddl-auto=update` 按实体生成）；dev 库从 `V1` 全量跑起、
+**真建了该表** ⇒ 两侧表集合不一致，dev 绿而现网红。
+**修法**：在 `V14__extend_products_and_relations.sql` 的 `ALTER TABLE product_images` **之前**补
+`CREATE TABLE IF NOT EXISTS product_images (...)`（定义与 `V1__baseline.sql` **逐字一致**）→ 迁移自愈；
+配合手工补完现网 `V14` 剩余语句 + `flyway repair` + 手工修 `flyway_schema_history`
+（删 `V13` 的 `type='DELETE'` 墓碑行、INSERT `V14` 成功记录 checksum `839996392`）。
+**验证**：scratch 库从 `V1 ~ V21` 全量跑绿（`MIGRATED=21`、`TABLES=28`、`FAILED_ROWS=0`、`product_images.variant_id 存在=true`），
+且 scratch 里 `V14` 的 checksum = `839996392`，与现网记账**完全一致**（闭环自洽）。
+
 ---
 
 ## 六、回滚（30 秒，随时可用）
@@ -382,9 +423,12 @@ curl.exe -s https://www.klearvoy.com/api/public/health/readiness
 ssh <SSH_USER>@<SERVER_IP> "sudo sed -i '/^JPA_DDL_AUTO=/d' /etc/klearvoy/env && sudo systemctl restart klearvoy-backend && sleep 10 && systemctl is-active klearvoy-backend"
 ```
 
-回滚后 `ddl-auto` 回到 `application.yml` 的默认值（当前 `update`），服务行为与切换前完全一致。
+> ⚠️ **2026-10-05 起这条已不再"回退到 `update`"**：仓库默认值已切为 `validate`（§七），删掉 `/etc/klearvoy/env` 的
+> `JPA_DDL_AUTO=` 后，`ddl-auto` 会**落回默认的 `validate`**，服务行为**与切换后一致**（不再回到 `update`）。
+> 要让 Hibernate 重新能改库，必须**显式**给 `JPA_DDL_AUTO=update`（**不建议**，会重开双轨分叉）。
+> 本节命令的物理作用（删该行 + 重启）不变，但语义已变 —— 保留原文说明会被误读成"回退到 update"。
 
-> ⚠️ **这条只回滚了 `validate`，回滚不了已经跑过的迁移。** 如果新 jar 已经执行过 `V8 ~ V11`（删列），
+> ⚠️ **这条只回滚了环境变量，回滚不了已经跑过的迁移。** 如果新 jar 已经执行过 `V8 ~ V11`（删列），
 > **旧 jar 换回去也起不来** —— 它读的正是已被删掉的列（`products.name_cn` 等）。
 > 这时唯一的回滚路径是**连库一起回滚**（§5.1 的 `mysqldump` 备份 + 换回旧 jar），
 > 而 MySQL 的 DDL 隐式提交意味着**迁移本身不能整体回滚**。
@@ -395,6 +439,12 @@ ssh <SSH_USER>@<SERVER_IP> "sudo sed -i '/^JPA_DDL_AUTO=/d' /etc/klearvoy/env &&
 ---
 
 ## 七、切换成功后回仓库做最后一步
+
+> ✅ **已完成（2026-10-05）**：现网切换验证通过后，仓库默认值已由 `update` 切为 `validate`（见下方代码块，
+> `application.yml` 的 `ddl-auto: ${JPA_DDL_AUTO:validate}`，并补了说明切换依据的注释）；
+> 同批在 `V14__extend_products_and_relations.sql` 补了 `CREATE TABLE IF NOT EXISTS product_images (...)` 自愈建表（见 §5.5）。
+> ⚠️ **本节的 `git commit` / `git push` 由主理人执行，本任务只改文档与代码、不做 git 操作。**
+> 下面保留步骤原文供理解与复核。
 
 现网验证通过后，把仓库默认值也改为 `validate`（让新环境默认安全），并删掉 `application.yml` 里的 TODO 注释：
 
@@ -490,3 +540,4 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.3 | 2026-09-22 | **按当前代码重新核对，修掉一批会误导操作的过期事实。** ① **表数 12 → 16**、**迁移 `V1+V2 → V1~V11`**（`V7` 建 4 张翻译表）—— 原写在 §1.1 / §1.3 / §三 判定表 / §三 预期结果 / §九 四处；② **重点标注 `V8 ~ V11` 是破坏性迁移**（`DROP COLUMN`），新增 §八 风险行、§5.1 备份警告、§六 回滚警告（"只回滚 `validate`，回滚不了已跑过的迁移；旧 jar 换回去也起不来"）、§5.2 顺序警告、§9.4 退出方案警告；③ 新增 §2.0 第 ⑤ 条"部署前确认备份已存在"；④ §三 判定表补"有 `V1` 但缺 `V2 ~ V11`"与"某条 `success=0`（若失败在 `V8 ~ V11` 可能已删列）"两行；⑤ **新增 §四 R5**：2026-09-22 全量重跑 `V1 ~ V11`（`Successfully applied 11 migrations` + `validate` 通过，16 张业务表 / 17 行 `SHOW TABLES`），兑现本节"每次新增 `V{n}` 之后都应重跑 R2"的规矩；⑥ §四 补注说明 R1/R2 的"13 张表"= 12 业务 + 1 记账表（历史记录保留原文不改）、§九 的"11 张表"为更早草稿数字；⑦ §5.3 补"启动日志应出现 Flyway 报告"、§5.4 补"实际打开详情页确认翻译表读得到内容"两条可判读信号；⑧ §三 补注 `V1__baseline.sql` 头部的 `DROP TABLE IF EXISTS` 在已有库上**不会执行**（`baseline-on-migrate` 只记标记），以免读者误以为现网会被删表。**⚠️ 未改动**：§二（`seq` 命令与引号 bug 记录）、§四 R1~R4 的原文、§九 的决策论述。 |
 | v1.4 | 2026-09-23 | **把 §四 的"每次新增 `V{n}` 后重跑 R2"固化成一条命令**：新增 `scripts/verify-migrations.sh`（建一次性 scratch 库 → Flyway 建全 `V1~V11` → 断言全 `success=1` / 业务表 16 张 / `validate` 通过 → 清理；绝不碰 `klearvoy_db`；带防空转下限）。§四 补注指向该脚本，并说明已挂进 CI（`migration-verify` job，MySQL service container）——补上"迁移 SQL 在自动化里从没跑过"的证据缺口。**⚠️ 未改动**：§一 / §二 / §三 / §五 / §六 / §八 / §九 的正文与 §四 R1~R5 的记录。 |
 | v1.5 | 2026-10-05 | **§2.1 现网核验首次真机执行，抓到一批"文档假设与现网实际不符"的判据。**<br>**实测事实**（用 §2.1 原命令对现网 `klearvoy_db`，2026-10-05）：`MAX(version) = 12`、记账 12 条（`V1` BASELINE + `V2~V12` 全 `success=1`）、业务表 **16 张**。即现网停在 **`V12`**（合法健康的中间态），**离 `V21` 差 9 个迁移**。<br>**改动**：<br>① §三 判定表两行去硬编码 —— 「表数停在 12」改为「`MAX(version) < 21`，或表数少于 27」（**`MAX(version)` 是唯一判据**，写死版本号会让下次过期）；「表数量 ≠ 27」补注「判据是与 `EXPECTED_BUSINESS_TABLES` 对齐、不是硬编码 27」。<br>② §三 新增 **补记**：记本次实测读数 + `V13~V21` 九个待跑迁移逐个说明（仅 `V21` 破坏性）+ **本次最重要的结论「硬顺序」** —— 必须先发版跑完 `V13~V21` 才能切 `validate`。依据：实体层 **27 个 `@Table` 映射** vs 现网 **16 张**表，缺的 11 张正是 `V13`/`V14` 建的 ⇒ 提前切 `validate` 会因"表/列不存在"抛 `SchemaManagementException`、**服务起不来**。<br>③ §5.3 去掉写死的「`applied 20 migrations`」改为 `N` 并补注（本次预期 `applied 9 migrations`；以 `now at version v21` 与 `MAX(version)=21` 为准）—— 避免"数字不对看起来像故障"。<br>**同批更正**：`优化点.md` v2.98 的「生产若已应用到 `V20`，只待跑 `V21`」前提不成立；该行按"历史陈述不回改"保留原文，由 `优化点.md` **v3.00** 追加更正。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 / §六 / §八 / §九 的正文（历史记录与设计论述）。 |
+| v1.6 | 2026-10-05 | **本手顺执行完毕（A5 / OP-75 关闭）：发版跑到 `V21` → 核验 → 切 `validate`，三步全绿；并记录一起 V14 自愈建表的事故修复。**<br>**起因**：v1.5 核验得出「硬顺序」——必须先发版跑完 `V13~V21` 才能切 `validate`；本轮把三步一次做完。**真机读数**：发版 `Successfully applied 7 migrations … now at version v21`、`readiness {"db":"UP","oss":"UP"}`、服务 `active`、`SHOW TABLES` **28 行**（27 业务 + 1 记账）；核验 `MAX(version)=21`、`success=1` **21 条**、`success=0` **0 条**、`products` 209 / `product_images` 208（9 列含 `variant_id`）/ `product_variants` 350；切 `validate` 后 `Successfully validated 22 migrations`、`Started … in 33.269 seconds`、**无 `SchemaManagementException`**、`DdlAutoProductionCheck` 切换后**无新增 WARN**；冒烟六页全 200、`127.0.0.1` 命中 0。<br>**新增 §5.5「切换执行结果」**（已执行的事实记录，§5.1~§5.4 是本轮走过的路径）。<br>**改动**：① §五 新增 **§5.5** 记本次四步读数 + 事故修复；② 顶部进度块标「已执行完毕」；③ §六 回滚口径更正（默认值已切 `validate` ⇒ 删环境变量后**落回 `validate`**、不再回到 `update`；要重开双轨必须显式设 `update`）；④ §七 标「已完成」并注明本节的 `git commit`/`push` 由主理人执行、本任务不做 git 操作。<br>**⚠️ 过程中的事故（方案 A 修复）**：首次发版失败于 `Table 'klearvoy_db.product_images' doesn't exist` —— 现网 `V1` 走 BASELINE（只打标记不建表）而该表**从来不存在**，dev 从 `V1` 全量跑起却真建了它 ⇒ 表集合不一致、dev 绿现网红。修法：在 `V14__extend_products_and_relations.sql` 的 `ALTER TABLE product_images` 前补 `CREATE TABLE IF NOT EXISTS`（与 `V1` 逐字一致，自愈）+ 手工补完现网 `V14` 剩余语句 + `flyway repair` + 手工修 `flyway_schema_history`（删 `V13` 的 `type='DELETE'` 墓碑行、INSERT `V14` 成功记录 checksum `839996392`）；scratch 库 `V1~V21` 全量跑绿且 `V14` checksum 与现网**完全一致**（闭环）。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 备份命令 / §八 / §九 的正文（历史记录与设计论述）；§5.5 为新增，不覆盖任何历史读数。 |
