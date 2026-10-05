@@ -1,4 +1,4 @@
-# Klearvoy Git 提交与推送手顺（2026-09-11 更新）
+# Klearvoy Git 提交与推送手顺（2026-10-05 更新）
 
 > **适用环境**：Windows + PowerShell + GitHub HTTPS 远程
 > **仓库**：`https://github.com/Perspera/klearvoy-main.git`
@@ -52,7 +52,7 @@ git config user.email   # <redacted>@qq.com
 git fetch origin
 ```
 
-> ⚠️ **若上面第 4 步 `git fetch origin` 报 `Failed to connect to github.com port 443` 或 `Recv failure: Connection was reset`**：先别怀疑凭据。本机（2026-09-11 实测）**连不上 GitHub 的 HTTPS 443，但 SSH 通道正常**（`github.com:22`、`ssh.github.com:443` 均可达）。这种情况反复重试 HTTPS 不会恢复，**改用 SSH 推送即可**——见第五节末「HTTPS 不通时改用 SSH 推送」。
+> ⚠️ **若上面第 4 步 `git fetch origin` 报 `Failed to connect to github.com port 443` 或 `Recv failure: Connection was reset`**：先别怀疑凭据。本机直连 GitHub 的 HTTPS 443 长期不通（2026-09-11、2026-10-05 两次实测均如此）。**2026-10-05 起首选方案是走本机 Clash Verge 代理**（端口 7897，见第五节「推送失败分层诊断流程」）；SSH 通道为备用（见第五节「HTTPS 不通时改用 SSH 推送」）。这两种情况反复重试裸 HTTPS 都不会恢复。
 
 > ✅ **本地分支现状（2026-09-11 确认）**：当前在 `* main`；误建的本地分支 `maste` 已删除（它是 `main` 的祖先，删除无提交丢失）。
 > 另有 3 个**本地备份分支**：`backup/pre-msg-rewrite`、`backup/pre-msg-rewrite-2`、`backup/pre-msg-rewrite-cases`——只是历史存档，**不要推送到远端、也不要在它们上面提交**（远端只有 `main`）。提交前仍建议用 `git branch` 确认 `*` 号在 `main` 上。
@@ -218,11 +218,62 @@ git status -sb        # 期望 ## main...origin/main，无 ahead / behind
 | `! [rejected] ... non-fast-forward` / `fetch first` | 远程有你没有的提交 | `git fetch origin` → `git rebase origin/main`，解决冲突后再 `git push origin main` |
 | `Cannot rebase onto multiple branches` | 本机 Git 2.40 不支持 `git pull --rebase origin main` 一条命令写法 | 拆成两步：`git fetch origin` → `git rebase origin/main` |
 | `src refspec main does not match any` | 分支名错或本地无提交 | `git branch` 确认在 main；`git rev-parse --verify HEAD` 确认有提交 |
-| `Failed to connect to github.com port 443` / `Couldn't connect to server` | 国内访问 GitHub 网络抖动（fetch 正常但 push 超时也常见） | **先原样重试 1~2 次**；若连续 3 次以上都失败，说明本机到 GitHub 的 **HTTPS 443 不通**（不是抖动也不是凭据问题）→ 改用 SSH，见本节末「HTTPS 不通时改用 SSH 推送」。公司/代理网络下：`git config --global http.proxy http://127.0.0.1:端口号`（不用时 `git config --global --unset http.proxy`） |
-| `Recv failure: Connection was reset`（连续多次） | 同上，HTTPS 通道被重置 | 先 `ssh -T git@github.com` 确认 SSH 认证可用，然后用 SSH 地址推送 |
+| `Failed to connect to github.com port 443` / `Couldn't connect to server` | 本机直连 GitHub 的 HTTPS 443 长期不通（已实测确认，非偶发抖动） | **不要反复重试**。走 Clash 代理推送，完整诊断与命令见本节「推送失败分层诊断流程」；代理不可用时改用 SSH（见本节末） |
+| `Recv failure: Connection was reset`（连续多次） | 同上，HTTPS 通道被重置 | 走 Clash 代理推送（见「推送失败分层诊断流程」）；代理不可用时先 `ssh -T git@github.com` 确认 SSH 认证，再用 SSH 地址推送 |
+| `TLS connect error: ... unexpected eof while reading`（走代理时） | Clash 代理进程在，但**当前选中的出国节点已失效**（2026-09-28 实测：代理能上百度、Google/GitHub SSL 全失败） | Clash Verge → 代理 → 测试延迟 → 更新订阅/换节点，直到 `curl -x http://127.0.0.1:7897 https://github.com` 返回 200，再推送；改 Git 配置无效 |
 | 本地改动会被覆盖 / `would be overwritten` | 有未提交改动挡道 | 先 `git stash` 暂存 → `git fetch origin` → `git rebase origin/main` → `git stash pop` 恢复 |
 | IDE 点"提交/推送"按钮无反应 | IDE 面板缓存或选错仓库 | 以 IDE 内置终端里的命令行为准；命令行能成功就是 IDE 问题，重启 IDE 或检查其 Git 可执行文件路径 |
 | 终端一片红字但有 `main -> main` | **不是错误**，见第〇节 | 看退出码和 `git status -sb` |
+
+### 推送失败分层诊断流程（2026-10-05 实测，本机首选方案）
+
+**本机网络现状**：直连 GitHub HTTPS 443 长期不通；Clash Verge（内核 verge-mihomo）常驻，混合端口 **7897**；Git 默认**不读系统代理**，所以裸 `git push` 必然失败——这不是 Git 的 bug，也与凭据无关。
+
+**第 1 步：四命令分层诊断**（在仓库根目录 PowerShell 执行）
+
+```powershell
+# ① 直连通道：本机常态就是 False，出现 False 不算意外
+Test-NetConnection github.com -Port 443 -InformationLevel Quiet
+
+# ② 代理是否在线：无输出/报错 = Clash Verge 没启动，先去启动它
+Get-NetTCPConnection -LocalPort 7897 -State Listen
+
+# ③ 代理的出国通路（关键分流判据，三条都跑）
+curl.exe -x http://127.0.0.1:7897 -s -o NUL -w "github:%{http_code}`n" --max-time 20 https://github.com
+curl.exe -x http://127.0.0.1:7897 -s -o NUL -w "google:%{http_code}`n" --max-time 20 https://www.google.com
+curl.exe -x http://127.0.0.1:7897 -s -o NUL -w "baidu:%{http_code}`n"  --max-time 20 https://www.baidu.com
+```
+
+**第 2 步：按结果分流**
+
+| github | google | baidu | 结论 | 动作 |
+|---|---|---|---|---|
+| 200 | 200 | 200 | 代理通路正常 | 直接做第 3 步代理推送 |
+| 000 | 000 | 200 | **代理节点失效**（Clash 进程活着，但出国节点挂了） | Clash Verge →「代理」→ 点「测试延迟」→ 更新订阅或换一个有延迟数值的节点，重测到 github 200 |
+| 000 | 000 | 000 / 连接拒绝 | Clash 未启动，或混合端口不是 7897 | 启动 Clash Verge；在 Verge 设置中确认「混合端口」为 7897 |
+| 403/401 | — | — | 是凭据问题而非网络问题 | 按本节报错表第 1 行处理凭据 |
+
+**第 3 步：走代理推送（一次性参数，不改全局配置）**
+
+```powershell
+# 先 fetch 确认远端没有别人的新提交
+git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 fetch origin
+git status -sb
+# 仅 ahead N、无 behind → 直接推；若有 behind，先 git rebase origin/main 再推
+
+git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 push origin main
+
+git status -sb   # 期望 ## main...origin/main，后面无 ahead / behind
+```
+
+**实测记录**：2026-10-05，诊断结果为直连 False、代理三站均 200，走代理推送成功（`30ceaaf..b55169e`，4 个提交）。2026-09-28 曾出现「百度 200、Google/GitHub 000」，原因为节点失效，换节点后恢复。
+
+**想一劳永逸（二选一）：**
+
+1. **开启 Clash Verge 的 TUN 模式**（推荐）：设置 →「Tun 模式」打开。系统层接管全部流量，终端、IDE、Git 自动走代理，之后裸 `git push` 即可，无需任何 Git 配置。
+2. 写入 Git 全局代理：`git config --global http.proxy http://127.0.0.1:7897` + `git config --global https.proxy http://127.0.0.1:7897`。缺点：Clash 没启动时 Git 会反而连不上，需用 `git config --global --unset http.proxy` 撤销。
+
+> 注意：代理只对 GitHub HTTPS 地址生效；若已把 remote 切到 SSH，则不需要代理参数（SSH 走 22/443 独立通道）。
 
 ### HTTPS 不通时改用 SSH 推送（2026-09-11 实测全程可用）
 
@@ -337,3 +388,4 @@ git branch -a                # 含远端分支（确认远端只有 origin/main�
 | v1.0 | 2026-09-09 | 首版：stderr 红字≠失败、标准提交流程、常见报错对照、红线 |
 | v1.1 | 2026-09-11 | ① 修正 §三 一条龙里的 `git pull --rebase origin main`——该写法在本机 Git 2.40 会报 `Cannot rebase onto multiple branches`，与 §四/§五 自相矛盾，统一改为 `fetch` + `rebase` 两步；② 新增 §四「积压提交（ahead N）」处理：如何先 `git log origin/main..main` 核对再一次性推送；③ 新增 §七「提交前检查钩子」：本机 `pre-commit` **未安装**、启用方式与拦截含义；④ §一 补本地 `backup/*` 备份分支现状；⑤ 文档类型示例改为本次实际的提交信息 |
 | v1.2 | 2026-09-11 | ① 实测确认本机**连不上 GitHub HTTPS 443**（`Recv failure: Connection was reset` 重试 4 次全败、curl 取回 HTTP 000），但 **SSH 通道正常**——已在 §五 新增「HTTPS 不通时改用 SSH 推送」：判断命令、`git push ssh://…` 快进推送、`update-ref` 修正跟踪引用（否则 `git status -sb` 永远假报 ahead N）、可选长期切 SSH、22 端口被封时改走 `ssh.github.com:443`；② §一 与 §五 报错表补「连续 3 次以上失败＝通道不通，别再重试」的判据 |
+| v1.3 | 2026-10-05 | ① §五 新增「推送失败分层诊断流程」：直连 443 → Clash 7897 端口 → 代理访问 github/google/baidu 三站分流的四命令诊断、结果分流表、一次性代理参数推送（不改全局配置），并记录 2026-10-05 实测推送 4 提交成功（`30ceaaf..b55169e`）；② 报错表新增 `TLS connect error: unexpected eof` 行（代理节点失效，2026-09-28 实测），并把 443/reset 两行的首选动作改为走代理、SSH 降为备用；③ §一 网络前提同步更新；④ 补 TUN 模式一劳永逸方案 |
