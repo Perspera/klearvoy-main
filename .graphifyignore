@@ -1,0 +1,19 @@
+# ── graphify 图谱扫描范围 ───────────────────────────────────────────────
+# 只收「项目本体」。以下三类收进来只会把图谱撑成流水账——本轮 detect 实测：
+# 593 文件 / 80 万字里，.workbuddy-ai 独占 82 份文档中的 35 份、约 800KB。
+# 想全量重跑：删掉本文件再 `graphify . --update --force`。
+#
+# 1) 代理逐日工作日志（21 份 ≈600KB）——按时间排的过程记录，与代码结构无关。
+#    MEMORY.md / MEMORY-DETAIL.md 是提炼过的项目知识，**保留**。
+.workbuddy-ai/memory/2026-*.md
+
+# 2) 交付报告（14 份）——历史留档；同一结论已并入 docs/ 与 CODE_WIKI.md。
+.workbuddy-ai/artifacts/
+
+# 3) 二进制媒体——3 段工厂视频（≈56MB）+ 营销图（最大 2.2MB），无架构价值。
+klearvoy-web/public/assets/
+
+# 4) 脚手架占位图标（next / vercel / globe / window / file.svg + apple-icon.png）
+#    ——零信息量，每张图都要单开一个视觉抽取子代理，不值。
+klearvoy-web/public/*.svg
+klearvoy-web/app/apple-icon.png

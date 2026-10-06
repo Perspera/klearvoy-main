@@ -11,6 +11,7 @@
 
 | 要动什么 | 先读 |
 |---|---|
+| **接手任务 / 新会话开场** | **`docs/项目骨架速览.md`**（5 分钟心智模型：三条架构约束 + 前后端契约位置 + 六个认知坑） |
 | 后端：Controller / Service / Security / 分页排序 / 错误处理 / 集成测试 | `MEMORY-DETAIL.md` §后端：安全链与契约 |
 | 前端：类型 / OpenAPI 契约 / `api-types.ts` | `MEMORY-DETAIL.md` §前端类型与 API 契约 |
 | 前端：页面取数 / 列表页 / i18n / 路径 / 文案 | `MEMORY-DETAIL.md` §前端取数 |
@@ -23,6 +24,7 @@
 | 改跟踪表状态 / 编号 | 本文件 §仓库约定 + `docs/handbook/优化点.md`（`OP-nn` 唯一事实源） |
 | **写 / 合并 / 搬 `deliverables/gstack/` 报告** | **`MEMORY-DETAIL.md` §`deliverables/gstack/` 报告约定** |
 | 图片存储 / 静态资源分发 | `docs/handbook/图片存储迁移方案.md`（方案，可执行）；决策过程与推翻过程在 `artifacts/决策备忘-图片存储选型.md` |
+| **查 / 更新项目图谱（graphify）** | `graphify-out/`（`GRAPH_REPORT.md` 当导航 / `graph.html` 交互图 / `graph.json` 供 `graphify query`）；扫描范围见仓库根 `.graphifyignore`；技能 `graphify` |
 
 ## 环境禁令
 
@@ -110,6 +112,11 @@
 - 注释写「为什么」+ 缺陷溯源；**删了东西要顺手改掉指向它的注释**（改 A 文件会弄脏 B 文件的注释）。
 - **方向类一律逻辑属性**（`ml/mr`→`ms/me`、`left/right`→`start/end`、`borderRight`→`borderInlineEnd`）；
   守卫 `lib/rtl.test.ts`，例外登记 `ALLOWED_CLASSES`。
+- **`graphify-out/` 是生成物、已 gitignore**（`graphify . --update` 就地重建，别提交）。扫描范围由仓库根
+  `.graphifyignore` 决定——**有意排除** `.workbuddy-ai/memory/2026-*.md`（逐日流水）、`.workbuddy-ai/artifacts/`、
+  `klearvoy-web/public/assets/`（3 段视频 ≈56MB + 营销图）。要全量重跑：删 `.graphifyignore` 再 `--update --force`。
+  ⚠️ 用 graphify 的"派子代理抽文档"流程时，**自建中间文件别用 `.graphify_chunk` 前缀**（会被合并步骤的
+  `glob('.graphify_chunk_*.json')` 吞掉）；Windows 上 AST 抽取脚本**必须包 `__main__` 守卫**（`ProcessPoolExecutor` spawn）。
 
 ## 通用工作原则
 
