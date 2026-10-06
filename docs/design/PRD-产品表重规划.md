@@ -1,7 +1,7 @@
 # PRD：Klearvoy 数据库产品表重规划
 
 > 文档类型：简单 PRD（**数据建模重构需求**，非页面设计）
-> 作者：Alice（PM）｜ 状态：待架构师接手
+> 作者：Alice（PM）｜ 状态：**已由 [`system_design-产品表重规划.md`](./system_design-产品表重规划.md) 承接并落地**（设计已实施为 Flyway `V13~V21`，2026-10 已随现网发版上线；导入结果见 [`import-report-2026.md`](./import-report-2026.md)）
 
 ---
 

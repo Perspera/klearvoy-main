@@ -33,7 +33,7 @@
 > "12 张表"的说法**已过期 —— 现在是 27 张业务表、21 个迁移脚本**。§四 的 R1~R4 是 2026-09-18 当时的
 > 记录（**保留原文不改**），本次全量重跑另记为 **R5**。
 >
-> **关联文档**：[Flyway-迁移准备报告](./Flyway-迁移准备报告.md) · [Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
+> **关联文档**：[Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
 > **凭证安全**：本文档不含任何真实口令；密码一律现场从服务器 `/etc/klearvoy/env` 读取。
 
 ---
@@ -111,6 +111,43 @@ $mysql='D:\MySQL\mysql\bin\mysql.exe'; $dump='D:\MySQL\mysql\bin\mysqldump.exe'
 ```
 
 > **注意**：现网库是由旧版 jar 的 Hibernate `update` 建出来的，理论上可能与 V1 存在差异。但差异只在"旧实体曾经建过的列"上，且首次部署时 Flyway 只打 BASELINE 标记、不执行 SQL，`ddl-auto` 仍是 `update`，**不会造成破坏**。真正的列级差异会在切 `validate` 时暴露（见 §四 干跑 + §五 切换）。
+
+#### 2.3.1 演练结论明细（原《Flyway-迁移准备报告》并入，2026-10-06）
+
+> 本节内容原为独立文档《Flyway-迁移准备报告》（2026-09 的接入前演练记录）；2026-10-06 文档精简时**整份并入本节，该独立文档已删除**。以下为演练当时的结论，保留原文事实。
+
+**① 现有整库备份不能直接当 V1 基线（编码损坏）。** 演练时实测 `klearvoy-backend/klearvoy_backup.sql` 实为 **UTF-16LE（BOM `FF FE`）**；转 UTF-8 后导入在第 89 行报语法错误（`ERROR 1064 … near '鍘熷鏂囦欢鍚?`）——备份内的中文字段/表注释是**双重编码乱码**，含破坏字符串引号的字符，MySQL 8 无法完整解析。⇒ 该备份**只可作数据恢复**用途，**不可作 Flyway V1 基线脚本**。
+
+**② 表结构与现库无漂移（表/列级）。** 逐表列数对照（备份 vs 现库，**全部一致**）：
+
+| 表 | 列数 |
+|---|---|
+| case_projects | 11 |
+| contacts | 11 |
+| files | 14 |
+| installation_methods | 3 |
+| materials | 3 |
+| news_articles | 15 |
+| operation_logs | 10 |
+| product_images | 5 |
+| products | 15 |
+| series | 3 |
+| system_settings | 8 |
+| users | 13 |
+
+表清单：备份 **12 张 = 现库 12 张**（名称完全一致）；逐表列数全部一致；归一化 `AUTO_INCREMENT` 后 DDL 行差异主要是列注释乱码与自增值，**非结构性差异**。⇒ V1 基线结构风险低。
+
+**③ V1 基线的正确生成方式**（发布窗口用现网/预发库重新导出，**不要改那份 UTF-16 备份**）：
+
+```bash
+mysqldump -u<user> -p --no-data --skip-comments \
+  --default-character-set=utf8mb4 --compact klearvoy_db \
+  > V1__baseline.sql
+```
+
+**④ 接入方式与一处必须移除的配置。** `pom.xml` 加 `flyway-core` + `flyway-mysql`（**版本由 Boot BOM 决定、不写版本号**）；`application.yml` 开 `enabled: true` + `baseline-on-migrate: true` + `baseline-version: 1`（已有库自动基线化、跳过重复执行 V1；全新空库正常执行 V1 建表）。⚠️ **必须移除 `spring.jpa.defer-datasource-initialization: true`**——它与 Flyway 产生循环依赖导致启动失败（`Circular depends-on relationship between 'flyway' and 'entityManagerFactory'`），且它在 MySQL 下本就无效（`data.sql` 从不执行）。
+
+**⑤ 演练产物（gitignored，仅留档）。** `logs/schema-drill/live_struct.sql`（现库结构导出）、`logs/schema-drill/backup_struct.sql`（备份结构导入导出，因编码未成功）、`logs/schema-drill/backup_full.sql`（UTF-16 → UTF-8 转换副本）；临时库 `klearvoy_drill_flyway` 已清理。
 
 ### 2.0 部署后前置检查
 
@@ -541,3 +578,4 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.4 | 2026-09-23 | **把 §四 的"每次新增 `V{n}` 后重跑 R2"固化成一条命令**：新增 `scripts/verify-migrations.sh`（建一次性 scratch 库 → Flyway 建全 `V1~V11` → 断言全 `success=1` / 业务表 16 张 / `validate` 通过 → 清理；绝不碰 `klearvoy_db`；带防空转下限）。§四 补注指向该脚本，并说明已挂进 CI（`migration-verify` job，MySQL service container）——补上"迁移 SQL 在自动化里从没跑过"的证据缺口。**⚠️ 未改动**：§一 / §二 / §三 / §五 / §六 / §八 / §九 的正文与 §四 R1~R5 的记录。 |
 | v1.5 | 2026-10-05 | **§2.1 现网核验首次真机执行，抓到一批"文档假设与现网实际不符"的判据。**<br>**实测事实**（用 §2.1 原命令对现网 `klearvoy_db`，2026-10-05）：`MAX(version) = 12`、记账 12 条（`V1` BASELINE + `V2~V12` 全 `success=1`）、业务表 **16 张**。即现网停在 **`V12`**（合法健康的中间态），**离 `V21` 差 9 个迁移**。<br>**改动**：<br>① §三 判定表两行去硬编码 —— 「表数停在 12」改为「`MAX(version) < 21`，或表数少于 27」（**`MAX(version)` 是唯一判据**，写死版本号会让下次过期）；「表数量 ≠ 27」补注「判据是与 `EXPECTED_BUSINESS_TABLES` 对齐、不是硬编码 27」。<br>② §三 新增 **补记**：记本次实测读数 + `V13~V21` 九个待跑迁移逐个说明（仅 `V21` 破坏性）+ **本次最重要的结论「硬顺序」** —— 必须先发版跑完 `V13~V21` 才能切 `validate`。依据：实体层 **27 个 `@Table` 映射** vs 现网 **16 张**表，缺的 11 张正是 `V13`/`V14` 建的 ⇒ 提前切 `validate` 会因"表/列不存在"抛 `SchemaManagementException`、**服务起不来**。<br>③ §5.3 去掉写死的「`applied 20 migrations`」改为 `N` 并补注（本次预期 `applied 9 migrations`；以 `now at version v21` 与 `MAX(version)=21` 为准）—— 避免"数字不对看起来像故障"。<br>**同批更正**：`优化点.md` v2.98 的「生产若已应用到 `V20`，只待跑 `V21`」前提不成立；该行按"历史陈述不回改"保留原文，由 `优化点.md` **v3.00** 追加更正。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 / §六 / §八 / §九 的正文（历史记录与设计论述）。 |
 | v1.6 | 2026-10-05 | **本手顺执行完毕（A5 / OP-75 关闭）：发版跑到 `V21` → 核验 → 切 `validate`，三步全绿；并记录一起 V14 自愈建表的事故修复。**<br>**起因**：v1.5 核验得出「硬顺序」——必须先发版跑完 `V13~V21` 才能切 `validate`；本轮把三步一次做完。**真机读数**：发版 `Successfully applied 7 migrations … now at version v21`、`readiness {"db":"UP","oss":"UP"}`、服务 `active`、`SHOW TABLES` **28 行**（27 业务 + 1 记账）；核验 `MAX(version)=21`、`success=1` **21 条**、`success=0` **0 条**、`products` 209 / `product_images` 208（9 列含 `variant_id`）/ `product_variants` 350；切 `validate` 后 `Successfully validated 22 migrations`、`Started … in 33.269 seconds`、**无 `SchemaManagementException`**、`DdlAutoProductionCheck` 切换后**无新增 WARN**；冒烟六页全 200、`127.0.0.1` 命中 0。<br>**新增 §5.5「切换执行结果」**（已执行的事实记录，§5.1~§5.4 是本轮走过的路径）。<br>**改动**：① §五 新增 **§5.5** 记本次四步读数 + 事故修复；② 顶部进度块标「已执行完毕」；③ §六 回滚口径更正（默认值已切 `validate` ⇒ 删环境变量后**落回 `validate`**、不再回到 `update`；要重开双轨必须显式设 `update`）；④ §七 标「已完成」并注明本节的 `git commit`/`push` 由主理人执行、本任务不做 git 操作。<br>**⚠️ 过程中的事故（方案 A 修复）**：首次发版失败于 `Table 'klearvoy_db.product_images' doesn't exist` —— 现网 `V1` 走 BASELINE（只打标记不建表）而该表**从来不存在**，dev 从 `V1` 全量跑起却真建了它 ⇒ 表集合不一致、dev 绿现网红。修法：在 `V14__extend_products_and_relations.sql` 的 `ALTER TABLE product_images` 前补 `CREATE TABLE IF NOT EXISTS`（与 `V1` 逐字一致，自愈）+ 手工补完现网 `V14` 剩余语句 + `flyway repair` + 手工修 `flyway_schema_history`（删 `V13` 的 `type='DELETE'` 墓碑行、INSERT `V14` 成功记录 checksum `839996392`）；scratch 库 `V1~V21` 全量跑绿且 `V14` checksum 与现网**完全一致**（闭环）。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 备份命令 / §八 / §九 的正文（历史记录与设计论述）；§5.5 为新增，不覆盖任何历史读数。 |
+| v1.7 | 2026-10-06 | **文档精简：原独立文档《Flyway-迁移准备报告》整份并入 §2.3.1**（保留其独有结论——备份为 UTF-16LE 不可作 V1 基线、12 张表列/表级零漂移对照、V1 生成命令、移除 `spring.jpa.defer-datasource-initialization` 的理由、演练产物路径），该独立文档已删除；「关联文档」去掉失效链接。 |

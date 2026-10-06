@@ -223,21 +223,22 @@ klearvoy-main/
 │   └── README.md              # 👉 前端详细文档
 │
 ├── docs/                       # 项目文档
-│   ├── Klearvoy-项目优化审核报告.md
-│   ├── Klearvoy-项目深度审查报告-2026-09-14.md
-│   ├── design/                 # 设计稿（products-redesign-mockup.html）
+│   ├── design/                 # 产品表重规划设计集（PRD / system_design / 导入报告 / 映射表 / mermaid / 设计稿）
 │   └── handbook/               # 中文手顺与跟踪表（原 docx/，2026-09-18 改名）
 │       ├── 优化点.md             # 唯一跟踪表（OP-nn，只列未完成）
-│       ├── 优化点-已完成归档.md    # 历史冻结：89 条已完成条目 + v1.0~v2.64 修订记录
-│       ├── 未完成任务清单-2026-09-18.md  # 未完成面视图（人工/待拍板/等素材）
-│       ├── 技术选型方案.md
-│       ├── 项目架构与启停手顺.md
+│       ├── 优化点-已完成归档.md    # 历史冻结：已完成条目 + 历史修订记录
+│       ├── 未完成任务清单-2026-09-18.md        # 未完成面视图（还剩什么）
+│       ├── 未完成任务清单-2026-09-18-历史归档.md # 历史冻结（已解除项的证据）
+│       ├── 待准备材料清单-2026-10-05.md        # 行动版视图（需要你准备什么）
 │       ├── 本地启动与测试手顺.md
-│       ├── 架构评估与改进建议.md
-│       ├── Flyway-迁移准备报告.md
-│       ├── 部署手顺.md           # 唯一部署手册（Ubuntu 26.04）
+│       ├── 部署手顺.md                        # 唯一部署手册（Ubuntu 26.04）
+│       ├── 上线脚本使用手顺.md                # deploy/release.{ps1,sh}
+│       ├── Flyway现网核验与ddl-auto切换手顺.md
+│       ├── Flyway迁移脚本模板与规范.md
+│       ├── 迁移半途失败恢复手顺.md
 │       ├── DBX连接线上数据库手顺.md
-│       └── Git提交推送手顺.md
+│       ├── Git提交推送手顺.md
+│       └── 图片存储迁移方案.md
 │
 ├── .gitleaks.toml              # 凭据扫描规则（防密钥入仓）
 ├── .pre-commit-config.yaml     # 提交前钩子
@@ -252,9 +253,9 @@ klearvoy-main/
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
 - **[评审报告](./deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
-- **[架构评估与改进建议](./docs/handbook/架构评估与改进建议.md)** — 现状架构、S0–S6 改进清单、路线图与开放项
+- **[架构评审总报告](./deliverables/gstack/Klearvoy-架构评审总报告-2026-09-23.md)** — 48 条问题清单、六维评估、P0/P1/P2 方案与开放项（O1–O7）拍板记录
 - **[本地启动与测试手顺](./docs/handbook/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
-- **[Flyway 迁移准备报告](./docs/handbook/Flyway-迁移准备报告.md)** — 建表策略迁移演练与上线窗口执行清单
+- **[Flyway 现网核验与 ddl-auto 切换手顺](./docs/handbook/Flyway现网核验与ddl-auto切换手顺.md)** — 迁移核验、切换与回滚（含接入前基线演练结论）
 
 ---
 
@@ -316,4 +317,4 @@ docs: update backend API endpoint descriptions
 ## 📞 联系
 
 - 官网：<https://www.klearvoy.com>
-- 项目文档：见 [docs/](./docs/)（评审报告与设计稿）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）
+- 项目文档：见 [docs/](./docs/)（产品表重规划设计集）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）；评审类报告在 [deliverables/gstack/](./deliverables/gstack/)
