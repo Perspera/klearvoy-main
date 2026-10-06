@@ -118,3 +118,7 @@ coverage/
 # 2026 导入图文对照表：内嵌 208 张 base64 缩略图（≈6MB），是按需重生成的人工校验工具，
 # 不版本化（仓库有"阻止 >2MB 大文件"政策）。用 `node scripts/import-2026-products.mjs --dry-run` 重生成。
 docs/design/image-contact-sheet.html
+
+# graphify 图谱产物（graph.json / graph.html / GRAPH_REPORT.md 与中间切片）。
+# 由 `graphify . --update` 就地重建，属生成物、不入仓；扫描范围见 .graphifyignore。
+graphify-out/
