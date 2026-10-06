@@ -223,6 +223,7 @@ klearvoy-main/
 │   └── README.md              # 👉 前端详细文档
 │
 ├── docs/                       # 项目文档
+│   ├── 项目骨架速览.md          # 新会话开场读物（三条架构约束 / 前后端契约位置 / 六个认知坑）
 │   ├── design/                 # 产品表重规划设计集（PRD / system_design / 导入报告 / 映射表 / mermaid / 设计稿）
 │   └── handbook/               # 中文手顺与跟踪表（原 docx/，2026-09-18 改名）
 │       ├── 优化点.md             # 唯一跟踪表（OP-nn，只列未完成）
@@ -317,4 +318,4 @@ docs: update backend API endpoint descriptions
 ## 📞 联系
 
 - 官网：<https://www.klearvoy.com>
-- 项目文档：见 [docs/](./docs/)（产品表重规划设计集）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）；评审类报告在 [deliverables/gstack/](./deliverables/gstack/)
+- 项目文档：先看 [docs/项目骨架速览.md](./docs/项目骨架速览.md)（新会话开场读物），再按需查 [docs/design/](./docs/design/)（产品表重规划设计集）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）；评审类报告在 [deliverables/gstack/](./deliverables/gstack/)
