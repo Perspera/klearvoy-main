@@ -1,7 +1,7 @@
 # Flyway 迁移脚本编写模板与规范
 
 > **基线**：`main` @ `238a967` · 适用于 `klearvoy-backend/src/main/resources/db/migration/`
-> **配套文档**：[Flyway 现网核验与 ddl-auto 切换手顺](./Flyway现网核验与ddl-auto切换手顺.md) · [Flyway-迁移准备报告](./Flyway-迁移准备报告.md)
+> **配套文档**：[Flyway 现网核验与 ddl-auto 切换手顺](./Flyway现网核验与ddl-auto切换手顺.md)（含 §2.3.1 接入前的基线演练结论）
 > **定位**：选定"保留并推进 Flyway"后，这是日常改表的唯一操作入口。
 
 ---
@@ -160,3 +160,4 @@ git add -A; git commit -m "feat(backend): 产品增加净重字段并补 V2 迁�
 |---|---|---|
 | v1.0 | 2026-09（基线 `238a967`） | 首版：四条铁律、命名规范、5 类模板、执行流程、实体同步约束、常见错误对照 |
 | v1.1 | 2026-09-27 | 版本指针 `V11` → **`V12`**（新增 `V12__add_default_sort_indexes.sql`，架构评审 P0-3：三张内容表默认排序索引）；下一个版本号改为 `V13` |
+| v1.2 | 2026-10-06 | 「配套文档」去掉已删除的《Flyway-迁移准备报告》，改指《Flyway 现网核验与 ddl-auto 切换手顺》§2.3.1（接入前基线演练结论）。 |

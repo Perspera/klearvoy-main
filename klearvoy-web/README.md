@@ -549,9 +549,7 @@ style:   格式化 / CSS 微调（不含逻辑）
 - 后端 API 文档：[klearvoy-backend README](../klearvoy-backend/README.md)
 - 设计规范：[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)
 - 中文深度文档（`docs/handbook/`）：
-  - [项目架构与启停手顺](../docs/handbook/项目架构与启停手顺.md)
-  - [技术选型方案](../docs/handbook/技术选型方案.md)
   - [本地启动与测试手顺](../docs/handbook/本地启动与测试手顺.md)
-  - [架构评估与改进建议](../docs/handbook/架构评估与改进建议.md)
   - [部署手顺](../docs/handbook/部署手顺.md)（唯一部署手册：Ubuntu 26.04 · 含前端构建与 PM2 部署）
-- 评审报告：[优化审核报告](../deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）
+- 架构与技术栈现状：[CODE_WIKI.md](../CODE_WIKI.md)（原《技术选型方案》《项目架构与启停手顺》已并入并删除）
+- 评审报告：[优化审核报告](../deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md) · [架构评审总报告](../deliverables/gstack/Klearvoy-架构评审总报告-2026-09-23.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）
