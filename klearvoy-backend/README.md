@@ -722,13 +722,10 @@ location /api/ {
 - 项目总览：[根目录 README](../README.md)
 - 前端文档：[klearvoy-web README](../klearvoy-web/README.md)
 - 中文深度文档（`docs/handbook/`）：
-  - [项目架构与启停手顺](../docs/handbook/项目架构与启停手顺.md)
-  - [技术选型方案](../docs/handbook/技术选型方案.md)
   - [本地启动与测试手顺](../docs/handbook/本地启动与测试手顺.md)
-  - [架构评估与改进建议](../docs/handbook/架构评估与改进建议.md)
-  - [Flyway-迁移准备报告](../docs/handbook/Flyway-迁移准备报告.md)
-  - [Flyway 现网核验与 ddl-auto 切换手顺](../docs/handbook/Flyway现网核验与ddl-auto切换手顺.md)
+  - [Flyway 现网核验与 ddl-auto 切换手顺](../docs/handbook/Flyway现网核验与ddl-auto切换手顺.md)（含接入前基线演练结论）
   - [Flyway 迁移脚本模板与规范](../docs/handbook/Flyway迁移脚本模板与规范.md)
   - [优化点跟踪表（OP-nn）](../docs/handbook/优化点.md)
   - [部署手顺](../docs/handbook/部署手顺.md)（唯一部署手册：Ubuntu 26.04 · 含表结构/防火墙/域名与 HTTPS）
-- 评审报告：[优化审核报告](../deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）
+- 架构与技术栈现状：[CODE_WIKI.md](../CODE_WIKI.md)（原《技术选型方案》《项目架构与启停手顺》已并入并删除）
+- 评审报告：[优化审核报告](../deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md) · [架构评审总报告](../deliverables/gstack/Klearvoy-架构评审总报告-2026-09-23.md) · [优化点跟踪表](../docs/handbook/优化点.md)（唯一跟踪表；原《优化执行记录-第二轮》与五份分页清单已归档收拢为其中 §11）

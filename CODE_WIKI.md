@@ -147,6 +147,17 @@ devDependencies：`@types/node ^20`、`@types/react ^19`、`@types/react-dom ^19
 
 > 注：`AGENTS.md` 显式警告 Next.js 16 存在破坏性变更，编码前需参考 `node_modules/next/dist/docs/`。
 
+### 3.3 选型理由（原《技术选型方案》并入，2026-10-06）
+
+> 本节原为独立文档 `docs/handbook/技术选型方案.md`；2026-10-06 文档精简时**并入本节，该独立文档已删除**。它的技术栈清单、目录结构、数据库设计、核心功能各节与本文 §3.1/§3.2/§4/§5/§7 重复，且版本号已过期（曾记 jjwt `0.12.3`、React Hook Form、Critters、客户端直传 OSS 等已删项），故**只保留独有内容——选型理由**。原 §10「技术债务与未来规划」的待办已由 [`优化点.md`](./docs/handbook/优化点.md) 承接（其中"登录限流""单元测试覆盖"均已落地），不随本节保留。
+
+- **Next.js 16**：Turbopack 开发热更新快；App Router 支持布局嵌套与 loading/error 边界；关键页 SSR/SSG；内置 `next/image`（AVIF/WebP 转换、远程图优化）。⚠️ Next 16 有破坏性变更，编码前参考 `node_modules/next/dist/docs/`。
+- **Tailwind CSS 4**：CSS-first 零配置（`@theme` 指令统一设计 Token，无 `tailwind.config.js`）；实用优先，减少自定义 CSS；原生 dark mode 适配后台暗色主题。
+- **Spring Boot 3.5**：企业级生态成熟；表结构交 **Flyway** 迁移管理（`db/migration/` 是建表唯一真相）；Spring Security 无状态 JWT + RBAC；全局异常拦截统一响应格式。
+- **MySQL 8 + JPA**：结构化业务数据；**字典表设计**（材质/安装方式等枚举走字典表，避免大文本重复存储）；Entity 与库结构一致性由 `ddl-auto=validate` 在启动时兜底（见 §8.2）。
+- **JWT（jjwt 0.12）**：无状态、服务端不维护 Session；HMAC-SHA256 签名、Claims 携带角色；Token 24h 过期（`jwt.expiration=86400000`），平衡安全与体验。
+- **阿里云 OSS**：图片/文件托管；上传走**服务端中转**（客户端直传预签名链路已于 2026-09-20 整体删除，见 §7）；私有桶承载敏感文档（未配则 fail-closed 拒传）。
+
 ---
 
 ## 4. 目录结构总览
@@ -1516,7 +1527,7 @@ location /api/ {
 - 前端详细：[klearvoy-web/README.md](./klearvoy-web/README.md)
 - 设计系统：[klearvoy-web/DESIGN_SYSTEM.md](./klearvoy-web/DESIGN_SYSTEM.md)
 - AI 编码规则：[klearvoy-web/AGENTS.md](./klearvoy-web/AGENTS.md)、[klearvoy-web/CLAUDE.md](./klearvoy-web/CLAUDE.md)
-- 中文深度文档：[docs/handbook/](./docs/handbook/)（技术选型方案、项目架构与启停手顺、本地启动与测试手顺、Flyway 三篇、部署手顺、DBX 连接线上数据库手顺、Git 提交推送手顺）
+- 中文深度文档：[docs/handbook/](./docs/handbook/)（本地启动与测试手顺、部署手顺、上线脚本使用手顺、Flyway 三篇、DBX 连接线上数据库手顺、Git 提交推送手顺、图片存储迁移方案）
 - 服务器环境：[memory/server-environment.md](./memory/server-environment.md)
 
 ---
