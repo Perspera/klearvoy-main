@@ -1,3 +1,5 @@
+import type { LocaleMessages } from './types';
+
 export default {
   nav: {
     home: '首页',
@@ -590,4 +592,4 @@ export default {
     subtitle: '来自 Klearvoy 的产品发布、展会与公司动态。',
     viewAll: '查看全部动态',
   },
-};
+} satisfies LocaleMessages;

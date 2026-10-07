@@ -1,3 +1,5 @@
+import type { LocaleMessages } from './types';
+
 export default {
   nav: {
     home: 'Inicio',
@@ -118,29 +120,29 @@ export default {
   // privacy/cookieConsent：法律文本暂以英文为回退文案（i18next fallbackLng 同效），
   // 机翻不可靠；翻译就绪后在此覆盖为对应语言。
   privacy: {
-    title: 'Privacy Policy',
-    updated: 'Last updated: September 2026',
-    intro: 'This policy explains what personal data Klearvoy collects through this website and how we use it.',
-    collectionTitle: '1. What We Collect',
-    collectionBody: 'Contact and download forms: your name, email address, company and message. Trade account registration: the business details you submit (name, email, phone, company, country, position). Server logs: IP address and request metadata, kept for security and rate limiting.',
-    useTitle: '2. How We Use It',
-    useBody: 'We use your information only to respond to inquiries, provide requested documents and quotations, manage your trade account, and protect the site against abuse. We do not sell your personal data.',
-    cookiesTitle: '3. Cookies and Analytics',
-    cookiesBody: 'We set a language-preference cookie so the site remembers your language. With your consent, Google Analytics helps us understand aggregate site usage. Declining analytics does not affect any site function.',
-    shareTitle: '4. Data Sharing and Storage',
-    shareBody: 'Data is stored on our application servers and on the object-storage provider (Alibaba Cloud OSS) that delivers images and documents. We share data only with these service providers to operate the site, or where required by law.',
-    retentionTitle: '5. Retention',
-    retentionBody: 'Inquiries and account records are kept while your account is active or as needed to provide services. You may request deletion at any time.',
-    rightsTitle: '6. Your Rights',
-    rightsBody: 'You may request access to, correction of, or deletion of your personal data by emailing info@klearvoy.com. We respond to verified requests within 30 days.',
-    contactTitle: '7. Contact',
-    contactBody: 'Questions about this policy can be sent to info@klearvoy.com.',
+    title: 'Política de Privacidad',
+    updated: 'Última actualización: septiembre de 2026',
+    intro: 'Esta política explica qué datos personales recopila Klearvoy a través de este sitio web y cómo los utilizamos.',
+    collectionTitle: '1. Qué recopilamos',
+    collectionBody: 'Formularios de contacto y descarga: su nombre, correo electrónico, empresa y mensaje. Registro de cuenta comercial: los datos de empresa que nos envía (nombre, correo, teléfono, empresa, país, cargo). Registros del servidor: dirección IP y metadatos de la solicitud, conservados por seguridad y para limitar la tasa de peticiones.',
+    useTitle: '2. Cómo los utilizamos',
+    useBody: 'Utilizamos su información únicamente para responder a consultas, facilitar los documentos y presupuestos solicitados, gestionar su cuenta comercial y proteger el sitio frente a usos abusivos. No vendemos sus datos personales.',
+    cookiesTitle: '3. Cookies y analítica',
+    cookiesBody: 'Instalamos una cookie de preferencia de idioma para recordar el idioma elegido. Con su consentimiento, Google Analytics nos ayuda a comprender el uso agregado del sitio. Rechazar la analítica no afecta a ninguna función del sitio.',
+    shareTitle: '4. Cesión y almacenamiento de datos',
+    shareBody: 'Los datos se almacenan en nuestros servidores de aplicaciones y en el proveedor de almacenamiento de objetos (Alibaba Cloud OSS) que entrega las imágenes y los documentos. Solo compartimos datos con estos proveedores de servicios para operar el sitio o cuando la ley lo exija.',
+    retentionTitle: '5. Conservación',
+    retentionBody: 'Las consultas y los registros de cuenta se conservan mientras su cuenta esté activa o durante el tiempo necesario para prestar los servicios. Puede solicitar su eliminación en cualquier momento.',
+    rightsTitle: '6. Sus derechos',
+    rightsBody: 'Puede solicitar el acceso, la rectificación o la supresión de sus datos personales escribiendo a info@klearvoy.com. Respondemos a las solicitudes verificadas en un plazo de 30 días.',
+    contactTitle: '7. Contacto',
+    contactBody: 'Las preguntas sobre esta política pueden enviarse a info@klearvoy.com.',
   },
   cookieConsent: {
-    message: 'We use a language-preference cookie and, with your consent, anonymous analytics (Google Analytics).',
-    accept: 'Accept',
-    decline: 'Decline',
-    learnMore: 'Privacy Policy',
+    message: 'Utilizamos una cookie de preferencia de idioma y, con su consentimiento, analítica anónima (Google Analytics).',
+    accept: 'Aceptar',
+    decline: 'Rechazar',
+    learnMore: 'Política de Privacidad',
   },
   notFound: {
     title: 'Página No Encontrada',
@@ -589,4 +591,4 @@ export default {
     subtitle: 'Novedades de producto, ferias y noticias de Klearvoy.',
     viewAll: 'Ver todas las noticias',
   },
-};
+} satisfies LocaleMessages;

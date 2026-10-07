@@ -1,3 +1,5 @@
+import type { LocaleMessages } from './types';
+
 export default {
   nav: {
     home: 'דף הבית',
@@ -118,29 +120,29 @@ export default {
   // privacy/cookieConsent：法律文本暂以英文为回退文案（i18next fallbackLng 同效），
   // 机翻不可靠；翻译就绪后在此覆盖为对应语言。
   privacy: {
-    title: 'Privacy Policy',
-    updated: 'Last updated: September 2026',
-    intro: 'This policy explains what personal data Klearvoy collects through this website and how we use it.',
-    collectionTitle: '1. What We Collect',
-    collectionBody: 'Contact and download forms: your name, email address, company and message. Trade account registration: the business details you submit (name, email, phone, company, country, position). Server logs: IP address and request metadata, kept for security and rate limiting.',
-    useTitle: '2. How We Use It',
-    useBody: 'We use your information only to respond to inquiries, provide requested documents and quotations, manage your trade account, and protect the site against abuse. We do not sell your personal data.',
-    cookiesTitle: '3. Cookies and Analytics',
-    cookiesBody: 'We set a language-preference cookie so the site remembers your language. With your consent, Google Analytics helps us understand aggregate site usage. Declining analytics does not affect any site function.',
-    shareTitle: '4. Data Sharing and Storage',
-    shareBody: 'Data is stored on our application servers and on the object-storage provider (Alibaba Cloud OSS) that delivers images and documents. We share data only with these service providers to operate the site, or where required by law.',
-    retentionTitle: '5. Retention',
-    retentionBody: 'Inquiries and account records are kept while your account is active or as needed to provide services. You may request deletion at any time.',
-    rightsTitle: '6. Your Rights',
-    rightsBody: 'You may request access to, correction of, or deletion of your personal data by emailing info@klearvoy.com. We respond to verified requests within 30 days.',
-    contactTitle: '7. Contact',
-    contactBody: 'Questions about this policy can be sent to info@klearvoy.com.',
+    title: 'מדיניות פרטיות',
+    updated: 'עדכון אחרון: ספטמבר 2026',
+    intro: 'מדיניות זו מסבירה איזה מידע אישי Klearvoy אוספת דרך אתר זה וכיצד אנו משתמשים בו.',
+    collectionTitle: '1. מה אנו אוספים',
+    collectionBody: 'טפסי יצירת קשר והורדה: שמך, כתובת הדוא"ל, החברה והודעה. רישום חשבון עסקי: פרטי החברה שאתה מוסר (שם, דוא"ל, טלפון, חברה, מדינה, תפקיד). יומני שרת: כתובת IP ומטא-נתונים של הבקשה, הנשמרים מטעמי אבטחה והגבלת קצב בקשות.',
+    useTitle: '2. כיצד אנו משתמשים במידע',
+    useBody: 'אנו משתמשים במידע שלך רק כדי להשיב לפניות, לספק מסמכים והצעות מחיר מבוקשות, לנהל את החשבון העסקי שלך ולהגן על האתר מפני שימוש לרעה. איננו מוכרים את המידע האישי שלך.',
+    cookiesTitle: '3. קובצי Cookie וניתוח נתונים',
+    cookiesBody: 'אנו מגדירים קובץ Cookie להעדפת שפה כדי שהאתר יזכור את השפה שבחרת. בהסכמתך, Google Analytics מסייע לנו להבין את השימוש הכולל באתר. סירוב לניתוח נתונים אינו פוגע באף תפקוד של האתר.',
+    shareTitle: '4. שיתוף ואחסון מידע',
+    shareBody: 'המידע נשמר בשרתי האפליקציה שלנו ובספק אחסון האובייקטים (Alibaba Cloud OSS) המספק את התמונות והמסמכים. אנו משתפים מידע רק עם ספקי שירות אלה לצורך הפעלת האתר או כאשר החוק מחייב זאת.',
+    retentionTitle: '5. תקופת שמירה',
+    retentionBody: 'פניות ורישומי חשבון נשמרים כל עוד החשבון שלך פעיל או ככל הנדרש לאספקת השירותים. באפשרותך לבקש מחיקה בכל עת.',
+    rightsTitle: '6. הזכויות שלך',
+    rightsBody: 'באפשרותך לבקש עיון, תיקון או מחיקה של המידע האישי שלך בדוא"ל לכתובת info@klearvoy.com. אנו משיבים לבקשות מאומתות בתוך 30 יום.',
+    contactTitle: '7. יצירת קשר',
+    contactBody: 'שאלות בנוגע למדיניות זו ניתן לשלוח לכתובת info@klearvoy.com.',
   },
   cookieConsent: {
-    message: 'We use a language-preference cookie and, with your consent, anonymous analytics (Google Analytics).',
-    accept: 'Accept',
-    decline: 'Decline',
-    learnMore: 'Privacy Policy',
+    message: 'אנו משתמשים בקובץ Cookie להעדפת שפה, ובהסכמתך, בניתוח נתונים אנונימי (Google Analytics).',
+    accept: 'אישור',
+    decline: 'דחייה',
+    learnMore: 'מדיניות פרטיות',
   },
   notFound: {
     title: 'הדף לא נמצא',
@@ -589,4 +591,4 @@ export default {
     subtitle: 'השקות מוצרים, תערוכות ועדכוני חברה מ-Klearvoy.',
     viewAll: 'לכל החדשות',
   },
-};
+} satisfies LocaleMessages;
