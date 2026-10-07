@@ -18,7 +18,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "PASSWORD_REQUIRED")
-    @Size(min = 6, message = "PASSWORD_TOO_SHORT")
+    @Size(min = 12, message = "PASSWORD_TOO_SHORT")
     private String password;
 
     @NotBlank(message = "NAME_REQUIRED")
