@@ -30,8 +30,11 @@
  *
  * ⚠️ 本脚本**不判断"这个 AK 是不是真的"**（无法离线判断）。它的判据是两件事：
  *     ① **位置**：凭据文件出现在"绝不该出现的地方"（入仓的路径）；
- *     ② **形态**：任何被跟踪文件里出现 `LTAI` + >=12 位字母数字，且不是显式白名单的
- *        测试占位符 —— 就报红，让人去确认。
+ *     ② **形态**：任何被跟踪文件里出现 `LTAI` + >=12 位字母数字，且**既不等于已知固定值**
+ *        （`AK_SHAPE_KNOWN_VALUES`，如单测夹具 `LTAI` + `exampleKeyId` 人造后缀），
+ *        **也不在整文件白名单里** —— 就报红，让人去确认。
+ *        ⚠️ 两层豁免的分工（2026-10-07 收窄）：**整文件白名单只剩守卫自身**；
+ *        单测夹具改由「已知固定值」按**值**豁免 —— 按值比按文件紧（文件重新纳入扫描）。
  *
  * ## 为什么不能只放 CI
  *
@@ -89,6 +92,43 @@ const FORBIDDEN_TRACKED_PATHS = [
 const AK_SHAPE = /\bLTAI[0-9A-Za-z]{12,}/g;
 
 /**
+ * 「已知固定值」——**恰好全等**于这些串的命中不算残留。
+ *
+ * ## 为什么需要这一层，而不是把文件加进下面的 `AK_SHAPE_ALLOWLIST`
+ *
+ * 本仓的测试夹具统一用 `LTAI` + `exampleKeyId` 这类**人造后缀**造"看起来非空但无效"的凭据
+ * （用来验证 prod 的 fail-fast 守卫）。**同一个串会同时出现在单测源码与文档/日志的散文里**
+ * （2026-10-07 实测：全仓只有 `LTAI0exampleKeyId00` 这一个值，14 处，散在 4 个文件）。
+ * 用文件级白名单要逐个登记、而且会把**整个文件**放行 —— 那个文件将来真出现别的 AK 形态也扫不到。
+ * 换成"已知固定值"后只放行**这一个串**，其余照旧报红。这与凭据面的既有收窄取向一致
+ * （`.gitleaks.toml` 那条也是从「整目录豁免」收窄为「已知固定值 + 占位符形态」）。
+ *
+ * ⚠️ 判据是**全等**（`===`），不是前缀、不是包含 —— 差一个字符就照旧报红，
+ *    免得"豁免"在无人察觉时变宽（自检里有反向用例钉住这条）。
+ * ⚠️ 每条必须写 `reason`（自检会查，防空转：变成"无理由豁免"就失去意义）。
+ * ⚠️ 这里写**字面量**而不是像自检固件那样分段拼接：它是一份**登记表**，
+ *    必须能被 `grep` 到才有维护价值；本文件自身在 `AK_SHAPE_ALLOWLIST` 里，不会因此自报。
+ */
+const AK_SHAPE_KNOWN_VALUES = [
+  {
+    value: 'LTAI0exampleKeyId00',
+    reason:
+      '单测夹具（`LTAI` + `exampleKeyId` 人造后缀），用于验证 prod fail-fast 守卫；' +
+      '同一串在文档 / 工作日志里被散文引用',
+  },
+];
+const KNOWN_VALUE_SET = new Set(AK_SHAPE_KNOWN_VALUES.map((v) => v.value));
+
+/**
+ * 从**一行文本**里挑出"该报的"AK 形态（剥掉已知固定值）。
+ * 抽成纯函数是为了让扫描与自检**共用同一份判据** —— 自检若自己复述一遍实现，
+ * 两处会漂移，而漂移的那一侧永远是自检（于是自检报绿、扫描报红，或反过来）。
+ */
+function residualAkShapesInLine(line) {
+  return (line.match(AK_SHAPE) || []).filter((raw) => !KNOWN_VALUE_SET.has(raw));
+}
+
+/**
  * 允许出现 `LTAI` 形态的白名单（**必须是"(文件, 理由)"配对**，不是"整目录豁免"）。
  * 整目录豁免（如 `.gitleaks.toml` 里的 `^docs/`）会让藏进这些目录的凭据一起躲过扫描，
  * 所以这里逐文件登记，且每条都写清为什么它安全。
@@ -101,15 +141,14 @@ const SELF = 'scripts/check-credential-residue.mjs';
 const AK_SHAPE_ALLOWLIST = [
   {
     file: SELF,
-    reason: '本守卫自身：定义 AK 形态 + 自检固件 + 注释示例，必须示范"看着像 AK"的串',
+    reason:
+      '本守卫自身：定义 AK 形态 + 已知固定值登记表 + 自检固件 + 注释示例，必须示范"看着像 AK"的串',
   },
-  {
-    // 单测里用 `LTAI` + 人造后缀 这类**占位符**构造"看起来非空但无效"的凭据，
-    // 用来验证 prod profile 下的 fail-fast 守卫（OssCredentialProductionCheck）。
-    // 它不是真 AK：后缀是刻意写死的人造串。
-    file: 'klearvoy-backend/src/test/java/com/klearvoy/config/OssCredentialProductionCheckTest.java',
-    reason: '单测占位符（LTAI + 人造后缀），用于验证 prod fail-fast 守卫',
-  },
+  // ⚠️ 2026-10-07：这里原先还有一条
+  //   `klearvoy-backend/src/test/java/com/klearvoy/config/OssCredentialProductionCheckTest.java`
+  //   （理由：该单测用 `LTAI` + 人造后缀构造占位符）。**已撤掉** —— 它的 9 处命中全是同一个
+  //   `LTAI0exampleKeyId00`，现在由 `AK_SHAPE_KNOWN_VALUES` 按**值**豁免。按值豁免比按**文件**
+  //   豁免更紧：那个文件重新纳入扫描，将来真出现别的 AK 形态会被报出来。
 ];
 
 /**
@@ -183,16 +222,20 @@ function scanTrackedForAkShape(repoRoot, tracked) {
     if (!text.includes('LTAI')) continue;
 
     const allow = AK_SHAPE_ALLOWLIST.find((a) => a.file === rel);
+    if (allow) continue; // 整个文件在白名单里
+
     const lines = text.split('\n');
     for (let i = 0; i < lines.length; i += 1) {
-      const m = lines[i].match(AK_SHAPE);
-      if (!m) continue;
-      if (allow) continue; // 整个文件在白名单里
-      hits.push({
-        file: rel,
-        line: i + 1,
-        sample: m[0].slice(0, 8) + '…', // 只留前 8 位，避免守卫自己成为泄漏点
-      });
+      // ⚠️ 用 `residualAkShapesInLine`（遍历该行**全部**命中）而不是只看第一个：
+      //    一行里若同时出现「已知占位符 + 真形态」，只取第一个会因为跳过占位符而把真形态
+      //    一起漏掉 —— 那是**假绿**（自检里有反向用例钉住）。
+      for (const raw of residualAkShapesInLine(lines[i])) {
+        hits.push({
+          file: rel,
+          line: i + 1,
+          sample: raw.slice(0, 8) + '…', // 只留前 8 位，避免守卫自己成为泄漏点
+        });
+      }
     }
   }
   return hits;
@@ -270,6 +313,27 @@ function selfTest() {
   check(
     '白名单每条都写了理由',
     AK_SHAPE_ALLOWLIST.every((a) => typeof a.reason === 'string' && a.reason.length > 5),
+  );
+
+  // 6b) 已知固定值登记表：每条必须带 reason（同上，防空转）
+  check(
+    '已知固定值每条都写了理由',
+    AK_SHAPE_KNOWN_VALUES.every((v) => typeof v.reason === 'string' && v.reason.length > 5),
+  );
+
+  // 6c) 已知固定值是**全等**豁免，不是前缀/包含 —— 差一个字符必须照旧报红
+  const known = AK_SHAPE_KNOWN_VALUES[0].value;
+  check('已知固定值不被报', residualAkShapesInLine(`id = ${known}`).length === 0);
+  check(
+    '已知固定值 +1 字符仍被报（判据是全等，不是前缀）',
+    residualAkShapesInLine(`id = ${known}0`).length === 1,
+  );
+
+  // 6d) 同一行「已知值 + 真形态」时，真形态**不许被漏掉**
+  //     （只取该行第一个命中的写法会漏 —— 这是本次改动最容易引入的假绿）
+  check(
+    '同行「已知值 + 真形态」不漏报',
+    residualAkShapesInLine(`a=${known} b=${'LTAI' + 'ABCDEFGHIJKLMN'}`).length === 1,
   );
 
   // 7) 禁用名单里的路径必须是**精确名**，不能含通配符（OP-57 的坑）
@@ -423,5 +487,6 @@ if (problems.length > 0) {
 
 console.log(
   `✓ 凭据残留守卫通过（扫描 ${tracked.length} 个跟踪文件，来源 ${sourceDesc}；` +
-    `禁用路径 ${FORBIDDEN_TRACKED_PATHS.length} 条均未入仓；AK 形态白名单 ${AK_SHAPE_ALLOWLIST.length} 条）`,
+    `禁用路径 ${FORBIDDEN_TRACKED_PATHS.length} 条均未入仓；` +
+    `AK 形态整文件白名单 ${AK_SHAPE_ALLOWLIST.length} 条 / 已知固定值 ${AK_SHAPE_KNOWN_VALUES.length} 条）`,
 );
