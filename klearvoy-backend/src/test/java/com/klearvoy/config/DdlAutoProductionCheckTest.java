@@ -21,6 +21,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -70,11 +71,13 @@ public class DdlAutoProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + update → 一条 ERROR，含当前取值与可照做的修复动作")
-    void prodWithUpdate_logsError() {
-        runWith("prod", "update");
+    @DisplayName("prod + update → fail-fast 抛出 IllegalStateException，且 ERROR 日志含当前取值与可照做的修复动作")
+    void prodWithUpdate_failsFast() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "update"));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
-        assertEquals(1, appender.list.size(), "应恰好一条告警");
+        assertEquals(1, appender.list.size(), "应恰好一条 ERROR 日志");
         ILoggingEvent event = appender.list.get(0);
         assertEquals(Level.ERROR, event.getLevel(), "必须是 ERROR（prod 下 ERROR 会另进 error 日志）");
         String message = event.getFormattedMessage();
@@ -85,22 +88,24 @@ public class DdlAutoProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + create-drop / none → 同样告警（none 连校验都不做，漂移会拖到运行时）")
-    void prodWithOtherValues_logsError() {
-        runWith("prod", "create-drop");
-        runWith("prod", "none");
+    @DisplayName("prod + create-drop / none → 同样 fail-fast 抛出（none 连校验都不做，漂移会拖到运行时）")
+    void prodWithOtherValues_failsFast() {
+        assertThrows(IllegalStateException.class, () -> runWith("prod", "create-drop"));
+        assertThrows(IllegalStateException.class, () -> runWith("prod", "none"));
 
-        assertEquals(2, appender.list.size());
+        assertEquals(2, appender.list.size(), "两次启动失败各应产生一条 ERROR 日志");
         assertEquals(Level.ERROR, appender.list.get(0).getLevel());
         assertEquals(Level.ERROR, appender.list.get(1).getLevel());
     }
 
     @Test
-    @DisplayName("prod + 该项取不到值 → 也告警（拿不到值比拿到 update 更该被看见）")
-    void prodWithMissingProperty_logsError() {
-        runWith("prod", null);
+    @DisplayName("prod + 该项取不到值 → 也 fail-fast 抛出（拿不到值比拿到 update 更该被看见）")
+    void prodWithMissingProperty_failsFast() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", null));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
-        assertEquals(1, appender.list.size());
+        assertEquals(1, appender.list.size(), "应恰好一条 ERROR 日志");
         assertEquals(Level.ERROR, appender.list.get(0).getLevel());
     }
 
