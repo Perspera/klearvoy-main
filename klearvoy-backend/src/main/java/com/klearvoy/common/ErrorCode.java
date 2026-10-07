@@ -27,7 +27,7 @@ public enum ErrorCode {
     EMAIL_REQUIRED       ("邮箱不能为空",             "Email is required"),
     EMAIL_INVALID        ("邮箱格式不正确",           "Invalid email format"),
     PASSWORD_REQUIRED    ("密码不能为空",             "Password is required"),
-    PASSWORD_TOO_SHORT   ("密码至少需要6位",          "Password must be at least 6 characters"),
+    PASSWORD_TOO_SHORT   ("密码至少需要12位",          "Password must be at least 12 characters"),
     NAME_REQUIRED        ("姓名不能为空",             "Name is required"),
     NAME_TOO_LONG        ("姓名长度不能超过100位",     "Name must be at most 100 characters"),
 
