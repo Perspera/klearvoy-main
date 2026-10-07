@@ -1,3 +1,5 @@
+import type { LocaleMessages } from './types';
+
 export default {
   nav: {
     home: 'Početna',
@@ -118,29 +120,29 @@ export default {
   // privacy/cookieConsent：法律文本暂以英文为回退文案（i18next fallbackLng 同效），
   // 机翻不可靠；翻译就绪后在此覆盖为对应语言。
   privacy: {
-    title: 'Privacy Policy',
-    updated: 'Last updated: September 2026',
-    intro: 'This policy explains what personal data Klearvoy collects through this website and how we use it.',
-    collectionTitle: '1. What We Collect',
-    collectionBody: 'Contact and download forms: your name, email address, company and message. Trade account registration: the business details you submit (name, email, phone, company, country, position). Server logs: IP address and request metadata, kept for security and rate limiting.',
-    useTitle: '2. How We Use It',
-    useBody: 'We use your information only to respond to inquiries, provide requested documents and quotations, manage your trade account, and protect the site against abuse. We do not sell your personal data.',
-    cookiesTitle: '3. Cookies and Analytics',
-    cookiesBody: 'We set a language-preference cookie so the site remembers your language. With your consent, Google Analytics helps us understand aggregate site usage. Declining analytics does not affect any site function.',
-    shareTitle: '4. Data Sharing and Storage',
-    shareBody: 'Data is stored on our application servers and on the object-storage provider (Alibaba Cloud OSS) that delivers images and documents. We share data only with these service providers to operate the site, or where required by law.',
-    retentionTitle: '5. Retention',
-    retentionBody: 'Inquiries and account records are kept while your account is active or as needed to provide services. You may request deletion at any time.',
-    rightsTitle: '6. Your Rights',
-    rightsBody: 'You may request access to, correction of, or deletion of your personal data by emailing info@klearvoy.com. We respond to verified requests within 30 days.',
-    contactTitle: '7. Contact',
-    contactBody: 'Questions about this policy can be sent to info@klearvoy.com.',
+    title: 'Politika privatnosti',
+    updated: 'Poslednje ažuriranje: septembar 2026.',
+    intro: 'Ova politika objašnjava koje lične podatke Klearvoy prikuplja putem ovog sajta i kako ih koristimo.',
+    collectionTitle: '1. Koje podatke prikupljamo',
+    collectionBody: 'Kontakt i formulari za preuzimanje: vaše ime, imejl adresa, kompanija i poruka. Registracija poslovnog naloga: podaci o kompaniji koje dostavljate (ime, imejl, telefon, kompanija, zemlja, pozicija). Sistemski dnevnici: IP adresa i metapodaci zahteva, čuvaju se radi bezbednosti i ograničavanja broja zahteva.',
+    useTitle: '2. Kako ih koristimo',
+    useBody: 'Vaše podatke koristimo isključivo za odgovaranje na upite, dostavljanje traženih dokumenata i ponuda, upravljanje vašim poslovnim nalogom i zaštitu sajta od zloupotrebe. Ne prodajemo vaše lične podatke.',
+    cookiesTitle: '3. Kolačići i analitika',
+    cookiesBody: 'Postavljamo kolačić za izbor jezika kako bi sajt zapamtio vaš jezik. Uz vašu saglasnost, Google Analytics nam pomaže da razumemo zbirnu statistiku korišćenja sajta. Odbijanje analitike ne utiče ni na jednu funkciju sajta.',
+    shareTitle: '4. Deljenje i čuvanje podataka',
+    shareBody: 'Podaci se čuvaju na našim aplikativnim serverima i kod pružaoca objektnog skladišta (Alibaba Cloud OSS) koji isporučuje slike i dokumente. Podatke delimo samo sa tim pružaocima usluga radi rada sajta ili kada to zakon zahteva.',
+    retentionTitle: '5. Rok čuvanja',
+    retentionBody: 'Uputi i evidencija naloga čuvaju se dok je vaš nalog aktivan ili onoliko koliko je potrebno za pružanje usluga. Brisanje možete zatražiti u svakom trenutku.',
+    rightsTitle: '6. Vaša prava',
+    rightsBody: 'Možete zatražiti pristup svojim ličnim podacima, njihovu ispravku ili brisanje slanjem imejla na info@klearvoy.com. Na potvrđene zahteve odgovaramo u roku od 30 dana.',
+    contactTitle: '7. Kontakt',
+    contactBody: 'Pitanja o ovoj politici možete poslati na info@klearvoy.com.',
   },
   cookieConsent: {
-    message: 'We use a language-preference cookie and, with your consent, anonymous analytics (Google Analytics).',
-    accept: 'Accept',
-    decline: 'Decline',
-    learnMore: 'Privacy Policy',
+    message: 'Koristimo kolačić za izbor jezika i, uz vašu saglasnost, anonimnu analitiku (Google Analytics).',
+    accept: 'Prihvati',
+    decline: 'Odbij',
+    learnMore: 'Politika privatnosti',
   },
   notFound: {
     title: 'Stranica nije pronađena',
@@ -589,4 +591,4 @@ export default {
     subtitle: 'Novi proizvodi, sajmovi i novosti kompanije Klearvoy.',
     viewAll: 'Sve vesti',
   },
-};
+} satisfies LocaleMessages;
