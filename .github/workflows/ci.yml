@@ -173,7 +173,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 六个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 七个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -284,3 +284,15 @@ jobs:
         run: |
           node scripts/check-credential-residue.mjs --self-test
           node scripts/check-credential-residue.mjs
+
+      # nginx 站点模板的关键指令（OP-123）。这份模板**不常被读**（只在首次部署 / 改域名时
+      # 才打开），而它上面三样东西的失效**全是静默的**：删 `gzip on;` 只是回到明文传输；
+      # 删 `location /assets/` 只是让 56MB 视频重新由 Node 读盘直吐；keepalive 三件套
+      # （`upstream … keepalive N;` + `proxy_http_version 1.1;` + `proxy_set_header
+      # Connection "";`）**漏任一条都不报错**，只退化成每请求新建连接。
+      # ⚠️ 守卫**先剥注释**：本模板头部注释为解释来龙去脉故意写了这些串，
+      #    不剥注释就会拿注释去"证明"配置还在 —— 那是假绿。
+      - name: nginx 模板关键指令守卫
+        run: |
+          node scripts/check-nginx-template.mjs --self-test
+          node scripts/check-nginx-template.mjs
