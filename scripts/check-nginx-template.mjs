@@ -1,0 +1,339 @@
+// 守卫：nginx 站点模板的关键指令不许被静默删改。
+//
+// 为什么需要它（OP-123，2026-10-07）：
+//   本轮给 `deploy/nginx/klearvoy.conf` 补了三样东西，**每一样的失效都是静默的**：
+//     ① `gzip on;` —— 删掉后站点照常工作，只是全部 JS/CSS/JSON 又变回明文传输；
+//     ② `location /assets/` —— 删掉后请求退回 `location /` 由 Node 读盘再吐回，
+//        页面看不出差别，只是 Node 白扛 56MB 视频的流量；
+//     ③ upstream 的 **keepalive 三件套**（`upstream … keepalive N;` +
+//        `proxy_http_version 1.1;` + `proxy_set_header Connection "";`）——
+//        **漏任一条都不报错**，只是退化成"每请求新建连接"。
+//   而这份模板**不常被读**（只在首次部署 / 改域名时才打开），所以"被谁顺手删掉"完全可能
+//   长期无人发现。故用登记制守卫把这三样钉住。
+//
+// 规则（**登记制**：钉住"必须存在的形态"，与"禁止出现的形态"互补）：
+//   R1 非注释文本里必须有 `gzip on;` + `gzip_vary on;` + `gzip_types` 且列出 ≥8 个类型。
+//   R2 必须有 `location /assets/`，块内含 `alias` 或 `root`，且含缓存指令
+//      （`expires` 或 `Cache-Control`）。
+//   R3 每个 `upstream` 块内必须有 `keepalive`。
+//   R4 **每个** `proxy_pass http://<upstream名>` 所在块必须同时含
+//      `proxy_http_version 1.1;` 与 `proxy_set_header Connection "";`
+//      —— 这条是 R4 里唯一"跨行配对"的判据，也是最容易漏的一条。
+//
+// 用法：
+//   node scripts/check-nginx-template.mjs --self-test   # 先跑自检：坏样例必红、好样例必绿
+//   node scripts/check-nginx-template.mjs               # 正式扫描
+//
+// ⚠️ 扫描根用 `import.meta.url` 定位，不用 `process.cwd()`（CI 与本机 cwd 不同）。
+// ⚠️ 有**防空转下限**：看不到预期的 upstream / location / proxy_pass 数量，
+//    判"扫描失效"而不是"没问题"（失效的守卫比没有守卫更危险——它会报绿）。
+// ⚠️ **必须先剥注释**（§守卫设计 第 2 条）：本文件头部注释里为解释来龙去脉**故意写了**
+//    `gzip on;`、`location /assets/`、`proxy_set_header Connection "";` 这些串，
+//    不剥注释就会拿注释里的说明去"证明"配置还在 —— 那是**假绿**。
+
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join, relative, sep } from 'node:path';
+
+const REPO_ROOT = join(fileURLToPath(import.meta.url), '..', '..');
+const CONF = 'deploy/nginx/klearvoy.conf';
+
+// ----------------------------------------------------------------- 剥注释
+// nginx：引号外的 `#` 到行尾都是注释。涂成等长空白（保留换行），引号内原样保留。
+export function stripComments(text) {
+  const out = [];
+  let quote = null;
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    if (quote) {
+      out.push(c);
+      if (c === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      out.push(c);
+      quote = c;
+      i += 1;
+      continue;
+    }
+    if (c === '#') {
+      while (i < n && text[i] !== '\n') {
+        out.push(' ');
+        i += 1;
+      }
+      continue;
+    }
+    out.push(c);
+    i += 1;
+  }
+  return out.join('');
+}
+
+// 数一行的 `{` / `}`（跳过引号内的）
+function countBraces(line) {
+  let opens = 0;
+  let closes = 0;
+  let quote = null;
+  for (const ch of line) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '{') opens += 1;
+    else if (ch === '}') closes += 1;
+  }
+  return { opens, closes };
+}
+
+// 取以 startIdx 为起始行的块**体内文本**（不含该行本身与外层大括号）
+function blockBody(lines, startIdx) {
+  let depth = 0;
+  const body = [];
+  for (let j = startIdx; j < lines.length; j += 1) {
+    const { opens, closes } = countBraces(lines[j]);
+    depth += opens - closes;
+    if (j === startIdx) {
+      if (depth <= 0) return { body: '', endIdx: j }; // 单行块
+      continue;
+    }
+    if (depth <= 0) return { body: body.join('\n'), endIdx: j };
+    body.push(lines[j]);
+  }
+  return { body: body.join('\n'), endIdx: lines.length - 1 };
+}
+
+const UPSTREAM_RE = /^\s*upstream\s+([A-Za-z0-9_.-]+)\s*\{/;
+const LOCATION_RE = /^\s*location\s+(?:=\s*|\^~\s*)?([^\s{]+)\s*\{/;
+const PROXY_PASS_UPSTREAM_RE = /proxy_pass\s+http:\/\/([A-Za-z0-9_.-]+)\s*;/;
+
+// ----------------------------------------------------------------- 审计
+export function audit(confText) {
+  const problems = [];
+  const seen = { upstreams: 0, locations: 0, proxyToUpstream: 0, gzipTypes: 0 };
+
+  const clean = stripComments(confText);
+  const lines = clean.split('\n');
+
+  // ---- 收集 upstream 与 location
+  const upstreams = [];
+  lines.forEach((line, idx) => {
+    const m = line.match(UPSTREAM_RE);
+    if (m) upstreams.push({ name: m[1], line: idx + 1, body: blockBody(lines, idx).body });
+  });
+
+  const locations = [];
+  lines.forEach((line, idx) => {
+    const m = line.match(LOCATION_RE);
+    if (m) locations.push({ pattern: m[1], line: idx + 1, body: blockBody(lines, idx).body });
+  });
+
+  seen.upstreams = upstreams.length;
+  seen.locations = locations.length;
+
+  // ---- R1 gzip
+  if (!/^\s*gzip\s+on\s*;/m.test(clean)) {
+    problems.push({ rule: 'R1', line: 0, why: '缺 `gzip on;` —— 全部文本资源会退回明文传输' });
+  }
+  if (!/^\s*gzip_vary\s+on\s*;/m.test(clean)) {
+    problems.push({ rule: 'R1', line: 0, why: '缺 `gzip_vary on;` —— 中间缓存可能把压缩版发给不支持 gzip 的客户端' });
+  }
+  const gt = clean.match(/gzip_types([\s\S]*?);/);
+  if (!gt) {
+    problems.push({ rule: 'R1', line: 0, why: '缺 `gzip_types` —— 只压 text/html，JS/CSS/JSON 仍不压' });
+  } else {
+    const types = gt[1]
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s && !s.startsWith('#'));
+    seen.gzipTypes = types.length;
+    if (types.length < 8) {
+      problems.push({
+        rule: 'R1',
+        line: 0,
+        why: `\`gzip_types\` 只列了 ${types.length} 个类型（下限 8）—— 疑似被删减`,
+      });
+    }
+  }
+
+  // ---- R2 location /assets/
+  const assets = locations.filter((l) => l.pattern === '/assets/');
+  if (assets.length !== 1) {
+    problems.push({
+      rule: 'R2',
+      line: assets[0]?.line ?? 0,
+      why: `\`location /assets/\` 应恰好 1 处，实际 ${assets.length} 处 —— 删掉后 56MB 视频会退回由 Node 读盘直吐`,
+    });
+  } else {
+    const b = assets[0].body;
+    if (!/\b(alias|root)\s+\S/.test(b)) {
+      problems.push({ rule: 'R2', line: assets[0].line, why: '`location /assets/` 里没有 `alias` / `root`' });
+    }
+    if (!/\bexpires\s+\S|Cache-Control/.test(b)) {
+      problems.push({
+        rule: 'R2',
+        line: assets[0].line,
+        why: '`location /assets/` 里没有缓存指令（`expires` 或 `Cache-Control`）—— 静态资产会每次都回源',
+      });
+    }
+  }
+
+  // ---- R3 upstream 必须带 keepalive
+  upstreams.forEach((u) => {
+    if (!/^\s*keepalive\s+\d+\s*;/m.test(u.body)) {
+      problems.push({
+        rule: 'R3',
+        line: u.line,
+        why: `upstream \`${u.name}\` 里没有 \`keepalive N;\` —— 连接池失效，退化成每请求新建连接`,
+      });
+    }
+  });
+
+  // ---- R4 proxy_pass 到 upstream 的块必须配齐 keepalive 两件套
+  const names = new Set(upstreams.map((u) => u.name));
+  locations.forEach((l) => {
+    const m = l.body.match(PROXY_PASS_UPSTREAM_RE);
+    if (!m || !names.has(m[1])) return;
+    seen.proxyToUpstream += 1;
+    if (!/proxy_http_version\s+1\.1\s*;/.test(l.body)) {
+      problems.push({
+        rule: 'R4',
+        line: l.line,
+        why: `\`location ${l.pattern}\` 代理到 upstream \`${m[1]}\`，但缺 \`proxy_http_version 1.1;\` —— keepalive 静默失效`,
+      });
+    }
+    if (!/proxy_set_header\s+Connection\s+""\s*;/.test(l.body)) {
+      problems.push({
+        rule: 'R4',
+        line: l.line,
+        why: `\`location ${l.pattern}\` 代理到 upstream \`${m[1]}\`，但缺 \`proxy_set_header Connection "";\` —— nginx 会塞 Connection: close，连接不可复用`,
+      });
+    }
+  });
+
+  return { problems, seen };
+}
+
+// ----------------------------------------------------------------- 自检
+const GOOD = [
+  'gzip on;',
+  'gzip_vary on;',
+  'gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/xml image/svg+xml;',
+  'upstream be {',
+  '    server 127.0.0.1:8080;',
+  '    keepalive 32;',
+  '}',
+  'server {',
+  '    location /assets/ {',
+  '        alias /opt/klearvoy/web/public/assets/;',
+  '        expires 30d;',
+  '    }',
+  '    location /api/ {',
+  '        proxy_pass http://be;',
+  '        proxy_http_version 1.1;',
+  '        proxy_set_header Connection "";',
+  '    }',
+  '}',
+].join('\n');
+
+function mutate(from, to) {
+  if (!GOOD.includes(from)) throw new Error(`自检夹具失配：找不到 ${from}`);
+  return GOOD.replace(from, to);
+}
+
+export function runSelfTest() {
+  const problems = [];
+
+  const bad = [
+    ['gzip on;', 'gzip off;', 'R1'], // 关掉 gzip
+    ['gzip_vary on;', '', 'R1'], // 删掉 vary
+    ['    keepalive 32;', '', 'R3'], // upstream 少 keepalive
+    ['        proxy_http_version 1.1;\n', '', 'R4'], // 少 http_version
+    ['        proxy_set_header Connection "";\n', '', 'R4'], // 少 Connection
+  ];
+
+  // 好样例必须 0 问题
+  const goodRes = audit(GOOD);
+  if (goodRes.problems.length !== 0) {
+    problems.push(`好样例应 0 问题，实际 ${goodRes.problems.length}：${goodRes.problems.map((p) => p.rule).join(',')}`);
+  }
+  if (goodRes.seen.upstreams < 1 || goodRes.seen.proxyToUpstream < 1) {
+    problems.push('好样例的下限计数没起来（upstream / proxy_pass 未被识别）—— 提取逻辑失效');
+  }
+
+  // R2：删掉 /assets/ 必须报 R2
+  const noAssets = GOOD.split('\n')
+    .filter((l) => !l.includes('/assets/') && !l.includes('public/assets') && !l.trim().startsWith('expires 30d'))
+    .join('\n');
+  const r2 = audit(noAssets);
+  if (!r2.problems.some((p) => p.rule === 'R2')) problems.push('删掉 location /assets/ 应报 R2，实际没报');
+
+  // 每处变异都必须红，且**红在预期规则上**
+  for (const [from, to, expectRule] of bad) {
+    const res = audit(mutate(from, to));
+    if (res.problems.length === 0) {
+      problems.push(`变异「${from.trim() || from}」应报红，实际全绿（守卫失效）`);
+    } else if (!res.problems.some((p) => p.rule === expectRule)) {
+      problems.push(
+        `变异「${from.trim()}」应报 ${expectRule}，实际只报了 ${res.problems.map((p) => p.rule).join(',')}`
+      );
+    }
+  }
+
+  if (problems.length) {
+    problems.forEach((p) => console.error(`  ✗ ${p}`));
+    return 1;
+  }
+  console.log('✓ 自检通过（好样例 0 误报；R1/R2/R3/R4 五处变异各自红在预期规则上）');
+  return 0;
+}
+
+// ----------------------------------------------------------------- 主流程
+function main() {
+  if (process.argv.includes('--self-test')) process.exit(runSelfTest());
+
+  const confPath = join(REPO_ROOT, CONF);
+  if (!existsSync(confPath)) {
+    console.error(`✗ 找不到 ${CONF} —— 扫描路径可能失效`);
+    process.exit(1);
+  }
+
+  const { problems, seen } = audit(readFileSync(confPath, 'utf8'));
+
+  // 防空转下限：数量对不上 = 提取逻辑失效，而不是"没问题"
+  const FLOOR = { upstreams: 2, locations: 4, proxyToUpstream: 2, gzipTypes: 8 };
+  for (const [k, min] of Object.entries(FLOOR)) {
+    if (seen[k] < min) {
+      console.error(
+        `✗ 只识别到 ${seen[k]} 个 ${k}（下限 ${min}）—— 判为扫描失效，而不是通过`
+      );
+      process.exit(1);
+    }
+  }
+
+  console.log(
+    `${CONF}：upstream ${seen.upstreams} 个 / location ${seen.locations} 个 / ` +
+      `代理到 upstream ${seen.proxyToUpstream} 处 / gzip_types ${seen.gzipTypes} 个`
+  );
+
+  if (problems.length) {
+    for (const p of problems) {
+      const where = p.line ? `:${p.line}` : '';
+      console.error(`✗ ${p.rule} ${CONF}${where}`);
+      console.error(`    → ${p.why}`);
+    }
+    console.error(`\n✗ 共 ${problems.length} 处：nginx 模板的关键指令缺失或被改动`);
+    process.exit(1);
+  }
+
+  console.log('✓ nginx 模板的关键指令齐备（gzip / assets 直出 / keepalive 三件套）');
+  process.exit(0);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
