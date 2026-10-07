@@ -350,6 +350,10 @@ export default {
     openWhatsapp: 'Open WhatsApp',
   },
   cases: {
+    prevPage: 'Previous',
+    nextPage: 'Next',
+    pageStatus: 'Page {{page}} of {{total}}',
+    paginationLabel: 'Pagination',
     title: 'Success Cases',
     allCases: 'All Cases',
     heroSubtitle: 'Explore our professional hardware solutions and project achievements across industries',
@@ -393,6 +397,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'Previous',
+    nextPage: 'Next',
+    pageStatus: 'Page {{page}} of {{total}}',
+    paginationLabel: 'Pagination',
     title: 'Latest News',
     readMore: 'Read More',
     all: 'All',

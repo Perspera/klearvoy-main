@@ -206,21 +206,21 @@ describe('categoryLabel（未知分类不得把 i18n key 渲染给访客）', ()
 // （设计统一批把徽章降为单色系），配色值现在由 lib/design.ts 的 BADGE_STYLE 单一提供，
 // 案例页与新闻页共用同一个常量。
 
-describe('categoryKeys（固定顺序 + 数据里的新分类）', () => {
+describe('categoryKeys（固定顺序 + 服务端去重清单里的新分类）', () => {
   it('没有额外分类时就是固定清单', () => {
     expect(categoryKeys([])).toEqual([...NEWS_CATEGORY_ORDER]);
   });
 
-  it('数据里出现清单外的新分类时自动补上（否则前台无法收窄到它）', () => {
-    const keys = categoryKeys([a({ category: 'product' }), a({ id: 2, category: 'logistics' })]);
+  it('服务端清单里出现清单外的新分类时自动补上（否则前台无法收窄到它）', () => {
+    // ⚠️ B13 起入参是**服务端去重清单**（`GET /api/public/news/categories`），不是当前页的数据。
+    const keys = categoryKeys(['product', 'logistics']);
     expect(keys.slice(0, NEWS_CATEGORY_ORDER.length)).toEqual([...NEWS_CATEGORY_ORDER]);
     expect(keys).toContain('logistics');
     expect(keys.filter((k) => k === 'logistics')).toHaveLength(1);
   });
 
   it('忽略空分类，且不重复', () => {
-    const keys = categoryKeys([a({ category: '' }), a({ id: 2, category: null }), a({ id: 3, category: 'company' })]);
-    expect(keys).toEqual([...NEWS_CATEGORY_ORDER]);
+    expect(categoryKeys(['', '   ', 'company'])).toEqual([...NEWS_CATEGORY_ORDER]);
   });
 });
 

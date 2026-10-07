@@ -21,6 +21,7 @@
  */
 
 import { findSeriesByKey, type SeriesItem } from './catalog';
+import { firstParam, parsePageParam } from './pagination';
 
 /**
  * 列表页每页条数。
@@ -58,30 +59,10 @@ export function resolveProductSort(value: string | null | undefined): ProductSor
   return PRODUCT_SORT_OPTIONS.find((option) => option.value === value) ?? PRODUCT_SORT_OPTIONS[0];
 }
 
-/** Next 的 searchParams 里单个键可能是数组（`?page=1&page=2`）——取首个，其余忽略。 */
-function firstParam(value: string | string[] | undefined): string | null {
-  if (Array.isArray(value)) return value[0] ?? null;
-  return value ?? null;
-}
-
-/**
- * `?page=` → **1 起**的页码（人读的页码；缺省/非法一律收敛到第 1 页）。
- *
- * URL 里用 1 起：`?page=2` 就是第二页（与访客直觉一致），第 1 页省略成裸 `/products`。
- * 只有**发往后端时**才转成 Spring `Pageable` 的 0 起 index（见 `buildProductsApiPath`）——
- * 转换点全链路只有这一处，避免 0/1 混用导致"翻页跳一段"这种静默漏数据。
- *
- * 非法（非数字、非正数、小数）一律收敛到 1：分页参数是外部输入，直接 `parseInt` 得到 `NaN`
- * 会让 `PageRequest.of(NaN, …)` 抛错（后端 500）。这里"坏了当第一页"而不是"报错"，
- * 与后端 `QueryGuard.page` 同取向。
- */
-export function parsePageParam(value: string | string[] | undefined): number {
-  const raw = firstParam(value);
-  if (raw === null) return 1;
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed) || parsed < 1) return 1;
-  return parsed;
-}
+// 页码解析（`firstParam` / `parsePageParam`）已抽到 `./pagination`：三个公开列表页
+// （`/products`、`/cases`、`/news`）必须共用同一口径，各写一份必然漂移。
+// 这里保留 re-export，既有调用方与单测的 import 路径不变。
+export { parsePageParam } from './pagination';
 
 /**
  * 多值代码参数解析：**逗号分隔与重复参数两种写法都认**（设计 §8.5）。

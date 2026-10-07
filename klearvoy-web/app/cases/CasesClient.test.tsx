@@ -30,6 +30,12 @@ import CasesClient, { type CaseProject } from './CasesClient';
 
 const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((key: string) => key) }));
 
+// B13 起组件用 `useRouter().refresh()` 做"原地重试"，需要 app router 上下文才不抛
+// `invariant expected app router to be mounted`。这里只测 DOM 结构，给个最小替身即可。
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: tMock, i18n: { language: 'en' } }),
 }));
@@ -70,12 +76,28 @@ const CASES: CaseProject[] = [
  * 都带可见文字、没有 `aria-label`）。`tMock` 原样返回 key，所以名字就是
  * `'cases.viewDetailsLabel'`。
  */
+/**
+ * B13 起 `CasesClient` 是**纯展示组件**：列表已由服务端分页 + 筛选，本组件不再持有状态
+ * （筛选与翻页都走 `<Link>` 改 URL）。所以渲染只需给齐服务端会传的那几个 prop。
+ */
+const renderCases = (cases: CaseProject[] = CASES) =>
+  render(
+    <CasesClient
+      cases={cases}
+      totalElements={cases.length}
+      totalPages={1}
+      page={1}
+      activeSector={null}
+      sectorOptions={[]}
+    />
+  );
+
 const cardLinks = () =>
   screen.getAllByRole('link').filter((a) => (a.getAttribute('aria-label') ?? '').startsWith('cases.viewDetailsLabel'));
 
 describe('案例卡片：覆盖式链接（OP-22 + OP-09）', () => {
   it('标题是真正的 h3，且不在按钮或链接内部', () => {
-    render(<CasesClient initialCases={CASES} />);
+    renderCases();
 
     const headings = screen.getAllByRole('heading', { level: 3 });
     // 防空转：卡片确实渲染出来了，否则下面两条会在空集合上通过。
@@ -90,7 +112,7 @@ describe('案例卡片：覆盖式链接（OP-22 + OP-09）', () => {
   });
 
   it('每张卡片一个整卡链接：内容为空、名字来自 aria-label、铺满卡片', () => {
-    render(<CasesClient initialCases={CASES} />);
+    renderCases();
 
     const links = cardLinks();
     expect(links).toHaveLength(CASES.length);
@@ -103,7 +125,7 @@ describe('案例卡片：覆盖式链接（OP-22 + OP-09）', () => {
   });
 
   it('整卡链接指向 /cases/<id> 详情页，且不再声明 aria-haspopup', () => {
-    render(<CasesClient initialCases={CASES} />);
+    renderCases();
 
     const hrefs = cardLinks().map((a) => a.getAttribute('href'));
     // 顺序与 CASES 一致，所以直接按位置比对（比对函数 caseDetailPath 自己的形状
@@ -117,7 +139,7 @@ describe('案例卡片：覆盖式链接（OP-22 + OP-09）', () => {
   });
 
   it('标题仍出现在卡片里（覆盖式链接没有把内容挤掉）', () => {
-    render(<CasesClient initialCases={CASES} />);
+    renderCases();
     expect(screen.getByText('Case One')).toBeTruthy();
     expect(screen.getByText('Case Two')).toBeTruthy();
   });

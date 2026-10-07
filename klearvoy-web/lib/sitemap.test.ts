@@ -45,10 +45,18 @@ const SERIES = [
 
 const PRODUCTS = { success: true, data: { content: [{ id: 7 }, { id: 8 }], totalElements: 2 } };
 
-/** 新闻与案例的公开列表（OP-09）。案例里故意放一个 `id: 0` —— 主键从 1 起，
- *  0 是"形状对但无意义"的那种脏数据，收录它只会产出一条 404 的 URL。 */
-const NEWS = { success: true, data: [{ id: 11 }, { id: 12 }] };
-const CASES = { success: true, data: [{ id: 3 }, { id: 0 }] };
+/**
+ * 新闻与案例的公开列表（OP-09）。
+ *
+ * ⚠️ **B13 起这两个端点返回 Spring `Page`** —— 条目在 `data.content` 里，不再是裸数组；
+ * sitemap 会翻页取全（只取第一页会**静默丢掉**其余详情页的 URL）。这里给一页即可：
+ * `content.length < size` 时循环即停。
+ *
+ * 案例里故意放一个 `id: 0` —— 主键从 1 起，0 是"形状对但无意义"的那种脏数据，
+ * 收录它只会产出一条 404 的 URL。
+ */
+const NEWS = { success: true, data: { content: [{ id: 11 }, { id: 12 }], totalElements: 2, totalPages: 1 } };
+const CASES = { success: true, data: { content: [{ id: 3 }, { id: 0 }], totalElements: 2, totalPages: 1 } };
 
 function mockApi({
   seriesFails = false,
