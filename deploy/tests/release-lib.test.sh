@@ -732,6 +732,34 @@ eq "核验段给出『线上与本地表数一致』这个新锚点（V14 起跨
 eq "核验段点明 product_images 自 V14 起已复活（不再是跨机差异来源）" \
    "$(_verify_section_code | grep -c 'product_images')" "1"
 
+# ── ensure_web_env：部署侧把 INTERNAL_API_BASE 幂等写入前端 .env ──────────────
+# 隔离环境（覆盖脚本默认的 /opt/klearvoy/web，避免真碰服务器目录）
+WEB_DIR="$TMP/web"; WEB_ENV_FILE="$WEB_DIR/.env"; DRY_RUN=0
+mkdir -p "$WEB_DIR"
+# 场景 1：文件不存在 → 创建并写入默认同机地址
+rm -f "$WEB_ENV_FILE"
+ensure_web_env
+eq "ensure_web_env: 文件不存在时创建并写入默认同机地址" \
+   "$(grep -c '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "1"
+eq "ensure_web_env: 默认值为 127.0.0.1:8080" \
+   "$(grep '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "INTERNAL_API_BASE=http://127.0.0.1:8080"
+# 场景 2：已有该变量（运维手改过）→ 不动、不重复写入
+printf 'FOO=bar\nINTERNAL_API_BASE=http://10.0.0.5:8080\n' > "$WEB_ENV_FILE"
+ensure_web_env
+eq "ensure_web_env: 已有自定义值则保留不改" \
+   "$(grep '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "INTERNAL_API_BASE=http://10.0.0.5:8080"
+eq "ensure_web_env: 不重复写入（只 1 行）" \
+   "$(grep -c '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "1"
+eq "ensure_web_env: 原其它键保留" \
+   "$(grep -c '^FOO=' "$WEB_ENV_FILE")" "1"
+# 场景 3：文件存在但无该变量 → 追写、原内容保留
+printf 'OTHER=1\n' > "$WEB_ENV_FILE"
+ensure_web_env
+eq "ensure_web_env: 存在但无该变量时追写默认地址" \
+   "$(grep '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "INTERNAL_API_BASE=http://127.0.0.1:8080"
+eq "ensure_web_env: 追写不破坏原内容" \
+   "$(grep -c '^OTHER=' "$WEB_ENV_FILE")" "1"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"

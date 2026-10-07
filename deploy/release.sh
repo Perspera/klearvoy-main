@@ -53,6 +53,7 @@ APP_NAME="klearvoy-backend"
 APP_USER="klearvoy"
 APP_DIR="/opt/klearvoy"
 WEB_DIR="${APP_DIR}/web"
+WEB_ENV_FILE="${WEB_DIR}/.env"
 INCOMING_DIR="${APP_DIR}/incoming"
 BACKUP_DIR="${APP_DIR}/backup"
 LOG_DIR="${APP_DIR}/deploy-logs"
@@ -861,6 +862,31 @@ sync_web_assets() {
   return 0
 }
 
+# 前端生产 env（${WEB_DIR}/.env）：Next.js 在 `next start` 启动时**无条件**加载 .env（不依赖
+# NODE_ENV），用它注入 INTERNAL_API_BASE，让 SSR 取数显式走内网后端，而不是依赖
+# lib/server-api.ts 里的兜底 127.0.0.1:8080（兜底也能用，但"隐式"且绕过 Nginx 的访问日志/
+# 边缘限流/边缘缓存，且后端一旦不在本机就会静默连错地址）。
+# ⚠️ 不用 .env.production：前端 pm2 进程没有 NODE_ENV=production（pm2 start 不传播内联 env），
+#   .env.production 不会被加载；.env 在所有模式下都加载，故用它。
+# 幂等：文件已有 INTERNAL_API_BASE 行则保留（尊重运维手改，例如后端移到独立主机时改成真实内网地址），
+#   否则补一行；绝不整体覆盖 .env（里面可能有别的键）。
+ensure_web_env() {
+  (( DRY_RUN )) && { log "DRY-RUN：确保 ${WEB_ENV_FILE} 含 INTERNAL_API_BASE"; return 0; }
+  [[ -d "$WEB_DIR" ]] || return 0
+  if [[ -f "$WEB_ENV_FILE" ]] && grep -q '^INTERNAL_API_BASE=' "$WEB_ENV_FILE"; then
+    return 0
+  fi
+  if [[ -f "$WEB_ENV_FILE" ]]; then
+    log "向 ${WEB_ENV_FILE} 追加 INTERNAL_API_BASE（单实例同机默认 http://127.0.0.1:8080）"
+    printf 'INTERNAL_API_BASE=http://127.0.0.1:8080\n' >> "$WEB_ENV_FILE"
+  else
+    log "创建 ${WEB_ENV_FILE}（INTERNAL_API_BASE=http://127.0.0.1:8080）"
+    printf 'INTERNAL_API_BASE=http://127.0.0.1:8080\n' > "$WEB_ENV_FILE"
+  fi
+  chown "${APP_USER}:${APP_USER}" "$WEB_ENV_FILE" 2>/dev/null || true
+  chmod 600 "$WEB_ENV_FILE" 2>/dev/null || true
+}
+
 deploy_frontend() {
   local tar="$1" new_dir="${WEB_DIR}/.next.new" bak_dir="${WEB_DIR}/.next.bak"
   step "前端：换入新构建"
@@ -880,6 +906,7 @@ deploy_frontend() {
   [[ -d "${new_dir}/static" ]] || warn "${new_dir}/static 不存在 —— 产物可能不完整（期望 .next/static）"
 
   sync_web_assets
+  ensure_web_env
 
   if (( FORCE_NPM_CI )); then
     step "前端：npm ci --omit=dev"
@@ -1212,6 +1239,9 @@ EOF
     die "${ENV_FILE} 必填项有问题：${problems}（application-prod.yml 强读、无默认值，缺了后端起不来）"
   fi
   log "必填项自检通过（DB_* / OSS_* / JWT_SECRET / CORS_ALLOWED_ORIGINS 齐备且非空）"
+
+  # 前端 .env（INTERNAL_API_BASE）—— WEB_DIR 已建好，这里幂等补一行，保证 SSR 取数走显式内网地址。
+  ensure_web_env
 
   # 私有桶是"安全必需但非启动必需"：不阻断部署（缺了只是敏感文档上传被拒，fail-closed），
   # 但必须被看见——否则首个踩到的是运营（上传含密钥的文档时才报错），
