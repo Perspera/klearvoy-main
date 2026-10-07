@@ -19,6 +19,12 @@
 //   R4 **每个** `proxy_pass http://<upstream名>` 所在块必须同时含
 //      `proxy_http_version 1.1;` 与 `proxy_set_header Connection "";`
 //      —— 这条是 R4 里唯一"跨行配对"的判据，也是最容易漏的一条。
+//   R5 **字幕目录的 MIME 覆盖**：必须有 `location /assets/videos/captions/` 且块内含
+//      `types { text/vtt vtt; }`；**同时** `location /assets/` 里**不许**出现 `types`。
+//      为什么单独一条：nginx 自带的 `mime.types` **不含 `vtt`**（逐行核过上游全文），
+//      而 `<track>` 对 MIME 是硬要求 ⇒ 少了这条映射，6 个字幕文件会**静默**从"字幕"
+//      变成"下载"（页面照常、字幕没了）。而 `types` 在 location 里是**覆盖**语义，
+//      把这条挪到 `/assets/` 会反过来把 png/jpg/mp4/pdf 的映射全冲掉 —— 两个方向都要拦。
 //
 // 用法：
 //   node scripts/check-nginx-template.mjs --self-test   # 先跑自检：坏样例必红、好样例必绿
@@ -217,6 +223,32 @@ export function audit(confText) {
     }
   });
 
+  // ---- R5 字幕目录的 MIME 覆盖（nginx 自带 mime.types 不含 vtt）
+  const CAPTIONS = '/assets/videos/captions/';
+  const captions = locations.filter((l) => l.pattern === CAPTIONS);
+  if (captions.length !== 1) {
+    problems.push({
+      rule: 'R5',
+      line: captions[0]?.line ?? 0,
+      why: `\`location ${CAPTIONS}\` 应恰好 1 处，实际 ${captions.length} 处 —— 删掉后 .vtt 会按 default_type（octet-stream）发出，字幕**静默**失效`,
+    });
+  } else if (!/text\/vtt\s+vtt\s*;/.test(captions[0].body)) {
+    problems.push({
+      rule: 'R5',
+      line: captions[0].line,
+      why: `\`location ${CAPTIONS}\` 里缺 \`text/vtt vtt;\` —— nginx 自带 mime.types 不含 vtt，\`<track>\` 会加载失败（且不报错）`,
+    });
+  }
+  // 反向：`types` 绝不许出现在 `/assets/` —— 覆盖语义会把 png/jpg/mp4/pdf 的映射一起冲掉
+  const assetsLoc = locations.find((l) => l.pattern === '/assets/');
+  if (assetsLoc && /\btypes\s*\{/.test(assetsLoc.body)) {
+    problems.push({
+      rule: 'R5',
+      line: assetsLoc.line,
+      why: '`location /assets/` 里出现了 `types` —— 它是**覆盖**语义，会冲掉 png/jpg/mp4/pdf 的 MIME 映射；vtt 的映射必须留在字幕子目录',
+    });
+  }
+
   return { problems, seen };
 }
 
@@ -230,6 +262,13 @@ const GOOD = [
   '    keepalive 32;',
   '}',
   'server {',
+  '    location /assets/videos/captions/ {',
+  '        alias /opt/klearvoy/web/public/assets/videos/captions/;',
+  '        types {',
+  '            text/vtt   vtt;',
+  '        }',
+  '        expires 1d;',
+  '    }',
   '    location /assets/ {',
   '        alias /opt/klearvoy/web/public/assets/;',
   '        expires 30d;',
@@ -256,6 +295,7 @@ export function runSelfTest() {
     ['    keepalive 32;', '', 'R3'], // upstream 少 keepalive
     ['        proxy_http_version 1.1;\n', '', 'R4'], // 少 http_version
     ['        proxy_set_header Connection "";\n', '', 'R4'], // 少 Connection
+    ['            text/vtt   vtt;\n', '', 'R5'], // 删掉字幕的 MIME 映射
   ];
 
   // 好样例必须 0 问题
@@ -286,11 +326,44 @@ export function runSelfTest() {
     }
   }
 
+  // R5 反向一：把 `types` 挪进 `/assets/` —— 覆盖语义会冲掉 png/jpg/mp4/pdf 的映射
+  const movedTypes = GOOD.replace(
+    '    location /assets/ {',
+    '    location /assets/ {\n        types { text/vtt vtt; }',
+  );
+  if (movedTypes === GOOD) {
+    problems.push('R5 反向夹具失配：没能在 /assets/ 里插入 types');
+  } else if (!audit(movedTypes).problems.some((p) => p.rule === 'R5')) {
+    problems.push('把 types 挪进 /assets/ 应报 R5，实际没报');
+  }
+
+  // R5 反向二：整块删掉字幕 location
+  const capLines = GOOD.split('\n');
+  const capStart = capLines.findIndex((l) => l.includes('/assets/videos/captions/'));
+  let capEnd = -1;
+  for (let i = capStart + 1; i < capLines.length; i += 1) {
+    if (/^ {4}\}\s*$/.test(capLines[i])) {
+      capEnd = i;
+      break;
+    }
+  }
+  if (capStart < 0 || capEnd < 0) {
+    problems.push('R5 反向夹具失配：找不到字幕 location 的边界');
+  } else {
+    const noCaptions = [...capLines.slice(0, capStart), ...capLines.slice(capEnd + 1)].join('\n');
+    if (!audit(noCaptions).problems.some((p) => p.rule === 'R5')) {
+      problems.push('整块删掉字幕 location 应报 R5，实际没报');
+    }
+  }
+
   if (problems.length) {
     problems.forEach((p) => console.error(`  ✗ ${p}`));
     return 1;
   }
-  console.log('✓ 自检通过（好样例 0 误报；R1/R2/R3/R4 五处变异各自红在预期规则上）');
+  console.log(
+    '✓ 自检通过（好样例 0 误报；R1/R2/R3/R4/R5 七处变异各自红在预期规则上，' +
+      '含 R5 两个反向：types 挪进 /assets/、整块删字幕 location）'
+  );
   return 0;
 }
 
@@ -307,7 +380,7 @@ function main() {
   const { problems, seen } = audit(readFileSync(confPath, 'utf8'));
 
   // 防空转下限：数量对不上 = 提取逻辑失效，而不是"没问题"
-  const FLOOR = { upstreams: 2, locations: 4, proxyToUpstream: 2, gzipTypes: 8 };
+  const FLOOR = { upstreams: 2, locations: 5, proxyToUpstream: 2, gzipTypes: 8 };
   for (const [k, min] of Object.entries(FLOOR)) {
     if (seen[k] < min) {
       console.error(
