@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'Otvorite WhatsApp',
   },
   cases: {
+    prevPage: 'Prethodna',
+    nextPage: 'Sledeća',
+    pageStatus: 'Strana {{page}} od {{total}}',
+    paginationLabel: 'Paginacija',
     title: 'Uspešni projekti',
     allCases: 'Svi projekti',
     heroSubtitle: 'Istražite naša profesionalna hardverska rešenja i projektna dostignuća u različitim industrijama',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'Prethodna',
+    nextPage: 'Sledeća',
+    pageStatus: 'Strana {{page}} od {{total}}',
+    paginationLabel: 'Paginacija',
     title: 'Najnovije vesti',
     readMore: 'Pročitaj više',
     all: 'Sve',

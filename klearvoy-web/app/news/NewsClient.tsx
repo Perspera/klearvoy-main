@@ -3,8 +3,8 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { apiClient } from '@/lib/api';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount, formatDate, isoDatePart } from '@/lib/format';
 import {
@@ -13,92 +13,73 @@ import {
   articleHasImage,
   articleSummary,
   articleTitle,
-  categoryKeys,
   categoryLabel,
   featuredArticle as pickFeaturedArticle,
   newsDetailPath,
   type NewsArticle,
 } from '@/lib/news';
-import { ArrowDown, ArrowRight, DocumentDuplicate, Warning } from '@/components/icons';
+import { newsFilterPath } from '@/lib/news-query';
+import { ArrowRight, ChevronEnd, ChevronStart, DocumentDuplicate, Warning } from '@/components/icons';
 
 /**
- * 新闻动态页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
+ * 新闻动态页（客户端交互层）。数据由服务端 page.tsx 取好（**已分页、已按分类筛选**）经 props 传入。
  *
- * 本轮修掉的缺陷（原《新闻动态页优化-未完成与待决清单》已归档进 docs/handbook/优化点.md §11）：
- * - 整页在 useEffect 里取数 → 首屏 HTML 只有一个 spinner，一条新闻正文都没有。
- * - 报错文案硬编码中文（`'加载新闻失败，请刷新重试'`），其余 9 种语言的访客会看到中文，
- *   且"刷新"按钮走 window.location.reload() 会整页重载并丢掉当前筛选。
- * - `let arts = articles; ... arts.sort()` 在无筛选时**就地排序了 state 数组**，
- *   同时把后台的 sortOrder 排序权丢掉了（后端是 sortOrder asc + createdAt desc）。
- * - 卡片是带 onClick 的 <div>：键盘完全打不开弹窗、读屏不认为可交互；精选卡也一样。
- * - 分类徽章配色 `badgeColors[category]` 无兜底 → 未知分类渲染成 className="... undefined"；
- *   筛选项只来自前台硬编码的 4 项 → 数据里的新分类既无筛选项也无法收窄。
- * - 日期只用 `isZh ? 'zh-CN' : 'en-US'`：其余 8 种语言一律看到英文月份。
- * - 三种空态混同（"一条都没发布"也说"该分类暂无新闻"）。
- * - 筛选条 `sticky top-16`(64px) 被滚动后的固定导航栏(80px) 压住；筛选按钮约 40px 高、
- *   非激活态对比度不足、缺 aria-pressed 与分组语义。
+ * ## B13：从"全量拉取 + 客户端筛选 + 加载更多"改为**服务端分页 + URL 状态源**
  *
- * 再本轮的改动（OP-09 前端半边）：卡片从"覆盖式按钮 + 弹窗"改为**覆盖式链接**，
- * 指向 `/news/<id>` 详情页。弹窗连同它自己的 Escape / 滚动锁 / 焦点管理与自写的 Tab 循环
- * 一起删除 —— 文章此前没有独立 URL、不能被单独收录，而这个弹窗是唯一原因。
+ * 本组件因此**不再持有列表状态**：筛选与翻页都走真实导航（`<Link>` 改 URL）→ 服务端重新取数
+ * → 前进/后退天然可用、筛选结果可外链。"加载更多"随之换成**页码分页**（与 `/products`、`/cases`
+ * 同一范式）—— 客户端增量显示与服务端分页是两套语义，混用会让"第几页"无处表达。
+ *
+ * ⚠️ **精选位只在第 1 页且未筛选时渲染**：它依赖"整份列表里第一篇 featured"，
+ * 而分页后只拿得到当前页 —— 若逐页判断，翻到第 2 页时精选位会凭空消失（版式跳变）。
+ * 把它钉在第 1 页，语义仍是"最新一篇精选"，且与筛选态互斥（筛"公司新闻"时顶部挂一条产品新闻
+ * 自相矛盾）。
+ *
+ * 历史沿革（保留）：整页曾在 useEffect 里取数（首屏只有 spinner）、报错文案硬编码中文、
+ * 无筛选时**就地排序了 state 数组**（丢掉了后台 sortOrder 排序权）、卡片曾是带 onClick 的 `<div>`、
+ * 分类徽章配色无兜底、日期只用 zh-CN/en-US、三种空态混同 —— 均已修。
  */
 
 export type { NewsArticle };
 
 interface NewsClientProps {
-  /** 服务端取回的已发布新闻。取数失败时为空数组。 */
-  initialArticles: NewsArticle[];
-  /** 服务端取数失败时的原因（用于区分"没有数据"与"加载失败"）。 */
-  initialError?: boolean;
+  /** 当前页的已发布新闻（服务端已筛选、已分页）。取数失败时为空数组。 */
+  articles: NewsArticle[];
+  /** **筛选后**的总篇数（不是当前页篇数）。 */
+  totalElements: number;
+  /** 总页数（后端回显；`page > totalPages` 时不重定向、不 404，由空态呈现）。 */
+  totalPages: number;
+  /** 当前页码（**1 起**，与 URL `?page=` 同口径）。 */
+  page: number;
+  /** 当前生效的分类代码。 */
+  activeCategory: string | null;
+  /** 筛选条的分类清单（固定清单 + 服务端去重值）。 */
+  categoryOptions: string[];
+  /** 服务端取数失败的原因（用于区分"没有数据"与"加载失败"）。 */
+  fetchError?: string;
 }
 
-/** 每次"加载更多"追加的条数。 */
-const PAGE_SIZE = 6;
-
-export default function NewsClient({ initialArticles, initialError = false }: NewsClientProps) {
+export default function NewsClient({
+  articles,
+  totalElements,
+  totalPages,
+  page,
+  activeCategory,
+  categoryOptions,
+  fetchError,
+}: NewsClientProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-
-  const [articles, setArticles] = React.useState<NewsArticle[]>(initialArticles);
-  const [error, setError] = React.useState(initialError);
-  const [retrying, setRetrying] = React.useState(false);
-  const [activeCategory, setActiveCategory] = React.useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
-
-  /** 客户端重试：服务端已经取过一次并失败时，允许用户原地重来，不整页重载。 */
-  const retry = React.useCallback(async () => {
-    setRetrying(true);
-    try {
-      const res = await apiClient.getPublicNews();
-      if (res.success && Array.isArray(res.data)) {
-        setArticles(res.data as NewsArticle[]);
-        setError(false);
-      } else {
-        setError(true);
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setRetrying(false);
-    }
-  }, []);
+  const router = useRouter();
 
   const hasArticles = articles.length > 0;
   const hasFilter = activeCategory !== null;
 
-  // 精选位只在"未筛选"时出现：否则筛到"公司新闻"时顶部仍挂着一条产品新闻，与筛选自相矛盾。
-  const featured = hasFilter ? null : pickFeaturedArticle(articles);
+  // 精选位：只在第 1 页且未筛选时出现（理由见文件头注释）。
+  const featured = !hasFilter && page === 1 ? pickFeaturedArticle(articles) : null;
 
-  const filtered = hasFilter
-    ? articles.filter((article) => articleCategory(article) === activeCategory)
-    : articles;
-
-  // 未筛选时把精选那篇从网格里去掉：同一篇文章不该在首屏出现两次。
-  const listed = featured ? filtered.filter((article) => article.id !== featured.id) : filtered;
-  const visible = listed.slice(0, visibleCount);
-  const hasMore = visibleCount < listed.length;
-
-  const filterKeys = categoryKeys(articles);
+  // 把精选那篇从网格里去掉：同一篇文章不该在首屏出现两次。
+  const listed = featured ? articles.filter((article) => article.id !== featured.id) : articles;
 
   /** 日期：按当前语言本地化，并用 <time> 给出机器可读值。 */
   const renderDate = (article: NewsArticle) => {
@@ -143,15 +124,14 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
         </div>
       </section>
 
-      {/* Featured：只放后端顺序里的第一篇精选；筛选态下整块不渲染 */}
+      {/* Featured：第 1 页 + 未筛选时渲染整块 */}
       {featured && (
         <section className="bg-white py-16">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <article className="group relative overflow-hidden rounded-2xl border border-zinc-100 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
               {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
                   为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
-                  于是标题层级与"整卡可点"两者都要不到。覆盖式链接让 <h2> 保持真标题。
-                  这里**没有** aria-haspopup：它已不是弹窗触发器，而是指向详情页的导航。 */}
+                  于是标题层级与"整卡可点"两者都要不到。覆盖式链接让 <h2> 保持真标题。 */}
               <Link
                 href={newsDetailPath(featured.id)}
                 aria-label={t('news.viewDetailsLabel', { name: articleTitle(featured, lang) })}
@@ -195,43 +175,37 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
         </section>
       )}
 
-      {/* 筛选条：没有文章时不渲染（此时一个筛选按钮都没有，留着只是占位）。
+      {/* 筛选条：没有文章或加载失败时不渲染（此时一个筛选按钮都没有，留着只是占位）。
+          每项都是 <Link>：改 URL → 服务端重新取数，可外链、可后退。换筛选时回到第 1 页。
           top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16（64px）会被压在导航栏下面。 */}
-      {hasArticles && !error && (
+      {hasArticles && !fetchError && (
         <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('news.filterLabel')}>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory(null);
-                  setVisibleCount(PAGE_SIZE);
-                }}
+              <Link
+                href={newsFilterPath({ category: null, page: null })}
                 aria-pressed={!hasFilter}
                 className={`${chipBase} ${!hasFilter ? chipOn : chipOff}`}>
                 {t('news.all')}
-              </button>
-              {filterKeys.map((key) => (
-                <button
+              </Link>
+              {categoryOptions.map((key) => (
+                <Link
                   key={key}
-                  type="button"
-                  onClick={() => {
-                    setActiveCategory(key);
-                    setVisibleCount(PAGE_SIZE);
-                  }}
+                  href={newsFilterPath({ category: key, page: null })}
                   aria-pressed={activeCategory === key}
                   className={`${chipBase} ${activeCategory === key ? chipOn : chipOff}`}>
                   {categoryLabel(key, t)}
-                </button>
+                </Link>
               ))}
             </div>
 
-            {/* 计数：只在筛选时出现，让"少了几条"这件事可见 */}
+            {/* 计数：只在筛选时出现。分母是**筛选后的总篇数**（不是当前页篇数）——
+                后者会随翻页变化，看起来像"数据变少了"。 */}
             {hasFilter && (
               <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
                 {t('news.showingCount', {
-                  shown: formatCount(filtered.length, lang),
-                  total: formatCount(articles.length, lang),
+                  shown: formatCount(articles.length, lang),
+                  total: formatCount(totalElements, lang),
                 })}
               </p>
             )}
@@ -245,7 +219,7 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
           <div className="mb-12">
             {hasArticles && (
               <p className="mb-3 text-xs tabular-nums text-zinc-500">
-                {t('news.articleCount', { count: formatCount(articles.length, lang) })}
+                {t('news.articleCount', { count: formatCount(totalElements, lang) })}
               </p>
             )}
             <h2 id="news-list-title" className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">
@@ -253,18 +227,14 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
             </h2>
           </div>
 
-          {/* 加载失败：与"没有数据"分开，并给原地重试与联系入口 */}
-          {error && !hasArticles && (
+          {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载、不丢当前筛选。 */}
+          {fetchError && !hasArticles && (
             <div className="py-20 text-center">
               <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.errorTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('news.errorHint')}</p>
-              <button
-                type="button"
-                onClick={retry}
-                disabled={retrying}
-                className="btn-primary mx-auto mb-3 disabled:cursor-default disabled:opacity-50">
-                {retrying ? t('news.loading') : t('news.retry')}
+              <button type="button" onClick={() => router.refresh()} className="btn-primary mx-auto mb-3">
+                {t('news.retry')}
               </button>
               <div>
                 <Link href="/contact" className="btn-secondary">{t('news.contactUs')}</Link>
@@ -272,8 +242,8 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
             </div>
           )}
 
-          {/* 一条新闻都没有：与"该分类无结果"分开表述，且这时不显示"查看全部新闻"（点了没有效果） */}
-          {!error && !hasArticles && (
+          {/* 一条都没有（无筛选）：与"该分类无结果"分开表述 */}
+          {!fetchError && !hasArticles && !hasFilter && (
             <div className="py-20 text-center">
               <DocumentDuplicate size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.emptyTitle')}</h3>
@@ -282,28 +252,21 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
             </div>
           )}
 
-          {/* 该分类下没有文章：判据用 filtered（不是 listed）—— 只有一篇文章且它是精选时，
-              listed 会因为是空的而误报"该分类暂无新闻" */}
-          {hasArticles && hasFilter && filtered.length === 0 && (
+          {/* 该分类下没有文章（含 `page` 越界：后端对越界页返回空 content，这里同样落到空态） */}
+          {!fetchError && !hasArticles && hasFilter && (
             <div className="py-20 text-center">
               <DocumentDuplicate size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('news.noNewsInCategory')}</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory(null);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                className="btn-primary mx-auto">
+              <Link href={newsFilterPath({ category: null, page: null })} className="btn-primary mx-auto">
                 {t('news.viewAllNews')}
-              </button>
+              </Link>
             </div>
           )}
 
           {/* 列表网格：lg 断点才分两列 —— 卡片是"图 + 文案"横排，768px 下两列会把文案挤到约 100px */}
-          {visible.length > 0 && (
+          {listed.length > 0 && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {visible.map((article) => {
+              {listed.map((article) => {
                 const name = articleTitle(article, lang);
                 const summary = articleSummary(article, lang);
                 return (
@@ -353,16 +316,37 @@ export default function NewsClient({ initialArticles, initialError = false }: Ne
             </div>
           )}
 
-          {hasMore && (
-            <div className="mt-12 text-center">
-              <button
-                type="button"
-                onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-                className="btn-primary">
-                {t('news.loadMore')}
-                <ArrowDown size={16} />
-              </button>
-            </div>
+          {/* 分页（替代原"加载更多"）：真实导航（Link）→ 服务端重新取数，前进/后退天然可用。 */}
+          {hasArticles && totalPages > 1 && (
+            <nav
+              aria-label={t('news.paginationLabel')}
+              className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
+              {page > 1 ? (
+                <Link href={newsFilterPath({ category: activeCategory, page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                  <ChevronStart size={16} />
+                  {t('news.prevPage')}
+                </Link>
+              ) : (
+                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
+                  <ChevronStart size={16} />
+                  {t('news.prevPage')}
+                </span>
+              )}
+              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
+                {t('news.pageStatus', { page, total: totalPages })}
+              </p>
+              {page < totalPages ? (
+                <Link href={newsFilterPath({ category: activeCategory, page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                  {t('news.nextPage')}
+                  <ChevronEnd size={16} />
+                </Link>
+              ) : (
+                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
+                  {t('news.nextPage')}
+                  <ChevronEnd size={16} />
+                </span>
+              )}
+            </nav>
           )}
         </div>
       </section>

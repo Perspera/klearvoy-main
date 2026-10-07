@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'Otwórz WhatsApp',
   },
   cases: {
+    prevPage: 'Poprzednia',
+    nextPage: 'Następna',
+    pageStatus: 'Strona {{page}} z {{total}}',
+    paginationLabel: 'Paginacja',
     title: 'Realizacje',
     allCases: 'Wszystkie realizacje',
     heroSubtitle: 'Poznaj nasze profesjonalne rozwiązania okuciowe i osiągnięcia projektowe w różnych branżach',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'Poprzednia',
+    nextPage: 'Następna',
+    pageStatus: 'Strona {{page}} z {{total}}',
+    paginationLabel: 'Paginacja',
     title: 'Aktualności',
     readMore: 'Czytaj więcej',
     all: 'Wszystkie',

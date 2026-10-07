@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'פתח וואטסאפ',
   },
   cases: {
+    prevPage: 'הקודם',
+    nextPage: 'הבא',
+    pageStatus: 'עמוד {{page}} מתוך {{total}}',
+    paginationLabel: 'עימוד',
     title: 'סיפורי הצלחה',
     allCases: 'כל הפרויקטים',
     heroSubtitle: 'גלה את פתרונות החומרה המקצועיים והישגי הפרויקטים שלנו בכל התעשיות',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'הקודם',
+    nextPage: 'הבא',
+    pageStatus: 'עמוד {{page}} מתוך {{total}}',
+    paginationLabel: 'עימוד',
     title: 'חדשות אחרונות',
     readMore: 'קרא עוד',
     all: 'הכל',

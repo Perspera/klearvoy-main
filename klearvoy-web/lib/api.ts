@@ -955,10 +955,6 @@ class ApiClient {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
-  async getPublicCases(): Promise<ApiResponse<unknown[]>> {
-    const r = await this.request(`${API_BASE_URL}/api/public/cases`, { method: 'GET', headers: this.getHeaders() });
-    return this.handleResponse(r);
-  }
   async createCase(data: unknown): Promise<ApiResponse<unknown>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
     return this.handleResponse(r);
@@ -974,10 +970,6 @@ class ApiClient {
 
   async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<unknown>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
-    return this.handleResponse(r);
-  }
-  async getPublicNews(): Promise<ApiResponse<unknown[]>> {
-    const r = await this.request(`${API_BASE_URL}/api/public/news`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
   async createNews(data: unknown): Promise<ApiResponse<unknown>> {

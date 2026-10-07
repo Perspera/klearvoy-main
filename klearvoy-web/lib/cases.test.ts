@@ -172,22 +172,23 @@ describe('sectorLabel（未知行业不得把 i18n key 渲染给访客）', () =
   });
 });
 
-describe('sectorKeys（固定顺序 + 数据里的新行业）', () => {
+describe('sectorKeys（固定顺序 + 服务端去重清单里的新行业）', () => {
   it('没有额外行业时就是固定清单', () => {
     expect(sectorKeys([])).toEqual([...SECTOR_ORDER]);
   });
 
-  it('数据里出现清单外的新行业时自动补上（否则前台无法收窄到它）', () => {
-    const keys = sectorKeys([c({ sector: 'office' }), c({ id: 2, sector: 'logistics' })]);
+  it('服务端清单里出现清单外的新行业时自动补上（否则前台无法收窄到它）', () => {
+    // ⚠️ B13 起入参是**服务端去重清单**（`GET /api/public/cases/sectors`），不是当前页的数据 ——
+    // 公开列表已服务端分页，从当前页派生会让筛选项随翻页变化、新行业静默消失。
+    const keys = sectorKeys(['office', 'logistics']);
     expect(keys.slice(0, SECTOR_ORDER.length)).toEqual([...SECTOR_ORDER]);
     expect(keys).toContain('logistics');
-    // 去重：同一条行业出现多次只补一个筛选项
+    // 去重：同一个行业出现多次只补一个筛选项
     expect(keys.filter((k) => k === 'logistics')).toHaveLength(1);
   });
 
   it('忽略空行业，且不重复固定清单里已有的项', () => {
-    const keys = sectorKeys([c({ sector: '' }), c({ id: 2, sector: '   ' }), c({ id: 3, sector: 'hotel' })]);
-    expect(keys).toEqual([...SECTOR_ORDER]);
+    expect(sectorKeys(['', '   ', 'hotel'])).toEqual([...SECTOR_ORDER]);
   });
 });
 
