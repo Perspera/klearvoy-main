@@ -1,9 +1,12 @@
 # Gitleaks 配置 — 阻止真实凭据再次入仓
 #
 # 用法：
-#   gitleaks detect --config .gitleaks.toml              # 扫描工作区（未提交内容）
-#   gitleaks detect --config .gitleaks.toml --no-git     # 只扫文件，不看历史
+#   gitleaks detect --config .gitleaks.toml              # git 模式：扫 git 历史（CI 用的就是它）
+#   gitleaks detect --config .gitleaks.toml --no-git     # 文件模式：只扫工作区文件、不看历史（路径为绝对路径）
 #   gitleaks protect --config .gitleaks.toml --staged    # 提交前只扫暂存区
+#
+# ⚠️ `paths` 的匹配基准**随扫描模式变化**（git 模式 = 仓库相对、`--no-git` = 绝对路径）
+#    ⇒ **验收 `paths` 必须用 git 模式**，详见下方 allowlist 段开头的「模式差异」。
 #
 # CI 中由 .github/workflows/ci.yml 的 secret-scan job 执行。
 title = "Klearvoy secret scanning"
@@ -98,12 +101,33 @@ paths = [
   #       `部署手顺.md` / `上线脚本使用手顺.md`（均只含散文 / 省略号字面量，预计不报红）。
   #
   # ✅ 验收配方（**必须做，否则不算收紧成功** —— 项目规矩是「没红过的绿不算证明」）：
+  #
+  # ⚠️⚠️ **2026-10-07 更正（OP-121）：第 2/3 步必须用 git 模式，绝不能用 `--no-git`。**
+  #    `paths` 的匹配基准随扫描模式变化（见本文件开头的「模式差异」）：`--no-git` 下路径是**绝对路径**、
+  #    `^` 锚定**失效** ⇒ 旧配置与新配置**都会**报出探针，该步是"必然红"的**空转测试**，
+  #    **证明不了收紧生效**。2026-10-06 的首次验收正是踩了这个坑（见下方「收紧执行记录」）。
+  #    `--no-git` 仍可用于「工作区有没有明文凭据」的日常快扫，但它**不能**用来验收 `paths` 语义。
+  #
   #    1) 在 docs/handbook/ 下临时放一个探针文件，内容形如真实 AK（`LTAI` + 20 位字母数字）；
-  #    2) 跑 `gitleaks detect --no-git --config .gitleaks.toml`；
-  #    3) **必须报红**。仍绿 = 收紧没生效（或被别的豁免吃掉）；报红后删掉探针文件、再跑一次确认恢复绿。
+  #    2) 让探针进入 **git 模式**的扫描范围 —— 临时提交一次（**第 3 步务必 reset 回去**）：
+  #         git add docs/handbook/__probe_ak.txt
+  #         git commit -m "chore: TEMP probe (will be reset)"
+  #    3) 跑 **git 模式**（**不带 `--no-git`**）：`gitleaks detect --config .gitleaks.toml`
+  #       → **必须报红**。仍绿 = 收紧没生效（或被别的豁免吃掉）。
+  #       然后撤销临时提交、删探针、再跑一次确认恢复绿：
+  #         git reset --soft HEAD~1
+  #         git restore --staged docs/handbook/__probe_ak.txt
+  #         rm docs/handbook/__probe_ak.txt
+  #         gitleaks detect --config .gitleaks.toml   # 应恢复绿
   #    4) **反向验收（原配方缺的一步）**：删掉探针后跑**全量** `gitleaks detect --config .gitleaks.toml`
   #       （含 git 历史），**必须仍全绿**。若报红 → 白名单漏了文件，把报红文件补进 paths 再重跑第 4 步
   #       —— 这正是本补丁最大的不确定性（无法在本机收敛的那部分）。
+  #
+  #    ⚠️ **本配方 2026-10-07 改写时本机无 gitleaks**（首次验收用的 npm 包已不在），
+  #       故 **git 模式的第 2/3 步未在本机复跑**；但其依据（git 模式路径**仓库相对**、`^` 锚定**有效**）
+  #       是 2026-10-06 真机 git 模式**实测确认**的事实（见上方「模式差异」与下方「收紧执行记录」）。
+  #    ℹ️ 更轻的替代（未实测，机制上同样走 git 索引、路径亦为仓库相对）：`git add` 探针后跑
+  #       `gitleaks protect --staged --config .gitleaks.toml`，可省去临时提交；用前请自行确认它报红。
   #
   # ⚠️ 当初未立即执行的三条原因（2026-09-23 记录，保留供追溯）：
   #    ① 本机**没有 gitleaks、没有 docker、网络不通**（下载二进制被 reset）→ 改完无法验收；
