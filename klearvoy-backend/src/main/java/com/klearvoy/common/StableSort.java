@@ -2,6 +2,10 @@ package com.klearvoy.common;
 
 import org.springframework.data.domain.Sort;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 /**
  * 列表排序收敛（OP-95）：分页排序**必须带唯一兜底键**。
  *
@@ -46,5 +50,39 @@ public final class StableSort {
     /** 最常用形态：{@code field} 倒序 + {@code id} 倒序（后台列表一律"最新在前"）。 */
     public static Sort descending(String field) {
         return by(field, Sort.Direction.DESC);
+    }
+
+    /**
+     * **多字段**全序：字段按传入顺序、方向各自指定，末尾自动补 {@code id} 兜底。
+     *
+     * <p><b>为什么需要它</b>：公开列表（{@code /cases}、{@code /news}）的展示序是**两段**的
+     * （{@code sort_order ASC} → {@code created_at DESC}），单字段的
+     * {@link #by(String, Sort.Direction)} 表达不了；而分页又必须有全序（OP-95 的口径），
+     * 不能只按其中一段排——只按 {@code sort_order} 排，同 {@code sort_order} 的行相对顺序
+     * 由执行计划决定，翻页就会重复/漏行。
+     *
+     * <p><b>兜底键方向随最后一个业务键</b>（与单字段版同一条规则）：{@code asc} 配 {@code id asc}、
+     * {@code desc} 配 {@code id desc}，使并列内部的单调性不反转。
+     *
+     * <p><b>兜底键恰好一次</b>：调用方若已把 {@code id} 写进任一位置，则不再追加（{@code id} 唯一，
+     * 出现在任意位置都已构成全序）。约定仍是**把 id 放最后**，以便索引能吃到排序。
+     *
+     * <p>⚠️ **索引口径提醒**：{@code cases} / {@code news} 的已发布列表索引
+     * （{@code idx_*_published_sort}，见 V12）**不含 id**，故追加兜底键后 ORDER BY 会在
+     * 并列部分回落到 filesort。当前量级（后台单页 20 条）可忽略；表长起来时把 id 补进索引即可。
+     */
+    public static Sort of(Sort.Order... orders) {
+        if (orders.length == 0) {
+            throw new IllegalArgumentException("StableSort.of 至少需要一个排序键");
+        }
+        List<Sort.Order> all = new ArrayList<>(Arrays.asList(orders));
+        boolean hasTieBreaker = all.stream().anyMatch(o -> TIE_BREAKER.equals(o.getProperty()));
+        if (!hasTieBreaker) {
+            Sort.Order last = all.get(all.size() - 1);
+            all.add(last.getDirection() == Sort.Direction.ASC
+                    ? Sort.Order.asc(TIE_BREAKER)
+                    : Sort.Order.desc(TIE_BREAKER));
+        }
+        return Sort.by(all);
     }
 }

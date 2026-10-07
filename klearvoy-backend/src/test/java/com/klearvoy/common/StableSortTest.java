@@ -7,6 +7,7 @@ import org.springframework.data.domain.Sort;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * OP-95：稳定排序规则的**确定性**守卫。
@@ -74,5 +75,44 @@ class StableSortTest {
                 "兜底键必须是主键 id——唯一且单调是「全序」的唯一来源；"
                         + "改成 createdAt / companyCode 之类会重新引入并列，"
                         + "而「恰好两个 order」「兜底键在最后」这些断言仍然会通过，所以这里单独钉住字面值");
+    }
+
+    // ---------- 多字段形态（公开列表的两段展示序） ----------
+
+    @Test
+    @DisplayName("多字段：业务键按传入顺序保留，兜底键方向随**最后一个**业务键")
+    void multiFieldKeepsOrderAndFollowsLastKeyDirection() {
+        Sort sort = StableSort.of(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"));
+        List<Sort.Order> orders = sort.toList();
+
+        assertEquals(3, orders.size(), "应为 两段业务键 + id 兜底，实际 " + orders);
+        assertEquals("sortOrder", orders.get(0).getProperty(), "实际 " + orders);
+        assertEquals(Sort.Direction.ASC, orders.get(0).getDirection(), "实际 " + orders);
+        assertEquals("createdAt", orders.get(1).getProperty(), "实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(1).getDirection(), "实际 " + orders);
+        assertEquals(StableSort.TIE_BREAKER, orders.get(2).getProperty(),
+                "兜底键必须在**最后**，实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(2).getDirection(),
+                "方向应随最后一个业务键（createdAt DESC → id DESC）；写死会让并列内部单调性反掉，实际 " + orders);
+    }
+
+    @Test
+    @DisplayName("多字段：调用方已把 id 写进去时不重复追加（兜底键恰好一次）")
+    void multiFieldDoesNotDuplicateTieBreaker() {
+        Sort sort = StableSort.of(Sort.Order.asc("sortOrder"), Sort.Order.asc(StableSort.TIE_BREAKER));
+        List<Sort.Order> orders = sort.toList();
+
+        long idOrders = orders.stream()
+                .filter(o -> StableSort.TIE_BREAKER.equals(o.getProperty()))
+                .count();
+        assertEquals(1, idOrders, "兜底键应恰好出现一次，实际 " + orders);
+        assertEquals(2, orders.size(), "不该再追加一个 id，实际 " + orders);
+    }
+
+    @Test
+    @DisplayName("多字段：一个排序键都不给时直接报错（防空转）")
+    void multiFieldRejectsEmpty() {
+        assertThrows(IllegalArgumentException.class, () -> StableSort.of(),
+                "无排序键意味着顺序不确定，必须当场失败而不是产出 Sort.unsorted()");
     }
 }

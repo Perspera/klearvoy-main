@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -101,30 +102,47 @@ class NewsServiceTest {
     // ==================== 排序口径（OP-14） ====================
 
     @Test
-    @DisplayName("前台列表按 publishedAt 排序，而不是 createdAt")
+    @DisplayName("前台列表按 publishedAt 排序（不是 createdAt），且服务端分页 + id 兜底")
     void getPublishedUsesPublishedAtOrdering() {
         LocalDateTime published = LocalDateTime.of(2026, 9, 1, 10, 0);
-        when(repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED"))
-                .thenReturn(List.of(news(1L, "PUBLISHED", published)));
+        when(repository.findByStatus(eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(news(1L, "PUBLISHED", published))));
         when(translationRepository.findByNewsIdIn(any()))
                 .thenReturn(new ArrayList<>(List.of(translation(1L, "zh", "已发布", null, "正文", ReviewStatus.REVIEWED))));
 
-        List<NewsResponse> result = service.getPublished();
+        Page<NewsResponse> result = service.getPublished(0, 12, null);
 
-        assertEquals(1, result.size());
-        assertEquals("已发布", result.get(0).getTranslations().get("zh").getTitle());
-        assertEquals(published, result.get(0).getPublishedAt());
-        verify(repository).findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
+        assertEquals(1, result.getContent().size());
+        assertEquals("已发布", result.getContent().get(0).getTranslations().get("zh").getTitle());
+        assertEquals(published, result.getContent().get(0).getPublishedAt());
+
+        // 排序口径直接断言传给仓储的 Pageable（OP-14 + OP-95）
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findByStatus(eq("PUBLISHED"), captor.capture());
+        List<Sort.Order> orders = captor.getValue().getSort().toList();
+        assertEquals(List.of("sortOrder", "publishedAt", "createdAt", "id"),
+                orders.stream().map(Sort.Order::getProperty).toList(),
+                "必须是 sortOrder → publishedAt → createdAt，再加 id 兜底；实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(1).getDirection(),
+                "publishedAt 必须倒序（页面展示的就是它），实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(3).getDirection(),
+                "兜底键方向随最后一个业务键，实际 " + orders);
     }
 
     @Test
-    @DisplayName("前台列表只取 PUBLISHED 状态")
-    void getPublishedFiltersOnPublishedStatus() {
-        when(repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc(eq("PUBLISHED")))
-                .thenReturn(List.of());
+    @DisplayName("分类筛选**下推到查询**：有值走 AndCategory，空白走不带筛选的那个")
+    void getPublishedPushesCategoryFilterDown() {
+        when(repository.findByStatusAndCategory(eq("PUBLISHED"), eq("company"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(repository.findByStatus(eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        assertTrue(service.getPublished().isEmpty());
-        verify(repository).findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
+        service.getPublished(0, 12, "company");
+        verify(repository).findByStatusAndCategory(eq("PUBLISHED"), eq("company"), any(Pageable.class));
+        verify(repository, never()).findByStatus(anyString(), any(Pageable.class));
+
+        service.getPublished(0, 12, "  ");
+        verify(repository).findByStatus(eq("PUBLISHED"), any(Pageable.class));
     }
 
     // ==================== 前台单条（OP-09） ====================

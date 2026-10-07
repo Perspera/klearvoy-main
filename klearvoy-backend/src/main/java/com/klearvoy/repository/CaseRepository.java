@@ -4,6 +4,8 @@ import com.klearvoy.entity.CaseEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,7 +16,34 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
 
     Page<CaseEntity> findAllByOrderBySortOrderAscCreatedAtDesc(Pageable pageable);
 
-    List<CaseEntity> findByStatusOrderBySortOrderAscCreatedAtDesc(String status);
+    /**
+     * 公开读分页（B13）：已发布案例，按"展示序"翻页。
+     *
+     * <p><b>为什么方法名里不写 {@code OrderBy}</b>：排序由调用方经 {@code StableSort} 传入
+     * （{@code sort_order ASC → created_at DESC → id}），而口径守卫
+     * {@code PaginationSortConventionTest} 要求分页排序**只能来自 StableSort**——
+     * 写进方法名既会绕过它，也会丢掉 id 兜底（并列时页边界会漂移，OP-95）。
+     */
+    Page<CaseEntity> findByStatus(String status, Pageable pageable);
+
+    /** 公开读分页 + 行业筛选（{@code sector} 为空时走上面那个）。 */
+    Page<CaseEntity> findByStatusAndSector(String status, String sector, Pageable pageable);
+
+    /**
+     * 已发布案例里出现过的**行业去重值**（供前台筛选条取选项）。
+     *
+     * <p><b>为什么要有这个查询</b>：B13 把公开列表改成服务端分页之后，前端**拿不到全量数据**了，
+     * 而筛选条此前正是"从全量数据里派生"出固定清单之外的行业。若不给这个端点，
+     * 后台新增一个行业就会**从筛选条里静默消失**（既看不到、也筛不了）。
+     * 这与 {@code /products} 用 `/api/product-categories` 等字典端点取选项是同一个范式。
+     *
+     * <p>只回**去重后的代码**、不带任何展示文案：展示顺序与本地化由前端决定
+     * （固定清单在前、清单外的追加在后 —— 见 {@code lib/cases.ts#sectorKeys}）。
+     */
+    @Query("select distinct c.sector from CaseEntity c "
+            + "where c.status = :status and c.sector is not null and c.sector <> '' "
+            + "order by c.sector")
+    List<String> findDistinctSectors(@Param("status") String status);
 
     /**
      * 前台单条读取（OP-09）：按 id 取**且**限定状态。理由同 {@code NewsRepository#findByIdAndStatus}：

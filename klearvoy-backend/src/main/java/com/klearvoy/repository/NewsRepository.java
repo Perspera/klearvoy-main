@@ -4,6 +4,8 @@ import com.klearvoy.entity.NewsEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,16 +17,30 @@ public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
     Page<NewsEntity> findAllByOrderBySortOrderAscCreatedAtDesc(Pageable pageable);
 
     /**
-     * 前台列表排序口径：sortOrder 升序 → publishedAt 降序 → createdAt 降序。
+     * 公开读分页（B13）：已发布新闻，按"展示序"翻页。
      *
-     * <p>页面展示给访客的是 publishedAt，此前只按 createdAt 落位——"先建草稿、后发布"的文章
-     * 会排在比它更晚发布、但创建更早的文章前面，与显示日期自相矛盾。
+     * <p><b>排序口径</b>由调用方经 {@code StableSort} 传入：{@code sort_order ASC} →
+     * {@code published_at DESC} → {@code created_at DESC} → {@code id}。与旧列表版同一条
+     * "页面展示的是 publishedAt，所以按它排"的口径（OP-14），只是多了 id 兜底以保分页确定。
      *
-     * <p>publishedAt 允许为 NULL（历史数据 / 从未发布过的记录）。MySQL 与 H2 都把 NULL 视作
-     * 最小值，DESC 排序时排在末尾，故不会出现 NULL 占位的情况；再用 createdAt 兜底保证
-     * 同一 publishedAt 下的顺序确定（避免分页/重复渲染时抖动）。
+     * <p><b>为什么方法名里不写 {@code OrderBy}</b>：口径守卫 {@code PaginationSortConventionTest}
+     * 要求分页排序只能来自 {@code StableSort}——写进方法名会绕过它并丢掉 id 兜底。
      */
-    List<NewsEntity> findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc(String status);
+    Page<NewsEntity> findByStatus(String status, Pageable pageable);
+
+    /** 公开读分页 + 分类筛选（{@code category} 为空时走上面那个）。 */
+    Page<NewsEntity> findByStatusAndCategory(String status, String category, Pageable pageable);
+
+    /**
+     * 已发布新闻里出现过的**分类去重值**（供前台筛选条取选项）。
+     *
+     * <p>理由同 {@code CaseRepository#findDistinctSectors}：服务端分页后前端拿不到全量数据，
+     * 筛选项必须由服务端给，否则后台新增分类会从筛选条里静默消失。
+     */
+    @Query("select distinct n.category from NewsEntity n "
+            + "where n.status = :status and n.category is not null and n.category <> '' "
+            + "order by n.category")
+    List<String> findDistinctCategories(@Param("status") String status);
 
     /**
      * 前台单条读取（OP-09）：按 id 取**且**限定状态。

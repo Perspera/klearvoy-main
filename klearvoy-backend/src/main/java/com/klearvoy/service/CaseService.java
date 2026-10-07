@@ -18,6 +18,7 @@ import com.klearvoy.repository.CaseTranslationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,12 +58,38 @@ public class CaseService {
 
     // ==================== 读 ====================
 
-    public List<CaseResponse> getPublished() {
-        List<CaseEntity> list = repository.findByStatusOrderBySortOrderAscCreatedAtDesc("PUBLISHED");
-        Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(list);
-        return list.stream()
-                .map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())))
-                .collect(Collectors.toList());
+    /**
+     * 公开读（B13：改为**服务端分页 + 行业筛选下推**）。
+     *
+     * <p><b>为什么改</b>：此前一次性返回全部已发布案例、筛选在客户端做。量级小的时候看不出问题，
+     * 但它与 {@code /products} 的口径不一致（后者早已服务端分页），而且"筛选只作用于当前页"
+     * 这类改动一旦引入就是**静默的错误结果** —— 筛选必须与分页一起下推。
+     *
+     * <p><b>排序</b>：{@code sort_order ASC → created_at DESC → id}（id 由 {@code StableSort} 兜底）。
+     * 与旧列表版同序，只是多了 id —— 分页必须有全序，否则并列行的相对顺序由执行计划决定，
+     * 翻页会重复 / 漏行（OP-95）。
+     *
+     * @param sector 行业代码；为空表示不筛（脏 URL 不产生空列表，与前端"解析不到就不采用"同取向）
+     */
+    public Page<CaseResponse> getPublished(int page, int size, String sector) {
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                StableSort.of(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"))) /* OP-44 / OP-95 */;
+        Page<CaseEntity> entities = (sector == null || sector.isBlank())
+                ? repository.findByStatus("PUBLISHED", pageable)
+                : repository.findByStatusAndSector("PUBLISHED", sector, pageable);
+        Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(entities.getContent());
+        return entities.map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())));
+    }
+
+    /**
+     * 已发布案例里出现过的**行业代码**（供前台筛选条取选项）。
+     *
+     * <p>服务端分页之后前端拿不到全量数据，筛选项必须由服务端给 —— 否则后台新增一个行业
+     * 会从筛选条里**静默消失**（既看不到、也筛不了）。展示顺序不在这里定：固定清单在前、
+     * 清单外的追加在后，由 {@code lib/cases.ts#sectorKeys} 负责（那里才有语言无关的展示口径）。
+     */
+    public List<String> getPublishedSectors() {
+        return repository.findDistinctSectors("PUBLISHED");
     }
 
     /**
