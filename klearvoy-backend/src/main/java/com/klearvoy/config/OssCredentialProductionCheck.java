@@ -28,9 +28,12 @@ import java.util.List;
  * 在 Environment 取值这条路径上不可达——该行为由 {@code OssCredentialProductionCheckTest}
  * 的一条用例显式钉住，免得后来者以为"未解析占位符由本自检兜着"。
  *
- * <p><b>为什么只告警、不 fail-fast</b>：与 {@link DdlAutoProductionCheck} 同一判据——这条拦的是
- * "上传功能静默失效"，不是"启动即崩"。为一个环境变量把整站（公开页、后台、API）拒之门外，
- * 代价大于让它在响亮告警下先跑起来：OSS 不可用只影响上传，不影响浏览与咨询提交。
+ * <p><b>为什么现在 fail-fast（OP-135，2026-10-07 拍板）</b>：与 {@link DdlAutoProductionCheck} 同一
+ * 取向——凭据不可用 + 两桶同名都是"静默失效 = 数据/上传真实风险"，继续跑下去比"启动即崩、由部署门禁拦下"
+ * 更糟。改为 fail-fast 后，ERROR 日志先落盘（进 {@code logs/klearvoy-backend-error.log}，运维日志监控
+ * 能捞到），再抛出令应用启动失败；{@code release.sh} 的 readiness 门禁会因此失败、中止本次发布。
+ * 私有 bucket 缺失保持 WARN（不中断）：上传已被 {@code FileService.validateSensitivity} fail-closed
+ * 为 HTTP 400，不是静默降级，故不占用 fail-fast。
  *
  * <p>告警落在 {@code com.klearvoy} logger 上，prod 下 root 级别为 INFO，因此会同时进
  * {@code logs/klearvoy-backend.log} 与只收 ERROR 的 {@code logs/klearvoy-backend-error.log}。
@@ -93,9 +96,9 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
         if (!environment.acceptsProfiles(Profiles.of(PROD_PROFILE))) {
             return;
         }
-        // 只收集"哪个配置项不可用"，**不打印取值**——凭据不该进日志。
-        // （例外：下面"两桶同名"分支会打印桶名——桶名不是凭据，且运维需要知道是哪个桶才改得动，
-        //  不交代它就无法照做修法。）
+        // ① 收集"静默失效"类致命缺陷（fail-fast，OP-135）：凭据不可用 + 两桶同名。
+        //    两者共同点都是"缺陷静默、且是数据/上传真实风险"，故改为中止启动。
+        List<String> errors = new ArrayList<>();
         List<String> unusable = new ArrayList<>();
         if (!AliOssUtil.isUsableValue(environment.getProperty(ACCESS_KEY_ID_PROPERTY))) {
             unusable.add(ACCESS_KEY_ID_PROPERTY);
@@ -103,21 +106,32 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
         if (!AliOssUtil.isUsableValue(environment.getProperty(ACCESS_KEY_SECRET_PROPERTY))) {
             unusable.add(ACCESS_KEY_SECRET_PROPERTY);
         }
-        // 刻意**不早退**：缺凭据与缺私有桶是两个独立缺陷，可以同时发生，
-        // 只报第一条会把第二条藏起来（下一轮启动才发现，或者永远发现不了）。
         if (!unusable.isEmpty()) {
-            log.error("{} profile 下 OSS 凭据不是可用值（{}）：OSS 客户端不会初始化，服务层会跳过真实 "
-                            + "OSS 校验、走 dev mock —— 上传接口仍返回成功，但文件根本没落到 OSS，"
-                            + "站点上是一批打不开的图。请给服务进程设置环境变量 OSS_ACCESS_KEY_ID 与 "
-                            + "OSS_ACCESS_KEY_SECRET（取值清单见 deploy/env.prod.example），重启后确认启动日志"
-                            + "出现 \"OSS client initialized for bucket\"。"
-                            + "（本检查只报错不中断启动：OSS 不可用只影响上传，不该把整站打挂，但它必须被看见。）",
-                    PROD_PROFILE, String.join(" / ", unusable));
+            errors.add("OSS 凭据不是可用值（" + String.join(" / ", unusable)
+                    + "）：OSS 客户端不会初始化，上传接口仍返回成功但文件不落 OSS，站点是一批打不开的图"
+                    + "——请设置 OSS_ACCESS_KEY_ID 与 OSS_ACCESS_KEY_SECRET（清单见 deploy/env.prod.example）后重启，"
+                    + "并确认启动日志出现 \"OSS client initialized for bucket\"。");
         }
-        // 私有 bucket：与上面两条**分开判**。缺它不是"静默降级"——FileService.validateSensitivity
-        // 会明确拒绝敏感文档上传（HTTP 400，fail-closed），故取 WARN：ERROR 通道留给"静默失效"。
-        // 仍要报，是因为缺它时首个踩到的是运营，而运营最可能的绕行是"不勾敏感重传一次"——
-        // 那一次会静默落进公共读桶（见类注释）。
+        if (AliOssUtil.isSameBucket(environment.getProperty(PUBLIC_BUCKET_PROPERTY),
+                environment.getProperty(PRIVATE_BUCKET_PROPERTY))) {
+            errors.add("公共桶与私有桶被配成了同一个（" + PUBLIC_BUCKET_PROPERTY + " / " + PRIVATE_BUCKET_PROPERTY
+                    + " 指向 " + environment.getProperty(PUBLIC_BUCKET_PROPERTY) + "）：为满足该桶的 private ACL"
+                    + " 会把公共桶设成 private → 全站产品图 403（这件事在后端日志里不会出现）；"
+                    + "且它是\"配错到自相矛盾\"——请在 OSS 控制台另建一个 ACL=private 的独立桶，"
+                    + "把 OSS_PRIVATE_BUCKET_NAME 改成它（OSS_BUCKET_NAME 保持指向公共读桶），重跑 deploy/release.sh init。");
+        }
+        // ② 先落盘所有 ERROR（fail-fast 前确保运维能看到）
+        StringBuilder detail = new StringBuilder();
+        for (String e : errors) {
+            log.error("{} profile 下 OSS 配置缺陷（fail-fast 终止启动）：{}", PROD_PROFILE, e);
+            if (detail.length() > 0) {
+                detail.append("；");
+            }
+            detail.append(e);
+        }
+        // ③ 私有 bucket 缺失：WARN（fail-closed，上传被 400 明确拒绝，不静默）→ 同时报，不中断。
+        //    仍要报，是因为缺它时首个踩到的是运营，而运营最可能的绕行是"不勾敏感重传一次"——
+        //    那一次会静默落进公共读桶（见类注释）。
         if (!AliOssUtil.isUsableValue(environment.getProperty(PRIVATE_BUCKET_PROPERTY))) {
             log.warn("{} profile 下未接线私有 bucket（{}）：含密钥/凭据的敏感文档（files.sensitive=true）"
                             + "将**无法上传**——上传会被明确拒绝（HTTP 400），不会落到公共读桶。"
@@ -126,24 +140,11 @@ public class OssCredentialProductionCheck implements CommandLineRunner {
                             + "出现 \"OSS private bucket configured\"。",
                     PROD_PROFILE, PRIVATE_BUCKET_PROPERTY);
         }
-        // 两桶同名：与上面**分开判**（同样不早退）。这不是"缺配置"，而是"把两个桶配成了同一个"。
-        // 级别取 ERROR（判据见类注释的"判据修订"）：泄漏路径虽已被 hasPrivateBucket() 堵住（fail-closed），
-        // 但"为满足该桶的 private ACL 会把公共桶设成 private → 全站产品图 403"这条后果在后端日志里
-        // 一个字都不会出现（后端不设 ACL），仍属静默；且它是"配错到自相矛盾"（运维以为配好了、
-        // 看到的却是上传被拒），需要点名根因的 ERROR 才不会查错方向。
-        // 桶名进日志是本类"不打印取值"的唯一例外（见上面注释）：桶名不是凭据，且不点名桶名运维无从下手。
-        if (AliOssUtil.isSameBucket(environment.getProperty(PUBLIC_BUCKET_PROPERTY),
-                environment.getProperty(PRIVATE_BUCKET_PROPERTY))) {
-            log.error("{} profile 下公共桶与私有桶被配成了同一个（{} / {} 指向同一个桶 {}）："
-                            + "AliOssUtil.hasPrivateBucket() 现在会返回 false，含密钥/凭据的敏感文档（files.sensitive=true）"
-                            + "上传会被明确拒绝（HTTP 400）、**不会**静默落进公共读桶；"
-                            + "但为满足该桶的 private ACL 会把公共桶设成 private，导致**全站产品图 403**"
-                            + "（这件事在后端日志里不会出现）。"
-                            + "修法：在 OSS 控制台另建一个 ACL=private 的**独立**桶，把环境变量 OSS_PRIVATE_BUCKET_NAME "
-                            + "改成它（OSS_BUCKET_NAME 保持指向公共读桶），重跑 deploy/release.sh init。"
-                            + "（本检查只报错不中断启动，但它必须被看见。）",
-                    PROD_PROFILE, PUBLIC_BUCKET_PROPERTY, PRIVATE_BUCKET_PROPERTY,
-                    environment.getProperty(PUBLIC_BUCKET_PROPERTY));
+        // ④ 有致命缺陷时，在 WARN 之后抛出（确保全部信息落盘）
+        if (!errors.isEmpty()) {
+            throw new IllegalStateException("prod profile 下发现 " + errors.size()
+                    + " 项 OSS 配置缺陷，中止启动（fail-fast）：" + detail
+                    + " —— 修复后重启；部署门禁会因 readiness 失败而中止本次发布，不会把错配服务放上线。");
         }
     }
 }
