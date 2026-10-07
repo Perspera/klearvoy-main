@@ -689,8 +689,10 @@ class PublicContentIntegrationTest {
         assertEquals(newsPublishedId.longValue(), detail.path("id").asLong());
 
         // 从列表里捞出同一条做对照。防空转：捞不到就说明种数据/接口有问题，必须红。
+        // ⚠️ B13 起公开列表返回的是 Spring `Page`，条目在 `data.content` 里（不再是裸数组）——
+        // 这行在形态变更时**当场变红**，正是本仓要的"loud"。
         JsonNode fromList = null;
-        for (JsonNode node : getJson("/api/public/news").path("data")) {
+        for (JsonNode node : getJson("/api/public/news").path("data").path("content")) {
             if (node.path("id").asLong() == newsPublishedId) fromList = node;
         }
         assertNotNull(fromList, "公开列表里应能按 id 找到同一条新闻（实际：" + newsPublishedId + "）");

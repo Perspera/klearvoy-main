@@ -31,11 +31,35 @@ public class NewsController {
         this.newsService = newsService;
     }
 
+    /**
+     * 前台新闻列表（B13：服务端分页 + 分类筛选下推）。
+     *
+     * <p><b>为什么从 {@code List} 改成 {@code Page}</b>：与 {@code /api/products} 对齐 ——
+     * 公开列表不该一次性返回全表，筛选也不该留给客户端做（"筛选只作用于当前页"是**静默错误**）。
+     *
+     * @param category 分类代码；不传 / 空 = 不筛
+     */
     @GetMapping("/api/public/news")
-    public ResponseEntity<ApiResponse<List<NewsResponse>>> getPublicNews() {
-        List<NewsResponse> data = newsService.getPublished();
-        stripUnreviewedTranslations(data);
+    public ResponseEntity<ApiResponse<Page<NewsResponse>>> getPublicNews(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String category) {
+        Page<NewsResponse> data = newsService.getPublished(page, size, category);
+        stripUnreviewedTranslations(data.getContent());
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
+    }
+
+    /**
+     * 前台新闻筛选条用的**分类清单**（去重代码）。
+     *
+     * <p>理由同 {@code CaseController#getPublicCaseSectors}：服务端分页后筛选项必须由服务端给，
+     * 否则后台新增分类会从筛选条里静默消失。
+     *
+     * <p><b>接线提醒</b>：子路径；SecurityConfig 的 {@code "/api/public/news/*"} 通配已覆盖。
+     */
+    @GetMapping("/api/public/news/categories")
+    public ResponseEntity<ApiResponse<List<String>>> getPublicNewsCategories() {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getPublishedCategories()));
     }
 
     /**

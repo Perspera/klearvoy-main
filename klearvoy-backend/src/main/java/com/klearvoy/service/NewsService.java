@@ -18,6 +18,7 @@ import com.klearvoy.repository.NewsTranslationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,13 +61,38 @@ public class NewsService {
 
     // ==================== 读 ====================
 
-    public List<NewsResponse> getPublished() {
-        // OP-14：排序口径与页面显示字段（publishedAt）对齐，而不是 createdAt
-        List<NewsEntity> list = repository.findByStatusOrderBySortOrderAscPublishedAtDescCreatedAtDesc("PUBLISHED");
-        Map<Long, Map<String, NewsTranslationResponse>> translations = loadTranslations(list);
-        return list.stream()
-                .map(n -> NewsResponse.fromEntity(n, translations.getOrDefault(n.getId(), Collections.emptyMap())))
-                .collect(Collectors.toList());
+    /**
+     * 公开读（B13：改为**服务端分页 + 分类筛选下推**）。
+     *
+     * <p><b>排序</b>：{@code sort_order ASC → published_at DESC → created_at DESC → id}。
+     * 与旧列表版同一条 OP-14 口径（页面展示的是 {@code publishedAt}，所以按它排，
+     * 而不是只按 {@code createdAt}），只是多了 id 兜底 —— 分页必须有全序，否则并列行
+     * 的相对顺序由执行计划决定，翻页会重复 / 漏行（OP-95）。
+     *
+     * <p>{@code published_at} 允许为 NULL：MySQL 与 H2 都把 NULL 视作最小值，DESC 时排在末尾，
+     * 不会占位。
+     *
+     * @param category 分类代码；为空表示不筛
+     */
+    public Page<NewsResponse> getPublished(int page, int size, String category) {
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                StableSort.of(Sort.Order.asc("sortOrder"), Sort.Order.desc("publishedAt"),
+                        Sort.Order.desc("createdAt"))) /* OP-44 / OP-95 */;
+        Page<NewsEntity> entities = (category == null || category.isBlank())
+                ? repository.findByStatus("PUBLISHED", pageable)
+                : repository.findByStatusAndCategory("PUBLISHED", category, pageable);
+        Map<Long, Map<String, NewsTranslationResponse>> translations = loadTranslations(entities.getContent());
+        return entities.map(n -> NewsResponse.fromEntity(n, translations.getOrDefault(n.getId(), Collections.emptyMap())));
+    }
+
+    /**
+     * 已发布新闻里出现过的**分类代码**（供前台筛选条取选项）。
+     *
+     * <p>理由同 {@code CaseService#getPublishedSectors}：服务端分页后筛选项必须由服务端给。
+     * 展示顺序由 {@code lib/news.ts#categoryKeys} 决定。
+     */
+    public List<String> getPublishedCategories() {
+        return repository.findDistinctCategories("PUBLISHED");
     }
 
     /**

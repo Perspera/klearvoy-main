@@ -2802,7 +2802,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListCaseResponse"
+                  "$ref": "#/components/schemas/ApiResponsePageCaseResponse"
                 }
               }
             },
@@ -2811,6 +2811,36 @@
         },
         "tags": [
           "case-controller"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "sector",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -2834,6 +2864,26 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseCaseResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "case-controller"
+        ]
+      }
+    },
+    "/api/public/cases/sectors": {
+      "get": {
+        "operationId": "getPublicCaseSectors",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListString"
                 }
               }
             },
@@ -2893,7 +2943,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListNewsResponse"
+                  "$ref": "#/components/schemas/ApiResponsePageNewsResponse"
                 }
               }
             },
@@ -2902,6 +2952,36 @@
         },
         "tags": [
           "news-controller"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ]
       }
     },
@@ -2925,6 +3005,26 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseNewsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "news-controller"
+        ]
+      }
+    },
+    "/api/public/news/categories": {
+      "get": {
+        "operationId": "getPublicNewsCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListString"
                 }
               }
             },
@@ -3409,32 +3509,6 @@
           }
         }
       },
-      "ApiResponseListCaseResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CaseResponse"
-            }
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        }
-      },
       "ApiResponseListDictResponse": {
         "type": "object",
         "properties": {
@@ -3468,32 +3542,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FileResponse"
-            }
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        }
-      },
-      "ApiResponseListNewsResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NewsResponse"
             }
           },
           "description": {
@@ -6161,6 +6209,32 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "ApiResponseListString": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
           }
         }
       }

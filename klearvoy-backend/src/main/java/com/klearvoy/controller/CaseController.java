@@ -30,11 +30,38 @@ public class CaseController {
         this.caseService = caseService;
     }
 
+    /**
+     * 前台案例列表（B13：服务端分页 + 行业筛选下推）。
+     *
+     * <p><b>为什么从 {@code List} 改成 {@code Page}</b>：与 {@code /api/products} 对齐 ——
+     * 公开列表不该一次性返回全表，筛选也不该留给客户端做（"筛选只作用于当前页"是**静默错误**，
+     * 比现在的全量拉取更糟）。响应形态变更由契约快照与前端类型同步。
+     *
+     * @param sector 行业代码；不传 / 空 = 不筛
+     */
     @GetMapping("/api/public/cases")
-    public ResponseEntity<ApiResponse<List<CaseResponse>>> getPublicCases() {
-        List<CaseResponse> data = caseService.getPublished();
-        stripUnreviewedTranslations(data);
+    public ResponseEntity<ApiResponse<Page<CaseResponse>>> getPublicCases(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sector) {
+        Page<CaseResponse> data = caseService.getPublished(page, size, sector);
+        stripUnreviewedTranslations(data.getContent());
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
+    }
+
+    /**
+     * 前台案例筛选条用的**行业清单**（去重代码）。
+     *
+     * <p><b>为什么单独一个端点</b>：公开列表改成服务端分页后，前端只拿得到**当前页**的数据，
+     * 而筛选条需要"已发布案例里出现过的全部行业"。从当前页派生会让筛选项随翻页变化，
+     * 更糟的是后台新增的行业会**静默消失**。与 {@code /products} 用字典端点取选项同范式。
+     *
+     * <p><b>接线提醒</b>：这是 {@code /api/public/cases} 的**子路径**；SecurityConfig 的公开读
+     * 规则写的是 {@code "/api/public/cases", "/api/public/cases/*"}（含通配），已覆盖。
+     */
+    @GetMapping("/api/public/cases/sectors")
+    public ResponseEntity<ApiResponse<List<String>>> getPublicCaseSectors() {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getPublishedSectors()));
     }
 
     /**
