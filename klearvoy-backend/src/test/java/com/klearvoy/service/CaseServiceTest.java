@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -96,18 +97,46 @@ class CaseServiceTest {
     // ==================== 读 ====================
 
     @Test
-    @DisplayName("前台列表按 sortOrder + createdAt 取 PUBLISHED")
-    void getPublishedFiltersOnStatus() {
-        when(repository.findByStatusOrderBySortOrderAscCreatedAtDesc("PUBLISHED"))
-                .thenReturn(List.of(caseEntity(1L, "PUBLISHED")));
+    @DisplayName("前台列表：按 PUBLISHED 取、服务端分页、排序走 StableSort（sortOrder ASC → createdAt DESC → id）")
+    void getPublishedFiltersOnStatusAndPagesWithStableSort() {
+        when(repository.findByStatus(eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(caseEntity(1L, "PUBLISHED"))));
         when(translationRepository.findByCaseIdIn(any()))
                 .thenReturn(new ArrayList<>(List.of(translation(1L, "zh", "案例甲", "描述", ReviewStatus.REVIEWED))));
 
-        List<CaseResponse> result = service.getPublished();
+        Page<CaseResponse> result = service.getPublished(0, 12, null);
 
-        assertEquals(1, result.size());
-        assertEquals("案例甲", result.get(0).getTranslations().get("zh").getTitle());
-        verify(repository).findByStatusOrderBySortOrderAscCreatedAtDesc("PUBLISHED");
+        assertEquals(1, result.getContent().size());
+        assertEquals("案例甲", result.getContent().get(0).getTranslations().get("zh").getTitle());
+
+        // 排序口径直接断言传给仓储的 Pageable —— 比断言"方法名里有 OrderBy"更钉得住：
+        // 分页必须有全序，兜底键被挤掉 / 方向写死，这里立刻红（OP-95）。
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findByStatus(eq("PUBLISHED"), captor.capture());
+        List<Sort.Order> orders = captor.getValue().getSort().toList();
+        assertEquals(List.of("sortOrder", "createdAt", "id"),
+                orders.stream().map(Sort.Order::getProperty).toList(),
+                "展示序 + id 兜底，实际 " + orders);
+        assertEquals(Sort.Direction.ASC, orders.get(0).getDirection(), "实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(1).getDirection(), "实际 " + orders);
+        assertEquals(Sort.Direction.DESC, orders.get(2).getDirection(),
+                "兜底键方向随最后一个业务键（createdAt DESC → id DESC），实际 " + orders);
+    }
+
+    @Test
+    @DisplayName("行业筛选**下推到查询**：有值走 AndSector，空白走不带筛选的那个")
+    void getPublishedPushesSectorFilterDown() {
+        when(repository.findByStatusAndSector(eq("PUBLISHED"), eq("hotel"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(repository.findByStatus(eq("PUBLISHED"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.getPublished(0, 12, "hotel");
+        verify(repository).findByStatusAndSector(eq("PUBLISHED"), eq("hotel"), any(Pageable.class));
+        verify(repository, never()).findByStatus(anyString(), any(Pageable.class));
+
+        service.getPublished(0, 12, "  ");
+        verify(repository).findByStatus(eq("PUBLISHED"), any(Pageable.class));
     }
 
     @Test

@@ -874,6 +874,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/cases/sectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicCaseSectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/health": {
         parameters: {
             query?: never;
@@ -930,6 +946,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getPublicNewsItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/news/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPublicNewsCategories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1113,14 +1145,6 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
-        ApiResponseListCaseResponse: {
-            data?: components["schemas"]["CaseResponse"][];
-            description?: string;
-            message?: string;
-            path?: string;
-            success?: boolean;
-            timestamp?: string;
-        };
         ApiResponseListDictResponse: {
             data?: components["schemas"]["DictResponse"][];
             description?: string;
@@ -1131,14 +1155,6 @@ export interface components {
         };
         ApiResponseListFileResponse: {
             data?: components["schemas"]["FileResponse"][];
-            description?: string;
-            message?: string;
-            path?: string;
-            success?: boolean;
-            timestamp?: string;
-        };
-        ApiResponseListNewsResponse: {
-            data?: components["schemas"]["NewsResponse"][];
             description?: string;
             message?: string;
             path?: string;
@@ -2038,6 +2054,14 @@ export interface components {
         };
         UserStatusRequest: {
             enabled?: boolean;
+        };
+        ApiResponseListString: {
+            data?: string[];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
         };
     };
     responses: never;
@@ -3795,7 +3819,11 @@ export interface operations {
     };
     getPublicCases: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                size?: number;
+                sector?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3808,7 +3836,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseListCaseResponse"];
+                    "*/*": components["schemas"]["ApiResponsePageCaseResponse"];
                 };
             };
         };
@@ -3831,6 +3859,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseCaseResponse"];
+                };
+            };
+        };
+    };
+    getPublicCaseSectors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListString"];
                 };
             };
         };
@@ -3877,7 +3925,11 @@ export interface operations {
     };
     getPublicNews: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                size?: number;
+                category?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3890,7 +3942,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseListNewsResponse"];
+                    "*/*": components["schemas"]["ApiResponsePageNewsResponse"];
                 };
             };
         };
@@ -3913,6 +3965,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseNewsResponse"];
+                };
+            };
+        };
+    };
+    getPublicNewsCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseListString"];
                 };
             };
         };
