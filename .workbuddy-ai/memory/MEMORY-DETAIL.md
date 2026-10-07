@@ -67,7 +67,7 @@
 - `ProductService#toResponsePage` 是**所有分页读路径共用**的组装（批量装产品/系列译文 + 两个字典），
   此前那 6 行在 5 处各抄一遍 → 任一处漏装译文就**静默退化成空名称**。
 
-## 前端类型与 API 契约（OP-77 / OP-90）· 细节见 `CODE_WIKI.md` §7
+## 前端类型与 API 契约（OP-77 / OP-90）· 细节见 `docs/handbook/前后端协作-数据契约.md`（原 `CODE_WIKI.md` §7，OP-141 拆分）
 
 - 产物入仓：`contract/openapi.json` + `lib/api-types.ts`。改后端 DTO 后：`contract:pull`（连活后端，
   `/v3/api-docs` 要 ADMIN）→ `contract:gen`（**纯离线**，带 `--check`）→ 跑 `tsc`（**契约漂移必须变成
@@ -745,7 +745,7 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 所以**按 hunk 在文件中的先后顺序**依次应用最稳；`git apply --cached` **只动索引**，工作区不受影响。
 提交前用 `git diff --cached | grep -E '^[+-].*<函数名>'` 确认暂存区里**只有**目标那一笔的改动。
 
-## 设计档位（OP-52）· 逐条见 `CODE_WIKI.md` §6.9
+## 设计档位（OP-52）· 逐条见 `docs/handbook/前端模块详解.md` §6.9（原 `CODE_WIKI.md` §6.9，OP-141 拆分）
 
 事实源 `app/globals.css` + `lib/design.ts`，守卫 `lib/design.test.ts`。
 用例数**当场跑**（`npx vitest run lib/design.test.ts`）——这个数每次加守卫都会变，别抄。
@@ -757,7 +757,7 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 导航栏透明态是名单特权（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，实底是默认、精确匹配不做前缀）；
 源码不许写 `outline-none`；后台悬停一律用 CSS、不得改 `style`。**别把守卫关掉**。
 
-## 业务口径 · 逐条见 `CODE_WIKI.md` §5
+## 业务口径 · 逐条见 `docs/handbook/后端模块详解.md` §5（原 `CODE_WIKI.md` §5，OP-141 拆分）
 
 - **系列 6 个**：`one-bar`/`two-bar`/`gola-c`/`knob`/`recessed`/`concealed`；显示名/链接键一律用
   `lib/catalog.ts` 的 `seriesDisplayName`/`seriesKeyFromGroup`。
