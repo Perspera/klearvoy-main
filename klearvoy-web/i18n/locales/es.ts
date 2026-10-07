@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'Abrir WhatsApp',
   },
   cases: {
+    prevPage: 'Anterior',
+    nextPage: 'Siguiente',
+    pageStatus: 'Página {{page}} de {{total}}',
+    paginationLabel: 'Paginación',
     title: 'Casos de Éxito',
     allCases: 'Todos los Casos',
     heroSubtitle: 'Explore nuestras soluciones profesionales de herrajes y logros en proyectos de diversas industrias',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'Anterior',
+    nextPage: 'Siguiente',
+    pageStatus: 'Página {{page}} de {{total}}',
+    paginationLabel: 'Paginación',
     title: 'Últimas Noticias',
     readMore: 'Leer Más',
     all: 'Todas',

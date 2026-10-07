@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'فتح واتساب',
   },
   cases: {
+    prevPage: 'السابق',
+    nextPage: 'التالي',
+    pageStatus: 'الصفحة {{page}} من {{total}}',
+    paginationLabel: 'ترقيم الصفحات',
     title: 'قصص النجاح',
     allCases: 'جميع المشاريع',
     heroSubtitle: 'استكشف حلولنا الاحترافية وإنجازات مشاريعنا عبر مختلف القطاعات',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'السابق',
+    nextPage: 'التالي',
+    pageStatus: 'الصفحة {{page}} من {{total}}',
+    paginationLabel: 'ترقيم الصفحات',
     title: 'آخر الأخبار',
     readMore: 'اقرأ المزيد',
     all: 'الكل',

@@ -351,6 +351,10 @@ export default {
     openWhatsapp: 'Відкрити WhatsApp',
   },
   cases: {
+    prevPage: 'Попередня',
+    nextPage: 'Наступна',
+    pageStatus: 'Сторінка {{page}} з {{total}}',
+    paginationLabel: 'Пагінація',
     title: 'Успішні проєкти',
     allCases: 'Всі проєкти',
     heroSubtitle: 'Ознайомтеся з нашими професійними рішеннями фурнітури та досягненнями в різних галузях',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: 'Попередня',
+    nextPage: 'Наступна',
+    pageStatus: 'Сторінка {{page}} з {{total}}',
+    paginationLabel: 'Пагінація',
     title: 'Останні новини',
     readMore: 'Читати далі',
     all: 'Всі',

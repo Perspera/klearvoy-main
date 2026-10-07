@@ -3,79 +3,68 @@
 import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { apiClient } from '@/lib/api';
 import {
   caseDescription,
   caseDetailPath,
   caseHasImage,
   caseTitle,
-  sectorKeys,
   sectorLabel,
   type CaseProject,
 } from '@/lib/cases';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
-import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
+import { casesFilterPath } from '@/lib/cases-query';
+import { ArrowRight, ChevronEnd, ChevronStart, Document, Photo, Warning } from '@/components/icons';
 
 /**
- * 案例展示页（客户端交互层）。列表数据由服务端 page.tsx 取好后经 props 传入。
+ * 案例展示页（客户端交互层）。数据由服务端 page.tsx 取好（**已分页、已按行业筛选**）经 props 传入。
  *
- * 本轮修掉的缺陷（原《案例展示页优化-未完成与待决清单》已归档进 docs/handbook/优化点.md §11）：
- * - 错误文案硬编码中文（`'加载案例失败，请刷新重试'`），其余 9 种语言的访客会看到中文报错，
- *   且"刷新"按钮走 window.location.reload() 会整页重载。现改为走语言包 + 原地重试。
- * - 卡片是带 onClick 的 <div>：键盘完全不可用、读屏不认为可交互，整卡点击区也不足 44px。
- * - 行业标签在前台硬编码了中英双语文案（sectorLabels），与语言包里的 cases.sectors.* 重复。
- * - sectorBg 没有兜底色，未知 sector 会得到 className="undefined"。
- * - 筛选条 sticky top-16 会被固定导航栏压住（导航栏滚动后约 80px）。
- * - 空态把"还没发布任何案例"与"该行业暂无案例"当成同一种。
- * - 筛选按钮高度约 38px、非激活态灰底灰字对比度不足，且缺 aria-pressed / 分组语义。
+ * ## B13：从"全量拉取 + 客户端筛选"改为**服务端分页 + URL 状态源**
  *
- * 再本轮的改动（OP-09 前端半边）：卡片从"覆盖式按钮 + 弹窗"改为**覆盖式链接**，
- * 指向 `/cases/<id>` 详情页。弹窗连同它的 Escape / 滚动锁 / 焦点陷阱三套逻辑一起删除 ——
- * 案例此前没有独立 URL、不能被单独收录，而这个弹窗是唯一原因。
+ * 本组件因此**不再持有列表状态**：筛选与翻页都走真实导航（`<Link>` 改 URL）→ 服务端重新取数
+ * → 浏览器前进/后退天然可用、筛选结果可外链。之所以必须连筛选一起下推，是因为
+ * **"筛选只作用于当前页"是静默的错误结果**（比原来的全量拉取更糟），而不是性能问题。
+ *
+ * 历史沿革（保留）：错误文案曾硬编码中文、卡片曾是带 onClick 的 `<div>`（键盘完全不可用）、
+ * 行业标签曾在前台硬编码中英双语、筛选条 `sticky top-16` 会被固定导航栏压住 —— 均已修。
  */
 
 export type { CaseProject };
 
 interface CasesClientProps {
-  /** 服务端取回的已发布案例。取数失败时为空数组。 */
-  initialCases: CaseProject[];
-  /** 服务端取数失败时的原因（用于区分"没有数据"与"加载失败"）。 */
-  initialError?: boolean;
+  /** 当前页的已发布案例（服务端已筛选、已分页）。取数失败时为空数组。 */
+  cases: CaseProject[];
+  /** **筛选后**的总条数（不是当前页条数）。 */
+  totalElements: number;
+  /** 总页数（后端回显；`page > totalPages` 时不重定向、不 404，由空态呈现）。 */
+  totalPages: number;
+  /** 当前页码（**1 起**，与 URL `?page=` 同口径）。 */
+  page: number;
+  /** 当前生效的行业代码。 */
+  activeSector: string | null;
+  /** 筛选条的行业清单（固定清单 + 服务端去重值）。 */
+  sectorOptions: string[];
+  /** 服务端取数失败的原因（用于区分"没有数据"与"加载失败"）。 */
+  fetchError?: string;
 }
 
-export default function CasesClient({ initialCases, initialError = false }: CasesClientProps) {
+export default function CasesClient({
+  cases,
+  totalElements,
+  totalPages,
+  page,
+  activeSector,
+  sectorOptions,
+  fetchError,
+}: CasesClientProps) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-
-  const [cases, setCases] = React.useState<CaseProject[]>(initialCases);
-  const [error, setError] = React.useState(initialError);
-  const [retrying, setRetrying] = React.useState(false);
-  const [activeFilter, setActiveFilter] = React.useState<string | null>(null);
-
-  /** 客户端重试：服务端已经取过一次并失败（或成功但为空）时，允许用户原地重来，不整页重载。 */
-  const retry = React.useCallback(async () => {
-    setRetrying(true);
-    try {
-      const res = await apiClient.getPublicCases();
-      if (res.success && Array.isArray(res.data)) {
-        setCases(res.data as CaseProject[]);
-        setError(false);
-      } else {
-        setError(true);
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setRetrying(false);
-    }
-  }, []);
+  const router = useRouter();
 
   const hasCases = cases.length > 0;
-  const hasFilter = activeFilter !== null;
-
-  const filteredCases = activeFilter ? cases.filter((c) => c.sector === activeFilter) : cases;
+  const hasFilter = activeSector !== null;
 
   const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
   const chipOn = 'bg-zinc-900 text-white';
@@ -95,37 +84,39 @@ export default function CasesClient({ initialCases, initialError = false }: Case
         </div>
       </section>
 
-      {/* 筛选条：无案例或加载失败时不渲染（此时一个筛选按钮都没有，留着只是占位）。
+      {/* 筛选条：加载失败或本页无案例时不渲染（此时一个筛选按钮都没有，留着只是占位）。
+          每项都是 <Link>：改 URL → 服务端重新取数，可外链、可后退。换筛选时回到第 1 页 ——
+          否则从"第 3 页"切到另一个行业会落在新结果集的第 3 页，多数情况下是空页。
           top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16 会被压在固定导航栏下面。 */}
       {hasCases && (
         <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('cases.filterLabel')}>
-              <button
-                type="button"
-                onClick={() => setActiveFilter(null)}
+              <Link
+                href={casesFilterPath({ sector: null, page: null })}
                 aria-pressed={!hasFilter}
                 className={`${chipBase} ${!hasFilter ? chipOn : chipOff}`}>
                 {t('cases.allCases')}
-              </button>
-              {sectorKeys(cases).map((key) => (
-                <button
+              </Link>
+              {sectorOptions.map((key) => (
+                <Link
                   key={key}
-                  type="button"
-                  onClick={() => setActiveFilter(key)}
-                  aria-pressed={activeFilter === key}
-                  className={`${chipBase} ${activeFilter === key ? chipOn : chipOff}`}>
+                  href={casesFilterPath({ sector: key, page: null })}
+                  aria-pressed={activeSector === key}
+                  className={`${chipBase} ${activeSector === key ? chipOn : chipOff}`}>
                   {sectorLabel(key, t)}
-                </button>
+                </Link>
               ))}
             </div>
 
-            {/* 计数：只在筛选时出现，让"少了几条"这件事可见 */}
+            {/* 计数：只在筛选时出现，让"少了几条"这件事可见。
+                ⚠️ 分母是**筛选后的总条数**（`totalElements`），不是当前页条数 —— 后者会随翻页
+                变化，看起来像"数据变少了"。 */}
             {hasFilter && (
               <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
                 {t('cases.showingCount', {
-                  shown: formatCount(filteredCases.length, lang),
-                  total: formatCount(cases.length, lang),
+                  shown: formatCount(cases.length, lang),
+                  total: formatCount(totalElements, lang),
                 })}
               </p>
             )}
@@ -140,24 +131,20 @@ export default function CasesClient({ initialCases, initialError = false }: Case
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
               {hasCases && (
-                <p className="text-xs tabular-nums text-zinc-500">{t('cases.caseCount', { count: formatCount(cases.length, lang) })}</p>
+                <p className="text-xs tabular-nums text-zinc-500">{t('cases.caseCount', { count: formatCount(totalElements, lang) })}</p>
               )}
             </div>
             <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('cases.heading')}</h2>
           </div>
 
-          {/* 加载失败 */}
-          {error && !hasCases && (
+          {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载。 */}
+          {fetchError && !hasCases && (
             <div className="py-20 text-center">
               <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.errorTitle')}</h3>
               <p className="mb-6 text-zinc-600">{t('cases.errorHint')}</p>
-              <button
-                type="button"
-                onClick={retry}
-                disabled={retrying}
-                className="btn-primary mx-auto mb-3 disabled:cursor-default disabled:opacity-50">
-                {retrying ? t('cases.loading') : t('cases.retry')}
+              <button type="button" onClick={() => router.refresh()} className="btn-primary mx-auto mb-3">
+                {t('cases.retry')}
               </button>
               <div>
                 <Link href="/contact" className="btn-secondary">{t('cases.contactUs')}</Link>
@@ -165,8 +152,8 @@ export default function CasesClient({ initialCases, initialError = false }: Case
             </div>
           )}
 
-          {/* 暂无数据：与"该行业无案例"分开表述，且没有筛选时不显示"查看全部"（点了没有效果） */}
-          {!error && !hasCases && (
+          {/* 暂无数据（无筛选）：与"该行业无案例"分开表述 */}
+          {!fetchError && !hasCases && !hasFilter && (
             <div className="py-20 text-center">
               <Document size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.emptyTitle')}</h3>
@@ -175,35 +162,28 @@ export default function CasesClient({ initialCases, initialError = false }: Case
             </div>
           )}
 
-          {/* 该筛选下无结果 */}
-          {hasCases && filteredCases.length === 0 && (
+          {/* 该筛选下无结果（含 `page` 越界：后端对越界页返回空 content，这里同样落到空态） */}
+          {!fetchError && !hasCases && hasFilter && (
             <div className="py-20 text-center">
               <Document size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-4 text-lg font-medium text-zinc-700">{t('cases.noCasesInFilter')}</h3>
-              <button
-                type="button"
-                onClick={() => setActiveFilter(null)}
-                className="btn-primary mx-auto">
+              <Link href={casesFilterPath({ sector: null, page: null })} className="btn-primary mx-auto">
                 {t('cases.clearFilter')}
-              </button>
+              </Link>
             </div>
           )}
 
-          {/* 案例网格（lg 断点才分两列；卡片是"图 + 文案"横排，768px 下两列会把 240px 的图
-              之外的文案挤到约 60px —— 与新闻页同一处响应式缺陷） */}
-          {filteredCases.length > 0 && (
+          {/* 案例网格（lg 断点才分两列；卡片是"图 + 文案"横排） */}
+          {hasCases && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              {filteredCases.map((c) => {
+              {cases.map((c) => {
                 const name = caseTitle(c, lang);
                 const desc = caseDescription(c, lang);
                 return (
                   <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
                     {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
-                        为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
-                        于是标题层级与"整卡可点"两者都要不到；覆盖式链接让 <h3> 保持真标题，
-                        整卡命中区与键盘可达性照旧（与新闻页 NewsClient 同一口径）。
-                        这里**没有** aria-haspopup：它已经不是弹窗触发器，而是指向详情页的导航。
-                        注：这个"覆盖式而非包住内容"的形状由 lib/a11y.test.ts 与
+                        这里**没有** aria-haspopup：它是指向详情页的导航，不是弹窗触发器。
+                        这个"覆盖式而非包住内容"的形状由 lib/a11y.test.ts 与
                         lib/detail-pages.test.ts 两处守卫（前者守 a11y 形状，后者守 href 指向详情页）。 */}
                     <Link
                       href={caseDetailPath(c.id)}
@@ -236,6 +216,40 @@ export default function CasesClient({ initialCases, initialError = false }: Case
                 );
               })}
             </div>
+          )}
+
+          {/* 分页：真实导航（Link）→ 服务端重新取数，浏览器前进/后退天然可用。
+              页码 1 起：第 1 页无"上一页"，末页无"下一页"。 */}
+          {hasCases && totalPages > 1 && (
+            <nav
+              aria-label={t('cases.paginationLabel')}
+              className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
+              {page > 1 ? (
+                <Link href={casesFilterPath({ sector: activeSector, page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                  <ChevronStart size={16} />
+                  {t('cases.prevPage')}
+                </Link>
+              ) : (
+                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
+                  <ChevronStart size={16} />
+                  {t('cases.prevPage')}
+                </span>
+              )}
+              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
+                {t('cases.pageStatus', { page, total: totalPages })}
+              </p>
+              {page < totalPages ? (
+                <Link href={casesFilterPath({ sector: activeSector, page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                  {t('cases.nextPage')}
+                  <ChevronEnd size={16} />
+                </Link>
+              ) : (
+                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
+                  {t('cases.nextPage')}
+                  <ChevronEnd size={16} />
+                </span>
+              )}
+            </nav>
           )}
         </div>
       </section>

@@ -350,6 +350,10 @@ export default {
     openWhatsapp: '打开 WhatsApp',
   },
   cases: {
+    prevPage: '上一页',
+    nextPage: '下一页',
+    pageStatus: '第 {{page}} / {{total}} 页',
+    paginationLabel: '分页',
     title: '成功案例',
     allCases: '全部案例',
     heroSubtitle: '探索我们在各行业中的专业五金解决方案与项目成果',
@@ -392,6 +396,10 @@ export default {
     },
   },
   news: {
+    prevPage: '上一页',
+    nextPage: '下一页',
+    pageStatus: '第 {{page}} / {{total}} 页',
+    paginationLabel: '分页',
     title: '新闻动态',
     readMore: '阅读更多',
     all: '全部',

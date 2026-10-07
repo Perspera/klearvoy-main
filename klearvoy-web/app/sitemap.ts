@@ -154,16 +154,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   //
   // 用 `newsDetailPath` / `caseDetailPath` 而不是就地拼字符串：路径口径只能有一处，
   // 拼错了 sitemap 会交出一批 404 的 URL，而这件事**不会有任何报错**。
+  //
+  // ⚠️ **B13 起这两个端点返回 Spring `Page`（此前是裸数组）**：只取第一页会**静默丢掉**
+  // 其余详情页的 URL —— sitemap 少收几条不会报错，只会让那些页面从搜索引擎消失。
+  // 所以这里必须显式翻页，并把 `size` 拉满（后端 `QueryGuard.MAX_SIZE = 500`）。
+  // 上限 `MAX_PAGES` 是防空转：后端若返回异常的 `totalPages`，没有它就会死循环。
+  const MAX_PAGES = 40;
+  async function fetchAllPages<T>(path: string, size = 500): Promise<T[]> {
+    const out: T[] = [];
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const res = await fetchApi(`${path}?page=${page}&size=${size}`);
+      if (!res.ok) break;
+      const data: unknown = await res.json();
+      const content = (data as { data?: { content?: T[] } })?.data?.content;
+      if (!Array.isArray(content) || content.length === 0) break;
+      out.push(...content);
+      // 不满一页 = 已经是最后一页，不必再多打一次请求。
+      if (content.length < size) break;
+    }
+    return out;
+  }
+
   for (const [path, buildPath, priority] of [
     ['/api/public/news', newsDetailPath, 0.6],
     ['/api/public/cases', caseDetailPath, 0.7],
   ] as const) {
     try {
-      const res = await fetchApi(path);
-      if (!res.ok) continue;
-      const data: unknown = await res.json();
-      const list = (data as { data?: { id?: number }[] })?.data;
-      if (!Array.isArray(list)) continue;
+      const list = await fetchAllPages<{ id?: number }>(path);
       dynamicPages.push(
         ...list
           .filter((row): row is { id: number } => typeof row?.id === 'number' && row.id > 0)

@@ -107,13 +107,17 @@ export function sectorLabel(sector: string, translate: (key: string) => string):
 }
 
 /**
- * 筛选项：固定顺序的 6 个行业 + 数据里额外出现的行业。
+ * 筛选项：固定顺序的 6 个行业 + **服务端去重清单**里多出来的行业。
  *
  * 只用固定清单的后果是：后台新增一个行业后，前台既没有它的筛选项，
  * 也无法把列表收窄到它。
+ *
+ * ⚠️ **入参是服务端给的去重清单，不是当前页的数据**（B13）：公开列表已改服务端分页，
+ * 从当前页派生会让筛选项**随翻页变化**，后台新增的行业更是会**静默消失**。
+ * 清单来自 `GET /api/public/cases/sectors`。
  */
-export function sectorKeys(cases: CaseProject[]): string[] {
-  const fromData = Array.from(new Set(cases.map(caseSector).filter(Boolean)));
+export function sectorKeys(distinctSectors: readonly string[]): string[] {
   const known = SECTOR_ORDER as readonly string[];
-  return [...SECTOR_ORDER, ...fromData.filter((key) => !known.includes(key))];
+  const fromServer = distinctSectors.map((key) => key.trim()).filter(Boolean);
+  return [...SECTOR_ORDER, ...Array.from(new Set(fromServer.filter((key) => !known.includes(key))))];
 }

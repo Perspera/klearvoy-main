@@ -150,10 +150,17 @@ export function categoryLabel(category: string, translate: (key: string) => stri
  * 只用固定清单的后果是：后台新增一个分类后，前台既没有它的筛选项，
  * 也无法把列表收窄到它（案例页修过同一个缺陷）。
  */
-export function categoryKeys(articles: NewsArticle[]): string[] {
-  const fromData = Array.from(new Set(articles.map(articleCategory).filter(Boolean)));
+/**
+ * 筛选项：固定顺序的分类 + **服务端去重清单**里多出来的分类。
+ *
+ * ⚠️ **入参是服务端给的去重清单，不是当前页的数据**（B13）：公开列表已改服务端分页，
+ * 从当前页派生会让筛选项随翻页变化、后台新增的分类静默消失。
+ * 清单来自 `GET /api/public/news/categories`。
+ */
+export function categoryKeys(distinctCategories: readonly string[]): string[] {
   const known = NEWS_CATEGORY_ORDER as readonly string[];
-  return [...NEWS_CATEGORY_ORDER, ...fromData.filter((key) => !known.includes(key))];
+  const fromServer = distinctCategories.map((key) => key.trim()).filter(Boolean);
+  return [...NEWS_CATEGORY_ORDER, ...Array.from(new Set(fromServer.filter((key) => !known.includes(key))))];
 }
 
 /**
