@@ -2,6 +2,7 @@ package com.klearvoy.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,6 +15,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * OpenAPI 契约（OP-59）的**上下文级**回归测试。
@@ -265,5 +274,53 @@ class OpenApiContractTest {
                 // ⑤ 变体里 installMethodCode 可空（DDL DEFAULT NULL）→ 类型数组带 null
                 .andExpect(jsonPath("$.components.schemas.ProductVariantResponse.properties.installMethodCode.type",
                         hasItem("null")));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("OP-131：后端实际暴露的全量 /api 路径 与 提交的契约快照 双向一致（漏加端点/漏重拉快照 → 红）")
+    void contractPathsMatchCommittedSnapshotBidirectional() throws Exception {
+        // ① 取 live 后端契约（真实 Spring 上下文，springdoc 扫全部 @RestController）。
+        //   这是「后端当前到底暴露了哪些路径」的权威来源，前端快照必须与之严格同步。
+        String liveDoc = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        Set<String> livePaths = apiPathKeys(liveDoc);
+        // ② 读提交的快照（前端模块 contract/openapi.json，是前端类型生成的唯一来源）。
+        //   前端 api-contract.test.ts 只守「前端打出去的端点 ⊆ 快照 paths」（单向），
+        //   这条补上反向 + 全量：快照既不能漏 live 的路径，也不能多 live 没有的路径。
+        Set<String> snapshotPaths = apiPathKeys(readCommittedSnapshot());
+        Set<String> missingInSnapshot = new TreeSet<>(livePaths);
+        missingInSnapshot.removeAll(snapshotPaths);
+        Set<String> extraInSnapshot = new TreeSet<>(snapshotPaths);
+        extraInSnapshot.removeAll(livePaths);
+        assertTrue(missingInSnapshot.isEmpty(),
+                "后端已暴露、但契约快照漏登记的路径（重拉 openapi.json）：" + missingInSnapshot);
+        assertTrue(extraInSnapshot.isEmpty(),
+                "契约快照残留、后端已不存在的路径（快照过期）：" + extraInSnapshot);
+    }
+
+    /** 从 OpenAPI 文档里取所有 `/api/` 开头的路径 key（排除 `/error` 等框架路径）。 */
+    private Set<String> apiPathKeys(String docJson) throws Exception {
+        JsonNode paths = new ObjectMapper().readTree(docJson).path("paths");
+        Set<String> keys = new TreeSet<>();
+        if (paths.isObject()) {
+            var it = paths.fieldNames();
+            while (it.hasNext()) {
+                String p = it.next();
+                if (p.startsWith("/api/")) keys.add(p);
+            }
+        }
+        return keys;
+    }
+
+    /** 读前端模块提交的契约快照；优先用 Maven 多模块根，回退到模块目录上溯。 */
+    private String readCommittedSnapshot() throws Exception {
+        String root = System.getProperty("maven.multiModuleProjectDirectory");
+        Path file = (root != null)
+                ? Paths.get(root, "klearvoy-web", "contract", "openapi.json")
+                : Paths.get(System.getProperty("user.dir", "."), "..", "klearvoy-web", "contract", "openapi.json");
+        assertTrue(Files.exists(file), "契约快照文件应存在：" + file);
+        return Files.readString(file);
     }
 }
