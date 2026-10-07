@@ -101,11 +101,13 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + application.yml 的 your- 占位符 → 一条 ERROR，点名配置项与要设的环境变量")
-    void prodWithPlaceholders_logsError() {
-        runWith("prod", "your-access-key-id", "your-access-key-secret", USABLE_BUCKET);
+    @DisplayName("prod + your- 占位符 → fail-fast 抛出 IllegalStateException，且 ERROR 日志点名配置项与要设的环境变量")
+    void prodWithPlaceholders_failsFast() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "your-access-key-id", "your-access-key-secret", USABLE_BUCKET));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
-        assertEquals(1, appender.list.size(), "应恰好一条告警（私有桶已配好，不该混进第二条）");
+        assertEquals(1, appender.list.size(), "应恰好一条 ERROR（私有桶已配好，不该混进第二条）");
         ILoggingEvent event = appender.list.get(0);
         assertEquals(Level.ERROR, event.getLevel(), "必须是 ERROR（prod 下 ERROR 会另进 error 日志）");
         String message = event.getFormattedMessage();
@@ -116,12 +118,14 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 空串 / 全空白 → 也告警（占位符解析成功但值为空，启动照过、缺陷照旧静默）")
-    void prodWithEmptyValues_logsError() {
-        runWith("prod", "", "", USABLE_BUCKET);
-        runWith("prod", "   ", "   ", USABLE_BUCKET);
+    @DisplayName("prod + 空串 / 全空白 → 也 fail-fast 抛出（占位符解析成功但值为空，启动照过、缺陷照旧静默）")
+    void prodWithEmptyValues_failsFast() {
+        assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "", "", USABLE_BUCKET));
+        assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "   ", "   ", USABLE_BUCKET));
 
-        assertEquals(2, appender.list.size(), "两种空值形态各应告警一次");
+        assertEquals(2, appender.list.size(), "两种空值形态各应产生一条 ERROR 日志");
         assertEquals(Level.ERROR, appender.list.get(0).getLevel());
         assertEquals(Level.ERROR, appender.list.get(1).getLevel());
     }
@@ -142,9 +146,11 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 只缺一项 → 告警里只点名缺的那一项")
-    void prodWithOnlySecretMissing_namesOnlyThatProperty() {
-        runWith("prod", "LTAI0exampleKeyId00", null, USABLE_BUCKET);
+    @DisplayName("prod + 只缺一项 → fail-fast 抛出，且 ERROR 日志只点名缺的那一项")
+    void prodWithOnlySecretMissing_failsFast() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "LTAI0exampleKeyId00", null, USABLE_BUCKET));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
         assertEquals(1, appender.list.size());
         String message = appender.list.get(0).getFormattedMessage();
@@ -186,9 +192,11 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 凭据与私有桶同时缺失 → ERROR 与 WARN 各一条（不许早退把第二条藏起来）")
-    void prodWithBadCredentialsAndNoPrivateBucket_reportsBoth() {
-        runWith("prod", "", "", null);
+    @DisplayName("prod + 凭据与私有桶同时缺失 → fail-fast 抛出，且 ERROR 与 WARN 各一条（不许早退把第二条藏起来）")
+    void prodWithBadCredentialsAndNoPrivateBucket_failsFast() {
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "", "", null));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
         assertEquals(2, appender.list.size(), "两个独立缺陷各应有一条，早退会把第二条藏起来：" + appender.list);
         assertEquals(Level.ERROR, appender.list.get(0).getLevel());
@@ -205,17 +213,19 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 私有桶与公共桶同名 → 恰好一条 ERROR（不是 WARN），点名两个属性与两个环境变量")
-    void prodWithSameBucket_logsError() {
+    @DisplayName("prod + 私有桶与公共桶同名 → fail-fast 抛出，且恰好一条 ERROR（不是 WARN），点名两个属性与两个环境变量")
+    void prodWithSameBucket_failsFast() {
         // 钉住"两桶同名必须是 ERROR"这个判断本身：实现退化成 WARN → 级别断言红；
         // 漏掉这条分支 → 数量断言（应恰好一条）红；文案漏字段 → contains 断言红。
-        runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
-                "klearvoy", "klearvoy");
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                        "klearvoy", "klearvoy"));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
-        assertEquals(1, appender.list.size(), "应恰好一条告警：" + appender.list);
+        assertEquals(1, appender.list.size(), "应恰好一条 ERROR：" + appender.list);
         ILoggingEvent event = appender.list.get(0);
         assertEquals(Level.ERROR, event.getLevel(),
-                "两桶同名是静默降级（敏感文档静默落进公共读桶）⇒ 必须是 ERROR 而非 WARN");
+                "两桶同名是静默降级（全站产品图 403）⇒ 必须是 ERROR 且 fail-fast");
         String message = event.getFormattedMessage();
         assertTrue(message.contains(PUBLIC_BUCKET_PROPERTY), "要点出公共桶配置项：" + message);
         assertTrue(message.contains(BUCKET_PROPERTY), "要点出私有桶配置项：" + message);
@@ -224,16 +234,17 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 两桶仅大小写不同 → 同样 ERROR（OSS 桶名只允许小写，大小写差异不可能对应两个桶）")
-    void prodWithCaseOnlyDifferentBuckets_logsError() {
+    @DisplayName("prod + 两桶仅大小写不同 → 同样 fail-fast 抛出（OSS 桶名只允许小写，大小写差异不可能对应两个桶）")
+    void prodWithCaseOnlyDifferentBuckets_failsFast() {
         // 钉住 equalsIgnoreCase 而非 equals：实现退化成 equals → 这条红
         // （Klearvoy / klearvoy 是同一个桶，却被当成两个不同桶而放行）。
-        runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
-                "Klearvoy", "klearvoy");
+        assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "LTAI0exampleKeyId00", "exampleSecret000000000000000000",
+                        "Klearvoy", "klearvoy"));
 
-        assertEquals(1, appender.list.size(), "应恰好一条告警：" + appender.list);
+        assertEquals(1, appender.list.size(), "应恰好一条 ERROR：" + appender.list);
         assertEquals(Level.ERROR, appender.list.get(0).getLevel(),
-                "大小写不同仍是同一个桶 ⇒ 必须 ERROR");
+                "大小写不同仍是同一个桶 ⇒ 必须 ERROR 且 fail-fast");
     }
 
     @Test
@@ -261,11 +272,12 @@ public class OssCredentialProductionCheckTest {
     }
 
     @Test
-    @DisplayName("prod + 两桶同名且凭据不可用 → 两条 ERROR（不许早退把第二条藏起来）")
-    void prodWithBadCredentialsAndSameBucket_reportsBothErrors() {
-        // 钉住"不早退"：凭据 ERROR 与同名 ERROR 是两个独立缺陷。实现若在第一条 ERROR 后 return
-        // （或把同名分支塞进 else）→ 只剩一条，数量断言红。
-        runWith("prod", "", "", "klearvoy", "klearvoy");
+    @DisplayName("prod + 两桶同名且凭据不可用 → fail-fast 抛出，且两条 ERROR 都落盘（不许早退把第二条藏起来）")
+    void prodWithBadCredentialsAndSameBucket_failsFast() {
+        // 钉住"不早退"：凭据 ERROR 与同名 ERROR 是两个独立缺陷，都要被看见后再抛。
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> runWith("prod", "", "", "klearvoy", "klearvoy"));
+        assertTrue(ex.getMessage().contains("fail-fast"), "异常应点明 fail-fast 中止启动：" + ex.getMessage());
 
         assertEquals(2, appender.list.size(), "两个独立缺陷各应有一条 ERROR：" + appender.list);
         assertEquals(Level.ERROR, appender.list.get(0).getLevel());

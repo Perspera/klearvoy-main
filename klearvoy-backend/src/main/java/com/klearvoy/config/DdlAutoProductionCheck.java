@@ -16,9 +16,13 @@ import org.springframework.stereotype.Component;
  * <b>静默</b>退回"Hibernate 可以改生产表结构"：Flyway 与 Hibernate 双轨演进，库会被改成迁移脚本里
  * 没有的样子，而这件事直到下次部署做 schema 校验时才在启动阶段炸出来。这里把那个静默失败变成可见。
  *
- * <p><b>为什么只告警、不 fail-fast</b>：这条拦的是"生产库结构可以被改写"的机会窗口，不是"启动即崩"
- * 的错误；因为一个环境变量把线上服务拒之门外，比让它在响亮告警下多跑一会儿更糟。真正该 fail-fast 的
- * 是"实体与库不一致"，那由 {@code validate} 自己负责，不需要这里重复兜底。
+ * <p><b>为什么现在 fail-fast（OP-135，2026-10-07 拍板）</b>：原先这里只打 ERROR 不中断——理由是
+ * "一个环境变量把线上服务拒之门外，比让它在响亮告警下多跑一会儿更糟"。但"Hibernate 仍在改生产表结构"
+ * 是<b>数据损坏风险</b>，不是"可容忍的降级"：库会被改成迁移脚本里没有的样子，且直到下次部署 schema 校验
+ * 才暴露。改为 fail-fast 后，ERROR 日志先落盘（进 {@code logs/klearvoy-backend-error.log}，运维日志监控
+ * 能捞到），再抛出令应用启动失败；{@code release.sh} 的 readiness 门禁会因此失败、中止本次发布，
+ * 不会把错配的服务放上线。这比"响亮告警下多跑一会儿、然后在下次部署才炸"更可控。
+ * 真正该 fail-fast 的"实体与库不一致"仍由 {@code validate} 自己负责，这里只兜底"ddl-auto 没设成 validate"。
  *
  * <p>告警落在 {@code com.klearvoy} logger 上，prod 下 root 级别为 INFO，因此会同时进
  * {@code logs/klearvoy-backend.log} 与只收 ERROR 的 {@code logs/klearvoy-backend-error.log}。
@@ -56,13 +60,18 @@ public class DdlAutoProductionCheck implements CommandLineRunner {
         if (REQUIRED_DDL_AUTO.equalsIgnoreCase(actual)) {
             return;
         }
+        // fail-fast（OP-135）：忘了在 prod 设 JPA_DDL_AUTO=validate 是"配置错误"而非"可容忍的降级"——
+        // Hibernate 改生产表结构是数据损坏风险，比"启动即崩、由部署门禁拦下"更糟。ERROR 日志先落盘
+        // （进 klearvoy-backend-error.log，运维的日志监控能捞到），再抛出让应用启动失败；
+        // release.sh 的 readiness 门禁会因此判定失败、中止本次发布，不会把错配的服务放上线。
         log.error("{} profile 下 {} = {}（期望 {}）：Hibernate 仍有权修改生产表结构，"
-                        + "与 Flyway 双轨演进会把库改成迁移脚本里没有的样子，"
-                        + "下次部署做 schema 校验时才会在启动阶段失败。"
+                        + "与 Flyway 双轨演进会把库改成迁移脚本里没有的样子。"
                         + "请给服务进程设置环境变量 JPA_DDL_AUTO=validate 后重启；"
                         + "切换前先按 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §2.1 确认 "
-                        + "flyway_schema_history 已写入 V1/BASELINE/success=1，通过后按 §五 操作。"
-                        + "（本检查只报错不中断启动：「忘了设环境变量」不该把线上打挂，但它必须被看见。）",
+                        + "flyway_schema_history 已写入 V1/BASELINE/success=1，通过后按 §五 操作。",
                 PROD_PROFILE, DDL_AUTO_PROPERTY, actual, REQUIRED_DDL_AUTO);
+        throw new IllegalStateException("prod profile 下 " + DDL_AUTO_PROPERTY + " = " + actual
+                + "（期望 " + REQUIRED_DDL_AUTO + "）：中止启动（fail-fast）。详见上方 ERROR 日志；"
+                + "修复：设置环境变量 JPA_DDL_AUTO=validate 后重启。");
     }
 }
