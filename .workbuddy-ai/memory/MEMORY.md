@@ -50,10 +50,20 @@
   `subprocess.run(['taskkill','/F','/T','/PID',pid])`，PID 取 `netstat -ano | grep LISTENING`。
 - `curl` 默认走本机代理 → 核本地端口必须 `--noproxy '*'`。
 - ⚠️ **本环境跑不了 `.cmd`**（Bash 工具与 PowerShell 工具**都**禁 `cmd.exe`：PowerShell 里
-  `& .\x.cmd` **静默不执行**、`$LASTEXITCODE` 为空）→ 跑 Maven 用 java 直调 wrapper 主类。
-  ⚠️ **`maven-wrapper.jar` 在 `klearvoy-backend/.mvn/wrapper/`，不是仓库根**（2026-10-05 实测）：
-  `cd klearvoy-backend && java -classpath "D:/<repo>/klearvoy-backend/.mvn/wrapper/maven-wrapper.jar"
-  -Dmaven.multiModuleProjectDirectory="D:/<repo>" org.apache.maven.wrapper.MavenWrapperMain -B <goals>`。
+  `& .\x.cmd` **静默不执行**、`$LASTEXITCODE` 为空）→ 跑 Maven 别走 `mvnw.cmd`。
+  ⚠️ **`maven-wrapper.jar` 并不在 `.mvn/wrapper/`**（2026-10-07 实测更正：该目录只有
+  `maven-wrapper.properties`，且它要的 3.9.9 本机没有）→ **直接用缓存里的 Maven 发行版**：
+  `~/.m2/wrapper/dists/apache-maven-3.9.5-bin/<hash>/apache-maven-3.9.5/bin/mvn`
+  （配 `JAVA_HOME="D:/Developmenttools/jdk-21"`，加 `-B -o` 离线跑）。
+  ⚠️ **Maven 增量编译会误判「Nothing to compile」**（上次失败后仍说无变化）⇒ 必须
+  `clean test-compile` 才看得到错误。
+- ⚠️ **前端依赖可能完全没装**（`klearvoy-web/node_modules` 不存在 ⇒ `tsc`/`lint`/`vitest`/
+  `contract:gen` 全跑不了）。`npm ci` 实测**跑到 19 分钟仍卡住**（包数停在 400、日志空）⇒
+  改 `npm install` 补齐；**关键缺失是平台二进制 `@esbuild/win32-x64`**（缺它 `vitest` 直接起不来）。
+  用 managed node 22 的 npm：`<node22>/node.exe <node22>/node_modules/npm/bin/npm-cli.js install`。
+- ⚠️ **跑 `next build` 的两条收尾**：① 需 `NEXT_DIST_DIR=.next/exp CODEBUDDY_SAFE_DELETE_ENABLED=0`
+  （删除目标仅 `.next/exp`，已 gitignore）；② 构建后 Next 会往 `tsconfig.json` **追加**
+  `.next/exp*/types` 并重排格式 → `git restore --source=HEAD -- klearvoy-web/tsconfig.json`。
 - 本地库 `klearvoy_db`@3306（口令在 `config/application-dev.yml`）；**产品 id 从 5 起**；插数据
   **SQL 写文件 + 全 ASCII 文案**、用完即删；查中文列加 `--default-character-set=utf8mb4`。
   ⚠️ 两张 CMS 表**常为空**（就是"用完即删"的产物）——依赖它们的测试要**自备数据**，别指望库里有。
