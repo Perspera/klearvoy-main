@@ -330,10 +330,22 @@ type BatchUploadResponse = Omit<
   successFiles: FileResponse[];
 };
 
+/**
+ * 登录响应（`POST /api/auth/login` 的 `data`）。
+ *
+ * <p>OP-125：`accessToken` **在生产下不存在**（后端 `app.jwt.cookie-secure=true` 时返回 null，
+ * 并被 `@JsonInclude(NON_EMPTY)` 整键省略）。契约里它本来就是可选的，但「可选」表达不了
+ * 「按环境决定在不在」——所以这里显式声明成 `accessToken?: string`，并让调用方必须处理
+ * 缺席的情况（`lib/auth.tsx` 的 `login()` 已放宽为接受 `string | null`）。
+ *
+ * <p>别把它改成必填：生产下拿到的就是 `undefined`，改成必填只是把 a 运行时事实藏进类型断言里。
+ */
 type LoginResponse = Omit<
   Contract<Schemas['LoginResponse'], 'accessToken' | 'tokenType'>,
   'user'
 > & {
+  /** 仅 dev（`app.jwt.cookie-secure=false`）下发；生产为 `undefined`。 */
+  accessToken?: string;
   user: UserResponse;
 };
 

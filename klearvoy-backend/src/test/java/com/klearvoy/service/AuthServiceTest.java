@@ -57,8 +57,24 @@ public class AuthServiceTest {
     private SystemSettingService systemSettingService;
 
     private AuthService service() {
-        return new AuthService(userRepository, passwordEncoder, jwtUtils,
+        return service(false);
+    }
+
+    /**
+     * @param cookieSecure OP-125：模拟 {@code app.jwt.cookie-secure}。
+     *                     {@code true} = 生产（不回传 accessToken），{@code false} = dev。
+     */
+    private AuthService service(boolean cookieSecure) {
+        AuthService svc = new AuthService(userRepository, passwordEncoder, jwtUtils,
                 authenticationManager, logService, rateLimiter, systemSettingService);
+        try {
+            var field = AuthService.class.getDeclaredField("cookieSecure");
+            field.setAccessible(true);
+            field.setBoolean(svc, cookieSecure);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("无法设置 cookieSecure（字段被改名了？）", e);
+        }
+        return svc;
     }
 
     @AfterEach
@@ -252,6 +268,52 @@ public class AuthServiceTest {
         verify(rateLimiter).clear("ip:unknown");
         verify(rateLimiter).clear("account:a@example.com");
         verify(logService).log(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
+    }
+
+    /* ===== OP-125：prod 不回传 accessToken ===== */
+
+    private LoginRequest loginRequest() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("a@example.com");
+        req.setPassword("pw");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+        User user = savedUser();
+        user.setEnabled(true);
+        Authentication auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(jwtUtils.generateTokenWithRole(eq(user), eq("USER"), eq(0L))).thenReturn("jwt-token");
+        return req;
+    }
+
+    @Test
+    @DisplayName("OP-125：cookie-secure=true（生产）→ 返回体不含 accessToken，但 Cookie 用的 token 仍在")
+    void login_prod_omitsAccessTokenFromBody() {
+        AuthService.LoginResult result = service(true).loginAndIssueToken(loginRequest());
+
+        assertNull(result.response().getAccessToken(),
+                "生产不得把 token 放进响应体——否则 HttpOnly Cookie 的防 XSS 语义作废");
+        assertEquals("jwt-token", result.tokenForCookie(),
+                "写 Cookie 用的真 token 必须照常产出，否则 controller 写不出 Cookie、登录静默失效");
+        assertNotNull(result.response().getUser(), "用户信息不受影响");
+    }
+
+    @Test
+    @DisplayName("OP-125：cookie-secure=false（dev）→ 返回体仍带 accessToken")
+    void login_dev_keepsAccessTokenInBody() {
+        AuthService.LoginResult result = service(false).loginAndIssueToken(loginRequest());
+
+        assertEquals("jwt-token", result.response().getAccessToken(),
+                "本地跨端口（Cookie 过不去）靠响应体 token 走 localStorage Bearer，必须保留");
+        assertEquals("jwt-token", result.tokenForCookie());
+    }
+
+    @Test
+    @DisplayName("OP-125：旧签名 login() 语义不变，仍返回可用的 LoginResponse")
+    void login_legacySignature_stillReturnsUsableResponse() {
+        LoginResponse resp = service().login(loginRequest());
+
+        assertEquals("jwt-token", resp.getAccessToken());
+        assertNotNull(resp.getUser());
     }
 
     @Test

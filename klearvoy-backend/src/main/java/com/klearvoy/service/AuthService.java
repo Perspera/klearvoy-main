@@ -16,6 +16,7 @@ import com.klearvoy.repository.UserRepository;
 import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -46,6 +47,19 @@ public class AuthService {
      */
     private static final String REGISTRATION_APPROVAL_KEY = "registration_approval";
     private static final String REGISTRATION_APPROVAL_DEFAULT = "true";
+
+    /**
+     * OP-125：生产标记，与 {@code JwtAuthenticationFilter} 读的是**同一个配置键**。
+     *
+     * <p>刻意复用而不是另立 {@code app.auth.expose-token}：两者描述的是同一件事
+     * （"当前是否生产同域 HTTPS"），复用一个键就不可能出现
+     * "Cookie 是 Secure 的、token 却还躺在响应体里"这种自相矛盾的组合。
+     *
+     * <p>注意环境变量名是 {@code APP_JWT_COOKIE_SECURE}，不是 {@code JWT_COOKIE_SECURE}——
+     * 后者的映射见 {@code JwtAuthenticationFilter#setJwtCookie} 的注释（写错了是纯空操作）。
+     */
+    @Value("${app.jwt.cookie-secure:false}")
+    private boolean cookieSecure;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -128,7 +142,49 @@ public class AuthService {
         return Boolean.parseBoolean(raw.trim());
     }
 
+    /**
+     * 登录。
+     *
+     * <p><b>OP-125：prod 不回传 {@code accessToken}。</b>返回前按 {@link #cookieSecure}
+     * 决定要不要把 token 放进响应体——生产为 {@code null}（被
+     * {@code LoginResponse} 的 {@code @JsonInclude(NON_EMPTY)} 整键省略），dev 照旧下发。
+     *
+     * <p><b>但 token 本身照常签发</b>：它必须交给 {@code AuthController} 写进 httpOnly Cookie。
+     * 若这里直接返回 {@code null}，controller 就拿不到 token、Cookie 也写不成，登录会静默失效。
+     * 故新增 {@link #loginAndIssueToken} 作为内部通道，
+     * {@link #login} 保持旧签名与旧语义（返回可用的 {@link LoginResponse}）供既有调用方使用。
+     */
     public LoginResponse login(LoginRequest request) {
+        LoginResult result = loginInternal(request);
+        return new LoginResponse(result.tokenForCookie(), result.user());
+    }
+
+    /**
+     * OP-125 新增入口：controller 用这个——既拿响应体（prod 无 token），也拿写 Cookie 用的 token。
+     *
+     * <p>把它和 {@link #login} 分开，是为了让「响应体里放不放 token」这件事**只由 service 决定**，
+     * controller 不必读配置、也不必先读出 {@code accessToken} 再回头把它抹掉。
+     */
+    public LoginResult loginAndIssueToken(LoginRequest request) {
+        return loginInternal(request);
+    }
+
+    /**
+     * OP-125：一次登录的两个产物——<b>写 Cookie 用的真 token</b> 与 <b>要发给客户端的响应体</b>。
+     *
+     * <p>{@code tokenForCookie} 是敏感值，**只在 controller 里用于 {@code setJwtCookie}，
+     * 不得进入任何被序列化的对象**。响应体里带不带它由 {@link #cookieSecure} 决定。
+     */
+    public record LoginResult(String tokenForCookie, LoginResponse response, UserResponse user) {
+
+        /** 登录成功后要写进 httpOnly Cookie 的 JWT（永不回传客户端）。 */
+        @Override
+        public String tokenForCookie() {
+            return tokenForCookie;
+        }
+    }
+
+    private LoginResult loginInternal(LoginRequest request) {
         String ipKey = IP_KEY_PREFIX + getClientIp();
         String accountKey = accountKey(request.getEmail());
 
@@ -162,7 +218,11 @@ public class AuthService {
 
             logService.log("LOGIN", "USER", user.getId(), user.getName(),
                     "用户登录：" + user.getEmail());
-            return new LoginResponse(jwt, convertToUserResponse(user));
+
+            UserResponse userResponse = convertToUserResponse(user);
+            // OP-125：生产不回传 token；dev 保留，供本地跨端口用 localStorage Bearer 兜底。
+            String tokenInBody = cookieSecure ? null : jwt;
+            return new LoginResult(jwt, new LoginResponse(tokenInBody, userResponse), userResponse);
         } catch (BadCredentialsException e) {
             rateLimiter.recordFailure(ipKey);
             if (accountKey != null) {
