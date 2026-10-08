@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
@@ -103,11 +102,9 @@ const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          <div className="mt-8 text-center">
-            <p className="text-sm text-zinc-500">{t('auth.noAccount')}{' '}
-              <Link href="/register" className="text-zinc-900 font-medium hover:underline">{t('auth.registerNow')}</Link>
-            </p>
-          </div>
+          {/* OP-128：采购商门户定性为弱化/下线，注册入口已移除（2026-10）。
+              /register 路由仍保留（SEO 已 noindex）；账号开通改由业务对接人邀请，
+              管理员在 /admin/users 审核启用。 */}
         </div>
       </div>
 
