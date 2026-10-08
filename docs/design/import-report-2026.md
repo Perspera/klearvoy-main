@@ -1,5 +1,9 @@
 # 2026 产品数据导入报告
 
+> 状态：**✅ 已落地并上线（2026-10）**——本报告记录的是 `--dry-run` 预演结果；实际导入已由 Flyway `V16` 执行
+> （209 条产品随 `V13`~`V21` 于 2026-10-05 上线；现网实测 `products` 209 行、`product_images` 208 行带 `variant_id`）。
+> 执行记录见 [`Klearvoy-A5发版-现网V13V21与ddl-auto切换-2026-10-05.md`](../../deliverables/gstack/Klearvoy-A5发版-现网V13V21与ddl-auto切换-2026-10-05.md)。
+> 下文「待确认事项」写于导入之前，**当前未完成项一律以 [`优化点.md`](../handbook/优化点.md) 为准**。
 > 生成：scripts/import-2026-products.mjs（模式：--dry-run）
 > 源：`docx/KLEARVOY_2026产品数据表.xlsx` + `docs/handbook/尚宏堂&克莱 目录型号对应 V2.xlsx`
 
