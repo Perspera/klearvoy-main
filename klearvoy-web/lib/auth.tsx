@@ -8,7 +8,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  login: (token: string, user: UserResponse) => void;
+  login: (token: string | null, user: UserResponse) => void;
   logout: () => void;
   checkAuth: () => Promise<void>;
   isLoading: boolean;
@@ -80,10 +80,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = (newToken: string, newUser: UserResponse) => {
+  /**
+   * 登录成功后写入会话。
+   *
+   * <p>OP-125：`newToken` 允许为 `null` —— 生产（Cookie 认证）下后端不回传 `accessToken`。
+   * 此时**不能**去写 localStorage：写了会得到一个「有 authToken（null）、有 authUser」的
+   * 半残状态，`boot()` 里 `savedToken && savedUser` 判定失败倒还好，但 `checkAuthInternal`
+   * 会无条件刷 `authUser`，下次启动就变成「有 user、没 token」的伪登录态。
+   * 故只把 token 放进内存 state，`authenticated` 在非本地模式本就不看 token
+   * （见文件末尾 `authenticated` 的判定）。
+   */
+  const login = (newToken: string | null, newUser: UserResponse) => {
     setToken(newToken);
     setUser(newUser);
-    if (isLocalAuthMode() && typeof window !== 'undefined') {
+    if (newToken && isLocalAuthMode() && typeof window !== 'undefined') {
       // 开发跨端口回退：Cookie 仅同域生效，这里保留 Bearer
       localStorage.setItem('authToken', newToken);
       localStorage.setItem('authUser', JSON.stringify(newUser));

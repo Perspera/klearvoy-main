@@ -34,7 +34,11 @@ const LoginPage: React.FC = () => {
     try {
       const response = await apiClient.login(values);
       if (response.success && response.data) {
-        login(response.data.accessToken, response.data.user);
+        /* OP-125：生产（Cookie 认证）下后端不回传 `accessToken`，这里读到的是 `undefined`。
+           不能把 `undefined` 传进 `login()` —— `isLocalAuthMode()` 为真时会把它写进
+           localStorage，`checkAuthInternal` 随后把 `authUser` 当有效会话恢复，结果是一个
+           「有 user、没 token」的伪登录态，每个请求都 401。故显式用 `?? null` 归一到 null。 */
+        login(response.data.accessToken ?? null, response.data.user);
         router.push(response.data.user.role === 'ADMIN' ? '/admin' : '/');
       }
     } catch (error) {

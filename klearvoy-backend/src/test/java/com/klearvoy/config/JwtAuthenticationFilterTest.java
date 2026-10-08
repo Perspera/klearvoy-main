@@ -19,6 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -181,5 +182,48 @@ public class JwtAuthenticationFilterTest {
         assertNotNull(cookie);
         assertTrue(cookie.getSecure());
         assertEquals(0, cookie.getMaxAge());
+    }
+
+    // ===== OP-125：滑动续期的 X-New-Token 只在 dev 下发 =====
+
+    /** 造一个"已过半衰期"的已认证请求，触发 sliding refresh。 */
+    private MockHttpServletResponse runSlidingRefresh(JwtAuthenticationFilter target) throws Exception {
+        User u = user("refresh@klearvoy.com", true);
+        when(jwtUtils.extractUsername(TOKEN)).thenReturn(u.getEmail());
+        when(userDetailsService.loadUserByUsername(u.getEmail())).thenReturn(u);
+        when(jwtUtils.validateToken(TOKEN, u)).thenReturn(true);
+        when(jwtUtils.extractTokenVersion(TOKEN)).thenReturn(0L);
+        // 剩余寿命 < 半衰期 → 触发续期
+        when(jwtUtils.extractExpiration(TOKEN)).thenReturn(new Date(System.currentTimeMillis() + 1_000L));
+        when(jwtUtils.getJwtExpiration()).thenReturn(DAY_MS);
+        when(jwtUtils.generateTokenWithRole(eq(u), eq("USER"), eq(0L))).thenReturn("refreshed.jwt.token");
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        target.doFilter(requestWithBearer(), resp, new MockFilterChain());
+        return resp;
+    }
+
+    @Test
+    @DisplayName("OP-125：cookie-secure=false（dev）→ 续期下发 X-New-Token")
+    void slidingRefresh_dev_emitsNewTokenHeader() throws Exception {
+        MockHttpServletResponse resp = runSlidingRefresh(filter);
+
+        assertEquals("refreshed.jwt.token", resp.getHeader("X-New-Token"),
+                "本地模式前端靠这个响应头刷 localStorage Bearer");
+        assertNotNull(resp.getCookie("klearvoy_token"), "Cookie 也要同步续期");
+    }
+
+    @Test
+    @DisplayName("OP-125：cookie-secure=true（生产）→ 续期不下发 X-New-Token，但 Cookie 仍续期")
+    void slidingRefresh_prod_omitsNewTokenHeader() throws Exception {
+        JwtAuthenticationFilter secureFilter = new JwtAuthenticationFilter(jwtUtils, userDetailsService, true);
+
+        MockHttpServletResponse resp = runSlidingRefresh(secureFilter);
+
+        assertNull(resp.getHeader("X-New-Token"),
+                "生产同域靠 Cookie 续期；响应头里再带 token 等于把 HttpOnly 的防线又开一个口子");
+        Cookie refreshed = resp.getCookie("klearvoy_token");
+        assertNotNull(refreshed, "Cookie 续期不能因为不下发响应头就一并省掉");
+        assertEquals("refreshed.jwt.token", refreshed.getValue());
     }
 }

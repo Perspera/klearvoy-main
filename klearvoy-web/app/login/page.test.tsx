@@ -109,8 +109,26 @@ describe('LoginPage 表单校验', () => {
     expect(authLoginMock).toHaveBeenCalledWith('tok', expect.objectContaining({ role: 'ADMIN' }));
   });
 
-  it('接口抛错（非 Error）→ 兜底文案 loginFailed', async () => {
-    loginApiMock.mockRejectedValue('boom');
+  /* OP-125：生产（Cookie 认证）下后端不回传 accessToken。这条用例钉的是「前端不能因为
+     拿不到 token 就崩或半登录」——必须仍然跳转，且传给 AuthContext 的是显式的 null
+     （而非 undefined）。若哪天有人把 `?? null` 改回去，这里会变成 undefined 而报错。 */
+  it('OP-125：响应体无 accessToken（生产 Cookie 模式）→ 仍跳转，token 传 null', async () => {
+    loginApiMock.mockResolvedValue({
+      success: true,
+      data: { user: { id: 2, email: 'admin@klearvoy.com', name: 'Admin', role: 'ADMIN' } },
+    });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'admin@klearvoy.com');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/admin'));
+    expect(authLoginMock).toHaveBeenCalledWith(null, expect.objectContaining({ role: 'ADMIN' }));
+  });
+
+  it('接口抛错（非 Error）→ 兜底文案 loginFailed', async () => {    loginApiMock.mockRejectedValue('boom');
     const user = userEvent.setup();
     render(<LoginPage />);
 
