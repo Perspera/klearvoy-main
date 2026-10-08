@@ -6,7 +6,7 @@
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-6.x-6DB33F?style=flat-square&logo=spring&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=flat-square&logo=mysql&logoColor=white)
-![JWT](https://img.shields.io/badge/JWT-JJWT%200.12.3-000000?style=flat-square)
+![JWT](https://img.shields.io/badge/JWT-JJWT%200.12.6-000000?style=flat-square)
 ![Maven](https://img.shields.io/badge/Maven-C71A36?style=flat-square&logo=apache-maven&logoColor=white)
 
 </div>
@@ -604,20 +604,23 @@ src/main/java/com/klearvoy/
 
 ## 🧪 测试
 
-项目已包含 JUnit 5 + MockMvc 单元测试：
+项目已包含 JUnit 5 + MockMvc 单元测试。
+
+> ⚠️ **当前规模：67 个测试类 / 526 个用例**（2026-10-04 实测，`./mvnw -B test` 全绿；见文末「后续计划」§P3 表的测试覆盖行）。
+> 下面列出的是早期几个典型类，**不是完整清单**——完整清单请用 `find src/test -name '*Test.java'` 或看 `docs/handbook/后端模块详解.md` §5.11。
 
 ```bash
-# 运行所有测试
-mvn test
+# 运行所有测试（构建统一走 Maven Wrapper）
+./mvnw test
 
 # 仅跑 Controller 测试
-mvn test -Dtest=*ControllerTest
+./mvnw test -Dtest=*ControllerTest
 
 # 仅跑 Service 测试
-mvn test -Dtest=*ServiceTest
+./mvnw test -Dtest=*ServiceTest
 ```
 
-**已有测试类：**
+**早期典型测试类（举例，非全部）：**
 - `FileControllerTest`
 - `InstallationMethodControllerTest`
 - `MaterialControllerTest`
@@ -712,7 +715,7 @@ location /api/ {
 
 | 项 | 内容 |
 |---|---|
-| `ddl-auto` 切 `validate` | 目前仍是 `${JPA_DDL_AUTO:update}`。**默认值有意保持保守**（新 clone、CI、任何没配环境变量的环境都要能起来），代价是"忘了在服务器上设环境变量"会**静默**退回"Hibernate 可以改生产表结构"。为堵这个静默口加了启动自检 `DdlAutoProductionCheck`：**prod profile 下若 `spring.jpa.hibernate.ddl-auto` 不是 `validate` 就打一条 ERROR**（prod 下会同时进 `logs/klearvoy-backend-error.log`），把"忘了切"从静默变成可见；**只报错、不中断启动**（漏设一个环境变量不该把线上服务拒之门外，而"实体与库不一致"这种真正该 fail-fast 的错由 `validate` 自己负责）。该自检在 §七 切完默认值之后**仍保留**，成为"有人把 `JPA_DDL_AUTO` 设回 `update`/`none`"的常驻守卫。**本地该做的验证都已做完（2026-09-18；2026-09-22 补全量重跑）**：① `V1__baseline.sql` 与真实库结构逐表一致（手顺 §2.3）；② 干跑演练四场景全过 + 一个对照实验（手顺 §四）——已有库+`validate` 正常启动、空库由 Flyway 建全后 `validate` 通过、**故意删列则如预期启动失败**（证明校验真在跑）、V1 结构首次开 Flyway 且同一次重启内切 `validate` 也通过；③ `V7 ~ V11` 新增后按本节规矩**重跑了一次全量**（手顺 §四 **R5**）：空库执行 `V1 ~ V11` + `validate` → `Successfully applied 11 migrations … now at version v11`、`Started KlearvoyBackendApplication`、**16 张业务表**（+ 记账表 = 17 行 `SHOW TABLES`）、11 条记录全 `success=1`。**唯一剩余的动作必须连现网**：确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1`（手顺 §2.1），通过后按 §五 切换。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`（手顺 §四 R2），否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2）。⚠️ **2026-10-04 现状**：迁移已到 **`V1 ~ V21`**（21 条）、业务表 **27 张**（`SHOW TABLES` 28 行）；上面"11 条 / 16 张 / v11"是 2026-09-22 那次 R5 的实测值，保留不改。后续每次新增 `V{n}` 都应重跑一遍（用 `scripts/verify-migrations.sh` 一条命令）。 |
+| `ddl-auto` 切 `validate` | ✅ **已于 2026-10-05 实际切换完成**（现网 `JPA_DDL_AUTO=validate`，启动日志 `Successfully validated 22 migrations`）——执行记录与操作包合并见 `deliverables/gstack/Klearvoy-A5发版-现网V13V21与ddl-auto切换-2026-10-05.md`。**以下为原方案描述，保留作背景**：仓库侧默认值仍有意保持保守 `${JPA_DDL_AUTO:update}`（新 clone、CI、任何没配环境变量的环境都要能起来），代价是"忘了在服务器上设环境变量"会**静默**退回"Hibernate 可以改生产表结构"。为堵这个静默口加了启动自检 `DdlAutoProductionCheck`：**prod profile 下若 `spring.jpa.hibernate.ddl-auto` 不是 `validate` 就打一条 ERROR**（prod 下会同时进 `logs/klearvoy-backend-error.log`），把"忘了切"从静默变成可见；**只报错、不中断启动**（漏设一个环境变量不该把线上服务拒之门外，而"实体与库不一致"这种真正该 fail-fast 的错由 `validate` 自己负责）。该自检在切完之后**仍保留**，成为"有人把 `JPA_DDL_AUTO` 设回 `update`/`none`"的常驻守卫。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`，否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2）。⚠️ **2026-10-04 现状**：迁移已到 **`V1 ~ V21`**（21 条）、业务表 **27 张**（`SHOW TABLES` 28 行）；文中"11 条 / 16 张 / v11"是 2026-09-22 那次 R5 的实测值，保留不改。后续每次新增 `V{n}` 都应重跑一遍（用 `scripts/verify-migrations.sh` 一条命令）。 |
 | 测试覆盖 | `test/java` 现为 **67 个类 / 526 用例**（2026-10-04 实测，`mvn -B test` 全绿），各 service 已有针对性用例（`ProductServiceTest` / `CaseServiceTest` / `NewsServiceTest` / `ContactServiceTest` / `MaterialServiceTest` / `SeriesServiceTest` 等），并有真实容器的接线测试（`PublicContentIntegrationTest` / `CorsPreflightIntegrationTest` / `RequestShapeIntegrationTest`）。（`SystemSettingService` 的针对性用例已补：`SystemSettingServiceTest`） |
 
 ---

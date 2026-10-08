@@ -122,3 +122,10 @@ docs/design/image-contact-sheet.html
 # graphify 图谱产物（graph.json / graph.html / GRAPH_REPORT.md 与中间切片）。
 # 由 `graphify . --update` 就地重建，属生成物、不入仓；扫描范围见 .graphifyignore。
 graphify-out/
+
+# GraphFlow 图谱产物与本地缓存（graphflow-graph.json / .sqlite、会话日志、诊断转储）。
+# 与 graphify-out/ 同理：由工具就地重建，属生成物。此前只有上面那句口头约定、
+# 规则本身缺席（`git ls-files graphflow-out` == 0 纯靠自觉），这里补上。
+graphflow-out/
+.graphflow/
+.graphflow-cache/

@@ -151,7 +151,7 @@ npm run lint -- --fix
 | `/login` | 登录 | 邮箱 + 密码 |
 | `/register` | 注册 | 采购商注册（姓名/公司/邮箱/密码） |
 
-### 后台管理（需 ADMIN 登录，暗色科技风主题）
+### 后台管理（需 ADMIN 登录）
 
 > 所有 `/admin/*` 页面均由 `AdminRoute.tsx` 守卫，未登录自动跳转 `/login`，非 ADMIN 显示 403。
 
@@ -232,9 +232,9 @@ export default function Example() {
 
 项目使用 Tailwind 4 新特性：
 - **无需 `tailwind.config.js`**：所有 Token 通过 CSS `@theme` 定义
-- **前台浅色主题** + **后台暗色主题** 双套色板
+- **前台与后台统一为浅色 Bento 2.0 调色板**：后台容器类名 `.admin-dark` / `.admin-glow-cyan` **沿用旧的暗色语义**，但 CSS 变量早已是浅色（改名代价大于收益，**有意保留**——见 `CODE_WIKI.md` §10.1）
 - 前台：`globals.css` 中 `:root` 定义中性色 + 品牌青紫渐变
-- 后台：`.admin-theme` 深色令牌 + 毛玻璃卡片 + 霓虹描边
+- 后台：`.admin-dark` 作用域令牌 + 卡片栅格布局
 
 ### 动效与图标
 
@@ -252,10 +252,12 @@ images: {
   remotePatterns: [{ protocol: 'https', hostname: '**' }],  // 允许 OSS 任意远程域名
 }
 
-// CSS
-experimental: { optimizeCss: true },       // Critters 内联关键 CSS
-compiler: { removeConsole: process.env.NODE_ENV === 'production' }  // 生产环境删 console.log
+// 生产环境删 console.log
+compiler: { removeConsole: process.env.NODE_ENV === 'production' }
 ```
+
+> ⚠️ `experimental.optimizeCss`（Critters 内联关键 CSS）**已于 OP-42 移除**（连同 `critters` 依赖）。
+> 旧稿仍写着它——照抄会扑空。
 
 ---
 
@@ -293,7 +295,7 @@ klearvoy-web/
 │   │       └── loading.tsx                    # 详情页加载骨架屏
 │   │
 │   └── admin/
-│       ├── layout.tsx                         # 后台暗色布局：Sidebar + 内容区 + AdminRoute
+│       ├── layout.tsx                         # 后台布局：Sidebar + 内容区 + AdminRoute
 │       ├── page.tsx                           # /admin 仪表盘
 │       ├── error.tsx                          # 后台错误边界
 │       ├── products/page.tsx                  # /admin/products 产品列表
@@ -323,7 +325,7 @@ klearvoy-web/
 │   │   └── Footer.tsx                         # 页脚（版权、联系信息、导航链接）
 │   │
 │   └── admin/
-│       ├── Sidebar.tsx                        # 后台侧边栏（暗色渐变 + 图标导航）
+│       ├── Sidebar.tsx                        # 后台侧边栏（渐变底 + 图标导航）
 │       └── ProductForm.tsx                    # 产品新建/编辑通用表单
 │
 ├── i18n/
@@ -344,7 +346,7 @@ klearvoy-web/
 │   │                                            # - 当前用户状态
 │   ├── analytics.ts                           # GA4 埋点（load/pageView/event）
 │   ├── contact-form.ts                        # 联系表单提交辅助
-│   └── admin-theme.ts                         # 后台暗色主题配置常量
+│   └── admin-theme.ts                         # 后台主题配置常量
 │
 ├── public/
 │   ├── assets/
