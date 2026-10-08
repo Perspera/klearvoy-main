@@ -120,7 +120,7 @@ klearvoy-main/
 │   │   ├── common/                          # ErrorCode（23 项）/ LikePattern / ProductSearchScope / ReviewStatus / SupportedLangs / QueryGuard / VersionGuard
 │   │   ├── config/                          # SecurityConfig / JwtAuthenticationFilter / OpenApiConfig / WebConfig
 │   │   │                                    #   + AdminBootstrapInitializer / DdlAutoProductionCheck / OssCredentialProductionCheck / PublicRateLimitFilter
-│   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / DictCacheTtlScheduler / CacheNames
+│   │   │                                    #   + RequestIdFilter / RestAuthErrorHandler / OssReconciliationRunner / CacheConfig / CacheNames
 │   │   ├── controller/                      # 17 个 REST 控制器（+ TranslationAdminController）
 │   │   ├── dto/{request,response}/          # 26 请求 DTO / 30 响应 DTO（含 *Translation 请求 7 个 / 响应 9 个、SeriesResponse）
 │   │   ├── entity/                          # 27 个 JPA 实体（18 主表 + 9 个 *Translation）
