@@ -117,6 +117,28 @@
             <artifactId>aliyun-sdk-oss</artifactId>
             <version>3.17.4</version>
         </dependency>
+        <!-- OP-142：字典缓存换 Caffeine（架构评审 A-34 / P1-17）。
+             换之前用的是 Spring Boot 默认的 `ConcurrentMapCacheManager` —— **无 TTL、无上限**，
+             靠 `DictCacheTtlScheduler` 每 5 分钟全清兜底，于是"后台改字典最长 5 分钟不生效"
+             （写路径的 @CacheEvict 是即时失效的，兜底那 5 分钟只用于异常写路径），
+             而缓存本身可以无限增长。Caffeine 提供真 `expireAfterWrite` + `maximumSize`。
+             版本由 Boot BOM 管理（boot-dependencies 里管着 caffeine），故不写 <version>
+             —— 与上面 springdoc 那种"不由 BOM 管"的构件写法不同，别照抄成一律显式钉版本。
+             守卫：`CacheConfigTest` 断言运行时 CacheManager 是 CaffeineCacheManager、
+             六个字典缓存都带非 null 的 expireAfterWrite、且**没有**任何 `@Scheduled` 兜底清理残留。 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <!-- `CaffeineCacheManager` 住在 spring-context-support 里，**不在 caffeine 里**。
+             只加 caffeine 会编译不过（`找不到符号 CaffeineCacheManager`）—— 这正是本轮实际踩到的坑：
+             Spring Boot 的 `spring-boot-starter-cache` 才会传递带上它，而本项目没引那个 starter。
+             版本同样由 Boot BOM 管理，故不写 <version>。 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
+        </dependency>
+
         <!-- 数据库结构迁移：V1 基线由现库生成，后续变更一律走 db/migration 脚本 -->
         <dependency>
             <groupId>org.flywaydb</groupId>
