@@ -81,7 +81,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     .orElse("USER");
                             String newToken = jwtUtils.generateTokenWithRole(
                                     userDetails, role, getTokenVersion(userDetails));
-                            response.setHeader("X-New-Token", newToken);
+                            // OP-125：X-New-Token 只在 dev 下发。
+                            // 生产同域靠 Cookie 自动续期，响应头里再带一份新 token 对浏览器客户端
+                            // 毫无用处，却把 token 又暴露给了「任何能读响应头的脚本」——正是 OP-125
+                            // 要消灭的那个 XSS 面。web 侧读它的地方在 lib/api.ts（仅 localStorage 模式落库）。
+                            if (!cookieSecure) {
+                                response.setHeader("X-New-Token", newToken);
+                            }
                             // Also update cookie
                             setJwtCookie(response, newToken);
                         }

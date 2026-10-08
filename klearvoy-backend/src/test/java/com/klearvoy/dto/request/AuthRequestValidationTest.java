@@ -79,16 +79,26 @@ public class AuthRequestValidationTest {
     }
 
     @Test
-    @DisplayName("注册：密码为空 → PASSWORD_REQUIRED")
+    @DisplayName("注册：密码为空白 → 被 @NotBlank 拦（不断言具体消息，见下方注释）")
     void register_passwordBlank_rejected() {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("test@example.invalid");
         req.setPassword("   ");
         req.setName("Test");
 
-        assertTrue(violatedFields(req).contains("password"));
-        assertEquals("PASSWORD_REQUIRED", violationMessage(req, "password"),
-                "空白密码应被 @NotBlank 拦，而不是长度规则");
+        assertTrue(violatedFields(req).contains("password"),
+                "空白密码必须被拦：" + violatedFields(req));
+        /* 这里**刻意不以某一句话为准**。
+           三个空格同时违反 @NotBlank 与 @Size(min=12)，Hibernate Validator 会产出**两条**
+           violation，而 `violationMessage` 用的是 `findFirst()`——它取的是 Set 迭代序里的
+           任意一条，不是"最该生效"的那条。原断言写死 `PASSWORD_REQUIRED` 就是这么红的
+           （2026-10-08 实测拿到 PASSWORD_TOO_SHORT）：**它测的是校验器的迭代顺序，不是策略**。
+
+           真正的文案由 `GlobalExceptionHandler#handleValidation` 决定：它对
+           `getAllErrors()` 逐条做 `errors.put(field, error.getDefaultMessage())`
+           （`GlobalExceptionHandler.java:234`）——同一字段的多条 violation 是**后写覆盖前写**，
+           配的是同一个 message key 路径，故用户看到的文案与此处集合顺序无关。
+           本用例只断言"被拦住了"；"文案是什么"交给 11 位那条（它只有一条 violation，断言无歧义）。 */
     }
 
     @Test

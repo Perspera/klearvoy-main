@@ -33,13 +33,23 @@ public class AuthController {
                 .body(ApiResponse.success("注册成功", user));
     }
 
+    /**
+     * 登录。
+     *
+     * <p><b>OP-125：token 只走 Cookie，不进响应体（prod）。</b>
+     * {@link AuthService#loginAndIssueToken} 同时给出「写 Cookie 用的真 token」与
+     * 「要发给客户端的响应体」——后者在 {@code app.jwt.cookie-secure=true}（生产）时
+     * 不含 {@code accessToken}。controller 只负责把前者塞进 httpOnly Cookie，不读配置、
+     * 也不做任何"抹掉字段"的动作，保持「controller 只做管道」这一层语义。
+     */
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request,
                                                             HttpServletResponse response) {
-        LoginResponse loginResp = authService.login(request);
-        // Set httpOnly cookie to prevent XSS token theft
-        jwtAuthenticationFilter.setJwtCookie(response, loginResp.getAccessToken());
-        return ResponseEntity.ok(ApiResponse.success("登录成功", loginResp));
+        AuthService.LoginResult result = authService.loginAndIssueToken(request);
+        // Set httpOnly cookie to prevent XSS token theft.
+        // 这里用的是 tokenForCookie（真 token），不是响应体里那个（prod 为 null）。
+        jwtAuthenticationFilter.setJwtCookie(response, result.tokenForCookie());
+        return ResponseEntity.ok(ApiResponse.success("登录成功", result.response()));
     }
 
     @PostMapping("/logout")
