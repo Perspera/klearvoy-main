@@ -1,5 +1,7 @@
 # 材质 & 表面处理「源词 → 字典 code」映射
 
+> 状态：**✅ 已落地（2026-10）**——本映射已落库为 Flyway `V13` 的 `materials` / `surface_finishes` 字典表 +
+> `V15` 字典种子，并随 `V16` 导入的 209 条产品生效上线。下文是**生成时的映射记录**，保留作复核依据。
 > 由 scripts/import-2026-products.mjs 生成。供人工复核：**默认 1:1，不合并同义词**（loud 优于 silent）。
 
 ## 1. 材质（materials.code）

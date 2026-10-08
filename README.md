@@ -24,7 +24,7 @@
 - **SEO 友好**：App Router SSR 渲染、动态 Metadata、JSON-LD 结构化数据、sitemap.xml、robots.txt
 - **产品中心**：系列 / 材质 / 安装方式多维筛选、关键词搜索、产品详情画廊
 - **认证与权限**：JWT 无状态认证 + RBAC（USER / ADMIN 两级角色）
-- **管理后台**：暗色科技风仪表盘、产品 CRUD、字典管理、用户管理、联系表单、操作日志
+- **管理后台**：浅色 Bento 2.0 仪表盘（类名沿用 `admin-dark` 旧语义）、产品 CRUD、字典管理、用户管理、联系表单、操作日志
 - **文件存储**：阿里云 OSS（服务端中转上传，类型/大小白名单 + 真实文件头魔数校验），支持 500MB 大文件
 - **动效交互**：Framer Motion 页面过渡、滚动动画、毛玻璃卡片
 - **响应式设计**：移动端 / 平板 / 桌面端全适配
@@ -207,15 +207,15 @@ klearvoy-main/
 │   │   ├── contact/           # 联系我们
 │   │   ├── download/          # 资料下载
 │   │   ├── login/ register/   # 认证页
-│   │   └── admin/             # 后台管理 (暗色主题)
-│   ├── components/            # React 组件
+│   │   └── admin/             # 后台管理（浅色 Bento 2.0，类名沿用 admin-dark）
+│   ├── components/            # React 组件（公共组件共 24 个）
 │   │   ├── layout/            # Navbar / Footer
-│   │   ├── admin/             # Sidebar / ProductForm
+│   │   ├── admin/             # Sidebar / ProductForm 等
 │   │   └── ...                # 通用组件
 │   ├── i18n/
 │   │   ├── index.ts           # i18next 初始化
 │   │   └── locales/           # 10 种语言翻译文件
-│   ├── lib/                   # api.ts / auth.tsx / analytics
+│   ├── lib/                   # api.ts / auth.tsx / analytics 等 25 个文件
 │   ├── public/assets/         # 本地静态资源 (images / videos)
 │   ├── next.config.ts
 │   ├── package.json
@@ -224,8 +224,14 @@ klearvoy-main/
 │
 ├── docs/                       # 项目文档
 │   ├── 项目骨架速览.md          # 新会话开场读物（三条架构约束 / 前后端契约位置 / 六个认知坑）
+│   ├── 文档治理-盘点与整理结论.md # 文档承载区地图 / 重复冗余过时清单 / 合并方案（结论面）
 │   ├── design/                 # 产品表重规划设计集（PRD / system_design / 导入报告 / 映射表 / mermaid / 设计稿）
 │   └── handbook/               # 中文手顺与跟踪表（原 docx/，2026-09-18 改名）
+│       ├── 技术栈-依赖.md        # 由 CODE_WIKI §3 拆分（OP-141）
+│       ├── 后端模块详解.md       # 由 CODE_WIKI §5 拆分（OP-141）
+│       ├── 前端模块详解.md       # 由 CODE_WIKI §6 拆分（OP-141）
+│       ├── 前后端协作-数据契约.md # 由 CODE_WIKI §7 拆分（OP-141）
+│       ├── 部署-生产.md          # 由 CODE_WIKI §9 拆分（OP-141）
 │       ├── 优化点.md             # 唯一跟踪表（OP-nn，只列未完成）
 │       ├── 优化点-已完成归档.md    # 历史冻结：已完成条目 + 历史修订记录
 │       ├── 未完成任务清单-2026-09-18.md        # 未完成面视图（还剩什么）
@@ -253,10 +259,17 @@ klearvoy-main/
 
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
-- **[评审报告](./deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md)** — 26 项代码级审核（P0/P1/P2）与证据定位
+- **[评审报告](./deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md)** — 26 项代码级审核（P0/P1/P2）与证据定位。⚠️ **历史快照**，不是未决项清单
+- **[深度审查报告](./deliverables/gstack/Klearvoy-项目深度审查报告-2026-09-14.md)** — 34 项审查（P0–P3），已登记为 OP-27 ~ OP-60。⚠️ **历史快照**
 - **[架构评审总报告](./deliverables/gstack/Klearvoy-架构评审总报告-2026-09-23.md)** — 48 条问题清单、六维评估、P0/P1/P2 方案与开放项（O1–O7）拍板记录
+- **[上线前收口总报告](./deliverables/gstack/Klearvoy-上线前收口总报告-2026-09-23.md)** — 上线结论面唯一入口；含「文档/口径与实物不符」9 行汇总表与验证基线
+- **[上线前人工动作手顺](./deliverables/gstack/Klearvoy-上线前人工动作手顺-2026-09-23.md)** — ⭐ **唯一动作入口 runbook**（命令 / 判据 / 回滚）。冲突时以手顺原文为准
+- **[报告类文档缺陷待拍板清单](./deliverables/gstack/Klearvoy-报告类文档缺陷待拍板清单-2026-09-28.md)** — 文档层面 9 条已知缺陷（2 已修 / 7 待拍板）
+- **[文档治理-盘点与整理结论](./docs/文档治理-盘点与整理结论.md)** — 文档承载区地图、重复/冗余/过时清单与合并方案
 - **[本地启动与测试手顺](./docs/handbook/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
 - **[Flyway 现网核验与 ddl-auto 切换手顺](./docs/handbook/Flyway现网核验与ddl-auto切换手顺.md)** — 迁移核验、切换与回滚（含接入前基线演练结论）
+
+> **口径分工**：结构化代码口径看 [CODE_WIKI.md](./CODE_WIKI.md)；操作手顺看 `docs/handbook/`；还剩什么没做**一律**以 [优化点.md](./docs/handbook/优化点.md) 为准（`OP-nn` 唯一事实源）；评审报告是**带日期的快照**，不是未决项清单。
 
 ---
 
@@ -300,7 +313,7 @@ docs: update backend API endpoint descriptions
 1. 从 `main` 创建功能分支：`git checkout -b feature/your-topic`
 2. 本地开发，提交符合 Conventional Commits 规范
 3. 确保：
-   - 后端：`mvn test` 通过
+   - 后端：`./mvnw test` 通过（构建统一走 Maven Wrapper，不用系统 `mvn`）
    - 前端：`npm run lint` + `npm run build` 通过
 4. 推送分支，创建 Pull Request → `main`
 5. 代码评审通过后合并
