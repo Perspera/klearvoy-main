@@ -1,5 +1,7 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.exception.TranslationProviderException;
+
 /**
  * 可插拔机翻接口（设计文档 §7）。
  *

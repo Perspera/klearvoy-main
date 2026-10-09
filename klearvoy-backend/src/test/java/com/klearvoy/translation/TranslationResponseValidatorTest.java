@@ -1,5 +1,6 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.exception.TranslationProviderException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

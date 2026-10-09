@@ -2,7 +2,6 @@ package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
-import com.klearvoy.translation.TranslationProviderException;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
