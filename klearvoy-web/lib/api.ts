@@ -924,6 +924,16 @@ class ApiClient {
         const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ enabled }) });
         return this.handleResponse(r);
     }
+    /**
+     * 待审核用户数（OP-127）。
+     *
+     * ⚠️ 路径是 `/pending-count` 而**不是** `/pending`：控制器里同时存在 `/{id}`，
+     * 单段字面量与之并存要赌 Spring 的路径匹配优先级，而 `/pending` 看起来完全像个合法 id。
+     */
+    async getPendingUserCount(): Promise<ApiResponse<number>> {
+        const r = await this.request(`${API_BASE_URL}/api/admin/users/pending-count`, { method: 'GET', headers: this.getHeaders() });
+        return this.handleResponse(r);
+    }
     async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ role }) });
         return this.handleResponse(r);

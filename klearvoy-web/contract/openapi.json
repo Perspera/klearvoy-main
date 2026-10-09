@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8080",
+      "url": "http://localhost",
       "description": "Generated server url"
     }
   ],
@@ -629,6 +629,26 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponsePageUserResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "user-admin-controller"
+        ]
+      }
+    },
+    "/api/admin/users/pending-count": {
+      "get": {
+        "operationId": "getPendingCount",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseLong"
                 }
               }
             },
@@ -2797,21 +2817,6 @@
     "/api/public/cases": {
       "get": {
         "operationId": "getPublicCases",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponsePageCaseResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "case-controller"
-        ],
         "parameters": [
           {
             "in": "query",
@@ -2841,6 +2846,41 @@
               "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageCaseResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "case-controller"
+        ]
+      }
+    },
+    "/api/public/cases/sectors": {
+      "get": {
+        "operationId": "getPublicCaseSectors",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListString"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "case-controller"
         ]
       }
     },
@@ -2864,26 +2904,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseCaseResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "case-controller"
-        ]
-      }
-    },
-    "/api/public/cases/sectors": {
-      "get": {
-        "operationId": "getPublicCaseSectors",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListString"
                 }
               }
             },
@@ -2938,21 +2958,6 @@
     "/api/public/news": {
       "get": {
         "operationId": "getPublicNews",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponsePageNewsResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "news-controller"
-        ],
         "parameters": [
           {
             "in": "query",
@@ -2982,6 +2987,41 @@
               "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponsePageNewsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "news-controller"
+        ]
+      }
+    },
+    "/api/public/news/categories": {
+      "get": {
+        "operationId": "getPublicNewsCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseListString"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "news-controller"
         ]
       }
     },
@@ -3005,26 +3045,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseNewsResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "news-controller"
-        ]
-      }
-    },
-    "/api/public/news/categories": {
-      "get": {
-        "operationId": "getPublicNewsCategories",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseListString"
                 }
               }
             },
@@ -3341,7 +3361,7 @@
           "newPassword": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 6
+            "minLength": 12
           }
         },
         "required": [
@@ -3639,6 +3659,32 @@
           }
         }
       },
+      "ApiResponseListString": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseListSurfaceFinishResponse": {
         "type": "object",
         "properties": {
@@ -3670,6 +3716,30 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/LoginResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseLong": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "integer",
+            "format": "int64"
           },
           "description": {
             "type": "string"
@@ -5804,7 +5874,7 @@
           "password": {
             "type": "string",
             "maxLength": 2147483647,
-            "minLength": 6
+            "minLength": 12
           },
           "phone": {
             "type": "string"
@@ -6102,7 +6172,7 @@
             }
           },
           "usage": {
-            "$ref": "#/components/schemas/Usage"
+            "$ref": "#/components/schemas/TranslationUsage"
           }
         }
       },
@@ -6115,7 +6185,7 @@
           }
         }
       },
-      "Usage": {
+      "TranslationUsage": {
         "type": "object",
         "properties": {
           "completionTokens": {
@@ -6209,32 +6279,6 @@
         "properties": {
           "enabled": {
             "type": "boolean"
-          }
-        }
-      },
-      "ApiResponseListString": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
           }
         }
       }
