@@ -249,6 +249,85 @@ export function audit(confText) {
     });
   }
 
+  // ---- R6 维护页（OP-132）
+  // 停服窗口里 `release.sh deploy` 会先后停掉两个 upstream（后端门禁最长 150s、前端 90s），
+  // 期间用户看到的是 nginx 默认的 502/504 —— 一句 "Bad Gateway" 对访客等于"站点挂了"。
+  // 这套规则守的不是"有没有维护页"，而是**它会不会真的生效**：这四件事漏任一件，
+  // 表现都是"配了维护页但用户还是看到 502"，且不报错。
+  //
+  // 判据只用剥过注释的 `clean`（本文件的注释里**故意**写着 `error_page` 等字样，
+  // 拿原文匹配会假绿 —— 与文件头所述同一理由）。
+  const errPage = clean.match(/^\s*error_page\s+([^;]*);/m);
+  if (!errPage) {
+    problems.push({
+      rule: 'R6',
+      line: 0,
+      why: '缺 `error_page 502 503 504 …` —— 停服窗口内用户看到的是 nginx 默认的 502/504 错误页，而不是维护页',
+    });
+  } else {
+    const args = errPage[1].trim().split(/\s+/);
+    const codes = args.slice(0, -1);
+    const target = args[args.length - 1];
+    // ① 必须覆盖三个"上游挂了"的码
+    for (const c of ['502', '503', '504']) {
+      if (!codes.includes(c)) {
+        problems.push({
+          rule: 'R6',
+          line: 0,
+          why: `\`error_page\` 没覆盖 ${c} —— 该种停服表现仍会吐默认错误页`,
+        });
+      }
+    }
+    // ② **不许**把 404 也换成维护页：产品详情页找不到是 404，换成维护页会让用户
+    //    以为站点在维护，而不是"这个产品没了"。
+    if (codes.includes('404')) {
+      problems.push({
+        rule: 'R6',
+        line: 0,
+        why: '`error_page` 含 404 —— 详情页找不到会被说成"站点维护中"，把"内容不存在"误报成"服务不可用"',
+      });
+    }
+    // ③ 跳转目标必须有对应的 location 接住。`error_page` 末参是**内部跳转的 URI**，
+    //    会再走一遍 location 匹配；没人接就会掉进 `location /` 被代理给已经挂掉的
+    //    upstream，形成 502 套 502（用户仍看不到维护页）。
+    const catcher = locations.find((l) => l.pattern === target);
+    if (!catcher) {
+      problems.push({
+        rule: 'R6',
+        line: 0,
+        why: `\`error_page\` 指向 ${target}，但**没有任何 location 接住它** —— 内部跳转会掉进 \`location /\` 再代理给已挂的 upstream，用户看到的仍是 502`,
+      });
+    } else {
+      // ④ 接住它的 location 必须真指向维护页文件（`alias`/`root` 都算）
+      if (!/\b(alias|root)\s+\S/.test(catcher.body)) {
+        problems.push({
+          rule: 'R6',
+          line: catcher.line,
+          why: `接 \`error_page\` 的 \`location ${target}\` 里没有 \`alias\` / \`root\` —— 维护页文件无处可寻`,
+        });
+      }
+      // ⑤ 443 段那条必须带 `internal`：否则访客能拿 /maintenance.html 当正常页面直访，
+      //    维护态就不再是一道门。80 段那条则**必须不带**（它正是 `return 503` 的落点）。
+      if (target === '/maintenance.html' && !/^\s*internal\s*;/m.test(catcher.body)) {
+        problems.push({
+          rule: 'R6',
+          line: catcher.line,
+          why: `\`location ${target}\` 缺 \`internal;\` —— 访客可直访维护页，绕过维护标记`,
+        });
+      }
+    }
+    // ⑥ `error_page` 必须在 **server 层**（缩进 4 空格 = server 直属；8 空格 = 在
+    //    location 里）。写进某个 location 只对那条 location 生效，其余路径照旧 502。
+    const errLineIdx = lines.findIndex((l) => /^\s*error_page\s/.test(l));
+    if (errLineIdx >= 0 && /^\s{8,}/.test(lines[errLineIdx])) {
+      problems.push({
+        rule: 'R6',
+        line: errLineIdx + 1,
+        why: '`error_page` 缩进 ≥8 空格 —— 它落在了某个 location 里，只对该 location 生效；必须写在 server 层才能覆盖全部路径',
+      });
+    }
+  }
+
   return { problems, seen };
 }
 
@@ -277,6 +356,12 @@ const GOOD = [
   '        proxy_pass http://be;',
   '        proxy_http_version 1.1;',
   '        proxy_set_header Connection "";',
+  '    }',
+  '    error_page 502 503 504 /maintenance.html;',
+  '    location = /maintenance.html {',
+  '        internal;',
+  '        alias /var/www/klearvoy/maintenance.html;',
+  '        add_header Cache-Control "no-store" always;',
   '    }',
   '}',
 ].join('\n');
@@ -356,13 +441,55 @@ export function runSelfTest() {
     }
   }
 
+  // R6 五处变异：每一处都对应「配了维护页但用户还是看到 502」的一个真实成因
+  const r6Bad = [
+    // ① 整条 error_page 删掉 → 停服窗口回到 nginx 默认错误页
+    ['    error_page 502 503 504 /maintenance.html;\n', '', 'R6'],
+    // ② 少了 504：上游超时时仍吐默认页（网关超时是停服期最常见的表现）
+    ['    error_page 502 503 504 /maintenance.html;', '    error_page 502 503 /maintenance.html;', 'R6'],
+    // ③ 把 404 也换成维护页 → 详情页找不到被说成"站点维护中"
+    ['    error_page 502 503 504 /maintenance.html;', '    error_page 404 502 503 504 /maintenance.html;', 'R6'],
+    // ④ 没有 location 接住内部跳转 → 掉进 location / 再代理给已挂的 upstream，502 套 502
+    ['    location = /maintenance.html {\n        internal;\n        alias /var/www/klearvoy/maintenance.html;\n        add_header Cache-Control "no-store" always;\n    }\n', '', 'R6'],
+    // ⑤ 接住它的 location 缺 internal → 访客可直访维护页，绕过维护标记
+    ['        internal;\n', '', 'R6'],
+  ];
+  for (const [from, to, expectRule] of r6Bad) {
+    const res = audit(mutate(from, to));
+    if (res.problems.length === 0) {
+      problems.push(`R6 变异「${from.trim().split('\n')[0]}」应报红，实际全绿（守卫失效）`);
+    } else if (!res.problems.some((p) => p.rule === expectRule)) {
+      problems.push(
+        `R6 变异「${from.trim().split('\n')[0]}」应报 ${expectRule}，实际只报了 ${res.problems
+          .map((p) => p.rule)
+          .join(',')}`
+      );
+    }
+  }
+
+  // R6 反向：接住 error_page 的 location 里没有 alias/root → 维护页文件无处可寻。
+  // （这条与 ④ 不同：④ 是整块删掉没人接，这里是接了但接错了。）
+  const noAlias = GOOD.replace('        alias /var/www/klearvoy/maintenance.html;\n', '');
+  if (noAlias === GOOD) {
+    problems.push('R6 反向夹具失配：没能删掉维护页 location 的 alias');
+  } else if (!audit(noAlias).problems.some((p) => p.rule === 'R6')) {
+    problems.push('维护页 location 缺 alias/root 应报 R6，实际没报');
+  }
+
+  // R6 防空转：好样例必须**真的含**维护页三件套，否则上面「删掉就报红」的断言
+  // 会在夹具本身就缺件时**假绿**（删一个不存在的东西，audit 无变化）。
+  if (!/error_page\s+502\s+503\s+504/.test(GOOD) || !/location\s+=\s+\/maintenance\.html/.test(GOOD)) {
+    problems.push('R6 夹具失配：好样例里没有完整的维护页三件套，相关断言等于空转');
+  }
+
   if (problems.length) {
     problems.forEach((p) => console.error(`  ✗ ${p}`));
     return 1;
   }
   console.log(
     '✓ 自检通过（好样例 0 误报；R1/R2/R3/R4/R5 七处变异各自红在预期规则上，' +
-      '含 R5 两个反向：types 挪进 /assets/、整块删字幕 location）'
+      '含 R5 两个反向：types 挪进 /assets/、整块删字幕 location；' +
+      'R6 五处变异 + 一个反向各自红在预期规则上）'
   );
   return 0;
 }
