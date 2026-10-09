@@ -330,8 +330,10 @@ eq "check_pending_migrations 内报告 hard_dml" \
    "$(fn_code check_pending_migrations | grep -c 'hard_dml\[\*\]')" "1"
 
 echo "== usage 行范围防漂移 =="
-# usage() 里写死 `sed -n '2,47p'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
+# usage() 里写死 `sed -n '2,Np'`：头部注释块一旦加/删行，--help 就会被截断或带上噪声。
 # 这里从**源码**里解析出那个行范围，再与"真实头部注释块末端"比对——比硬编码内容更耐改词。
+# ⚠️ 头部注释块的**末端是 `set -Eeuo pipefail` 上面那行闭合横幅**（`banner_line`），
+#    不是它再上面那行（`content_end`）：`usage` 打印的是 2..banner_line，横幅本身就是要打出来的。
 set_line="$(grep -n '^set -Eeuo pipefail' "$SCRIPT" | head -1 | cut -d: -f1)"
 if [[ -z "$set_line" ]]; then
   echo "  FAIL 找不到 'set -Eeuo pipefail' 行——头部结构变了，本测试需同步"
@@ -342,8 +344,12 @@ else
   range_end="$(fn_code usage \
       | grep -oE "sed -n '[0-9]+,[0-9]+p'" | head -1 \
       | grep -oE ',[0-9]+p' | tr -dc '0-9')"
-  eq "usage 范围末端 == 头部注释块末端" "${range_end:-<未解析到>}" "$content_end"
+  eq "usage 范围末端 == 头部注释块末端" "${range_end:-<未解析到>}" "$banner_line"
   eq "头部末行是闭合横幅" "$(sed -n "${banner_line}p" "$SCRIPT" | grep -cE '^# =+$')" "1"
+  # 再断言 usage 打出来的**最后一行有内容的注释**就是 banner_line 上面那行 ——
+  # 这样既钉住"没截断"，也钉住"没少打最后一条说明"（`usage_lines >= 20` 只能证明没截断）。
+  eq "usage 末条内容 == 横幅上一行" \
+    "$(usage | grep -vE '^=*$' | grep -c .)" "$content_end"
   usage_lines="$(usage | grep -c .)"
   if (( usage_lines >= 20 )); then
     echo "  ok   usage 输出 ${usage_lines} 行（非空、未截断）"
@@ -352,6 +358,73 @@ else
     fail=1
   fi
 fi
+
+# =============================================================================
+# 回滚槽位：保留 N 份 + 列表（OP-133）
+# =============================================================================
+# 架构评审 A-28：`.prev` 与 `.next.bak` 各只有**一份**，连续两次发布就把第一份覆盖掉
+# ⇒ "上一版本身也是坏的"时无路可退。新增带时间戳历史副本，按 KEEP_ROLLBACK_SLOTS 份滚动。
+#
+# ⚠️ 本段最重要的一条是**反例**：模式若写成 `.next.*` 就会命中 `.next.bak`
+#    （rollback_frontend 唯一认的那个名字），于是"清理旧副本"变成"删掉回滚退路"。
+#    这正是本仓反复踩到的失效模式，故用实测钉死，而不是靠注释提醒。
+echo
+echo "== 回滚槽位清理与列表 =="
+
+slot_dir="$TMP/slots"
+mkdir -p "$slot_dir"
+# 造 4 份历史副本 + 1 份 `.next.bak`，mtime 递增（新→旧为 .next.4 / 3 / 2 / 1）
+for n in 1 2 3 4; do
+  mkdir -p "$slot_dir/.next.$n"
+  echo "build $n" >"$slot_dir/.next.$n/BUILD_ID"
+  touch -d "2026-10-0${n} 10:00:00" "$slot_dir/.next.$n"
+done
+mkdir -p "$slot_dir/.next.bak"
+echo "last good" >"$slot_dir/.next.bak/BUILD_ID"
+touch -d "2026-10-05 09:00:00" "$slot_dir/.next.bak"
+
+KEEP_ROLLBACK_SLOTS=3
+# 归位：下面的子 shell 用例改了 DRY_RUN，不影响外层 —— 但显式写一遍，读的人不必回头找。
+DRY_RUN=0
+
+# 触发一次清理：留下最新的 3 份（.next.4 / .next.3 / .next.2），删掉 .next.1
+prune_rollback_slots "$slot_dir" ".next.[0-9]*" "前端构建产物" >/dev/null 2>&1
+eq "保留 KEEP_ROLLBACK_SLOTS 份" "$(ls -1d "$slot_dir"/.next.[0-9]* 2>/dev/null | wc -l)" "3"
+eq "最旧一份被清理" "$([[ -d "$slot_dir/.next.1" ]] && echo exists || echo gone)" "gone"
+eq "最新一份仍在"   "$([[ -d "$slot_dir/.next.4" ]] && echo exists || echo gone)" "exists"
+# ★ 反例：`.next.bak` 必须活下来（用安全模式跑，它本就不该被匹配）
+eq "★ .next.bak 未被误删（安全模式）" "$([[ -d "$slot_dir/.next.bak" ]] && echo exists || echo gone)" "exists"
+# ★ 反例：故意用坏模式，证明它**会**吃掉 .next.bak —— 这条把"为什么必须写 [0-9]"变成可复现事实。
+#   把 .next.bak 的 mtime 调成最旧，坏模式下它会排到队尾被当作"超出的旧副本"删掉。
+touch -d "2026-09-01 09:00:00" "$slot_dir/.next.bak"
+bad_dir="$TMP/badslots"
+cp -a "$slot_dir" "$bad_dir"
+prune_rollback_slots "$bad_dir" ".next.*" "前端构建产物" >/dev/null 2>&1
+eq "★ 坏模式 .next.* 会误删 .next.bak（反例成立）" \
+  "$([[ -d "$bad_dir/.next.bak" ]] && echo exists || echo gone)" "gone"
+
+# 边界：目录不存在 / 无匹配 都必须静默 return 0（首次部署本来就没有历史副本）
+prune_rollback_slots "$TMP/does-not-exist" ".next.[0-9]*" "前端构建产物" >/dev/null 2>&1
+eq "目录不存在时返回 0" "$?" "0"
+mkdir -p "$TMP/emptyslots"
+prune_rollback_slots "$TMP/emptyslots" ".next.[0-9]*" "前端构建产物" >/dev/null 2>&1
+eq "无匹配时返回 0" "$?" "0"
+# ★ 非 DRY_RUN 下也必须返回 0：函数曾被写成 `(( DRY_RUN )) && {...}` 收尾，
+#   那样非 DRY_RUN 时会返回 1，把"清理槽位"变成一次部署失败。这里直接钉住出口码。
+#   ⚠️ 必须用**子 shell** 改 DRY_RUN：`DRY_RUN=0 prune_rollback_slots ...` 这种前缀赋值
+#   只作用于"被调用命令的环境"，而函数在同进程内执行、读到的是外层那个 DRY_RUN
+#   （release.sh 里是普通赋值、没有 export）⇒ 前缀写法测的是外层值，等于没测。
+( DRY_RUN=0; prune_rollback_slots "$slot_dir" ".next.[0-9]*" "前端构建产物" >/dev/null 2>&1 )
+eq "★ 非 DRY_RUN 时返回 0（不是 1）" "$?" "0"
+( DRY_RUN=1; prune_rollback_slots "$slot_dir" ".next.[0-9]*" "前端构建产物" >/dev/null 2>&1 )
+eq "DRY_RUN 时返回 0" "$?" "0"
+
+# 列表：把可用槽位打出来（新→旧），且**不删任何东西**、退出码 0
+before="$(ls -1d "$slot_dir"/.next.[0-9]* 2>/dev/null | wc -l)"
+listout="$(list_rollback_slots "$slot_dir" ".next.[0-9]*" "前端构建产物" 2>&1)"
+eq "列表不删东西" "$(ls -1d "$slot_dir"/.next.[0-9]* 2>/dev/null | wc -l)" "$before"
+eq "列表提到最新槽位" "$(grep -c '\.next\.4' <<<"$listout")" "1"
+eq "列表为空目录时返回 0" "$(list_rollback_slots "$TMP/emptyslots" ".next.[0-9]*" "x" >/dev/null 2>&1; echo $?)" "0"
 
 # =============================================================================
 # 待跑迁移的计数口径（OP-111）
@@ -759,6 +832,110 @@ eq "ensure_web_env: 存在但无该变量时追写默认地址" \
    "$(grep '^INTERNAL_API_BASE=' "$WEB_ENV_FILE")" "INTERNAL_API_BASE=http://127.0.0.1:8080"
 eq "ensure_web_env: 追写不破坏原内容" \
    "$(grep -c '^OTHER=' "$WEB_ENV_FILE")" "1"
+
+# =============================================================================
+# prune_rollback_slots / list_rollback_slots：回滚槽位保留 N 份（OP-133）
+# =============================================================================
+# 病灶：自动回滚（rollback_backend / rollback_frontend）只用 `.prev` / `.next.bak`
+#   **单独一份**，连续两次发布就把第一份覆盖掉 —— 「上一版本身也是坏的」时无路可退。
+# 这组用例**真的在临时目录里造文件、真的调函数**（不是源码文本断言），因为"保留 N 份"
+#   的本质是**删除行为**，而删除行为只能靠"删完之后还剩什么"来证明。
+# ⚠️ 必须同时验证**不该删的没被删**：本仓通配符吞掉当前版本的代价是把回滚能力本身清掉，
+#   那是比"没清理"严重得多的失效（见 §调用点里 `.*` 分隔点那条注释）。
+echo
+echo "== prune_rollback_slots / list_rollback_slots（回滚槽位保留 N 份） =="
+
+SLOTDIR="$TMP/slots"
+rm -rf "$SLOTDIR"; mkdir -p "$SLOTDIR"
+DRY_RUN=0
+KEEP_ROLLBACK_SLOTS=3
+
+# 造 5 份历史副本（用递进的时间戳保证 `ls -t` 的新旧次序确定）。
+# ⚠️ 用 `touch -d` 显式给时间：同一秒内创建的 5 个文件 mtime 可能相同，
+#    而 `ls -t` 对相同 mtime 的次序不保证 —— 那样用例会**随机红**（最坏的一种测试）。
+for i in 1 2 3 4 5; do
+  : > "$SLOTDIR/klearvoy-backend-1.0.0.jar.2026100${i}_000000"
+  touch -d "2026-10-0${i} 00:00:00" "$SLOTDIR/klearvoy-backend-1.0.0.jar.2026100${i}_000000"
+done
+# 同时放一个**不该被算进槽位**的当前版本文件（无时间戳后缀）
+: > "$SLOTDIR/klearvoy-backend-1.0.0.jar"
+
+prune_rollback_slots "$SLOTDIR" "klearvoy-backend-1.0.0.jar.*" "后端 jar" >/dev/null 2>&1
+
+eq "只保留 KEEP_ROLLBACK_SLOTS 份历史副本" \
+   "$(ls -1 "$SLOTDIR"/klearvoy-backend-1.0.0.jar.* 2>/dev/null | wc -l | tr -d ' ')" "3"
+eq "当前版本文件（无时间戳后缀）不被清理" \
+   "$(ls -1 "$SLOTDIR"/klearvoy-backend-1.0.0.jar 2>/dev/null | wc -l | tr -d ' ')" "1"
+# 保留的必须是**最新**的 3 份（清的是旧的），否则"保留"会退化成"随机留 3 个"
+eq "保留的是最新的 3 份（最旧的两份被删）" \
+   "$(ls -1 "$SLOTDIR"/klearvoy-backend-1.0.0.jar.* 2>/dev/null | grep -cE '2026100(1|2)_')" "0"
+eq "最新的那份仍在" \
+   "$(ls -1 "$SLOTDIR"/klearvoy-backend-1.0.0.jar.* 2>/dev/null | grep -c '20261005_')" "1"
+
+# 目录不存在 / 无匹配：必须静默成功（首次部署本来就没有历史副本，不该报错更不该 die）
+rm -rf "$SLOTDIR"
+prune_rollback_slots "$SLOTDIR" "klearvoy-backend-1.0.0.jar.*" "后端 jar" >/dev/null 2>&1
+eq "目录不存在时静默返回 0（首次部署场景）" "$?" "0"
+mkdir -p "$SLOTDIR"
+prune_rollback_slots "$SLOTDIR" "klearvoy-backend-1.0.0.jar.*" "后端 jar" >/dev/null 2>&1
+eq "目录存在但无匹配时静默返回 0" "$?" "0"
+
+# DRY_RUN 下不得真删（否则 --dry-run 变成"预览即执行"）
+for i in 1 2 3 4 5; do
+  : > "$SLOTDIR/.next.2026100${i}_000000"
+  touch -d "2026-10-0${i} 00:00:00" "$SLOTDIR/.next.2026100${i}_000000"
+done
+DRY_RUN=1
+prune_rollback_slots "$SLOTDIR" ".next.*" "前端构建产物" >/dev/null 2>&1
+eq "DRY_RUN 下一份都不删" \
+   "$(ls -1 "$SLOTDIR"/.next.* 2>/dev/null | wc -l | tr -d ' ')" "5"
+DRY_RUN=0
+prune_rollback_slots "$SLOTDIR" ".next.*" "前端构建产物" >/dev/null 2>&1
+eq "DRY_RUN 关掉后再跑，恢复清理（保留 3 份）" \
+   "$(ls -1 "$SLOTDIR"/.next.* 2>/dev/null | wc -l | tr -d ' ')" "3"
+
+# list_rollback_slots：自动回滚用不了时，把可用槽位列出来（操作者要知道有什么可选）
+listed="$(list_rollback_slots "$SLOTDIR" ".next.*" "前端构建产物" 2>&1)"
+eq "list_rollback_slots 列出 3 个可用槽位" \
+   "$(grep -c '\.next\.2026' <<<"$listed")" "3"
+eq "list_rollback_slots 对新→旧排序有明示（避免操作者以为列表是旧的在前）" \
+   "$(grep -c '新 → 旧' <<<"$listed")" "1"
+listed_empty="$(list_rollback_slots "$TMP/nope" ".next.*" "前端构建产物" 2>&1)"
+eq "list_rollback_slots 对空目录不报错（静默 return 0）" "$?" "0"
+
+# ── 源码级断言：调用点必须真的接上（纯文本，不必造环境）─────────────────────
+# 只测函数本体不够 —— 函数写对了但没人调，回滚槽位照样只有一份。
+# ⚠️ 一律走 fn_code（剥整行注释）：本段相关注释里**故意**提到了 `.next.bak` / `jar.prev`，
+#    裸 grep 会把注释算成命中（"会误报的守卫迟早被关掉"那条坑）。
+eq "deploy_backend 部署时清理后端 jar 槽位" \
+   "$(fn_code deploy_backend | grep -c 'prune_rollback_slots "\$BACKUP_DIR" "\${JAR_NAME}\.\*"')" "1"
+eq "deploy_frontend 部署时留前端历史副本并清理槽位" \
+   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\*"')" "1"
+eq "rollback_backend 在 .prev 缺失时列出可用槽位（而不是只喊『请人工处理』）" \
+   "$(fn_code rollback_backend | grep -c 'list_rollback_slots')" "1"
+eq "rollback_frontend 在 .next.bak 缺失时列出可用槽位" \
+   "$(fn_code rollback_frontend | grep -c 'list_rollback_slots')" "1"
+# ⚠️ 模式里的分隔点（`${JAR_NAME}.` / `.next.`）是**安全属性**：漏掉它，
+#    `ls ${JAR_NAME}*` 会把**正在使用的** jar 也算成历史副本，清理时删掉当前版本。
+eq "清理模式带分隔点，不吞当前版本（deploy_backend）" \
+   "$(fn_code deploy_backend | grep -c 'JAR_NAME}\.\*')" "1"
+eq "清理模式带分隔点，不吞 .next.bak（deploy_frontend）" \
+   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\*"')" "1"
+
+# ── expand-contract 指引：拒绝信息里必须给出"不用加旗标"的出路 ───────────────
+# 只拦不导 ⇒ 操作者被训练成"出事就加 --allow-destructive"，安全门退化成形式。
+# 判据落在**打印出来的 err 行**上，不是注释上。
+_contract_lines() {
+  sed -n '/本次上线会执行/,/^  fi$/p' "$SCRIPT" | grep -E '^[[:space:]]*err ' || true
+}
+eq "破坏性拒绝信息含 expand-contract 出路" \
+   "$(_contract_lines | grep -c 'expand-contract')" "1"
+eq "出路明确分两步发布（先扩后缩）" \
+   "$(_contract_lines | grep -c '下一次发布再「缩」')" "1"
+eq "出路点明『拆开后回滚只需换回旧 jar』这个收益" \
+   "$(_contract_lines | grep -c '回滚第一次发布只需换回旧 jar')" "1"
+ge "拒绝信息仍保留原有三条（破坏性/不可整体回滚/加旗标重跑）" \
+   "$(_contract_lines | grep -cE 'MySQL 的 DDL 隐式提交|拒绝继续')" "2"
 
 echo
 if (( fail == 0 )); then

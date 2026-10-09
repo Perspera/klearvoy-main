@@ -62,6 +62,7 @@ param(
     [switch]$DryRun,             # 透传给远端 --dry-run
     [switch]$Yes,                # 透传给远端 --yes
     [int]$Keep = 0,              # 透传给远端 --keep
+    [int]$KeepRollback = 0,      # 透传给远端 --keep-rollback（回滚槽位保留份数）
     [string]$OutDir              # 本地暂存目录（默认 .workbuddy-ai/tmp/release）
 )
 
@@ -846,6 +847,10 @@ DELETE 删掉的行同样不可回滚（Flyway 不会替你回滚）。上方远
     if ($SkipFrontend) { $remote += ' --skip-frontend' }
     if ($ForceNpmCi)   { $remote += ' --force-npm-ci' }
     if ($Keep -gt 0)   { $remote += " --keep $Keep" }
+    # ⚠️ 只在显式传了正数时透传：远端 `--keep-rollback 0` 是"不保留历史副本"的**有效语义**，
+    #    但本地默认值 0 表示"未指定"。两者同形会让默认调用退化成"关掉回滚槽位"——
+    #    所以这里判 `-gt 0`，未指定时让远端用自己的 KEEP_ROLLBACK_SLOTS 默认值。
+    if ($KeepRollback -gt 0) { $remote += " --keep-rollback $KeepRollback" }
     Invoke-Remote -RemoteCommand $remote
 
     Write-Host ''
@@ -977,6 +982,7 @@ Klearvoy 本地上线编排（deploy/release.ps1）
   -DryRun             远端只打印动作、不做修改
   -Yes                远端所有确认一律通过（init 必加：apt upgrade 的确认会卡住非交互会话）
   -Keep <N>           远端备份保留份数
+  -KeepRollback <N>   远端回滚槽位保留份数（jar / 前端产物各留 N 份历史副本，默认 3）
   -OutDir <path>      本地暂存目录（默认 .workbuddy-ai/tmp/release）
 
 分工（有意如此）：

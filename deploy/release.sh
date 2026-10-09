@@ -23,6 +23,9 @@
 #   --skip-frontend        跳过前端部署
 #   --force-npm-ci         前端强制重装依赖
 #   --keep <N>             备份保留份数（默认 10）
+#   --keep-rollback <N>    回滚槽位保留份数（默认 3）：jar / 前端产物的历史副本各留 N 份
+#                          自动回滚只用「上一版」一份，连续两次发布即覆盖；本项决定
+#                          「上一版也是坏的」时还能退回多早。设 0 表示不保留历史副本。
 #   --env-file <路径>      init：/etc/klearvoy/env 的来源文件
 #   --service-file <路径>  init：systemd 单元来源文件
 #   --nginx-file <路径>    init：Nginx 站点配置来源文件
@@ -56,6 +59,12 @@ WEB_DIR="${APP_DIR}/web"
 WEB_ENV_FILE="${WEB_DIR}/.env"
 INCOMING_DIR="${APP_DIR}/incoming"
 BACKUP_DIR="${APP_DIR}/backup"
+# 前端历史构建产物的落点（OP-133）。为什么不放 BACKUP_DIR：`.next` 是**目录树**（数千文件、
+# 上百 MB），与 BACKUP_DIR 里那些 `pre_change_*.sql.gz` 单个文件混在一起，
+# 「按份清理」的语义会被搅浑；而且 `.next` 的历史副本与 WEB_DIR 同文件系统时可被 mv 快速搬动。
+# ⚠️ 与 `.next.bak`（自动回滚唯一使用的那一份）**职责不同**：`.next.bak` 只服务"回到上一版"，
+#    本目录服务"回到更早的某一版"，故两份都留。
+ROLLBACK_DIR="${WEB_DIR}/.next.rollback"
 LOG_DIR="${APP_DIR}/deploy-logs"
 JAR_NAME="klearvoy-backend-1.0.0.jar"
 ENV_FILE="/etc/klearvoy/env"
@@ -77,6 +86,16 @@ WEB_TIMEOUT=90
 STAGED_JAR="${INCOMING_DIR}/${JAR_NAME}"
 STAGED_WEB="${INCOMING_DIR}/next-build.tar.gz"
 STAGED_ASSETS="${INCOMING_DIR}/web-assets"
+
+# 回滚槽位保留份数（OP-133）。
+# 为什么单独一个旋钮：自动回滚（rollback_backend/rollback_frontend）永远只用「上一版」这一份
+# （`jar.prev` / `.next.bak`），**连续两次发布就会覆盖第一份** —— 于是「上一版本身就是坏的」
+# 时只剩「再上一版」这条路，而它早已被冲掉。这里把**带时间戳的历史副本**保留 N 份，
+# 让「回滚到更早版本」从"靠备份碰运气"变成"目录里翻得到"。
+# ⚠️ 单位是「份」不是「天」：按份数清理无需 mtime、可预测，且与 --keep 的语义一致。
+# 与 KEEP_BACKUPS（DB dump 保留份数）分开：两者的体积与价值都不同 —— DB dump 是可回滚的
+# 唯一退路（应留得多），而 jar/前端产物可从仓库重建（留两三份应急即可）。
+KEEP_ROLLBACK_SLOTS=3
 
 # ------------------------------- 全局状态 -----------------------------------
 DRY_RUN=0
@@ -341,6 +360,68 @@ prune_backups() {
     warn "清理超过 ${KEEP_BACKUPS} 份的旧备份："
     while IFS= read -r f; do [[ -n "$f" ]] && log "  rm $(basename "$f")" && rm -f -- "$f"; done <<<"$keep_from"
   fi
+}
+
+# 回滚槽位清理（OP-133）：把某一类带时间戳的历史副本保留最新 KEEP_ROLLBACK_SLOTS 份，其余删掉。
+# 用法：prune_rollback_slots <目录> <通配模式> <人话名称>
+#   例：prune_rollback_slots "$BACKUP_DIR" "${JAR_NAME}.*" "后端 jar"
+#   例：prune_rollback_slots "$ROLLBACK_DIR" ".next.[0-9]*" "前端构建产物"
+# ⚠️ **模式必须只命中"带时间戳的历史副本"**，不能顺手命中当前版本或上一版 ——
+#    那等于把回滚能力本身清掉（本仓已有「通配符吞掉不该吞的东西」的教训）。实测两条：
+#    · 后端：`${JAR_NAME}*` **会命中正在用的** `klearvoy-backend-1.0.0.jar`
+#      ⇒ 必须写 `${JAR_NAME}.*`（带那个点）。
+#    · 前端：`.next.*` **会命中** `.next.bak`（`rollback_frontend` 唯一认的那个名字）
+#      ⇒ 必须写 `.next.[0-9]*`。本仓历史副本一律命名为 `.next.<yyyyMMdd>_<HHMMSS>`，
+#        首字符必为数字，用 `[0-9]` 卡住就既排除 `.next.bak`，也排除 `.next.rollback`（本目录自身）。
+#    ⚠️ 这两条不是"风格建议"，是**跑不跑得起来回滚**的区别；deploy/tests/release-lib.test.sh
+#       里各有用例钉住（含一条反例证明漏掉数字类会把 .next.bak 误删）。
+# ⚠️ 只删文件与目录、不跟随符号链接（`rm -rf --` 对符号链接只删链接本身），且逐条 log 出来 ——
+#    删除是不可逆动作，宁可日志啰嗦。
+# 目录不存在 / 什么都没匹配到：静默 return 0（首次部署本来就没有历史副本）。
+prune_rollback_slots() {
+  local dir="$1" pattern="$2" label="$3" stale
+  # ⚠️ 这段**不能**把 `(( DRY_RUN )) && { log ...; return 0; }` 当作函数收尾（下面用 if 分流）。
+  #    `set -e` 不会因为 `&&` 列表的左操作数失败而退出，但**整个列表的退出码**是调用点的退出码；
+  #    本函数末条语句若是那个列表，非 DRY_RUN 时函数就返回 1 —— 而它是在 `deploy_backend` /
+  #    `deploy_frontend` 里被**直接调用**的（不是 `|| true`），于是"清理槽位"会变成一次**部署失败**。
+  #    （对照 `prune_backups` 能那么写，只因为它是 `cmd_deploy` 的**最后一条**语句。）
+  #    这里用 if 分流，函数的退出码恒定由末尾 `return 0` 决定。
+  if (( DRY_RUN )); then
+    log "DRY-RUN 跳过${label}槽位清理"
+    return 0
+  fi
+  [[ -d "$dir" ]] || return 0
+  # shellcheck disable=SC2012  # 文件名里没有换行（都是脚本自己按时间戳生成的），ls 的排序够用
+  stale="$(ls -1dt "${dir}"/${pattern} 2>/dev/null | tail -n "+$((KEEP_ROLLBACK_SLOTS + 1))" || true)"
+  [[ -n "$stale" ]] || return 0
+  warn "清理超过 ${KEEP_ROLLBACK_SLOTS} 份的旧${label}（回滚槽位）："
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    log "  rm $(basename "$f")"
+    rm -rf -- "$f"
+  done <<<"$stale"
+  return 0
+}
+
+# 「自动回滚用不了，但历史槽位里还有别的」时，把可用槽位列出来（OP-133）。
+# 为什么要这个：手动回滚的前提是**操作者知道有什么可用**。`.prev` / `.next.bak` 缺失时
+# 旧脚本只说「请人工处理」，人得自己去猜路径、猜时间戳格式 —— 事故现场最缺的正是这份清单。
+# 只列不选：本脚本不替人决定"回到哪一版"（版本越旧、与现行库结构的偏差越大）。
+list_rollback_slots() {
+  local dir="$1" pattern="$2" label="$3" found
+  [[ -d "$dir" ]] || return 0
+  # shellcheck disable=SC2012
+  found="$(ls -1t "${dir}"/${pattern} 2>/dev/null || true)"
+  if [[ -z "$found" ]]; then
+    warn "  ${label}历史槽位为空（${dir}/ 下没有 ${pattern}）"
+    return 0
+  fi
+  warn "  ${label}历史槽位（新 → 旧）："
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    warn "    $(basename "$f")"
+  done <<<"$found"
+  return 0
 }
 
 # --------------------------- 待跑迁移的破坏性检测 ---------------------------
@@ -608,6 +689,18 @@ check_pending_migrations() {
   if (( ${#hard[@]} > 0 )); then
     err "本次上线会执行 ${#hard[@]} 个**破坏性迁移**：${hard[*]}"
     err "MySQL 的 DDL 隐式提交、无法整体回滚；删掉的列只能靠备份恢复。"
+    # OP-133：给出「怎么改才不用加这个旗标」的出路。
+    # 为什么把这段印在**拒绝**现场：这道门每次被撞开，操作者的处境都是"要上线、被拦住了"，
+    # 此时唯一被强化的是"加个旗标就能过"——于是安全门退化成形式（本仓最想避免的失效模式）。
+    # 把 expand-contract 写在拒绝信息里，是把"改脚本"变成现场看得见的一条路。
+    # ⚠️ 只说路径、不自动改脚本：拆分迁移是**语义**判断（哪些读路径还依赖旧列），
+    #    脚本猜不出来，猜错比不猜更糟。
+    err "  出路（expand-contract，见《Flyway迁移脚本模板与规范》§七）："
+    err "    ① 本次发布只「扩」：新增列/新表 + 双写，旧列**保留**（不 DROP）—— 结构可向后兼容；"
+    err "    ② 应用切到只读新结构、观察一个发布周期；"
+    err "    ③ 下一次发布再「缩」：单独一个 DROP 迁移（届时才是真正不可逆的一步）。"
+    err "  ⇒ 拆成两次之后，回滚第一次发布只需换回旧 jar（旧列还在）；"
+    err "     合并成一次则旧 jar 会因缺列**启动即失败**（ddl-auto=validate 下必然）。"
     if (( ${#hard_dml[@]} > 0 )); then
       err "其中 ${#hard_dml[@]} 个会**删数据**（DELETE）：${hard_dml[*]}"
       err "删掉的行只能靠备份恢复 —— Flyway 不会替你回滚。"
@@ -768,11 +861,17 @@ deploy_backend() {
   # 换 jar 之前先确保服务用户能写运行期目录 —— 否则"服务起不来"会在健康门禁里
   # 被误报成"新 jar 有问题"，还会连带把回滚也拖下水（见本函数上方注释）。
   ensure_runtime_dirs || die "运行期目录不可写（${APP_DIR}/logs）—— 后端必然启动失败，已中止"
-  # 现网 jar 留底：固定名 .prev（回滚用）+ 带时间戳副本（可回溯更早版本）
+  # 现网 jar 留底（OP-133）：固定名 `.prev`（自动回滚用）+ 带时间戳副本（可回溯更早版本）。
+  # ⚠️ 两者职责不同，缺一不可：`.prev` 是 rollback_backend 唯一认的那个名字；
+  #    带时间戳副本是"上一版也是坏的"时唯一的退路 —— 连续两次发布只会覆盖 `.prev`，
+  #    不会覆盖历史副本（历史副本按 KEEP_ROLLBACK_SLOTS 份滚动清理）。
+  # ⚠️ 清理传的是 `${JAR_NAME}.*`（带点）：写成 `${JAR_NAME}*` 会把**正在用的**那份
+  #    `${APP_DIR}/${JAR_NAME}` 之外的活文件也圈进来，语义就错了（见 prune_rollback_slots 上方）。
   if [[ -f "${APP_DIR}/${JAR_NAME}" ]]; then
     cp -f "${APP_DIR}/${JAR_NAME}" "$prev_jar"
     cp -f "${APP_DIR}/${JAR_NAME}" "${BACKUP_DIR}/${JAR_NAME}.${DEPLOY_TS}"
     log "已留底：$(basename "$prev_jar") + backup/$(basename "$JAR_NAME").${DEPLOY_TS}"
+    prune_rollback_slots "$BACKUP_DIR" "${JAR_NAME}.*" "后端 jar"
   else
     warn "现网还没有 ${JAR_NAME}（首次部署），无 jar 可留底"
   fi
@@ -806,6 +905,7 @@ rollback_backend() {
   warn "回滚后端：用 ${prev_jar} 换回"
   if [[ ! -f "$prev_jar" ]]; then
     err "没有 ${prev_jar}，无法自动回滚后端 —— 请人工处理"
+    list_rollback_slots "$BACKUP_DIR" "${JAR_NAME}.*" "后端 jar"
     return 1
   fi
   systemctl stop "$APP_NAME" 2>/dev/null || true
@@ -914,6 +1014,26 @@ deploy_frontend() {
   fi
 
   # 原子换入：旧的 mv 走（O(1)），新的 mv 进来
+  # ⚠️ OP-133：`.next` 在换成 `.next.bak` 之前**先留一份带时间戳的历史副本**。
+  #    只用 `.next.bak` 的话，连续两次发布就把它覆盖掉 —— 而「上一版本身也坏了」恰恰是
+  #    需要回退到更早版本的最常见场景（本次发布的缺陷 + 上次发布留下的隐患）。
+  #    用 `cp -a` 而不是 mv：`.next.bak` 仍要拿到同一份，两条回滚路径都得留得住。
+  #    ⚠️ 这是**目录树**拷贝（数千文件、上百 MB），比 jar 的 `cp -f` 慢一个量级 ——
+  #    放在这里是有意的取舍：它发生在**停服之前**（此时前端还在正常服务），
+  #    用几秒换「回得到更早版本」；真要省这点时间应先解决停服窗口本身（该报告的另一条）。
+  #    ⚠️ 清理传的是 `.next.[0-9]*` 而不是 `.next.*`：后者会把 **`.next.bak`**（rollback_frontend
+  #       唯一认的那个名字）当成"历史副本"删掉 —— 那是把自动回滚的退路本身清掉。
+  #       历史副本命名一律 `.next.<yyyyMMdd>_<HHMMSS>`，首字符必为数字（见 prune_rollback_slots 上方）。
+  if [[ -d "${WEB_DIR}/.next" ]]; then
+    if (( DRY_RUN )); then
+      log "DRY-RUN：会先留历史副本 ${ROLLBACK_DIR}/.next.${DEPLOY_TS}"
+    else
+      run mkdir -p "$ROLLBACK_DIR"
+      run cp -a "${WEB_DIR}/.next" "${ROLLBACK_DIR}/.next.${DEPLOY_TS}"
+      log "已留历史副本：${ROLLBACK_DIR}/.next.${DEPLOY_TS}"
+      prune_rollback_slots "$ROLLBACK_DIR" ".next.[0-9]*" "前端构建产物"
+    fi
+  fi
   rm -rf "$bak_dir"
   if [[ -d "${WEB_DIR}/.next" ]]; then mv "${WEB_DIR}/.next" "$bak_dir"; fi
   mv "$new_dir" "${WEB_DIR}/.next"
@@ -944,6 +1064,7 @@ rollback_frontend() {
   warn "回滚前端：用 ${bak_dir} 换回"
   if [[ ! -d "$bak_dir" ]]; then
     err "没有 ${bak_dir}，无法自动回滚前端 —— 请人工处理"
+    list_rollback_slots "$ROLLBACK_DIR" ".next.[0-9]*" "前端构建产物"
     return 1
   fi
   pm2 stop "$PM2_APP" 2>/dev/null || true
@@ -1512,8 +1633,9 @@ cmd_rollback() {
 
 # --------------------------- 用法 -------------------------------------------
 usage() {
-  # 2..47 = 文件头部的注释块；改了头部行数要同步这里，否则 --help 会截断
-  sed -n '2,47p' "$0" | sed 's/^# \{0,1\}//'
+  # 2..51 = 文件头部的注释块（含收尾那行 `# ====`）；改了头部行数要同步这里，否则 --help 会截断
+  # （deploy/tests/release-lib.test.sh 有一条"防漂移"断言会把两者对上，改一半会被打红）
+  sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
   return 0
 }
 
@@ -1535,6 +1657,7 @@ main() {
       --force-npm-ci) FORCE_NPM_CI=1 ;;
       --no-system-upgrade) NO_SYSTEM_UPGRADE=1 ;;
       --keep) shift; KEEP_BACKUPS="${1:?--keep 需要数值}" ;;
+      --keep-rollback) shift; KEEP_ROLLBACK_SLOTS="${1:?--keep-rollback 需要数值}" ;;
       --env-file) shift; ENV_FILE_SRC="${1:?--env-file 需要路径}" ;;
       --service-file) shift; SERVICE_FILE_SRC="${1:?--service-file 需要路径}" ;;
       --nginx-file) shift; NGINX_FILE_SRC="${1:?--nginx-file 需要路径}" ;;
