@@ -159,6 +159,7 @@ klearvoy-main/
 ├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md；已完成面归档在同目录 优化点-已完成归档.md）
 ├── deploy/                          # systemd/klearvoy-backend.service + nginx/klearvoy.conf + README.md
 ├── scripts/check-doc-tables.mjs     # 文档表格一致性守卫（CI 的 docs job）
+├── .github/workflows/ci.yml         # CI 七个 job：backend / migration-verify / web / smoke / secret-scan / docs / deploy
 ├── memory/                          # 项目记忆 (server-environment.md)
 ├── logs/                            # 本地排查产物（**不该进仓库**，见 §10）
 ├── .gitignore

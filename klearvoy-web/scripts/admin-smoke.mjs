@@ -124,6 +124,27 @@ function fixtureFor(url) {
   if (url.includes('/api/series')) return [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: '系列A', description: 'd' } } }];
   if (url.includes('/api/materials')) return [{ code: 'm', name: '材质A' }];
   if (url.includes('/api/installation-methods')) return [{ code: 'i', name: '安装A' }];
+  // 三个分类字典：产品表单页会拉它们，缺了会 `data.map is not a function`
+  // （落到函数末尾的 `return {}`，而前端期望的是数组）。
+  // 顺序要求：admin/list 必须排在公开读之前，否则 includes 会误命中。
+  if (url.includes('/api/product-categories/admin/list')) {
+    return [{ id: 1, code: 'wardrobe', sortOrder: 1, version: 0, translations: { zh: { name: t('类目'), description: 'd', reviewStatus: 'reviewed' } } }];
+  }
+  if (url.includes('/api/product-categories')) {
+    return [{ id: 1, code: 'wardrobe', sortOrder: 1, version: 0, translations: { zh: { name: '类目A', description: 'd', reviewStatus: 'reviewed' } } }];
+  }
+  if (url.includes('/api/product-styles/admin/list')) {
+    return [{ id: 1, code: 'modern', sortOrder: 1, version: 0, translations: { zh: { name: t('风格'), description: 'd', reviewStatus: 'reviewed' } } }];
+  }
+  if (url.includes('/api/product-styles')) {
+    return [{ id: 1, code: 'modern', sortOrder: 1, version: 0, translations: { zh: { name: '风格A', description: 'd', reviewStatus: 'reviewed' } } }];
+  }
+  if (url.includes('/api/surface-finishes/admin/list')) {
+    return [{ id: 1, code: 'brushed', sortOrder: 1, version: 0, translations: { zh: { name: t('表面'), description: 'd', reviewStatus: 'reviewed' } } }];
+  }
+  if (url.includes('/api/surface-finishes')) {
+    return [{ id: 1, code: 'brushed', sortOrder: 1, version: 0, translations: { zh: { name: '表面A', description: 'd', reviewStatus: 'reviewed' } } }];
+  }
   if (url.includes('/api/admin/settings')) {
     return {
       groups: {
