@@ -12,6 +12,8 @@
 #   deploy/release.sh rollback [选项]   # 手动回滚到上一次备份
 #   deploy/release.sh verify            # 只核验（不改动任何东西）
 #   deploy/release.sh status            # 状态速查
+#   deploy/release.sh maintenance on|off|status
+#                                       # 维护态开关：开启后 Nginx 把 502/503/504 换成维护页
 #
 # 通用选项：
 #   --dry-run              只打印将要执行的动作，不做任何修改
@@ -71,6 +73,16 @@ ENV_FILE="/etc/klearvoy/env"
 SERVICE_NAME="${APP_NAME}.service"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}"
 NGINX_CONF="/etc/nginx/conf.d/klearvoy.conf"
+# 维护态标记文件与维护页（OP-132）。Nginx 模板里 443 段与 80 段各有一条 location
+# 读这个路径；存在 = 把 502/503/504 换成维护页，不存在 = 正常代理。
+# ⚠️ 刻意**不放在** ${APP_DIR} 之下：${APP_DIR} 会在 init 时被 chown 给 APP_USER，
+#    而 Nginx 的 worker 以 www-data 运行 —— 放在 /var/www/klearvoy/ 下只需该目录
+#    对 www-data 可读（755），不必把整个 APP_DIR 的属主迁就 Nginx。
+# ⚠️ 维护页**不能**放 ${WEB_DIR}/public/：那里由 rsync --delete 与构建产物同步，
+#    下一次发版就会把它清掉；而它恰恰要能在前端挂掉时仍然可读。
+MAINT_DIR="/var/www/klearvoy"
+MAINT_FLAG="${MAINT_DIR}/maintenance.flag"
+MAINT_PAGE="${MAINT_DIR}/maintenance.html"
 PM2_APP="klearvoy-web"
 BACKEND_PORT=8080
 WEB_PORT=3000
@@ -115,6 +127,9 @@ TMP_PATHS=()
 STEP_NO=0
 DEPLOY_TS=""
 INIT_TS=""        # init 这一轮的时间戳；覆盖服务器既有文件前用它给备份目录命名
+# maintenance 子的位置参数（on/off/status）。由 main 解析后填入再交给 cmd_maintenance；
+# 在全局区给个默认值是 `set -u` 的要求（直接调 cmd_maintenance 的单测也走这个默认）。
+MAINT_ACTION=""
 
 # check_pending_migrations 的结论（供 plan 子命令输出机器可读结果，供本地编排解析）
 LAST_PENDING_COUNT=0     # 待跑迁移个数
@@ -1430,6 +1445,10 @@ EOF
     # 都要求"先备份"——原先是靠人手敲 `cp … .bak-$(date +%F)`，走脚本这条路时没人敲。
     backup_before_overwrite "$NGINX_CONF"
     run install -m 644 "$NGINX_FILE_SRC" "$NGINX_CONF"
+    # 维护页必须与配置同时就位：模板里的 `error_page 502 503 504 /maintenance.html;`
+    # 是常驻的，页面文件缺席时该 location 会 404 —— 也就是发版窗口里用户拿到的是
+    # 维护页自己的 404，比原来的 502 更难解释。故 init 顺手把它铺好（幂等）。
+    ensure_maint_assets
     if [[ -e /etc/nginx/sites-enabled/default ]]; then
       warn "移除 Ubuntu 默认站点 /etc/nginx/sites-enabled/default（它占了 80 端口）"
       run rm -f /etc/nginx/sites-enabled/default
@@ -1466,6 +1485,7 @@ EOF
   log "  3) ./release.sh deploy        # 上线；仅当 plan 判为 destructive 才需加 --allow-destructive"
   log "  4) 域名与 HTTPS：certbot certonly --webroot -w /var/www/certbot -d klearvoy.com -d www.klearvoy.com（需 DNS 已生效；勿用 --nginx，见《部署手顺》§14.2）"
   log "  5) 核验：./release.sh verify"
+  log "  6) 以后发版想让访客看到维护页而不是 502：./release.sh maintenance on（发完 ./release.sh maintenance off）"
   return 0
 }
 
@@ -1631,11 +1651,99 @@ cmd_rollback() {
   return "$rc"
 }
 
+# --------------------------- 维护态（OP-132）---------------------------------
+# 停服窗口怎么来的：`deploy` 是「先停后端 → 换 jar → 起后端 → 等门禁 → 再停前端 →
+# 换 .next → 起前端 → 等门禁」的串行流程，两端各有最长 150s / 90s 的等待。
+# 这期间访客拿到的是 nginx 默认的 502/504 —— 一句 "Bad Gateway" 对访客等于"站点挂了"。
+#
+# 维护页解决的是**观感**，不是**可用性**：站点在发版窗口内确实不可用，我们能做的是
+# 让用户看到"我们在更新，请稍候"而不是一个错误码。
+#
+# ⚠️ 本子命令只切标记文件，**不动 nginx 配置、不 reload**：模板里那两条 location
+#    是常驻的，标记文件只是它们的开关。这样避免"为了显示维护页反而先 reload 一次
+#    nginx"（reload 期间若有语法错误，站点会真心挂掉）。
+ensure_maint_assets() {
+  # 把仓库里的维护页铺到 ${MAINT_PAGE}。来源是 `init --nginx-file` 那一批之外的单文件，
+  # 故这里从脚本同目录找 `nginx/maintenance.html`（与 NGINX_CONF 模板同一个目录）。
+  local here src
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  src="${here}/nginx/maintenance.html"
+  # ⚠️ 用 if 而不是 `(( DRY_RUN )) && { …; return 0; }`：后者作为函数**末条**语句时，
+  #    整个 && 列表的退出码会成为函数退出码（OP-133 实测踩过：把一次成功调用变成失败）。
+  #    这里后面还有语句、当前无害，但同一个坑不值得留第二处。
+  if (( DRY_RUN )); then
+    log "DRY-RUN：铺维护页 ${src} → ${MAINT_PAGE}"
+    return 0
+  fi
+  if [[ ! -f "$src" ]]; then
+    die "找不到维护页源文件 ${src}（应与本脚本同在 deploy/nginx/ 下）"
+  fi
+  run mkdir -p "$MAINT_DIR"
+  # 幂等：内容一致就不重写（避免无谓的 mtime 变化）
+  if [[ -f "$MAINT_PAGE" ]] && cmp -s "$src" "$MAINT_PAGE"; then
+    log "维护页已是最新：${MAINT_PAGE}"
+    return 0
+  fi
+  run install -m 644 "$src" "$MAINT_PAGE"
+  log "维护页已就位：${MAINT_PAGE}"
+  return 0
+}
+
+cmd_maintenance() {
+  local action="${1:-status}"
+  step "维护态：${action}"
+  # ⚠️ 这道 root 检查存在的唯一理由是"待会要写 ${MAINT_DIR}"，而不是"提权才安全"。
+  #    加了它会让本函数在非 root 下**无法被单测覆盖**（`EUID` 是 bash 只读变量，测试改不了），
+  #    于是"先铺页面再置标记"这类顺序不变量就只剩注释在管 —— 那是本仓最不想要的形态。
+  #    故留一个显式逃生门：MAINT_ALLOW_NONROOT=1 时跳过（只给测试用，默认关闭）。
+  if (( EUID != 0 )) && [[ "${MAINT_ALLOW_NONROOT:-0}" != "1" ]]; then
+    die "maintenance 需要 root（要写 ${MAINT_DIR}）；如确要在非 root 下试跑，设 MAINT_ALLOW_NONROOT=1"
+  fi
+
+  case "$action" in
+    on)
+      # ⚠️ **先铺页面再置标记**，顺序不能反：标记一旦存在，443 段立刻开始把 502 换成
+      #    /maintenance.html；若那一刻页面还没铺好，用户会拿到维护页自身的 404
+      #    —— 比原来的 502 更难解释。
+      ensure_maint_assets
+      run mkdir -p "$MAINT_DIR"
+      run touch "$MAINT_FLAG"
+      log "维护态已开启 —— 502/503/504 现在返回维护页"
+      log "关闭：./release.sh maintenance off"
+      ;;
+    off)
+      if [[ ! -f "$MAINT_FLAG" ]]; then
+        log "维护态本就是关的（无 ${MAINT_FLAG}）"
+        return 0
+      fi
+      run rm -f "$MAINT_FLAG"
+      log "维护态已关闭"
+      ;;
+    status)
+      if [[ -f "$MAINT_FLAG" ]]; then
+        log "维护态：**开启**（${MAINT_FLAG} 存在）"
+      else
+        log "维护态：关闭"
+      fi
+      log "标记文件路径：${MAINT_FLAG}"
+      log "维护页路径：${MAINT_PAGE}$([[ -f "$MAINT_PAGE" ]] && echo "（已就位）" || echo "（**缺失**，先跑 maintenance on）")"
+      ;;
+    *)
+      err "未知动作：${action}（应为 on / off / status）"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
 # --------------------------- 用法 -------------------------------------------
 usage() {
-  # 2..51 = 文件头部的注释块（含收尾那行 `# ====`）；改了头部行数要同步这里，否则 --help 会截断
-  # （deploy/tests/release-lib.test.sh 有一条"防漂移"断言会把两者对上，改一半会被打红）
-  sed -n '2,51p' "$0" | sed 's/^# \{0,1\}//'
+  # 2..53 = 文件头部的注释块（含收尾那行 `# ====`，它在第 53 行）；改了头部行数要同步
+  # 这里，否则 --help 会截断（deploy/tests/release-lib.test.sh 有一条"防漂移"断言会把
+  # 两者对上，改一半会被打红）。
+  # ⚠️ 上界取**闭合横幅那一行**、不是它上一行：横幅是这段注释的一部分，漏掉只表现为
+  #    `--help` 末尾少一条横线，最难发现（OP-133 时踩过：47→50 改对了数量却错位一行）。
+  sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'
   return 0
 }
 
@@ -1645,6 +1753,16 @@ main() {
   # 当成一个"未知子命令"报错。
   local cmd=""
   if [[ $# -gt 0 && "$1" != -* ]]; then cmd="$1"; shift; fi
+  # maintenance 的第二个位置参数（on/off/status）。在这里就地取走，不能用 "$@"：
+  # 下面的 while 会把它当未知参数（不是 `--` 开头）直接 die。
+  # ⚠️ 只对 maintenance 取，别的子命令多给一个位置参数仍应被 while 拦下报错。
+  local maint_action=""
+  if [[ "$cmd" == "maintenance" && $# -gt 0 && "$1" != -* ]]; then
+    maint_action="$1"; shift
+  fi
+  # 用全局变量而不是把 local 传进 case 臂：case 在同一个函数里，直接可见；这里提升为
+  # 全局是为了让 `release-lib.test.sh` 能直接调 cmd_maintenance 而不必复刻 main 的解析。
+  MAINT_ACTION="$maint_action"
 
   while (( $# > 0 )); do
     case "$1" in
@@ -1670,8 +1788,8 @@ main() {
   done
 
   case "$cmd" in
-    init|plan|deploy|rollback|verify|status|help|"") ;;
-    *) die "未知子命令：$cmd（init|plan|deploy|rollback|verify|status）" ;;
+    init|plan|deploy|rollback|verify|status|maintenance|help|"") ;;
+    *) die "未知子命令：$cmd（init|plan|deploy|rollback|verify|status|maintenance）" ;;
   esac
   [[ -z "$cmd" || "$cmd" == "help" ]] && { usage; return 0; }
 
@@ -1703,6 +1821,10 @@ main() {
       fi
       ;;
     status)   cmd_status ;;
+    # 维护态是唯一的**带位置参数**的子命令（on / off / status）。
+    # ⚠️ 位置参数在这里拿不到：上面那个 while 已经把 `main` 的 "$@" 消费光了，
+    #    所以提前在解析阶段把它存进 MAINT_ACTION（见上面 local cmd 之后那段）。
+    maintenance) cmd_maintenance "$MAINT_ACTION" ;;
   esac
 }
 
