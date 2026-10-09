@@ -1,22 +1,27 @@
-package com.klearvoy.translation;
+package com.klearvoy.service;
 
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.response.TranslationGenerationResponse;
+import com.klearvoy.dto.response.TranslationUsage;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.exception.TranslationInProgressException;
 import com.klearvoy.exception.TranslationNotConfiguredException;
-import com.klearvoy.repository.CaseRepository;
-import com.klearvoy.repository.CaseTranslationRepository;
-import com.klearvoy.repository.NewsRepository;
-import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
-import com.klearvoy.repository.SeriesRepository;
-import com.klearvoy.repository.SeriesTranslationRepository;
-import com.klearvoy.service.OperationLogService;
+import com.klearvoy.service.translation.CaseTranslationStore;
+import com.klearvoy.service.translation.NewsTranslationStore;
+import com.klearvoy.service.translation.ProductTranslationStore;
+import com.klearvoy.service.translation.SeriesTranslationStore;
+import com.klearvoy.service.translation.TranslationStoreRegistry;
+import com.klearvoy.translation.TranslationEntityType;
+import com.klearvoy.translation.TranslationProperties;
+import com.klearvoy.translation.TranslationProvider;
+import com.klearvoy.translation.TranslationRequest;
+import com.klearvoy.translation.TranslationResponseValidator;
+import com.klearvoy.translation.TranslationResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,12 +67,7 @@ class TranslationGenerationServiceTest {
 
     private ProductRepository productRepository;
     private ProductTranslationRepository productTranslationRepository;
-    private SeriesRepository seriesRepository;
-    private SeriesTranslationRepository seriesTranslationRepository;
-    private NewsRepository newsRepository;
-    private NewsTranslationRepository newsTranslationRepository;
-    private CaseRepository caseRepository;
-    private CaseTranslationRepository caseTranslationRepository;
+    private TranslationStoreRegistry registry;
     private OperationLogService logService;
 
     private TranslationProperties properties;
@@ -79,13 +79,13 @@ class TranslationGenerationServiceTest {
     void setUp() {
         productRepository = mock(ProductRepository.class);
         productTranslationRepository = mock(ProductTranslationRepository.class);
-        seriesRepository = mock(SeriesRepository.class);
-        seriesTranslationRepository = mock(SeriesTranslationRepository.class);
-        newsRepository = mock(NewsRepository.class);
-        newsTranslationRepository = mock(NewsTranslationRepository.class);
-        caseRepository = mock(CaseRepository.class);
-        caseTranslationRepository = mock(CaseTranslationRepository.class);
         logService = mock(OperationLogService.class);
+
+        registry = new TranslationStoreRegistry(
+                new ProductTranslationStore(productRepository, productTranslationRepository),
+                mock(SeriesTranslationStore.class),
+                mock(NewsTranslationStore.class),
+                mock(CaseTranslationStore.class));
 
         properties = new TranslationProperties();
         properties.setEnabled(true);
@@ -96,10 +96,7 @@ class TranslationGenerationServiceTest {
 
         service = new TranslationGenerationService(provider, properties,
                 new TranslationResponseValidator(),
-                productRepository, productTranslationRepository,
-                seriesRepository, seriesTranslationRepository,
-                newsRepository, newsTranslationRepository,
-                caseRepository, caseTranslationRepository,
+                registry,
                 logService);
     }
 
@@ -131,7 +128,7 @@ class TranslationGenerationServiceTest {
             fields.put("name", "translated-" + lang);
             translations.put(lang, fields);
         }
-        return new TranslationResult(translations, new Usage(1, 2, 3, "deepseek-chat", "openai-compatible"));
+        return new TranslationResult(translations, new TranslationUsage(1, 2, 3, "deepseek-chat", "openai-compatible"));
     }
 
     // ==================== 未启用 / 未知实体 / 不存在 ====================
@@ -314,10 +311,7 @@ class TranslationGenerationServiceTest {
         BlockingProvider blocking = new BlockingProvider();
         TranslationGenerationService concurrentService = new TranslationGenerationService(blocking, properties,
                 new TranslationResponseValidator(),
-                productRepository, productTranslationRepository,
-                seriesRepository, seriesTranslationRepository,
-                newsRepository, newsTranslationRepository,
-                caseRepository, caseTranslationRepository,
+                registry,
                 logService);
 
         when(productRepository.findById(1L)).thenReturn(Optional.of(product(1L)));
@@ -398,7 +392,7 @@ class TranslationGenerationServiceTest {
                 fields.put("name", "t-" + lang);
                 translations.put(lang, fields);
             }
-            return new TranslationResult(translations, Usage.empty("blocking"));
+            return new TranslationResult(translations, TranslationUsage.empty("blocking"));
         }
     }
 }

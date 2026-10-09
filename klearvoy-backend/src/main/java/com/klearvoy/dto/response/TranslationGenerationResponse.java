@@ -1,6 +1,5 @@
 package com.klearvoy.dto.response;
 
-import com.klearvoy.translation.Usage;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -36,5 +35,5 @@ public class TranslationGenerationResponse {
     private Map<String, String> failed;
 
     /** token 用量（provider/model/tokens）。 */
-    private Usage usage;
+    private TranslationUsage usage;
 }

@@ -1,5 +1,6 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.exception.TranslationProviderException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 

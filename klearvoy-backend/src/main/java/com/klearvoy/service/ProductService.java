@@ -3,7 +3,6 @@ package com.klearvoy.service;
 import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.ReviewStatus;
-import com.klearvoy.common.SupportedLangs;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductMultiFilterRequest;
@@ -59,6 +58,8 @@ import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
 import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.SurfaceFinishTranslationRepository;
+import com.klearvoy.service.translation.ProductTranslationStore;
+import com.klearvoy.service.translation.TranslationStoreRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -84,6 +85,7 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ProductTranslationRepository translationRepository;
+    private final ProductTranslationStore store;
     private final SeriesRepository seriesRepository;
     private final SeriesTranslationRepository seriesTranslationRepository;
     private final ProductMaterialRepository productMaterialRepository;
@@ -117,22 +119,10 @@ public class ProductService {
     /**
      * 批量装载一批产品的翻译行，按 productId 分组（一次查询，避免列表页 N+1）。
      *
-     * <p>{@code t.getProduct().getId()} 读的是 LAZY 代理的标识符，不会触发额外查询。
+     * <p>实现已抽到 {@link TranslationStoreRegistry#loadGrouped}。
      */
     private Map<Long, Map<String, ProductTranslationResponse>> loadTranslations(Collection<Product> products) {
-        if (products == null || products.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        List<Long> ids = products.stream().map(Product::getId).filter(Objects::nonNull).toList();
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, Map<String, ProductTranslationResponse>> grouped = new HashMap<>();
-        for (ProductTranslation row : translationRepository.findByProductIdIn(ids)) {
-            grouped.computeIfAbsent(row.getProduct().getId(), k -> new LinkedHashMap<>())
-                    .put(row.getLang(), ProductTranslationResponse.fromEntity(row));
-        }
-        return grouped;
+        return TranslationStoreRegistry.loadGrouped(store, products);
     }
 
     /**
@@ -436,14 +426,7 @@ public class ProductService {
      * 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。
      */
     private void validateLangs(Map<String, ProductTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
+        TranslationStoreRegistry.validateLangs(translations);
     }
 
     private boolean hasBlankName(Map<String, ProductTranslationRequest> translations, String lang) {
@@ -487,39 +470,11 @@ public class ProductService {
      *   <li>名为空 → 删除该语言行（zh/en 已在校验阶段拦下，不会走到这里）。</li>
      * </ul>
      * 编辑内容**不**改已存在行的校对状态——否则"改个错别字"会把已校对打成待校对、前台语言瞬间消失。
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}，该不变量也在那里守着。
      */
     private void applyTranslations(Product product, Map<String, ProductTranslationRequest> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return;
-        }
-        Map<String, ProductTranslation> existing = translationRepository.findByProductId(product.getId())
-                .stream()
-                .collect(Collectors.toMap(ProductTranslation::getLang, t -> t, (a, b) -> a, LinkedHashMap::new));
-
-        for (Map.Entry<String, ProductTranslationRequest> entry : requested.entrySet()) {
-            String lang = entry.getKey();
-            ProductTranslationRequest req = entry.getValue();
-            String name = (req == null || req.getName() == null) ? "" : req.getName().trim();
-            ProductTranslation row = existing.get(lang);
-
-            if (name.isEmpty()) {
-                if (row != null) {
-                    translationRepository.delete(row);
-                }
-                continue;
-            }
-
-            if (row == null) {
-                row = new ProductTranslation();
-                row.setProduct(product);
-                row.setLang(lang);
-                // 手写新增 = 人工内容 = 已校对
-                row.setReviewStatus(ReviewStatus.REVIEWED);
-            }
-            row.setName(name);
-            row.setDescription(req.getDescription());
-            translationRepository.save(row);
-        }
+        TranslationStoreRegistry.applyUpsert(store, product, requested);
     }
 
     /** 复制产品时把源产品的翻译行一并复制（保留各自校对状态）。 */
@@ -723,7 +678,7 @@ public class ProductService {
         applyTranslations(savedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = translationsOf(savedProduct);
-        String name = displayName(translations);
+        String name = displayName(savedProduct);
         logService.log("CREATE", "PRODUCT", savedProduct.getId(), name,
                 "创建产品：" + name + " (" + savedProduct.getCompanyCode() + ")");
         return assembleSingle(savedProduct);
@@ -774,8 +729,8 @@ public class ProductService {
         }
 
         Map<String, ProductTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
-        String sourceName = displayName(translationsOf(source));
+        String name = displayName(saved);
+        String sourceName = displayName(source);
         logService.log("CREATE", "PRODUCT", saved.getId(), name,
                 "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
         return assembleSingle(saved);
@@ -790,14 +745,9 @@ public class ProductService {
     }
 
     /** 操作日志用的显示名：优先 zh，其次 en（名称恒非空，V8 保证每产品有 zh+en 行）。 */
-    private String displayName(Map<String, ProductTranslationResponse> translations) {
-        for (String lang : List.of("zh", "en")) {
-            ProductTranslationResponse entry = translations.get(lang);
-            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
-                return entry.getName();
-            }
-        }
-        return "(未命名)";
+    private String displayName(Product product) {
+        return TranslationStoreRegistry.displayName(
+                store, Map.of(product.getId(), translationsOf(product)), product.getId());
     }
 
     public Page<ProductResponse> getAllProducts(Pageable pageable) {
@@ -876,7 +826,7 @@ public class ProductService {
         applyTranslations(updatedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = translationsOf(updatedProduct);
-        String name = displayName(translations);
+        String name = displayName(updatedProduct);
         logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), name, "更新产品：" + name);
         return assembleSingle(updatedProduct);
     }

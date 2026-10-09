@@ -35,6 +35,8 @@ import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
 import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.SurfaceFinishTranslationRepository;
+import com.klearvoy.service.translation.ProductTranslationStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -71,6 +73,37 @@ public class ProductServiceTest {
 
     @Mock
     private ProductTranslationRepository translationRepository;
+
+    /**
+     * 翻译行存取器：**不用 {@code @Mock}**，而是拿真货架套在 mock 仓储上。
+     *
+     * <p>{@code ProductService} 通过它对翻译行增删改查，Mockito 却无法为一个由别的 mock
+     * 构造出来的对象自动注入——早先它不在构造器里，所以这个类一直是空转的。用真实现 +
+     * mock 仓储，测的才是"服务怎么编排翻译行"，而不是"翻译行存取器会不会被调到"。
+     */
+    private ProductTranslationStore translationStore;
+
+    /**
+     * 产品服务：**手工构造**而非 {@code @InjectMocks}。
+     *
+     * <p>{@code @InjectMocks} 按"字段名/类型"注入，它看不见本类里那两个在 {@code @BeforeEach}
+     * 现造的 `translationStore` / `variantStore`，于是服务里对应的字段恒为 null——早先这个类
+     * 一直是"仓储注入成功、翻译行存取器静默为空"的半空状态。显式构造把每一根依赖都摆在
+     * 调用点，少一个参数就是编译错误，而不是运行时 NPE。
+     */
+    @BeforeEach
+    void setUpProductService() {
+        translationStore = new ProductTranslationStore(productRepository, translationRepository);
+        productService = new ProductService(productRepository, translationRepository, translationStore,
+                seriesRepository, seriesTranslationRepository,
+                productMaterialRepository, productFinishRepository, productVariantRepository,
+                productImageRepository,
+                productCategoryTranslationRepository, productStyleTranslationRepository,
+                surfaceFinishTranslationRepository,
+                productCategoryRepository, productStyleRepository,
+                materialRepository, surfaceFinishRepository,
+                dictLookupService, logService, ossCleanupService);
+    }
 
     @Mock
     private SeriesRepository seriesRepository;
@@ -120,7 +153,6 @@ public class ProductServiceTest {
     @Mock
     private OssCleanupService ossCleanupService;
 
-    @InjectMocks
     private ProductService productService;
 
     private Product productWithImages(Long id) {

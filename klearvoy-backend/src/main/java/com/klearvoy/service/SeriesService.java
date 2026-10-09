@@ -14,16 +14,15 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.service.translation.SeriesTranslationStore;
+import com.klearvoy.service.translation.TranslationStoreRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -39,13 +38,16 @@ public class SeriesService {
 
     private final SeriesRepository repository;
     private final SeriesTranslationRepository translationRepository;
+    private final SeriesTranslationStore store;
     private final OperationLogService logService;
 
     public SeriesService(SeriesRepository repository,
                          SeriesTranslationRepository translationRepository,
+                         SeriesTranslationStore store,
                          OperationLogService logService) {
         this.repository = repository;
         this.translationRepository = translationRepository;
+        this.store = store;
         this.logService = logService;
     }
 
@@ -96,7 +98,7 @@ public class SeriesService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("CREATE", "SERIES", saved.getId(), name, "创建系列：" + name);
         return SeriesResponse.fromEntity(saved, translations);
     }
@@ -124,7 +126,7 @@ public class SeriesService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("UPDATE", "SERIES", saved.getId(), name, "更新系列：" + name);
         return SeriesResponse.fromEntity(saved, translations);
     }
@@ -143,21 +145,14 @@ public class SeriesService {
 
     // ==================== 翻译装载 / 组装 ====================
 
-    /** 批量装载一批系列的译文行，按 seriesId 分组（一次查询，避免列表页 N+1）。 */
+    /**
+     * 批量装载一批系列的译文行，按 seriesId 分组（一次查询，避免列表页 N+1）。
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#loadGrouped}——四个内容实体的
+     * {@code loadTranslations} 去掉实体名后逐字相同，此处只保留委托。
+     */
     private Map<Long, Map<String, SeriesTranslationResponse>> loadTranslations(Collection<Series> seriesList) {
-        if (seriesList == null || seriesList.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        List<Long> ids = seriesList.stream().map(Series::getId).filter(Objects::nonNull).toList();
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, Map<String, SeriesTranslationResponse>> grouped = new HashMap<>();
-        for (SeriesTranslation row : translationRepository.findBySeriesIdIn(ids)) {
-            grouped.computeIfAbsent(row.getSeries().getId(), k -> new LinkedHashMap<>())
-                    .put(row.getLang(), SeriesTranslationResponse.fromEntity(row));
-        }
-        return grouped;
+        return TranslationStoreRegistry.loadGrouped(store, seriesList);
     }
 
     private Map<String, SeriesTranslationResponse> translationsOf(Series series) {
@@ -165,28 +160,16 @@ public class SeriesService {
     }
 
     /** 操作日志用的显示名：优先 zh，其次 en。 */
-    private String displayName(Map<String, SeriesTranslationResponse> translations) {
-        for (String lang : List.of("zh", "en")) {
-            SeriesTranslationResponse entry = translations.get(lang);
-            if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
-                return entry.getName();
-            }
-        }
-        return "(未命名)";
+    private String displayName(Series series) {
+        return TranslationStoreRegistry.displayName(
+                store, Map.of(series.getId(), translationsOf(series)), series.getId());
     }
 
     // ==================== 翻译写入（upsert / 删除）====================
 
     /** 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。 */
     private void validateLangs(Map<String, SeriesTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
+        TranslationStoreRegistry.validateLangs(translations);
     }
 
     private boolean hasBlankName(Map<String, SeriesTranslationRequest> translations, String lang) {
@@ -226,39 +209,11 @@ public class SeriesService {
      *   <li>名非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
      *   <li>名为空 → 删除该语言行（zh/en 已在校验阶段拦下，不会走到这里）。</li>
      * </ul>
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
      */
     private void applyTranslations(Series series, Map<String, SeriesTranslationRequest> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return;
-        }
-        Map<String, SeriesTranslation> existing = translationRepository.findBySeriesId(series.getId())
-                .stream()
-                .collect(Collectors.toMap(SeriesTranslation::getLang, t -> t, (a, b) -> a, LinkedHashMap::new));
-
-        for (Map.Entry<String, SeriesTranslationRequest> entry : requested.entrySet()) {
-            String lang = entry.getKey();
-            SeriesTranslationRequest req = entry.getValue();
-            String name = (req == null || req.getName() == null) ? "" : req.getName().trim();
-            SeriesTranslation row = existing.get(lang);
-
-            if (name.isEmpty()) {
-                if (row != null) {
-                    translationRepository.delete(row);
-                }
-                continue;
-            }
-
-            if (row == null) {
-                row = new SeriesTranslation();
-                row.setSeries(series);
-                row.setLang(lang);
-                // 手写新增 = 人工内容 = 已校对
-                row.setReviewStatus(ReviewStatus.REVIEWED);
-            }
-            row.setName(name);
-            row.setDescription(req.getDescription());
-            translationRepository.save(row);
-        }
+        TranslationStoreRegistry.applyUpsert(store, series, requested);
     }
 
     /**

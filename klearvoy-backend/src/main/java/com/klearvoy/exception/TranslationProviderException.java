@@ -1,7 +1,15 @@
-package com.klearvoy.translation;
+package com.klearvoy.exception;
+
+import com.klearvoy.translation.OpenAiCompatibleTranslationProvider;
+import com.klearvoy.translation.TranslationResponseValidator;
 
 /**
  * 翻译提供方（上游 LLM）调用失败——本子系统的**显式**异常类型（不吞成通用 500）。
+ *
+ * <p><b>为什么住在 {@code exception} 包</b>：{@code GlobalExceptionHandler} 要按类型映射
+ * HTTP 状态码，异常类型必须与处理器同侧，否则 {@code exception → translation} 就是又一条
+ * 反向依赖（架构评审 A-16）。搬到这里之后，{@code translation/} 只剩"机翻本身"的东西
+ * （provider、请求/响应、配置、校验器），不再被 {@code dto}/{@code exception} 反向引用。
  *
  * <p>触发场景：
  * <ul>

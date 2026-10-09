@@ -1,5 +1,6 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.dto.response.TranslationUsage;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 
@@ -16,7 +17,7 @@ import java.util.Map;
  * + {@code operation_logs} 里记录 {@code provider=mock} 三处共同保证"假数据一眼可辨"。
  *
  * <p>实现：对每个目标语言、每个源字段，产出 {@code [MOCK][<lang>] <源文本>}。不消耗 token，
- * {@link Usage} 的 token 字段为 null、provider 为 {@code mock}。
+ * {@link TranslationUsage} 的 token 字段为 null、provider 为 {@code mock}。
  */
 @Slf4j
 public class MockTranslationProvider implements TranslationProvider {
@@ -52,6 +53,6 @@ public class MockTranslationProvider implements TranslationProvider {
             }
             translations.put(lang, fields);
         }
-        return new TranslationResult(translations, Usage.empty(NAME));
+        return new TranslationResult(translations, TranslationUsage.empty(NAME));
     }
 }
