@@ -11,7 +11,7 @@
 1. **已提交到生产的迁移脚本永不修改**。发现写错 → 新增 `V{n+1}__fix_*.sql`，不要改旧文件（Flyway 用 checksum 校验，改旧文件会导致所有环境的迁移失败）。
 2. **版本号严格递增、不复用**。下一个版本号 = `SELECT MAX(version) FROM flyway_schema_history` 的结果 + 1。
 3. **一个迁移只做一件可描述的事**。便于出问题时定位与回滚。
-4. **写脚本前先想清楚能否回滚**。MySQL 的 DDL 多数不支持事务回滚（`ALTER TABLE` 会隐式提交），所以"回滚"实际是"再写一个反向脚本"。
+4. **写脚本前先想清楚能否回滚**。MySQL 的 DDL 多数不支持事务回滚（`ALTER TABLE` 会隐式提交），所以"回滚"实际是"再写一个反向脚本"。⚠️ 但 `DROP COLUMN` / `DELETE FROM` 的反向脚本**救不回数据**——这类破坏性变更不要靠"想好怎么回滚"，而是**拆成两次发布**（见 §七）。
 
 ---
 
@@ -38,6 +38,9 @@ V5__fix_products_status_type.sql ← 修正上一个脚本的类型问题
 > **`V13 ~ V21`** 建 8 张产品字典/译文表、扩 `products` 列并建 3 张关系表、灌字典与 2026 产品种子、回填变体/修图修数据，末了 `V21` 清除历史测试产品（删数据）。
 > **新脚本的版本号一律取"现有最大版本 + 1"**——当前最大是 `V21`，所以下一个是 `V22`；
 > 别照抄示例里的数字，那会和已存在的脚本重号（Flyway 会直接报重复版本）。
+>
+> ⚠️ **写 `DROP` / `DELETE` 类迁移前先读 §七**：这类迁移无法回滚，`deploy/release.sh` 会默认拒绝上线
+> （除非显式 `--allow-destructive`）。正确做法是拆成 expand-contract 两次发布，别急着加旗标。
 
 ---
 
@@ -107,14 +110,15 @@ UPDATE `products` SET `weight_kg` = 0 WHERE `weight_kg` IS NULL;
 #    klearvoy-backend/src/main/resources/db/migration/V2__add_product_weight.sql
 
 # 2) 本地先跑（dev profile 会自动执行迁移）
-cd klearvoy-backend; mvn spring-boot:run
+#    注：本项目用仓库自带的 Maven Wrapper（`./mvnw`），不依赖本机装 mvn
+cd klearvoy-backend; ./mvnw spring-boot:run
 #    看日志：Migrating schema `klearvoy_db` to version "2 - add product weight"
 
 # 3) 核对本地库
 mysql -uroot -p klearvoy_db -e "SELECT version,description,success FROM flyway_schema_history ORDER BY installed_rank; DESC products;"
 
 # 4) 跑测试（实体与库结构一致性由 ddl-auto=validate 在启动时兜底）
-mvn -B test
+./mvnw -B test
 
 # 5) 提交（脚本与实体改动放同一个提交，便于回溯）
 git add -A; git commit -m "feat(backend): 产品增加净重字段并补 V2 迁移"
@@ -154,6 +158,89 @@ git add -A; git commit -m "feat(backend): 产品增加净重字段并补 V2 迁�
 
 ---
 
+## 七、破坏性迁移：拆成 expand-contract 两次发布
+
+> 本节为 OP-133 所加。上面 §一 第 4 条说"回滚 = 再写一个反向脚本"——但 `DROP COLUMN` / `DELETE FROM`
+> 的反向脚本**救不回已经丢掉的数据**。所以对破坏性变更，正确做法不是"想好怎么回滚"，而是**别让它一次发生**。
+
+### 7.1 为什么不能一次做完
+
+现网回滚链路的实际能力（`deploy/release.sh`）：
+
+| 层 | 自动回滚靠什么 | 份数 | 破坏性迁移发布后还能回滚吗 |
+|---|---|---|---|
+| 后端 | `<jar>.prev` + `${JAR_NAME}.<时间戳>` 槽位 | `.prev` 1 份 / 时间戳槽位默认 `KEEP_ROLLBACK_SLOTS=3` 份 | 换回旧 jar **可以**，但旧 jar 遇到"旧列已不存在"会在 `ddl-auto=validate` 下**启动即失败** |
+| 前端 | `.next.bak` + `.next.rollback/.next.<时间戳>` 槽位 | `.bak` 1 份 / 时间戳槽位默认 3 份 | 可以（前端与库结构无关） |
+| 数据库 | 只有 `mysqldump` 全库备份 | DB dump 默认 `KEEP_BACKUPS=10` 份 | **不行**。MySQL DDL 隐式提交、无法整体回滚；只能 `gunzip -c … \| mysql` **全库覆盖**（= 连发布后新写入的数据一起丢） |
+
+⇒ 只要哪次发布里跑了一个 `DROP COLUMN`，这次发布的"回滚"就退化成"全库覆盖恢复"。
+全库覆盖的代价与窗口，跟"换回一个 jar"不是一个量级。
+
+### 7.2 两次发布的分法
+
+| 阶段 | 做什么 | 旧代码还能跑吗 | 回滚代价 |
+|---|---|---|---|
+| **第 1 次（expand / 扩）** | 只加：`ADD COLUMN`（可空或带默认）、建新表、加索引、回填数据（`UPDATE`）。应用层**双写**新旧两处，读取仍走旧列 | ✅ 能。`deploy_backend` 的 `check_pending_migrations` 不会拦（无 `DROP`/`DELETE`） | 换回旧 jar 即可。**旧列还在** |
+| 观察期 | 至少一个发布周期，确认新列数据正确、无遗漏读路径 | ✅ | — |
+| **第 2 次（contract / 缩）** | 单独一个迁移做 `DROP COLUMN`（顺手删掉双写代码） | ❌ 旧 jar 已不再需要旧列 | 换回旧 jar **会启动失败**（缺列）；这一步才是真正不可逆的一步 —— 此时**必须**已确认没有回退需求，且备份在手 |
+
+**关键点**：把不可逆的那一步单独隔离成一次发布，它的"回滚代价"才从"整次发布不可回滚"缩小到"只有这一次发布不可回滚，而这次发布不做别的任何事"。
+
+### 7.3 现场拦下时会看到什么
+
+`deploy/release.sh` 的 `check_pending_migrations` 一旦发现待跑迁移含 `DROP`/`DELETE`，会**默认拒绝上线**（fail-closed），打印证据行 + 这段出路：
+
+```
+  出路（expand-contract，见《Flyway迁移脚本模板与规范》§七）：
+    ① 本次发布只「扩」：新增列/新表 + 双写，旧列**保留**（不 DROP）—— 结构可向后兼容；
+    ② 应用切到只读新结构、观察一个发布周期；
+    ③ 下一次发布再「缩」：单独一个 DROP 迁移（届时才是真正不可逆的一步）。
+  ⇒ 拆成两次之后，回滚第一次发布只需换回旧 jar（旧列还在）；
+     合并成一次则旧 jar 会因缺列**启动即失败**（ddl-auto=validate 下必然）。
+```
+
+想强行过一次（例如确实已经备份且接受不可逆）加 `--allow-destructive`（`release.ps1` 是 `-AllowDestructive`）。
+**脚本只指路、不自动拆脚本**——拆分迁移是语义判断（哪一步能延后、双写怎么写），脚本猜不出来，猜错比不猜更糟。
+
+### 7.4 本仓的历史包袱（已经是既成事实，别再当"待办"）
+
+`V8`~`V11`（四张内容表的多语言字段搬进翻译表后 `DROP COLUMN`）与 `V21`（`DELETE FROM` 清除 15 条历史测试产品）
+**都已在 2026-10-05 上线执行完毕**，现网 `MAX(version)=21`。它们不可逆是**过去发生的事**，
+不是本节的待处理项；本节适用于**将来**新写的破坏性迁移。
+
+### 7.5 模板：拆分示例
+
+以"给 `products` 换一个状态字段类型"为例（真实场景见 `V8`~`V11` 的字段搬迁）：
+
+```sql
+-- V22__add_product_status_code.sql      ← 第 1 次发布：只扩
+-- 目的：新增 status_code 列承接新语义，保留旧 status 列
+-- 影响：products 表；旧行 status_code 为 NULL，需应用侧回填
+-- 回滚：ALTER TABLE `products` DROP COLUMN `status_code`;   ← 无数据丢失，随时可回
+ALTER TABLE `products`
+  ADD COLUMN `status_code` varchar(32) DEFAULT NULL COMMENT '新状态编码' AFTER `status`;
+
+-- 回填（同一次发布里做，或单独一个迁移）
+UPDATE `products` SET `status_code` = `status` WHERE `status_code` IS NULL;
+```
+
+应用层此时**双写**：写 `status_code` 时也写 `status`。观察一个发布周期后：
+
+```sql
+-- V27__drop_product_status_legacy.sql   ← 第 2 次发布：只缩（不可逆的那一步）
+-- 目的：旧 status 列已无人读，删除
+-- 影响：products 表；**不可逆** —— 删列后旧 jar 在 validate 下启动即失败
+-- 回滚：无。只能从 mysqldump 全库备份恢复
+ALTER TABLE `products` DROP COLUMN `status`;
+```
+
+> 版本号之间隔了 `V23`~`V26` 是刻意的：两次发布之间还会有别的迁移。**不要为了"连号好看"而把两次发布挤在一起** ——
+> 那样就退回"一次做完"了。
+
+
+---
+
+
 **修订记录**
 
 | 版本 | 日期 | 说明 |
@@ -161,3 +248,4 @@ git add -A; git commit -m "feat(backend): 产品增加净重字段并补 V2 迁�
 | v1.0 | 2026-09（基线 `238a967`） | 首版：四条铁律、命名规范、5 类模板、执行流程、实体同步约束、常见错误对照 |
 | v1.1 | 2026-09-27 | 版本指针 `V11` → **`V12`**（新增 `V12__add_default_sort_indexes.sql`，架构评审 P0-3：三张内容表默认排序索引）；下一个版本号改为 `V13` |
 | v1.2 | 2026-10-06 | 「配套文档」去掉已删除的《Flyway-迁移准备报告》，改指《Flyway 现网核验与 ddl-auto 切换手顺》§2.3.1（接入前基线演练结论）。 |
+| v1.3 | 2026-10-09 | 新增 **§七 破坏性迁移：拆成 expand-contract 两次发布**（OP-133）：三层回滚能力对照表（后端 `.prev`+3 槽位 / 前端 `.next.bak`+3 槽位 / DB 只有 `KEEP_BACKUPS=10` 份 dump）、两次发布的分法、现场拦截信息长什么样、`V8`~`V11`+`V21` 属既成事实不再当待办、拆分模板示例（`V22` 扩 / `V27` 缩）。另修 §四 执行流程里的 `mvn` → **`./mvnw`**（本项目用仓库自带 Maven Wrapper，原写法与本仓现状不符）。 |
