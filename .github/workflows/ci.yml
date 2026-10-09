@@ -237,6 +237,12 @@ jobs:
       - name: 表格一致性
         run: node scripts/check-doc-tables.mjs docs CODE_WIKI.md
 
+      # 架构评审 A-40 点名「check-doc-tables 只查列数不查数字」——把 CODE_WIKI.md 与
+      # handbook 各详解里的规模数字（实体/控制器/服务/仓库/测试类/页面/语言）做成门禁，
+      # 代码变而文档 canonical 行没跟着变时 CI 立刻拦下。同样零依赖，不需要 npm ci。
+      - name: 文档计数一致性
+        run: node scripts/check-doc-counts.mjs --self-test && node scripts/check-doc-counts.mjs
+
       # V8~V11 是破坏性数据迁移：往带唯一键的表里 INSERT ... SELECT 必须带 `NOT EXISTS`
       # 幂等守卫，否则半途失败后重跑会撞唯一键、只能整库恢复（见 docs/handbook/迁移半途失败恢复手顺.md）。
       # 同样是零依赖脚本，不需要 npm ci。
