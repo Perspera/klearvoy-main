@@ -427,6 +427,110 @@ eq "列表提到最新槽位" "$(grep -c '\.next\.4' <<<"$listout")" "1"
 eq "列表为空目录时返回 0" "$(list_rollback_slots "$TMP/emptyslots" ".next.[0-9]*" "x" >/dev/null 2>&1; echo $?)" "0"
 
 # =============================================================================
+# 维护态开关（OP-132）
+# =============================================================================
+# 架构评审 A-27：发版窗口内后端停 20~40s（最长 150s），用户看到的原本是 502 错误页。
+# nginx 模板加了 `error_page 502 503 504 /maintenance.html` + 一个 `internal` 的维护页
+# location；`release.sh maintenance on|off` 只切标记文件、**不 reload nginx**。
+#
+# 这里测的是**开关语义**（标记文件与页面的增删、幂等、顺序），不是 nginx 是否生效
+# —— 后者是 scripts/check-nginx-template.mjs 的 R6 管。
+echo
+echo "== 维护态开关（标记文件 + 维护页铺设）=="
+
+# 把维护页与标记文件重定向到临时目录，避免碰真 /var/www/klearvoy。
+# ⚠️ 这几个变量在 release.sh 里是**普通赋值**，`VAR=x func` 前缀写法在函数体内看不见，
+#    必须在子 shell 里改（与上面 DRY_RUN 那几条同一个坑）。
+MAINT_DIR="$TMP/maint"
+MAINT_FLAG="$MAINT_DIR/maintenance.flag"
+MAINT_PAGE="$MAINT_DIR/maintenance.html"
+mkdir -p "$MAINT_DIR"
+
+# ★ root 守卫本身要有测试：非 root 且未开逃生门时必须拒绝。
+#   CI 的 runner 与本机都是非 root，所以这条会真的跑到。
+#   ⚠️ 这里**不能**用 `MAINT_ALLOW_NONROOT=0 cmd_maintenance` 前缀写法（那个赋值在函数体内
+#   看不见），必须显式 unset —— 未设时 `${MAINT_ALLOW_NONROOT:-0}` 取默认 0 = 不放行。
+if (( EUID != 0 )); then
+  eq "非 root 且未开逃生门 → 被拒绝" \
+     "$(unset MAINT_ALLOW_NONROOT; cmd_maintenance status >/dev/null 2>&1; echo $?)" "1"
+else
+  echo "  skip 当前是 root，跳过「非 root 被拒绝」断言"
+fi
+# 之后所有用例都走逃生门（EUID 是只读变量，测试无法伪装成 root）。
+export MAINT_ALLOW_NONROOT=1
+
+# status：初始应是关闭
+out="$(cmd_maintenance status 2>&1)"
+eq "初始 status 报关闭" "$(grep -c '维护态：关闭' <<<"$out")" "1"
+eq "status 会打印标记文件路径" "$(grep -c "$MAINT_FLAG" <<<"$out")" "1"
+eq "status 提示维护页缺失" "$(grep -c '缺失' <<<"$out")" "1"
+
+# off：本来就是关的，应**幂等返回 0**、且不报错
+eq "off 在未开启时返回 0" "$(cmd_maintenance off >/dev/null 2>&1; echo $?)" "0"
+eq "off 在未开启时不创建标记" "$([[ -f "$MAINT_FLAG" ]] && echo yes || echo no)" "no"
+
+# on：铺页面 + 置标记，且撤销 `run` 的 DRY_RUN（真跑）
+( DRY_RUN=0; cmd_maintenance on >/dev/null 2>&1 )
+eq "on 创建了标记文件" "$([[ -f "$MAINT_FLAG" ]] && echo yes || echo no)" "yes"
+eq "on 铺好了维护页" "$([[ -f "$MAINT_PAGE" ]] && echo yes || echo no)" "yes"
+eq "维护页内容与仓库源文件一致" \
+   "$(cmp -s "$MAINT_PAGE" "$HERE/../nginx/maintenance.html" && echo same || echo diff)" "same"
+# 维护页必须自带 noindex（它是给用户看的临时页，不该被搜索引擎收录）
+eq "维护页声明 noindex" "$(grep -c 'noindex' "$MAINT_PAGE")" "1"
+
+# on 的幂等：再跑两次不该改变内容、也不该报错
+( DRY_RUN=0; cmd_maintenance on >/dev/null 2>&1; cmd_maintenance on >/dev/null 2>&1 )
+eq "on 可重复执行（幂等）" "$([[ -f "$MAINT_FLAG" ]] && echo yes || echo no)" "yes"
+
+# status：现在应报开启 + 页面已就位
+out="$(cmd_maintenance status 2>&1)"
+eq "开启后 status 报开启" "$(grep -c '维护态：\*\*开启\*\*' <<<"$out")" "1"
+eq "开启后 status 报页面已就位" "$(grep -c '已就位' <<<"$out")" "1"
+
+# off：删标记、**不动维护页**（留着下次 on 直接用）
+( DRY_RUN=0; cmd_maintenance off >/dev/null 2>&1 )
+eq "off 删掉了标记文件" "$([[ -f "$MAINT_FLAG" ]] && echo yes || echo no)" "no"
+eq "off 不删维护页（下次 on 免重铺）" "$([[ -f "$MAINT_PAGE" ]] && echo yes || echo no)" "yes"
+
+# ★ 顺序反例：`on` 必须**先铺页面再置标记**。
+#   标记一旦存在，443 段立刻开始把 502 换成 /maintenance.html；若那一刻页面还没铺好，
+#   用户会拿到维护页自身的 404 —— 比原来的 502 更难解释。
+#   做法：在 fn_code 的输出里比较两行的行号（fn_code 已把整行注释换成空行，
+#   留下的行号与执行顺序一一对应）。
+on_code="$(fn_code cmd_maintenance)"
+assets_line="$(grep -n 'ensure_maint_assets' <<<"$on_code" | head -1 | cut -d: -f1)"
+flag_line="$(grep -n 'touch .\$MAINT_FLAG.' <<<"$on_code" | head -1 | cut -d: -f1)"
+if [[ -n "$assets_line" && -n "$flag_line" ]] && (( assets_line < flag_line )); then
+  echo "  ok   on 先铺维护页（第 ${assets_line} 行）再置标记（第 ${flag_line} 行）"
+else
+  echo "  FAIL on 的顺序反了：铺页面在第 [${assets_line:-解析失败}] 行、置标记在第 [${flag_line:-解析失败}] 行"
+  fail=1
+fi
+
+# 未知动作必须失败（否则打错字会静默以为切成功了）
+eq "未知动作返回 1" "$(cmd_maintenance 开启 >/dev/null 2>&1; echo $?)" "1"
+
+# 维护页源文件必须在仓库里（release.sh 从脚本同目录找它）
+eq "维护页源文件在 deploy/nginx/ 下" \
+   "$([[ -f "$HERE/../nginx/maintenance.html" ]] && echo yes || echo no)" "yes"
+
+# ★ init 也必须顺手铺维护页：模板里的 `error_page 502 503 504 /maintenance.html;` 是常驻的，
+#   页面缺席时那条 location 会 404 ⇒ 发版窗口里用户拿到维护页自己的 404，比原来的 502 更难解释。
+#   只对 `--nginx-file` 那条路径要求（没给模板时 init 本来就不碰 nginx）。
+init_code="$(fn_code cmd_init)"
+eq "init 装载 nginx 模板后铺维护页" \
+   "$(grep -c 'ensure_maint_assets' <<<"$init_code")" "1"
+# 顺序：必须在 install 模板**之后**（页面与配置同时就位，不存在"配置生效了但页面还没铺"的窗口）
+tpl_line="$(grep -n 'install -m 644 "\$NGINX_FILE_SRC"' <<<"$init_code" | head -1 | cut -d: -f1)"
+init_assets_line="$(grep -n 'ensure_maint_assets' <<<"$init_code" | head -1 | cut -d: -f1)"
+if [[ -n "$tpl_line" && -n "$init_assets_line" ]] && (( tpl_line < init_assets_line )); then
+  echo "  ok   init 先装模板（第 ${tpl_line} 行）再铺维护页（第 ${init_assets_line} 行）"
+else
+  echo "  FAIL init 的顺序反了：装模板在第 [${tpl_line:-解析失败}] 行、铺页面在第 [${init_assets_line:-解析失败}] 行"
+  fail=1
+fi
+
+# =============================================================================
 # 待跑迁移的计数口径（OP-111）
 # =============================================================================
 # 2026-09-24 真机：`plan` 打出 `PLAN_PENDING=11`，但 jar 内 `V1~V11`、已有库实际执行 `V2~V11`
