@@ -411,4 +411,96 @@ public class AuthServiceTest {
 
         verify(userRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
     }
+
+    // ---------- OP-127：注册 → 审核闭环的非邮件部分 ----------
+
+    @Test
+    @DisplayName("OP-127 幂等：待审核用户被启用 → 落库并记一条审计")
+    void updateUserStatus_pendingToEnabled_persistsAndLogs() {
+        User u = savedUser(); // enabled=false（待审核）
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse resp = service().updateUserStatus(1L, true);
+
+        assertTrue(resp.getEnabled(), "启用后响应里的 enabled 必须是 true");
+        assertTrue(u.getEnabled(), "实体必须被真的改写，不能只改响应");
+        verify(userRepository).save(u);
+        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
+                contains("启用用户"));
+    }
+
+    @Test
+    @DisplayName("OP-127 幂等：已启用的用户再启用 → 不落库、不记账（重复点击不留假审计）")
+    void updateUserStatus_alreadyEnabled_isNoOp() {
+        User u = savedUser();
+        u.setEnabled(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+
+        UserResponse resp = service().updateUserStatus(1L, true);
+
+        assertTrue(resp.getEnabled(), "幂等分支仍要返回当前状态，不能返回 null");
+        // 审计的价值在于"每次记录都对应一次真实的状态迁移"；重复记账会摧毁这个前提。
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(logService);
+    }
+
+    @Test
+    @DisplayName("OP-127 幂等：已禁用的用户再禁用 → 同样不落库、不记账")
+    void updateUserStatus_alreadyDisabled_isNoOp() {
+        User u = savedUser(); // enabled=false
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+
+        service().updateUserStatus(1L, false);
+
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(logService);
+    }
+
+    @Test
+    @DisplayName("OP-127 幂等：enabled 为 null 时按「未启用」处理 —— 不确定的状态算待办，不算已完成")
+    void updateUserStatus_nullEnabled_treatedAsDisabled() {
+        User u = savedUser();
+        u.setEnabled(null);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().updateUserStatus(1L, true);
+
+        // null 不等于目标值，所以这是一次**真实的状态迁移**，必须落库并记账。
+        // 若把 null 当作"已经是 true"，就会静默跳过 —— 与 countPendingApproval() 把
+        // NULL 算作待审核的口径直接冲突（一边说待办、一边说已办）。
+        verify(userRepository).save(u);
+        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
+                contains("启用用户"));
+    }
+
+    @Test
+    @DisplayName("OP-127 待审计数：直接透传仓储计数，不做二次过滤")
+    void getPendingApprovalCount_delegatesToRepository() {
+        when(userRepository.countPendingApproval()).thenReturn(3L);
+
+        assertEquals(3L, service().getPendingApprovalCount());
+        verify(userRepository).countPendingApproval();
+    }
+
+    @Test
+    @DisplayName("OP-127 审核审计带开关快照：事后能看出他为什么在等审核")
+    void register_auditRecordsApprovalSwitchSnapshot() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("false");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(logService).log(eq("REGISTER"), eq("USER"), any(), any(), detail.capture());
+        // 开关是可被管理员随时改的，且改的是**行为**而不是某一条记录 ——
+        // 只记"某人注册了"，事后无法解释他为什么直接可登录。
+        assertTrue(detail.getValue().contains("注册审核开关=false"),
+                "审计必须记下当时的开关值，实际：" + detail.getValue());
+        assertTrue(detail.getValue().contains("已直接启用"),
+                "还应说明该开关当时意味着什么，实际：" + detail.getValue());
+    }
 }

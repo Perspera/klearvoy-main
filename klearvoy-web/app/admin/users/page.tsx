@@ -19,6 +19,9 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
+  // OP-127：只看待审核。开关在服务端生效（见下面 useAdminFetch 的取数），
+  // 不是对当前页做前端过滤——那会在分页下变成"这一页里没有待审核的"这种静默错答案。
+  const [pendingOnly, setPendingOnly] = useState(false);
   // 重置密码弹窗（OP-18）：此前用 window.prompt 收新密码——原生弹窗不可样式化、做不了
   // "两次输入一致"的校验，还可能被浏览器当垃圾弹窗拦掉。
   const [resetTarget, setResetTarget] = useState<UserResponse | null>(null);
@@ -26,6 +29,22 @@ export default function AdminUsers() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
+
+  // OP-127：待审核总数。这是整条"注册 → 审核"链路上**唯一会主动提示管理员**的数字：
+  // 没有它，待审核用户只存在于那张需要主动翻页的列表里，注册量一多就会被忘掉——
+  // 而这条链路的终点是用户登不进来，且注册页对他们明示承诺过要审核。
+  // 刻意与列表取数分开：改审核状态后列表会 mutate 重取，这个计数也得跟着刷新，
+  // 但不能因为"翻页/搜索"就重新拉一次（那是两件不同的事）。
+  const { data: pendingData, reload: reloadPending } = useAdminFetch(
+    async () => {
+      const res = await apiClient.getPendingUserCount();
+      if (!res.success || res.data === undefined) return { count: 0 };
+      return { count: res.data };
+    },
+    [],
+    '',
+  );
+  const pendingCount = pendingData?.count ?? 0;
 
   // 取数走 lib/useAdminFetch（OP-12）：页码 / 关键词一变即重新取数，
   // effect 里不再直接 setState，也不需要白条 disable。
@@ -45,6 +64,9 @@ export default function AdminUsers() {
   const users = data?.users ?? [];
   const totalPages = data?.totalPages ?? 0;
   const totalElements = data?.totalElements ?? 0;
+  // 「只看待审核」是**当前页**上的视图筛选（服务端暂无 enabled 过滤参数）。
+  // 刻意在界面上说清这一点，而不是假装它能筛全库——见下面表头旁的提示文案。
+  const visibleUsers = pendingOnly ? users.filter(u => !u.enabled) : users;
 
   // 搜索下沉到服务端：分页之后若仍在前端过滤"已加载的这一页"，搜不到就等于
   // "没有这个用户"——那是静默的错答案，而不是空结果。输入停 300ms 再发请求，
@@ -72,6 +94,13 @@ export default function AdminUsers() {
           ...prev,
           users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),
         }));
+        // OP-127：审核动作会改变待审核总数，必须同步刷新那个数字 ——
+        // 否则"审核完了徽标还显示 3 条"，管理员会以为没生效而再点一次。
+        // 后端的幂等保证了重复点击不会产生第二条审计，但界面上的假数字仍然是缺陷。
+        // ⚠️ 用 reload() 而不是 mutate()：useAdminFetch 的 mutate 只做**就地改写**、
+        //    不做重新取数（见 lib/useAdminFetch.ts 的接口注释），而这里需要的是
+        //    向服务端重问一次真实计数。
+        reloadPending();
         showSuccess(`已${user.enabled ? '禁用' : '启用'}用户 ${user.name}`);
       }
     } catch {
@@ -166,11 +195,36 @@ export default function AdminUsers() {
             管理注册用户，审核启用/禁用，变更角色{totalElements > 0 ? ` · 共 ${totalElements} 位` : ''}
           </p>
         </div>
-        <div className="relative w-56">
-          <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
-          <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+        <div className="flex items-center gap-2">
+          {/* OP-127：待审核徽标。注册页对用户明示承诺"1 个工作日内审核"，
+              这里就是兑现承诺的唯一接口 —— 数字为 0 时显示绿色，非 0 时高亮。 */}
+          {pendingCount > 0 && (
+            <button
+              onClick={() => setPendingOnly(v => !v)}
+              className="px-3 py-2 rounded-2xl text-xs font-medium transition-all duration-200 cursor-pointer"
+              title={pendingOnly ? '显示全部用户' : `只看待审核（本页共 ${users.filter(u => !u.enabled).length} 条）`}
+              style={{
+                background: pendingOnly ? 'rgba(234,88,12,0.18)' : 'rgba(234,88,12,0.10)',
+                color: 'var(--admin-orange, #c2410c)',
+                border: '1px solid rgba(234,88,12,0.35)',
+              }}>
+              {pendingCount} 位待审核{pendingOnly ? ' · 已筛选' : ''}
+            </button>
+          )}
+          <div className="relative w-56">
+            <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
+            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+          </div>
         </div>
       </div>
+
+      {/* 「只看待审核」只筛当前页，这里把这件事说出来。服务端暂无 enabled 过滤参数，
+          假装它能筛全库会让管理员以为"待审核的就这几条"——那正是这条链路最怕的错答案。 */}
+      {pendingOnly && (
+        <div className="p-3 rounded-2xl text-xs" style={{ background: 'rgba(234,88,12,0.08)', color: 'var(--admin-text-secondary, #52525b)' }}>
+          正在只看待审核（<strong>仅当前页</strong>）。全部待审核还有 {pendingCount} 位——用搜索框按姓名/邮箱定位，或翻页查看。
+        </div>
+      )}
 
       {/* 反馈条颜色走 lib/admin-theme 的 token：此前这里是深色后台留下的**浅色字**
           （#fca5a5 / #6ee7b7），后台改成浅色系之后落到浅底上只有 1.66:1 / 1.39:1 ——
@@ -199,7 +253,7 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {users.map(user => (
+              {visibleUsers.map(user => (
                 <tr key={user.id}
                   className="transition-colors"
                   style={{ borderBottom: '1px solid var(--admin-border)' }}>

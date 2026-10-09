@@ -31,4 +31,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
             + "   OR LOWER(u.name) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
             + "   OR LOWER(COALESCE(u.company, '')) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'")
     Page<User> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
+
+    /**
+     * 待审核用户数（OP-127）：{@code enabled=false} 即"注册后还没被启用"。
+     *
+     * <p><b>为什么把 {@code IS NULL} 也数进来</b>：当前 DDL（{@code V1__baseline.sql:217}）与实体
+     * （{@code User.java:66-67}）**都**保证 {@code enabled} 非空，所以这一条**今天不会命中任何行**——
+     * 它不是修 bug，是**防回归**。写 {@code IS NULL OR = false} 的成本为零，而一旦将来出现
+     * "列被重建 / 迁移漏回填 / 手工改库"导致 NULL，派生查询 {@code enabled = false} 会**静默漏掉**这些行
+     * （SQL 里 NULL 不参与等值比较），表现为"后台显示 0 条待审核、实际有人登不进来"。
+     * 口径与 {@code AuthService} 读开关时一致：**把不确定的状态算作待办，而不是算作已完成**。
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.enabled IS NULL OR u.enabled = false")
+    long countPendingApproval();
 }

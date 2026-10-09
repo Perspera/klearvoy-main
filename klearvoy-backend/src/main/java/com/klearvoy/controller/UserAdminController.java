@@ -32,6 +32,25 @@ public class UserAdminController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getAllUsers(page, size, search)));
     }
 
+    /**
+     * 待审核用户数（OP-127）。
+     *
+     * <p>⚠️ 路径必须是 {@code /pending-count}，**不能是 {@code /pending}**：本控制器下面有
+     * {@code @GetMapping("/{id}")}，Spring 会在两者之间按"更具体的字面量路径优先"来选，
+     * 但 {@code /pending} 这种单段字面量一旦与 {@code /{id}} 并存，语义上就是在赌
+     * 路径匹配的优先级——而 {@code /pending} 看起来完全像个合法的 id 占位。用带短横线的
+     * 双段路径把意图写死，读代码的人不必去回忆 Spring 的匹配顺序。
+     *
+     * <p>刻意做成**独立端点**而不是塞进列表响应的一个字段：待审核数要在管理后台的
+     * **总览页**（{@code /admin}，它只调 {@code getUsers(0, 500)} 拿个大概）与用户列表页
+     * 同时显示，而后者带分页/搜索参数——塞进列表响应意味着"没打开用户列表页就不知道该去审核"，
+     * 恰好把这条链路最需要的主动提示给弄丢了。数值型端点也便于将来接告警。
+     */
+    @GetMapping("/pending-count")
+    public ResponseEntity<ApiResponse<Long>> getPendingCount() {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getPendingApprovalCount()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UserResponse>> getUser(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getUserById(id)));

@@ -29,7 +29,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 public class AuthService {
 
@@ -115,8 +117,14 @@ public class AuthService {
         user.setEnabled(!needsApproval);
 
         User savedUser = userRepository.save(user);
+        // OP-127：审计里**记下当时那个开关是什么**。
+        // 否则事后看日志只知道"某人注册了"，看不出他为什么直接可登录 / 为什么在等审核——
+        // 而这个开关是可被管理员随时改的，且改的是**行为**而不是某一条记录。
+        // 出了"用户说他注册完就能进"这类争议时，唯一能回答的就是注册那一刻的快照。
         logService.log("REGISTER", "USER", savedUser.getId(), savedUser.getName(),
-                "新用户注册：" + savedUser.getEmail());
+                "新用户注册：" + savedUser.getEmail()
+                        + "；注册审核开关=" + needsApproval
+                        + "（" + (needsApproval ? "落库为待审核，需管理员在用户列表启用" : "已直接启用，注册即可登录") + "）");
         return convertToUserResponse(savedUser);
     }
 
@@ -303,11 +311,35 @@ public class AuthService {
     public UserResponse updateUserStatus(Long id, Boolean enabled) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
-        user.setEnabled(enabled);
+
+        // OP-127 幂等：**先判有没有真的变化，再决定要不要落库与记账**。
+        // 管理员双击按钮、前端重试、或对同一行连点两次，都会走到这里。此前无条件
+        // `save` + 记一条审计 —— 结果是审计表里出现两条一模一样的"启用用户 X"，
+        // 事后按日志复盘时无法区分"真的启用过两次"与"点重了"。审计的价值在于
+        // **每次记录都对应一次真实的状态迁移**，重复记账会直接摧毁这个前提。
+        boolean current = Boolean.TRUE.equals(user.getEnabled());
+        boolean target = Boolean.TRUE.equals(enabled);
+        if (current == target) {
+            log.debug("用户 {} 状态已是 {}，跳过重复的审核/启停操作与审计记账", id, target);
+            return convertToUserResponse(user);
+        }
+
+        user.setEnabled(target);
         User saved = userRepository.save(user);
         logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
-                (enabled ? "启用" : "禁用") + "用户：" + saved.getName() + " (" + saved.getEmail() + ")");
+                (target ? "启用" : "禁用") + "用户：" + saved.getName() + " (" + saved.getEmail() + ")");
         return convertToUserResponse(saved);
+    }
+
+    /**
+     * 待审核用户数（OP-127）。
+     *
+     * <p>这是"注册 → 审核"闭环里**唯一会主动提示管理员**的东西：没有它，待审核用户只存在于
+     * 那张需要主动翻页的列表里，注册量一多就会被忘掉——而这条链路的终点是**用户登不进来**，
+     * 且注册页对他们是明示承诺过"1 个工作日内审核"的。
+     */
+    public long getPendingApprovalCount() {
+        return userRepository.countPendingApproval();
     }
 
     public UserResponse updateUserRole(Long id, String role) {
