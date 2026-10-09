@@ -15,6 +15,8 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
+import com.klearvoy.service.translation.NewsTranslationStore;
+import com.klearvoy.service.translation.TranslationStoreRegistry;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -25,11 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -49,13 +48,16 @@ public class NewsService {
 
     private final NewsRepository repository;
     private final NewsTranslationRepository translationRepository;
+    private final NewsTranslationStore store;
     private final OperationLogService logService;
 
     public NewsService(NewsRepository repository,
                        NewsTranslationRepository translationRepository,
+                       NewsTranslationStore store,
                        OperationLogService logService) {
         this.repository = repository;
         this.translationRepository = translationRepository;
+        this.store = store;
         this.logService = logService;
     }
 
@@ -139,7 +141,7 @@ public class NewsService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("CREATE", "NEWS", saved.getId(), name, "创建新闻：" + name);
         return NewsResponse.fromEntity(saved, translations);
     }
@@ -167,7 +169,7 @@ public class NewsService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("UPDATE", "NEWS", saved.getId(), name, "更新新闻：" + name);
         return NewsResponse.fromEntity(saved, translations);
     }
@@ -186,21 +188,13 @@ public class NewsService {
 
     // ==================== 翻译装载 / 组装 ====================
 
-    /** 批量装载一批新闻的译文行，按 newsId 分组（一次查询，避免列表页 N+1）。 */
+    /**
+     * 批量装载一批新闻的译文行，按 newsId 分组（一次查询，避免列表页 N+1）。
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#loadGrouped}。
+     */
     private Map<Long, Map<String, NewsTranslationResponse>> loadTranslations(Collection<NewsEntity> newsList) {
-        if (newsList == null || newsList.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        List<Long> ids = newsList.stream().map(NewsEntity::getId).filter(Objects::nonNull).toList();
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, Map<String, NewsTranslationResponse>> grouped = new HashMap<>();
-        for (NewsTranslation row : translationRepository.findByNewsIdIn(ids)) {
-            grouped.computeIfAbsent(row.getNews().getId(), k -> new LinkedHashMap<>())
-                    .put(row.getLang(), NewsTranslationResponse.fromEntity(row));
-        }
-        return grouped;
+        return TranslationStoreRegistry.loadGrouped(store, newsList);
     }
 
     private Map<String, NewsTranslationResponse> translationsOf(NewsEntity entity) {
@@ -208,28 +202,16 @@ public class NewsService {
     }
 
     /** 操作日志用的显示名：优先 zh，其次 en。 */
-    private String displayName(Map<String, NewsTranslationResponse> translations) {
-        for (String lang : List.of("zh", "en")) {
-            NewsTranslationResponse entry = translations.get(lang);
-            if (entry != null && entry.getTitle() != null && !entry.getTitle().isBlank()) {
-                return entry.getTitle();
-            }
-        }
-        return "(未命名)";
+    private String displayName(NewsEntity entity) {
+        return TranslationStoreRegistry.displayName(
+                store, Map.of(entity.getId(), translationsOf(entity)), entity.getId());
     }
 
     // ==================== 翻译写入（upsert / 删除）====================
 
     /** 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。 */
     private void validateLangs(Map<String, NewsTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
+        TranslationStoreRegistry.validateLangs(translations);
     }
 
     private boolean hasBlankTitle(Map<String, NewsTranslationRequest> translations, String lang) {
@@ -269,39 +251,10 @@ public class NewsService {
      *   <li>标题非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
      *   <li>标题为空 → 删除该语言行（zh 已在校验阶段拦下，不会走到这里）。</li>
      * </ul>
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
      */
     private void applyTranslations(NewsEntity news, Map<String, NewsTranslationRequest> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return;
-        }
-        Map<String, NewsTranslation> existing = translationRepository.findByNewsId(news.getId())
-                .stream()
-                .collect(Collectors.toMap(NewsTranslation::getLang, t -> t, (a, b) -> a, LinkedHashMap::new));
-
-        for (Map.Entry<String, NewsTranslationRequest> entry : requested.entrySet()) {
-            String lang = entry.getKey();
-            NewsTranslationRequest req = entry.getValue();
-            String title = (req == null || req.getTitle() == null) ? "" : req.getTitle().trim();
-            NewsTranslation row = existing.get(lang);
-
-            if (title.isEmpty()) {
-                if (row != null) {
-                    translationRepository.delete(row);
-                }
-                continue;
-            }
-
-            if (row == null) {
-                row = new NewsTranslation();
-                row.setNews(news);
-                row.setLang(lang);
-                // 手写新增 = 人工内容 = 已校对
-                row.setReviewStatus(ReviewStatus.REVIEWED);
-            }
-            row.setTitle(title);
-            row.setSummary(req.getSummary());
-            row.setContent(req.getContent());
-            translationRepository.save(row);
-        }
+        TranslationStoreRegistry.applyUpsert(store, news, requested);
     }
 }

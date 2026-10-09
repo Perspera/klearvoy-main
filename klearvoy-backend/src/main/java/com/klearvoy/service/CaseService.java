@@ -15,6 +15,8 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.CaseRepository;
 import com.klearvoy.repository.CaseTranslationRepository;
+import com.klearvoy.service.translation.CaseTranslationStore;
+import com.klearvoy.service.translation.TranslationStoreRegistry;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -24,11 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -46,13 +45,16 @@ public class CaseService {
 
     private final CaseRepository repository;
     private final CaseTranslationRepository translationRepository;
+    private final CaseTranslationStore store;
     private final OperationLogService logService;
 
     public CaseService(CaseRepository repository,
                        CaseTranslationRepository translationRepository,
+                       CaseTranslationStore store,
                        OperationLogService logService) {
         this.repository = repository;
         this.translationRepository = translationRepository;
+        this.store = store;
         this.logService = logService;
     }
 
@@ -130,7 +132,7 @@ public class CaseService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, CaseTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("CREATE", "CASE", saved.getId(), name, "创建案例：" + name);
         return CaseResponse.fromEntity(saved, translations);
     }
@@ -152,7 +154,7 @@ public class CaseService {
         applyTranslations(saved, request.getTranslations());
 
         Map<String, CaseTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
+        String name = displayName(saved);
         logService.log("UPDATE", "CASE", saved.getId(), name, "更新案例：" + name);
         return CaseResponse.fromEntity(saved, translations);
     }
@@ -170,21 +172,13 @@ public class CaseService {
 
     // ==================== 翻译装载 / 组装 ====================
 
-    /** 批量装载一批案例的译文行，按 caseId 分组（一次查询，避免列表页 N+1）。 */
+    /**
+     * 批量装载一批案例的译文行，按 caseId 分组（一次查询，避免列表页 N+1）。
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#loadGrouped}。
+     */
     private Map<Long, Map<String, CaseTranslationResponse>> loadTranslations(Collection<CaseEntity> caseList) {
-        if (caseList == null || caseList.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        List<Long> ids = caseList.stream().map(CaseEntity::getId).filter(Objects::nonNull).toList();
-        if (ids.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        Map<Long, Map<String, CaseTranslationResponse>> grouped = new HashMap<>();
-        for (CaseTranslation row : translationRepository.findByCaseIdIn(ids)) {
-            grouped.computeIfAbsent(row.getCaseEntity().getId(), k -> new LinkedHashMap<>())
-                    .put(row.getLang(), CaseTranslationResponse.fromEntity(row));
-        }
-        return grouped;
+        return TranslationStoreRegistry.loadGrouped(store, caseList);
     }
 
     private Map<String, CaseTranslationResponse> translationsOf(CaseEntity entity) {
@@ -192,28 +186,16 @@ public class CaseService {
     }
 
     /** 操作日志用的显示名：优先 zh，其次 en。 */
-    private String displayName(Map<String, CaseTranslationResponse> translations) {
-        for (String lang : List.of("zh", "en")) {
-            CaseTranslationResponse entry = translations.get(lang);
-            if (entry != null && entry.getTitle() != null && !entry.getTitle().isBlank()) {
-                return entry.getTitle();
-            }
-        }
-        return "(未命名)";
+    private String displayName(CaseEntity entity) {
+        return TranslationStoreRegistry.displayName(
+                store, Map.of(entity.getId(), translationsOf(entity)), entity.getId());
     }
 
     // ==================== 翻译写入（upsert / 删除）====================
 
     /** 校验语言白名单：非 10 个受支持语言码 → 400。 */
     private void validateLangs(Map<String, CaseTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
+        TranslationStoreRegistry.validateLangs(translations);
     }
 
     private boolean hasBlankTitle(Map<String, CaseTranslationRequest> translations, String lang) {
@@ -245,38 +227,10 @@ public class CaseService {
 
     /**
      * 按请求里的 translations 做 upsert / 删除。语义与产品/系列/新闻一致（见设计文档 §3.6）。
+     *
+     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
      */
     private void applyTranslations(CaseEntity caseEntity, Map<String, CaseTranslationRequest> requested) {
-        if (requested == null || requested.isEmpty()) {
-            return;
-        }
-        Map<String, CaseTranslation> existing = translationRepository.findByCaseId(caseEntity.getId())
-                .stream()
-                .collect(Collectors.toMap(CaseTranslation::getLang, t -> t, (a, b) -> a, LinkedHashMap::new));
-
-        for (Map.Entry<String, CaseTranslationRequest> entry : requested.entrySet()) {
-            String lang = entry.getKey();
-            CaseTranslationRequest req = entry.getValue();
-            String title = (req == null || req.getTitle() == null) ? "" : req.getTitle().trim();
-            CaseTranslation row = existing.get(lang);
-
-            if (title.isEmpty()) {
-                if (row != null) {
-                    translationRepository.delete(row);
-                }
-                continue;
-            }
-
-            if (row == null) {
-                row = new CaseTranslation();
-                row.setCaseEntity(caseEntity);
-                row.setLang(lang);
-                // 手写新增 = 人工内容 = 已校对
-                row.setReviewStatus(ReviewStatus.REVIEWED);
-            }
-            row.setTitle(title);
-            row.setDescription(req.getDescription());
-            translationRepository.save(row);
-        }
+        TranslationStoreRegistry.applyUpsert(store, caseEntity, requested);
     }
 }

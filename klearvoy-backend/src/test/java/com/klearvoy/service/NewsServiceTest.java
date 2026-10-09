@@ -11,11 +11,12 @@ import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
+import com.klearvoy.service.translation.NewsTranslationStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -53,8 +54,17 @@ class NewsServiceTest {
     @Mock
     private OperationLogService logService;
 
-    @InjectMocks
+    /**
+     * 手工构造优于 {@code @InjectMocks}：翻译行存取器由 mock 仓储现场组装，
+     * 字段注入看不见它，会让服务里那根依赖恒为 null。
+     */
     private NewsService service;
+
+    @BeforeEach
+    void setUpService() {
+        service = new NewsService(repository, translationRepository,
+                new NewsTranslationStore(repository, translationRepository), logService);
+    }
 
     private static NewsEntity news(Long id, String status, LocalDateTime publishedAt) {
         NewsEntity e = new NewsEntity();

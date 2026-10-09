@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.klearvoy.dto.response.TranslationUsage;
+import com.klearvoy.exception.TranslationProviderException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -181,8 +183,8 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
         return new TranslationResult(translations, parseUsage(root.path("usage")));
     }
 
-    private Usage parseUsage(JsonNode usageNode) {
-        return new Usage(
+    private TranslationUsage parseUsage(JsonNode usageNode) {
+        return new TranslationUsage(
                 intOrNull(usageNode, "prompt_tokens"),
                 intOrNull(usageNode, "completion_tokens"),
                 intOrNull(usageNode, "total_tokens"),

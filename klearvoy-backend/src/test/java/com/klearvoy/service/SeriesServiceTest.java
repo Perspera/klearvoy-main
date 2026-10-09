@@ -11,11 +11,12 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.service.translation.SeriesTranslationStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -44,8 +45,17 @@ class SeriesServiceTest {
     @Mock
     private OperationLogService logService;
 
-    @InjectMocks
+    /**
+     * 手工构造优于 {@code @InjectMocks}：翻译行存取器由 mock 仓储现场组装，
+     * 字段注入看不见它，会让服务里那根依赖恒为 null（测试转而对着 NPE 说话）。
+     */
     private SeriesService service;
+
+    @BeforeEach
+    void setUpService() {
+        service = new SeriesService(repository, translationRepository,
+                new SeriesTranslationStore(repository, translationRepository), logService);
+    }
 
     private static Series series(Long id, String slug) {
         Series s = new Series();

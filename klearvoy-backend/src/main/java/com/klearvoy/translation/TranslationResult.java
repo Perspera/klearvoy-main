@@ -1,5 +1,7 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.dto.response.TranslationUsage;
+
 import java.util.Map;
 
 /**
@@ -18,5 +20,5 @@ import java.util.Map;
  */
 public record TranslationResult(
         Map<String, Map<String, Object>> translations,
-        Usage usage) {
+        TranslationUsage usage) {
 }

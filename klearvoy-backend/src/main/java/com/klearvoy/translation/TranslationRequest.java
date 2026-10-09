@@ -12,7 +12,7 @@ import java.util.Map;
  * {@link TranslationResponseValidator} 按对应字段集校验返回。
  *
  * <p>{@code fields} 只包含**有值**的源字段（如描述为 null 时不出现该键）——避免把
- * "无描述"当成"空描述"塞给模型。不可变拷贝由调用方保证（{@link TranslationGenerationService}
+ * "无描述"当成"空描述"塞给模型。不可变拷贝由调用方保证（{@link com.klearvoy.service.TranslationGenerationService}
  * 构造时即用新 map）。
  */
 public record TranslationRequest(
