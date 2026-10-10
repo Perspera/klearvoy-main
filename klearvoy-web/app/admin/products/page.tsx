@@ -5,10 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient, type ProductResponse, type PageResponse } from '@/lib/api';
 import { translationEntry } from '@/lib/translations';
+import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE = 10;
+
+/** 排序项的中文名——与 i18n 里 `products.sort_*` 的 zh 值同字（后台整体尚未接入 i18n）。 */
+const SORT_LABELS: Record<string, string> = { newest: '最新', code: '编码（A–Z）' };
 
 export default function AdminProducts() {
   const router = useRouter();
@@ -23,8 +27,12 @@ export default function AdminProducts() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
-  const [sortBy, setSortBy] = useState('createdAt');
-  const [sortDir, setSortDir] = useState('desc');
+  // 排序：状态存的是白名单**键**（`newest` / `code`），字段名由 lib/products-query 解析。
+  // 那份枚举是「只能按最新/编码排、名称在翻译表里排不了」这条口径的唯一登记处，
+  // 并由 products-query.test.ts 钉住「每个选项的 sortBy 都落在后端 SORTABLE_FIELDS 内」。
+  // 默认 newest = createdAt desc，与后端 @RequestParam 的默认值一致。
+  const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
+  const { sortBy, sortDir } = resolveProductSort(sortValue);
 
   /**
    * 取数走 lib/useAdminFetch（OP-12）。
@@ -77,13 +85,13 @@ export default function AdminProducts() {
 
   const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setPage(0); };
   const handlePageChange = (next: number) => setPage(next);
-  const handleSort = (field: string) => {
-    const newDir = sortBy === field && sortDir === 'asc' ? 'desc' : 'asc';
-    setSortBy(field); setSortDir(newDir); setPage(0);
-  };
 
   const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? new Set(products.map(p => p.id!)) : new Set());
-  const handleSelectOne = (id: number, checked: boolean) => setSelectedIds(prev => { const n = new Set(prev); checked ? n.add(id) : n.delete(id); return n; });
+  const handleSelectOne = (id: number, checked: boolean) => setSelectedIds(prev => {
+    const n = new Set(prev);
+    if (checked) n.add(id); else n.delete(id);
+    return n;
+  });
 
   const handleBatchDelete = async () => { setBatchDeleting(true); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); setSelectedIds(new Set()); setPage(0); reload(); showMsg(`成功删除 ${selectedIds.size} 个产品`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
 
@@ -128,6 +136,16 @@ export default function AdminProducts() {
         <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="all">全部分类</option>
           {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
+        </select>
+        {/* 排序入口。sortBy/sortDir 一直都在取数里，但 ee17650 那次「简化逻辑」重构把唯一的 UI
+            入口删了（handleSort 留着没人调），列表于是永久钉死在 createdAt desc —— 用户侧看不出
+            任何差别，因为列表压根没有排序按钮。选项直接来自 PRODUCT_SORT_OPTIONS（见文件头的
+            import）：历史 UI 上那个「名称」键（nameCn）已经没有对应字段了（产品名在
+            translations 里），恢复它只会被后端静默回退成 createdAt。 */}
+        <select value={sortValue} onChange={e => { setSortValue(e.target.value); setPage(0); }} aria-label="排序" className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+          {PRODUCT_SORT_OPTIONS.map(option => (
+            <option key={option.value} value={option.value}>{SORT_LABELS[option.value] ?? option.value}</option>
+          ))}
         </select>
         <button type="submit" className="px-5 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>搜索</button>
         {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); setPage(0); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}

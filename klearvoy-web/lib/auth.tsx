@@ -77,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     boot();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -119,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         logout();
       }
-    } catch (error) {
+    } catch {
       logout();
     }
   };
