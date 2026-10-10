@@ -39,8 +39,14 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+/**
+ * `push` 提到模块作用域（`vi.hoisted`）：搜索是"真实导航改写 URL"，要断言它收到了目标地址，
+ * 就必须在测试里拿到**同一个** spy——写在工厂函数里的话，每次调用都是新的 `vi.fn()`，断言不到。
+ */
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
 }));
 
 vi.mock('next/image', () => ({
@@ -207,5 +213,47 @@ describe('ProductsClient 折叠次要筛选', () => {
     fireEvent.click(button);
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('#products-more-filters')).toBeNull();
+  });
+});
+
+/**
+ * 产品页搜索入口的**存在性守卫**。
+ *
+ * 为什么值得一个测试：4c59625（"新增折叠式更多筛选"那个提交）把整块搜索表单删掉了，只留下
+ * `submitSearch` 这个再没人调用的函数，以及 10 个语言包里已无人引用的 `searchLabel` /
+ * `searchPlaceholder` / `searchSubmit`——页面照常渲染、构建照常通过、i18n 键照样"全语言齐全"，
+ * **没有任何门禁会红**。当时唯一能发现的方式就是打开页面看一眼，或者像这里一样断言"搜索框必须在"。
+ */
+describe('ProductsClient 搜索入口', () => {
+  afterEach(() => {
+    cleanup();
+    pushMock.mockClear();
+  });
+
+  it('产品列表为空（含搜不到结果）时搜索框仍在，而"显示 X/Y 款 + 排序"收起', () => {
+    const { container } = render(<ProductsClient {...base} page={1} search="sofa" />);
+
+    // 搜索必须还在：搜不到结果时用户正是要靠它改词，藏起来就只能改地址栏。
+    expect(container.querySelector('form[role="search"]')).not.toBeNull();
+    const input = container.querySelector<HTMLInputElement>('input[name="search"]');
+    expect(input?.id).toBe('products-search');
+    // 输入框用 key + defaultValue 跟随 URL（非受控），当前搜索词应回填进去。
+    expect(input?.defaultValue).toBe('sofa');
+    // 空列表时"显示 X/Y 款"与排序没有意义，仍不渲染。
+    expect(container.querySelector('#products-sort')).toBeNull();
+  });
+
+  it('提交搜索走真实导航：push 收到 trim 后的 search 参数', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+    const form = container.querySelector('form[role="search"]');
+    const input = container.querySelector<HTMLInputElement>('input[name="search"]');
+    if (!form || !input) throw new Error('未找到搜索表单或输入框');
+
+    fireEvent.change(input, { target: { value: '  sofa  ' } });
+    fireEvent.submit(form);
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    // 前后空格要 trim 掉：否则 URL 里留 %20，服务端的 LIKE 查询也会带上空格。
+    expect(String(pushMock.mock.calls[0]?.[0])).toContain('search=sofa');
   });
 });
