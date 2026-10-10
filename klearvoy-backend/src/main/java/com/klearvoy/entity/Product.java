@@ -20,7 +20,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Product {
-    
+
     @Id
     @EqualsAndHashCode.Include
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,7 +30,7 @@ public class Product {
     @Version
     @Column(nullable = false)
     private Long version;
-    
+
     @Column(name = "company_code", unique = true, nullable = false, length = 50)
     private String companyCode;
 
@@ -41,7 +41,7 @@ public class Product {
      */
     @Column(name = "sht_model", length = 50)
     private String shtModel;
-    
+
     // 产品名称与描述已迁到翻译表 product_translations（V7 建表 / V8 搬迁）：
     // 一行 = 一个产品的一种语言，含 name/description/review_status。
     // 这里**不再**保留 name_cn/name_en（删掉后所有旧口径 getNameCn()/p.nameCn 都变成
@@ -50,10 +50,10 @@ public class Product {
 
     @Column(name = "installation_method", nullable = false, length = 50)
     private String installationMethod;
-    
+
     @Column(nullable = false, length = 50)
     private String material;
-    
+
     /**
      * 结构系列（可空；2026 导入源无结构系列信息 → NULL）。与风格系列 {@link #style}、
      * 类目 {@link #category} 三者正交。**不新建"其他"占位系列**：缺失即 NULL + {@link #needsReview}，
@@ -79,13 +79,13 @@ public class Product {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "style_id")
     private ProductStyle style;
-    
+
     @Column(name = "subtype", length = 50)
     private String subtype;
-    
+
     @Column(nullable = false, length = 20)
     private String status = "正常";
-    
+
     @Column(nullable = false, length = 50)
     private String creator;
 
@@ -95,10 +95,10 @@ public class Product {
      */
     @Column(name = "needs_review", nullable = false)
     private Boolean needsReview = false;
-    
+
     @Column(columnDefinition = "TEXT")
     private String remark;
-    
+
     @Column(name = "image_path", length = 500)
     private String imagePath;
 
@@ -107,15 +107,15 @@ public class Product {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
-    
+
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
-    
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
     }
-    
+
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
