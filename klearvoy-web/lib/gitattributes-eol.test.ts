@@ -57,10 +57,23 @@ const PINNED_LF_PATHS: { pattern: string; guardedBy: string }[] = [
       'lib/video-captions.test.ts 逐字节比对 + 断言 endsWith(\'\\n\\n\')（WebVTT 要求空行结尾）；' +
       'CRLF 会让末尾变成 \\r\\n\\r\\n、断言为假',
   },
+  {
+    pattern: 'deploy/**',
+    guardedBy:
+      '整目录：这里的文本就是"操作员从 Windows 工作区搬到 Linux"那批 —— harden-server.sh 以 root ' +
+      '执行、env.prod.example / klearvoy-backend.service 被手工复制成 Linux 侧配置，' +
+      'CRLF 报 $\'\\r\': command not found 或给配置值带上尾随 \\r；' +
+      '顺带一个直接代价：CRLF 工作区副本会让本机 shellcheck / bash -n 假红（CI 是绿的）',
+  },
+  {
+    pattern: 'scripts/**',
+    guardedBy:
+      'CI 与本机 Git Bash 都直接执行这批脚本（.sh / .py）；CRLF 报 $\'\\r\': command not found',
+  },
 ];
 
-/** 防空转下限：登记表被清空/被破坏时判失败，而不是"没有违规"。 */
-const MIN_PINNED = 5;
+/** 防空转下限：登记表被清空/被破坏时判失败，而不是"没有违规"。与当前条数同步，删一条即红。 */
+const MIN_PINNED = 7;
 
 const REPO_ROOT = join(PROJECT_ROOT, '..');
 const GITATTRIBUTES = join(REPO_ROOT, '.gitattributes');
