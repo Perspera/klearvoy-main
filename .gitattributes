@@ -35,3 +35,33 @@ scripts/verify-migrations.sh text eol=lf
 # 2026-09-29 提交 `aa8f032` 后由 `git commit` 的 "LF will be replaced by CRLF" 提示发现。
 # 整个 captions 目录一并钉住：将来加语言/加视频都是同族文件。
 klearvoy-web/public/assets/videos/captions/** text eol=lf
+
+# 同一政策的第三例：把**整个 `deploy/` 与 `scripts/`** 钉住，而不是继续逐个文件加。
+#
+# 触发点（2026-10-10）：本机跑 shellcheck 时 `deploy/harden-server.sh` 报 SC1017
+# "Literal carriage return"（**error 级**，会让 shellcheck 退出码变 2），而同一批的
+# `deploy/release.sh` 干净。差别不在文件内容，只在上面那两行规则：Git 索引里两者都是 LF，
+# 但 `core.autocrlf=true` 的 Windows 工作区只有被 pin 过的那个还是 LF。
+# `git ls-files --eol deploy/` 的现场正是如此 —— `i/lf w/lf` 只有 release.sh，
+# 其余（harden-server.sh / nginx/klearvoy.conf / systemd/klearvoy-backend.service /
+# env.prod.example / local.env.example / tests/*.sh / release.ps1）都是 `i/lf w/crlf`。
+# 顺带一个直接代价：本机的 shellcheck 与 `bash -n` 在这类文件上会**假红**，
+# 而 CI（Linux 检出）是绿的 —— 与第 34 行那句"只在作者机器上成立的绿比没有守卫更糟"
+# 是同一枚硬币的另一面：**只在作者机器上成立的红**同样会让人不再相信门禁。
+#
+# 为什么 `deploy/` 整目录值得钉：这里的文本就是"操作员从 Windows 工作区直接搬到 Linux"
+# 的那批。harden-server.sh 以 root 执行（建低权用户、换 systemd 单元、改 sshd_config），
+# 带 CRLF 在 Linux 上报 `$'\r': command not found`；env.prod.example 被手工复制成
+# `deploy/env.prod` 后，`DOMAIN=...` 的值会带一个尾随 `\r`（而报错完全不指向行尾）；
+# `klearvoy-backend.service` 的 `ExecStart=` 同理。
+# `scripts/` 一并钉住：CI 与本机 Git Bash 都直接执行这批脚本（.sh / .py），将来加脚本同族。
+#
+# 两个"会不会弄坏"的疑问都实测过：① `text eol=lf` 不动 BOM，check-script-encoding.mjs 的
+# 判据照旧；② LF-only 的 .ps1 在 PowerShell 5.1 下既**能执行**（`powershell -File` exit 0），
+# 解析结果也与 CRLF 版逐项相同（release.ps1 转 LF 后仍是 tokens=4765 / errors=0）。
+# 索引侧本来就全是 LF，所以这条规则只改**检出**行为，不改仓库内容。
+#
+# 注意：这两个目录内目前全是文本。将来若放入二进制资产，应把那类改成显式扩展名规则
+# （`text` 属性会被 Git 当作文本做行尾归一，对二进制是破坏性的）。
+deploy/** text eol=lf
+scripts/** text eol=lf
