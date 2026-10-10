@@ -8,6 +8,7 @@ import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
+import com.klearvoy.entity.User;
 import com.klearvoy.service.CustomUserDetailsService;
 import com.klearvoy.service.FileService;
 import com.klearvoy.util.JwtUtils;
@@ -21,8 +22,14 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -31,8 +38,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.mockito.Mockito.when;import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -80,19 +86,40 @@ public class FileControllerTest {
     }
 
     @Test
-    @DisplayName("单文件上传")
+    @DisplayName("单文件上传：上传者取自认证主体，而非请求参数")
     @WithMockUser(roles = "ADMIN")
     void testUploadFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
-        when(fileService.uploadFile(any(), eq("products"), eq("123"), eq(1L), eq("Admin"), eq(false))).thenReturn(testFileResponse);
+        when(fileService.uploadFile(any(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false))).thenReturn(testFileResponse);
 
         mockMvc.perform(multipart("/api/files/upload").file(file)
                 .param("businessType", "products").param("businessId", "123")
-                .param("uploaderId", "1").param("uploaderName", "Admin").with(csrf()))
+                .with(adminPrincipal(7L, "真管理员")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("文件上传成功"))
                 .andExpect(jsonPath("$.data.id").value(1));
+
+        verify(fileService).uploadFile(any(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false));
+    }
+
+    @Test
+    @DisplayName("单文件上传：请求参数伪造上传者被忽略（留痕不可伪造）")
+    @WithMockUser(roles = "ADMIN")
+    void testUploadFile_uploaderParamsIgnored() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
+        when(fileService.uploadFile(any(), eq("products"), any(), any(), any(), eq(false))).thenReturn(testFileResponse);
+
+        // 攻击面：上传者身份过去是 @RequestParam，任何 ADMIN 都能写成别人。现在这两个参数
+        // 已从端点签名移除，即便客户端仍然发上来也必须被忽略，落到认证主体上。
+        mockMvc.perform(multipart("/api/files/upload").file(file)
+                .param("businessType", "products")
+                .param("uploaderId", "999").param("uploaderName", "被冒名者")
+                .with(adminPrincipal(7L, "真管理员")).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(fileService).uploadFile(any(), eq("products"), any(), eq(7L), eq("真管理员"), eq(false));
+        verify(fileService, never()).uploadFile(any(), any(), any(), eq(999L), eq("被冒名者"), anyBoolean());
     }
 
     @Test
@@ -102,14 +129,32 @@ public class FileControllerTest {
         MockMultipartFile f1 = new MockMultipartFile("files", "a.jpg", MediaType.IMAGE_JPEG_VALUE, "a".getBytes());
         MockMultipartFile f2 = new MockMultipartFile("files", "b.jpg", MediaType.IMAGE_JPEG_VALUE, "b".getBytes());
         BatchUploadResponse br = new BatchUploadResponse(2, 0, Arrays.asList(testFileResponse, testFileResponse), Arrays.asList());
-        when(fileService.batchUpload(anyList(), eq("products"), eq("123"), eq(1L), eq("Admin"), eq(false))).thenReturn(br);
+        when(fileService.batchUpload(anyList(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false))).thenReturn(br);
 
         mockMvc.perform(multipart("/api/files/batch-upload").file(f1).file(f2)
                 .param("businessType", "products").param("businessId", "123")
-                .param("uploaderId", "1").param("uploaderName", "Admin").with(csrf()))
+                .with(adminPrincipal(7L, "真管理员")).with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.successCount").value(2));
+
+        verify(fileService).batchUpload(anyList(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false));
+    }
+
+    @Test
+    @DisplayName("单文件上传：认证主体不是本项目 User 时留痕为空（不回落成伪造值）")
+    @WithMockUser(roles = "ADMIN")
+    void testUploadFile_principalNotAppUser_uploaderStaysNull() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
+        when(fileService.uploadFile(any(), eq("products"), any(), any(), any(), eq(false))).thenReturn(testFileResponse);
+
+        mockMvc.perform(multipart("/api/files/upload").file(file)
+                .param("businessType", "products")
+                .param("uploaderId", "999").param("uploaderName", "被冒名者")
+                .with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(fileService).uploadFile(any(), eq("products"), any(), isNull(), isNull(), eq(false));
     }
 
     @Test
@@ -219,5 +264,36 @@ public class FileControllerTest {
         mockMvc.perform(delete("/api/files/1").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    /**
+     * 把 {@code com.klearvoy.entity.User} 作为认证主体放进请求的安全上下文。
+     *
+     * <p>{@code @WithMockUser} 造的主体质类是 Spring 自己的 {@code User}（不是本项目的实体），
+     * 而上传留痕要求"从认证主体取 id/name"——用 {@code @WithMockUser} 的话主体类型对不上，
+     * 取到的是 null，测试就永远测不出真实行为。所以本方法在 {@code @WithMockUser} 已建立的
+     * 认证之上**只替换 principal**：认证、权限、{@code @PreAuthorize} 全照旧，改的只是主体对象，
+     * 与生产里 {@code JwtAuthenticationFilter} 塞进真 {@code User} 的形状一致。
+     */
+    private static RequestPostProcessor adminPrincipal(Long id, String name) {
+        return request -> {
+            User user = new User();
+            user.setId(id);
+            user.setName(name);
+            user.setEmail("uploader@example.com");
+            user.setRole("ADMIN");
+            user.setEnabled(true);
+            user.setTokenVersion(0L);
+
+            Authentication existing = SecurityContextHolder.getContext().getAuthentication();
+            Authentication replacement = UsernamePasswordAuthenticationToken.authenticated(
+                    user,
+                    existing == null ? null : existing.getCredentials(),
+                    List.of(new SimpleGrantedAuthority("ROLE_ADMIN"), new SimpleGrantedAuthority("ROLE_USER")));
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(replacement);
+            SecurityContextHolder.setContext(context);
+            return request;
+        };
     }
 }
