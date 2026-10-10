@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import { useFocusTrap } from './useFocusTrap';
 
 function Harness({ isOpen, withOpener = true }: { isOpen: boolean; withOpener?: boolean }) {

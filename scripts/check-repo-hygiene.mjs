@@ -65,6 +65,9 @@ const PRIVATE_KEY_NAMES = [
   /\.pem$/, /\.pfx$/, /\.p12$/, /\.jks$/, /\.keystore$/,
 ];
 
+/** 本脚本自身的仓库相对路径（用于内容扫描时跳过自己，见 checkFile）。 */
+const SELF_PATH = 'scripts/check-repo-hygiene.mjs';
+
 function parseArgs(argv) {
   const opts = { maxKb: DEFAULT_MAX_KB, selfTest: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -126,7 +129,10 @@ function checkFile(file, opts) {
 
   if (isBinary(file)) return problems;
 
-  // 私钥内容（文本文件里嵌的 PEM）
+  // 私钥内容（文本文件里嵌的 PEM）。**跳过本脚本自身**：下面的 PRIVATE_KEY_HEADERS
+  // 字面量里就有 PEM 头，不排除的话门禁会把自己判成违规。
+  if (file === SELF_PATH) return problems;
+
   const text = buf.toString('utf8');
   const header = PRIVATE_KEY_HEADERS.find((h) => text.includes(h));
   if (header) {
