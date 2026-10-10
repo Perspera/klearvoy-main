@@ -259,17 +259,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # scripts/verify-migrations.sh 是本 job 之外**唯一**会被执行的 shell 入口：migration-verify
+      # job 用它空库建全 V1~Vn + `ddl-auto=validate`。但它此前从未被 `bash -n` 或 shellcheck 看过
+      # —— 真出语法/引号类错误的唯一暴露时机就是「上线前那次迁移窗口」，而那正是最不该出错的时刻。
       - name: bash 语法检查
         run: |
           bash -n deploy/release.sh
           bash -n deploy/harden-server.sh
+          bash -n scripts/verify-migrations.sh
 
       # ubuntu-latest runner 一般已预装 shellcheck；兜底装一次。
       - name: 确保 shellcheck 可用
         run: command -v shellcheck || sudo apt-get install -y shellcheck
 
+      # verify-migrations.sh 与另两个脚本同档（-S warning）：它同样"只在关键时刻被真人跑一次"，
+      # 而非每日执行 —— 这类脚本的缺陷最容易一路潜伏到最贵的时刻。
       - name: shellcheck（-S warning）
-        run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh
+        run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh scripts/verify-migrations.sh
+
+      # release.ps1 的**语法**门禁。下面两个 check-ps-*.mjs 自述是启发式（自己按括号配平 / 正则
+      # 扫源码，**不引 PowerShell 解析器**），`bash -n` 又只覆盖 .sh —— 于是 `deploy/release.ps1`
+      # （全仓唯一被跟踪的 .ps1、Windows 上线入口）此前**从未被任何解析器读过**。该文件自己的
+      # 注释（OP-108）记着一次真实教训：坏编码会**吃掉行尾换行**，把下一行语句并进上一行注释，
+      # 那行代码静默不执行，而启发式判据的 parse_errors 仍是 0。
+      # 这里用真解析器。⚠️ `shell: pwsh` 是本 job 唯一依赖 runner 预装 PowerShell 的步骤
+      # （ubuntu-latest 自带 PowerShell 7）：缺 pwsh 会**步骤直接失败**而不是静默跳过 —— 静默
+      # 跳过的门禁等于没有门禁。`Resolve-Path` 对文件缺失同样直接抛错，不会"空着跑过"。
+      - name: release.ps1 语法解析（pwsh Parser）
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = 'deploy/release.ps1'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path -LiteralPath $path).Path, [ref]$tokens, [ref]$errors)
+          if ($null -eq $ast) { throw ('解析 ' + $path + ' 未产出 AST，门禁失效') }
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object {
+              Write-Output ($path + ':' + $_.Extent.StartLineNumber + ':' + $_.Extent.StartColumnNumber + ' ' + $_.Message)
+            }
+            throw ($path + ' 有 ' + $errors.Count + ' 处语法错误')
+          }
+          Write-Output ('OK ' + $path + ' 解析通过（token ' + $tokens.Count + ' 个、0 语法错误）')
 
       # 只测纯逻辑（env 解析 / 版本号 / usage 行范围防漂移）——不碰 cmd.exe、不连服务器。
       # 2026-09-24 起还含 OP-109 的**行为化**断言：桩掉 `check_pending_migrations`，直接调
