@@ -388,36 +388,61 @@ export default function ProductsClient({
       {/* Products — 2-col zig-zag (taste-skill: NO 3-col) */}
       <section className="bg-white py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          {/* 标题行：左标题，右"显示 X/Y 款 + 排序"。 */}
-          <div className="mb-8 flex flex-col gap-4 border-b border-zinc-100 pb-6 sm:flex-row sm:items-end sm:justify-between">
+          {/* 标题行：左标题，右侧"搜索 + 显示 X/Y 款 + 排序"。
+              搜索框**不受 `products.length > 0` 约束**：搜不到结果时用户正是要靠它改词，
+              与"显示 X/Y 款"一起藏起来会让人只能改地址栏才能恢复。 */}
+          <div className="mb-8 flex flex-col gap-4 border-b border-zinc-100 pb-6 lg:flex-row lg:items-end lg:justify-between">
             <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('products.heading')}</h2>
-            {products.length > 0 && (
-              <div className="flex shrink-0 flex-wrap items-center gap-3">
-                <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
-                  {t('products.showing', {
-                    shown: formatCount(products.length, lang),
-                    total: formatCount(totalElements, lang),
-                  })}
-                </p>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="products-sort" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-                    {t('products.sortLabel')}
-                  </label>
-                  <select
-                    id="products-sort"
-                    value={sort}
-                    onChange={(event) => go({ sort: event.target.value })}
-                    className="min-h-11 rounded-2xl border border-zinc-200 bg-white px-3 pe-8 text-sm text-zinc-900"
-                  >
-                    {PRODUCT_SORT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(`products.sort_${option.value}`)}
-                      </option>
-                    ))}
-                  </select>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+              {/* 搜索。图标与 placeholder 取 zinc-500 而非 zinc-400：两者都压在 `bg-white` 的输入框上，
+                  zinc-400 落白底只有 2.56:1（低于 WCAG AA 文本 4.5:1）。v2.15 修 DownloadClient
+                  同类问题时漏了这一处，现由 lib/design.test.ts 的「浅底不用 zinc-400」守卫兜住。 */}
+              <form role="search" onSubmit={submitSearch} className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+                <label htmlFor="products-search" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {t('products.searchLabel')}
+                </label>
+                <div className="relative flex-1">
+                  <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    key={search}
+                    id="products-search"
+                    name="search"
+                    type="search"
+                    defaultValue={search}
+                    placeholder={t('products.searchPlaceholder')}
+                    className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-500"
+                  />
                 </div>
-              </div>
-            )}
+                <button type="submit" className="btn-primary shrink-0">{t('products.searchSubmit')}</button>
+              </form>
+              {products.length > 0 && (
+                <div className="flex shrink-0 flex-wrap items-center gap-3">
+                  <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
+                    {t('products.showing', {
+                      shown: formatCount(products.length, lang),
+                      total: formatCount(totalElements, lang),
+                    })}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="products-sort" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+                      {t('products.sortLabel')}
+                    </label>
+                    <select
+                      id="products-sort"
+                      value={sort}
+                      onChange={(event) => go({ sort: event.target.value })}
+                      className="min-h-11 rounded-2xl border border-zinc-200 bg-white px-3 pe-8 text-sm text-zinc-900"
+                    >
+                      {PRODUCT_SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {t(`products.sort_${option.value}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* 分项清除：允许只撤掉其中一个条件。 */}
