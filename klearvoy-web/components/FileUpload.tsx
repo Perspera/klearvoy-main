@@ -137,7 +137,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
     for (let i = 0; i < selectedFiles.length; i++) {
       const file = selectedFiles[i];
-      
+
       if (files.length + newFiles.length >= maxFiles) {
         onUploadError?.(`${t('upload.maxFiles')} ${maxFiles} ${t('upload.files')}`);
         break;
@@ -292,7 +292,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           onChange={handleFileInputChange}
           className="hidden"
         />
-        
+
         <div className="flex flex-col items-center gap-3">
           <div
             className="w-12 h-12 rounded-full flex items-center justify-center"
@@ -300,7 +300,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           >
             <CloudUpload size={24} style={{ color: isDragging ? 'var(--admin-cyan)' : 'var(--admin-text-muted)' }} />
           </div>
-          
+
           <div>
             <p className="text-base font-medium" style={{ color: 'var(--admin-text-secondary)' }}>
               {t('upload.dragHere')} <span style={{ color: 'var(--admin-cyan)' }}>{t('upload.clickToUpload')}</span>

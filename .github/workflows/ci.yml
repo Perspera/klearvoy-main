@@ -11,6 +11,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# 最小权限：GITHUB_TOKEN 默认按仓库设置可能带写权限，而本流水线只读代码、
+# 不改仓库状态。显式收成 contents:read，任一 job 若将来需要额外权限，
+# 在那个 job 上单独声明——把提权写成一处显式决定，而不是全局默认。
+permissions:
+  contents: read
+
 jobs:
   backend:
     name: 后端测试 (JDK 21 + Maven)
@@ -257,6 +263,15 @@ jobs:
       # 同样是零依赖脚本，不需要 npm ci。
       - name: 迁移幂等性
         run: node scripts/check-migration-idempotency.mjs
+
+      # `.pre-commit-config.yaml` 的 check-added-large-files / detect-private-key /
+      # end-of-file-fixer / trailing-whitespace 四个钩子此前**只在本机生效**：没装
+      # pre-commit 的机器（以及 CI 本身）完全不检查。本仓库已经有 >2MB 的素材文件被
+      # 跟踪，说明这条防线实际上是敞开的——大文件一旦入仓就很难干净移除，因为历史
+      # 还在。这里用零依赖 node 脚本复刻同样的四类检查，让门禁既在本机也在 CI 成立。
+      - name: 仓库卫生（大文件 / 私钥 / 文件末尾 / 行尾空白）
+        run: node scripts/check-repo-hygiene.mjs --self-test && node scripts/check-repo-hygiene.mjs
+
 
   # deploy/ 下的上线脚本有 ~1900 行，此前零测试。这里加"能在无 cmd.exe、无真服务器的
   # 前提下跑"的四道门禁：语法、shellcheck、release.sh 与 harden-server.sh 的纯逻辑单测。

@@ -81,8 +81,8 @@ const Footer: React.FC = () => {
             <ul className="space-y-3">
               {quickLinks.map((link) => (
                 <li key={link.name}>
-                  <Link 
-                    href={link.href} 
+                  <Link
+                    href={link.href}
                     className="text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer text-sm"
                   >
                     {link.name}
@@ -97,8 +97,8 @@ const Footer: React.FC = () => {
             <ul className="space-y-3">
               {productLinks.map((link) => (
                 <li key={link.name}>
-                  <Link 
-                    href={link.href} 
+                  <Link
+                    href={link.href}
                     className="text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer text-sm"
                   >
                     {link.name}

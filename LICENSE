@@ -1,0 +1,60 @@
+Klearvoy 专有软件许可协议
+
+版权所有 (c) 2026 Klearvoy。保留所有权利。
+
+本仓库（包括但不限于源代码、文档、设计稿、图片、视频、目录册及其它一切内容，
+以下合称"本软件"）为 Klearvoy 的专有财产，受著作权法及国际著作权条约保护。
+
+未经 Klearvoy 事先书面许可，任何个人或组织不得：
+
+  1. 复制、分发、公开传播或以其它方式向第三方提供本软件或其任何部分；
+  2. 修改、翻译、演绎、反向工程、反编译或反汇编本软件；
+  3. 将本软件或其任何部分用于商业目的，或将其并入其它产品或服务；
+  4. 移除、遮蔽或篡改本软件中的任何著作权声明、商标或其它权利标识。
+
+本软件按"现状"提供，不附带任何明示或默示的担保，包括但不限于对适销性、
+特定用途适用性及不侵权的担保。在任何情况下，Klearvoy 均不对因本软件或
+本软件的使用或其它处置而产生的任何索赔、损害或其它责任承担责任，
+无论是在合同诉讼、侵权诉讼或其它诉讼中。
+
+本仓库中出现的第三方开源组件依其各自的许可证条款授权，相关条款见各组件的
+许可证文件及 klearvoy-backend/pom.xml、klearvoy-web/package.json 中的依赖声明。
+本协议不改变这些第三方组件的授权条件。
+
+如需取得本软件的使用许可，请联系 Klearvoy。
+
+---
+
+Klearvoy Proprietary Software License
+
+Copyright (c) 2026 Klearvoy. All rights reserved.
+
+This repository (including but not limited to source code, documentation, designs,
+images, videos, catalogs and all other content, collectively the "Software") is the
+proprietary property of Klearvoy and is protected by copyright law and international
+copyright treaties.
+
+No individual or organization may, without the prior written permission of Klearvoy:
+
+  1. copy, distribute, publicly transmit, or otherwise make the Software or any part
+     of it available to any third party;
+  2. modify, translate, create derivative works of, reverse engineer, decompile or
+     disassemble the Software;
+  3. use the Software or any part of it for commercial purposes, or incorporate it
+     into any other product or service;
+  4. remove, obscure or alter any copyright notice, trademark or other proprietary
+     rights notice in the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL KLEARVOY BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+Third-party open source components appearing in this repository are licensed under
+their own terms, as declared in their respective license files and in
+klearvoy-backend/pom.xml and klearvoy-web/package.json. This agreement does not alter
+the licensing conditions of those third-party components.
+
+To obtain a license to use the Software, please contact Klearvoy.
