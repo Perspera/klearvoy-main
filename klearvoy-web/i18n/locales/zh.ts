@@ -253,6 +253,7 @@ export default {
     metaDescription: '为家具与室内设计项目提供五金解决方案——Klearvoy 的铰链、拉手、抽屉滑轨与衣柜五金，支持定制表面处理。',
     heading: '优质五金解决方案',
     allProducts: '全部产品',
+    moreFilters: '更多筛选',
     customizeAvailable: '可定制',
     customize: '定制',
     getQuote: '获取报价',

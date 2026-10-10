@@ -255,6 +255,7 @@ export default {
     metaDescription: 'Soluções de ferragens para projetos de mobiliário e design de interiores: dobradiças, puxadores, corrediças e ferragens de armário da Klearvoy.',
     heading: 'Soluções Premium de Ferragens',
     allProducts: 'Todos os Produtos',
+    moreFilters: 'Mais Filtros',
     customizeAvailable: 'PERSONALIZAÇÃO DISPONÍVEL',
     customize: 'PERSONALIZAR',
     getQuote: 'SOLICITAR COTAÇÃO',

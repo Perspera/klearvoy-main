@@ -255,6 +255,7 @@ export default {
     metaDescription: 'Rozwiązania okuciowe do projektów meblowych i wnętrzarskich — zawiasy, uchwyty, prowadnice i okucia szafowe od Klearvoy, z indywidualnymi wykończeniami.',
     heading: 'Najwyższej jakości okucia',
     allProducts: 'Wszystkie produkty',
+    moreFilters: 'Więcej filtrów',
     customizeAvailable: 'DOSTĘPNA PERSONALIZACJA',
     customize: 'PERSONALIZUJ',
     getQuote: 'ZAPYTAJ O WYCENĘ',
