@@ -32,8 +32,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code stableSort(...)} 内联进了调用（见 {@code ProductController#queryProducts}）。
  *
  * <p><b>不覆盖什么</b>：非分页边界的排序（如 {@code ContactService#getAllContactsForExport}
- * 的整表导出、{@code ProductService} 里的 {@code Pageable.unpaged()} 内部取数）不扫——
- * 没有页边界就没有"重复 / 漏行"，加兜底键只是让导出顺序更确定，不属本守卫的职责。
+ * 的整表导出）不扫——没有页边界就没有"重复 / 漏行"，加兜底键只是让导出顺序更确定，
+ * 不属本守卫的职责。（产品 CSV 导出原先靠 {@code Pageable.unpaged()} 整表取数，也在此列；
+ * 它已改为分块分页，故现在同样受本守卫约束。）
  *
  * <p><b>扫不到源码时故意报错而不是跳过</b>：静默跳过等于守卫失效，而失效的守卫比没有守卫
  * 更危险——它给出虚假的安全感。
