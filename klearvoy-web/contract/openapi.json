@@ -1276,23 +1276,6 @@
           },
           {
             "in": "query",
-            "name": "uploaderId",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploaderName",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "sensitive",
             "required": false,
             "schema": {
@@ -1333,23 +1316,6 @@
           {
             "in": "query",
             "name": "businessId",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploaderId",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploaderName",
             "required": false,
             "schema": {
               "type": "string"
