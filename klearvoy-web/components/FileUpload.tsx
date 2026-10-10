@@ -314,7 +314,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
       {files.length > 0 && (
         <div className="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {files.map((file, index) => (
+          {files.map((file, _index) => (
             <div
               key={file.uid}
               className="relative group rounded-2xl overflow-hidden transition-shadow"

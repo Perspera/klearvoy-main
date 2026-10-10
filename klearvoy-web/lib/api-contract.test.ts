@@ -259,7 +259,7 @@ export function normalizeEndpoint(raw: string): string {
   return noQuery
     .replace(
       /\$\{([^}]*)\}/g,
-      (match: string, expr: string, offset: number, full: string) =>
+      (_match: string, expr: string, offset: number, full: string) =>
         offset > 0 && full[offset - 1] === '/' ? `{${paramName(expr)}}` : '',
     )
     .trim();
