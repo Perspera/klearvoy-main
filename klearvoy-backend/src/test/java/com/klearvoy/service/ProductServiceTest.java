@@ -94,15 +94,21 @@ public class ProductServiceTest {
     @BeforeEach
     void setUpProductService() {
         translationStore = new ProductTranslationStore(productRepository, translationRepository);
-        productService = new ProductService(productRepository, translationRepository, translationStore,
-                seriesRepository, seriesTranslationRepository,
+        // 只读查询与装配链已抽到 ProductQueryService；写路径通过它回响应，故与 ProductService 共用同一批 mock。
+        productQueryService = new ProductQueryService(productRepository, translationStore,
+                seriesTranslationRepository,
                 productMaterialRepository, productFinishRepository, productVariantRepository,
                 productImageRepository,
                 productCategoryTranslationRepository, productStyleTranslationRepository,
                 surfaceFinishTranslationRepository,
+                dictLookupService);
+        productService = new ProductService(productRepository, translationRepository, translationStore,
+                seriesRepository,
+                productMaterialRepository, productFinishRepository, productVariantRepository,
+                productImageRepository,
                 productCategoryRepository, productStyleRepository,
                 materialRepository, surfaceFinishRepository,
-                dictLookupService, logService, ossCleanupService);
+                logService, ossCleanupService, productQueryService);
     }
 
     @Mock
@@ -154,6 +160,12 @@ public class ProductServiceTest {
     private OssCleanupService ossCleanupService;
 
     private ProductService productService;
+
+    /**
+     * 只读查询服务：**手工构造**，与 {@code productService} 共用同一批 mock 仓储，
+     * 因此 {@code productService} 的读方法委托过去后，{@code verify(productRepository)} 类断言口径不变。
+     */
+    private ProductQueryService productQueryService;
 
     private Product productWithImages(Long id) {
         Product p = new Product();
