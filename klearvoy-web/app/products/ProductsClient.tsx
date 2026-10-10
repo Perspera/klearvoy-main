@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -19,7 +20,7 @@ import {
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
-import { ChevronEnd, ChevronStart, Cube, MagnifyingGlass, Warning, XMark } from '@/components/icons';
+import { ChevronDown, ChevronEnd, ChevronStart, Cube, MagnifyingGlass, Sliders, Warning, XMark } from '@/components/icons';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
@@ -101,6 +102,18 @@ export default function ProductsClient({
   const router = useRouter();
   const lang = i18n.language;
 
+  // 折叠次要筛选（6 维）：只有用户点开时才铺开，首屏只留搜索 + 排序 + 类目。
+  // URL 里已带次要筛选时初始展开，让用户一眼看到上下文。
+  const [showMoreFilters, setShowMoreFilters] = useState(
+    activeSeries !== null ||
+      activeStyle !== null ||
+      activeMaterial.length > 0 ||
+      activeFinish.length > 0 ||
+      activeInstall.length > 0 ||
+      activeSizeMin !== null ||
+      activeSizeMax !== null,
+  );
+
   // 字典项 → chips（键用于 URL，显示名按当前语言取）。
   const categoryChips = categoryOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
   const styleChips = styleOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
@@ -168,6 +181,15 @@ export default function ProductsClient({
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
   };
 
+  // 次要筛选维度里有多少个已激活——用于"更多筛选"按钮的徽标。
+  const secondaryFilterCount =
+    (activeSeries !== null ? 1 : 0) +
+    (activeStyle !== null ? 1 : 0) +
+    activeMaterial.length +
+    activeFinish.length +
+    activeInstall.length +
+    (activeSizeMin !== null || activeSizeMax !== null ? 1 : 0);
+
   const hasFilters =
     activeCategory !== null ||
     activeStyle !== null ||
@@ -216,54 +238,11 @@ export default function ProductsClient({
         </div>
       </section>
 
-      {/* Filter / search / sort bar。
+      {/* Filter bar：类目导航 + 更多筛选。
           top-20（80px）= 滚动后 Navbar 的实际高度（py-3 + h-14）；此前是 top-16（64px），
-          筛选条会被压到固定导航栏下面。 */}
+          筛选条会被压到固定导航栏下面。搜索与排序已挪到结果区，这里只留导航。 */}
       <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
         <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
-          {/* 搜索 + 排序。
-              图标与 placeholder 取 zinc-500 而非 zinc-400：两者都压在 `bg-white` 的输入框上，
-              zinc-400 落白底只有 2.56:1（低于 WCAG AA 文本 4.5:1）。v2.15 修 DownloadClient
-              同类问题时漏了这一处，现由 lib/design.test.ts 的「浅底不用 zinc-400」守卫兜住。 */}
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <form role="search" onSubmit={submitSearch} className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-              <label htmlFor="products-search" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-                {t('products.searchLabel')}
-              </label>
-              <div className="relative flex-1">
-                <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                <input
-                  key={search}
-                  id="products-search"
-                  name="search"
-                  type="search"
-                  defaultValue={search}
-                  placeholder={t('products.searchPlaceholder')}
-                  className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-500"
-                />
-              </div>
-              <button type="submit" className="btn-primary shrink-0">{t('products.searchSubmit')}</button>
-            </form>
-
-            <div className="flex items-center gap-2">
-              <label htmlFor="products-sort" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
-                {t('products.sortLabel')}
-              </label>
-              <select
-                id="products-sort"
-                value={sort}
-                onChange={(event) => go({ sort: event.target.value })}
-                className="min-h-11 rounded-2xl border border-zinc-200 bg-white px-3 pe-8 text-sm text-zinc-900"
-              >
-                {PRODUCT_SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(`products.sort_${option.value}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
           {/* 类目 chips（来自 GET /api/product-categories）*/}
           {categoryChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.category')}>
@@ -279,127 +258,172 @@ export default function ProductsClient({
             </div>
           )}
 
-          {/* 结构系列 chips（来自 GET /api/series）*/}
-          {seriesChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.filterSeriesLabel')}</span>
-              <Link href={hrefFor({ series: null })} aria-current={activeSeries === null ? 'true' : undefined} className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {seriesChips.map((s) => (
-                <Link key={s.key} href={hrefFor({ series: s.key })} aria-current={activeSeries === s.key ? 'true' : undefined} className={`${chipBase} ${activeSeries === s.key ? chipOn : chipOff}`}>
-                  {s.label}
-                </Link>
-              ))}
+          {/* "更多筛选" 折叠开关：结构系列 / 风格系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间。
+              有激活的次要筛选时按钮带徽标，让用户知道"里面有东西在筛"。 */}
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters((v) => !v)}
+              aria-expanded={showMoreFilters}
+              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+            >
+              <Sliders size={16} />
+              {t('products.moreFilters')}
+              {secondaryFilterCount > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-zinc-900 px-1.5 text-xs font-semibold tabular-nums text-white">
+                  {secondaryFilterCount}
+                </span>
+              )}
+              <ChevronDown size={14} className={`transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
+            </button>
+          </div>
+
+          {showMoreFilters && (
+            <div className="space-y-3 border-t border-zinc-100 pt-4">
+              {/* 结构系列 chips（来自 GET /api/series）*/}
+              {seriesChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
+                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.filterSeriesLabel')}</span>
+                  <Link href={hrefFor({ series: null })} aria-current={activeSeries === null ? 'true' : undefined} className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
+                    {t('products.allProducts')}
+                  </Link>
+                  {seriesChips.map((s) => (
+                    <Link key={s.key} href={hrefFor({ series: s.key })} aria-current={activeSeries === s.key ? 'true' : undefined} className={`${chipBase} ${activeSeries === s.key ? chipOn : chipOff}`}>
+                      {s.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 风格系列 chips（来自 GET /api/product-styles）*/}
+              {styleChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.style')}>
+                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.style')}</span>
+                  <Link href={hrefFor({ style: null })} aria-current={activeStyle === null ? 'true' : undefined} className={`${chipBase} ${activeStyle === null ? chipOn : chipOff}`}>
+                    {t('products.allProducts')}
+                  </Link>
+                  {styleChips.map((s) => (
+                    <Link key={s.key} href={hrefFor({ style: s.key })} aria-current={activeStyle === s.key ? 'true' : undefined} className={`${chipBase} ${activeStyle === s.key ? chipOn : chipOff}`}>
+                      {s.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 材质 chips（多选；值用后端材质码，不是显示名）*/}
+              {materialChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.material')}>
+                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
+                  <Link href={hrefFor({ material: null })} aria-current={activeMaterial.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeMaterial.length === 0 ? chipOn : chipOff}`}>
+                    {t('products.allProducts')}
+                  </Link>
+                  {materialChips.map((m) => (
+                    <Link key={m.key} href={hrefFor({ material: toggleCode(activeMaterial, m.key) })} aria-current={activeMaterial.includes(m.key) ? 'true' : undefined} className={`${chipBase} ${activeMaterial.includes(m.key) ? chipOn : chipOff}`}>
+                      {m.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 表面处理 chips（多选）*/}
+              {finishChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.finish')}>
+                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.finish')}</span>
+                  <Link href={hrefFor({ finish: null })} aria-current={activeFinish.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeFinish.length === 0 ? chipOn : chipOff}`}>
+                    {t('products.allProducts')}
+                  </Link>
+                  {finishChips.map((f) => (
+                    <Link key={f.key} href={hrefFor({ finish: toggleCode(activeFinish, f.key) })} aria-current={activeFinish.includes(f.key) ? 'true' : undefined} className={`${chipBase} ${activeFinish.includes(f.key) ? chipOn : chipOff}`}>
+                      {f.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 安装方式 chips（多选）*/}
+              {installChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('productDetail.installation')}>
+                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.installation')}</span>
+                  <Link href={hrefFor({ install: null })} aria-current={activeInstall.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeInstall.length === 0 ? chipOn : chipOff}`}>
+                    {t('products.allProducts')}
+                  </Link>
+                  {installChips.map((c) => (
+                    <Link key={c.key} href={hrefFor({ install: toggleCode(activeInstall, c.key) })} aria-current={activeInstall.includes(c.key) ? 'true' : undefined} className={`${chipBase} ${activeInstall.includes(c.key) ? chipOn : chipOff}`}>
+                      {c.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {/* 尺寸区间（mm，按变体长度）*/}
+              <form onSubmit={submitSize} className="flex flex-wrap items-center gap-2" aria-label={t('products.sizeRangeLabel')}>
+                <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.sizeRangeLabel')}</span>
+                <input
+                  key={`sizeMin-${activeSizeMin ?? ''}`}
+                  name="sizeMin"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  defaultValue={activeSizeMin ?? ''}
+                  placeholder={t('products.sizeMinPlaceholder')}
+                  className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
+                />
+                <span aria-hidden="true" className="text-zinc-500">–</span>
+                <input
+                  key={`sizeMax-${activeSizeMax ?? ''}`}
+                  name="sizeMax"
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  defaultValue={activeSizeMax ?? ''}
+                  placeholder={t('products.sizeMaxPlaceholder')}
+                  className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
+                />
+                <button type="submit" className="btn-secondary">{t('products.sizeApply')}</button>
+              </form>
             </div>
           )}
-
-          {/* 风格系列 chips（来自 GET /api/product-styles）*/}
-          {styleChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.style')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.style')}</span>
-              <Link href={hrefFor({ style: null })} aria-current={activeStyle === null ? 'true' : undefined} className={`${chipBase} ${activeStyle === null ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {styleChips.map((s) => (
-                <Link key={s.key} href={hrefFor({ style: s.key })} aria-current={activeStyle === s.key ? 'true' : undefined} className={`${chipBase} ${activeStyle === s.key ? chipOn : chipOff}`}>
-                  {s.label}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* 材质 chips（多选；值用后端材质码，不是显示名）*/}
-          {materialChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.material')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
-              <Link href={hrefFor({ material: null })} aria-current={activeMaterial.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeMaterial.length === 0 ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {materialChips.map((m) => (
-                <Link key={m.key} href={hrefFor({ material: toggleCode(activeMaterial, m.key) })} aria-current={activeMaterial.includes(m.key) ? 'true' : undefined} className={`${chipBase} ${activeMaterial.includes(m.key) ? chipOn : chipOff}`}>
-                  {m.label}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* 表面处理 chips（多选）*/}
-          {finishChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.finish')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.finish')}</span>
-              <Link href={hrefFor({ finish: null })} aria-current={activeFinish.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeFinish.length === 0 ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {finishChips.map((f) => (
-                <Link key={f.key} href={hrefFor({ finish: toggleCode(activeFinish, f.key) })} aria-current={activeFinish.includes(f.key) ? 'true' : undefined} className={`${chipBase} ${activeFinish.includes(f.key) ? chipOn : chipOff}`}>
-                  {f.label}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* 安装方式 chips（多选）*/}
-          {installChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('productDetail.installation')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.installation')}</span>
-              <Link href={hrefFor({ install: null })} aria-current={activeInstall.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeInstall.length === 0 ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {installChips.map((c) => (
-                <Link key={c.key} href={hrefFor({ install: toggleCode(activeInstall, c.key) })} aria-current={activeInstall.includes(c.key) ? 'true' : undefined} className={`${chipBase} ${activeInstall.includes(c.key) ? chipOn : chipOff}`}>
-                  {c.label}
-                </Link>
-              ))}
-            </div>
-          )}
-
-          {/* 尺寸区间（mm，按变体长度）*/}
-          <form onSubmit={submitSize} className="flex flex-wrap items-center gap-2" aria-label={t('products.sizeRangeLabel')}>
-            <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.sizeRangeLabel')}</span>
-            <input
-              key={`sizeMin-${activeSizeMin ?? ''}`}
-              name="sizeMin"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              defaultValue={activeSizeMin ?? ''}
-              placeholder={t('products.sizeMinPlaceholder')}
-              className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
-            />
-            <span aria-hidden="true" className="text-zinc-500">–</span>
-            <input
-              key={`sizeMax-${activeSizeMax ?? ''}`}
-              name="sizeMax"
-              type="number"
-              min={0}
-              inputMode="numeric"
-              defaultValue={activeSizeMax ?? ''}
-              placeholder={t('products.sizeMaxPlaceholder')}
-              className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
-            />
-            <button type="submit" className="btn-secondary">{t('products.sizeApply')}</button>
-          </form>
         </div>
       </section>
 
       {/* Products — 2-col zig-zag (taste-skill: NO 3-col) */}
       <section className="bg-white py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="mb-12">
-            <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.subtitle')}</p>
+          {/* 标题行：左标题，右"显示 X/Y 款 + 排序"。 */}
+          <div className="mb-8 flex flex-col gap-4 border-b border-zinc-100 pb-6 sm:flex-row sm:items-end sm:justify-between">
             <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('products.heading')}</h2>
+            {products.length > 0 && (
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
+                  {t('products.showing', {
+                    shown: formatCount(products.length, lang),
+                    total: formatCount(totalElements, lang),
+                  })}
+                </p>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="products-sort" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+                    {t('products.sortLabel')}
+                  </label>
+                  <select
+                    id="products-sort"
+                    value={sort}
+                    onChange={(event) => go({ sort: event.target.value })}
+                    className="min-h-11 rounded-2xl border border-zinc-200 bg-white px-3 pe-8 text-sm text-zinc-900"
+                  >
+                    {PRODUCT_SORT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {t(`products.sort_${option.value}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Count + 分项清除：明确"这一页几条 / 共几条"，并允许只撤掉其中一个条件。 */}
-          {products.length > 0 && (
-            <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-zinc-100 pt-6">
-              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
-                {t('products.showing', {
-                  shown: formatCount(products.length, lang),
-                  total: formatCount(totalElements, lang),
-                })}
-              </p>
+          {/* 分项清除：允许只撤掉其中一个条件。 */}
+          {products.length > 0 && hasFilters && (
+            <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2">
               {activeCategory && (
                 <Link href={hrefFor({ category: null })} className={clearLinkClass} aria-label={t('products.clearCategory')}>
                   {labelFor(categoryChips, activeCategory)}
@@ -448,11 +472,9 @@ export default function ProductsClient({
                   <XMark size={14} />
                 </Link>
               )}
-              {hasFilters && (
-                <Link href="/products" className="inline-flex min-h-11 items-center rounded-2xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
-                  {t('products.clearFilters')}
-                </Link>
-              )}
+              <Link href="/products" className="inline-flex min-h-11 items-center rounded-2xl text-sm font-medium text-zinc-500 underline underline-offset-4 hover:text-zinc-900">
+                {t('products.clearFilters')}
+              </Link>
             </div>
           )}
 
