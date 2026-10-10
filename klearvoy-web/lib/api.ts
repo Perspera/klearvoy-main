@@ -425,9 +425,20 @@ class ApiClient {
     }
     if (!response.ok) {
       const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
-      // Try i18n translation first, then backend description, then raw code
-      const translated = this.translateErrorCode(body.message ?? '');      const isUntranslated = translated === body.message || translated.startsWith('auth.errors.');
-      const message = !isUntranslated ? translated : body.description || body.message || this.translateErrorCode('REQUEST_FAILED');
+      // 顺序：i18n 译文 → 后端 description → 原样 message → REQUEST_FAILED 兜底。
+      //
+      // ⚠️ 曾经这里写的是 `translateErrorCode(body.message ?? '')`：后端不带 message 时
+      // （例如 nginx/网关直接回的错误页）传入的是**空串**，而 `t('auth.errors.')` 恰好
+      // 返回字面量 `'auth.errors.'`，于是 `translateErrorCode('')` 走进
+      // `startsWith('auth.errors.')` 分支返回 `code`（即 `''`）；接着
+      // `isUntranslated` 用 `''` 去比对，既不等于 `body.message`（undefined）也不带前缀，
+      // 判定为"已翻译"，最终 `throw new Error('')` —— 用户看到一条空白的错误提示，
+      // 而后面的 REQUEST_FAILED 兜底永远走不到。所以**必须先确认 message 是非空字符串**，
+      // 再决定要不要翻译。
+      const rawMessage = typeof body.message === 'string' && body.message.length > 0 ? body.message : null;
+      const translated = rawMessage ? this.translateErrorCode(rawMessage) : null;
+      const isUntranslated = !translated || translated === rawMessage || translated.startsWith('auth.errors.');
+      const message = !isUntranslated ? translated : body.description || rawMessage || this.translateErrorCode('REQUEST_FAILED');
       // Translate field-level validation errors if present
       if (body.data && typeof body.data === 'object' && !Array.isArray(body.data)) {
         const translatedData: Record<string, string> = {};
