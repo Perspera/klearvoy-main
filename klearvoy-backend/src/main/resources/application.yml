@@ -1,5 +1,12 @@
 server:
   port: 8080
+  # 只监听回环：生产由 nginx 反代（deploy/nginx/klearvoy.conf），后端没有对公网直接暴露的理由。
+  # 不写 address 时 Tomcat 绑 0.0.0.0 —— 任何能路由到该主机的来源都可绕过 nginx 直连 8080，
+  # 也就绕过了 nginx 上的 TLS / 限流 / 维护页 / 安全响应头这一整层。绑回环把"绕过反代"从
+  # "取决于防火墙配得对不对"变成"协议上做不到"。
+  # 覆盖用环境变量 SERVER_ADDRESS（Spring 松散绑定：SERVER_ADDRESS → server.address）。
+  # 需要容器/外网直连的部署可显式设成 0.0.0.0，但那是要写出来的决定，而不是默认发生的事。
+  address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
   profiles:

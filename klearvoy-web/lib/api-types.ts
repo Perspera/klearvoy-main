@@ -2921,8 +2921,6 @@ export interface operations {
                 files: string[];
                 businessType: string;
                 businessId?: string;
-                uploaderId?: number;
-                uploaderName?: string;
                 sensitive?: boolean;
             };
             header?: never;
@@ -2947,8 +2945,6 @@ export interface operations {
             query: {
                 businessType: string;
                 businessId?: string;
-                uploaderId?: number;
-                uploaderName?: string;
                 sensitive?: boolean;
             };
             header?: never;

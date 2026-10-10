@@ -4,6 +4,7 @@ import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
+import com.klearvoy.entity.User;
 import com.klearvoy.service.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -29,10 +30,10 @@ public class FileController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId,
-            @RequestParam(value = "uploaderId", required = false) Long uploaderId,
-            @RequestParam(value = "uploaderName", required = false) String uploaderName,
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
-        FileResponse response = fileService.uploadFile(file, businessType, businessId, uploaderId, uploaderName, sensitive);
+        Uploader uploader = currentUploader();
+        FileResponse response = fileService.uploadFile(
+                file, businessType, businessId, uploader.id(), uploader.name(), sensitive);
         return ResponseEntity.ok(ApiResponse.success("文件上传成功", response));
     }
 
@@ -42,10 +43,10 @@ public class FileController {
             @RequestParam("files") List<MultipartFile> files,
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId,
-            @RequestParam(value = "uploaderId", required = false) Long uploaderId,
-            @RequestParam(value = "uploaderName", required = false) String uploaderName,
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
-        BatchUploadResponse response = fileService.batchUpload(files, businessType, businessId, uploaderId, uploaderName, sensitive);
+        Uploader uploader = currentUploader();
+        BatchUploadResponse response = fileService.batchUpload(
+                files, businessType, businessId, uploader.id(), uploader.name(), sensitive);
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
     }
 
@@ -130,5 +131,27 @@ public class FileController {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    /** 上传留痕的身份：{@code id} 与 {@code name} 都取自认证主体。 */
+    private record Uploader(Long id, String name) {
+    }
+
+    /**
+     * 取当前登录用户作为上传者。**绝不从请求参数取**。
+     *
+     * <p>此前 uploaderId / uploaderName 是端点的 {@code @RequestParam}，由客户端自由填写：
+     * 任何 ADMIN 都能把"谁上传了这份文件"写成别人（或留空），而 files 表的 uploader
+     * 正是出事时唯一的追溯线索——留痕可被伪造，等于没有留痕。
+     *
+     * <p>身份只认 SecurityContext：它与 {@code @PreAuthorize("hasRole('ADMIN')")} 是同一份事实，
+     * 请求体的任何字段都改不动它。取不到主体时两个字段都为 null（不猜、不回落成参数值）。
+     */
+    private static Uploader currentUploader() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof User user) {
+            return new Uploader(user.getId(), user.getName());
+        }
+        return new Uploader(null, null);
     }
 }
