@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InstallationMethod {
-    
+
     @Id
     @EqualsAndHashCode.Include
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,10 +28,10 @@ public class InstallationMethod {
     @Version
     @Column(nullable = false)
     private Long version;
-    
+
     @Column(unique = true, nullable = false, length = 20)
     private String code;
-    
+
     @Column(nullable = false, length = 100)
     private String name;
 }

@@ -50,31 +50,31 @@ public class ContactService {
         Contact saved = contactRepository.save(contact);
         return ContactResponse.fromEntity(saved);
     }
-    
+
     public Page<ContactResponse> getAllContacts(int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         Page<Contact> contacts = contactRepository.findAll(pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
-    
+
     public ContactResponse getContactById(Long id) {
         Contact contact = contactRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("联系表单不存在"));
         return ContactResponse.fromEntity(contact);
     }
-    
+
     @Transactional
     public ContactResponse updateContactStatus(Long id, ContactReplyRequest request) {
         Contact contact = contactRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("联系表单不存在"));
-        
+
         if (request.getAdminReply() != null) {
             contact.setAdminReply(request.getAdminReply());
         }
         if (request.getStatus() != null) {
             contact.setStatus(request.getStatus());
         }
-        
+
         Contact updated = contactRepository.save(contact);
         logService.log("UPDATE", "CONTACT", updated.getId(), updated.getName(),
                 "处理联系表单：" + updated.getName() + " → " + (request.getStatus() != null ? request.getStatus() : updated.getStatus()));
@@ -89,7 +89,7 @@ public class ContactService {
         contactRepository.deleteById(id);
         logService.log("DELETE", "CONTACT", id, null, "删除联系表单 (ID: " + id + ")");
     }
-    
+
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         Page<Contact> contacts = contactRepository.findByStatus(status, pageable);

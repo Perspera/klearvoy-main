@@ -272,7 +272,7 @@ public class AuthService {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new ResourceNotFoundException("用户未登录");
         }
-        
+
         User user = (User) authentication.getPrincipal();
         return convertToUserResponse(user);
     }

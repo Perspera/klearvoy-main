@@ -21,3 +21,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # 根 package.json 也有真实依赖（fflate、fast-xml-parser 等，供 2026 产品数据导入
+  # 流水线使用）。此前只登记了 /klearvoy-web，根目录的依赖升级不会被 Dependabot 看到。
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

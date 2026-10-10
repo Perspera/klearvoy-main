@@ -1,0 +1,29 @@
+# CODEOWNERS
+#
+# 说明：本文件的 owner 必须是**在 GitHub 上真实存在且对该仓库有写权限**的用户或团队，
+# 否则 GitHub 会报 "Unknown owner" 并且**整条规则静默不生效**——比没有 CODEOWNERS 更糟，
+# 因为它看起来像在保护，实际什么都不保护。因此这里只登记已知的仓库所有者：
+# 远端为 git@github.com:Perspera/klearvoy-main.git，提交者身份为 Perspera。
+#
+# 新增 owner 前请先确认该账号存在且可见；团队用 @org/team 形式，需在组织内已创建。
+
+# 默认归属：所有未被下方规则覆盖的路径
+*                       @Perspera
+
+# 部署脚本与服务器加固脚本——改动会直接影响线上可用性与暴露面
+/deploy/                @Perspera
+/scripts/               @Perspera
+/.github/               @Perspera
+
+# 安全相关：限流、认证、文件可见性、密钥与配置
+/klearvoy-backend/src/main/java/com/klearvoy/security/     @Perspera
+/klearvoy-backend/src/main/java/com/klearvoy/config/       @Perspera
+/klearvoy-backend/src/main/resources/application*.yml      @Perspera
+/SECURITY.md            @Perspera
+
+# 数据迁移不可回滚，历史脚本一旦发布即不可改（改动必须新开版本号）
+/klearvoy-backend/src/main/resources/db/migration/         @Perspera
+
+# 前后端数据契约：快照与生成类型必须同步，改动会波及两端
+/klearvoy-web/contract/openapi.json     @Perspera
+/klearvoy-web/lib/api-types.ts          @Perspera

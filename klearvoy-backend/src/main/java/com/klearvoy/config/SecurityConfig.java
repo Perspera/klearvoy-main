@@ -143,7 +143,7 @@ public class SecurityConfig {
                     .authenticationEntryPoint(restAuthErrorHandler)
                     .accessDeniedHandler(restAuthErrorHandler))
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-        
+
         return http.build();
     }
 
