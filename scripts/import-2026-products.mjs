@@ -14,7 +14,8 @@
  *     V16 草稿落 `.workbuddy-ai/tmp/V16.draft.sql`（**不再覆盖仓库里的 V16**：V16 已被库执行，
  *     改了会让 Flyway checksum 失配、后端起不来），图片 URL 用不可解析的占位前缀
  *     （`PENDING-OSS-UPLOAD.invalid`）。
- *   · `--commit --token=<ADMIN JWT> [--api-base=http://localhost:8080]`：
+ *   · `--commit [--api-base=http://localhost:8080]`，并**必须**先设环境变量
+ *     `KLEARVOY_IMPORT_TOKEN=<ADMIN JWT>`（不收 `--token` 参数：命令行会进 shell 历史与进程表）：
  *     逐张把图片经后端 `POST /api/files/upload`（businessType=products）传 OSS，用返回的
  *     `fileUrl` 生成 **V18 向前修复迁移** `V18__fix_2026_image_paths.sql`（把库里仍是占位地址的
  *     `product_images.image_path` UPDATE 成真实 URL）。**不重写 V16**。
@@ -633,7 +634,8 @@ function renderSql(model, { committed, imageUrls }) {
     out.push('--');
     out.push('-- ⚠️⚠️ 本文件是 --dry-run 草稿：product_images 的 image_path 全部是');
     out.push(`--   ${PENDING_URL_PREFIX}/... 占位地址（不可解析）。`);
-    out.push('--   **执行前必须**用 `node scripts/import-2026-products.mjs --commit --token=<ADMIN JWT>` 重新生成。');
+    out.push('--   **执行前必须**先设 KLEARVOY_IMPORT_TOKEN=<ADMIN JWT> 环境变量，再跑');
+    out.push('--   `node scripts/import-2026-products.mjs --commit` 重新生成（不收 --token 参数）。');
   }
   out.push('');
 
@@ -1177,7 +1179,11 @@ async function uploadImages(model, main, { apiBase, token }) {
     form.append('file', new Blob([bytes], { type: 'image/jpeg' }), `${p.companyCode}.jpeg`);
     form.append('businessType', 'products');
     form.append('businessId', p.companyCode);
-    form.append('uploaderName', 'import-2026');
+    // 这里**曾经**还 append 过 `uploaderName: 'import-2026'`，想给这批图留个来源标记。
+    // 后端已不再接受该参数：FileController 从 SecurityContextHolder 取当前登录者
+    // （见 com.klearvoy.controller.FileController#currentUploader），请求里的
+    // uploaderId/uploaderName 一律被忽略。留着它只会让人误以为能覆盖留痕，
+    // 故删除。这批图的 uploader 记为执行导入的那个管理员账号。
     const res = await fetch(`${apiBase}/api/files/upload`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
@@ -1206,14 +1212,47 @@ function parseArgs(argv) {
     else if (a === '--commit') { opts.dryRun = false; opts.committed = true; }
     else if (a === '--api-base') opts.apiBase = argv[++i];
     else if (a.startsWith('--api-base=')) opts.apiBase = a.slice('--api-base='.length);
-    else if (a === '--token') opts.token = argv[++i];
-    else if (a.startsWith('--token=')) opts.token = a.slice('--token='.length);
+    else if (a === '--token' || a.startsWith('--token=')) {
+      // 刻意**拒绝**从命令行收 token，而不是"支持但劝退"。
+      //
+      // 命令行参数会同时留在两个地方：shell 历史（~/.bash_history、PSReadLine
+      // 的 ConsoleHost_history.txt）与进程表（`ps aux` / 任务管理器，同机任何用户
+      // 都能看到）。这是一枚 ADMIN JWT——等于把管理员权限交给同机所有人，且事后
+      // 很难发现。环境变量只进当前进程的环境块，不进这两处。
+      console.error(
+        [
+          '✗ 不再支持 --token：命令行参数会留在 shell 历史与进程表里，',
+          '  等于把 ADMIN JWT 公开。请改用环境变量：',
+          '',
+          '    KLEARVOY_IMPORT_TOKEN=<ADMIN JWT> node scripts/import-2026-products.mjs --commit',
+          '',
+          '  PowerShell：$env:KLEARVOY_IMPORT_TOKEN = "<ADMIN JWT>"（用完关掉该窗口，别写进 profile）',
+        ].join('\n'),
+      );
+      process.exit(1);
+    }
     else if (a === '-h' || a === '--help') {
-      console.log('用法：node scripts/import-2026-products.mjs [--dry-run（默认）| --commit] [--token=<JWT>] [--api-base=http://localhost:8080]');
+      console.log('用法：node scripts/import-2026-products.mjs [--dry-run（默认）| --commit] [--api-base=http://localhost:8080]');
+      console.log('  --commit 需要环境变量 KLEARVOY_IMPORT_TOKEN=<ADMIN JWT>（不接受命令行传 token，理由见源码注释）。');
       process.exit(0);
     } else { console.error(`未知参数：${a}`); process.exit(1); }
   }
   return opts;
+}
+
+/**
+ * 取本次导入用的 ADMIN JWT。
+ *
+ * <p>只从环境变量 `KLEARVOY_IMPORT_TOKEN` 读（理由见 parseArgs 里那段注释：
+ * 命令行会进 shell 历史与进程表）。读到后 `trim()`——PowerShell 里
+ * `$env:X = "..."` 一般不带空格，但从文件/管道读时很容易带换行，
+ * 而 JWT 里多一个 `\n` 会让后端判成无效 token，报错又完全不指向这里。
+ */
+function resolveToken() {
+  const raw = process.env.KLEARVOY_IMPORT_TOKEN;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 async function main() {
@@ -1221,9 +1260,21 @@ async function main() {
   for (const f of [MAIN_XLSX, CORR_XLSX]) {
     try { statSync(f); } catch { console.error(`✗ 源文件不存在：${f}`); process.exit(1); }
   }
-  if (opts.committed && !opts.token) {
-    console.error('✗ --commit 需要 --token=<ADMIN JWT>');
-    process.exit(1);
+  if (opts.committed) {
+    opts.token = resolveToken();
+    if (!opts.token) {
+      console.error(
+        [
+          '✗ --commit 需要环境变量 KLEARVOY_IMPORT_TOKEN=<ADMIN JWT>',
+          '',
+          '  PowerShell：$env:KLEARVOY_IMPORT_TOKEN = "<ADMIN JWT>"',
+          '  bash：      KLEARVOY_IMPORT_TOKEN=<ADMIN JWT> node scripts/import-2026-products.mjs --commit',
+          '',
+          '  （不接受 --token 命令行参数：会留在 shell 历史与进程表里。）',
+        ].join('\n'),
+      );
+      process.exit(1);
+    }
   }
 
   log(`▶ 模式：${opts.committed ? '--commit' : '--dry-run'}`);
