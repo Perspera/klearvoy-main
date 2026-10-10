@@ -17,7 +17,7 @@ sequenceDiagram
     Script->>Script: 多值/复合拆分 + 尺寸数值解析 + join(company_code) → 209 产品
     Script-->>Dev: 产出 import-report-2026.md（无法 join / 解析失败 / 图缺 / Q-139 冲突）
     Note over Dev: 人工审阅报告 + material-code-mapping.md
-    Dev->>Script: node scripts/import-2026-products.mjs --commit --token=ADMIN_JWT
+    Dev->>Script: KLEARVOY_IMPORT_TOKEN=ADMIN_JWT node scripts/import-2026-products.mjs --commit
     loop 208 张图
         Script->>API: POST /api/files/upload (businessType=products, file)
         API->>OSS: AliOssUtil.upload()
