@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import ProductsClient from './ProductsClient';
 
 /**
@@ -18,6 +18,8 @@ import ProductsClient from './ProductsClient';
  * - 首/末页对应方向渲染成不可点的 `<span>`（不是链接）。
  *
  * 用 jsdom：断言的是 href 与文案，不需要真实布局与样式。
+ *
+ * 文件末尾另有"更多筛选"折叠开关的守卫（折叠默认态、徽标计数、aria-controls 接线）。
  */
 
 vi.mock('react-i18next', () => ({
@@ -133,5 +135,77 @@ describe('ProductsClient 分页（1 起页码）', () => {
     const { container } = render(<ProductsClient {...base} totalPages={1} page={1} />);
 
     expect(container.querySelector('nav[aria-label="products.paginationLabel"]')).toBeNull();
+  });
+});
+
+/**
+ * "更多筛选"折叠开关的**默认态与接线守卫**。
+ *
+ * 为什么值得一个测试：折叠状态与 URL 是两套状态，写错了不报错——面板收着而徽标显示
+ * "有 2 个筛选"、或筛选已清空而空面板一直敞着，页面照样渲染、照样能点。这里钉死三条口径：
+ * - 没有次要筛选时默认**收起**（首屏不铺开 6 个维度）；
+ * - URL 里带着次要筛选时默认**展开**（用户要一眼看到上下文）；
+ * - 徽标把尺寸区间两端算**一个**条件，且开关的 `aria-controls` 与面板 id 必须对得上。
+ */
+describe('ProductsClient 折叠次要筛选', () => {
+  afterEach(() => cleanup());
+
+  /**
+   * 折叠开关按钮：用 `aria-controls` 定位——找不到就直接红，
+   * 顺带把"按钮 → 面板"这条接线本身变成断言（此前完全没有，读屏无法知道按钮控制谁）。
+   */
+  function moreFiltersToggle(container: HTMLElement): HTMLButtonElement {
+    const button = container.querySelector<HTMLButtonElement>('button[aria-controls="products-more-filters"]');
+    if (!button) throw new Error('未找到"更多筛选"开关：按钮的 aria-controls 与面板 id 接线断了');
+    return button;
+  }
+
+  it('没有次要筛选时默认收起：面板不渲染，aria-expanded=false', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+
+    expect(moreFiltersToggle(container).getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('#products-more-filters')).toBeNull();
+  });
+
+  it('URL 带次要筛选时默认展开，且面板 id 与按钮 aria-controls 一致', () => {
+    const { container } = render(<ProductsClient {...base} page={1} activeMaterial={['m1']} />);
+
+    expect(moreFiltersToggle(container).getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('#products-more-filters')).not.toBeNull();
+  });
+
+  it('徽标计数：各维度累加，尺寸区间两端只算一个条件', () => {
+    const { container } = render(
+      <ProductsClient
+        {...base}
+        page={1}
+        activeMaterial={['m1', 'm2']}
+        activeFinish={['f1']}
+        activeSizeMin={100}
+        activeSizeMax={200}
+      />,
+    );
+
+    // 2（材质）+ 1（表面处理）+ 1（尺寸区间，而不是 2）—— t 被 mock 成原样回显 key。
+    expect(moreFiltersToggle(container).textContent).toBe('products.moreFilters4');
+  });
+
+  it('没有次要筛选时不渲染徽标（不显示一个 0）', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+
+    expect(moreFiltersToggle(container).textContent).toBe('products.moreFilters');
+  });
+
+  it('点击开关：收→展→收，面板与 aria-expanded 始终同步', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+    const button = moreFiltersToggle(container);
+
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('#products-more-filters')).not.toBeNull();
+
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('#products-more-filters')).toBeNull();
   });
 });

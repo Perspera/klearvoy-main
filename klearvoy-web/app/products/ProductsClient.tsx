@@ -24,6 +24,12 @@ import { ChevronDown, ChevronEnd, ChevronStart, Cube, MagnifyingGlass, Sliders, 
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
+/** "更多筛选"面板的 id：按钮的 `aria-controls` 必须与它一致（同 Navbar 的 `mobile-menu` 写法）。 */
+const MORE_FILTERS_PANEL_ID = 'products-more-filters';
+
+/** 尺寸区间在次要筛选清单里的占位键：两个端点只算**一个**筛选条件。 */
+const SIZE_FILTER_KEY = 'size';
+
 interface ProductsClientProps {
   products: ProductResponse[];
   totalElements: number;
@@ -102,17 +108,27 @@ export default function ProductsClient({
   const router = useRouter();
   const lang = i18n.language;
 
-  // 折叠次要筛选（6 维）：只有用户点开时才铺开，首屏只留搜索 + 排序 + 类目。
-  // URL 里已带次要筛选时初始展开，让用户一眼看到上下文。
-  const [showMoreFilters, setShowMoreFilters] = useState(
-    activeSeries !== null ||
-      activeStyle !== null ||
-      activeMaterial.length > 0 ||
-      activeFinish.length > 0 ||
-      activeInstall.length > 0 ||
-      activeSizeMin !== null ||
-      activeSizeMax !== null,
-  );
+  // 次要筛选（6 维）：结构系列 / 风格系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间。
+  // 这里是这 6 维的**唯一一份清单**：折叠状态、按钮徽标计数、hasFilters 全部由它派生。
+  // 此前同一份清单被抄了三遍（折叠初值 / secondaryFilterCount / hasFilters），加一个维度
+  // 要改三处，漏改一处就是"徽标显示有筛选、页面却不认"这种不报错的静默不一致。
+  const secondaryFilterValues: string[] = [
+    ...(activeSeries !== null ? [activeSeries] : []),
+    ...(activeStyle !== null ? [activeStyle] : []),
+    ...activeMaterial,
+    ...activeFinish,
+    ...activeInstall,
+    // 尺寸区间两个端点算一个条件（用户视角是"一个尺寸范围"，徽标也只该 +1）。
+    ...(activeSizeMin !== null || activeSizeMax !== null ? [SIZE_FILTER_KEY] : []),
+  ];
+  const secondaryFilterCount = secondaryFilterValues.length;
+
+  // 折叠状态：**用户手动开合过就听用户的，没操作过就跟随 URL**（URL 带次要筛选时展开，
+  // 让用户一眼看到上下文）。不能把初值算进 `useState(...)`：那只会求值一次，而筛选是
+  // 软导航改 URL——同一个组件实例不会重新挂载，于是"从带次要筛选的 URL 返回到不带筛选的
+  // URL"（或反过来）时，面板展开状态会与 URL 不一致：徽标显示 2 却收着、或空面板一直敞着。
+  const [userToggledMoreFilters, setUserToggledMoreFilters] = useState<boolean | null>(null);
+  const showMoreFilters = userToggledMoreFilters ?? secondaryFilterCount > 0;
 
   // 字典项 → chips（键用于 URL，显示名按当前语言取）。
   const categoryChips = categoryOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
@@ -181,25 +197,7 @@ export default function ProductsClient({
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('products.customizeMessage', { name, code: product.companyCode }))}`);
   };
 
-  // 次要筛选维度里有多少个已激活——用于"更多筛选"按钮的徽标。
-  const secondaryFilterCount =
-    (activeSeries !== null ? 1 : 0) +
-    (activeStyle !== null ? 1 : 0) +
-    activeMaterial.length +
-    activeFinish.length +
-    activeInstall.length +
-    (activeSizeMin !== null || activeSizeMax !== null ? 1 : 0);
-
-  const hasFilters =
-    activeCategory !== null ||
-    activeStyle !== null ||
-    activeSeries !== null ||
-    activeMaterial.length > 0 ||
-    activeFinish.length > 0 ||
-    activeInstall.length > 0 ||
-    activeSizeMin !== null ||
-    activeSizeMax !== null ||
-    search !== '';
+  const hasFilters = activeCategory !== null || search !== '' || secondaryFilterCount > 0;
   const showError = Boolean(fetchError) && products.length === 0;
   const showNoResults = !fetchError && products.length === 0 && hasFilters;
   const showEmpty = !fetchError && products.length === 0 && !hasFilters;
@@ -263,8 +261,9 @@ export default function ProductsClient({
           <div className="flex items-center gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setShowMoreFilters((v) => !v)}
+              onClick={() => setUserToggledMoreFilters(!showMoreFilters)}
               aria-expanded={showMoreFilters}
+              aria-controls={MORE_FILTERS_PANEL_ID}
               className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
             >
               <Sliders size={16} />
@@ -279,7 +278,7 @@ export default function ProductsClient({
           </div>
 
           {showMoreFilters && (
-            <div className="space-y-3 border-t border-zinc-100 pt-4">
+            <div id={MORE_FILTERS_PANEL_ID} className="space-y-3 border-t border-zinc-100 pt-4">
               {/* 结构系列 chips（来自 GET /api/series）*/}
               {seriesChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
