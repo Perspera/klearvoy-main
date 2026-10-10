@@ -2,6 +2,8 @@ package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.ProductSearchScope;
+import com.klearvoy.common.QueryGuard;
+import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.response.DictTranslationResponse;
 import com.klearvoy.dto.response.ProductCategoryResponse;
@@ -42,7 +44,9 @@ import com.klearvoy.service.translation.ProductTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
 import com.klearvoy.util.Csv;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,7 +75,22 @@ import java.util.Objects;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ProductQueryService {
+
+    /** CSV 表头（列序与导出口径的唯一定义处：改这里就是改导出的列）。 */
+    static final String CSV_HEADER = "编码,中文名称,英文名称,材质,安装方式,产品系列,子类型,状态,创建时间";
+
+    /**
+     * 单次导出的行数上限。见 {@link #exportProductsCsv} 的 javadoc。
+     *
+     * <p>5000 的来历：全量目录远小于它时形同不存在，而真到几十万行时一次导出对 Excel 与
+     * 服务端都无意义——导出是给运营线下校对的，不是数据备份通道。
+     */
+    public static final int CSV_EXPORT_MAX_ROWS = 5000;
+
+    /** 导出分块大小：与列表读路径同一上限（{@link QueryGuard#MAX_SIZE}）。 */
+    private static final int CSV_EXPORT_CHUNK = QueryGuard.MAX_SIZE;
 
     private final ProductRepository productRepository;
     private final ProductTranslationStore store;
@@ -510,44 +529,102 @@ public class ProductQueryService {
     /**
      * CSV 导出取数。事务边界仍由 {@code ProductService#exportProductsCsv} 上的
      * {@code @Transactional(readOnly = true)} 开（抽取前的原始位置），本方法不开事务。
+     *
+     * <p><b>为什么分块</b>：此前三条分支都是全量取数（{@code Pageable.unpaged()} / {@code findAll()}），
+     * 再整表批量取译文、整表逐行写出——产品表长起来后，一次点"导出"就是把整表读进堆，
+     * 且响应体无界。现在按 {@link StableSort} 的分页逐块取、逐块批量取译文、逐块写出，
+     * 常驻内存与响应体都只与块大小有关。顺带消掉了 {@code Pageable.unpaged()} —— 它曾是
+     * **全仓唯一绕过 {@link QueryGuard} 的读路径**。
+     *
+     * <p><b>为什么还要有行数上限</b>：分块解决的是内存，不是"一次导出多少行"这个业务问题。
+     * 没有上限时一次误点就能拉出全表，运营那边则是 Excel 卡死。上限触顶时**不静默截断**：
+     * 在文件末尾追加一行提示——下载走浏览器，响应头对运营不可见（他们看的是 Excel 里的文件），
+     * 所以提示必须落在文件里；同时记 WARN 日志供运维观察。要全量就用搜索/分类分次导出。
      */
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
-        List<Product> products;
-        if (search != null && !search.isEmpty()) {
-            // 导出与后台列表同口径（含 draft）：运营要能导出他刚生成、还没校对的条目，
-            // 否则"导出 → 线下校对"这条路径同样被 reviewed-only 过滤堵死（见 ProductSearchScope）。
-            products = productRepository.searchByKeywordIncludingDrafts(LikePattern.escape(search), Pageable.unpaged()).getContent();
-        } else if (category != null && !category.isEmpty() && !category.equals("all")) {
-            products = productRepository.findByMaterial(category, Pageable.unpaged()).getContent();
-        } else {
-            products = productRepository.findAll();
-        }
-
-        // 表头不变（仍导出 zh 名 + en 名两列）；名称从翻译表批量取，避免逐行查询。
-        Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(products);
-        // 系列名同样在翻译表里（V9 起 series.name 已删），批量取 zh 名填充"产品系列"列。
-        Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(products);
-
-        java.io.PrintWriter writer = new java.io.PrintWriter(new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
+        java.io.PrintWriter writer = new java.io.PrintWriter(
+                new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
 
         // CSV header
-        writer.println("编码,中文名称,英文名称,材质,安装方式,产品系列,子类型,状态,创建时间");
+        writer.println(CSV_HEADER);
 
-        for (Product p : products) {
-            Map<String, ProductTranslationResponse> tr = translations.getOrDefault(p.getId(), Collections.emptyMap());
-            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
-                    Csv.escape(p.getCompanyCode()),
-                    Csv.escape(nameOfLang(tr, "zh")),
-                    Csv.escape(nameOfLang(tr, "en")),
-                    Csv.escape(p.getMaterial()),
-                    Csv.escape(p.getInstallationMethod()),
-                    Csv.escape(seriesNameOf(seriesTranslations, p)),
-                    Csv.escape(p.getSubtype()),
-                    Csv.escape(p.getStatus()),
-                    p.getCreatedAt() != null ? p.getCreatedAt().toString() : ""
-            );
+        String escapedSearch = (search != null && !search.isEmpty()) ? LikePattern.escape(search) : null;
+        boolean byMaterial = escapedSearch == null && category != null && !category.isEmpty() && !category.equals("all");
+
+        int written = 0;
+        long total = 0;
+        for (int pageIndex = 0; written < CSV_EXPORT_MAX_ROWS; pageIndex++) {
+            Page<Product> page = fetchExportChunk(escapedSearch, byMaterial, category, pageIndex);
+            if (pageIndex == 0) {
+                // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
+                total = page.getTotalElements();
+            }
+            List<Product> chunk = page.getContent();
+            if (chunk.isEmpty()) {
+                break;
+            }
+            // 逐块批量取译文：每块一次查询，不会退化成逐行查。
+            Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(chunk);
+            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(chunk);
+            for (Product p : chunk) {
+                if (written >= CSV_EXPORT_MAX_ROWS) {
+                    break;
+                }
+                writeProductRow(writer, p, translations, seriesTranslations);
+                written++;
+            }
+            if (chunk.size() < CSV_EXPORT_CHUNK) {
+                break; // 最后一个不满块：再翻也是空页
+            }
+        }
+
+        if (total > written) {
+            // 不静默截断：提示必须落在文件里（见方法 javadoc）。以 '#' 开头且不含半角逗号，
+            // 因此这一行是单字段行，不会被误读成一条产品记录。
+            writer.printf("# 已截断：本文件只含前 %d 行（筛选结果共 %d 行）。请用搜索或分类缩小范围后分次导出。%n",
+                    CSV_EXPORT_MAX_ROWS, total);
+            log.warn("产品 CSV 导出触顶截断：已导出 {} 行，筛选结果共 {} 行（上限 {}）",
+                    written, total, CSV_EXPORT_MAX_ROWS);
         }
         writer.flush();
+    }
+
+    /**
+     * 导出取数的一个分块。三条分支与后台列表**同口径**：关键字搜索含 draft
+     * （运营要能导出刚生成、还没校对的条目，见 {@link ProductSearchScope}），材质筛选走
+     * {@code findByMaterial}，其余为全量分页。
+     *
+     * <p><b>排序必须带兜底键</b>：并列时相对顺序由执行计划决定，翻页会重复/漏行
+     * （{@link StableSort} 的 javadoc 记了实测）——导出文件出现重复行或漏行，运营是拿它跟
+     * 线下表格对账的，所以三条分支统一用 {@link StableSort#descending}。
+     */
+    private Page<Product> fetchExportChunk(String escapedSearch, boolean byMaterial, String category, int pageIndex) {
+        Pageable pageable = PageRequest.of(pageIndex, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
+        if (escapedSearch != null) {
+            return productRepository.searchByKeywordIncludingDrafts(escapedSearch, pageable);
+        }
+        if (byMaterial) {
+            return productRepository.findByMaterial(category, pageable);
+        }
+        return productRepository.findAll(pageable);
+    }
+
+    /** 单行写出。表头与列序不变（仍导出 zh 名 + en 名两列），名称取自本块的批量译文。 */
+    private void writeProductRow(java.io.PrintWriter writer, Product p,
+            Map<Long, Map<String, ProductTranslationResponse>> translations,
+            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations) {
+        Map<String, ProductTranslationResponse> tr = translations.getOrDefault(p.getId(), Collections.emptyMap());
+        writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
+                Csv.escape(p.getCompanyCode()),
+                Csv.escape(nameOfLang(tr, "zh")),
+                Csv.escape(nameOfLang(tr, "en")),
+                Csv.escape(p.getMaterial()),
+                Csv.escape(p.getInstallationMethod()),
+                Csv.escape(seriesNameOf(seriesTranslations, p)),
+                Csv.escape(p.getSubtype()),
+                Csv.escape(p.getStatus()),
+                p.getCreatedAt() != null ? p.getCreatedAt().toString() : ""
+        );
     }
 
     private String nameOfLang(Map<String, ProductTranslationResponse> translations, String lang) {
