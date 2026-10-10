@@ -255,6 +255,7 @@ export default {
     metaDescription: 'פתרונות חומרה לפרויקטי ריהוט ועיצוב פנים — צירים, ידיות, מסילות מגירה וחומרת ארונות מבית Klearvoy, עם גימורים בהתאמה אישית.',
     heading: 'פתרונות חומרה יוקרתיים',
     allProducts: 'כל המוצרים',
+    moreFilters: 'עוד מסננים',
     customizeAvailable: 'התאמה אישית זמינה',
     customize: 'התאמה אישית',
     getQuote: 'קבל הצעת מחיר',

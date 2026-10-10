@@ -255,6 +255,7 @@ export default {
     metaDescription: 'Rešenja okova za projekte nameštaja i enterijera — šarke, ručke, vođice fioka i okov za garderober kompanije Klearvoy, sa prilagođenim završnim obradama.',
     heading: 'Premium hardverska rešenja',
     allProducts: 'Svi proizvodi',
+    moreFilters: 'Više filtera',
     customizeAvailable: 'DOSTUPNO PRILAGOĐAVANJE',
     customize: 'PRILAGODI',
     getQuote: 'ZATRAŽI PONUDU',

@@ -255,6 +255,7 @@ export default {
     metaDescription: 'حلول الخِردوات لمشاريع الأثاث والتصميم الداخلي — مفصلات ومقابض ومسارات أدراج وخِردوات خزائن من Klearvoy، مع تشطيبات مخصصة.',
     heading: 'حلول عالية الجودة',
     allProducts: 'جميع المنتجات',
+    moreFilters: 'مزيد من الفلاتر',
     customizeAvailable: 'التخصيص متاح',
     customize: 'تخصيص',
     getQuote: 'طلب عرض سعر',

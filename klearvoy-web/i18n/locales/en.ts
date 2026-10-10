@@ -251,6 +251,7 @@ export default {
     metaDescription: 'Hardware solutions for furniture and interior design projects — hinges, handles, drawer slides and wardrobe fittings from Klearvoy, with custom finishes.',
     heading: 'Premium Hardware Solutions',
     allProducts: 'All Products',
+    moreFilters: 'More Filters',
     customizeAvailable: 'CUSTOMIZED AVAILABLE',
     customize: 'CUSTOMIZE',
     getQuote: 'GET QUOTE',

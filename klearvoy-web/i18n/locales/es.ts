@@ -255,6 +255,7 @@ export default {
     metaDescription: 'Soluciones de herrajes para proyectos de mobiliario y diseño de interiores: bisagras, tiradores, guías y herrajes de armario de Klearvoy.',
     heading: 'Soluciones Premium de Herrajes',
     allProducts: 'Todos los Productos',
+    moreFilters: 'Más Filtros',
     customizeAvailable: 'PERSONALIZACIÓN DISPONIBLE',
     customize: 'PERSONALIZAR',
     getQuote: 'SOLICITAR COTIZACIÓN',
