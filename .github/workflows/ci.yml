@@ -120,8 +120,10 @@ jobs:
       # 其中 20 处代码问题按规则修掉、10 处后台 set-state-in-effect 以带理由的
       # eslint-disable 收敛并在 docs/handbook/优化点.md 的 OP-41 跟踪。
       # 2026-10-10：warning 也从「不阻断」收成硬上限——`npm run lint` 现带
-      # `--max-warnings=19`（当时的真实条数）。修掉 warning 会让上限变宽松，
+      # `--max-warnings=15`（当时的真实条数）。修掉 warning 会让上限变宽松，
       # 新增一条就会让 CI 红；真要清零就继续把这个数字往下调。
+      # （同批次开启 tsconfig 的 noUnusedLocals/noUnusedParameters/noImplicitOverride，
+      # 顺手清掉 13 处未使用的 import/局部变量，warning 由 19 降到 15。）
       - name: ESLint
         run: npm run lint
 

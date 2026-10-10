@@ -9,7 +9,7 @@ interface AdminRouteProps {
 }
 
 export default function AdminRoute({ children }: AdminRouteProps) {
-  const { user, isAuthenticated, isAdmin, isLoading, logout } = useAuth();
+  const { isAuthenticated, isAdmin, isLoading, logout } = useAuth();
   const router = useRouter();
 
   useEffect(() => {

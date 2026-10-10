@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { apiClient, type SettingItem } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { adminText, adminTextMuted } from '@/lib/admin-theme';
 
 const GROUP_LABELS: Record<string, string> = {
   SITE: '网站信息',
@@ -85,8 +85,6 @@ export default function AdminSettings() {
       setSaving(false);
     }
   };
-
-  const s = { color: 'var(--admin-text)' };
 
   if (loading) {
     return (
