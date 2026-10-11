@@ -25,7 +25,7 @@ function getSnapshot(): string | null {
 }
 
 function getServerSnapshot(): string | null {
-  return 'decided' as unknown as string; // 非 null → 服务端与首帧隐藏，水合后再显现
+  return 'decided'; // 非 null → 服务端与首帧隐藏，水合后再显现
 }
 
 export default function CookieConsent() {

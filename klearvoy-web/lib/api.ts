@@ -82,8 +82,18 @@ export function isLocalAuthMode(): boolean {
  * `description`/`timestamp`/`path`，它们确实在响应里）。
  *
  * `data` 保持可选：后端在 `data` 为 null 时不会输出该字段。
+ *
+ * ⚠️ **只取元数据字段，绝不带 `data`**：契约里每个 `ApiResponse*` 都自带一条
+ * `data?: 具体实体`（例如 `ApiResponseProductResponse.data?: ProductResponse`，
+ * 见 `lib/api-types.ts`）。若把整张 `ApiResponseProductResponse` 拿来交叉，
+ * 两边的 `data` 会被**交叉**成 `ProductResponse & T` —— 对 `T = PageResponse<...>`
+ * 这类不同形状的 `T` 恒不相容，于是每个调用点都被迫写
+ * `res.data as unknown as PageResponse<X>` 才能过编译（`app/admin/page.tsx`
+ * 与 `app/admin/products/page.tsx` 共 6 处就是这么来的）。
+ *
+ * 所以先用 `Omit<..., 'data'>` 把契约里那条具体 `data` 摘掉，再由本类型独占声明 `data?: T`。
  */
-type ApiResponse<T> = Contract<Schemas['ApiResponseProductResponse'], 'success' | 'message'> & {
+type ApiResponse<T> = Contract<Omit<Schemas['ApiResponseProductResponse'], 'data'>, 'success' | 'message'> & {
   data?: T;
 };
 
