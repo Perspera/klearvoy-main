@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { apiClient, type ProductResponse, type PageResponse } from '@/lib/api';
+import { apiClient } from '@/lib/api';
 import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
@@ -47,7 +47,7 @@ export default function AdminProducts() {
         page, PAGE_SIZE, searchTerm || undefined, selectedCategory, sortBy, sortDir,
       );
       if (!response.success || !response.data) throw new Error(response.message || '获取产品列表失败');
-      const pageData = response.data as unknown as PageResponse<ProductResponse>;
+      const pageData = response.data;
       return {
         products: pageData.content ?? [],
         totalPages: pageData.totalPages ?? 0,
