@@ -161,20 +161,15 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
     const target = resolveLang(code);
     // D7：首屏只加载了「当前语言 + en」。切到尚未加载的语言时，按需动态加载该语言包再切换，
     // 避免把 10 个语言包全部打进首屏；切换是罕见的主动操作，异步加载可接受。
-    const inst = i18n as unknown as {
-      hasResourceBundle?: (code: string, ns: string) => boolean;
-      addResourceBundle?: (code: string, ns: string, data: unknown, deep?: boolean, overwrite?: boolean) => void;
-      changeLanguage?: (code: string) => void;
-    };
-    if (typeof inst.hasResourceBundle === 'function' && !inst.hasResourceBundle(target, 'translation')) {
+    if (!i18n.hasResourceBundle(target, 'translation')) {
       try {
         const mod = await loadLocale(target);
-        inst.addResourceBundle?.(target, 'translation', mod.default, true, true);
+        i18n.addResourceBundle(target, 'translation', mod.default, true, true);
       } catch {
         // 加载失败则回落到 en（fallbackLng），不阻断切换
       }
     }
-    inst.changeLanguage?.(target);
+    i18n.changeLanguage(target);
     // localStorage 给客户端 i18n，cookie 给 SSR（见 lib/lang.ts 的 persistLanguage 注释）
     persistLanguage(target);
     setIsOpen(false);

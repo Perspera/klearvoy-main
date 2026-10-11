@@ -18,13 +18,31 @@ import LanguageSwitcher from './LanguageSwitcher';
  * <p>用 jsdom 而不是浏览器：这里断言的是 ARIA 属性与焦点归属，不需要真实渲染与样式。
  */
 
-const { changeLanguageMock } = vi.hoisted(() => ({ changeLanguageMock: vi.fn() }));
+const { changeLanguageMock, hasResourceBundleMock, addResourceBundleMock, loadLocaleMock } = vi.hoisted(
+  () => ({
+    changeLanguageMock: vi.fn(),
+    hasResourceBundleMock: vi.fn(),
+    addResourceBundleMock: vi.fn(),
+    loadLocaleMock: vi.fn(),
+  })
+);
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    i18n: { language: 'en', changeLanguage: changeLanguageMock },
+    // 真实的 i18next 实例一定带 `hasResourceBundle`/`addResourceBundle`（组件按需加载语言包要用）。
+    // 这里返回 true = "该语言包已在内存里"，于是组件跳过 `loadLocale` 动态 import —— 与旧实现
+    // 在缺少该属性时的实际路径一致，但不再依赖"属性不存在"这个假前提。
+    i18n: {
+      language: 'en',
+      changeLanguage: changeLanguageMock,
+      hasResourceBundle: hasResourceBundleMock,
+      addResourceBundle: addResourceBundleMock,
+    },
   }),
 }));
+
+// 按需加载的语言包：真实实现是动态 import，单测里替换成可控的桩
+vi.mock('@/i18n/loadLocale', () => ({ loadLocale: loadLocaleMock }));
 
 vi.mock('@/lib/lang', () => ({
   persistLanguage: vi.fn(),
@@ -37,6 +55,11 @@ vi.mock('../i18n', () => ({}));
 describe('LanguageSwitcher', () => {
   beforeEach(() => {
     changeLanguageMock.mockClear();
+    addResourceBundleMock.mockClear();
+    loadLocaleMock.mockReset();
+    // 默认：语言包都已在内存里 → 不触发动态加载（绝大多数用例只关心切换与收起）
+    hasResourceBundleMock.mockReset();
+    hasResourceBundleMock.mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -153,6 +176,53 @@ describe('LanguageSwitcher', () => {
     await user.click(screen.getByRole('option', { name: /Русский/ }));
 
     expect(changeLanguageMock).toHaveBeenCalledWith('ru');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  /**
+   * D7 的按需加载分支：切到尚未加载的语言时，先动态 import 语言包并注册进 i18next，再切语言。
+   *
+   * 这条路径此前没有任何用例覆盖（旧实现用 `typeof inst.hasResourceBundle === 'function'` 兜着，
+   * 而这个判据在真实实例上恒真、在测试桩上恒假，等于把真实分支挡在测试之外）。
+   */
+  it('切到尚未加载的语言：先动态加载语言包并注册，再切换语言', async () => {
+    hasResourceBundleMock.mockReturnValue(false);
+    loadLocaleMock.mockResolvedValue({ default: { hello: 'Привет' } });
+    const user = userEvent.setup();
+    render(<LanguageSwitcher />);
+
+    await user.click(trigger());
+    await user.click(screen.getByRole('option', { name: /Русский/ }));
+
+    expect(loadLocaleMock).toHaveBeenCalledWith('ru');
+    expect(addResourceBundleMock).toHaveBeenCalledWith('ru', 'translation', { hello: 'Привет' }, true, true);
+    expect(changeLanguageMock).toHaveBeenCalledWith('ru');
+  });
+
+  it('语言包已在内存里：不再重复动态加载', async () => {
+    hasResourceBundleMock.mockReturnValue(true);
+    const user = userEvent.setup();
+    render(<LanguageSwitcher />);
+
+    await user.click(trigger());
+    await user.click(screen.getByRole('option', { name: /Русский/ }));
+
+    expect(loadLocaleMock).not.toHaveBeenCalled();
+    expect(addResourceBundleMock).not.toHaveBeenCalled();
+    expect(changeLanguageMock).toHaveBeenCalledWith('ru');
+  });
+
+  it('语言包加载失败：仍然切换语言并收起（回落到 fallbackLng，不阻断切换）', async () => {
+    hasResourceBundleMock.mockReturnValue(false);
+    loadLocaleMock.mockRejectedValue(new Error('chunk load failed'));
+    const user = userEvent.setup();
+    render(<LanguageSwitcher />);
+
+    await user.click(trigger());
+    await user.click(screen.getByRole('option', { name: /Русский/ }));
+
+    expect(changeLanguageMock).toHaveBeenCalledWith('ru');
+    expect(addResourceBundleMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 });

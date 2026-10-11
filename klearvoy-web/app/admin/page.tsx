@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { apiClient, type PageResponse, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
+import { apiClient, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
 import { translationEntry } from '@/lib/translations';
 
 interface DashboardStats {
@@ -128,12 +128,12 @@ export default function AdminDashboard() {
         let recentProducts: RecentItem[] = [];
         let recentContacts: RecentItem[] = [];
         if (productsRes.success && productsRes.data) {
-          const pd = productsRes.data as unknown as PageResponse<ProductResponse>;
+          const pd = productsRes.data;
           pt = pd.totalElements ?? 0;
           if (pt > 0) {
             const ar = await apiClient.getAdminProducts(0, Math.min(pt, 500));
             if (ar.success && ar.data) {
-              allProducts = (ar.data as unknown as PageResponse<ProductResponse>).content ?? [];
+              allProducts = ar.data.content ?? [];
               pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
               recentProducts = allProducts.slice(0, 5).map(p => ({
                 // B11：名称/系列名已迁到翻译表；管理端按**数据口径**取具体语言（不做公开页的回退）。
@@ -146,11 +146,11 @@ export default function AdminDashboard() {
           }
         }
         let sc = 0;
-        if (seriesRes.success && seriesRes.data) sc = (seriesRes.data as unknown as Array<{id:number}>).length;
+        if (seriesRes.success && seriesRes.data) sc = seriesRes.data.length;
         let ct = 0, cm = 0;
         if (contactsRes.success && contactsRes.data) {
-          allContacts = (contactsRes.data as unknown as PageResponse<ContactResponse>).content ?? [];
-          ct = (contactsRes.data as unknown as PageResponse<ContactResponse>).totalElements ?? allContacts.length;
+          allContacts = contactsRes.data.content ?? [];
+          ct = contactsRes.data.totalElements ?? allContacts.length;
           cm = allContacts.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
           recentContacts = allContacts.slice(0, 5).map(x => ({
             label: x.name || x.email || '-', detail: `${x.company || ''}  ${x.subject || ''}`,
@@ -161,7 +161,7 @@ export default function AdminDashboard() {
         if (usersRes.success && usersRes.data) {
           // 用户列表已改分页：content 是本页数据，总数必须取 totalElements
           // （此前按数组长度算，分页后会把"用户总数"静默变成"第一页条数"）。
-          const ud = usersRes.data as unknown as PageResponse<UserResponse>;
+          const ud = usersRes.data;
           allUsers = ud.content ?? [];
           ut = ud.totalElements ?? allUsers.length;
           um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
