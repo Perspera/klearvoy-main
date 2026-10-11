@@ -787,6 +787,22 @@ diagnose_backend_log() {
   if grep -q 'DdlAutoProductionCheck' <<<"$logs"; then
     warn "命中 DdlAutoProductionCheck：prod 下 ddl-auto 不是 validate（JPA_DDL_AUTO 没生效？）"
   fi
+  # ⚠️ 这一条**只在成功路径也调用本函数时才有意义**——它描述的恰恰是"服务照常起来了"的场景：
+  #    DevProfileProductionGuard 是 log-only（不 fail-fast，见其类注释），所以后端健康检查会通过、
+  #    上线看起来成功，而 application-prod.yml 根本没加载。上线脚本若不点名，操作者只能靠
+  #    事后翻日志发现。判据 = 日志里出现该类名（它打 ERROR，dev/prod 两个 profile 下
+  #    root 都是 INFO，故一定落到 journald）。
+  if grep -q 'DevProfileProductionGuard' <<<"$logs"; then
+    err "命中 DevProfileProductionGuard：**服务起来了，但跑的是 dev profile**"
+    err "    后果（application-prod.yml 未加载，四条静默回落）："
+    err "      ① CORS 白名单 → 通配 * 且 allowCredentials(true)（任意站点可发携带凭据的跨域请求）"
+    err "      ② OSS 凭据 → your-* 占位符（上传接口返回成功，文件不落 OSS）"
+    err "      ③ spring.jpa.hibernate.ddl-auto → update（Hibernate 可改生产表结构）"
+    err "      ④ app.jwt.cookie-secure → false（会话 Cookie 不带 Secure）"
+    err "    修法：给服务进程设 SPRING_PROFILES_ACTIVE=prod 后重启"
+    err "          systemd 单元已含该行；**手工 java -jar 必须显式带上**（这正是本守卫要抓的场景）"
+    err "    自检：systemctl show -p Environment ${APP_NAME} | grep SPRING_PROFILES_ACTIVE"
+  fi
   if grep -q "Could not resolve placeholder" <<<"$logs"; then    err "命中 Could not resolve placeholder：${ENV_FILE} 缺变量"
     grep -m3 -o "Could not resolve placeholder '[^']*'" <<<"$logs" | sed 's/^/        /' || true
   fi

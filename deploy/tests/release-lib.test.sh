@@ -860,6 +860,42 @@ eq "失败提示含 chown 修法" \
 eq "diagnose_backend_log 认得 Logback 权限错" \
    "$(fn_code diagnose_backend_log | grep -c 'Logback configuration error detected')" "1"
 
+# ── diagnose_backend_log 认得 DevProfileProductionGuard（2026-10-10）────────────
+# 这条与上面几条**性质不同**，值得单独说明：它描述的恰恰是"服务照常起来了"的场景。
+# DevProfileProductionGuard 是 log-only、刻意不 fail-fast（判据是启发式），所以后端健康门禁
+# 会通过、上线看起来**成功**，而 application-prod.yml 根本没加载（CORS 通配 + allowCredentials、
+# OSS 占位符、ddl-auto=update、Cookie 不带 Secure 四条静默回落）。
+# 上线脚本若不点名，操作者只能事后翻日志才发现 —— 而它正需要在"成功"路径上被看见：
+# diagnose_backend_log 在成功与失败两条路径都被调用，所以这一条才有意义。
+eq "diagnose_backend_log 认得 DevProfileProductionGuard" \
+   "$(fn_code diagnose_backend_log | grep -c 'DevProfileProductionGuard')" "2"
+# 必须给出可执行修法（否则操作者知道出事了却不知怎么修）
+eq "该分支给出 SPRING_PROFILES_ACTIVE=prod 修法" \
+   "$(fn_code diagnose_backend_log | grep -c 'SPRING_PROFILES_ACTIVE=prod')" "1"
+# 四条静默回落要逐条点到（只说"profile 错了"不足以让操作者判断影响面）
+eq "该分支点名 CORS 通配回落" \
+   "$(fn_code diagnose_backend_log | grep -c 'CORS 白名单 → 通配')" "1"
+eq "该分支点名 OSS 占位符回落" \
+   "$(fn_code diagnose_backend_log | grep -c 'your-\* 占位符')" "1"
+eq "该分支点名 ddl-auto=update 回落" \
+   "$(fn_code diagnose_backend_log | grep -c 'ddl-auto → update')" "1"
+eq "该分支点名 Cookie 不带 Secure 回落" \
+   "$(fn_code diagnose_backend_log | grep -c 'cookie-secure → false')" "1"
+
+# 功能验证（不只看源码字样）：桩掉 journalctl，喂一行含守卫类名的日志，
+# 函数必须**真的**把这条诊断打出来——否则上面几条只是"字符串出现过"的巧合。
+# 桩按 FILE_PATTERN（%logger{36}）造行，与真机 journalctl 抓到的 CONSOLE 输出同形。
+STUB_LOG='2026-10-10 10:00:00.000 ERROR [main] [com.klearvoy.config.DevProfileProductionGuard] - 检测到 dev profile 正在**生产服务器**上运行'
+backend_journal_tail() { printf '%s\n' "$STUB_LOG"; }
+eq "喂入守卫日志 → 真的打印出该诊断" \
+   "$(diagnose_backend_log 2>&1 | grep -c 'DevProfileProductionGuard')" "1"
+eq "喂入守卫日志 → 连四条回落的影响面一起打印" \
+   "$(diagnose_backend_log 2>&1 | grep -c 'CORS 白名单')" "1"
+# 反证：无关日志不得触发该分支（防空转，也防上面几条因恒真而全绿）
+STUB_LOG='2026-10-10 10:00:00.000 INFO [main] [com.klearvoy.Application] - Started Application in 8.1 seconds'
+eq "无关日志不触发该分支（反证）" \
+   "$(diagnose_backend_log 2>&1 | grep -c 'DevProfileProductionGuard')" "0"
+
 # ── 核验段：表数**只报数、不硬编码期望值**（2026-09-24）────────────────────────
 # 起因：脚本原写「期望 17 = 16 业务表 + 1 记账表」，但现网实测恒为 16 —— 因为 V1 是
 # baseline（已有库不执行），其中 product_images 又无 JPA 实体映射，现网从来就没有它。
