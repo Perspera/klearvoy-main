@@ -242,13 +242,15 @@ describe('i18n 文案完整性（10 种语言）', () => {
   it('「咨询此系列」的文案：占位符齐备、带换行、无中文残留', () => {
     for (const [lang, dict] of Object.entries(LOCALES)) {
       const detail = dict.productDetail as Record<string, string>;
-      const message = detail.seriesInquiryMessage;
+      // 下面第一条断言即钉住它非空：取值缺失时 toContain 会直接失败
+      const message = detail.seriesInquiryMessage!;
       expect(message, `${lang}.productDetail.seriesInquiryMessage`).toContain('{{series}}');
       expect(message, `${lang}.productDetail.seriesInquiryMessage`).toContain('{{slug}}');
       expect(message.split('\n').length, `${lang}.productDetail.seriesInquiryMessage 缺换行`).toBeGreaterThan(1);
-      expect(detail.inquireSeries.trim().length, `${lang}.productDetail.inquireSeries 为空`).toBeGreaterThan(0);
+      const inquireSeries = detail.inquireSeries!;
+      expect(inquireSeries.trim().length, `${lang}.productDetail.inquireSeries 为空`).toBeGreaterThan(0);
       if (lang === 'zh') continue;
-      expect(detail.inquireSeries, `${lang}.productDetail.inquireSeries 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(inquireSeries, `${lang}.productDetail.inquireSeries 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
       expect(message, `${lang}.productDetail.seriesInquiryMessage 含中文字符`).not.toMatch(/[\u4e00-\u9fff]/);
     }
   });
@@ -348,7 +350,8 @@ describe('i18n 案例页文案（10 种语言）', () => {
     const notSniffable: string[] = [];
     for (const [lang, dict] of Object.entries(LOCALES)) {
       const products = dict.products as unknown as Record<string, string>;
-      const value = products.customize;
+      // 上一行已断言语种值确实是字符串
+      const value = products.customize!;
       expect(typeof value, `${lang}.products.customize`).toBe('string');
       if (!value.includes('Customize')) notSniffable.push(lang);
     }
@@ -443,8 +446,10 @@ describe('i18n 新闻页文案（10 种语言）', () => {
   it('咨询预填正文里带换行（\\n 必须是两字符转义，不能被写成真实换行）', () => {
     for (const [lang, dict] of Object.entries(LOCALES)) {
       const news = dict.news as unknown as Record<string, string>;
-      expect(news.inquireMessage, `${lang}.news.inquireMessage`).toContain('\n');
-      expect(news.inquireMessage.split('\n').length, `${lang}.news.inquireMessage`).toBeGreaterThan(1);
+      // 上一行断言它含换行，取值缺失时该断言会直接失败
+      const inquireMessage = news.inquireMessage!;
+      expect(inquireMessage, `${lang}.news.inquireMessage`).toContain('\n');
+      expect(inquireMessage.split('\n').length, `${lang}.news.inquireMessage`).toBeGreaterThan(1);
     }
   });
 });
@@ -711,9 +716,10 @@ describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', 
       cp({ id: 2, seriesSlug: 'knob', seriesTranslations }),
     ]);
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ slug: 'knob', count: 2 });
-    expect(seriesDisplayName(groups[0], 'zh')).toBe('旋钮');
-    expect(seriesDisplayName(groups[0], 'en')).toBe('Knob Handle Series');
+    // 上一行已钉住只有一组
+    expect(groups[0]!).toMatchObject({ slug: 'knob', count: 2 });
+    expect(seriesDisplayName(groups[0]!, 'zh')).toBe('旋钮');
+    expect(seriesDisplayName(groups[0]!, 'en')).toBe('Knob Handle Series');
   });
 
   it('没有 slug 的旧数据仍按中文系列名聚合', () => {
@@ -738,7 +744,7 @@ describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', 
       cp({ id: 1, seriesSlug: 'knob', imagePath: '/a.png' }),
       cp({ id: 2, seriesSlug: 'knob', images: ['/b.png'] }),
     ]);
-    expect(groups[0].image).toBe('/a.png');
+    expect(groups[0]!.image).toBe('/a.png');
   });
 });
 
@@ -1134,12 +1140,12 @@ describe('productSpecs（参数表顺序与空槽）', () => {
 
   it('系列名按传入语言取（本地化，回退链见 lib/translations.ts）', () => {
     const specs = productSpecs(p({ seriesTranslations: names({ zh: '旋钮', en: 'Knob' }) }), fakeT, 'en');
-    expect(specs[0].value).toBe('Knob');
+    expect(specs[0]!.value).toBe('Knob');
   });
 
   it('label 走传入的 t 函数（文案语言由调用方决定）', () => {
     const specs = productSpecs(p({ seriesTranslations: names({ zh: 'x' }) }), fakeT, 'zh');
-    expect(specs[0].label).toBe('label:productDetail.series');
+    expect(specs[0]!.label).toBe('label:productDetail.series');
   });
 });
 

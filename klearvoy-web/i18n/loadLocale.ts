@@ -15,8 +15,15 @@ export interface LocaleModule {
   default: Record<string, unknown>;
 }
 
+/**
+ * 英文回退加载器。抽成具名常量而不是在 `loaders` 里再取一次 `loaders.en`：
+ * 后者在 `noUncheckedIndexedAccess` 下类型是 `(() => ...) | undefined`，而回退路径**必须**
+ * 有一个一定存在的加载器——回退本身失效就成死循环了。这里让「en 一定可加载」由类型保证。
+ */
+const loadEn = () => import('./locales/en');
+
 const loaders: Record<string, () => Promise<LocaleModule>> = {
-  en: () => import('./locales/en'),
+  en: loadEn,
   zh: () => import('./locales/zh'),
   ru: () => import('./locales/ru'),
   es: () => import('./locales/es'),
@@ -30,6 +37,6 @@ const loaders: Record<string, () => Promise<LocaleModule>> = {
 
 export function loadLocale(code: string): Promise<LocaleModule> {
   const loader = loaders[code];
-  if (!loader) return loaders.en();
+  if (!loader) return loadEn();
   return loader();
 }

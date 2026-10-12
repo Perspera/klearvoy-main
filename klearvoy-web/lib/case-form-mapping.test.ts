@@ -19,8 +19,9 @@ describe('case-form-mapping', () => {
   it('toForm：数据口径，逐语言取 title/description', () => {
     const form = toForm(entity);
     expect(Object.keys(form).sort()).toEqual(['en', 'zh']);
-    expect(form.zh.title).toBe('某酒店项目');
-    expect(form.zh.description).toBe('中文描述');
+    // 上一行已钉住语言集合，zh 必然存在
+    expect(form.zh!.title).toBe('某酒店项目');
+    expect(form.zh!.description).toBe('中文描述');
   });
 
   it('toForm(null)：新建时模型为空（无任何译文行 → 不触碰任何语言）', () => {
@@ -38,7 +39,7 @@ describe('case-form-mapping', () => {
     form.ru = { title: '', description: '' };
     const { translations } = toPayload(form);
     expect('ru' in translations).toBe(true);
-    expect(translations.ru[CASE_PRIMARY_FIELD]).toBe('');
+    expect(translations.ru![CASE_PRIMARY_FIELD]).toBe('');
   });
 
   it('③ 未触碰的语言不进 payload', () => {

@@ -76,11 +76,13 @@ function unfilter(raw: Buffer, width: number, height: number, bpp: number): Buff
     pos += stride;
     const cur = out.subarray(y * stride, (y + 1) * stride);
     const prev = y > 0 ? out.subarray((y - 1) * stride, y * stride) : null;
+    // cur/prev 都是长度 stride 的切片，line 是长度 stride 的行；循环上界即 stride，
+    // 且 i >= bpp 时 i-bpp 落在 [0, stride) 内，故这些下标都必然有效
     for (let i = 0; i < stride; i++) {
-      const a = i >= bpp ? cur[i - bpp] : 0;
-      const b = prev ? prev[i] : 0;
-      const c = prev && i >= bpp ? prev[i - bpp] : 0;
-      const v = line[i];
+      const a = i >= bpp ? cur[i - bpp]! : 0;
+      const b = prev ? prev[i]! : 0;
+      const c = prev && i >= bpp ? prev[i - bpp]! : 0;
+      const v = line[i]!;
       switch (filter) {
         case 0:
           cur[i] = v;
@@ -113,7 +115,8 @@ function decodePng(buf: Buffer): PngImage {
   const width = ihdr.data.readUInt32BE(0);
   const height = ihdr.data.readUInt32BE(4);
   const bitDepth = ihdr.data[8];
-  const colorType = ihdr.data[9];
+  // IHDR 数据段固定 13 字节，偏移 9 必是 colorType（长度已在上面按签名校验过）
+  const colorType = ihdr.data[9]!;
   const interlace = ihdr.data[12];
   if (bitDepth !== 8) throw new Error(`本解码器只处理 8bit PNG，实际 ${bitDepth}`);
   if (interlace !== 0) throw new Error('本解码器只处理非隔行 PNG');
@@ -126,7 +129,8 @@ function decodePng(buf: Buffer): PngImage {
 /** 取像素的 RGB（忽略 alpha 通道）。 */
 function pixel(img: PngImage, x: number, y: number): [number, number, number] {
   const o = (y * img.width + x) * img.channels;
-  return [img.data[o], img.data[o + 1], img.data[o + 2]];
+  // 调用方保证 (x, y) 在画布内，故 o+2 必落在 data 内
+  return [img.data[o]!, img.data[o + 1]!, img.data[o + 2]!];
 }
 
 /**
@@ -168,7 +172,8 @@ const CRC_TABLE = (() => {
 
 function crc32(buf: Buffer): number {
   let c = 0xffffffff;
-  for (const byte of buf) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  // 表长 256，下标已 `& 0xff` 收敛到 0..255，必然有效
+  for (const byte of buf) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -184,7 +189,8 @@ function pngChunk(type: string, data: Buffer): Buffer {
 /** 合成一张 RGB8、非隔行、全 filter=0 的 PNG。`rows[y][x] = [r,g,b]`。 */
 function synthPng(rows: [number, number, number][][]): Buffer {
   const height = rows.length;
-  const width = rows[0].length;
+  // 调用方只会传至少一行的图（本函数只为反证解码器而用）
+  const width = rows[0]!.length;
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -265,9 +271,10 @@ describe('PWA 图标口径（C2：声明尺寸必须与文件相符）', () => {
         mismatches.push(`${icon.src}: PNG 应声明恰好一个尺寸，实际声明 "${icon.sizes}"`);
         continue;
       }
-      if (declared[0].w !== img.width || declared[0].h !== img.height) {
+      // 上一行已断言恰好一个尺寸
+      if (declared[0]!.w !== img.width || declared[0]!.h !== img.height) {
         mismatches.push(
-          `${icon.src}: 声明 ${declared[0].w}x${declared[0].h}，文件实际 ${img.width}x${img.height}`,
+          `${icon.src}: 声明 ${declared[0]!.w}x${declared[0]!.h}，文件实际 ${img.width}x${img.height}`,
         );
       }
     }
@@ -309,7 +316,8 @@ describe('PWA 图标口径（C2：声明尺寸必须与文件相符）', () => {
 
     const bigSquare = maskableIcons.filter((icon) => {
       const declared = parseSizes(icon.sizes ?? '');
-      return declared.length === 1 && declared[0].w === declared[0].h && declared[0].w >= 512;
+      // 左侧已断言恰好一个尺寸，故 declared[0] 必然存在
+      return declared.length === 1 && declared[0]!.w === declared[0]!.h && declared[0]!.w >= 512;
     });
     expect(
       bigSquare.length,
@@ -397,7 +405,7 @@ describe('守卫自身有效（反证，防空转通过）', () => {
     // 4x4 全底色 + 左上角一个亮像素：到中心的距离远超 0.4*4=1.6px，必须被判出来。
     const bg: [number, number, number] = [23, 23, 23];
     const rows: [number, number, number][][] = Array.from({ length: 4 }, () => Array.from({ length: 4 }, () => bg));
-    rows[0][0] = [255, 0, 0];
+    rows[0]![0] = [255, 0, 0];
     const img = decodePng(synthPng(rows));
     expect(maxContentRadius(img)).toBeGreaterThan(0.4 * img.width);
 

@@ -39,7 +39,8 @@ function inlineIconSvgs(): string[] {
     for (const file of collectSourceFiles(join(PROJECT_ROOT, dir))) {
       const source = stripComments(readFileSync(file, 'utf8'));
       for (const m of source.matchAll(SVG_BLOCK)) {
-        if (!/viewBox="0 0 24 24"/.test(m[1])) continue;
+        // matchAll 的每一项都是匹配成功的结果，且 SVG_BLOCK 只有一个捕获组
+        if (!/viewBox="0 0 24 24"/.test(m[1]!)) continue;
         const line = source.slice(0, m.index).split('\n').length;
         hits.push(`${file.slice(PROJECT_ROOT.length + 1).replace(/\\/g, '/')}:${line}`);
       }

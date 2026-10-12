@@ -51,12 +51,17 @@ export const PRODUCT_SORT_OPTIONS: readonly ProductSortOption[] = [
   { value: 'code', sortBy: 'companyCode', sortDir: 'asc' },
 ];
 
-/** 默认排序项（URL 里 `?sort=` 缺省时用它）。 */
-export const DEFAULT_PRODUCT_SORT = PRODUCT_SORT_OPTIONS[0].value;
+/**
+ * 默认排序项（URL 里 `?sort=` 缺省时用它）。
+ *
+ * `[0]!`：白名单是上面的字面量、恒非空（非空断言在此是**事实**，不是对类型的敷衍）。
+ * 若哪天有人把白名单清空，`lib/products-query.test.ts` 里针对默认值的用例会立刻红。
+ */
+export const DEFAULT_PRODUCT_SORT = PRODUCT_SORT_OPTIONS[0]!.value;
 
 /** URL 里的排序键 → 排序项；非法/缺失一律回默认（与后端"非法值回退 createdAt"同取向）。 */
 export function resolveProductSort(value: string | null | undefined): ProductSortOption {
-  return PRODUCT_SORT_OPTIONS.find((option) => option.value === value) ?? PRODUCT_SORT_OPTIONS[0];
+  return PRODUCT_SORT_OPTIONS.find((option) => option.value === value) ?? PRODUCT_SORT_OPTIONS[0]!;
 }
 
 // 页码解析（`firstParam` / `parsePageParam`）已抽到 `./pagination`：三个公开列表页
