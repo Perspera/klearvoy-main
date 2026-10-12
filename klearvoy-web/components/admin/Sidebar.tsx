@@ -126,7 +126,7 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
         <div className={`flex items-center gap-3 rounded-2xl ${expanded ? 'px-3 py-2.5' : 'p-1.5 justify-center'}`}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
             style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>
-            {(user?.name || 'A')[0].toUpperCase()}
+            {(user?.name?.[0] ?? 'A').toUpperCase()}
           </div>
           {expanded && (
             <div className="min-w-0 flex-1">

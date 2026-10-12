@@ -32,7 +32,7 @@ describe('series-form-mapping', () => {
     const form = toForm(entity);
     expect(form.slug).toBe('one-bar');
     expect(Object.keys(form.translations).sort()).toEqual(['en', 'zh']);
-    expect(form.translations.zh.name).toBe('一条杠系列');
+    expect(form.translations.zh!.name).toBe('一条杠系列');
   });
 
   it('toForm(null)：新建时 slug 为空、译文模型为空（不触碰任何语言）', () => {
@@ -56,7 +56,7 @@ describe('series-form-mapping', () => {
     form.translations.ru = { name: '', description: '' };
     const { translations } = toPayload(form);
     expect('ru' in translations).toBe(true);
-    expect(translations.ru[SERIES_PRIMARY_FIELD]).toBe('');
+    expect(translations.ru![SERIES_PRIMARY_FIELD]).toBe('');
   });
 
   it('③ 未触碰的语言不进 payload', () => {

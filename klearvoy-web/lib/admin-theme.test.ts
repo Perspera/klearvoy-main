@@ -21,12 +21,20 @@ import { adminErrorStyle, adminSuccessStyle } from './admin-theme';
 function luminance(hex: string): number {
   const value = hex.replace('#', '');
   const channels = [0, 2, 4].map((i) => parseInt(value.slice(i, i + 2), 16) / 255);
-  const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  // WCAG 定义：先把 sRGB 分量线性化，再加权求和（漏掉这一步数字会完全不同）
+  const linear = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  // 上面固定遍历 3 个偏移量，通道数恒为 3，故三个下标都必然存在
+  const r = linear[0]!;
+  const g = linear[1]!;
+  const b = linear[2]!;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 function contrast(foreground: string, background: string): number {
-  const [a, b] = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+  const sorted = [luminance(foreground), luminance(background)].sort((x, y) => y - x);
+  // 上面是长度为 2 的字面量数组，排序不改变长度
+  const a = sorted[0]!;
+  const b = sorted[1]!;
   return (a + 0.05) / (b + 0.05);
 }
 
@@ -34,9 +42,14 @@ function contrast(foreground: string, background: string): number {
 function composite(color: string, overHex: string): string {
   const match = color.match(/rgba?\(([^)]+)\)/);
   if (!match) return color;
-  const parts = match[1].split(',').map((v) => parseFloat(v.trim()));
-  const [r, g, b] = parts;
-  const alpha: number = parts.length > 3 ? parts[3] : 1;
+  // 正则只有一个捕获组，匹配成功即必然存在
+  const parts = match[1]!.split(',').map((v) => parseFloat(v.trim()));
+  // `rgb()`/`rgba()` 至少三个分量（正则已限定括号内非空）
+  const r = parts[0]!;
+  const g = parts[1]!;
+  const b = parts[2]!;
+  // 第四个分量才是 alpha；上面的长度判断已证明它存在
+  const alpha: number = parts.length > 3 ? parts[3]! : 1;
   const base = overHex.replace('#', '');
   const mix = (channel: number, index: number) => {
     const bg = parseInt(base.slice(index * 2, index * 2 + 2), 16);

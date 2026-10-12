@@ -36,6 +36,15 @@ const videoList = [
 const CAPTION_LANGS = ['zh', 'en'] as const;
 
 /**
+ * 当前播放的视频条目。
+ *
+ * `activeVideo` 只由 `switchVideo(i)`（`videoList.map` 的索引）与初始值 0 写入，恒在范围内；
+ * 这里仍显式回落到首项，是为了让"索引越界"表现为**播放第一个视频**而不是渲染时取 `.src` 崩溃
+ * （`noUncheckedIndexedAccess` 打开后类型上也必须给出这个回落）。
+ */
+const videoAt = (index: number) => videoList[index] ?? videoList[0]!;
+
+/**
  * 找出当前语言对应的字幕语言码；不支持则 null。
  *
  * ⚠️ **不要从 `.vtt` 路径反推语言**（`src.slice(src.lastIndexOf('.') + 1, -4)`）：
@@ -45,7 +54,7 @@ const CAPTION_LANGS = ['zh', 'en'] as const;
  * 同批删掉了原来那个「拼路径 + 反推语言」的 `captionSrc()` —— 留着会有两个真相来源。
  */
 function captionLang(lang: string): string | null {
-  const base = lang.split('-')[0];
+  const base = lang.split('-')[0] ?? '';
   return (CAPTION_LANGS as readonly string[]).includes(base) ? base : null;
 }
 
@@ -238,7 +247,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
               字幕轨已于 2026-09-28 补上（OP-62，见下方 <track>）；逐句稿仍是占位文本，
               待真实字幕稿替换 `scripts/captions-source.mjs` 后重新生成即可，代码侧不需再改。 */}
           <div className="rounded-2xl overflow-hidden bg-black mb-4">
-            <video ref={videoRef} src={videoList[activeVideo].src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
+            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
               {/*
                 OP-62 字幕轨（WCAG 1.2.2）。
                 ⚠️ `key` 必须同时含**视频索引**与**语言**：React 对 `<track>` 不保证在属性变化时
@@ -252,7 +261,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
               {(() => {
                 const lang = captionLang(i18n.language);
                 if (!lang) return null;
-                const cs = `/assets/videos/captions/${videoList[activeVideo].captions}.${lang}.vtt`;
+                const cs = `/assets/videos/captions/${videoAt(activeVideo).captions}.${lang}.vtt`;
                 return (
                   <track
                     key={`${activeVideo}-${cs}`}

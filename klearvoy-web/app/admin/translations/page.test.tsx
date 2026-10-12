@@ -3,7 +3,6 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import AdminTranslations, { describeError } from './page';
-import { apiClient } from '@/lib/api';
 
 /**
  * 翻译管理页（B11 第 7 批）的行为守卫。
@@ -23,19 +22,31 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+// 要改返回值的三个 mock 提到模块作用域（`vi.hoisted`）：`vi.mock` 的工厂会被提升到 import
+// 之前执行，工厂里直接写 `vi.fn()` 就拿不到句柄。与本仓其余测试（app/login/page.test.tsx、
+// app/register/page.test.tsx）同一写法。
+//
+// 这里刻意**不**用 `vi.mocked(apiClient.x)`：那会把真实签名装回来，于是每个
+// `mockResolvedValue` 都必须凑齐契约里的全部字段（`message` 必填、`ProductResponse` 还要
+// imagePath/createdAt/companyName 等十来个本用例根本不读的字段）。夹具是"喂给 UI 的输入"，
+// 不是后端响应本身，凑齐契约只会让夹具随契约增字段而碎掉。
+const { getTranslationProvidersMock, getAdminProductsMock, generateTranslationsMock } = vi.hoisted(() => ({
+  getTranslationProvidersMock: vi.fn(),
+  getAdminProductsMock: vi.fn(),
+  generateTranslationsMock: vi.fn(),
+}));
+
 vi.mock('@/lib/api', () => ({
   apiClient: {
-    getTranslationProviders: vi.fn(),
-    getAdminProducts: vi.fn(),
+    getTranslationProviders: getTranslationProvidersMock,
+    getAdminProducts: getAdminProductsMock,
     getSeriesAdmin: vi.fn(),
     getNews: vi.fn(),
     getCases: vi.fn(),
-    generateTranslations: vi.fn(),
+    generateTranslations: generateTranslationsMock,
     reviewTranslation: vi.fn(),
   },
 }));
-
-const mockClient = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
 /** 一条产品：zh 已校对、ru 草稿、其余语言未填写。 */
 const PRODUCT_ROW = {
@@ -51,18 +62,18 @@ describe('翻译管理页', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockClient.getTranslationProviders.mockResolvedValue({
+    getTranslationProvidersMock.mockResolvedValue({
       success: true,
       data: { enabled: true, activeProvider: 'openai', model: 'gpt-4o-mini' },
     });
-    mockClient.getAdminProducts.mockResolvedValue({
+    getAdminProductsMock.mockResolvedValue({
       success: true,
       data: { content: [PRODUCT_ROW], totalPages: 1 },
     });
   });
 
   it('enabled=false → 显示「机翻未配置」且生成按钮禁用（别让用户点了才吃 503）', async () => {
-    mockClient.getTranslationProviders.mockResolvedValue({ success: true, data: { enabled: false } });
+    getTranslationProvidersMock.mockResolvedValue({ success: true, data: { enabled: false } });
     render(<AdminTranslations />);
 
     expect(await screen.findByText(/机翻未配置（TRANSLATION_NOT_CONFIGURED）/)).toBeTruthy();
@@ -94,7 +105,7 @@ describe('翻译管理页', () => {
   });
 
   it('生成结果完整展示 skippedReviewed（已有已校对译文，未被覆盖）', async () => {
-    mockClient.generateTranslations.mockResolvedValue({
+    generateTranslationsMock.mockResolvedValue({
       success: true,
       data: {
         generated: { ru: { name: 'Петля' } },
@@ -117,13 +128,13 @@ describe('翻译管理页', () => {
   });
 
   it('错误路径 loud：503 未配置 / 409 并发各有可读文案', async () => {
-    mockClient.generateTranslations.mockRejectedValue(new Error('TRANSLATION_NOT_CONFIGURED'));
+    generateTranslationsMock.mockRejectedValue(new Error('TRANSLATION_NOT_CONFIGURED'));
     render(<AdminTranslations />);
     fireEvent.click(await screen.findByRole('button', { name: '生成机翻' }));
     expect(await screen.findByText(/机翻未配置（TRANSLATION_NOT_CONFIGURED）：请在服务端启用/)).toBeTruthy();
 
     cleanup();
-    mockClient.generateTranslations.mockRejectedValue(new Error('该内容的翻译任务正在进行中，请稍候再试。'));
+    generateTranslationsMock.mockRejectedValue(new Error('该内容的翻译任务正在进行中，请稍候再试。'));
     render(<AdminTranslations />);
     fireEvent.click(await screen.findByRole('button', { name: '生成机翻' }));
     expect(await screen.findByText(/已有翻译任务在进行中（409）/)).toBeTruthy();

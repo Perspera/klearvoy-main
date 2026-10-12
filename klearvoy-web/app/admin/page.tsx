@@ -241,8 +241,13 @@ export default function AdminDashboard() {
       </div>
 
       {/* KPI Row — asymmetric bento: 4 cols desktop, 2 cols tablet */}
+      {/*
+        `sv[i]!`：`statDefs`（:31）与 `sv`（:214）是**必须等长的平行数组**——两者一一对应，
+        长度不一致时 StatCard 会读到 undefined 再取 `.total` 而崩。非空断言在此表达这条不变量；
+        改其中一个数组时必须同步改另一个。
+      */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]} idx={i} />)}
+        {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]!} idx={i} />)}
       </div>
 
       {/* Trend Chart */}

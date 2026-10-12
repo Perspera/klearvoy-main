@@ -47,8 +47,9 @@ export function useFocusTrap(
         container.focus();
         return;
       }
-      const first = items[0];
-      const last = items[items.length - 1];
+      // 上面已挡掉空列表，故这两个取值一定存在（非空断言在这里是**事实**，不是对类型的敷衍）。
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
       const active = document.activeElement as HTMLElement | null;
 
       if (event.shiftKey) {

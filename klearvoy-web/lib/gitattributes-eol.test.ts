@@ -99,7 +99,8 @@ function parseEolRules(raw: string): { pattern: string; attrs: string }[] {
     .filter((l) => l !== '' && !l.startsWith('#'))
     .map((l) => {
       const [pattern, ...rest] = l.split(/\s+/);
-      return { pattern, attrs: rest.join(' ') };
+      // 上面的 filter 已排除空行，split 至少产出一个元素
+      return { pattern: pattern!, attrs: rest.join(' ') };
     })
     .filter((r) => r.attrs.includes('eol'));
 }

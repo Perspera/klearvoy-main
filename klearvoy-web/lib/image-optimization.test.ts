@@ -89,7 +89,8 @@ function countByFile(hits: string[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const hit of hits) {
     const parsed = /^(.+?):\d+ {2}/.exec(hit);
-    const rel = parsed ? parsed[1] : hit;
+    // 正则只有一个捕获组，匹配成功即必然存在
+    const rel = parsed ? parsed[1]! : hit;
     counts.set(rel, (counts.get(rel) ?? 0) + 1);
   }
   return counts;

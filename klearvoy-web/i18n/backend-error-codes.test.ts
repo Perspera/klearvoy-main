@@ -85,7 +85,8 @@ export function extractErrorCodes(source: string): string[] {
     // 跳过注释行，避免注释里的大写词（如 OP-142、HTTP）被误收
     if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
     const m = /^([A-Z][A-Z0-9_]{2,})\s*\(/.exec(trimmed);
-    if (m) names.push(m[1]);
+    // 正则只有一个捕获组，匹配成功即必然存在（`if (m)` 就是这条不变式）
+    if (m) names.push(m[1]!);
   }
   return names;
 }

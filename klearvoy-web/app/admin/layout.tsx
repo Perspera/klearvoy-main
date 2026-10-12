@@ -57,7 +57,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </div>
               <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
                 style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>
-                {(user?.name || 'A')[0].toUpperCase()}
+                {(user?.name?.[0] ?? 'A').toUpperCase()}
               </div>
               <button onClick={() => setConfirmLogout(true)}
                 className="text-xs px-3 py-1.5 rounded-2xl transition-colors cursor-pointer hidden sm:inline-flex hover:bg-[var(--admin-bg-hover)]"

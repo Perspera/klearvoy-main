@@ -91,7 +91,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
   useEffect(() => {
     // B11：系列名已迁到翻译表，下拉标签按数据口径取中文名（缺则回退 slug）。
-    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data.map(s => ({ id: s.id, name: translationEntry(s.translations, 'zh')?.name || s.slug })); setSeriesOptions(list); if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0].id })); } }).catch(err => console.error('Failed to load series:', err));
+    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data.map(s => ({ id: s.id, name: translationEntry(s.translations, 'zh')?.name || s.slug })); setSeriesOptions(list); /* `list[0]!`：上面的 `list.length > 0` 已保证存在（非空断言在此是事实）。 */ if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0]!.id })); } }).catch(err => console.error('Failed to load series:', err));
     apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterialOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load materials:', err));
     apiClient.getInstallationMethods().then(res => { if (res.success && res.data) setInstallOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load install methods:', err));
     // 类目 / 风格系列：名称同样在翻译表里，下拉标签按数据口径取中文名（缺则回退 code）。
@@ -173,6 +173,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
   const removeImage = async (index: number) => {
     const targetUrl = uploadedImageUrls[index];
+    // 越界（例如列表已在别处变短）时无事可做——旧写法会拿 `undefined` 去 `includes`/`filter`，
+    // 把最后一项也一并误删（`(f.fileUrl || f.url) !== undefined` 对每个元素都为真）。
+    if (targetUrl === undefined) return;
     if (!existingImages.includes(targetUrl)) {
       const file = uploadedFiles.find((f) => (f.fileUrl || f.url) === targetUrl);
       if (file?.id) { try { await apiClient.deleteFile(file.id); } catch { console.error('Failed to delete file:', file.id); } }
@@ -182,11 +185,24 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   };
 
   const moveImage = (from: number, to: number) => {
-    setUploadedImageUrls(prev => { const arr = [...prev]; const [m] = arr.splice(from, 1); arr.splice(to, 0, m); return arr; });
+    setUploadedImageUrls(prev => {
+      const arr = [...prev];
+      const [m] = arr.splice(from, 1);
+      // 越界时 `splice` 返回空数组 ⇒ `m` 为 undefined，此时原样返回（旧写法会把 undefined 插回列表）。
+      if (m === undefined) return prev;
+      arr.splice(to, 0, m);
+      return arr;
+    });
   };
 
   const setPrimary = (index: number) => {
-    setUploadedImageUrls(prev => { const arr = [...prev]; const [m] = arr.splice(index, 1); arr.unshift(m); return arr; });
+    setUploadedImageUrls(prev => {
+      const arr = [...prev];
+      const [m] = arr.splice(index, 1);
+      if (m === undefined) return prev;
+      arr.unshift(m);
+      return arr;
+    });
   };
 
   const validate = (): boolean => {

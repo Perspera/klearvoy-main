@@ -22,6 +22,18 @@ const resources: DownloadItem[] = [
 
 const videoFiles: Record<string, string> = { 'factory-overview': '/assets/videos/factory-overview.mp4', 'production-line': '/assets/videos/factory-production-line.mp4', 'factory-showcase': '/assets/videos/factory-showcase-20260422.mp4' };
 
+/**
+ * 取预览视频地址；没有对应文件时返回 `null`。
+ *
+ * `isVideo: true` 的条目**理应**都在 `videoFiles` 里（上面的 `id` 就是键），但两者是分开维护的：
+ * 只加 `isVideo` 忘了加视频文件时，旧写法会把 `undefined` 直接塞进 `previewVideo`，
+ * 结果是打开一个 `src` 为空的预览弹窗（黑框，无报错）。这里显式归一成 `null`，
+ * 调用方据此就能走"不打开预览"而不是"打开一个坏掉的预览"。
+ */
+function videoSrc(id: string): string | null {
+  return videoFiles[id] ?? null;
+}
+
 export default function DownloadClient() {
   const { t, i18n } = useTranslation();
   // 与 ProductsClient 同一口径：显示名按当前语言取（seriesDisplayName），链接键优先 slug。
@@ -109,7 +121,7 @@ export default function DownloadClient() {
                         <Image src={item.thumbnail} alt={t(item.titleKey)} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="208px" quality={85} loading="lazy" />
                         {item.isVideo && (
                           <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform cursor-pointer" onClick={() => setPreviewVideo(videoFiles[item.id])}>
+                            <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform cursor-pointer" onClick={() => setPreviewVideo(videoSrc(item.id))}>
                               <svg className="w-5 h-5 text-zinc-900 ms-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                             </div>
                           </div>
@@ -126,7 +138,7 @@ export default function DownloadClient() {
                       <p className="text-sm text-zinc-500 leading-relaxed line-clamp-2 mb-4">{t(item.descKey)}</p>
                       <div>
                         {item.isVideo ? (
-                          <button onClick={() => setPreviewVideo(videoFiles[item.id])}
+                          <button onClick={() => setPreviewVideo(videoSrc(item.id))}
                             className="btn-secondary">
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
                             {t('download.preview')}

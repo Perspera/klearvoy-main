@@ -89,7 +89,7 @@ describe('LanguageSwitcher', () => {
 
     const selected = options.filter(o => o.getAttribute('aria-selected') === 'true');
     expect(selected).toHaveLength(1);
-    expect(selected[0].textContent).toContain('English');
+    expect(selected[0]!.textContent).toContain('English');
   });
 
   it('国旗 SVG 一律 aria-hidden（语言名才是标签，国旗是装饰）', async () => {

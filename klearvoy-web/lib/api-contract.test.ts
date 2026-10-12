@@ -243,7 +243,8 @@ const MIN_ENDPOINT_LITERALS = 55;
 function paramName(expr: string): string {
   const trimmed = expr.trim();
   const unwrapped = trimmed.match(/^encodeURIComponent\(\s*([A-Za-z0-9_$]+)\s*\)$/);
-  return unwrapped ? unwrapped[1] : trimmed;
+  // 正则只有一个捕获组，匹配成功即必然存在
+  return unwrapped ? unwrapped[1]! : trimmed;
 }
 
 /**
@@ -255,7 +256,8 @@ function paramName(expr: string): string {
  *   不是路径段；留着会变成 `{params}` 这种对不上的假端点，把守卫变成噪声。
  */
 export function normalizeEndpoint(raw: string): string {
-  const noQuery = raw.split('?')[0];
+  // split 至少产出一个元素（无 `?` 时即整串）
+  const noQuery = raw.split('?')[0]!;
   return noQuery
     .replace(
       /\$\{([^}]*)\}/g,
@@ -272,7 +274,7 @@ export function normalizeEndpoint(raw: string): string {
 export function extractApiEndpoints(source: string): string[] {
   const endpoints: string[] = [];
   for (const match of source.matchAll(/`\$\{API_BASE_URL\}([^`]*)`/g)) {
-    endpoints.push(normalizeEndpoint(match[1]));
+    endpoints.push(normalizeEndpoint(match[1]!));
   }
   return endpoints;
 }
@@ -346,7 +348,7 @@ describe('契约类型守卫（OP-77）', () => {
   it('反证：把字段从快照里删掉，缺字段检查必须报出来', () => {
     const spec = readSpec();
     const broken = JSON.parse(JSON.stringify(spec)) as Spec;
-    delete broken.components!.schemas!.ProductResponse.properties!.version;
+    delete broken.components!.schemas!.ProductResponse!.properties!.version;
     expect(missingContractFields(broken)).toContain('ProductResponse.version');
   });
 
@@ -359,7 +361,7 @@ describe('契约类型守卫（OP-77）', () => {
 
   it('反证：把字段的可空性抹掉，可空检查必须报出来', () => {
     const broken = JSON.parse(JSON.stringify(readSpec())) as Spec;
-    (broken.components!.schemas!.NewsResponse.properties!.image as { type: unknown }).type = 'string';
+    (broken.components!.schemas!.NewsResponse!.properties!.image as { type: unknown }).type = 'string';
     expect(fieldsMissingNullability(broken)).toContain('NewsResponse.image');
   });
 

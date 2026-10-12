@@ -108,7 +108,7 @@ describe('/contact 预填链接必须显式传 type（调用方接线）', () =>
       const tail = source.slice(match.index);
       const end = tail.slice(1).search(/[`"'\n]/);
       const literal = end === -1 ? tail : tail.slice(0, end + 1);
-      if (!literal.includes('type=')) missing.push(literal.split('\n')[0]);
+      if (!literal.includes('type=')) missing.push(literal.split('\n')[0]!);
     }
     return missing;
   }

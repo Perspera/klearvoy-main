@@ -94,7 +94,8 @@ export default function ProductCard({
         {images.length > 0 ? (
           <>
             <Image
-              src={images[0]}
+              // `images[0]!`：上面的 `images.length > 0` 已保证存在（非空断言在此是事实）。
+              src={images[0]!}
               alt={name}
               fill
               className="object-cover transition-transform duration-500 group-hover:scale-105"

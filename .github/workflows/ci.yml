@@ -129,8 +129,10 @@ jobs:
 
       # 类型门禁。此前唯一的类型检查是 `npm run build`（在 lint 与单测之后，慢且
       # 只报构建期可见的错误）。基线是干净的（tsc --noEmit 零输出），所以这里直接
-      # 当门禁用。tsconfig 仍是 strict: true + skipLibCheck: true，
-      # noUncheckedIndexedAccess 等额外开关单独一轮再开。
+      # 当门禁用。tsconfig 仍是 strict: true + skipLibCheck: true。
+      # 2026-10-10：`noUncheckedIndexedAccess` 这一轮已开（连同上面三项未使用检查），
+      # 实测 148 处错误全部修掉——生产代码 26 处（其中 4 处是真实缺陷：越界索引会把
+      # undefined 写回列表 / 打开空白视频预览），测试代码 122 处。
       - name: 类型检查 (tsc --noEmit)
         run: npm run typecheck
 
