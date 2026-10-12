@@ -135,9 +135,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
     const newFiles: FileItem[] = [];
 
-    for (let i = 0; i < selectedFiles.length; i++) {
-      const file = selectedFiles[i];
-
+    // 用 `for...of` 遍历（`FileList` 可迭代，`lib` 里有 `dom.iterable`）：按下标取会得到
+    // `File | undefined`，而这里每一条都必须存在——循环形态本身就消掉了那个不存在的情形。
+    for (const file of Array.from(selectedFiles)) {
       if (files.length + newFiles.length >= maxFiles) {
         onUploadError?.(`${t('upload.maxFiles')} ${maxFiles} ${t('upload.files')}`);
         break;

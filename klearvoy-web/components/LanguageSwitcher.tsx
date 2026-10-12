@@ -135,7 +135,14 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
 
   const isDark = variant === 'dark';
 
-  const currentLanguage = languages.find((l) => l.code === i18n.language) || languages[1];
+  /**
+   * 当前语言的展示项；`i18n.language` 不在列表里时回落到英文项（`languages[1]`，即 `en`）。
+   *
+   * `languages[1]!`：该数组是上面的字面量、恒有 10 项，索引 1 就是 `en`；非空断言在此是事实。
+   * 与下一行 `selectedIndex` 的 `Math.max(0, ...)` 是同一套回落口径（两边必须一致，
+   * 否则高亮项与显示项会指向不同语言）。
+   */
+  const currentLanguage = languages.find((l) => l.code === i18n.language) || languages[1]!;
   const selectedIndex = Math.max(0, languages.findIndex((l) => l.code === i18n.language));
 
   // 点击外部关闭

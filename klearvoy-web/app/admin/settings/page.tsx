@@ -57,8 +57,11 @@ export default function AdminSettings() {
       const groups = settings?.groups || {};
       for (const items of Object.values(groups)) {
         for (const item of items) {
-          if (editing[item.key] !== item.value) {
-            changed[item.key] = editing[item.key];
+          // `editing[item.key]` 可能缺键（同 :106 的 `?? item.value` 口径）。缺键＝没有本地编辑，
+          // 跳过即可——旧写法会把 `undefined` 塞进 changed 再发给后端。
+          const next = editing[item.key];
+          if (next !== undefined && next !== item.value) {
+            changed[item.key] = next;
           }
         }
       }

@@ -98,14 +98,15 @@ describe('TranslationsPanel', () => {
         onChange={onChange}
       />,
     );
-    const input = within(group('ru')).getAllByRole('textbox')[0];
+    // getAllByRole 在找不到元素时自身会抛错，所以首元素必然存在
+    const input = within(group('ru')).getAllByRole('textbox')[0]!;
     fireEvent.change(input, { target: { value: 'Русский' } });
 
     expect(onChange).toHaveBeenCalledTimes(1);
-    const next = onChange.mock.calls[0][0];
-    expect(next.ru.name).toBe('Русский');
+    const next = onChange.mock.calls[0]![0];
+    expect(next.ru!.name).toBe('Русский');
     // 该语言被加进模型，且字段齐全（description 也补成空串，避免 payload 缺字段）
-    expect(next.ru.description).toBe('');
+    expect(next.ru!.description).toBe('');
     expect('zh' in next).toBe(false);
   });
 
@@ -146,7 +147,7 @@ describe('TranslationsPanel', () => {
         onChange={() => {}}
       />,
     );
-    expect(within(group('ar')).getAllByRole('textbox')[0].getAttribute('dir')).toBe('rtl');
-    expect(within(group('ru')).getAllByRole('textbox')[0].getAttribute('dir')).toBeNull();
+    expect(within(group('ar')).getAllByRole('textbox')[0]!.getAttribute('dir')).toBe('rtl');
+    expect(within(group('ru')).getAllByRole('textbox')[0]!.getAttribute('dir')).toBeNull();
   });
 });

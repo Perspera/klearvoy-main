@@ -610,14 +610,17 @@ describe('设计口径守卫', () => {
     )`;
     const exprs = classNameExpressions(`<p className={${multiLineExpr}}>x</p>`);
     expect(exprs).toHaveLength(1);
-    expect(exprs[0].expr.split(NL)).toHaveLength(4);
-    expect(isLightBgWithZinc400(exprs[0].expr)).toBe(true);
+    // 上一行已钉住只有一条，取首元素安全
+    expect(exprs[0]!.expr.split(NL)).toHaveLength(4);
+    expect(isLightBgWithZinc400(exprs[0]!.expr)).toBe(true);
     // 行号指向 `className=` 那一行，而不是表达式结束行、也不是文件首行
     const src = `first
 second
 <p className={${multiLineExpr}}>x</p>`;
     const [only] = classNameExpressions(src);
-    expect(src.slice(0, only.index).split(NL)).toHaveLength(3);
+    // 与上面的 exprs 同源：同一段 src 只会产出一条表达式（显式钉住，避免取空数组时静默 undefined）
+    expect(classNameExpressions(src)).toHaveLength(1);
+    expect(src.slice(0, only!.index).split(NL)).toHaveLength(3);
 
     // 登记表口径：按文件聚合，且"多了"与"少了"都要能反映出来（所以用相等而非不超过）
     expect(countByFile(['app/a.tsx:1  x', 'app/a.tsx:2  x', 'components/b.tsx:9  x'])).toEqual({

@@ -49,7 +49,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const hasImages = allImages.length > 0;
   // activeImage 在图片列表变短时可能越界（客户端二次导航不会重置 state）。
   const safeIndex = activeImage < allImages.length ? activeImage : 0;
-  const currentImage = hasImages ? allImages[safeIndex] : '';
+  // `?? ''`：无图（`hasImages` 为假）时 `allImages[safeIndex]` 就是 undefined，
+  // 旧写法靠 `hasImages ?` 三元挡住类型，但那条判据在类型系统里并没有把索引收窄 —— 这里显式归一。
+  const currentImage = allImages[safeIndex] ?? '';
   const showPager = allImages.length > 1;
 
   // 变体选择器：后端保证每个产品至少 1 个变体（无规格分化时 = 1 个默认变体）。

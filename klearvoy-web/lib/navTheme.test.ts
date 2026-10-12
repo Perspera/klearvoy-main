@@ -106,7 +106,7 @@ describe('导航栏主题（OP-10 守卫）', () => {
 
   it('守卫自身有效：扫描器确实读到了源码（防空转通过）', () => {
     // 上面几条"全绿"也可能是路径写错、文件读不到。用必然存在的模式反证。
-    expect(read(ROUTES['/'].file).length).toBeGreaterThan(0);
-    expect(read(ROUTES['/'].file)).toContain('bg-zinc-950');
+    expect(read(ROUTES['/']!.file).length).toBeGreaterThan(0);
+    expect(read(ROUTES['/']!.file)).toContain('bg-zinc-950');
   });
 });

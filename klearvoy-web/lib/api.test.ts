@@ -78,7 +78,7 @@ describe('开发跨端口模式：Bearer 头与 token 落盘', () => {
     const { apiClient } = await loadApi();
     await apiClient.getCurrentUser();
 
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-abc');
   });
 
@@ -89,7 +89,7 @@ describe('开发跨端口模式：Bearer 头与 token 落盘', () => {
     const { apiClient } = await loadApi();
     await apiClient.getCurrentUser();
 
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     expect(init.headers).not.toHaveProperty('Authorization');
   });
 
@@ -100,7 +100,7 @@ describe('开发跨端口模式：Bearer 头与 token 落盘', () => {
     const { apiClient } = await loadApi();
     await apiClient.getCurrentUser();
 
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     expect(init.credentials).toBe('include');
   });
 
@@ -130,7 +130,7 @@ describe('生产同域模式：Cookie 认证，绝不碰 localStorage', () => {
     const { apiClient } = await loadApi();
     await apiClient.getCurrentUser();
 
-    const [, init] = fetchMock.mock.calls[0];
+    const [, init] = fetchMock.mock.calls[0]!;
     expect(init.headers).not.toHaveProperty('Authorization');
   });
 
@@ -153,7 +153,7 @@ describe('生产同域模式：Cookie 认证，绝不碰 localStorage', () => {
     const { apiClient } = await loadApi();
     await apiClient.getCurrentUser();
 
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/me');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/auth/me');
   });
 });
 
@@ -232,7 +232,7 @@ describe('query 参数拼装', () => {
     const { apiClient } = await loadApi();
     await apiClient.getProducts(0, 20, undefined, 'all');
 
-    expect(String(fetchMock.mock.calls[0][0])).not.toContain('category=');
+    expect(String(fetchMock.mock.calls[0]![0])).not.toContain('category=');
   });
 
   it('真正的分类会下发，且 search/分页同在一串', async () => {
@@ -242,7 +242,7 @@ describe('query 参数拼装', () => {
     const { apiClient } = await loadApi();
     await apiClient.getProducts(2, 5, 'closet', 'wardrobe');
 
-    const url = String(fetchMock.mock.calls[0][0]);
+    const url = String(fetchMock.mock.calls[0]![0]);
     expect(url).toContain('/api/products?');
     expect(url).toContain('page=2');
     expect(url).toContain('size=5');
@@ -257,7 +257,7 @@ describe('query 参数拼装', () => {
     const { apiClient } = await loadApi();
     await apiClient.getProducts(0, 20, '衣柜 & 门');
 
-    const url = String(fetchMock.mock.calls[0][0]);
+    const url = String(fetchMock.mock.calls[0]![0]);
     // URLSearchParams 把空格编成 '+'（application/x-www-form-urlencoded），不是 %20；
     // 关键是中文与 '&' 必须被转义，否则 '&' 会把搜索词截断成一个多余的参数。
     expect(url).toContain('search=%E8%A1%A3%E6%9F%9C');

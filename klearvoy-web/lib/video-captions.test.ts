@@ -132,15 +132,17 @@ describe('工厂视频字幕（OP-62）', () => {
         let prevEndMs = -1;
         blocks.forEach((block, i) => {
           const lines = block.split('\n');
+          // block 已由上面的 filter 排除空串，split 至少产出一个元素
           // 第一行是序号（本仓生成的产物带序号）
-          expect(/^\d+$/.test(lines[0]), `${file} 第 ${i + 1} 个 cue 首行不是序号：${lines[0]}`).toBe(true);
+          expect(/^\d+$/.test(lines[0]!), `${file} 第 ${i + 1} 个 cue 首行不是序号：${lines[0]}`).toBe(true);
           expect(Number(lines[0]), `${file} 序号不连续`).toBe(i + 1);
           const m = /^(\d{2}):(\d{2}):(\d{2})\.(\d{3}) --> (\d{2}):(\d{2}):(\d{2})\.(\d{3})$/.exec(lines[1] ?? '');
           expect(m, `${file} 第 ${i + 1} 个 cue 时间行不合法：${lines[1]}`).not.toBeNull();
           const ms = (h: string, mm: string, s: string, mss: string) =>
             Number(h) * 3_600_000 + Number(mm) * 60_000 + Number(s) * 1000 + Number(mss);
-          const start = ms(m![1], m![2], m![3], m![4]);
-          const end = ms(m![5], m![6], m![7], m![8]);
+          // 上一行已断言时间行匹配成功，且正则的 8 个捕获组一一对应
+          const start = ms(m![1]!, m![2]!, m![3]!, m![4]!);
+          const end = ms(m![5]!, m![6]!, m![7]!, m![8]!);
           expect(end, `${file} 第 ${i + 1} 个 cue 的 end 未大于 start`).toBeGreaterThan(start);
           expect(start, `${file} 第 ${i + 1} 个 cue 与上一条重叠`).toBeGreaterThanOrEqual(prevEndMs);
           prevEndMs = end;
@@ -177,11 +179,13 @@ describe('工厂视频字幕（OP-62）', () => {
         return `${p(h)}:${p(m)}:${p(s)}.${p(ms, 3)}`;
       };
       const render = (vid: string, lang: string) => {
-        const cues = src.TIMELINE[vid];
-        const lines = src.SCRIPT[vid][lang];
+        // 调用方只传 TIMELINE/SCRIPT 里确实存在的键
+        const cues = src.TIMELINE[vid]!;
+        const lines = src.SCRIPT[vid]![lang]!;
         const parts = ['WEBVTT', ''];
         cues.forEach((c, i) => {
-          parts.push(String(i + 1), `${timecode(c.start)} --> ${timecode(c.end)}`, lines[i], '');
+          // 句数与时间轴相等由生成脚本硬校验，并在下面复核
+          parts.push(String(i + 1), `${timecode(c.start)} --> ${timecode(c.end)}`, lines[i]!, '');
         });
         parts.push(''); // 末尾空行（见 gen-captions.mjs 的注释）
         return parts.join('\n');
@@ -190,7 +194,7 @@ describe('工厂视频字幕（OP-62）', () => {
       let checked = 0;
       for (const [vid, cues] of Object.entries(src.TIMELINE)) {
         for (const lang of src.CAPTION_LANGS) {
-          const lines = src.SCRIPT[vid][lang];
+          const lines = src.SCRIPT[vid]![lang]!;
           // 句数与时间轴严格相等（漏译/多译）——这条在生成脚本里是硬校验，这里前置断一次，
           // 免得下面 lines[i] 取到 undefined 后报出难懂的错
           expect(lines.length, `${vid}.${lang} 句数与时间轴条数不等`).toBe(cues.length);
@@ -225,12 +229,14 @@ describe('工厂视频字幕（OP-62）', () => {
       const src = (await import('../scripts/captions-source.mjs')) as {
         TIMELINE: Record<string, { start: number; end: number }[]>;
       };
-      const cues = src.TIMELINE[vid];
+      // 下面两条断言分别钉住"时间轴存在"与"非空"
+      const cues = src.TIMELINE[vid]!;
       expect(cues, `captions-source.mjs 里缺 ${vid} 的时间轴`).toBeTruthy();
       expect(cues.length, `${vid} 的时间轴是空的`).toBeGreaterThan(0);
 
-      const dur = VIDEO_DURATION_S[vid];
-      const covered = cues[cues.length - 1].end;
+      const dur = VIDEO_DURATION_S[vid]!;
+      // 上面已断言时间轴非空，末条必然存在
+      const covered = cues[cues.length - 1]!.end;
       const ratio = covered / dur;
 
       // 下界：覆盖太少 = 视频后半段没有字幕，且**静默**（页面照常播）
@@ -293,7 +299,8 @@ describe('工厂视频字幕（OP-62）', () => {
     });
 
     it('videoList 的每条都登记了 captions 前缀，且与产物目录对得上', () => {
-      const prefixes = [...src.matchAll(/captions:\s*'([^']+)'/g)].map((m) => m[1]);
+      // 正则只有一个捕获组，matchAll 的每一项都是匹配成功的结果
+      const prefixes = [...src.matchAll(/captions:\s*'([^']+)'/g)].map((m) => m[1]!);
       const { missing, extra } = diff(prefixes, EXPECTED_VIDEOS);
       expect(missing, `videoList 里缺 captions 登记：${missing.join(', ')}`).toEqual([]);
       expect(extra, `videoList 里多出未登记字幕的条目：${extra.join(', ')}`).toEqual([]);
@@ -302,7 +309,8 @@ describe('工厂视频字幕（OP-62）', () => {
     it('字幕语言白名单与产物一致（不多不少）', () => {
       const m = /CAPTION_LANGS\s*=\s*\[([^\]]*)\]/.exec(src);
       expect(m, 'HomeClient.tsx 里找不到 CAPTION_LANGS 常量').not.toBeNull();
-      const langs = [...m![1].matchAll(/'([a-z-]+)'/g)].map((x) => x[1]);
+      // 上一行已断言匹配成功，正则只有一个捕获组
+      const langs = [...m![1]!.matchAll(/'([a-z-]+)'/g)].map((x) => x[1]!);
       const { missing, extra } = diff(langs, EXPECTED_LANGS);
       expect(missing, `CAPTION_LANGS 缺语言：${missing.join(', ')}`).toEqual([]);
       expect(extra, `CAPTION_LANGS 多出未生成产物的语言：${extra.join(', ')}（会 404 后静默无字幕）`).toEqual([]);

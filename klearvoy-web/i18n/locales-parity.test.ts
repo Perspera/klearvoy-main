@@ -62,7 +62,7 @@ export function flatten(obj: Tree, prefix = '', out = new Map<string, unknown>()
 /** 取出字符串里全部 `{{name}}` 占位符（排序后比较，避免"顺序不同"被当成不一致）。 */
 export function placeholders(value: unknown): string[] {
   if (typeof value !== 'string') return [];
-  return [...value.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)].map((m) => m[1]).sort();
+  return [...value.matchAll(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g)].map((m) => m[1]!).sort();
 }
 
 /** 比较两个键集：返回 `{ missing, extra }`（都为空即对齐）。 */
@@ -90,7 +90,8 @@ export function findFullyUntranslatedGroups(
 ): string[] {
   const groups = new Map<string, string[]>();
   for (const key of enFlat.keys()) {
-    const g = key.split('.')[0];
+    // 键必含 `.` 分隔的命名空间；无 `.` 时整键即分组名，split 至少产出一个元素
+    const g = key.split('.')[0]!;
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(key);
   }

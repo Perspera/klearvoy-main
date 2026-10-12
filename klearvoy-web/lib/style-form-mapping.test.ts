@@ -65,11 +65,12 @@ describe('toForm：数据口径读入', () => {
     const form = toForm(entity);
     expect(form.code).toBe('modern-minimal');
     expect(Object.keys(form.translations).sort()).toEqual(['en', 'zh']);
-    expect(form.translations.zh.name).toBe('现代简约');
-    expect(form.translations.zh.styleKeywords).toBe('简约');
-    expect(form.translations.zh.targetCustomers).toBe('年轻家庭');
-    expect(form.translations.zh.pricePositioning).toBe('中端');
-    expect(form.translations.zh.designFeatures).toBe('无拉手');
+    // 上一行已钉住语言集合，zh 必然存在
+    expect(form.translations.zh!.name).toBe('现代简约');
+    expect(form.translations.zh!.styleKeywords).toBe('简约');
+    expect(form.translations.zh!.targetCustomers).toBe('年轻家庭');
+    expect(form.translations.zh!.pricePositioning).toBe('中端');
+    expect(form.translations.zh!.designFeatures).toBe('无拉手');
   });
 
   it('toForm(null)：新建时 code 为空、译文模型为空（不触碰任何语言）', () => {
@@ -78,9 +79,10 @@ describe('toForm：数据口径读入', () => {
 
   it('缺失的字段补空串（不出现 undefined，受控输入不会变非受控）', () => {
     const form = toForm({ code: 'c', translations: { zh: { name: '名', reviewStatus: 'reviewed' } } });
-    expect(form.translations.zh.description).toBe('');
-    expect(form.translations.zh.styleKeywords).toBe('');
-    expect(form.translations.zh.designFeatures).toBe('');
+    // 上一行已钉住语言集合，zh 必然存在
+    expect(form.translations.zh!.description).toBe('');
+    expect(form.translations.zh!.styleKeywords).toBe('');
+    expect(form.translations.zh!.designFeatures).toBe('');
   });
 });
 
@@ -92,7 +94,8 @@ describe('toPayload：6 字段折回 + 部分更新语义', () => {
     });
     expect(code).toBe('modern-minimal');
     expect(Object.keys(translations)).toEqual(['zh']);
-    expect(Object.keys(translations.zh).sort()).toEqual([
+    // 上一行已钉住只有 zh 一个键
+    expect(Object.keys(translations.zh!).sort()).toEqual([
       'description',
       'designFeatures',
       'name',
@@ -100,8 +103,8 @@ describe('toPayload：6 字段折回 + 部分更新语义', () => {
       'styleKeywords',
       'targetCustomers',
     ]);
-    expect(translations.zh.name).toBe('现代简约');
-    expect(translations.zh.styleKeywords).toBe('');
+    expect(translations.zh!.name).toBe('现代简约');
+    expect(translations.zh!.styleKeywords).toBe('');
   });
 
   it('② 清空某语言主字段 → 该语言键仍在、主字段为空串（= 删该语言行）', () => {
@@ -109,7 +112,7 @@ describe('toPayload：6 字段折回 + 部分更新语义', () => {
     form.translations.ru = { name: '', description: '' };
     const { translations } = toPayload(form);
     expect('ru' in translations).toBe(true);
-    expect(translations.ru[STYLE_PRIMARY_FIELD]).toBe('');
+    expect(translations.ru![STYLE_PRIMARY_FIELD]).toBe('');
   });
 
   it('③ 未触碰的语言不进 payload', () => {
