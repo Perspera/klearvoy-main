@@ -245,7 +245,8 @@ klearvoy-main/
 │       ├── 迁移半途失败恢复手顺.md
 │       ├── DBX连接线上数据库手顺.md
 │       ├── Git提交推送手顺.md
-│       └── 图片存储迁移方案.md
+│       ├── 图片存储迁移方案.md                # 运行时上传对象迁对象存储
+│       └── 静态媒体出仓方案.md                # 仓内静态素材出仓（videos/catalogs/images）
 │
 ├── .gitleaks.toml              # 凭据扫描规则（防密钥入仓）
 ├── .pre-commit-config.yaml     # 提交前钩子
