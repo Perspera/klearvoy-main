@@ -418,10 +418,17 @@ jobs:
       # **不是轮换本身**，而是散落的旧凭据副本：`/root/env.bak-*`（旧 AK 明文）、
       # `/root/.bash_history`（凭据被当命令行参数敲过）、`logs/filter-replacements.txt`。
       # 三条都在**服务器**上，gitleaks 一条都管不着。
-      # 这个 job 只能扫**仓库侧**两件事：① 该被 .gitignore 覆盖的凭据文件有没有误入仓；
-      # ② 跟踪文件里有没有 `LTAI`+长串形态（白名单逐文件登记、每条写理由）。
+      # 这个 job 只能扫**仓库侧**四件事：
+      #   ① 该被 .gitignore 覆盖的凭据文件有没有误入仓；
+      #   ② 跟踪文件里有没有 `LTAI`+长串形态（白名单逐文件登记、每条写理由）；
+      #   ③ 跟踪文件里有没有凭据赋值 / 私钥头 / URL 内嵌凭据（2026-10-20 补：
+      #      评估报告正文引用明文口令也会随报告入仓，只查 `LTAI` 会漏）；
+      #   ④ **被 .gitignore 忽略、但仍留在盘上的文本文件**里的同类形态
+      #      （2026-10-12 补：生产 root 口令明文就在 `logs/ssh_pw_test.py` 里，
+      #      旧守卫只看 `git ls-files`、完全看不见）。
+      #      CI 是干净检出，④ 通常扫到 0 个；它的主战场是开发机与服务器工作区。
       # 服务器侧靠同脚本 `--scan-dir /root`，见 docs/handbook/部署手顺.md §15.4。
-      - name: 凭据残留守卫（仓库侧）
+      - name: 凭据残留守卫（仓库侧 + 工作区忽略文件）
         run: |
           node scripts/check-credential-residue.mjs --self-test
           node scripts/check-credential-residue.mjs
