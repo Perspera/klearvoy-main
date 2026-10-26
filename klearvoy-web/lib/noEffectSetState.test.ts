@@ -32,6 +32,7 @@ const CONVERGED_PAGES = [
   'app/admin/products/page.tsx',
   'app/admin/products/[id]/edit/page.tsx',
   'app/admin/settings/page.tsx',
+  'app/admin/translations/page.tsx',
   'app/admin/users/page.tsx',
 ];
 
