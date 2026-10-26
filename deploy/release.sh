@@ -1515,6 +1515,14 @@ cmd_plan() {
   step "上线预检（只读，不改动任何东西）"
   (( EUID == 0 )) || die "plan 需要 root（要读 ${ENV_FILE} 600 并查库）"
   [[ -f "$ENV_FILE" ]] || die "缺少 ${ENV_FILE}（先跑 release.sh init）"
+  # --skip-backend：本次不换 jar，就不会有"待跑迁移"可检（迁移只可能随 jar 一起来）。
+  # 仍强制要求上传 jar，等于把"只发一次前端"逼成"再搬 70MB 后端产物"的假流程。
+  # PLAN_SKIPPED=1 明说这一步没跑，别让下游把"没检"读成"检过且干净"。
+  if (( SKIP_BACKEND )); then
+    log "按 --skip-backend 跳过 jar / 待跑迁移预检（本次不换后端）"
+    printf '\nPLAN_SKIPPED=1\nPLAN_PENDING=0\nPLAN_HARD=0\nPLAN_FRESH_DB=0\nPLAN_VERDICT=ok\n'
+    return 0
+  fi
   [[ -f "$STAGED_JAR" ]] || die "找不到待检的 jar：${STAGED_JAR}（本地应先上传）"
 
   # 结论只由下面的 PLAN_VERDICT 表达，退出码只表示"预检本身跑没跑完"（OP-109）。
@@ -1603,8 +1611,15 @@ cmd_deploy() {
   fi
 
   # ---- 部署 ----
+  # ⚠️ --skip-backend 时必须把 backend_ok 置 0（"没部署"≠"部署失败"）。此前它留着初值 1，
+  #    而前端部署又硬挂在这个条件上，于是 `--skip-backend` 一次也部署不了前端：先被下面
+  #    的 elif 误报"后端失败，跳过前端部署"，再被"失败即回滚"当真去回滚**没动过**的后端。
+  #    flag 写在用法头里却静默不生效，是本脚本最不该有的形态。
   local backend_ok=1 web_ok=1
-  if (( ! SKIP_BACKEND )); then
+  if (( SKIP_BACKEND )); then
+    backend_ok=0
+    log "按 --skip-backend 跳过后端部署（后端保持运行，不算失败）"
+  else
     if deploy_backend "$STAGED_JAR"; then backend_ok=0; else backend_ok=1; fi
   fi
 
