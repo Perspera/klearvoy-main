@@ -2,7 +2,7 @@
 
 > ⚠️ **本文件每次会话都被注入**，只放"**动手之前就必须知道**"的：破坏性操作禁令、提交/文档约定、
 > 通用工作原则。**领域细节不在本文件**——住同目录 `MEMORY-DETAIL.md`（**按需读**）；项目文档细节住
-> `CODE_WIKI.md` / `docs/handbook/*`；逐日流水住同目录 `YYYY-MM-DD.md`。
+> `CODE_WIKI.md` / `docs/handbook/*`；逐日流水 `YYYY-MM-DD.md` **仅本地**（见 `memory/README.md`）。
 >
 > **维护策略**：判据是"**下一轮它还会不会是对的**"——会被更新覆盖的**数字 / 行号 / 状态**一律不写，
 > 改写成"当场跑 + 命令"；能从别的文件恢复的**降级为指针**。**本文件上限 ~5k 字符**，超了往下沉
@@ -35,8 +35,8 @@
   `CODEBUDDY_SAFE_DELETE_ENABLED=0` 即关钩子。⚠️ **发版产物必须构建到真 `.next`**——
   `NEXT_DIST_DIR` 只给"门禁核验"省删除用：`distDir` 会烘进 `required-server-files.json`，
   线上 `next start` 按它找目录。
-- **随手产物一律落 `.workbuddy-ai/tmp/`**，别落仓库根（`_*` / `qa-*` **不**被忽略）。该目录下
-  **只有 `tmp/` 被忽略**——`memory/`、`artifacts/`、仓库根 `deliverables/gstack/` **有意入仓**，别加忽略规则。
+- **随手产物一律落 `.workbuddy-ai/tmp/`**，别落仓库根（`_*` / `qa-*` **不**被忽略）。入仓规则见
+  §仓库约定末条「`.workbuddy-ai/` 的入仓分两层」——逐日流水不入索引，长期层入索引。
 - **本环境跑不了 `.cmd`**（Bash 与 PowerShell 都禁 `cmd.exe`）→ 别走 `mvnw.cmd`，用 `~/.m2` 缓存里的
   Maven 发行版（路径与参数见 DETAIL）。起后端**必须显式 `--server.port`**，且**先 `curl --noproxy '*'` 验活**
   ——代理起的后台进程会随回合结束退出。
@@ -72,6 +72,9 @@
   守卫 `lib/rtl.test.ts`，例外登记 `ALLOWED_CLASSES`。
 - **`graphify-out/` 是生成物、已 gitignore**（`graphify . --update` 重建，别提交）；扫描范围由根
   `.graphifyignore` 决定（有意排除逐日流水、`artifacts/`、`public/assets/`）。
+- **`.workbuddy-ai/` 入仓分两层**：`MEMORY.md` / `MEMORY-DETAIL.md` / `README.md` / `artifacts/`
+  **入索引**；**逐日流水 `20??-*.md` 只留本地**（`.gitignore` 那条规则，别扩大成整个 `memory/`）⇒
+  **结论要落 `MEMORY.md` / `MEMORY-DETAIL.md`**，写进流水的不进仓库；查历史见 `memory/README.md`。
 
 ## 通用工作原则
 
