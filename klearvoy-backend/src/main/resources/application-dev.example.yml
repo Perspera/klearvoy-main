@@ -29,3 +29,14 @@ jwt:
   # 长度必须 >= 32 字节，否则 HS256 初始化失败。
   secret: VGVzdFNlY3JldEtleUZvckp3dTMzNDQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MA==
   expiration: 86400000
+
+app:
+  oss:
+    # 没填上面那对 AK 时，OSS 调用默认**直接失败**（抛 OssNotConfiguredException），
+    # 不再返回 https://mock-oss.example.com/... 这类假 URL——假 URL 会被当真落进
+    # files.file_url，图片在站点上永远是裂的，且无从追溯是哪一次上传坏的。
+    # 本地开发 / CI 如果就是不想连 OSS，把这一行显式打开：
+    #   · 上传返回 mock URL、删除假装成功、存在性恒 false、大小为 0，仅用于把接口流程跑通；
+    #   · ⚠️ 别把这一行复制到 application.yml —— 那是所有环境共享的文件，等于默认全局 mock，
+    #     本开关的意义当场归零（MockOssFlagGuardTest 有一条用例守着这个约定）。
+    mock-enabled: true

@@ -8,6 +8,7 @@ import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
 import com.klearvoy.util.AliOssUtil;
@@ -67,6 +68,11 @@ public class FileService {
             // 无论敏感与否，uploaded.objectName() 都是 putObject 实际使用的对象 key，
             // 落库的 file_path 必须原样用它（见 AliOssUtil.UploadResult 的说明）。
             uploaded = aliOssUtil.upload(file, businessType, sensitive);
+        } catch (OssNotConfiguredException e) {
+            // 配置缺失**不是**"上传失败"，别把它压成 400「请稍后重试」：① 它不是客户端错误，
+            // 报 400 会让 5xx 告警看不到这条（而它每次都必然发生，量还不小）；② 文案让运营反复
+            // 重试同一个注定失败的上传。放它上去落到兜底 500 + log.error，日志里就是可执行的修法。
+            throw e;
         } catch (Exception e) {
             // OP-47：内部细节（OSS SDK 异常）只入日志，客户端拿到脱敏后的固定文案
             log.error("OSS upload failed for businessType={} sensitive={}: {}", businessType, sensitive, e.getMessage());
@@ -131,7 +137,8 @@ public class FileService {
      *   <li><b>必须已配置私有 bucket</b>——OSS 的 ACL 是桶级的，公共读桶里换前缀并不私有。
      *       宁可上传失败，也不能让"以为存进了私有区"的文件实际对全网可读。</li>
      * </ol>
-     * dev 环境（OSS 未配置）跳过第二条，保持 mock 流程可用。
+     * dev 环境（OSS 未配置**且显式开了** {@code app.oss.mock-enabled}）跳过第二条，保持 mock 流程
+     * 可用；未开开关时根本走不到这里——{@code upload} 会先抛 {@code OssNotConfiguredException}。
      */
     private void validateSensitivity(String businessType, boolean sensitive) {
         if (!sensitive) {

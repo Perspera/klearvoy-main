@@ -2,6 +2,7 @@ package com.klearvoy.util;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
+import com.klearvoy.exception.OssNotConfiguredException;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +34,14 @@ import java.util.UUID;
  *       一处签名漂移会连带打掉一批测试桩，且失败信息指向的是测试而不是被改的方法。
  *       只保留单一签名后，同样的漂移直接变成**编译错误**。</li>
  * </ol>
+ *
+ * <p><b>未配置时不再"自动降级为 mock"，mock 必须显式开启</b>（{@code app.oss.mock-enabled}，默认
+ * {@code false}）。此前五个方法各自 {@code if (!isConfigured())} 返回假结果，与同类
+ * {@link #resolveBucket(boolean)} 的"宁抛异常也不降级"正好相反——同一份文件两种失败哲学，
+ * 而前者的后果是**静默的数据损坏**：假 URL 落进 {@code files.file_url}、对象名落进
+ * {@code file_path}、删除假装成功。现在未配置且未开开关 → 抛
+ * {@link OssNotConfiguredException}，把"配置缺失"变成一次**可见的**失败。
+ * 判定口径与{@link #resolveBucket(boolean)} 一致：**只有真的写坏了才叫问题，假装成功不是。**
  */
 @Slf4j
 @Component
@@ -60,6 +69,19 @@ public class AliOssUtil {
     @Value("${aliyun.oss.access-key-secret}")
     private String accessKeySecret;
 
+    /**
+     * 未配置 OSS 时是否允许返回 mock 结果。**默认 false**，必须由环境显式打开（本地
+     * {@code config/application-dev.yml}、CI 的 job env）。
+     *
+     * <p>刻意**不**放进 {@code application.yml}：那个文件是所有环境共享的，把开关写在那儿等于
+     * "默认全局 mock"，本类加严的目的（让配置缺失可见）当场归零。{@code MockOssFlagGuardTest}
+     * 有一条用例守着这个约定——谁把它挪进 {@code application.yml}，测试就红。
+     *
+     * <p>开关只放行 mock，不放行"假装配置好了"：真实的 OSS 调用仍然需要可用凭据。
+     */
+    @Value("${app.oss.mock-enabled:false}")
+    private boolean mockEnabled;
+
     private OSS ossClient;
 
     @PostConstruct
@@ -80,7 +102,19 @@ public class AliOssUtil {
                 log.warn("未配置私有 bucket（aliyun.oss.private-bucket-name）——敏感文档的上传将被拒绝");
             }
         } else {
-            log.warn("OSS not configured — running in development mode with mock URLs");
+            // 未配置不是"运行模式"，是**配置缺失**。两句话分开写，是因为它们的修法完全不同：
+            // 开了一条要查"凭据为什么没注入"，没开的要查"要不要 mock"。合成一句会让人两头跑。
+            //
+            // 级别取 WARN 而不是 ERROR：本地 checkout 与 CI 天然没有凭据，每次启动都刷 ERROR 会让
+            // 告警被当噪声忽略（OssCredentialProductionCheckTest 的类注释里写了同一条判据）。
+            // "响"的位置在**调用点**——那里抛 OssNotConfiguredException，落到 500 + log.error。
+            if (mockEnabled) {
+                log.warn("OSS not configured — mock 已由 app.oss.mock-enabled=true 显式开启（仅限开发/CI）："
+                        + "上传/删除/存在性检查/预签名下载都返回 mock 结果，这些结果不可当真");
+            } else {
+                log.warn("OSS not configured — 且未开启 mock（app.oss.mock-enabled=false）："
+                        + "上传/删除/存在性检查/预签名下载都会抛 OssNotConfiguredException，不再返回假 URL");
+            }
         }
     }
 
@@ -144,6 +178,21 @@ public class AliOssUtil {
             throw new IllegalStateException("OSS client is not configured");
         }
         return ossClient;
+    }
+
+    /**
+     * 未配置分支的守卫：只有 {@code app.oss.mock-enabled=true} 才放行，否则拒绝本次操作。
+     *
+     * <p><b>为什么每个方法各调一次，而不是抽一个 {@code mockXxx()} 装饰</b>：五个方法的 mock 返回值
+     * 形状完全不同（{@code UploadResult} / void / boolean / Long / String），统一抽象只会把
+     * 五种返回值塞进一个泛型里，读起来比现在更难。守卫只负责"准不准进"，返回值仍写在各自的分支里。
+     *
+     * @param operation 被拒绝的操作名，会进异常 message 与日志——排查时要能一眼看出是哪一步
+     */
+    private void requireMockEnabled(String operation) {
+        if (!mockEnabled) {
+            throw new OssNotConfiguredException(operation);
+        }
     }
 
     /**
@@ -243,7 +292,8 @@ public class AliOssUtil {
         String objectName = getBasePath(businessType) + fileName;
 
         if (!isConfigured()) {
-            log.warn("OSS not configured, returning mock URL for development");
+            requireMockEnabled("upload");
+            log.warn("OSS not configured, returning mock URL (app.oss.mock-enabled=true)");
             String mockUrl = sensitive ? null : "https://mock-oss.example.com/" + bucketName + "/" + objectName;
             return new UploadResult(objectName, mockUrl);
         }
@@ -259,7 +309,8 @@ public class AliOssUtil {
      */
     public void delete(String filePath, boolean sensitive) {
         if (!isConfigured()) {
-            log.warn("OSS not configured, skipping delete for development");
+            requireMockEnabled("delete");
+            log.warn("OSS not configured, skipping delete (app.oss.mock-enabled=true)");
             return;
         }
 
@@ -269,7 +320,8 @@ public class AliOssUtil {
     /** 检查文件是否存在（敏感文件查私有 bucket）。 */
     public boolean exists(String filePath, boolean sensitive) {
         if (!isConfigured()) {
-            log.warn("OSS not configured, returning false for development");
+            requireMockEnabled("exists");
+            log.warn("OSS not configured, returning false (app.oss.mock-enabled=true)");
             return false;
         }
 
@@ -279,10 +331,15 @@ public class AliOssUtil {
     /**
      * 获取文件大小。OP-48：此前用 getObject 打开流且从不关闭——每次 confirm 泄漏一个
      * OSS HTTP 连接；改用 getObjectMetadata（HEAD 请求），无流需要管理。
+     *
+     * <p>⚠️ 当前**没有调用方**（{@code files.file_size} 取自 {@code MultipartFile.getSize()}，
+     * 见 {@code FileService#uploadFile}）。保留它是因为它是对外 API 的一部分、且 OP-48 的修复
+     * 在这里；未配置时的 mock 分支同样受 {@code app.oss.mock-enabled} 约束，口径与其他四个方法一致。
      */
     public Long getFileSize(String filePath, boolean sensitive) {
         if (!isConfigured()) {
-            log.warn("OSS not configured, returning 0 for development");
+            requireMockEnabled("getFileSize");
+            log.warn("OSS not configured, returning 0 (app.oss.mock-enabled=true)");
             return 0L;
         }
 
@@ -300,7 +357,8 @@ public class AliOssUtil {
      */
     public String generatePresignedDownloadUrl(String filePath, boolean sensitive, long expirationSeconds) {
         if (!isConfigured()) {
-            log.warn("OSS not configured, returning mock download URL for development");
+            requireMockEnabled("generatePresignedDownloadUrl");
+            log.warn("OSS not configured, returning mock download URL (app.oss.mock-enabled=true)");
             return "https://mock-oss.example.com/" + resolveBucketForMock(sensitive) + "/" + filePath;
         }
 
