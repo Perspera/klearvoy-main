@@ -31,9 +31,10 @@
 
 - **禁止 `git rm`**（会把仓库根下含该路径的第一级目录整个移入回收站）→ 删文件用
   `python -c "import os;os.remove(r'<abs>')"`；恢复见技能 `win-recycle-bin-recovery`。
-- **删除预算**：safe-delete **每轮 50 次**、只钩 Node fs（python `shutil.rmtree` 可绕）。
-  `next build` 必须带 `NEXT_DIST_DIR=.next/exp CODEBUDDY_SAFE_DELETE_ENABLED=0`，跑完
-  `git restore --source=HEAD -- klearvoy-web/tsconfig.json`（Next 会追加 `.next/exp*/types`）。
+- **删除预算**：safe-delete **每轮 50 次**、只钩 Node fs（python `shutil.rmtree` 可绕）；
+  `CODEBUDDY_SAFE_DELETE_ENABLED=0` 即关钩子。⚠️ **发版产物必须构建到真 `.next`**——
+  `NEXT_DIST_DIR` 只给"门禁核验"省删除用：`distDir` 会烘进 `required-server-files.json`，
+  线上 `next start` 按它找目录。
 - **随手产物一律落 `.workbuddy-ai/tmp/`**，别落仓库根（`_*` / `qa-*` **不**被忽略）。该目录下
   **只有 `tmp/` 被忽略**——`memory/`、`artifacts/`、仓库根 `deliverables/gstack/` **有意入仓**，别加忽略规则。
 - **本环境跑不了 `.cmd`**（Bash 与 PowerShell 都禁 `cmd.exe`）→ 别走 `mvnw.cmd`，用 `~/.m2` 缓存里的
