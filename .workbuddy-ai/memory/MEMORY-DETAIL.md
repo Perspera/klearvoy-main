@@ -413,6 +413,16 @@ CI（Ubuntu）却正常 → 这类守卫会变成"只有 CI 红过、本地从�
 ⚠️ **撤掉旧的那份**（而不是留着"双保险"）—— 同一约束的两个实现点，是漂移的温床。
 **配套**：登记表里每条的 `guardedBy` 字段要写清"**哪个守卫**依赖它"，否则将来没人敢删、也没人敢改。
 
+**第 19 条（2026-10-26 补，变异验证脚本的还原守卫）**：⚠️ **变异脚本必须在 `apply` 前校验
+"工作区 == 备份"**，不一致就立刻中止（非 0 退出），而不是继续改。
+—— 事故形态：上一轮 `apply` 之后脚本崩溃（或忘了 `restore`），`restore`/下一次 `apply` 把**变异态**
+写进备份 ⇒ 备份从此不是基线 ⇒ 后续每个变异都报 `anchor hit 0 times`，而**代码里还留着上一轮的变异**，
+人会误以为"锚点写错了"，实际是**基线被污染**。
+→ 三条硬要求：① `apply` 前 `if BAK.exists() and TARGET.read_bytes() != BAK.read_bytes(): abort`；
+② 每个变异先断言**锚点唯一命中**（`hits == 1`，`!=1` 即 abort）并打印实际命中次数；
+③ `restore` 后核 `byte-identical`（比对长度 + hash），别只看"文件存在"。
+**推论**：变异失败时**先怀疑基线**、再怀疑锚点——顺序反了会白改半小时锚点。
+
 ## 其它教训
 
 - **我的误报史**（四次全是我错、工程师零次）：`grep @RestController` 会命中 `@RestControllerAdvice`
@@ -944,6 +954,15 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
 - ⚠️ **改含 Markdown 反引号的文档内容，别用 `python -c "..."` 内联** —— 反引号会被 **bash 命令替换**，
   整段内容（含 `` `logs/` ``、`` `backup.sql` `` 等）被当命令执行（报 `Is a directory` / `command not found`），
   python 最终因字符串被破坏而 `SyntaxError`。**做法**：写 `.py` 脚本文件再执行，脚本里用 `chr(96)` 拼反引号。
+- ⚠️ **`Path.read_text()` 会做 universal newlines 归一（CRLF → LF）** ⇒ 想按 `\r\n` 切行必须用
+  `read_bytes().decode('utf-8')`。症状是 `text.split('\r\n')` 返回**单元素列表**——这**不是文件坏了**，
+  别去查文件编码（2026-10-26 踩）。同理判断"文件是否以 `|\r\n` 结尾"只能看 bytes。
+- ⚠️ **Python 源码里 bytes 字面量不能含非 ASCII**（`b'| 版本'` → `SyntaxError: bytes can only
+  contain ASCII literal characters`）⇒ 中文内容一律先写 `str`，用到时再 `.encode('utf-8')`。
+  这也意味着「文档改写脚本」里的锚点/新行**必须是 str 常量**，不能图省事写成 `b"..."`。
+- ⚠️ **Python 在 Windows 无法执行 maven 的 shell 脚本**（`subprocess` 抛 `FileNotFoundError:
+  [WinError 2]`，因为 `.../bin/mvn` 是无扩展名的 sh 脚本）⇒ 自动化脚本**只做文件改动**，
+  跑构建/测试交给外层 bash 串联（`python mutate.py apply M1 && mvn ... ; python mutate.py restore`）。
 
 ### 截线上页面（CDP，无头 Edge 截不到下方内容时）
 
