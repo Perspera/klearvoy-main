@@ -23,6 +23,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -324,7 +325,7 @@ public class AuthServiceTest {
         when(passwordEncoder.encode("NewPass123")).thenReturn("encoded-new");
         when(userRepository.save(any(User.class))).thenReturn(user);
 
-        UserResponse resp = service().adminResetPassword(1L, "NewPass123");
+        UserResponse resp = service().adminResetPassword(1L, "NewPass123", 1L);
 
         assertNotNull(resp);
         verify(passwordEncoder).encode("NewPass123");
@@ -339,7 +340,7 @@ public class AuthServiceTest {
     void adminResetPassword_notFound_throws() {
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> service().adminResetPassword(99L, "x12345"));
+        assertThrows(ResourceNotFoundException.class, () -> service().adminResetPassword(99L, "x12345", 1L));
 
         verify(userRepository, never()).save(any(User.class));
         verifyNoInteractions(passwordEncoder);
@@ -447,7 +448,7 @@ public class AuthServiceTest {
         when(userRepository.findById(1L)).thenReturn(Optional.of(u));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        UserResponse resp = service().updateUserStatus(1L, true);
+        UserResponse resp = service().updateUserStatus(1L, true, 2L);
 
         assertTrue(resp.getEnabled(), "启用后响应里的 enabled 必须是 true");
         assertTrue(u.getEnabled(), "实体必须被真的改写，不能只改响应");
@@ -463,7 +464,7 @@ public class AuthServiceTest {
         u.setEnabled(true);
         when(userRepository.findById(1L)).thenReturn(Optional.of(u));
 
-        UserResponse resp = service().updateUserStatus(1L, true);
+        UserResponse resp = service().updateUserStatus(1L, true, 2L);
 
         assertTrue(resp.getEnabled(), "幂等分支仍要返回当前状态，不能返回 null");
         // 审计的价值在于"每次记录都对应一次真实的状态迁移"；重复记账会摧毁这个前提。
@@ -477,7 +478,7 @@ public class AuthServiceTest {
         User u = savedUser(); // enabled=false
         when(userRepository.findById(1L)).thenReturn(Optional.of(u));
 
-        service().updateUserStatus(1L, false);
+        service().updateUserStatus(1L, false, 2L);
 
         verify(userRepository, never()).save(any(User.class));
         verifyNoInteractions(logService);
@@ -491,7 +492,7 @@ public class AuthServiceTest {
         when(userRepository.findById(1L)).thenReturn(Optional.of(u));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service().updateUserStatus(1L, true);
+        service().updateUserStatus(1L, true, 2L);
 
         // null 不等于目标值，所以这是一次**真实的状态迁移**，必须落库并记账。
         // 若把 null 当作"已经是 true"，就会静默跳过 —— 与 countPendingApproval() 把
@@ -528,5 +529,123 @@ public class AuthServiceTest {
                 "审计必须记下当时的开关值，实际：" + detail.getValue());
         assertTrue(detail.getValue().contains("已直接启用"),
                 "还应说明该开关当时意味着什么，实际：" + detail.getValue());
+    }
+
+    // ---------- R-04：管理员操作的三条授权不变量 ----------
+
+    /** 造一个管理员账号（角色 / 启用状态显式传，避免用例之间靠默认值猜）。 */
+    private User admin(long id, String email, boolean enabled) {
+        User u = new User();
+        u.setId(id);
+        u.setEmail(email);
+        u.setName("管理员" + id);
+        u.setPassword("encoded");
+        u.setRole("ADMIN");
+        u.setEnabled(enabled);
+        return u;
+    }
+
+    @Test
+    @DisplayName("R-04 不变量一：管理员降级自己 → 拒绝，且不落库、不记账")
+    void updateUserRole_selfDemote_denied() {
+        User me = admin(1L, "me@example.com", true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+
+        assertThrows(AccessDeniedException.class, () -> service().updateUserRole(1L, "USER", 1L));
+
+        // 拒绝必须是"什么都没发生"：只抛异常但已经写库，等于既报错又生效。
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(logService);
+    }
+
+    @Test
+    @DisplayName("R-04 不变量一：管理员禁用自己 → 拒绝，且不落库")
+    void updateUserStatus_selfDisable_denied() {
+        User me = admin(1L, "me@example.com", true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+
+        assertThrows(AccessDeniedException.class, () -> service().updateUserStatus(1L, false, 1L));
+
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(logService);
+    }
+
+    @Test
+    @DisplayName("R-04 不变量一：启用自己不受影响（只拦「摧毁入口」的方向）")
+    void updateUserStatus_selfEnable_allowed() {
+        User me = admin(1L, "me@example.com", true);
+        me.setEnabled(false);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertTrue(service().updateUserStatus(1L, true, 1L).getEnabled());
+    }
+
+    @Test
+    @DisplayName("R-04 不变量二：可用管理员只剩 1 个时降级 → 拒绝（服务层不依赖调用方是 ADMIN）")
+    void updateUserRole_lastUsableAdmin_denied() {
+        User last = admin(1L, "last@example.com", true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(last));
+        when(userRepository.countByRoleAndEnabledTrue("ADMIN")).thenReturn(1L);
+
+        // callerId=9L 模拟"入口换成非管理员调用方"的情形：今天 HTTP 上走不到（自降会先被
+        // 不变量一拦下），但这正是"上位规则要能独立成立"的意思——否则换入口时会静默失守。
+        assertThrows(AccessDeniedException.class, () -> service().updateUserRole(1L, "USER", 9L));
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("R-04 不变量二：还有别的可用管理员时，降级另一个管理员放行（交接流程靠它）")
+    void updateUserRole_otherAdminWithPeer_persists() {
+        User other = admin(2L, "other@example.com", true);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
+        when(userRepository.countByRoleAndEnabledTrue("ADMIN")).thenReturn(2L);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse resp = service().updateUserRole(2L, "USER", 1L);
+
+        assertEquals("USER", resp.getRole());
+        verify(logService).log(eq("UPDATE"), eq("USER"), eq(2L), any(), contains("变更用户角色"));
+    }
+
+    @Test
+    @DisplayName("R-04 不变量二：已禁用的旧管理员被降级不占名额，连计数都不查")
+    void updateUserRole_disabledAdmin_notCounted() {
+        User stale = admin(2L, "stale@example.com", false);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(stale));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().updateUserRole(2L, "USER", 1L);
+
+        // 一个登不进来的 ADMIN 本来就不该拦住这次降级；顺带证明计数不是无脑查——
+        // 只有"真的可能减少可用管理员"时才付这一次 COUNT。
+        verify(userRepository, never()).countByRoleAndEnabledTrue(anyString());
+    }
+
+    @Test
+    @DisplayName("R-04 不变量三：重置同级（另一个 ADMIN）的密码 → 拒绝，且不碰密码编码器")
+    void adminResetPassword_peerAdmin_denied() {
+        User peer = admin(2L, "peer@example.com", true);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(peer));
+
+        assertThrows(AccessDeniedException.class,
+                () -> service().adminResetPassword(2L, "NewPass1234", 1L));
+
+        verifyNoInteractions(passwordEncoder);
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("R-04 不变量三：重置下级（USER）的密码照常放行")
+    void adminResetPassword_subordinate_allowed() {
+        User buyer = savedUser(); // role=USER
+        when(userRepository.findById(1L)).thenReturn(Optional.of(buyer));
+        when(passwordEncoder.encode("NewPass1234")).thenReturn("encoded-new");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().adminResetPassword(1L, "NewPass1234", 2L);
+
+        verify(passwordEncoder).encode("NewPass1234");
     }
 }

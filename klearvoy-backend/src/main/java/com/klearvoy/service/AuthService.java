@@ -17,6 +17,7 @@ import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -308,7 +309,14 @@ public class AuthService {
         return users.map(this::convertToUserResponse);
     }
 
-    public UserResponse updateUserStatus(Long id, Boolean enabled) {
+    /**
+     * 启用 / 禁用用户。
+     *
+     * @param callerId 操作者 id（R-04）。**必传**，刻意不提供"不传调用方"的重载：
+     *                 禁用是"摧毁入口"的动作，漏传就等于静默放弃下面两条不变量。
+     *                 {@code null} 只表示非人类调用方（系统任务），此时只做目标侧校验。
+     */
+    public UserResponse updateUserStatus(Long id, Boolean enabled, Long callerId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
 
@@ -322,6 +330,13 @@ public class AuthService {
         if (current == target) {
             log.debug("用户 {} 状态已是 {}，跳过重复的审核/启停操作与审计记账", id, target);
             return convertToUserResponse(user);
+        }
+
+        // R-04：只有"禁用"方向会减少可用入口，启用方向不涉及任何不变量。
+        // 放在幂等分支**之后**：重复提交同一请求不该突然开始报 403（什么都没变）。
+        if (!target) {
+            assertNotSelfOperation(callerId, user, "禁用");
+            assertNotLastAdmin(user);
         }
 
         user.setEnabled(target);
@@ -342,13 +357,26 @@ public class AuthService {
         return userRepository.countPendingApproval();
     }
 
-    public UserResponse updateUserRole(Long id, String role) {
+    /**
+     * 变更角色。
+     *
+     * @param callerId 操作者 id（R-04）。降级 ADMIN→USER 是"摧毁入口"的动作，
+     *                 由服务层拦下"自降"与"摘掉最后一个可用管理员"；反向升级不涉及不变量。
+     */
+    public UserResponse updateUserRole(Long id, String role, Long callerId) {
         // OP-44：role 此前直接落库，传任意字符串会制造无效角色（后续 ROLE_ + 任意值）
         if (!"USER".equals(role) && !"ADMIN".equals(role)) {
             throw new BusinessException("无效角色: " + role + "，只允许 USER/ADMIN");
         }
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+
+        // R-04：只有 ADMIN → USER 这个方向会减少管理员；把 ADMIN 再设成 ADMIN 是幂等，不动不变量。
+        if ("USER".equals(role) && "ADMIN".equals(user.getRole())) {
+            assertNotSelfOperation(callerId, user, "降级");
+            assertNotLastAdmin(user);
+        }
+
         user.setRole(role);
         User saved = userRepository.save(user);
         logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
@@ -356,10 +384,16 @@ public class AuthService {
         return convertToUserResponse(saved);
     }
 
-    /** 管理员代用户重置密码（用户忘记密码/被锁时的人工兜底通道）。 */
-    public UserResponse adminResetPassword(Long id, String newPassword) {
+    /**
+     * 管理员代用户重置密码（用户忘记密码/被锁时的人工兜底通道）。
+     *
+     * @param callerId 操作者 id（R-04）：不允许重置**同级**（另一个 ADMIN）的密码，
+     *                 见 {@link #assertCanResetPassword}。
+     */
+    public UserResponse adminResetPassword(Long id, String newPassword, Long callerId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
+        assertCanResetPassword(callerId, user);
         user.setPassword(passwordEncoder.encode(newPassword));
         // OP-33：版本 +1 撤销该用户全部已签发 token（否则重置密码后旧会话仍有效 24h）
         user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
@@ -390,6 +424,91 @@ public class AuthService {
             user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
             userRepository.save(user);
         });
+    }
+
+    // ───────────────────── 管理员操作的授权不变量（R-04） ─────────────────────
+    //
+    // 三条规则都放在服务层，不是因为 controller 够不着，而是因为它们的正确性只取决于"谁在动谁"，
+    // 与 HTTP 无关：将来换一个入口（运维脚本、定时任务、内部工具）时，规则必须自己跟着走。
+    // 代价是三个写方法都显式要求 callerId —— 特意不给"不传调用方"的重载，否则漏传就退化成
+    // "没人管"，而这类退化成因恰恰是静默的。
+
+    /**
+     * 不变量一：管理员不能降级 / 禁用**自己**。
+     *
+     * <p>这不是"保守"，是止血：{@code /admin} 只对 ADMIN 开放，降级自己等于当场把自己关在
+     * 门外；禁用自己同理——{@code JwtAuthenticationFilter:58} 每请求校验一次 {@code enabled}，
+     * 下一次请求就 401。而这两步都是**一步可达、无二次确认**的操作，点错一次就得进库改回来。
+     * 管理后台最不该有的正是这种自毁按钮。
+     *
+     * <p>代价（有意接受）：管理员**不能**自己把身份交出去再走人 —— 交接必须由另一个管理员完成，
+     * 即"先加新 ADMIN 并确认其能登录，再由对方降旧的"。流程写在
+     * {@code docs/handbook/后端模块详解.md} 的「管理员交接」一节。
+     *
+     * <p>{@code callerId == null} 时不拦：那是非人类调用方（系统任务），不存在"自降"这回事。
+     * 控制器侧不会传 null（取不到身份就直接拒），见 {@code UserAdminController#callerId}。
+     */
+    private void assertNotSelfOperation(Long callerId, User target, String action) {
+        if (callerId != null && callerId.equals(target.getId())) {
+            throw new AccessDeniedException(
+                    "不能对自己执行「" + action + "」：会立即失去后台入口，且无法自行恢复");
+        }
+    }
+
+    /**
+     * 不变量二：任何一次操作都不能让系统失去**最后一个可用的管理员**。
+     *
+     * <p><b>它在今天的 HTTP 链路上几乎走不到，这一点不掩饰</b>：能调这三个方法的人必然是
+     * "已启用的 ADMIN"（类级 {@code @PreAuthorize} 加上过滤器每请求校验 {@code enabled}），
+     * 所以可用管理员数至少是 1，且那 1 个就是调用方自己 —— 想动到"最后一个"必然先撞上不变量一。
+     * 留着它的理由不是"多一层保险"这种空话，而是两条具体的：
+     * ① 它是不变量一的**上位规则**（"不能移除最后一个可用管理员"包含"不能移除自己（当自己是
+     *    最后一个）"）。语义重合处该由上位规则表达，否则哪天有人给"自降"开一个例外，
+     *    最后一个管理员会静默失守。
+     * ② 服务层被写成**不依赖调用方一定是 ADMIN**（{@code AuthServiceTest} 里有一条以非管理员
+     *    caller 直调、证明这条规则真的会触发的用例），换入口或换权限模型时它仍然成立。
+     *
+     * <p>代价是每次"摧毁入口"的管理操作多一次 {@code COUNT}：{@code users} 表规模以百计、
+     * 触发频率以月计，可以忽略。
+     *
+     * <p>刻意**不**用全表 {@code role='ADMIN'} 计数：被禁用的管理员登不进来，不算可用答案，
+     * 详见 {@link com.klearvoy.repository.UserRepository#countByRoleAndEnabledTrue(String)}。
+     */
+    private void assertNotLastAdmin(User target) {
+        if (!"ADMIN".equals(target.getRole()) || !Boolean.TRUE.equals(target.getEnabled())) {
+            // 动的不是"在用的管理员"（普通用户 / 已禁用的旧管理员），可用管理员数量不会减少。
+            return;
+        }
+        long usableAdmins = userRepository.countByRoleAndEnabledTrue("ADMIN");
+        if (usableAdmins <= 1) {
+            throw new AccessDeniedException(
+                    "不能移除最后一个可用的管理员：系统将再无人能审核注册、变更角色、重置密码。"
+                            + "请先新增一个 ADMIN 并确认其能登录，再由对方操作本账号");
+        }
+    }
+
+    /**
+     * 不变量三：管理员只能重置**下级**（USER）或**自己**的密码，不能重置同级（另一个 ADMIN）的。
+     *
+     * <p>为什么同级要拦：重置密码会自增 {@code token_version}（OP-33），等于把对方**所有设备**
+     * 当场踢下线。这在"帮采购商找回密码"的场景里是目的，在"两个管理员平级"的场景里就是互相
+     * 拆台——而且不需要对方同意、也不会给对方任何提示。要动同级账号，正道是让本人自己改。
+     *
+     * <p>这里**只**比较"是否同一人"与"目标是不是 ADMIN"，不查库确认调用方角色：调用方必为
+     * ADMIN 是 {@code UserAdminController} 类级 {@code @PreAuthorize} 的硬保证，而那条判定用的
+     * 正是本请求刚由 {@code JwtAuthenticationFilter} 从库里读出来的角色。再查一次库只是把同一个
+     * 事实读第二遍；真要多一层，该加在注解上，而不是这里。
+     * ⚠️ 若将来把这三个方法暴露给非 ADMIN 的调用方，**必须先**在这里补调用方角色判断。
+     */
+    private void assertCanResetPassword(Long callerId, User target) {
+        if (callerId != null && callerId.equals(target.getId())) {
+            return; // 自己的密码，允许（管理员改自己的密码本来就是这条通道的用途之一）
+        }
+        if (!"ADMIN".equals(target.getRole())) {
+            return; // 下级：这是设计用途
+        }
+        throw new AccessDeniedException(
+                "不能重置同级管理员的密码：会立即把对方所有设备踢下线。请让本人自行修改");
     }
 
     private UserResponse convertToUserResponse(User user) {

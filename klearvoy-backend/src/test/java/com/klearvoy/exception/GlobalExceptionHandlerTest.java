@@ -3,6 +3,7 @@ package com.klearvoy.exception;
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -36,6 +37,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -156,6 +158,40 @@ class GlobalExceptionHandlerTest {
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
         assertEnvelope(body, HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED, "/api/news");
+    }
+
+    /**
+     * R-04：「为什么被拒」必须进日志。
+     *
+     * <p>响应体受错误码契约约束，只能回 {@code ACCESS_DENIED}（10 个语言包共用一份译文），
+     * 所以服务层写在异常 message 里的具体原因——「不能移除最后一个可用的管理员」之类——
+     * **日志是唯一出口**。这条用例守的就是那个 {@code {}} 占位符别被顺手删掉：删了以后
+     * 接口行为完全不变、测试也照旧全绿，但运维从此只看到"无权限"，无从判断下一步该做什么。
+     *
+     * <p>用 Logback 的 {@code ListAppender} 抓**真实日志事件**（与 {@code DevProfileProductionGuardTest}
+     * 同款），不用断言返回值代替：这条行为的全部产物就是日志本身。
+     */
+    @Test
+    @DisplayName("AccessDeniedException → 异常原因写进 warn 日志（响应体只回错误码，日志是唯一出口）")
+    void accessDeniedLogsTheReason() {
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.handleAccessDenied(
+                    new AccessDeniedException("不能移除最后一个可用的管理员：系统将再无人能审核注册"), request);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        String logged = appender.list.stream()
+                .filter(e -> e.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.joining("\n"));
+        assertTrue(logged.contains("不能移除最后一个可用的管理员"),
+                "异常 message 必须进日志，否则这条 403 在服务端等于没有理由；实际日志: " + logged);
+        assertTrue(logged.contains("/api/news"), "日志仍需保留「哪个请求被拒」这个上下文；实际日志: " + logged);
     }
 
     @Test
