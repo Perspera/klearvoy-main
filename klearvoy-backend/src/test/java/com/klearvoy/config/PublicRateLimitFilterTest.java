@@ -88,4 +88,66 @@ public class PublicRateLimitFilterTest {
 
         assertEquals(1, chainHits.get());
     }
+
+    private MockHttpServletRequest get(String uri, String remoteAddr, String searchParam) {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", uri);
+        req.setRemoteAddr(remoteAddr);
+        if (searchParam != null) {
+            req.setParameter("search", searchParam);
+        }
+        return req;
+    }
+
+    @Test
+    @DisplayName("R-05：带 search 的公开产品查询按 IP 限流，60 次后 429（前导通配全表扫的兜底）")
+    void productSearchOverLimit_returns429() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+
+        MockHttpServletResponse limited = null;
+        for (int i = 0; i < 61; i++) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(get("/api/products", "1.2.3.4", "柜体"), resp, countingChain(chainHits));
+            if (i == 60) {
+                limited = resp;
+            }
+        }
+
+        assertEquals(60, chainHits.get(), "前 60 次应进入业务链，第 61 次被拦截");
+        assertNotNull(limited);
+        assertEquals(429, limited.getStatus());
+        assertNotNull(limited.getHeader("Retry-After"));
+    }
+
+    @Test
+    @DisplayName("R-05：不带 search 的产品列表**完全不计数**——首页与翻页不能被搜索配额误伤")
+    void productListWithoutSearch_isNeverLimited() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+
+        // 连打 200 次（远超搜索规则的 60）。若 shouldNotFilter 漏判、让浏览请求也进计数器，
+        // 第 61 次就会 429——那意味着用户翻几页就被踢出去。
+        for (int i = 0; i < 200; i++) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(get("/api/products", "1.2.3.4", null), resp, countingChain(chainHits));
+            assertEquals(200, resp.getStatus(), "第 " + (i + 1) + " 次浏览请求不应被限流");
+        }
+
+        assertEquals(200, chainHits.get());
+    }
+
+    @Test
+    @DisplayName("R-05：search 参数为空白串时同样不限流（空搜索不是昂贵查询）")
+    void blankSearch_isNotTreatedAsExpensive() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+
+        for (int i = 0; i < 100; i++) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(get("/api/products", "1.2.3.4", "   "), resp, countingChain(chainHits));
+            assertEquals(200, resp.getStatus());
+        }
+
+        assertEquals(100, chainHits.get());
+    }
 }
