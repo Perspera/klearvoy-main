@@ -1,9 +1,7 @@
 package com.klearvoy.service;
 
-import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
-import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.request.ProductVariantRequest;
@@ -38,8 +36,6 @@ import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.service.translation.ProductTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -435,18 +431,6 @@ public class ProductService {
         }
     }
 
-    public Page<ProductResponse> getAllProducts(Pageable pageable, ProductSearchScope scope) {
-        return productQueryService.getAllProducts(pageable, scope);
-    }
-
-    public ProductResponse getProductById(Long id) {
-        return productQueryService.getProductById(id);
-    }
-
-    public ProductResponse getProductByCompanyCode(String companyCode) {
-        return productQueryService.getProductByCompanyCode(companyCode);
-    }
-
     @Transactional
     public ProductResponse updateProduct(Long id, ProductUpdateRequest request) {
         Product product = productRepository.findById(id)
@@ -531,58 +515,6 @@ public class ProductService {
             ossCleanupService.afterCommitDelete(key);
         }
         logService.log("DELETE", "PRODUCT", id, null, "删除产品 (ID: " + id + ")");
-    }
-
-    /**
-     * 关键字搜索。**可见范围由 {@code scope} 决定**：
-     * <ul>
-     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文（与后台列表、CSV 导出同口径）。</li>
-     * </ul>
-     */
-    public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
-        return productQueryService.searchProducts(keyword, pageable, scope);
-    }
-
-    /**
-     * **组合搜索**：{@code search} / {@code material} / {@code seriesId} 三者可同时生效（AND）。
-     * 公开端传 {@link ProductSearchScope#PUBLIC}（只命中 reviewed），管理端传
-     * {@link ProductSearchScope#ADMIN}（含 draft）。
-     */
-    public Page<ProductResponse> searchProducts(String keyword, String material, Long seriesId,
-                                                Pageable pageable, ProductSearchScope scope) {
-        return productQueryService.searchProducts(keyword, material, seriesId, pageable, scope);
-    }
-
-    /**
-     * **多维筛选**（T03）：类目 / 风格系列 / 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间
-     * 七个维度可同时生效（AND）。归一化（空白 search、空集合、"all"）后交给
-     * {@code ProductRepository#searchByMultiFilters*}（EXISTS 子查询，分页留在 DB）。
-     *
-     * <p>公开端传 {@link ProductSearchScope#PUBLIC}（只命中 reviewed），管理端传
-     * {@link ProductSearchScope#ADMIN}（含 draft）。
-     */
-    public Page<ProductResponse> searchProducts(ProductMultiFilterRequest filter, Pageable pageable,
-                                                ProductSearchScope scope) {
-        return productQueryService.searchProducts(filter, pageable, scope);
-    }
-
-    public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable,
-                                                       ProductSearchScope scope) {
-        return productQueryService.getProductsByMaterial(material, pageable, scope);
-    }
-
-    /**
-     * OP-71：详情页"相关产品"此前走 findAll(size=500) 全量 + 内存过滤——产品超 500 条后
-     * 同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
-     */
-    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable,
-                                                       ProductSearchScope scope) {
-        return productQueryService.getProductsBySeriesId(seriesId, pageable, scope);
-    }
-
-    public boolean checkCompanyCodeExists(String companyCode) {
-        return productQueryService.checkCompanyCodeExists(companyCode);
     }
 
     @Transactional
