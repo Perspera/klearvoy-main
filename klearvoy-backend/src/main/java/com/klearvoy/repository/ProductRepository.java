@@ -35,6 +35,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"series", "category", "style"})
     List<Product> findAll();
 
+    /** **管理端全量口径**（不筛 status）：产品列表默认口径。公开面请用 {@link #findPublished}。 */
     @Override
     @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findAll(Pageable pageable);
@@ -44,14 +45,45 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsByCompanyCode(String companyCode);
 
+    /**
+     * **公开列表全量**（R-02）：只含发布态记录（{@code status = '正常'}）。
+     *
+     * <p><b>为什么是记录级谓词而不是字段级遮蔽</b>：`/api/products` 曾在 DTO 层把 {@code status}
+     * 置 null（NON_NULL → 不出现在 JSON），而查询侧**没有任何 status 谓词**——于是运营点"下架"
+     * 只是让字段消失，产品**仍在公开列表里卖**。字段遮蔽是对内的纵深防御，不能当可见性本身。
+     *
+     * <p>与之配对的是继承来的 {@link JpaRepository#findAll(Pageable)}（管理端全量口径，
+     * 不筛 status）：运营要能把停用/测试中的记录改回正常，就必须先看得见它们。
+     *
+     * <p>⚠️ 字面量 {@code '正常'} 必须与 {@link Product#STATUS_PUBLISHED} 一致（关系由
+     * {@code ProductStatusVisibilityGuardTest} 钉住；端到端可见性由
+     * {@code ProductVisibilityIntegrationTest} 钉住——两者分工：前者防"常量改名后谓词没跟上"，
+     * 后者防"谓词在某个入口上漏了"）。
+     *
+     * <p>为什么零迁移：{@code products.status} 自 V1 起就是 {@code NOT NULL DEFAULT '正常'}
+     * （V16 导入的 209 行也显式写 '正常'），故不存在"NULL 记录被谓词整批滤掉"的风险，
+     * 不需要 {@code status IS NULL OR ...} 那种兼容写法。
+     */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    Page<Product> findByStatus(String status, Pageable pageable);
+    @Query("SELECT p FROM Product p WHERE p.status = '正常'")
+    Page<Product> findPublished(Pageable pageable);
 
+    /**
+     * **管理端口径**（不筛 status）：材质维度单查。公开面请用 {@link #findPublishedByMaterial}。
+     */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findByMaterial(String material, Pageable pageable);
 
     @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findByInstallationMethod(String installationMethod, Pageable pageable);
+
+    /**
+     * **公开口径**（R-02）：材质维度单查 + 只含发布态。语义与 {@link #findPublished} 一致，
+     * 与该方法的差异**只有**多出的 {@code AND p.material = :material}。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p WHERE p.status = '正常' AND p.material = :material")
+    Page<Product> findPublishedByMaterial(@Param("material") String material, Pageable pageable);
 
     /**
      * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码 + 尚宏堂型号。
@@ -77,25 +109,35 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * <b>两条不可互换</b>——把管理端换成这一条，运营用 draft 译名搜不到刚生成的产品（复核流程被堵）；
      * 把公开端换成那一条，draft 泄漏成公开结果集的存在性探针（B11 回归）。
      *
+     * <p><b>发布态（R-02）</b>：公开搜索也加 {@code AND p.status = '正常'}——「已下架的产品搜不到」
+     * 必须与「列表里没有」同口径，否则搜索变成绕过发布态的旁路（把停用品名字一搜就出来，
+     * 字段虽然被置 null，记录本身仍曝光）。{@code OR} 那三支**整体加括号**再 AND：不加括号
+     * 会让 {@code status} 只约束最后一支，另两支照旧命中停用品——这是本条最容易写错的地方。
+     *
+     * <p><b>与 {@link #searchByKeywordIncludingDrafts} 的差异现在有且只有两处</b>：
+     * ① EXISTS 里的 {@code reviewStatus = REVIEWED}；② 本条的 {@code status = '正常'}。
+     * 除这两处外必须逐字相同（日后改一条忘另一条，正是要避免的漂移）。
+     *
      * <p>ESCAPE 配合服务层转义（OP-44）：%/_ 按字面量匹配，防 `%%%` 全表扫描放大。
      * 转义符用 {@code '!'} 而非反斜杠——后者在 H2 上不可用（详见 {@code LikePattern} 类注释）。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
-            + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " WHERE (p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR p.shtModel LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "            WHERE t.product = p"
             + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
-            + "              AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED)")
+            + "              AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
+            + "   AND p.status = '正常'")
     Page<Product> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
 
     /**
      * 关键字搜索（**管理/运营口径**）：命中**所有语言**的名称 + 公司编码 + 尚宏堂型号，**含 draft 译文**。
      *
-     * <p>与 {@link #searchByKeyword} **逐字相同，只删掉 EXISTS 子查询里那一行
-     * {@code AND t.reviewStatus = ...REVIEWED}**——两条查询的差异**必须仅此一行**，
-     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条，正是本次要避免的漂移）。
+     * <p>与 {@link #searchByKeyword} 的差异**必须仅有这两处**：① 本条没有 EXISTS 里的
+     * {@code AND t.reviewStatus = ...REVIEWED}（含 draft）；② 本条没有 {@code AND p.status = '正常'}
+     * （含停用/测试中记录——运营要把它们改回正常，就得先搜得到）。除此之外逐字相同。
      *
      * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.ADMIN)}
      * （服务后台列表 {@code GET /api/products/admin/list?search=}）与
@@ -124,12 +166,26 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     List<Product> findBySeriesId(Long seriesId);
 
     /**
-     * OP-71：详情页"相关产品"此前靠 findAll(size=500) 拉全量再内存按 seriesId 过滤——
+     * **管理端口径**（不筛 status）：seriesId 维度单查。公开面请用 {@link #findPublishedBySeriesId}。
+     *
+     * <p>OP-71：详情页"相关产品"此前靠 findAll(size=500) 拉全量再内存按 seriesId 过滤——
      * 产品数超 500 后同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
      * 同 seriesId 的产品按 createdAt desc 排序（与公开列表默认一致），由调用方传入 Pageable。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findBySeriesId(Long seriesId, Pageable pageable);
+
+    /**
+     * **公开口径**（R-02）：seriesId 维度单查 + 只含发布态。语义与 {@link #findPublished} 一致，
+     * 与该方法的差异**只有**多出的 {@code AND p.series.id = :seriesId}。
+     *
+     * <p>被谁调用：公开列表 {@code GET /api/products?seriesId=}（列表页按结构系列筛、系列页
+     * {@code /series/[slug]} 拉同系列产品、详情页"相关产品"）。停用/测试中的同系列产品
+     * **不该**出现在这几处——否则"下架"只对全量列表生效、对系列页静默失效。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p WHERE p.status = '正常' AND p.series.id = :seriesId")
+    Page<Product> findPublishedBySeriesId(@Param("seriesId") Long seriesId, Pageable pageable);
 
     /**
      * **组合查询（公开口径）**：{@code search} / {@code material} / {@code seriesId} 三个维度
@@ -140,8 +196,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * material 可叠加的（服务端化后必须保住这个语义，否则是功能倒退）。
      *
      * <p><b>与单维度查询的关系</b>：只给一个维度时语义与
-     * {@link #findByMaterial} / {@link #findBySeriesId} / {@link #searchByKeyword} 等价；
-     * 编排层仍对单维度走各自的专用查询（零行为变更），仅"两个及以上维度同时出现"才落到本方法。
+     * {@link #findPublishedByMaterial} / {@link #findPublishedBySeriesId} /
+     * {@link #searchByKeyword} 等价；编排层仍对单维度走各自的专用查询（零行为变更），
+     * 仅"两个及以上维度同时出现"才落到本方法。
      *
      * <p><b>PUBLIC scope 不变量（B11，最危险的错法）</b>：{@code search} 那一支的 EXISTS 子查询
      * 里 {@code t.reviewStatus = ...REVIEWED} 这条**不能丢**——否则访客能用只存在于草稿里的词
@@ -154,8 +211,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 故 reviewed 条件**只**出现在 {@code search} 的 EXISTS 里，{@code material} / {@code seriesId}
      * 两支不带它。
      *
-     * <p>管理/运营口径见 {@link #searchByFiltersIncludingDrafts}：两条**逐字相同，只差 EXISTS
-     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**，不可互换（互换 = 公开搜索命中 draft）。
+     * <p><b>发布态（R-02）</b>：末尾的 {@code AND p.status = '正常'} 是**记录级**过滤，与上面
+     * 那条 reviewed 条件不是一回事——前者筛产品记录（发布态），后者只筛译文。
+     *
+     * <p>管理/运营口径见 {@link #searchByFiltersIncludingDrafts}：两条的差异**仅有这两处**
+     * （① EXISTS 里的 reviewStatus；② 本条末尾的 status），不可互换
+     * （互换 = 公开搜索命中 draft / 命中停用品）。
      *
      * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
      */
@@ -168,16 +229,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'"
             + "                       AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
             + "   AND (:material IS NULL OR p.material = :material)"
-            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)")
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
+            + "   AND p.status = '正常'")
     Page<Product> searchByFilters(@Param("search") String search,
                                   @Param("material") String material,
                                   @Param("seriesId") Long seriesId,
                                   Pageable pageable);
 
     /**
-     * **组合查询（管理/运营口径）**：与 {@link #searchByFilters} **逐字相同，只删掉 EXISTS
-     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**——两条查询的差异**必须仅此一行**，
-     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条，正是要避免的漂移）。
+     * **组合查询（管理/运营口径）**：与 {@link #searchByFilters} 的差异**必须仅有这两处**：
+     * ① 本条没有 EXISTS 里的 {@code AND t.reviewStatus = ...REVIEWED}（含 draft）；
+     * ② 本条没有末尾的 {@code AND p.status = '正常'}（含停用/测试中记录——运营要把它们改回
+     * 正常，就得先在后台列表里看得见）。除此之外逐字相同（日后改一条忘另一条，正是要避免的漂移）。
      *
      * <p>被谁调用：{@code ProductService#searchProducts(search, material, seriesId, pageable,
      * ProductSearchScope.ADMIN)}（后台列表 {@code GET /api/products/admin/list} 的组合筛选）。
@@ -217,8 +280,14 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * {@code t.reviewStatus = ...REVIEWED}（否则 draft 成为公开结果集的存在性探针）；
      * 但**不能**给整条查询加 reviewed 过滤（只有 draft 译文的记录仍应出现在列表里）。
      *
-     * <p>管理/运营口径见 {@link #searchByMultiFiltersIncludingDrafts}：两条**逐字相同，只差
-     * EXISTS 里那一行 {@code AND t.reviewStatus = ...REVIEWED}**，不可互换。
+     * <p><b>发布态（R-02）</b>：末尾的 {@code AND p.status = '正常'} 是**记录级**过滤——
+     * 停用 / 测试中的产品对访客整条不可见，不是只把 status 字段置 null（见 {@code ProductController}
+     * 的置 null，那是第二层）。与 reviewed 条件不是一回事：reviewed 管"这条译文能不能用"，
+     * status 管"这条产品能不能出现"。
+     *
+     * <p>管理/运营口径见 {@link #searchByMultiFiltersIncludingDrafts}：两条**逐字相同，
+     * 差异仅有这两处**——① 本条 EXISTS 里的 {@code AND t.reviewStatus = ...REVIEWED}；
+     * ② 本条末尾的 {@code AND p.status = '正常'}。不可互换。
      *
      * <p>{@code materialCodes} / {@code finishCodes} / {@code installCodes} 传 {@code null}
      * 表示不按该维度过滤（传空集合语义由调用方保证为"不过滤"，即传 null）；{@code sizeMin} /
@@ -259,7 +328,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "        OR EXISTS (SELECT 1 FROM ProductVariant pvSize"
             + "                     WHERE pvSize.product = p"
             + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
-            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))")
+            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))"
+            + "   AND p.status = '正常'")
     Page<Product> searchByMultiFilters(@Param("search") String search,
                                        @Param("categoryId") Long categoryId,
                                        @Param("styleId") Long styleId,
@@ -272,12 +342,15 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                        Pageable pageable);
 
     /**
-     * **多维筛选（管理/运营口径）**：与 {@link #searchByMultiFilters} **逐字相同，只删掉 EXISTS
-     * 子查询里那一行 {@code AND t.reviewStatus = ...REVIEWED}**——差异**必须仅此一行**，
-     * 否则"拆分"就悄悄引入了第二个变量（日后改一条忘另一条）。
+     * **多维筛选（管理/运营口径）**：与 {@link #searchByMultiFilters} **逐字相同，差异仅有这两处**
+     * ——① 本条 EXISTS 里**没有** {@code AND t.reviewStatus = ...REVIEWED}；
+     * ② 本条**没有**末尾的 {@code AND p.status = '正常'}（含停用 / 测试中的记录：运营要把它们
+     * 改回正常，就得先在后台列表里看得见）。差异**必须仅有这两处**，否则"拆分"就悄悄引入了
+     * 第三个变量（日后改一条忘另一条）。
      *
      * <p><b>为什么不能与 {@link #searchByMultiFilters} 互换</b>：互换 = 公开多维筛选命中 draft →
-     * 访客能用只存在于草稿里的词搜出产品（B11 回归）。两条 javadoc 互相指认，便于 code review。
+     * 访客能用只存在于草稿里的词搜出产品（B11 回归）；同时访客会看到停用 / 测试中的产品（R-02
+     * 要修的缺陷）。两条 javadoc 互相指认，便于 code review。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"

@@ -296,7 +296,6 @@ POST /api/auth/login
 | DELETE | `/api/products/batch` | 批量删除产品 `{ ids: [...] }` | ADMIN |
 | GET | `/api/products/search` | 关键词搜索分页 | PUBLIC |
 | GET | `/api/products/material/{material}` | 按材质筛选分页 | PUBLIC |
-| GET | `/api/products/status/{status}` | 按状态筛选分页 | PUBLIC |
 | GET | `/api/products/export` | 导出所有产品 CSV（UTF-8 BOM） | PUBLIC |
 
 **查询参数说明**（`GET /api/products`）：

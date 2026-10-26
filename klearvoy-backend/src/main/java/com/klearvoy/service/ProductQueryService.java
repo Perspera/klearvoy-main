@@ -418,8 +418,23 @@ public class ProductQueryService {
                 store, Map.of(product.getId(), translationsOf(product)), product.getId());
     }
 
-    public Page<ProductResponse> getAllProducts(Pageable pageable) {
-        return toResponsePage(productRepository.findAll(pageable));
+    /**
+     * 产品列表（无过滤维度）。**可见范围由 {@code scope} 决定**：
+     * <ul>
+     *   <li>{@link ProductSearchScope#PUBLIC} → 只含发布态（{@code status = '正常'}）；</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 全量（含停用 / 测试中）。</li>
+     * </ul>
+     *
+     * <p>⚠️ <b>有意不提供不带 scope 的重载</b>：本方法由公开列表与后台列表**共用编排**
+     * （{@code ProductController#queryProducts}），少传一个参数就静默变成"访客能看见停用品"
+     * 或"运营看不见停用品"，前者是缺陷、后者让运营无法把记录改回正常。让编译器替我们问一句
+     * 比让两者之一静默错掉便宜。
+     */
+    public Page<ProductResponse> getAllProducts(Pageable pageable, ProductSearchScope scope) {
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.findAll(pageable)
+                : productRepository.findPublished(pageable);
+        return toResponsePage(page);
     }
 
     public ProductResponse getProductById(Long id) {
@@ -506,20 +521,31 @@ public class ProductQueryService {
         return cleaned.isEmpty() ? null : cleaned;
     }
 
-    public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
-        return toResponsePage(productRepository.findByMaterial(material, pageable));
-    }
-
-    public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
-        return toResponsePage(productRepository.findByStatus(status, pageable));
+    /**
+     * 材质维度单查。**可见范围由 {@code scope} 决定**（与 {@link #getAllProducts} 同口径：
+     * PUBLIC 只含发布态、ADMIN 全量）。{@code material} 为空的语义由调用方保证。
+     */
+    public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable,
+                                                       ProductSearchScope scope) {
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.findByMaterial(material, pageable)
+                : productRepository.findPublishedByMaterial(material, pageable);
+        return toResponsePage(page);
     }
 
     /**
      * OP-71：详情页"相关产品"此前走 findAll(size=500) 全量 + 内存过滤——产品超 500 条后
      * 同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
+     *
+     * <p>**可见范围由 {@code scope} 决定**（同上）：公开面的"相关产品"不该推荐停用品 ——
+     * 那等于从另一个入口把已下架的产品又递到访客眼前。
      */
-    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable) {
-        return toResponsePage(productRepository.findBySeriesId(seriesId, pageable));
+    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable,
+                                                       ProductSearchScope scope) {
+        Page<Product> page = scope == ProductSearchScope.ADMIN
+                ? productRepository.findBySeriesId(seriesId, pageable)
+                : productRepository.findPublishedBySeriesId(seriesId, pageable);
+        return toResponsePage(page);
     }
 
     public boolean checkCompanyCodeExists(String companyCode) {
