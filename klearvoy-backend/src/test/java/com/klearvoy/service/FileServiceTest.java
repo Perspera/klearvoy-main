@@ -113,7 +113,8 @@ public class FileServiceTest {
                 "products",
                 "123",
                 1L,
-                "Admin"
+                "Admin",
+                false
         );
 
         assertNotNull(response);
@@ -136,7 +137,7 @@ public class FileServiceTest {
 
         // OP-35：上传已移出事务，落库失败无回滚可依赖——必须显式删除已上传的 OSS 对象防孤儿
         assertThrows(BusinessException.class,
-                () -> fileService.uploadFile(testFile, "products", "123", 1L, "Admin"));
+                () -> fileService.uploadFile(testFile, "products", "123", 1L, "Admin", false));
 
         verify(ossCleanupService, times(1)).deleteQuietly(startsWith("images/products/"), eq(false));
     }
@@ -160,7 +161,7 @@ public class FileServiceTest {
                         "https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/deadbeefcafe.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        fileService.uploadFile(testFile, "products", "123", 1L, "Admin");
+        fileService.uploadFile(testFile, "products", "123", 1L, "Admin", false);
 
         ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
         verify(fileRepository).save(captor.capture());
@@ -207,7 +208,7 @@ public class FileServiceTest {
                 .thenThrow(new OssNotConfiguredException("upload"));
 
         assertThrows(OssNotConfiguredException.class, () ->
-                fileService.uploadFile(testFile, "products", null, 1L, "Admin"));
+                fileService.uploadFile(testFile, "products", null, 1L, "Admin", false));
 
         // 上传都没成，一条记录都不能落——"库里有一条指向假 URL 的记录"比"上传失败"更难收拾。
         verify(fileRepository, never()).save(any());
@@ -224,7 +225,7 @@ public class FileServiceTest {
         );
 
         assertThrows(BusinessException.class, () ->
-                fileService.uploadFile(emptyFile, "products", null, null, null)
+                fileService.uploadFile(emptyFile, "products", null, null, null, false)
         );
     }
 
@@ -239,7 +240,7 @@ public class FileServiceTest {
         );
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.uploadFile(invalidFile, "products", null, null, null)
+                fileService.uploadFile(invalidFile, "products", null, null, null, false)
         );
 
         assertTrue(exception.getMessage().contains("不支持的文件类型"));
@@ -259,7 +260,7 @@ public class FileServiceTest {
         );
 
         BusinessException exception = assertThrows(BusinessException.class, () ->
-                fileService.uploadFile(largeFile, "products", null, null, null)
+                fileService.uploadFile(largeFile, "products", null, null, null, false)
         );
 
         assertTrue(exception.getMessage().contains("文件大小超过限制"));
@@ -275,7 +276,7 @@ public class FileServiceTest {
                 "test", "evil.jpg", "image/jpeg", pngBytes());
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                fileService.uploadFile(disguised, "products", null, null, null));
+                fileService.uploadFile(disguised, "products", null, null, null, false));
 
         assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
         verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
@@ -290,7 +291,7 @@ public class FileServiceTest {
                 "test", "report.pdf", "application/pdf", mz);
 
         BusinessException ex = assertThrows(BusinessException.class, () ->
-                fileService.uploadFile(disguised, "document", null, null, null));
+                fileService.uploadFile(disguised, "document", null, null, null, false));
 
         assertTrue(ex.getMessage().contains("文件内容与扩展名不匹配"));
         verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
@@ -303,7 +304,7 @@ public class FileServiceTest {
                 .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
-        assertNotNull(fileService.uploadFile(testFile, "products", null, null, null));
+        assertNotNull(fileService.uploadFile(testFile, "products", null, null, null, false));
         verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
     }
 
@@ -317,7 +318,7 @@ public class FileServiceTest {
                 .thenReturn(new AliOssUtil.UploadResult("files/document/abc123.txt", "https://bucket/notes.txt"));
         when(fileRepository.save(any(FileRecord.class))).thenReturn(testFileEntity);
 
-        assertNotNull(fileService.uploadFile(txt, "document", null, null, null));
+        assertNotNull(fileService.uploadFile(txt, "document", null, null, null, false));
         verify(aliOssUtil, times(1)).upload(any(), eq("document"), anyBoolean());
     }
 
@@ -336,7 +337,8 @@ public class FileServiceTest {
                 "products",
                 "123",
                 1L,
-                "Admin"
+                "Admin",
+                false
         );
 
         assertNotNull(response);
@@ -359,7 +361,8 @@ public class FileServiceTest {
                 "products",
                 "123",
                 1L,
-                "Admin"
+                "Admin",
+                false
         );
 
         assertEquals(1, response.getSuccessCount());
