@@ -58,6 +58,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
@@ -653,6 +654,7 @@ public class ProductServiceTest {
         p.setId(1L);
         p.setVersion(0L);
         p.setSeries(stubSeries(5L));
+        p.setMaterial("steel");
         when(productRepository.findById(1L)).thenReturn(Optional.of(p));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
         // 本用例不带 translations，applyTranslations 不会查库；只有组装响应时的批量装载会。
@@ -669,6 +671,103 @@ public class ProductServiceTest {
         verify(productMaterialRepository, never()).deleteByProductId(anyLong());
         verify(productFinishRepository, never()).deleteByProductId(anyLong());
         verify(productVariantRepository, never()).deleteByProductId(anyLong());
+        // 遗留列也不能被回写：codes == null 是「不动」，不是「清空」。
+        assertEquals("steel", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：只传 materialCodes（新 UI 的调法）→ 遗留列跟着回写，单维材质筛选不再静默返回空集")
+    void updateProduct_materialCodesRewritesLegacyColumn() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        // 导入数据的遗留列是空串，而关联表里有材质——这正是分叉现场。
+        p.setMaterial("");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(List.of("zinc")); // 不传单值 material，只走新字段
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("zinc", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：多个材质 → 遗留列取排序第一的那个（单值列存不下多值）")
+    void updateProduct_multipleMaterialCodes_legacyColumnTakesFirst() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(materialRepository.findByCode("brass")).thenReturn(Optional.of(stubMaterial("brass")));
+        when(materialRepository.findByCode("steel")).thenReturn(Optional.of(stubMaterial("steel")));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(List.of("brass", "zinc", "steel"));
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("brass", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：materialCodes 里的空白项被跳过 → 遗留列取第一个有效 code，不是空串")
+    void updateProduct_blankMaterialCodeSkipped_legacyColumnTakesFirstValid() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setMaterial("steel");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(Arrays.asList("  ", null, "zinc"));
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("zinc", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：materialCodes 传空数组 → 遗留列写空串而非 null（该列 NOT NULL，写 null 会 500）")
+    void updateProduct_emptyMaterialCodes_legacyColumnBecomesEmptyString() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setMaterial("steel");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(List.of());
+
+        productService.updateProduct(1L, req);
+
+        // 空串是既有口径（V16 导入时源数据缺失就这么写），且能过 NOT NULL；null 会被 flush 打回。
+        assertNotNull(p.getMaterial());
+        assertEquals("", p.getMaterial());
     }
 
     @Test
