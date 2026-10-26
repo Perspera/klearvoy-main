@@ -370,29 +370,4 @@ public class FileService {
         }
         return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
     }
-
-    private String getContentType(String fileName) {
-        String suffix = getFileSuffix(fileName);
-        Map<String, String> contentTypes = new HashMap<>();
-        contentTypes.put("jpg", "image/jpeg");
-        contentTypes.put("jpeg", "image/jpeg");
-        contentTypes.put("png", "image/png");
-        contentTypes.put("gif", "image/gif");
-        contentTypes.put("webp", "image/webp");
-        contentTypes.put("mp4", "video/mp4");
-        contentTypes.put("avi", "video/x-msvideo");
-        contentTypes.put("mov", "video/quicktime");
-        contentTypes.put("wmv", "video/x-ms-wmv");
-        contentTypes.put("flv", "video/x-flv");
-        contentTypes.put("pdf", "application/pdf");
-        contentTypes.put("doc", "application/msword");
-        contentTypes.put("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
-        contentTypes.put("xls", "application/vnd.ms-excel");
-        contentTypes.put("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-        contentTypes.put("ppt", "application/vnd.ms-powerpoint");
-        contentTypes.put("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
-        contentTypes.put("txt", "text/plain");
-
-        return contentTypes.getOrDefault(suffix, "application/octet-stream");
-    }
 }
