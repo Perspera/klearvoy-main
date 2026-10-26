@@ -1,20 +1,15 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.ReviewStatus;
-import com.klearvoy.common.SupportedLangs;
-import com.klearvoy.common.VersionGuard;
-import com.klearvoy.dto.request.TaxonomyDictRequest;
 import com.klearvoy.dto.request.TaxonomyTranslationRequest;
 import com.klearvoy.dto.response.ProductStyleResponse;
 import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.entity.ProductStyleTranslation;
 import com.klearvoy.exception.BusinessException;
-import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductStyleTranslationRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -34,107 +29,33 @@ import java.util.stream.Collectors;
  *
  * <p>译文除名称外还含 4 个营销属性（风格关键词 / 目标客户 / 价格定位 / 设计特征），
  * 住在 {@code product_styles_translations}。
+ *
+ * <p>CRUD 五方法与编码归一在 {@link AbstractTaxonomyDictService}；本类只实现译文钩子。
  */
 @Service
-public class ProductStyleService {
+public class ProductStyleService extends
+        AbstractTaxonomyDictService<ProductStyle, ProductStyleTranslationResponse, ProductStyleResponse> {
 
-    private final ProductStyleRepository repository;
+    private static final DictMeta META = new DictMeta("风格系列", "风格系列", "PRODUCT_STYLE");
+
     private final ProductStyleTranslationRepository translationRepository;
-    private final OperationLogService logService;
 
     public ProductStyleService(ProductStyleRepository repository,
                                ProductStyleTranslationRepository translationRepository,
                                OperationLogService logService) {
-        this.repository = repository;
+        super(repository, logService, ProductStyle::new, ProductStyleResponse::fromEntity);
         this.translationRepository = translationRepository;
-        this.logService = logService;
     }
 
-    // ==================== 读 ====================
-
-    public List<ProductStyleResponse> getAll() {
-        List<ProductStyle> all = repository.findAllByOrderBySortOrderAscIdAsc();
-        Map<Long, Map<String, ProductStyleTranslationResponse>> translations = loadTranslations(all);
-        return all.stream()
-                .map(s -> ProductStyleResponse.fromEntity(s,
-                        translations.getOrDefault(s.getId(), Collections.emptyMap())))
-                .collect(Collectors.toList());
-    }
-
-    public ProductStyleResponse getById(Long id) {
-        ProductStyle entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("风格系列", "id", id));
-        return ProductStyleResponse.fromEntity(entity, translationsOf(entity));
-    }
-
-    // ==================== 写 ====================
-
-    @Transactional
-    public ProductStyleResponse create(TaxonomyDictRequest request) {
-        String code = normalizeCode(request.getCode());
-        if (code == null) {
-            throw new BusinessException("风格系列编码不能为空");
-        }
-        if (repository.existsByCode(code)) {
-            throw new BusinessException("风格系列编码已存在：" + code);
-        }
-        validateForCreate(request.getTranslations());
-
-        ProductStyle entity = new ProductStyle();
-        entity.setCode(code);
-        entity.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
-        ProductStyle saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
-
-        Map<String, ProductStyleTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
-        logService.log("CREATE", "PRODUCT_STYLE", saved.getId(), name, "创建风格系列：" + name);
-        return ProductStyleResponse.fromEntity(saved, translations);
-    }
-
-    @Transactional
-    public ProductStyleResponse update(Long id, TaxonomyDictRequest request) {
-        ProductStyle entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("风格系列", "id", id));
-        VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
-        validateForUpdate(request.getTranslations());
-
-        if (request.getCode() != null) {
-            String code = normalizeCode(request.getCode());
-            if (code == null) {
-                throw new BusinessException("风格系列编码不能为空");
-            }
-            if (!code.equals(entity.getCode()) && repository.existsByCode(code)) {
-                throw new BusinessException("风格系列编码已存在：" + code);
-            }
-            entity.setCode(code);
-        }
-        if (request.getSortOrder() != null) {
-            entity.setSortOrder(request.getSortOrder());
-        }
-
-        ProductStyle saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
-
-        Map<String, ProductStyleTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
-        logService.log("UPDATE", "PRODUCT_STYLE", saved.getId(), name, "更新风格系列：" + name);
-        return ProductStyleResponse.fromEntity(saved, translations);
-    }
-
-    @Transactional
-    public void delete(Long id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("风格系列", "id", id);
-        }
-        translationRepository.deleteByStyleId(id);
-        repository.deleteById(id);
-        logService.log("DELETE", "PRODUCT_STYLE", id, null, "删除风格系列 (ID: " + id + ")");
+    @Override
+    protected DictMeta meta() {
+        return META;
     }
 
     // ==================== 译文装载 / 组装 ====================
 
-    private Map<Long, Map<String, ProductStyleTranslationResponse>> loadTranslations(
+    @Override
+    protected Map<Long, Map<String, ProductStyleTranslationResponse>> loadTranslations(
             Collection<ProductStyle> styles) {
         if (styles == null || styles.isEmpty()) {
             return Collections.emptyMap();
@@ -151,11 +72,13 @@ public class ProductStyleService {
         return grouped;
     }
 
-    private Map<String, ProductStyleTranslationResponse> translationsOf(ProductStyle style) {
+    @Override
+    protected Map<String, ProductStyleTranslationResponse> translationsOf(ProductStyle style) {
         return loadTranslations(List.of(style)).getOrDefault(style.getId(), Collections.emptyMap());
     }
 
-    private String displayName(Map<String, ProductStyleTranslationResponse> translations) {
+    @Override
+    protected String displayName(Map<String, ProductStyleTranslationResponse> translations) {
         for (String lang : List.of("zh", "en")) {
             ProductStyleTranslationResponse entry = translations.get(lang);
             if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
@@ -165,35 +88,18 @@ public class ProductStyleService {
         return "(未命名)";
     }
 
-    // ==================== 译文写入（upsert / 删除）====================
+    // ==================== 译文校验 / 写入 ====================
 
-    private void validateLangs(Map<String, TaxonomyTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
-    }
-
-    private boolean hasBlankName(Map<String, TaxonomyTranslationRequest> translations, String lang) {
-        if (translations == null) {
-            return true;
-        }
-        TaxonomyTranslationRequest entry = translations.get(lang);
-        return entry == null || entry.getName() == null || entry.getName().isBlank();
-    }
-
-    private void validateForCreate(Map<String, TaxonomyTranslationRequest> translations) {
+    @Override
+    protected void validateForCreate(Map<String, TaxonomyTranslationRequest> translations) {
         validateLangs(translations);
         if (hasBlankName(translations, "zh")) {
             throw new BusinessException("风格系列中文名称不能为空");
         }
     }
 
-    private void validateForUpdate(Map<String, TaxonomyTranslationRequest> translations) {
+    @Override
+    protected void validateForUpdate(Map<String, TaxonomyTranslationRequest> translations) {
         validateLangs(translations);
         if (translations == null) {
             return;
@@ -206,7 +112,8 @@ public class ProductStyleService {
         }
     }
 
-    private void applyTranslations(ProductStyle style, Map<String, TaxonomyTranslationRequest> requested) {
+    @Override
+    protected void applyTranslations(ProductStyle style, Map<String, TaxonomyTranslationRequest> requested) {
         if (requested == null || requested.isEmpty()) {
             return;
         }
@@ -244,11 +151,8 @@ public class ProductStyleService {
         }
     }
 
-    private static String normalizeCode(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String code = raw.trim();
-        return code.isEmpty() ? null : code;
+    @Override
+    protected void deleteTranslations(Long id) {
+        translationRepository.deleteByStyleId(id);
     }
 }
