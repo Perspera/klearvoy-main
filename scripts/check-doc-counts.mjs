@@ -23,6 +23,12 @@
  *        非业务服务；CODE_WIKI §1 复核叙事已确认）。
  *      - 测试类数 = 所有 `*(Test|Tests).java` 减去 2 个共用支撑类
  *        `AuthTestSupport` / `CapturingStatementInspector`（CODE_WIKI 文末基线句已明确说明）。
+ *   5. **另有一条语义断言（2026-10-26 加）**：数字守得住 ≠ 文档没教错。`ddl-auto` 的口径曾写成
+ *      "只保留 Hibernate `update` 作为表结构唯一真相"，而 `application.yml` 的默认值早已是
+ *      `validate`（prod 下 `DdlAutoProductionCheck` 还会中止启动）—— 照旧口径理解会以为"改实体类
+ *      就能改表"。只扫两份文档、只认**把 `update` 当运行时默认值**的写法：测试上下文里的
+ *      `create-drop` 是事实、切换手顺整篇在讲从 update 切到 validate，扫了就必误报。
+ *      判定值从 `application.yml` 现读，不写死（真有人改回 update，本条自动闭嘴）。
  *
  * 判据：从**代码**实时数出权威计数（不依赖文档自报），再比对文档 canonical 行里的声明，
  * 不一致就报红。下次有人加了实体却没改文档，CI 立刻拦下。
@@ -154,6 +160,49 @@ function checkText(text, expected, assertion) {
 }
 
 // ---------------------------------------------------------------------------
+// 语义断言：ddl-auto 口径（2026-10-26）
+// ---------------------------------------------------------------------------
+// 为什么加：上一节守的是"数字对不对"，而同一批文档里真正会让人做错事的是"表结构由谁负责"。
+//   `后端模块详解.md` 曾写「只保留 Hibernate `ddl-auto=update` 作为表结构唯一真相」、
+//   `application.yml` 那一行也照旧写 `JPA_DDL_AUTO:update`；实际默认值自 2026-10-05 起是
+//   `validate`（`DdlAutoProductionCheck` 在 prod 下发现不是 validate 会直接中止启动）。
+//   照旧口径理解 = 以为改实体类就能改表，在 validate 下服务起不来。
+// 为什么不全文扫（两类合法写法，扫了就必误报）：
+//   · `Flyway现网核验与ddl-auto切换手顺.md` 整篇在讲"从 update 切到 validate"——**必须排除**；
+//   · 测试上下文写 `ddl-auto=create-drop`（H2 建表）是事实，不是错。
+//   ⇒ 只扫下面两份，且只认"把 update 当成运行时默认/唯一真相"的写法。判定值从
+//      `application.yml` 现读：真有人把默认值改回 update，本条自动闭嘴（不做僵化断言）。
+const DDL_DOCS = [
+  'docs/handbook/后端模块详解.md', // §5.2 resources 配置表
+  'docs/handbook/技术栈-依赖.md', // §3.3 选型理由
+];
+
+/** 从 application.yml 现读 ddl-auto 的默认值（`${JPA_DDL_AUTO:validate}` 里的 validate）。 */
+function ddlAutoDefault() {
+  const f = path.join(ROOT, 'klearvoy-backend/src/main/resources/application.yml');
+  if (!fsExists(f)) return null;
+  const m = /^\s*ddl-auto:\s*\$\{JPA_DDL_AUTO:([A-Za-z-]+)\}/m.exec(read(f));
+  return m ? m[1] : null;
+}
+
+/** 纯函数：返回"把 update 写成运行时默认值"的行号。 */
+function findDdlAutoUpdateClaims(text) {
+  const hits = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    // 只认这两种形态：`ddl-auto=update` / `${JPA_DDL_AUTO:update}`（含 `JPA_DDL_AUTO=update`）。
+    // `create-drop` / `validate` / `none` 一律不匹配 —— 它们要么是测试事实，要么本来就对。
+    if (/ddl-auto\s*[=:]\s*update\b|JPA_DDL_AUTO\s*[:=]\s*update\b/i.test(line)) hits.push(i + 1);
+  });
+  return hits;
+}
+
+/** 纯函数：给定文档文本 + application.yml 现值，返回违规行号（供自测与真实运行共用）。 */
+function checkDdlAutoClaims(text, actualDefault) {
+  if (actualDefault === 'update') return []; // 默认值真是 update 时，文档这样写是对的
+  return findDdlAutoUpdateClaims(text);
+}
+
+// ---------------------------------------------------------------------------
 // 真实运行
 // ---------------------------------------------------------------------------
 function collect(root, out = []) {
@@ -196,6 +245,28 @@ function runSelfTest() {
     console.error('✗ 自测失败：期望值=30 时 bad 样本应通过与 30 一致，却报', pBadReversed);
     return false;
   }
+  // 语义断言自测（ddl-auto 口径）：正例 = 真实会出现的合法写法，反例 = 2026-10 之前那两行的原样。
+  const ddlGood = [
+    '| `application.yml` | `ddl-auto=${JPA_DDL_AUTO:validate}` |',
+    '| `<实体>_id` | 测试用 `ddl-auto=create-drop` 不生成 CASCADE |',
+    '| `schema.sql` | 建表唯一真相是 Flyway（`db/migration/`） |',
+  ].join('\n');
+  const ddlBad = '| `schema.sql` | 只保留 Hibernate `ddl-auto=update` 作为表结构唯一真相 |';
+  const ddlBad2 = '| `application.yml` | `ddl-auto=${JPA_DDL_AUTO:update}` |';
+  const g = checkDdlAutoClaims(ddlGood, 'validate');
+  if (g.length !== 0) {
+    console.error('✗ 自测失败：ddl-auto 正例（validate / 测试 create-drop / Flyway 唯一真相）不该判红，却报', g);
+    return false;
+  }
+  if (checkDdlAutoClaims(ddlBad, 'validate').length !== 1 || checkDdlAutoClaims(ddlBad2, 'validate').length !== 1) {
+    console.error('✗ 自测失败：两条反例（`ddl-auto=update` / `JPA_DDL_AUTO:update`）都应判红');
+    return false;
+  }
+  // 反向：默认值真是 update 时，反例不该报（证明判据取的是 yml 现值，不是写死"禁 update"）。
+  if (checkDdlAutoClaims(ddlBad, 'update').length !== 0) {
+    console.error('✗ 自测失败：默认值=update 时反例应与代码一致、不该判红');
+    return false;
+  }
   return true;
 }
 
@@ -224,6 +295,27 @@ function main() {
     for (const p of ps) problems.push(`${rel}: ${p}`);
   }
 
+  // 语义断言：ddl-auto 口径（限定两份文档，切换手顺篇**有意排除**，见本节头注释）
+  const ddlDefault = ddlAutoDefault();
+  if (!ddlDefault) {
+    console.error('✗ 从 application.yml 读不到 `ddl-auto: ${JPA_DDL_AUTO:...}` —— 语义断言无法判定，拒绝静默通过');
+    process.exit(1);
+  }
+  for (const rel of DDL_DOCS) {
+    const fp = path.resolve(ROOT, rel);
+    if (!fsExists(fp)) {
+      console.error(`✗ 语义断言清单里的文档不存在：${rel}（改名了就把清单一起改，别让它静默失效）`);
+      process.exit(1);
+    }
+    checked += 1;
+    for (const ln of checkDdlAutoClaims(read(fp), ddlDefault)) {
+      problems.push(
+        `${rel}: 第 ${ln} 行仍把 \`ddl-auto\` 写成 update，但 application.yml 的默认值是 ${ddlDefault}` +
+        '（建表唯一真相是 Flyway 的 db/migration/，Hibernate 只做启动期比对）',
+      );
+    }
+  }
+
   // 防空转：至少检查了若干断言，否则路径写错会静默通过
   if (checked < 5) {
     console.error(`✗ 只检查了 ${checked} 处计数断言（期望 ≥ 5）——路径或断言配置可能坏了，拒绝"静默通过"`);
@@ -243,7 +335,8 @@ function main() {
   console.log(
     `✓ 文档计数检查通过：实体 ${counts.entities} / 控制器 ${counts.controllers} / 服务 ${counts.services} / ` +
     `仓库 ${counts.repositories} / 测试类 ${counts.testClasses} / 页面 ${counts.pages} / 语言 ${counts.locales}，` +
-    '文档 canonical 行声明一致（用例数/组件数按文档哲学不锁，见脚本头注释）',
+    '文档 canonical 行声明一致（用例数/组件数按文档哲学不锁，见脚本头注释）；' +
+    `语义断言通过：${DDL_DOCS.join(' + ')} 未再把 ddl-auto 写成 update（application.yml 现值 ${ddlDefault}）`,
   );
 }
 
