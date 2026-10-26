@@ -4,7 +4,9 @@ import com.klearvoy.config.CacheNames;
 import com.klearvoy.dto.request.TranslationReviewRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.TranslationGenerationResponse;
+import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.CaseService;
 import com.klearvoy.service.NewsService;
 import com.klearvoy.service.ProductService;
@@ -16,6 +18,7 @@ import com.klearvoy.translation.TranslationProvider;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,6 +55,7 @@ public class TranslationAdminController {
     private final TranslationGenerationService translationService;
     private final TranslationProperties properties;
     private final TranslationProvider provider;
+    private final QuotaService quotaService;
 
     private final ProductService productService;
     private final SeriesService seriesService;
@@ -61,6 +65,7 @@ public class TranslationAdminController {
     public TranslationAdminController(TranslationGenerationService translationService,
                                       TranslationProperties properties,
                                       TranslationProvider provider,
+                                      QuotaService quotaService,
                                       ProductService productService,
                                       SeriesService seriesService,
                                       NewsService newsService,
@@ -68,6 +73,7 @@ public class TranslationAdminController {
         this.translationService = translationService;
         this.properties = properties;
         this.provider = provider;
+        this.quotaService = quotaService;
         this.productService = productService;
         this.seriesService = seriesService;
         this.newsService = newsService;
@@ -79,6 +85,14 @@ public class TranslationAdminController {
      * 两者都**绝不覆盖 reviewed**（见 {@code TranslationGenerationService}）。
      *
      * <p>{@code enabled=false} → 503 {@code TRANSLATION_NOT_CONFIGURED}；同实体并发 → 409。
+     *
+     * <p><b>R-05 配额</b>：本端点是全仓**唯一**会真金白银花钱的入口（一次 = 一次外部 LLM 调用）。
+     * 配额检查必须放在方法**第一行**：放在 {@code translationService.generate} 之后就等于没限——
+     * 钱已经花掉了。超限抛 429，响应体是通用的 {@code RATE_LIMITED}，具体配额名只在服务端日志里。
+     *
+     * <p>调用者 id 取不到时传 {@code null}（{@code QuotaService} 会放行）：配额是成本控制、不是授权，
+     * 能进到本方法说明 {@code hasRole('ADMIN')} 已经判过了。这与 {@code UserAdminController}
+     * 里「取不到身份就 403」的口径不同，因为那边判的是「谁允许做」，这边判的是「还能做几次」。
      */
     @PostMapping("/{entityType}/{id}/generate")
     @PreAuthorize("hasRole('ADMIN')")
@@ -86,7 +100,9 @@ public class TranslationAdminController {
     public ResponseEntity<ApiResponse<TranslationGenerationResponse>> generate(
             @PathVariable String entityType,
             @PathVariable Long id,
-            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+            @RequestParam(name = "force", defaultValue = "false") boolean force,
+            Authentication authentication) {
+        quotaService.checkTranslationQuota(currentUserId(authentication));
         TranslationGenerationResponse data = translationService.generate(entityType, id, force);
         return ResponseEntity.ok(ApiResponse.success("生成完成", data));
     }
@@ -143,5 +159,18 @@ public class TranslationAdminController {
             case NEWS -> newsService.getById(id);
             case CASE -> caseService.getById(id);
         };
+    }
+
+    /**
+     * 当前调用者 id，取不到返回 {@code null}。
+     *
+     * <p>只认 {@link Authentication} 的 {@code User} 主体——{@code @WithMockUser} 与匿名认证给的是
+     * 字符串 principal，强转会 {@code ClassCastException}（同一个坑见 {@code FileControllerTest:272}）。
+     * 因此这里用 {@code instanceof} 模式匹配而不是直接强转。
+     */
+    private static Long currentUserId(Authentication authentication) {
+        return authentication != null && authentication.getPrincipal() instanceof User user
+                ? user.getId()
+                : null;
     }
 }

@@ -4,11 +4,13 @@ import com.klearvoy.config.RestAuthErrorHandler;
 import com.klearvoy.config.SecurityConfig;
 import com.klearvoy.config.WebConfig;
 import com.klearvoy.security.IpRateLimiter;
+import com.klearvoy.security.QuotaService;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.entity.User;
+import com.klearvoy.exception.RateLimitException;
 import com.klearvoy.service.CustomUserDetailsService;
 import com.klearvoy.service.FileService;
 import com.klearvoy.util.JwtUtils;
@@ -36,6 +38,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -64,6 +67,17 @@ public class FileControllerTest {
 
     @MockBean
     private IpRateLimiter ipRateLimiter;
+
+    /**
+     * R-05：{@link FileController} 的新依赖。{@code @WebMvcTest} 只扫 Web 层组件，
+     * 普通的 {@code @Component}（{@code QuotaService}）不会进切片上下文，必须显式 mock，
+     * 否则控制器构造器缺 bean，整个切片起不来（表现为全部用例 APPLICATION FAILED TO START）。
+     *
+     * <p>mock 之后默认放行（{@code void} 方法什么都不做），正好让本类继续只测「文件相关的行为」；
+     * 配额本身的边界由 {@code QuotaServiceTest} 负责。
+     */
+    @MockBean
+    private QuotaService quotaService;
 
     private FileResponse testFileResponse;
 
@@ -101,6 +115,27 @@ public class FileControllerTest {
                 .andExpect(jsonPath("$.data.id").value(1));
 
         verify(fileService).uploadFile(any(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false));
+    }
+
+    @Test
+    @DisplayName("R-05：上传前按调用者 id 检查配额；配额用尽时 FileService 完全不被调用")
+    @WithMockUser(roles = "ADMIN")
+    void uploadFile_quotaExceeded_neverTouchesFileService() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "test-image.jpg", MediaType.IMAGE_JPEG_VALUE, "test".getBytes());
+        // 用 7L 作为桩的匹配键，顺带守住「传进配额的是认证主体的 id」——若控制器传了 null
+        // 或别人，这里根本不会抛，用例会走到 fileService 并以 200 失败。
+        doThrow(new RateLimitException("「upload」配额已用尽（上限 60 次/分钟）", 42L))
+                .when(quotaService).checkUploadQuota(7L);
+
+        mockMvc.perform(multipart("/api/files/upload").file(file)
+                .param("businessType", "products").param("businessId", "123")
+                .with(adminPrincipal(7L, "真管理员")).with(csrf()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "42"));
+
+        // 顺序守卫：配额是「先判后做」。若哪天有人把 check 挪到 uploadFile 之后，
+        // 钱已经花掉了才拒绝，这条会立刻红。
+        verify(fileService, never()).uploadFile(any(), any(), any(), any(), any(), anyBoolean());
     }
 
     @Test

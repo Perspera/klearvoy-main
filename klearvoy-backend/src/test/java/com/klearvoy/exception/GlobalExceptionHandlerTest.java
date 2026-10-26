@@ -410,6 +410,40 @@ class GlobalExceptionHandlerTest {
         assertTrue(body.getDescription().contains("42"), "文案应告知还要等多久");
     }
 
+    @Test
+    @DisplayName("429 的配额名只进日志、不进响应体（契约只允许通用 RATE_LIMITED）")
+    void rateLimitLogsTheQuotaNameButNotInBody() {
+        // R-05：QuotaService 把「哪个配额用尽、上限多少」写进异常 message。响应体受错误码契约约束
+        // 只能回通用 RATE_LIMITED，所以这行日志是运维判断「该调阈值还是该查盗号」的唯一线索。
+        // 本用例同时守两个方向：日志里必须有；响应体里必须没有（防有人把它塞回 description）。
+        String quotaName = "翻译";
+        Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        ResponseEntity<ApiResponse<Object>> resp;
+        try {
+            resp = handler.handleRateLimit(
+                    new RateLimitException("「" + quotaName + "」配额已用尽（上限 20 次/分钟）", 17L), request);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        String logged = appender.list.stream()
+                .filter(e -> e.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.joining("\n"));
+        assertTrue(logged.contains("「" + quotaName + "」配额已用尽"),
+                "配额名与上限必须进日志，否则 429 无从定位。实际日志: " + logged);
+        assertTrue(logged.contains("17s remaining"), "剩余秒数也应同时可见。实际日志: " + logged);
+
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("RATE_LIMITED", body.getMessage(), "机器码不变");
+        assertFalse(body.getDescription().contains(quotaName),
+                "配额名一旦泄漏进响应体，就绕过了错误码契约（10 个语言包共用一份译文）");
+    }
+
     // ==================== JWT ====================
 
     @Test
