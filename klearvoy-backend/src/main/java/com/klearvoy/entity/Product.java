@@ -83,8 +83,23 @@ public class Product {
     @Column(name = "subtype", length = 50)
     private String subtype;
 
+    /**
+     * **公开面唯一可见的 status 值**（`products.status`，V1 定义取值域 正常 / 测试中 / 停产）。
+     *
+     * <p>它是"发布态"这个语义的**唯一定义点**：公开列表、公开搜索、公开筛选一律加
+     * {@code status = '正常'} 谓词，其余取值对访客**整条记录**不可见（不是只把字段置 null）。
+     * 管理端**不筛**——运营必须看得见停用/测试中的记录，否则无法把它们改回正常。
+     * 新建/复制记录的默认状态也取本常量（{@code ProductService}），{@code ProductCreateRequest.status}
+     * 不设默认值——默认值只留这一处。
+     *
+     * <p>⚠️ JPQL 里引用不到 Java 常量，故 {@code ProductRepository} 的公开查询写成字面量
+     * {@code '正常'}。两边一致性由 {@code ProductStatusVisibilityGuardTest} 的源码守卫钉住
+     * （改这里而忘了改那边 → 守卫红，不是公开列表静默变空）。
+     */
+    public static final String STATUS_PUBLISHED = "正常";
+
     @Column(nullable = false, length = 20)
-    private String status = "正常";
+    private String status = STATUS_PUBLISHED;
 
     @Column(nullable = false, length = 50)
     private String creator;
