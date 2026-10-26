@@ -7,11 +7,13 @@ import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.LoginResponse;
 import com.klearvoy.dto.response.UserResponse;
+import com.klearvoy.entity.User;
 import com.klearvoy.service.AuthService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -52,8 +54,22 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success("登录成功", result.response()));
     }
 
+    /**
+     * 登出。两件事：① 清 httpOnly Cookie（浏览器侧）；② 自增该用户的 {@code token_version}，
+     * 让**已签发的 token 在服务端立即失效**——否则拿到过 cookie 副本的人（共用电脑、日志、代理）
+     * 在有效期内仍能继续访问后台。
+     *
+     * <p>{@code authentication} 为空时（没带 token / token 已过期 / 无效）**只清 cookie**：
+     * 登出必须是幂等且总能成功的动作，前端还要靠它清本地态。故本端点仍 {@code permitAll}，
+     * 且不因"过期的 token"返回 401。
+     */
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(HttpServletResponse response) {
+    public ResponseEntity<ApiResponse<Void>> logout(Authentication authentication,
+                                                    HttpServletResponse response) {
+        // 认证上下文为空不代表出错：匿名过滤器给的是字符串 principal，故这里按 User 类型判定。
+        if (authentication != null && authentication.getPrincipal() instanceof User user) {
+            authService.revokeTokensOnLogout(user.getId());
+        }
         jwtAuthenticationFilter.clearJwtCookie(response);
         return ResponseEntity.ok(ApiResponse.success("已退出登录", null));
     }

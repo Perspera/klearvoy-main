@@ -369,6 +369,29 @@ public class AuthService {
         return convertToUserResponse(saved);
     }
 
+    /**
+     * 登出：把该用户的 {@code token_version} 自增一次，使其**已签发的全部 JWT 立即失效**。
+     *
+     * <p><b>为什么登出必须动服务端状态</b>：原先 logout 只清 httpOnly Cookie —— 那只是"让浏览器
+     * 忘掉"，旧 cookie 在有效期内仍是一张有效通行证（共用电脑、日志、代理里留存的副本都能继续用）。
+     * 而校验版本这条链路**每个请求都要查一次 users**（{@code JwtAuthenticationFilter}），成本已经付了；
+     * 不接上登出这个触发点，等于一直在为"吊销能力"付费却拿不到任何收益。
+     *
+     * <p><b>代价（有意接受）</b>：登录态是"每用户一个版本号"，不是"每设备一个"——所以登出会让该用户
+     * **其他设备 / 标签页**的会话一起失效。多标签页各自登出时第二次自增无害，因为判据是
+     * "版本不同即失效"而不是"版本相等"。想做到按设备吊销就得引入黑名单 / Redis，单实例 1 GB 的
+     * 部署不值得为此多跑一个进程。
+     *
+     * <p>用户不存在（已被删除）时**不报错**：登出必须是幂等且总能成功的动作——前端还要靠它清本地态。
+     */
+    public void revokeTokensOnLogout(Long userId) {
+        userRepository.findById(userId).ifPresent(user -> {
+            // 与 adminResetPassword 的自增口径一致：null 按 0 起算（老记录没有该列时的平滑行为）。
+            user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
+            userRepository.save(user);
+        });
+    }
+
     private UserResponse convertToUserResponse(User user) {
         UserResponse resp = new UserResponse();
         resp.setId(user.getId());

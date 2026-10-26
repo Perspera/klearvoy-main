@@ -29,6 +29,8 @@ final class AuthTestSupport {
     static final String ADMIN_EMAIL = "chain-admin@example.com";
     static final String USER_EMAIL = "chain-user@example.com";
     static final String DISABLED_EMAIL = "chain-disabled@example.com";
+    /** R-03：登出链路专用账号——登出会把版本号自增，与别的用例共用邮箱会互相打乱版本预期。 */
+    static final String LOGOUT_EMAIL = "chain-logout@example.com";
 
     private AuthTestSupport() {
     }

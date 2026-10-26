@@ -18,6 +18,7 @@ import java.util.Map;
 
 import static com.klearvoy.config.AuthTestSupport.ADMIN_EMAIL;
 import static com.klearvoy.config.AuthTestSupport.DISABLED_EMAIL;
+import static com.klearvoy.config.AuthTestSupport.LOGOUT_EMAIL;
 import static com.klearvoy.config.AuthTestSupport.TEST_SECRET;
 import static com.klearvoy.config.AuthTestSupport.bearer;
 import static com.klearvoy.config.AuthTestSupport.createUser;
@@ -158,5 +159,50 @@ class AuthErrorChainIntegrationTest {
         assertEquals(TEST_SECRET, "test-secret-key-at-least-32-bytes-long-for-hs256!!");
         assertEquals(HttpStatus.OK, get(PROTECTED, token(ADMIN_EMAIL, "ADMIN", 0L, Duration.ofMinutes(5))).getStatusCode(),
                 "运行时认不出测试签的 token → 说明 jwt.secret 与测试属性不一致");
+    }
+
+    // ── 登出：必须让服务端失效，而不只是让浏览器忘掉 ──────────────────────────────
+
+    /** 用户态端点：鉴权通过才有 200、无副作用——比 {@code /api/admin/**} 更适合验"token 还有效吗"。 */
+    private static final String SELF = "/api/auth/me";
+
+    private ResponseEntity<Map<String, Object>> post(String url, String token) {
+        return rest.exchange(url, HttpMethod.POST,
+                token == null ? HttpEntity.EMPTY : new HttpEntity<>(bearer(token)),
+                new ParameterizedTypeReference<>() {});
+    }
+
+    @Test
+    @DisplayName("登出：token_version 自增，同一 token 立刻 401 —— 服务端失效，不只是清 cookie")
+    void logoutRevokesIssuedToken() {
+        createUser(userRepository, LOGOUT_EMAIL, "USER", true);
+        String token = token(LOGOUT_EMAIL, "USER", 0L, Duration.ofHours(1));
+        assertEquals(HttpStatus.OK, get(SELF, token).getStatusCode(), "前提：登出前这个 token 可用");
+
+        ResponseEntity<Map<String, Object>> logoutResp = post("/api/auth/logout", token);
+
+        assertEquals(HttpStatus.OK, logoutResp.getStatusCode());
+        ResponseEntity<Map<String, Object>> after = get(SELF, token);
+        assertEquals(HttpStatus.UNAUTHORIZED, after.getStatusCode(),
+                "登出后同一 token 仍可用 = 登出只让浏览器忘了，而 cookie 副本在有效期内继续有效");
+        assertEquals("INVALID_TOKEN", after.getBody().get("message"));
+        assertEquals(1L, userRepository.findByEmail(LOGOUT_EMAIL).orElseThrow().getTokenVersion(),
+                "失效机制必须是 token_version 自增——版本没动却 401，说明拦住它的是别的路径");
+    }
+
+    @Test
+    @DisplayName("登出：不带 token 也返回 200（幂等；前端要靠它清本地态）")
+    void logoutWithoutTokenSucceeds() {
+        assertEquals(HttpStatus.OK, post("/api/auth/logout", null).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("登出：token 已过期仍返回 200 —— 过期后点登出不能「没反应」")
+    void logoutWithExpiredTokenStillSucceeds() {
+        createUser(userRepository, LOGOUT_EMAIL, "USER", true);
+        String expired = token(LOGOUT_EMAIL, "USER", 0L, Duration.ofMinutes(-5));
+
+        assertEquals(HttpStatus.OK, post("/api/auth/logout", expired).getStatusCode(),
+                "登出若对过期 token 回 401，前端会走进错误分支——而它本该总能成功");
     }
 }

@@ -346,6 +346,32 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("登出：token_version 自增并落库（服务端吊销，旧 token 随即失效）")
+    void revokeTokensOnLogout_incrementsVersion() {
+        User user = savedUser();
+        user.setTokenVersion(3L);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenReturn(user);
+
+        service().revokeTokensOnLogout(1L);
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals(4L, captor.getValue().getTokenVersion(),
+                "登出必须把版本号 +1；只清 cookie 的话，holder 手里的旧 token 在有效期内仍然能用");
+    }
+
+    @Test
+    @DisplayName("登出：用户已不存在 → 不抛异常、不写库（登出必须幂等成功）")
+    void revokeTokensOnLogout_userGone_isNoOp() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> service().revokeTokensOnLogout(99L));
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     @DisplayName("用户列表分页：返回 Page 而非全表 List，且按 createdAt 倒序")
     void getAllUsers_returnsPage() {
         User u = savedUser();
