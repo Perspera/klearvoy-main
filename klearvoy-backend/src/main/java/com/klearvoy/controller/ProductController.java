@@ -19,6 +19,8 @@ import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.dto.response.ProductTranslationResponse;
 import com.klearvoy.dto.response.SeriesTranslationResponse;
 import com.klearvoy.dto.response.SurfaceFinishTranslationResponse;
+import com.klearvoy.entity.User;
+import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.ProductService;
 import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,6 +34,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -57,6 +60,7 @@ import java.util.Set;
 public class ProductController {
 
     private final ProductService productService;
+    private final QuotaService quotaService;
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -183,7 +187,14 @@ public class ProductController {
     public void exportProducts(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
-            HttpServletResponse response) throws IOException {
+            HttpServletResponse response,
+            Authentication authentication) throws IOException {
+
+        // R-05 配额。**必须放在任何 response 写入之前**：本方法直接操作 HttpServletResponse，
+        // setContentType / 写 BOM 之后响应即已提交，此时再抛异常只会得到
+        // "Cannot call sendError() after the response has been committed"——429 根本发不出去，
+        // 客户端收到的是一个被截断的 CSV。放在第一行是唯一正确的位置。
+        quotaService.checkExportQuota(currentUserId(authentication));
 
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
@@ -483,5 +494,18 @@ public class ProductController {
             }
         }
         return reviewed;
+    }
+
+    /**
+     * 当前调用者 id，取不到返回 {@code null}。
+     *
+     * <p>只认 {@link Authentication} 的 {@code User} 主体；{@code @WithMockUser} 给的是字符串
+     * principal，直接强转会 {@code ClassCastException}，故用 {@code instanceof} 模式匹配。
+     * 取不到时配额层会放行（配额是成本控制，不是授权——授权已由 {@code @PreAuthorize} 判过）。
+     */
+    private static Long currentUserId(Authentication authentication) {
+        return authentication != null && authentication.getPrincipal() instanceof User user
+                ? user.getId()
+                : null;
     }
 }

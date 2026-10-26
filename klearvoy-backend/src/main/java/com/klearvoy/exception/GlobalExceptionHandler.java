@@ -268,7 +268,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RateLimitException.class)
     public ResponseEntity<ApiResponse<Object>> handleRateLimit(
             RateLimitException ex, HttpServletRequest request) {
-        log.warn("Rate limit exceeded [{} {}]: {}s remaining", request.getMethod(), request.getRequestURI(), ex.getRetryAfterSeconds());
+        // R-05：把 ex.getMessage() 一起记下来。响应体受错误码契约约束只能回 RATE_LIMITED +
+        // 一句通用的「请求过于频繁」，具体是哪个配额用尽（机翻 20 次/分？导出 3 次/分？）、
+        // 上限是多少，只有这行日志能说清。丢掉它，运维看到 429 时无从判断该调阈值还是该查盗号。
+        log.warn("Rate limit exceeded [{} {}]: {}s remaining — {}",
+                request.getMethod(), request.getRequestURI(), ex.getRetryAfterSeconds(), ex.getMessage());
         ApiResponse<Object> body = new ApiResponse<>();
         body.setSuccess(false);
         body.setMessage("RATE_LIMITED");

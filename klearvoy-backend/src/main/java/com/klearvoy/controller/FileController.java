@@ -5,6 +5,7 @@ import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.entity.User;
+import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -23,7 +24,19 @@ import java.util.List;
 public class FileController {
 
     private final FileService fileService;
+    private final QuotaService quotaService;
 
+    /**
+     * 单文件上传。
+     *
+     * <p><b>R-05 配额</b>：60 次/分钟/人，与 {@link #batchUpload} 共用同一个「upload」桶——
+     * 否则批量端点会成为绕过单文件配额的后门（一次批量 = 任意多个文件）。
+     *
+     * <p>⚠️ <b>配额能挡的与挡不住的</b>：走到这里时 {@code MultipartFile} 已被 Spring 解析，
+     * 字节已经写进临时目录了。所以本配额挡住的是「OSS 写入 + 元数据落库 + 缩略图处理」这些
+     * **服务端成本**，挡不住传输带宽与临时落盘——后者的防线是
+     * {@code application.yml} 的 multipart 上限（见 A-46），不是这里。
+     */
     @PostMapping("/upload")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<FileResponse>> uploadFile(
@@ -32,11 +45,15 @@ public class FileController {
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
         Uploader uploader = currentUploader();
+        quotaService.checkUploadQuota(uploader.id());
         FileResponse response = fileService.uploadFile(
                 file, businessType, businessId, uploader.id(), uploader.name(), sensitive);
         return ResponseEntity.ok(ApiResponse.success("文件上传成功", response));
     }
 
+    /**
+     * 批量上传。配额口径见 {@link #uploadFile}：按**一次请求**计数，不按文件个数。
+     */
     @PostMapping("/batch-upload")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<BatchUploadResponse>> batchUpload(
@@ -45,6 +62,7 @@ public class FileController {
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
         Uploader uploader = currentUploader();
+        quotaService.checkUploadQuota(uploader.id());
         BatchUploadResponse response = fileService.batchUpload(
                 files, businessType, businessId, uploader.id(), uploader.name(), sensitive);
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
