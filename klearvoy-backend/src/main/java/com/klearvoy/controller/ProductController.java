@@ -21,6 +21,7 @@ import com.klearvoy.dto.response.SeriesTranslationResponse;
 import com.klearvoy.dto.response.SurfaceFinishTranslationResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.security.QuotaService;
+import com.klearvoy.service.ProductQueryService;
 import com.klearvoy.service.ProductService;
 import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
@@ -60,6 +61,8 @@ import java.util.Set;
 public class ProductController {
 
     private final ProductService productService;
+    /** 只读查询直连：写路径走 {@link ProductService}，读路径不再绕一层纯转发。 */
+    private final ProductQueryService productQueryService;
     private final QuotaService quotaService;
 
     @PostMapping
@@ -98,7 +101,7 @@ public class ProductController {
     /** 公开：产品详情（对外隐藏内部字段）。 */
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductById(@PathVariable Long id) {
-        ProductResponse response = productService.getProductById(id);
+        ProductResponse response = productQueryService.getProductById(id);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -114,7 +117,7 @@ public class ProductController {
     /** 公开：按公司编码查询（对外隐藏内部字段）。 */
     @GetMapping("/code/{companyCode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCompanyCode(@PathVariable String companyCode) {
-        ProductResponse response = productService.getProductByCompanyCode(companyCode);
+        ProductResponse response = productQueryService.getProductByCompanyCode(companyCode);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -143,7 +146,7 @@ public class ProductController {
             @RequestParam(defaultValue = "10") int size) {
 
         Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
-        Page<ProductResponse> response = productService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
+        Page<ProductResponse> response = productQueryService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -162,7 +165,7 @@ public class ProductController {
             @RequestParam(defaultValue = "10") int size) {
 
         Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
-        Page<ProductResponse> response = productService.getProductsByMaterial(material, pageable,
+        Page<ProductResponse> response = productQueryService.getProductsByMaterial(material, pageable,
                 ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -170,7 +173,7 @@ public class ProductController {
 
     @GetMapping("/check-code/{companyCode}")
     public ResponseEntity<ApiResponse<Boolean>> checkCompanyCodeExists(@PathVariable String companyCode) {
-        boolean exists = productService.checkCompanyCodeExists(companyCode);
+        boolean exists = productQueryService.checkCompanyCodeExists(companyCode);
         return ResponseEntity.ok(ApiResponse.success("查询成功", exists));
     }
 
@@ -236,7 +239,7 @@ public class ProductController {
     @GetMapping("/admin/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductAdminById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", productService.getProductById(id)));
+        return ResponseEntity.ok(ApiResponse.success("查询成功", productQueryService.getProductById(id)));
     }
 
     // ==================== Helpers ====================
@@ -301,7 +304,7 @@ public class ProductController {
             filter.setInstallCodes(installCodes);
             filter.setSizeMin(sizeMin);
             filter.setSizeMax(sizeMax);
-            return productService.searchProducts(filter, pageable, scope);
+            return productQueryService.searchProducts(filter, pageable, scope);
         }
 
         boolean hasSearch = search != null && !search.isEmpty();
@@ -311,19 +314,19 @@ public class ProductController {
 
         // 组合（两个及以上维度）必须走同一条查询：三者 AND 生效，谁也盖不掉谁。
         if (dimensions >= 2) {
-            return productService.searchProducts(search, category, seriesId, pageable, scope);
+            return productQueryService.searchProducts(search, category, seriesId, pageable, scope);
         }
         if (hasSearch) {
-            return productService.searchProducts(search, pageable, scope);
+            return productQueryService.searchProducts(search, pageable, scope);
         }
         if (hasCategory) {
-            return productService.getProductsByMaterial(category, pageable, scope);
+            return productQueryService.getProductsByMaterial(category, pageable, scope);
         }
         // OP-71：详情页"相关产品"走 seriesId 分页查询，不再拉全量 500 条后内存过滤。
         if (hasSeries) {
-            return productService.getProductsBySeriesId(seriesId, pageable, scope);
+            return productQueryService.getProductsBySeriesId(seriesId, pageable, scope);
         }
-        return productService.getAllProducts(pageable, scope);
+        return productQueryService.getAllProducts(pageable, scope);
     }
 
     /** 是否出现任一"新"维度（非空即算；多值参数只要有一个非空白元素即算）。 */
