@@ -61,11 +61,6 @@ public class TranslationStoreRegistry {
         return (TranslationStore<T, TR, TQ, TRESP>) store;
     }
 
-    /** 已注册的实体类型数量（供守卫测试断言"枚举有的都有 store"）。 */
-    public int size() {
-        return stores.size();
-    }
-
     // ==================== 四实体共用的读写逻辑 ====================
     //
     // 这一段此前散落在 ProductService / SeriesService / NewsService / CaseService 四处，

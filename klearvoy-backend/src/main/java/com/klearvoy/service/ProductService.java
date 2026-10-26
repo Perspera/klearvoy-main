@@ -76,13 +76,6 @@ public class ProductService {
 
     // ==================== 翻译写入（upsert / 删除）====================
 
-    /**
-     * 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。
-     */
-    private void validateLangs(Map<String, ProductTranslationRequest> translations) {
-        TranslationStoreRegistry.validateLangs(translations);
-    }
-
     private boolean hasBlankName(Map<String, ProductTranslationRequest> translations, String lang) {
         if (translations == null) {
             return true;
@@ -93,7 +86,7 @@ public class ProductService {
 
     /** 创建：zh 与 en 名称都必须非空（延续旧 @NotBlank 不变量）。 */
     private void validateForCreate(Map<String, ProductTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (hasBlankName(translations, "zh")) {
             throw new BusinessException("产品中文名称不能为空");
         }
@@ -104,7 +97,7 @@ public class ProductService {
 
     /** 更新：请求里**出现**的 zh/en 名称不可为空（不可清空）；未出现则不动。 */
     private void validateForUpdate(Map<String, ProductTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (translations == null) {
             return;
         }
@@ -114,21 +107,6 @@ public class ProductService {
         if (translations.containsKey("en") && hasBlankName(translations, "en")) {
             throw new BusinessException("产品英文名称不能为空（不可清空）");
         }
-    }
-
-    /**
-     * 按请求里的 translations 做 upsert / 删除。语义（设计文档 §3.6）：
-     * <ul>
-     *   <li>键未出现 → 该语言不动；</li>
-     *   <li>名非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
-     *   <li>名为空 → 删除该语言行（zh/en 已在校验阶段拦下，不会走到这里）。</li>
-     * </ul>
-     * 编辑内容**不**改已存在行的校对状态——否则"改个错别字"会把已校对打成待校对、前台语言瞬间消失。
-     *
-     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}，该不变量也在那里守着。
-     */
-    private void applyTranslations(Product product, Map<String, ProductTranslationRequest> requested) {
-        TranslationStoreRegistry.applyUpsert(store, product, requested);
     }
 
     /** 复制产品时把源产品的翻译行一并复制（保留各自校对状态）。 */
@@ -361,7 +339,7 @@ public class ProductService {
         replaceMaterials(savedProduct, request.getMaterialCodes());
         replaceFinishes(savedProduct, request.getFinishCodes());
         replaceVariants(savedProduct, request.getVariants());
-        applyTranslations(savedProduct, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, savedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(savedProduct);
         String name = productQueryService.displayName(savedProduct);
@@ -488,7 +466,7 @@ public class ProductService {
         replaceMaterials(updatedProduct, request.getMaterialCodes());
         replaceFinishes(updatedProduct, request.getFinishCodes());
         replaceVariants(updatedProduct, request.getVariants());
-        applyTranslations(updatedProduct, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, updatedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(updatedProduct);
         String name = productQueryService.displayName(updatedProduct);

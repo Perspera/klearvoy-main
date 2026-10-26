@@ -307,11 +307,9 @@ public class TranslationGenerationService {
         };
     }
 
-    /** 取某个实体类型的 store，并统一成 Object 泛型视图（类型擦除处只此一行）。 */
-    @SuppressWarnings("unchecked")
+    /** 取某个实体类型的 store，并统一成 Object 泛型视图（泛型参数由目标类型推出，无需强转）。 */
     private TranslationStore<Object, Object, Object, Object> storeOf(TranslationEntityType type) {
-        return (TranslationStore<Object, Object, Object, Object>) (TranslationStore<?, ?, ?, ?>)
-                registry.storeOf(type);
+        return registry.storeOf(type);
     }
 
     private static boolean isNotBlank(String value) {
