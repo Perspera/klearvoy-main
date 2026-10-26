@@ -30,7 +30,7 @@ import lombok.ToString;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class SurfaceFinish {
+public class SurfaceFinish implements TaxonomyDictEntity {
 
     @Id
     @EqualsAndHashCode.Include

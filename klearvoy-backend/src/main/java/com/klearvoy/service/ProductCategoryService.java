@@ -1,20 +1,15 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.ReviewStatus;
-import com.klearvoy.common.SupportedLangs;
-import com.klearvoy.common.VersionGuard;
-import com.klearvoy.dto.request.TaxonomyDictRequest;
 import com.klearvoy.dto.request.TaxonomyTranslationRequest;
 import com.klearvoy.dto.response.ProductCategoryResponse;
 import com.klearvoy.dto.response.ProductCategoryTranslationResponse;
 import com.klearvoy.entity.ProductCategory;
 import com.klearvoy.entity.ProductCategoryTranslation;
 import com.klearvoy.exception.BusinessException;
-import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -31,108 +26,33 @@ import java.util.stream.Collectors;
  * <p>字典一律「{@code code} 单列 + {@code product_category_translations} 多语言表」：
  * 主表只持 {@code code}（语言无关唯一键）+ {@code sort_order}，名称在翻译表。
  * 与 {@link SeriesService} 同一范式（批量装载译文避免 N+1、写时维护译文行、删时显式删译文）。
+ *
+ * <p>CRUD 五方法与编码归一在 {@link AbstractTaxonomyDictService}；本类只实现译文钩子。
  */
 @Service
-public class ProductCategoryService {
+public class ProductCategoryService extends
+        AbstractTaxonomyDictService<ProductCategory, ProductCategoryTranslationResponse, ProductCategoryResponse> {
 
-    private final ProductCategoryRepository repository;
+    private static final DictMeta META = new DictMeta("产品类目", "类目", "PRODUCT_CATEGORY");
+
     private final ProductCategoryTranslationRepository translationRepository;
-    private final OperationLogService logService;
 
     public ProductCategoryService(ProductCategoryRepository repository,
                                   ProductCategoryTranslationRepository translationRepository,
                                   OperationLogService logService) {
-        this.repository = repository;
+        super(repository, logService, ProductCategory::new, ProductCategoryResponse::fromEntity);
         this.translationRepository = translationRepository;
-        this.logService = logService;
     }
 
-    // ==================== 读 ====================
-
-    public List<ProductCategoryResponse> getAll() {
-        List<ProductCategory> all = repository.findAllByOrderBySortOrderAscIdAsc();
-        Map<Long, Map<String, ProductCategoryTranslationResponse>> translations = loadTranslations(all);
-        return all.stream()
-                .map(c -> ProductCategoryResponse.fromEntity(c,
-                        translations.getOrDefault(c.getId(), Collections.emptyMap())))
-                .collect(Collectors.toList());
-    }
-
-    public ProductCategoryResponse getById(Long id) {
-        ProductCategory entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("产品类目", "id", id));
-        return ProductCategoryResponse.fromEntity(entity, translationsOf(entity));
-    }
-
-    // ==================== 写 ====================
-
-    @Transactional
-    public ProductCategoryResponse create(TaxonomyDictRequest request) {
-        String code = normalizeCode(request.getCode());
-        if (code == null) {
-            throw new BusinessException("类目编码不能为空");
-        }
-        if (repository.existsByCode(code)) {
-            throw new BusinessException("类目编码已存在：" + code);
-        }
-        validateForCreate(request.getTranslations());
-
-        ProductCategory entity = new ProductCategory();
-        entity.setCode(code);
-        entity.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
-        ProductCategory saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
-
-        Map<String, ProductCategoryTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
-        logService.log("CREATE", "PRODUCT_CATEGORY", saved.getId(), name, "创建产品类目：" + name);
-        return ProductCategoryResponse.fromEntity(saved, translations);
-    }
-
-    @Transactional
-    public ProductCategoryResponse update(Long id, TaxonomyDictRequest request) {
-        ProductCategory entity = repository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("产品类目", "id", id));
-        VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
-        validateForUpdate(request.getTranslations());
-
-        if (request.getCode() != null) {
-            String code = normalizeCode(request.getCode());
-            if (code == null) {
-                throw new BusinessException("类目编码不能为空");
-            }
-            if (!code.equals(entity.getCode()) && repository.existsByCode(code)) {
-                throw new BusinessException("类目编码已存在：" + code);
-            }
-            entity.setCode(code);
-        }
-        if (request.getSortOrder() != null) {
-            entity.setSortOrder(request.getSortOrder());
-        }
-
-        ProductCategory saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
-
-        Map<String, ProductCategoryTranslationResponse> translations = translationsOf(saved);
-        String name = displayName(translations);
-        logService.log("UPDATE", "PRODUCT_CATEGORY", saved.getId(), name, "更新产品类目：" + name);
-        return ProductCategoryResponse.fromEntity(saved, translations);
-    }
-
-    @Transactional
-    public void delete(Long id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("产品类目", "id", id);
-        }
-        // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE。
-        translationRepository.deleteByCategoryId(id);
-        repository.deleteById(id);
-        logService.log("DELETE", "PRODUCT_CATEGORY", id, null, "删除产品类目 (ID: " + id + ")");
+    @Override
+    protected DictMeta meta() {
+        return META;
     }
 
     // ==================== 译文装载 / 组装 ====================
 
-    private Map<Long, Map<String, ProductCategoryTranslationResponse>> loadTranslations(
+    @Override
+    protected Map<Long, Map<String, ProductCategoryTranslationResponse>> loadTranslations(
             Collection<ProductCategory> categories) {
         if (categories == null || categories.isEmpty()) {
             return Collections.emptyMap();
@@ -149,11 +69,13 @@ public class ProductCategoryService {
         return grouped;
     }
 
-    private Map<String, ProductCategoryTranslationResponse> translationsOf(ProductCategory category) {
+    @Override
+    protected Map<String, ProductCategoryTranslationResponse> translationsOf(ProductCategory category) {
         return loadTranslations(List.of(category)).getOrDefault(category.getId(), Collections.emptyMap());
     }
 
-    private String displayName(Map<String, ProductCategoryTranslationResponse> translations) {
+    @Override
+    protected String displayName(Map<String, ProductCategoryTranslationResponse> translations) {
         for (String lang : List.of("zh", "en")) {
             ProductCategoryTranslationResponse entry = translations.get(lang);
             if (entry != null && entry.getName() != null && !entry.getName().isBlank()) {
@@ -163,35 +85,18 @@ public class ProductCategoryService {
         return "(未命名)";
     }
 
-    // ==================== 译文写入（upsert / 删除）====================
+    // ==================== 译文校验 / 写入 ====================
 
-    private void validateLangs(Map<String, TaxonomyTranslationRequest> translations) {
-        if (translations == null) {
-            return;
-        }
-        for (String lang : translations.keySet()) {
-            if (!SupportedLangs.isSupported(lang)) {
-                throw new BusinessException("不支持的语言代码：" + lang);
-            }
-        }
-    }
-
-    private boolean hasBlankName(Map<String, TaxonomyTranslationRequest> translations, String lang) {
-        if (translations == null) {
-            return true;
-        }
-        TaxonomyTranslationRequest entry = translations.get(lang);
-        return entry == null || entry.getName() == null || entry.getName().isBlank();
-    }
-
-    private void validateForCreate(Map<String, TaxonomyTranslationRequest> translations) {
+    @Override
+    protected void validateForCreate(Map<String, TaxonomyTranslationRequest> translations) {
         validateLangs(translations);
         if (hasBlankName(translations, "zh")) {
             throw new BusinessException("类目中文名称不能为空");
         }
     }
 
-    private void validateForUpdate(Map<String, TaxonomyTranslationRequest> translations) {
+    @Override
+    protected void validateForUpdate(Map<String, TaxonomyTranslationRequest> translations) {
         validateLangs(translations);
         if (translations == null) {
             return;
@@ -204,7 +109,8 @@ public class ProductCategoryService {
         }
     }
 
-    private void applyTranslations(ProductCategory category, Map<String, TaxonomyTranslationRequest> requested) {
+    @Override
+    protected void applyTranslations(ProductCategory category, Map<String, TaxonomyTranslationRequest> requested) {
         if (requested == null || requested.isEmpty()) {
             return;
         }
@@ -235,12 +141,9 @@ public class ProductCategoryService {
         }
     }
 
-    /** 归一化编码：去空白；空串返回 null（调用方转 400）。 */
-    private static String normalizeCode(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String code = raw.trim();
-        return code.isEmpty() ? null : code;
+    @Override
+    protected void deleteTranslations(Long id) {
+        // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE。
+        translationRepository.deleteByCategoryId(id);
     }
 }
