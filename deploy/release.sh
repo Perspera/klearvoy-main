@@ -806,8 +806,12 @@ diagnose_backend_log() {
   if grep -q "Could not resolve placeholder" <<<"$logs"; then    err "命中 Could not resolve placeholder：${ENV_FILE} 缺变量"
     grep -m3 -o "Could not resolve placeholder '[^']*'" <<<"$logs" | sed 's/^/        /' || true
   fi
-  if grep -q 'OSS not configured' <<<"$logs"; then
-    warn "OSS 未配置：上传会写假地址（mock URL），生产不可用"
+  # OSS 未配置不再"降级为 mock"：未开 mock 时五个操作直接抛异常（上传 500），
+  # 开了 mock 才会返回假结果——所以这两条的处理方向是相反的，必须分开报。
+  if grep -q 'app.oss.mock-enabled=true' <<<"$logs"; then
+    err "生产上 OSS mock 开关被打开（app.oss.mock-enabled=true）：上传返回的是假 URL，会被当真落库，必须关掉"
+  elif grep -q 'OSS not configured' <<<"$logs"; then
+    warn "OSS 未配置：上传/删除/存在性/预签名会直接报错（500），不再写假地址"
   fi
   if grep -q 'Successfully applied' <<<"$logs"; then
     log "Flyway：$(grep -m1 -o 'Successfully applied [0-9]* migrations.*' <<<"$logs")"

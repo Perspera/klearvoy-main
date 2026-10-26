@@ -5,6 +5,7 @@ import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.entity.FileRecord;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
 import com.klearvoy.util.AliOssUtil;
@@ -192,6 +193,24 @@ public class FileServiceTest {
         assertEquals("files/document/cafebabe.pdf", saved.getFilePath(),
                 "敏感文件的 file_path 也必须指向真实对象——否则预签名下载 404、删除删不掉");
         assertEquals("cafebabe.pdf", saved.getFileName());
+    }
+
+    @Test
+    @DisplayName("OSS 未配置且未开 mock：OssNotConfiguredException 原样上抛，不压成 400「上传失败」")
+    void testUploadFile_OssNotConfigured_propagatesInsteadOfBusinessException() throws Exception {
+        // 这条钉的是 R-06 的接线点：FileService 里那句
+        //     catch (OssNotConfiguredException e) { throw e; }
+        // 一旦被删掉，异常会落进下面的 catch (Exception) 被压成 BusinessException（恒 400），本条红。
+        // 为什么必须在服务层单独钉：400 是"客户端错误"，不进 5xx 告警，而它**每次调用都必然发生**；
+        // 文案还会让运营反复重试一个注定失败的上传。
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenThrow(new OssNotConfiguredException("upload"));
+
+        assertThrows(OssNotConfiguredException.class, () ->
+                fileService.uploadFile(testFile, "products", null, 1L, "Admin"));
+
+        // 上传都没成，一条记录都不能落——"库里有一条指向假 URL 的记录"比"上传失败"更难收拾。
+        verify(fileRepository, never()).save(any());
     }
 
     @Test
@@ -589,7 +608,7 @@ public class FileServiceTest {
     }
 
     @Test
-    @DisplayName("dev（OSS 未配置）：敏感文档仍走 mock 流程，但同样不落 URL")
+    @DisplayName("dev（未配 OSS 但显式开了 mock）：敏感文档不落 URL，也不因缺私有桶被拒")
     void testUploadFile_SensitiveInDevModeAllowed() throws Exception {
         when(aliOssUtil.isConfigured()).thenReturn(false);
         when(aliOssUtil.upload(any(), eq("document"), eq(true)))
