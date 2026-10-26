@@ -95,7 +95,7 @@ public class SeriesService {
         Series entity = new Series();
         entity.setSlug(slug);
         Series saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -123,7 +123,7 @@ public class SeriesService {
         }
 
         Series saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -167,11 +167,6 @@ public class SeriesService {
 
     // ==================== 翻译写入（upsert / 删除）====================
 
-    /** 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。 */
-    private void validateLangs(Map<String, SeriesTranslationRequest> translations) {
-        TranslationStoreRegistry.validateLangs(translations);
-    }
-
     private boolean hasBlankName(Map<String, SeriesTranslationRequest> translations, String lang) {
         if (translations == null) {
             return true;
@@ -182,7 +177,7 @@ public class SeriesService {
 
     /** 创建：zh 名称必须非空（延续旧 {@code name} 的 @NotBlank 不变量）；英文可选。 */
     private void validateForCreate(Map<String, SeriesTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (hasBlankName(translations, "zh")) {
             throw new BusinessException("系列中文名称不能为空");
         }
@@ -190,7 +185,7 @@ public class SeriesService {
 
     /** 更新：请求里**出现**的 zh/en 名称不可为空（不可清空）；未出现则不动。 */
     private void validateForUpdate(Map<String, SeriesTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (translations == null) {
             return;
         }
@@ -200,20 +195,6 @@ public class SeriesService {
         if (translations.containsKey("en") && hasBlankName(translations, "en")) {
             throw new BusinessException("系列英文名称不能为空（不可清空）");
         }
-    }
-
-    /**
-     * 按请求里的 translations 做 upsert / 删除。语义（与产品一致，见设计文档 §3.6）：
-     * <ul>
-     *   <li>键未出现 → 该语言不动；</li>
-     *   <li>名非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
-     *   <li>名为空 → 删除该语言行（zh/en 已在校验阶段拦下，不会走到这里）。</li>
-     * </ul>
-     *
-     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
-     */
-    private void applyTranslations(Series series, Map<String, SeriesTranslationRequest> requested) {
-        TranslationStoreRegistry.applyUpsert(store, series, requested);
     }
 
     /**

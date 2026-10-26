@@ -129,7 +129,7 @@ public class CaseService {
         entity.setStatus(request.getStatus() != null ? request.getStatus() : "PUBLISHED");
         entity.setSortOrder(request.getSortOrder() != null ? request.getSortOrder() : 0);
         CaseEntity saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, CaseTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -151,7 +151,7 @@ public class CaseService {
         if (request.getSortOrder() != null) entity.setSortOrder(request.getSortOrder());
 
         CaseEntity saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, CaseTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -193,11 +193,6 @@ public class CaseService {
 
     // ==================== 翻译写入（upsert / 删除）====================
 
-    /** 校验语言白名单：非 10 个受支持语言码 → 400。 */
-    private void validateLangs(Map<String, CaseTranslationRequest> translations) {
-        TranslationStoreRegistry.validateLangs(translations);
-    }
-
     private boolean hasBlankTitle(Map<String, CaseTranslationRequest> translations, String lang) {
         if (translations == null) {
             return true;
@@ -208,7 +203,7 @@ public class CaseService {
 
     /** 创建：zh 标题必须非空；英文可选（旧 {@code title_en} 可空）。 */
     private void validateForCreate(Map<String, CaseTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (hasBlankTitle(translations, "zh")) {
             throw new BusinessException("案例中文标题不能为空");
         }
@@ -216,21 +211,12 @@ public class CaseService {
 
     /** 更新：请求里**出现**的 zh 标题不可为空（不可清空）；未出现则不动。 */
     private void validateForUpdate(Map<String, CaseTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (translations == null) {
             return;
         }
         if (translations.containsKey("zh") && hasBlankTitle(translations, "zh")) {
             throw new BusinessException("案例中文标题不能为空（不可清空）");
         }
-    }
-
-    /**
-     * 按请求里的 translations 做 upsert / 删除。语义与产品/系列/新闻一致（见设计文档 §3.6）。
-     *
-     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
-     */
-    private void applyTranslations(CaseEntity caseEntity, Map<String, CaseTranslationRequest> requested) {
-        TranslationStoreRegistry.applyUpsert(store, caseEntity, requested);
     }
 }
