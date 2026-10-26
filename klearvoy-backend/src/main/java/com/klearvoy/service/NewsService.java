@@ -138,7 +138,7 @@ public class NewsService {
             entity.setPublishedAt(LocalDateTime.now());
         }
         NewsEntity saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -166,7 +166,7 @@ public class NewsService {
         if (request.getSortOrder() != null) entity.setSortOrder(request.getSortOrder());
 
         NewsEntity saved = repository.save(entity);
-        applyTranslations(saved, request.getTranslations());
+        TranslationStoreRegistry.applyUpsert(store, saved, request.getTranslations());
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
@@ -209,11 +209,6 @@ public class NewsService {
 
     // ==================== 翻译写入（upsert / 删除）====================
 
-    /** 校验语言白名单：非 10 个受支持语言码 → 400（避免写入"永远读不到"的死数据）。 */
-    private void validateLangs(Map<String, NewsTranslationRequest> translations) {
-        TranslationStoreRegistry.validateLangs(translations);
-    }
-
     private boolean hasBlankTitle(Map<String, NewsTranslationRequest> translations, String lang) {
         if (translations == null) {
             return true;
@@ -227,7 +222,7 @@ public class NewsService {
      * （旧 {@code title_en} 本就可空，V10 也只在 title_en 非空时建 en 行）。
      */
     private void validateForCreate(Map<String, NewsTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (hasBlankTitle(translations, "zh")) {
             throw new BusinessException("新闻中文标题不能为空");
         }
@@ -235,26 +230,12 @@ public class NewsService {
 
     /** 更新：请求里**出现**的 zh 标题不可为空（不可清空）；未出现则不动。 */
     private void validateForUpdate(Map<String, NewsTranslationRequest> translations) {
-        validateLangs(translations);
+        TranslationStoreRegistry.validateLangs(translations);
         if (translations == null) {
             return;
         }
         if (translations.containsKey("zh") && hasBlankTitle(translations, "zh")) {
             throw new BusinessException("新闻中文标题不能为空（不可清空）");
         }
-    }
-
-    /**
-     * 按请求里的 translations 做 upsert / 删除。语义（与产品/系列一致，见设计文档 §3.6）：
-     * <ul>
-     *   <li>键未出现 → 该语言不动；</li>
-     *   <li>标题非空 → upsert（新增行 review_status=reviewed；已存在行**保持原校对状态**）；</li>
-     *   <li>标题为空 → 删除该语言行（zh 已在校验阶段拦下，不会走到这里）。</li>
-     * </ul>
-     *
-     * <p>实现已抽到 {@link TranslationStoreRegistry#applyUpsert}。
-     */
-    private void applyTranslations(NewsEntity news, Map<String, NewsTranslationRequest> requested) {
-        TranslationStoreRegistry.applyUpsert(store, news, requested);
     }
 }
