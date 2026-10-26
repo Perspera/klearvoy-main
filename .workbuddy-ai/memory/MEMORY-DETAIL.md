@@ -188,6 +188,16 @@
 （实测 `release.sh` 报 1479，而 `git ls-files --eol` 是 `w/lf`、python 数 `bytes.count(13)` = 0）。
 **行尾一律用 python 按字节数。**
 
+### `--skip-backend`（只发前端）
+
+2026-10-26 修好前，这个 flag **静默不生效**（写着却做不到）：
+① `cmd_deploy()` 的 `backend_ok=1` 初值让"仅前端部署"永不执行，还会去回滚**没动过**的后端
+→ 跳过后端时必须显式 `backend_ok=0`（"没部署"≠"部署失败"）；
+② `cmd_plan()` 无条件要待检 jar，但迁移只随 jar 来 → 短路输出 `PLAN_SKIPPED=1`，
+别让下游把"没检"读成"检过且干净"。
+⚠️ **改远端脚本前先 `scp` 拉回远端版本 `diff`**，确认差异**只**有本次改动再覆盖。
+只发前端时后端产物**不用**上传（不换 jar），上传件只剩 `next-build.tar.gz` + `web-assets.tar.gz`。
+
 ## 守卫设计（**写守卫前必读**）
 
 **四条**（2026-09-22 固化）：
@@ -757,6 +767,11 @@ type 词表（按历史出现频次）：`docs` / `fix` / `feat` / `chore` / `re
 导航栏透明态是名单特权（`lib/navTheme.ts` 的 `DARK_HERO_ROUTES`，实底是默认、精确匹配不做前缀）；
 源码不许写 `outline-none`；后台悬停一律用 CSS、不得改 `style`。**别把守卫关掉**。
 
+⚠️ **首页产品卡片（`components/home/ProductShowcase.tsx`）的渲染盒是 192×192 正方形，不是横幅**：
+外层 `sm:w-48 h-48 sm:h-auto` + `<Image width={200} height={200}>`，`sm:h-auto` 让高度随图片固有比走，
+而 Image 是 1:1 ⇒ 实际 **192×192**、`object-cover` 居中裁切。**换卡片图一律先按正方形出图**，
+按 16:9 裁切会被二次切边（2026-10-26 换 Hinges 图时第一版就这么错）。探针看 `img.naturalWidth/Height`。
+
 ## 业务口径 · 逐条见 `docs/handbook/后端模块详解.md` §5（原 `CODE_WIKI.md` §5，OP-141 拆分）
 
 - **系列 6 个**：`one-bar`/`two-bar`/`gola-c`/`knob`/`recessed`/`concealed`；显示名/链接键一律用
@@ -919,3 +934,14 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
 - ⚠️ **改含 Markdown 反引号的文档内容，别用 `python -c "..."` 内联** —— 反引号会被 **bash 命令替换**，
   整段内容（含 `` `logs/` ``、`` `backup.sql` `` 等）被当命令执行（报 `Is a directory` / `command not found`），
   python 最终因字符串被破坏而 `SyntaxError`。**做法**：写 `.py` 脚本文件再执行，脚本里用 `chr(96)` 拼反引号。
+
+### 截线上页面（CDP，无头 Edge 截不到下方内容时）
+
+- `hero` 是 `min-h-dvh` ⇒ 把 `--window-size` 拉高会把 hero 一起拉高，**永远截不到下方区块**。
+  正解：`--headless --remote-debugging-port` + Node 22 原生 `WebSocket` 走
+  `Page.navigate` / `Runtime.evaluate` / `Page.captureScreenshot`（**别手搓 CDP 客户端依赖**）。
+- 站内 `scroll-behavior: smooth` ⇒ `scrollIntoView()` 后**立刻读 `scrollY` 仍是 0**、懒加载图
+  `naturalWidth=0`。必须 `window.scrollTo({top, behavior:'instant'})` + 等 3s + 二次探针。
+- Cookie 横幅会盖住下半屏卡片 ⇒ 先点 `Accept`，再把目标滚到视觉中心（`top = scrollY + r.top - 260`）。
+- ⚠️ 本机**没有** `pdftoppm`/`magick`/`gs`，Python 无 `fitz`/`pypdfium2`/`PIL`，`pip` 装不上
+  （PyPI 不可达）⇒ `print-to-pdf` 路线走不通，直接 CDP 截图。
