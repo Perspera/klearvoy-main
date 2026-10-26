@@ -44,4 +44,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Query("SELECT COUNT(u) FROM User u WHERE u.enabled IS NULL OR u.enabled = false")
     long countPendingApproval();
+
+    /**
+     * 可用管理员计数（R-04）：{@code role='ADMIN'} 且 {@code enabled=true} 的行数。
+     *
+     * <p><b>为什么必须把 {@code enabled} 算进去</b>：被禁用的管理员登不进来
+     * （{@code JwtAuthenticationFilter:58} 每请求拒一次），在"还有没有人能管后台"这个问题上
+     * 它不是可用答案。只数 {@code role='ADMIN'} 会让"1 个在用 + 1 个已禁用"看起来像 2 个，
+     * 于是放过"把在用的那个降级"——而那恰好是这条不变量要拦的事。
+     *
+     * <p>派生查询 {@code EnabledTrue} 生成 {@code enabled = true}，NULL 行不计入（NULL 在等值
+     * 比较里不成立）。口径与 {@link #countPendingApproval()} **相反**：那边把"不确定"算作待办，
+     * 这边把"不确定"算作不可用。两处不矛盾——各自都是"哪种误判更危险"的答案：漏掉一个待审核
+     * 用户会让人登不进来，把一个来路不清的 ADMIN 计入可用则会让系统失去最后一个真能登录的管理员。
+     */
+    long countByRoleAndEnabledTrue(String role);
 }

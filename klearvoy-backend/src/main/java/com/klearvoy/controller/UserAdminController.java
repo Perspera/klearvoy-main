@@ -5,11 +5,14 @@ import com.klearvoy.dto.request.UserRoleRequest;
 import com.klearvoy.dto.request.UserStatusRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.UserResponse;
+import com.klearvoy.entity.User;
 import com.klearvoy.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -58,23 +61,47 @@ public class UserAdminController {
 
     @PutMapping("/{id}/status")
     public ResponseEntity<ApiResponse<UserResponse>> updateStatus(
-            @PathVariable Long id, @RequestBody UserStatusRequest request) {
+            @PathVariable Long id, @RequestBody UserStatusRequest request,
+            Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success("更新成功",
-                authService.updateUserStatus(id, request.getEnabled())));
+                authService.updateUserStatus(id, request.getEnabled(), callerId(authentication))));
     }
 
     @PutMapping("/{id}/role")
     public ResponseEntity<ApiResponse<UserResponse>> updateRole(
-            @PathVariable Long id, @RequestBody UserRoleRequest request) {
+            @PathVariable Long id, @RequestBody UserRoleRequest request,
+            Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success("更新成功",
-                authService.updateUserRole(id, request.getRole())));
+                authService.updateUserRole(id, request.getRole(), callerId(authentication))));
     }
 
     /** 管理员代重置密码（采购商忘记密码/账号被锁时的人工兜底）。 */
     @PutMapping("/{id}/password")
     public ResponseEntity<ApiResponse<UserResponse>> resetPassword(
-            @PathVariable Long id, @Valid @RequestBody AdminResetPasswordRequest request) {
+            @PathVariable Long id, @Valid @RequestBody AdminResetPasswordRequest request,
+            Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success("密码已重置",
-                authService.adminResetPassword(id, request.getNewPassword())));
+                authService.adminResetPassword(id, request.getNewPassword(), callerId(authentication))));
+    }
+
+    /**
+     * 取当前操作者 id（R-04）：服务层的三条授权不变量都要回答"谁在动谁"。
+     *
+     * <p>⚠️ 必须按**类型**判定，不能只判 {@code authentication != null} 再强转：
+     * {@code @WithMockUser} 与匿名认证给的都是**字符串** principal，强转会
+     * {@code ClassCastException}（{@code FileControllerTest:272} 记过同一个坑）。
+     *
+     * <p>取不到身份时**拒绝**而不是返回 null：null 会让三条不变量全部空转，而那正是
+     * "静默放行"的形状。真实请求不会走到这里——类级 {@code @PreAuthorize} 之后 principal
+     * 必然是本项目实体（{@code JwtAuthenticationFilter} 用 {@code CustomUserDetailsService}
+     * 装载的 {@link User}）。
+     * 连带后果：用 {@code @WithMockUser} 造主体的测试**无法**覆盖这三个端点，
+     * 得用真 token，见 {@code UserAdminAuthorizationIntegrationTest}。
+     */
+    private Long callerId(Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof User user) {
+            return user.getId();
+        }
+        throw new AccessDeniedException("无法确定当前操作者身份，已拒绝");
     }
 }
