@@ -188,13 +188,37 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("产品风格系列", "id", styleId));
     }
 
-    /** 整组替换产品的材质关系。{@code codes == null} = 不动。 */
+    /**
+     * 整组替换产品的材质关系，并把遗留列 {@code products.material} 一并回写。{@code codes == null} = 不动。
+     *
+     * <p><b>为什么要回写遗留列</b>：材质有两个落点——关联表 {@code product_materials}（新的、多值）
+     * 和主表 {@code products.material}（旧的、单值）。两处各有一套查询：{@code findByMaterial} /
+     * {@code searchByFilters} 读遗留列，{@code searchByMultiFilters} 读关联表，**走哪条取决于本次
+     * 请求还带了几个其它维度**。不回写的后果是：后台只用新 UI 填 {@code materialCodes} 时遗留列是
+     * 空串，于是单维 {@code GET /api/products?material=X} 与"材质+系列"**静默返回空集**，而"材质+
+     * 新维度"却有结果——运营看到的是"筛选有时候能用有时候不能用"。
+     *
+     * <p><b>为什么取第一个</b>：遗留列是 {@code varchar(50)} 单值，存不下多材质。关联表按
+     * {@code sort_order} 有序，取排第一的那个 code，至少保证"主材质"可被旧查询命中；多材质的次要项
+     * 仍只有关联表知道。这是替代方案的定位——**消灭分叉，不是让遗留列变成完整真相**。
+     *
+     * <p><b>为什么无材质时写空串而不是 {@code null}</b>：{@code products.material} 是
+     * {@code varchar(50) NOT NULL}（{@code V1__baseline.sql} 建、此后无迁移放宽），写 null 会在
+     * flush 时撞约束变成 500。空串也正是既有口径——{@code V16} 导入时对源数据缺失就写空串。
+     *
+     * <p><b>残留方向（本条没修）</b>：只传单值 {@code material} 而不传 {@code materialCodes} 时，
+     * 仍是"只写遗留列、不建关联行"，多维护查询读不到。那条路要靠把 {@code material} 参数在服务端
+     * 转成单元素 {@code materialCodes} 才能收口，属下一步删列时一起做的事；此处不顺手改，避免把
+     * "对外契约不变"的替代方案做成行为变更。
+     */
     private void replaceMaterials(Product product, List<String> codes) {
         if (codes == null) {
             return;
         }
         productMaterialRepository.deleteByProductId(product.getId());
         int order = 0;
+        // 遗留列只存得下一个 code，取排序第一的有效 code；没有则空串（列 NOT NULL，见 javadoc）。
+        String legacyCode = "";
         // 唯一键 (product_id, material_id)：同一 code 重复出现只算一条，否则直接撞唯一键 500。
         for (String code : new LinkedHashSet<>(codes)) {
             String normalized = blankToNull(code);
@@ -203,12 +227,17 @@ public class ProductService {
             }
             Material material = materialRepository.findByCode(normalized)
                     .orElseThrow(() -> new ResourceNotFoundException("材质", "code", normalized));
+            if (order == 0) {
+                legacyCode = normalized;
+            }
             ProductMaterial row = new ProductMaterial();
             row.setProduct(product);
             row.setMaterial(material);
             row.setSortOrder(order++);
             productMaterialRepository.save(row);
         }
+        // 实体已在事务内被管理，dirty checking 会在 flush 时把这一句带出去，无需再 save 一次。
+        product.setMaterial(legacyCode);
     }
 
     /** 整组替换产品的表面处理关系。{@code codes == null} = 不动。 */
