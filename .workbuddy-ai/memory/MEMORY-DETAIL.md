@@ -423,6 +423,8 @@ CI（Ubuntu）却正常 → 这类守卫会变成"只有 CI 红过、本地从�
 ③ `restore` 后核 `byte-identical`（比对长度 + hash），别只看"文件存在"。
 **推论**：变异失败时**先怀疑基线**、再怀疑锚点——顺序反了会白改半小时锚点。
 
+**第 20 条（2026-10-26 补，乙批 `R-41` 收敛清单）**：⚠️ **手维护清单型守卫，先分辨清单是「扫描范围」还是「契约断言」**。`noEffectSetState.test.ts` 的 `CONVERGED_PAGES` 长得像扫描范围，实际扫描走 `collectSourceFiles` 覆盖 `app` / `components` / `lib` 全量；清单只在断言里出现，gate 的是「清单内页面必须继续引用 `useAdminFetch`」这条契约。⇒ 漏项的真实后果是「该页面**改回手写取数**时守卫不会红」，**不是**「该页面违规也不红」。**一眼判法**：读清单变量被传给谁 —— 传给收集函数才是扫描范围，只出现在断言里就是契约。⚠️ **清单类守卫的两档变异验红**：漏项态 + 变异应**全绿**（缺口成立，证明清单确实是唯一的 gate）；补齐态 + 同一变异应 **1 failed 且点名该文件**、其余用例不红。只做补齐态那一档，等于没验证清单有没有用。⚠️ **别为「新页面忘登记」加前置断言**（扫 `app/admin/**` 的 import、断言结果集 ⊆ 清单）：清单与实测对齐后它边际收益接近 0，等真新增管理页时再补 —— 不为假设先加守卫。
+
 ## 其它教训
 
 - **我的误报史**（四次全是我错、工程师零次）：`grep @RestController` 会命中 `@RestControllerAdvice`
@@ -877,6 +879,8 @@ plugin 无 `excludeDevtools` → **已打进生产 fat jar**（改 `optional=tru
 **文档漂移（2026-09-23 仍未修，5 组 ~15 处）**：`docs/handbook/技术选型方案.md`（React Hook Form / jjwt 0.12.3 /
 Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/README.md`（**同文件自相矛盾**：徽章 vs 表格）、
 根 `README.md` 技术栈表、`CODE_WIKI.md` 测试计数。**P0-4 只修了根 README + CODE_WIKI + `lib/news.ts` 三处。**
+
+**字典与产品的读写分层（2026-10-26 乙批减法后）**：① **字典维度有两条路径，别硬并**。类目型的 `ProductCategory` / `ProductStyle` / `SurfaceFinish` 共用 `service/AbstractTaxonomyDictService`（模板方法，CRUD 五方法在基类）+ `repository/TaxonomyDictRepository`（`@NoRepositoryBean` 泛型基接口），实体实现 `entity/TaxonomyDictEntity`。**新增一个类目型字典**只需三步：实体 `implements TaxonomyDictEntity`、仓储 `extends TaxonomyDictRepository<X>`、服务 `extends AbstractTaxonomyDictService<X, XTranslationResponse, XResponse>` 并实现 8 个钩子（`meta` + `loadTranslations` / `translationsOf` / `displayName` / `validateForCreate` / `validateForUpdate` / `applyTranslations` / `deleteTranslations`）。② `MaterialService` / `InstallationMethodService` **故意不并入**：用 `Dict*` 请求/响应、主表有 `name` 遗留列且 `applyTranslations` 把 zh 回写父列、无 `sortOrder`、无 `@Transactional`。并进去就得在基类加「name 回写 + 可选事务 + 可选排序」三个开关 ⇒ 三个同构变两个变体。**要并先等 `name` 列删掉**。③ **对外文案靠 `DictMeta(label, codeNoun, logType)` 三字段分开**：`label` 进 404 与日志（「产品类目」），`codeNoun` 进 400 编码校验（「类目」→「类目编码不能为空」），`logType` 是日志实体标识。动这三个字段等于动对外文案。④ **产品读写分离**：`ProductService` 只管写，读走 `ProductQueryService`，`ProductController` 双注入；`exportProductsCsv` 留在 `ProductService` 上（`@Transactional(readOnly=true)` 挂在它身上，别当纯转发删掉）。⑤ ⚠️ **泛型基接口的派生查询编译期不报错、运行期才解析**（`existsByCode` / `findAllByOrderBySortOrderAscIdAsc` 绑到哪个实体，Spring Data 启动时才定）⇒ 动这类接口**必须 `mvn test` 起一次上下文**，`mvn compile` 通过说明不了任何事。
 
 ## 环境坑与工具链（构建 / 跑测 / 起服务 / 编辑）· 2026-10-26 从 `MEMORY.md` 下沉
 
