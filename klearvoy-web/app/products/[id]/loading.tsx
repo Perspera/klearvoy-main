@@ -1,20 +1,22 @@
-import React from 'react';
+import { Photo } from '@/components/icons';
 
 function SkeletonBlock({ className }: { className?: string }) {
+  // 圆角走档位值 rounded-2xl：细条（h-4~h-14）上 CSS 会把半径按高度等比压到胶囊形，
+  // 与大块占位（h-24/h-28）视觉上都成立，所以基类只留一档。
   return (
-    <div className={`animate-pulse bg-gray-200 rounded ${className || ''}`} />
+    <div className={`animate-pulse bg-zinc-200 rounded-2xl ${className || ''}`} />
   );
 }
 
 export default function ProductDetailLoading() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
       {/* Hero Skeleton */}
-      <section className="relative h-[50vh] flex items-center bg-gray-300 animate-pulse">
-        <div className="absolute inset-0 bg-gray-300" />
+      <section className="relative h-[50vh] flex items-center bg-zinc-300 animate-pulse">
+        <div className="absolute inset-0 bg-zinc-300" />
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full">
-          <SkeletonBlock className="h-14 w-2/3 bg-gray-400 rounded" />
-          <SkeletonBlock className="h-6 w-40 mt-4 bg-gray-400 rounded" />
+          <SkeletonBlock className="h-14 w-2/3 bg-zinc-400" />
+          <SkeletonBlock className="h-6 w-40 mt-4 bg-zinc-400" />
         </div>
       </section>
 
@@ -23,20 +25,8 @@ export default function ProductDetailLoading() {
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16">
             {/* Product Image Placeholder */}
-            <div className="relative h-[500px] bg-gray-100 rounded-lg animate-pulse flex items-center justify-center">
-              <svg
-                className="w-24 h-24 text-gray-300"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
+            <div className="relative h-[500px] bg-zinc-100 rounded-2xl animate-pulse flex items-center justify-center">
+              <Photo size={96} className="text-zinc-300" />
             </div>
 
             {/* Product Info Skeleton */}
@@ -49,7 +39,7 @@ export default function ProductDetailLoading() {
               <div className="space-y-3 pt-4">
                 <SkeletonBlock className="h-6 w-40" />
                 {Array.from({ length: 5 }).map((_, i) => (
-                  <div key={i} className="flex justify-between py-2 border-b border-gray-100">
+                  <div key={i} className="flex justify-between py-2 border-b border-zinc-100">
                     <SkeletonBlock className="h-4 w-20" />
                     <SkeletonBlock className="h-4 w-32" />
                   </div>
@@ -84,20 +74,8 @@ export default function ProductDetailLoading() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {Array.from({ length: 3 }).map((_, i) => (
               <div key={i}>
-                <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-lg animate-pulse flex items-center justify-center">
-                  <svg
-                    className="w-12 h-12 text-gray-300"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={1.5}
-                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                  </svg>
+                <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-2xl animate-pulse flex items-center justify-center">
+                  <Photo size={48} className="text-zinc-300" />
                 </div>
                 <SkeletonBlock className="h-6 w-3/4 mb-2" />
                 <SkeletonBlock className="h-4 w-full" />

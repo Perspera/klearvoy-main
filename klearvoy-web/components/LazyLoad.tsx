@@ -19,6 +19,8 @@ const LazyLoad: React.FC<LazyLoadProps> = ({
   useEffect(() => {
     const observer = new IntersectionObserver(
       ([entry]) => {
+        // noUncheckedIndexedAccess 下解构出的是 IntersectionObserverEntry | undefined
+        if (!entry) return;
         if (entry.isIntersecting) {
           setIsVisible(true);
           if (once) {
