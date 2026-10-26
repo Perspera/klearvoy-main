@@ -87,7 +87,9 @@ Nginx 站点配置的**唯一事实源**。含 **80 段**（ACME 校验 + 301 �
 与模板里已有的 443 段重复，且改写结果只活在服务器上（与 OP-43「部署真相入仓」相悖）。
 
 **安全响应头（OP-98）**：HSTS / X-Content-Type-Options / X-Frame-Options / Referrer-Policy /
-Permissions-Policy，以及 **Report-Only 模式的 CSP**（转强制的步骤写在模板对应位置）。
+Permissions-Policy。**没有 CSP，是有意的**：原先那行 Report-Only 不阻断、无 report-uri、又放行
+`'unsafe-inline'`，对 XSS 零防护力，却会让安全扫描记成「已配置」。补齐要连带做 report 端点 +
+nonce（Next.js 的 `headers()` 可注入），单独做一半只会再造一次假信号。
 ⚠️ nginx 语义坑：location 里出现任何 `add_header` 就会清空继承来的头——`/_next/static/` 属这种情况，
 模板内有说明，属有意为之。
 
