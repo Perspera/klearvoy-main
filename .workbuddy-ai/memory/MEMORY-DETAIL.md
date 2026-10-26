@@ -917,6 +917,10 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
   `contract:gen` 全跑不了）。`npm ci` 实测**跑到 19 分钟仍卡住**（包数停在 400、日志空）⇒
   改 `npm install` 补齐；**关键缺失是平台二进制 `@esbuild/win32-x64`**（缺它 `vitest` 直接起不来）。
   用 managed node 22 的 npm：`<node22>/node.exe <node22>/node_modules/npm/bin/npm-cli.js install`。
+- ⚠️ **三条验证一律 `run_in_background: true` 跑**：`tsc --noEmit` 实测 63s、`lint` 118s、
+  `vitest` 152s，**都在前台 120s 默认超时附近或之外**。被 `SIGTERM` 截断的表现是「输出为空 +
+  退出码 1」，看上去像失败；实际带 signal 的退出码**不是结论**，必须重跑再判。懒人记法：
+  见到 `Signal: SIGTERM` 就当作没跑过。
 
 ### 本地库 / Flyway
 
