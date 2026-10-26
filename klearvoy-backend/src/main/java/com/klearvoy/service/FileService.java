@@ -121,12 +121,6 @@ public class FileService {
         return slash >= 0 ? objectKey.substring(slash + 1) : objectKey;
     }
 
-    /** 兼容旧调用：非敏感文件。 */
-    public FileResponse uploadFile(MultipartFile file, String businessType, String businessId,
-                                   Long uploaderId, String uploaderName) {
-        return uploadFile(file, businessType, businessId, uploaderId, uploaderName, false);
-    }
-
     /**
      * 敏感标记的准入校验。
      *
@@ -173,12 +167,6 @@ public class FileService {
         }
 
         return new BatchUploadResponse(successFiles.size(), failFiles.size(), successFiles, failFiles);
-    }
-
-    /** 兼容旧调用：非敏感文件。 */
-    public BatchUploadResponse batchUpload(List<MultipartFile> files, String businessType, String businessId,
-                                           Long uploaderId, String uploaderName) {
-        return batchUpload(files, businessType, businessId, uploaderId, uploaderName, false);
     }
 
     /** 预签名下载链接的有效期：10 分钟。刻意取短——链接一旦生成就是"谁拿到谁能读"。 */
