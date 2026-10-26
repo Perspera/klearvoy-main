@@ -32,7 +32,7 @@ import lombok.ToString;
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class ProductCategory {
+public class ProductCategory implements TaxonomyDictEntity {
 
     @Id
     @EqualsAndHashCode.Include
