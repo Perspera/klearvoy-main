@@ -83,8 +83,12 @@ const AboutClient: React.FC = () => {
         </div>
       </section>
 
-      {/* Team */}
-      <section className="py-28 bg-zinc-50">
+      {/* Team —— 2026-10-26 按用户要求暂时整节下线（含 "Our Team / Global Sales & Service Team" 标题）。
+          只留图会让标题悬空，所以标题与图一起隐藏；i18n 键 about.ourTeam / teamTitle / teamImageAlt 保留不动，
+          恢复时解开这段注释即可。
+          ⚠️ 资产 /assets/images/team/global-sales-team.png 仍被 /cases（背景，opacity-50）与
+          /download（视频缩略图）引用，不要因为这里不再渲染就删图。 */}
+      {/* <section className="py-28 bg-zinc-50">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="mb-12">
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">{t('about.ourTeam')}</p>
@@ -94,7 +98,7 @@ const AboutClient: React.FC = () => {
             <Image src="/assets/images/team/global-sales-team.png" alt={t('about.teamImageAlt')} fill className="object-contain" loading="lazy" />
           </div>
         </div>
-      </section>
+      </section> */}
 
       {/* Strengths — 2-col zig-zag */}
       <section className="py-28 bg-white">
