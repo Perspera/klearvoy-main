@@ -787,13 +787,13 @@ diagnose_backend_log() {
   if grep -q 'DdlAutoProductionCheck' <<<"$logs"; then
     warn "命中 DdlAutoProductionCheck：prod 下 ddl-auto 不是 validate（JPA_DDL_AUTO 没生效？）"
   fi
-  # ⚠️ 这一条**只在成功路径也调用本函数时才有意义**——它描述的恰恰是"服务照常起来了"的场景：
-  #    DevProfileProductionGuard 是 log-only（不 fail-fast，见其类注释），所以后端健康检查会通过、
-  #    上线看起来成功，而 application-prod.yml 根本没加载。上线脚本若不点名，操作者只能靠
-  #    事后翻日志发现。判据 = 日志里出现该类名（它打 ERROR，dev/prod 两个 profile 下
-  #    root 都是 INFO，故一定落到 journald）。
+  # 判据 = 日志里出现该类名（dev/prod 两个 profile 下 root 都是 INFO，故一定落到 journald）。
+  # 这条从 2026-10-26 起**主要出现在失败路径**：该守卫已改 fail-fast（见其类注释），命中时后端
+  #    直接起不来、健康门禁失败。但仍有两条路会走到这里：(a) 有人显式设了逃生阀放行 —— 服务照常
+  #    起来，而 application-prod.yml 根本没加载，这是唯一线索；(b) 回滚到旧 jar（log-only 行为）。
+  #    两条都必须点名，否则操作者只看到"没起来/起来了"，不知道根因是 profile 错了。
   if grep -q 'DevProfileProductionGuard' <<<"$logs"; then
-    err "命中 DevProfileProductionGuard：**服务起来了，但跑的是 dev profile**"
+    err "命中 DevProfileProductionGuard：**跑的是 dev profile**（守卫已 fail-fast：服务多半没起来；若起来了=被逃生阀放行）"
     err "    后果（application-prod.yml 未加载，四条静默回落）："
     err "      ① CORS 白名单 → 通配 * 且 allowCredentials(true)（任意站点可发携带凭据的跨域请求）"
     err "      ② OSS 凭据 → your-* 占位符（上传接口返回成功，文件不落 OSS）"

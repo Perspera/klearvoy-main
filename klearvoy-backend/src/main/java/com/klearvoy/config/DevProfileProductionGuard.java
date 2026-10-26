@@ -12,7 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 生产启动自检：{@code dev} profile 却**跑在生产服务器上**时打一条 ERROR。
+ * 生产启动自检：{@code dev} profile 却**跑在生产服务器上**时打一条 ERROR 并**中止启动**
+ * （fail-fast；逃生阀见下文 {@code KLEARVOY_ALLOW_UNSAFE_PROD}）。
  *
  * <p><b>为什么需要它</b>：{@code application.yml} 里 {@code spring.profiles.active} 的默认值是
  * {@code dev}（为了让本地开发零环境变量启动）。走 systemd 没问题——单元里有
@@ -42,11 +43,28 @@ import java.nio.file.Path;
  * 唯一"可能误报"的情形是某台 Linux 开发机真的跑过 {@code release.sh init} —— 但那台机器本就
  * 应按生产对待，报 ERROR 也是对的。
  *
- * <p><b>为什么只告警、不 fail-fast</b>：与 {@link DdlAutoProductionCheck}、
- * {@link OssCredentialProductionCheck} 同一取向——"忘了设环境变量"不该把线上服务拒之门外，
- * 但它必须被看见；且本判据是启发式（靠文件存在），不适合 fail-fast。
- * 告警落在 {@code com.klearvoy} logger 上，prod 下 root 级别为 INFO，因此会同时进
- * {@code logs/klearvoy-backend.log} 与只收 ERROR 的 {@code logs/klearvoy-backend-error.log}。
+ * <p><b>为什么 fail-fast</b>（2026-10-26 定案）：与 {@link DdlAutoProductionCheck}、
+ * {@link OssCredentialProductionCheck} 同一判据——"这条如果为真，继续启动的后果是否可逆"。
+ * 本类命中的是**更严重的那一档**：它一次带出上面四条回落，其中 ③ 会在线上库执行
+ * {@code ALTER TABLE}（MySQL 的 DDL 隐式提交，不可回滚，只能靠备份恢复），② 会把
+ * {@code mock-oss.example.com} 写进 {@code files.file_url}。这两条与
+ * {@link DdlAutoProductionCheck} 判为 fail-fast 的是**同一件事**——既然"prod 下 ddl-auto 不是
+ * validate"要中断启动，那"根本没加载 prod 配置、四条一起回落"没有理由更宽松。
+ * 换句话说：同一条链上更严重的形态，不该反而只告警。
+ *
+ * <p><b>"判据是启发式"这层顾虑怎么办</b>：marker 文件存在确实是启发式，但它只可能**漏报**、
+ * 不会**误报**——漏报（部署方式变了、文件搬走）由 {@code DevProfileProductionGuardTest} 那条
+ * "常量与 systemd 单元逐字一致"的用例兜住；误报面只有"某台 Linux 开发机真的跑过
+ * {@code release.sh init}"，而那台机器本就该按生产对待。误报方向安全、后果不可逆 ⇒ 该 fail-fast。
+ *
+ * <p><b>逃生阀</b>：环境变量 {@code KLEARVOY_ALLOW_UNSAFE_PROD=1} 把 fail-fast 降回 WARN，并在
+ * 启动横幅里逐条列出"你放行了什么、为什么这不是修复"。它是给"必须在这台机器上用 dev profile
+ * 抢修"的人留的一个**写出来才生效**的动作，不是给 CI/脚本随手带的开关——所以有意**不**写进
+ * {@code deploy/env.prod.example}。
+ *
+ * <p>ERROR 落在 {@code com.klearvoy} logger 上，prod 下 root 级别为 INFO，因此会同时进
+ * {@code logs/klearvoy-backend.log} 与只收 ERROR 的 {@code logs/klearvoy-backend-error.log}；
+ * 走逃生阀时降为 WARN，只进主日志（这条差异本身就说明"放行"是降级）。
  */
 @Component
 public class DevProfileProductionGuard implements CommandLineRunner {
@@ -63,6 +81,15 @@ public class DevProfileProductionGuard implements CommandLineRunner {
      * 而这里还在看旧路径（那样本守卫就成了空转）。
      */
     static final String DEFAULT_PROD_ENV_FILE = "/etc/klearvoy/env";
+
+    /**
+     * 逃生阀：唯一放行的取值是 {@code 1}。
+     *
+     * <p>只认 {@code 1}、不认 {@code true}/{@code yes}，是有意的：写错值会**继续** fail-fast，
+     * 即"手滑"落在安全方向；放宽成多值反而让真正的 typo（{@code =ture}）被静默接受，
+     * 等于把阀门口径交给运气。
+     */
+    static final String ALLOW_UNSAFE_PROD_ENV = "KLEARVOY_ALLOW_UNSAFE_PROD";
 
     private final Environment environment;
     private final String prodEnvFile;
@@ -86,16 +113,37 @@ public class DevProfileProductionGuard implements CommandLineRunner {
         if (!isOnProductionHost()) {
             return;
         }
-        log.error("检测到 {} profile 正在**生产服务器**上运行（存在 {}）：application-prod.yml 不会加载，"
-                        + "以下配置会**静默**回落 —— "
-                        + "① CORS 白名单 → 通配 `*` 且 allowCredentials(true)（任意站点可发携带凭据的跨域请求）；"
-                        + "② OSS 凭据 → your-* 占位符（上传接口返回成功但文件不落 OSS）；"
-                        + "③ spring.jpa.hibernate.ddl-auto → update（Hibernate 可改生产表结构）；"
-                        + "④ app.jwt.cookie-secure → false（会话 Cookie 不带 Secure）。"
-                        + "请给服务进程设置环境变量 SPRING_PROFILES_ACTIVE=prod 后重启"
-                        + "（systemd 单元已含该行；手工 java -jar 必须显式带上）。"
-                        + "（本检查只报错不中断启动：「忘了设环境变量」不该把线上打挂，但它必须被看见。）",
-                DEV_PROFILE, prodEnvFile);
+        String diagnosis = "application-prod.yml 不会加载，以下配置会**静默**回落 —— "
+                + "① CORS 白名单 → 通配 `*` 且 allowCredentials(true)（任意站点可发携带凭据的跨域请求）；"
+                + "② OSS 凭据 → your-* 占位符（上传接口返回成功但文件不落 OSS）；"
+                + "③ spring.jpa.hibernate.ddl-auto → update（Hibernate 可改生产表结构，DDL 隐式提交不可回滚）；"
+                + "④ app.jwt.cookie-secure → false（会话 Cookie 不带 Secure）。"
+                + "修法：给服务进程设置环境变量 SPRING_PROFILES_ACTIVE=prod 后重启"
+                + "（systemd 单元已含该行；手工 java -jar 必须显式带上）。";
+        if (isUnsafeProdAllowed()) {
+            String banner = "\n========== 你正在绕过生产护栏，这不是修复 ==========\n"
+                    + "  · 放行后果：" + diagnosis + "\n"
+                    + "  · 其中 ③ 会改生产表结构（MySQL DDL 隐式提交，不可回滚，只能靠备份恢复）；\n"
+                    + "  · 正确做法仍是设 SPRING_PROFILES_ACTIVE=prod 后重启，本阀只为抢修时临时放行；\n"
+                    + "  · 抢修结束请立刻 unset " + ALLOW_UNSAFE_PROD_ENV + " 并重启。\n"
+                    + "====================================================";
+            log.warn("检测到 {} profile 正在**生产服务器**上运行（存在 {}），但逃生阀 {} 已设置，"
+                            + "本次**放行启动**（fail-fast 降级为 WARN）：{}",
+                    DEV_PROFILE, prodEnvFile, ALLOW_UNSAFE_PROD_ENV, banner);
+            return;
+        }
+        log.error("检测到 {} profile 正在**生产服务器**上运行（存在 {}）：{}"
+                        + "本检查现已 fail-fast，随后将中止启动（「忘了设环境变量」不该被静默容忍："
+                        + "它会一次放行上面四条回落）。确需放行请显式设置 {} = 1，并接受上述全部后果。",
+                DEV_PROFILE, prodEnvFile, diagnosis, ALLOW_UNSAFE_PROD_ENV);
+        throw new IllegalStateException("dev profile 正在生产服务器上运行（" + prodEnvFile
+                + " 存在）：中止启动（fail-fast）。" + diagnosis
+                + " 逃生阀（不推荐，且不修复任何回落）：" + ALLOW_UNSAFE_PROD_ENV + "=1");
+    }
+
+    /** 逃生阀判据：只认 {@code 1}（见 {@link #ALLOW_UNSAFE_PROD_ENV} 的注释）。 */
+    private boolean isUnsafeProdAllowed() {
+        return "1".equals(environment.getProperty(ALLOW_UNSAFE_PROD_ENV));
     }
 
     private boolean isOnProductionHost() {

@@ -17,20 +17,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link DevProfileProductionGuard} 的行为：{@code dev} + 生产 marker → 一条 ERROR；
+ * {@link DevProfileProductionGuard} 的行为：{@code dev} + 生产 marker → **中止启动**（ERROR 先落盘）；
  * 其余组合必须**完全静默**（否则本地/CI 每次启动都刷 ERROR，告警很快被当噪声忽略，比不打更坏）。
  *
  * <p>与 {@code OssCredentialProductionCheckTest} 同款：用 Logback 的 {@code ListAppender} 抓
- * **真实日志事件**，而不是断言某个返回值——这条自检的唯一产物就是日志。
+ * **真实日志事件**，而不是断言某个返回值——这条自检的产物是"日志 + 启动失败"两件事。
  * 第 1 条用例（会触发的那条）是**核心**：只测"不触发"的三条路径的话，本守卫就是**空转**
  * （把 {@code log.error} 写成 {@code log.debug}、或路径判据写反，测试都照样绿）。
  *
- * <p>第 4 条用例防的是另一种空转：marker 常量与 systemd 单元的 {@code EnvironmentFile=} 漂移
+ * <p>第 2 条用例防的是另一种退化：fail-fast 被"顺手改回只告警"（历史上就是这个状态，见类注释），
+ * 以及逃生阀被放宽成"任何非空值都算数"。
+ *
+ * <p>第 5 条用例防的是另一种空转：marker 常量与 systemd 单元的 {@code EnvironmentFile=} 漂移
  * ——改了 systemd 而守卫还在看旧路径，守卫就永远不会响。
  */
 public class DevProfileProductionGuardTest {
@@ -61,16 +66,19 @@ public class DevProfileProductionGuardTest {
     }
 
     @Test
-    @DisplayName("dev + 生产 marker 存在 → 一条 ERROR，点名四条回落链（核心用例：这条必须真的会响）")
-    void devOnProductionHost_logsError(@TempDir Path tmp) throws IOException {
+    @DisplayName("dev + 生产 marker 存在 → 一条 ERROR 后抛异常中止启动，点名四条回落链（核心用例）")
+    void devOnProductionHost_failsFast(@TempDir Path tmp) throws IOException {
         Path marker = tmp.resolve("env");
         Files.writeString(marker, "DB_USERNAME=klearvoy\n");
 
-        new DevProfileProductionGuard(env("dev"), marker.toString()).run();
+        DevProfileProductionGuard guard = new DevProfileProductionGuard(env("dev"), marker.toString());
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, guard::run,
+                "命中生产 marker 必须中止启动（fail-fast），否则守卫等于一条日志");
 
         assertEquals(1, appender.list.size(), "应恰好一条告警");
         ILoggingEvent event = appender.list.get(0);
-        assertEquals(Level.ERROR, event.getLevel(), "必须是 ERROR（prod 下 ERROR 会另进 error 日志）");
+        assertEquals(Level.ERROR, event.getLevel(),
+                "必须是 ERROR 且**先落盘再抛**（prod 下 ERROR 会另进 error 日志，运维监控才捞得到）");
         String message = event.getFormattedMessage();
         assertTrue(message.contains("CORS"), "要点名 CORS 回落：" + message);
         assertTrue(message.contains("allowCredentials"), "要点名 `*`+credentials 的危险组合：" + message);
@@ -79,6 +87,46 @@ public class DevProfileProductionGuardTest {
         assertTrue(message.contains("cookie-secure"), "要点名 cookie-secure 回落：" + message);
         assertTrue(message.contains("SPRING_PROFILES_ACTIVE=prod"),
                 "要给出可直接照做的修法：" + message);
+
+        String exMessage = thrown.getMessage();
+        assertTrue(exMessage.contains(DevProfileProductionGuard.ALLOW_UNSAFE_PROD_ENV),
+                "异常里要写明逃生阀名字（否则运维只看到「起不来」）：" + exMessage);
+        assertTrue(exMessage.contains("SPRING_PROFILES_ACTIVE=prod"),
+                "异常里也要带修法（很多人只看异常不看日志）：" + exMessage);
+    }
+
+    @Test
+    @DisplayName("逃生阀 = 1 → 放行启动，只打一条 WARN 横幅（并写明「这不是修复」）")
+    void devOnProductionHost_withEscapeValve_warnsInsteadOfFailing(@TempDir Path tmp) throws IOException {
+        Path marker = tmp.resolve("env");
+        Files.writeString(marker, "DB_USERNAME=klearvoy\n");
+        MockEnvironment environment = env("dev");
+        environment.setProperty(DevProfileProductionGuard.ALLOW_UNSAFE_PROD_ENV, "1");
+
+        assertDoesNotThrow(() -> new DevProfileProductionGuard(environment, marker.toString()).run());
+
+        assertEquals(1, appender.list.size(), "放行时仍要恰好一条告警（放行不等于静默）");
+        ILoggingEvent event = appender.list.get(0);
+        assertEquals(Level.WARN, event.getLevel(), "降级后是 WARN：不进 error 日志，这正是「降级」的意思");
+        String message = event.getFormattedMessage();
+        assertTrue(message.contains("dev"), message);
+        assertTrue(message.contains("这不是修复"), "横幅必须写明绕过不是修复：" + message);
+        assertTrue(message.contains("ddl-auto"), "放行时仍需列出后果：" + message);
+        assertTrue(message.contains("unset " + DevProfileProductionGuard.ALLOW_UNSAFE_PROD_ENV),
+                "要提示抢修后撤销：" + message);
+    }
+
+    @Test
+    @DisplayName("逃生阀写成非 1 的值（如 true）→ 仍然 fail-fast（手滑落在安全方向）")
+    void devOnProductionHost_valveWithWrongValue_stillFailsFast(@TempDir Path tmp) throws IOException {
+        Path marker = tmp.resolve("env");
+        Files.writeString(marker, "DB_USERNAME=klearvoy\n");
+        MockEnvironment environment = env("dev");
+        environment.setProperty(DevProfileProductionGuard.ALLOW_UNSAFE_PROD_ENV, "true");
+
+        assertThrows(IllegalStateException.class,
+                () -> new DevProfileProductionGuard(environment, marker.toString()).run(),
+                "只认 1：放宽成多值等于把阀门口径交给运气");
     }
 
     @Test
