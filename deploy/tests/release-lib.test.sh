@@ -861,12 +861,13 @@ eq "diagnose_backend_log 认得 Logback 权限错" \
    "$(fn_code diagnose_backend_log | grep -c 'Logback configuration error detected')" "1"
 
 # ── diagnose_backend_log 认得 DevProfileProductionGuard（2026-10-10）────────────
-# 这条与上面几条**性质不同**，值得单独说明：它描述的恰恰是"服务照常起来了"的场景。
-# DevProfileProductionGuard 是 log-only、刻意不 fail-fast（判据是启发式），所以后端健康门禁
-# 会通过、上线看起来**成功**，而 application-prod.yml 根本没加载（CORS 通配 + allowCredentials、
-# OSS 占位符、ddl-auto=update、Cookie 不带 Secure 四条静默回落）。
-# 上线脚本若不点名，操作者只能事后翻日志才发现 —— 而它正需要在"成功"路径上被看见：
-# diagnose_backend_log 在成功与失败两条路径都被调用，所以这一条才有意义。
+# 这条与上面几条**性质不同**，值得单独说明：它描述的曾经是"服务照常起来了"的场景 ——
+# 守卫当时是 log-only（判据含启发式），后端健康门禁会通过、上线看起来**成功**，
+# 而 application-prod.yml 根本没加载（CORS 通配 + allowCredentials、OSS 占位符、
+# ddl-auto=update、Cookie 不带 Secure 四条静默回落）。
+# 2026-10-26 起守卫改 fail-fast，所以这条主要落在**失败路径**；仍保留它，是因为
+# ① 逃生阀放行时服务会照常起来，这里仍是唯一线索 ② 回滚到旧 jar 时行为仍是 log-only。
+# diagnose_backend_log 在成功与失败两条路径都被调用，所以两种情形都覆盖得到。
 eq "diagnose_backend_log 认得 DevProfileProductionGuard" \
    "$(fn_code diagnose_backend_log | grep -c 'DevProfileProductionGuard')" "2"
 # 必须给出可执行修法（否则操作者知道出事了却不知怎么修）

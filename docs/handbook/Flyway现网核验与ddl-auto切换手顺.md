@@ -388,8 +388,10 @@ ssh <SSH_USER>@<SERVER_IP> "echo 'JPA_DDL_AUTO=validate' | sudo tee -a /etc/klea
 > 不是 `validate`，就打一条 ERROR**（落 `logs/klearvoy-backend-error.log`）。
 > 因此 §5.3 看日志时可以把这条当**判读信号**：**切换后仍看到它 = 环境变量没生效**（`/etc/klearvoy/env`
 > 没写进去、或服务没真正重启），此时 `ddl-auto` 其实还是 `update`，属于"以为切了其实没切"。
-> 它**只报错、不中断启动**：漏设一个环境变量不该把线上服务拒之门外，但必须被看见（真正该 fail-fast 的
-> 是"实体与库不一致"，那由 `validate` 自己负责）。
+> 它**打一条 ERROR 后中止启动**（fail-fast，2026-10-07 起）：Hibernate 改生产表结构是数据损坏风险，
+> 且 MySQL 的 DDL 隐式提交不可回滚 —— 所以表现是"服务起不来"，而不是"起来了但日志里有红字"。
+> 部署脚本的 readiness 门禁会因此判定失败、中止本次发布（**不会把错配的服务放上线**）；
+> 真正该 fail-fast 的"实体与库不一致"仍由 `validate` 自己负责。
 
 ### 5.3 观察启动（关键）
 
