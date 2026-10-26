@@ -27,7 +27,7 @@ const STATIC_TILES = [
   { id: 'board', image: '/assets/images/products/premium-board-materials.png' },
   { id: 'engineering', image: '/assets/images/products/engineering-solution-scene.png' },
   { id: 'handle', image: '/assets/images/products/wardrobe-handle-butterfly.png' },
-  { id: 'hinge', image: '/assets/images/products/premium-board-materials.png' },
+  { id: 'hinge', image: '/assets/images/products/soft-close-hinge.jpg' },
   { id: 'slide', image: '/assets/images/products/engineering-solution-scene.png' },
 ];
 
