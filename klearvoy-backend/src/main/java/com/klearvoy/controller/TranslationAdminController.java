@@ -9,7 +9,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.CaseService;
 import com.klearvoy.service.NewsService;
-import com.klearvoy.service.ProductService;
+import com.klearvoy.service.ProductQueryService;
 import com.klearvoy.service.SeriesService;
 import com.klearvoy.service.TranslationGenerationService;
 import com.klearvoy.translation.TranslationEntityType;
@@ -57,7 +57,7 @@ public class TranslationAdminController {
     private final TranslationProvider provider;
     private final QuotaService quotaService;
 
-    private final ProductService productService;
+    private final ProductQueryService productQueryService;
     private final SeriesService seriesService;
     private final NewsService newsService;
     private final CaseService caseService;
@@ -66,7 +66,7 @@ public class TranslationAdminController {
                                       TranslationProperties properties,
                                       TranslationProvider provider,
                                       QuotaService quotaService,
-                                      ProductService productService,
+                                      ProductQueryService productQueryService,
                                       SeriesService seriesService,
                                       NewsService newsService,
                                       CaseService caseService) {
@@ -74,7 +74,7 @@ public class TranslationAdminController {
         this.properties = properties;
         this.provider = provider;
         this.quotaService = quotaService;
-        this.productService = productService;
+        this.productQueryService = productQueryService;
         this.seriesService = seriesService;
         this.newsService = newsService;
         this.caseService = caseService;
@@ -154,7 +154,7 @@ public class TranslationAdminController {
     /** 按实体类型回管理端响应（含全部译文）——校对后前端要用它刷新。 */
     private Object fetchAdminResponse(TranslationEntityType type, Long id) {
         return switch (type) {
-            case PRODUCT -> productService.getProductById(id);
+            case PRODUCT -> productQueryService.getProductById(id);
             case SERIES -> seriesService.getById(id);
             case NEWS -> newsService.getById(id);
             case CASE -> caseService.getById(id);

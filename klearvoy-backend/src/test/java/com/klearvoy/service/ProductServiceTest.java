@@ -163,8 +163,9 @@ public class ProductServiceTest {
     private ProductService productService;
 
     /**
-     * 只读查询服务：**手工构造**，与 {@code productService} 共用同一批 mock 仓储，
-     * 因此 {@code productService} 的读方法委托过去后，{@code verify(productRepository)} 类断言口径不变。
+     * 只读查询服务：**手工构造**，与 {@code productService} 共用同一批 mock 仓储。
+     * 读路径已直连本服务（控制器不再经 {@code productService} 那一层纯转发），
+     * 因此 {@code verify(productRepository)} 类断言口径不变。
      */
     private ProductQueryService productQueryService;
 
@@ -264,8 +265,8 @@ public class ProductServiceTest {
         when(productRepository.findPublishedBySeriesId(7L, pageable)).thenReturn(stubPage);
         when(productRepository.findBySeriesId(7L, pageable)).thenReturn(stubPage);
 
-        productService.getProductsBySeriesId(7L, pageable, ProductSearchScope.PUBLIC);
-        productService.getProductsBySeriesId(7L, pageable, ProductSearchScope.ADMIN);
+        productQueryService.getProductsBySeriesId(7L, pageable, ProductSearchScope.PUBLIC);
+        productQueryService.getProductsBySeriesId(7L, pageable, ProductSearchScope.ADMIN);
 
         // 公开面必须命中发布态查询：走全量那条会让已停用的产品从"相关产品"里漏给访客。
         verify(productRepository).findPublishedBySeriesId(7L, pageable);
@@ -838,7 +839,7 @@ public class ProductServiceTest {
         when(productRepository.searchByFilters("kw", "steel", 7L, pageable)).thenReturn(emptyPage(pageable));
         stubDictMaps();
 
-        productService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.PUBLIC);
+        productQueryService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.PUBLIC);
 
         verify(productRepository).searchByFilters("kw", "steel", 7L, pageable);
         // 公开口径绝不能走含 draft 的那条（否则 draft 变成公开结果集的存在性探针，B11 回归）。
@@ -853,7 +854,7 @@ public class ProductServiceTest {
                 .thenReturn(emptyPage(pageable));
         stubDictMaps();
 
-        productService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.ADMIN);
+        productQueryService.searchProducts("kw", "steel", 7L, pageable, ProductSearchScope.ADMIN);
 
         verify(productRepository).searchByFiltersIncludingDrafts("kw", "steel", 7L, pageable);
         verify(productRepository, never()).searchByFilters(any(), any(), any(), any());
@@ -866,7 +867,7 @@ public class ProductServiceTest {
         when(productRepository.searchByFilters(null, null, 7L, pageable)).thenReturn(emptyPage(pageable));
         stubDictMaps();
 
-        productService.searchProducts("   ", "all", 7L, pageable, ProductSearchScope.PUBLIC);
+        productQueryService.searchProducts("   ", "all", 7L, pageable, ProductSearchScope.PUBLIC);
 
         verify(productRepository).searchByFilters(null, null, 7L, pageable);
     }
@@ -878,7 +879,7 @@ public class ProductServiceTest {
         when(productRepository.searchByFilters("50!%", null, null, pageable)).thenReturn(emptyPage(pageable));
         stubDictMaps();
 
-        productService.searchProducts("50%", null, null, pageable, ProductSearchScope.PUBLIC);
+        productQueryService.searchProducts("50%", null, null, pageable, ProductSearchScope.PUBLIC);
 
         verify(productRepository).searchByFilters("50!%", null, null, pageable);
     }
@@ -890,7 +891,7 @@ public class ProductServiceTest {
         when(productRepository.searchByKeyword("kw", pageable)).thenReturn(emptyPage(pageable));
         stubDictMaps();
 
-        productService.searchProducts("kw", pageable, ProductSearchScope.PUBLIC);
+        productQueryService.searchProducts("kw", pageable, ProductSearchScope.PUBLIC);
 
         verify(productRepository).searchByKeyword("kw", pageable);
         verify(productRepository, never()).searchByFilters(any(), any(), any(), any());
