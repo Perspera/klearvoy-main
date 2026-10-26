@@ -254,18 +254,23 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("OP-71：getProductsBySeriesId 走分页重载（带 Pageable），不走拉全量的 findBySeriesId(Long)")
-    void getProductsBySeriesId_usesPaginatedOverload() {
+    @DisplayName("OP-71 × R-02：seriesId 单查按 scope 选查询——公开走发布态分页重载，管理端走全量分页重载")
+    void getProductsBySeriesId_routesByScopeAndUsesPaginatedOverload() {
         Pageable pageable = PageRequest.of(0, 8);
         // 用真实空 Page 而非裸 mock：service 会调用 .map(...)，裸 mock 的 map 默认返回 null
         // 导致断言拿到 null。空 Page 的 map 会返回新的空 Page，链路完整可断言。
         Page<Product> stubPage = new org.springframework.data.domain.PageImpl<>(Collections.emptyList(), pageable, 0);
+        when(productRepository.findPublishedBySeriesId(7L, pageable)).thenReturn(stubPage);
         when(productRepository.findBySeriesId(7L, pageable)).thenReturn(stubPage);
 
-        var result = productService.getProductsBySeriesId(7L, pageable);
+        productService.getProductsBySeriesId(7L, pageable, ProductSearchScope.PUBLIC);
+        productService.getProductsBySeriesId(7L, pageable, ProductSearchScope.ADMIN);
 
-        // 关键断言：分页重载被调，无参（拉全量）重载未被调
+        // 公开面必须命中发布态查询：走全量那条会让已停用的产品从"相关产品"里漏给访客。
+        verify(productRepository).findPublishedBySeriesId(7L, pageable);
+        // 管理端必须走全量：运营要能把停用/测试中的记录改回正常，就得先看得见它们。
         verify(productRepository).findBySeriesId(7L, pageable);
+        // 关键断言（OP-71）：两条都必须是分页重载，无参（拉全量）重载未被调
         verify(productRepository, never()).findBySeriesId(7L);
     }
 

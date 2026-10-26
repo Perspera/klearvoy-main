@@ -72,8 +72,13 @@ public class ProductCreateRequest {
     @Size(max = 50, message = "子类型长度不能超过50")
     private String subtype;
 
+    /**
+     * 产品状态：正常 / 测试中 / 停产。**不传 = 服务层取 {@code Product.STATUS_PUBLISHED}（发布态）**
+     * ——默认值刻意不在这里写字面量，好让"新建记录取什么状态"与"公开面谁可见"共用同一个定义点，
+     * 否则改了口径就会建一条进来立刻从公开列表消失的产品。
+     */
     @Size(max = 20, message = "状态长度不能超过20")
-    private String status = "正常";
+    private String status;
 
     @NotBlank(message = "创建人不能为空")
     @Size(max = 50, message = "创建人长度不能超过50")

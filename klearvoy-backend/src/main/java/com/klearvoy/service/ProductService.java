@@ -313,7 +313,10 @@ public class ProductService {
         product.setMaterial(request.getMaterial());
         product.setSeries(series);
         product.setSubtype(request.getSubtype());
-        product.setStatus(request.getStatus() != null ? request.getStatus() : "正常");
+        // 未指定状态即"新建即发布"：复用 Product.STATUS_PUBLISHED（公开可见性判据的唯一定义点），
+        // 不在这里再写一份字面量——否则改动可见性口径时，新建的记录会带着旧状态进来、
+        // 建完立刻从公开列表消失。
+        product.setStatus(request.getStatus() != null ? request.getStatus() : Product.STATUS_PUBLISHED);
         product.setCreator(request.getCreator());
         product.setRemark(request.getRemark());
         product.setImagePath(request.getImagePath());
@@ -364,7 +367,8 @@ public class ProductService {
         copy.setCategory(source.getCategory());
         copy.setStyle(source.getStyle());
         copy.setSubtype(source.getSubtype());
-        copy.setStatus("正常");
+        // 复制件一律回到发布态：否则复制一个停用品会得到另一个停用品，运营还得手动改两次。
+        copy.setStatus(Product.STATUS_PUBLISHED);
         copy.setCreator(source.getCreator());
         copy.setRemark(source.getRemark());
         copy.setImagePath(source.getImagePath());
@@ -402,8 +406,8 @@ public class ProductService {
         }
     }
 
-    public Page<ProductResponse> getAllProducts(Pageable pageable) {
-        return productQueryService.getAllProducts(pageable);
+    public Page<ProductResponse> getAllProducts(Pageable pageable, ProductSearchScope scope) {
+        return productQueryService.getAllProducts(pageable, scope);
     }
 
     public ProductResponse getProductById(Long id) {
@@ -534,20 +538,18 @@ public class ProductService {
         return productQueryService.searchProducts(filter, pageable, scope);
     }
 
-    public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable) {
-        return productQueryService.getProductsByMaterial(material, pageable);
-    }
-
-    public Page<ProductResponse> getProductsByStatus(String status, Pageable pageable) {
-        return productQueryService.getProductsByStatus(status, pageable);
+    public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable,
+                                                       ProductSearchScope scope) {
+        return productQueryService.getProductsByMaterial(material, pageable, scope);
     }
 
     /**
      * OP-71：详情页"相关产品"此前走 findAll(size=500) 全量 + 内存过滤——产品超 500 条后
      * 同系列推荐静默变少。改为按 seriesId 分页查询，DB 只返回需要的条数。
      */
-    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable) {
-        return productQueryService.getProductsBySeriesId(seriesId, pageable);
+    public Page<ProductResponse> getProductsBySeriesId(Long seriesId, Pageable pageable,
+                                                       ProductSearchScope scope) {
+        return productQueryService.getProductsBySeriesId(seriesId, pageable, scope);
     }
 
     public boolean checkCompanyCodeExists(String companyCode) {

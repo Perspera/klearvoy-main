@@ -144,7 +144,13 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
-    /** 公开：按材质筛选（对外隐藏内部字段）。 */
+    /**
+     * 公开：按材质筛选（对外隐藏内部字段）。
+     *
+     * <p>⚠️ 遗留端点（等价于 {@code ?category=<material>} 单维度分支）：它**必须**与
+     * {@link #getAllProducts} 同口径传 {@link ProductSearchScope#PUBLIC}，否则这里就成了
+     * 绕过发布态的旁路 —— 访客把材质填进 URL 就能列出已停用的产品。
+     */
     @GetMapping("/material/{material}")
     public ResponseEntity<ApiResponse<Page<ProductResponse>>> getProductsByMaterial(
             @PathVariable String material,
@@ -152,20 +158,8 @@ public class ProductController {
             @RequestParam(defaultValue = "10") int size) {
 
         Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
-        Page<ProductResponse> response = productService.getProductsByMaterial(material, pageable);
-        hideInternalForPublic(response);
-        return ResponseEntity.ok(ApiResponse.success("查询成功", response));
-    }
-
-    /** 公开：按状态筛选（对外隐藏内部字段）。 */
-    @GetMapping("/status/{status}")
-    public ResponseEntity<ApiResponse<Page<ProductResponse>>> getProductsByStatus(
-            @PathVariable String status,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-
-        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
-        Page<ProductResponse> response = productService.getProductsByStatus(status, pageable);
+        Page<ProductResponse> response = productService.getProductsByMaterial(material, pageable,
+                ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -267,7 +261,12 @@ public class ProductController {
      *
      * <p><b>scope 由调用方按端点公开性决定</b>：公开端点 {@link #getAllProducts} 传
      * {@link ProductSearchScope#PUBLIC}，管理端 {@link #listAllAdmin} 传
-     * {@link ProductSearchScope#ADMIN}。它只影响"关键字搜索查不查 draft"。
+     * {@link ProductSearchScope#ADMIN}。它影响**两件事**——① 关键字/组合/多维搜索查不查 draft
+     * 译文；② 记录级可见范围（PUBLIC 只含 {@code status = '正常'}，ADMIN 全量，含停用/测试中）。
+     *
+     * <p>⚠️ 因此 {@code scope} 必须传给**每一条**分支：三个 {@code searchProducts} 重载与
+     * {@code getProductsByMaterial} / {@code getProductsBySeriesId} / {@code getAllProducts}
+     * 全部要带 scope。漏传任何一个都会让那条分支变成绕过发布态的旁路（或让运营看不见停用品）。
      */
     private Page<ProductResponse> queryProducts(int page, int size, String sortBy, String sortDir,
                                                 String search, String category, Long categoryId, Long styleId,
@@ -307,13 +306,13 @@ public class ProductController {
             return productService.searchProducts(search, pageable, scope);
         }
         if (hasCategory) {
-            return productService.getProductsByMaterial(category, pageable);
+            return productService.getProductsByMaterial(category, pageable, scope);
         }
         // OP-71：详情页"相关产品"走 seriesId 分页查询，不再拉全量 500 条后内存过滤。
         if (hasSeries) {
-            return productService.getProductsBySeriesId(seriesId, pageable);
+            return productService.getProductsBySeriesId(seriesId, pageable, scope);
         }
-        return productService.getAllProducts(pageable);
+        return productService.getAllProducts(pageable, scope);
     }
 
     /** 是否出现任一"新"维度（非空即算；多值参数只要有一个非空白元素即算）。 */
