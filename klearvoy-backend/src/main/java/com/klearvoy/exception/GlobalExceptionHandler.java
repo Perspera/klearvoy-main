@@ -178,7 +178,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Object>> handleAccessDenied(
             AccessDeniedException ex, HttpServletRequest request) {
-        log.warn("Access denied [{} {}]", request.getMethod(), request.getRequestURI());
+        // R-04：这里必须把 ex.getMessage() 记下来。响应体只能是 ACCESS_DENIED 这个错误码
+        // （10 个语言包共用一份译文），所以服务层写在异常里的具体原因——「不能移除最后一个
+        // 可用的管理员」「不能重置同级管理员的密码」——只有日志这一条出口。
+        // 丢掉它，运维看到的就只是「无权限」，无从判断该先加一个 ADMIN 还是该让本人自己改密码。
+        log.warn("Access denied [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
         return build(ErrorCode.ACCESS_DENIED, HttpStatus.FORBIDDEN, request);
     }
 
