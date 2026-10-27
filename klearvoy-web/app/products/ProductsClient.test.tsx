@@ -42,11 +42,12 @@ vi.mock('next/link', () => ({
 /**
  * `push` 提到模块作用域（`vi.hoisted`）：搜索是"真实导航改写 URL"，要断言它收到了目标地址，
  * 就必须在测试里拿到**同一个** spy——写在工厂函数里的话，每次调用都是新的 `vi.fn()`，断言不到。
+ * `refresh` 同理：取数失败时的重试按钮调的是它（重跑服务端组件，不整页重载、不丢筛选）。
  */
-const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+const { pushMock, refreshMock } = vi.hoisted(() => ({ pushMock: vi.fn(), refreshMock: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, refresh: refreshMock }),
 }));
 
 vi.mock('next/image', () => ({
@@ -141,6 +142,40 @@ describe('ProductsClient 分页（1 起页码）', () => {
     const { container } = render(<ProductsClient {...base} totalPages={1} page={1} />);
 
     expect(container.querySelector('nav[aria-label="products.paginationLabel"]')).toBeNull();
+  });
+});
+
+/**
+ * 取数失败的恢复路径。
+ *
+ * 为什么值得一个测试：`/products` 此前**没有重试入口**——错误态只给一条"联系我们"，
+ * 后端抖一下用户就再也回不到产品列表（新闻页/案例页都有重试，只有转化入口页没有）。
+ * 而"按钮在、点了没反应"是这类补丁最常见的坏法（写成 `<a href>`、或调了 `router.push('/products')`
+ * 丢掉当前筛选），页面照样能点、照样不报错。所以这里钉住两件事：
+ * 按钮真的调 `router.refresh()`（重跑服务端组件、保留 URL 上的筛选），且错误态**不再**把
+ * "联系我们"当唯一出口。
+ */
+describe('ProductsClient 取数失败的重试', () => {
+  afterEach(() => {
+    cleanup();
+    refreshMock.mockClear();
+  });
+
+  it('错误态有重试按钮，点击走 router.refresh()（不整页重载、不丢筛选）', () => {
+    render(<ProductsClient {...base} page={1} fetchError="服务端取数超时" activeCategory="hinges" />);
+
+    const retry = screen.getByRole('button', { name: 'products.retry' });
+    fireEvent.click(retry);
+
+    expect(refreshMock).toHaveBeenCalledTimes(1);
+    // 重试**不**改 URL：筛选状态留在原地，refresh 重跑服务端组件时会照旧带上。
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('没有 fetchError 时不出现重试按钮（否则空态也会给一个点了没用的按钮）', () => {
+    render(<ProductsClient {...base} page={1} />);
+
+    expect(screen.queryByRole('button', { name: 'products.retry' })).toBeNull();
   });
 });
 

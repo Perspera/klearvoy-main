@@ -284,6 +284,7 @@ export default {
     dimensions: 'Dimenzije',
     loadError: 'Nije moguće učitati proizvode',
     loadErrorHint: 'Osvežite stranicu ili nas kontaktirajte za informacije o proizvodima.',
+    retry: 'Pokušaj ponovo',
     emptyTitle: 'Još nema proizvoda',
     emptyHint: 'Proizvodi se ažuriraju. Proverite uskoro ponovo.',
     customizeMessage: 'Želeo/la bih da prilagodim: {{name}}\nKod: {{code}}\n\nRecite mi više detalja...',

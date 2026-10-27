@@ -284,6 +284,7 @@ export default {
     dimensions: 'Dimensões',
     loadError: 'Não foi possível carregar os produtos',
     loadErrorHint: 'Atualize a página ou entre em contato para obter informações do produto.',
+    retry: 'Tentar novamente',
     emptyTitle: 'Nenhum Produto Ainda',
     emptyHint: 'Os produtos estão sendo atualizados. Volte em breve.',
     customizeMessage: "Gostaria de personalizar: {{name}}\nCódigo: {{code}}\n\nPor favor, me diga mais detalhes...",
