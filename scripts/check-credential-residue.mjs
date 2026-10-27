@@ -188,6 +188,10 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     reason: 'ProductQueryCombinationIntegrationTest 的草稿态查询关键词夹具（不是 JWT）',
   },
   {
+    value: 'ZzVisibilityTokenQ7',
+    reason: 'ProductVisibilityIntegrationTest 的查询关键词夹具（不是 JWT）',
+  },
+  {
     value: 'smoke-token',
     reason: 'admin-smoke.mjs 在非 LIVE 模式下注入的假 localStorage token（不访问真实 API）',
   },
