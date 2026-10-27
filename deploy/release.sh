@@ -1134,18 +1134,13 @@ print(next((x["pm2_env"]["status"] for x in data if x["name"] == name), "未找�
 }
 
 cmd_verify() {
-  # 返回码契约（OP-110，2026-09-24 拍板）：**核验会失败**了。
-  #   原实现唯一的返回是 `return 0`，于是"公开接口全 500"也会显示为核验通过 —— 这不合理：
-  #   一个不能失败的核验，等于没有核验。现在按下面两条判据返回非零：
-  #     ① **后端 readiness 必须返回 2xx**（服务没起 / DB 不通 / OSS 未配置都会非 2xx）；
-  #     ② **前端首页必须"非 5xx 且非无响应"**（容忍 301/308 重定向 —— `$WEB_URL` 很可能被
-  #        nginx 重定向，判 `!= 200` 会误报；也容忍 4xx，那是路由/鉴权问题、不代表前端没起）。
-  #   ⚠️ 其余项目（服务状态 / Flyway / 表数 / 资源占用 / 单个 API 冒烟码）**仍然只打印**，
-  #     不参与判定 —— 它们要么是给人看的记录，要么在不同环境下取值本就不同
-  #     （如 OSS 未配置时某端点 5xx 属已知情形）。
-  #   ⚠️ 调用方（`cmd_deploy` / `cmd_rollback`）**有意只看输出、不判返回码**（同批拍板）：
-  #     `cmd_deploy` 在调本函数**之前**已有独立门禁（后端/前端门禁不过就 `exit 1`），
-  #     不该因为"上线已成功、但某个公开端点返回 500"把一次成功的上线反向判成失败。
+  # 返回码契约（OP-110，2026-09-24 拍板）：**核验会失败**。判据只有两条 ——
+  #   ① 后端 readiness 必须 2xx（服务没起 / DB 不通 / OSS 未配置都会非 2xx）；
+  #   ② 前端首页必须"非 5xx 且非无响应"（容忍 3xx/4xx：重定向与鉴权问题不代表前端没起）。
+  #   其余项目（服务状态 / Flyway / 表数 / 资源占用 / 单个 API 冒烟码）**只打印、不判定** ——
+  #   它们要么是给人看的记录，要么在不同环境下取值本就不同（如 OSS 未配置时某端点 5xx 属已知情形）。
+  #   调用方 cmd_deploy / cmd_rollback 有意只看输出（同批拍板：上线已成功，不该被某个公开端点
+  #   500 反判为失败）；`verify` 子命令自己把这个码转成 exit 1（见 main 里的 case 臂）。
   local verify_failed=0
   step "核验：后端 readiness"
   local body
@@ -1173,25 +1168,12 @@ cmd_verify() {
     log "  已应用迁移版本：$(tr '\n' ' ' <<<"$applied")"
   fi
   # ⚠️ 这里**只报数、不做判定**（与 db_schema_state 的 fail-closed 探针不同，别混用）：
-  #    它出现在「核验」段，是给人看的记录，不是门禁。判"空库/带数据库"另有 db_schema_state。
-  #
-  # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过）：
-  #    原注释写「期望 17 = 16 业务表 + 1 记账表」，而线上恒打印 16，看着像异常、其实正常。
-  #    → 判据改成**只报实测值**，不声称一个会腐烂的期望数（此设计原则沿用，别推翻）。
-  #
-  #    ⚠️ 2026-10-04 修订：**下面是 V13/V14 之后的现状口径**（2026-09-24 那套旧数字已作废，只在 git 历史里）。
-  #      · 代码侧：`@Entity` 现为 **27 个**，`@Table(name=…)` 映射 **27 张业务表**
-  #        （18 主表 + 9 张 `*_translations`，与实体一一对应）。业务表增长账：
-  #        V1 基线 12 → V7 加 4 张译文 = 16 → V13 加 8 张（类目/风格系列/表面处理各 2 +
-  #        材质·安装方式译文各 1）= 24 → V14 加 3 张（product_materials / product_finishes /
-  #        product_variants）= **27**。
-  #      · 库侧：`product_images` 自 **V14（2026-09-30）起被有意复活**（已补 `ProductImage`
-  #        实体 + `ProductImageRepository`，V14 明写「复活死表并加列」）；它现在**建在所有库上**，
-  #        **不再是「本地独有的废弃残留」** ⇒ V13/V14 部署后**线上与本地表数一致**（27 + 1 = 28）。
-  #      · 历史（2026-09-24 曾记「线上比本地少 1 张」）：**该差异自 V14 起已消失**，
-  #        旧数字见 git 历史，此处不复述，以免被误读成当前值。
-  #    ⇒ 本段报的那个数就是**当次实测值**——它在哪台机器上跑、报的就是那台的表数，别跨机对比。
-  #      （跨机差异只会在「某库跑过 V13 之前的旧 jar、尚未补齐后续迁移」时出现，与 product_images 无关。）
+  #    它出现在「核验」段，是给人看的记录，不是门禁。
+  # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过：
+  #    原注释写"期望 17"，线上恒打印 16，看着像异常、其实正常）⇒ 只报当次实测值、别跨机对比。
+  #    当前口径（V13/V14 之后）：@Entity 27 个 ↔ 27 张业务表（18 主表 + 9 张 `*_translations`，
+  #    增长账 V1 12 + V7 4 + V13 8 + V14 3 = 27）+ 1 张记账表 = 28；`product_images` 自 V14
+  #    （2026-09-30）起**有意复活**（已补实体+仓储），不再是"本地独有残留"，故线上与本地一致。
   tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
   biz="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
   log "  ${DB_NAME} 表数：${biz:-未知} 张业务表 + 1 张记账表（flyway_schema_history），合计 ${tables:-未知}"
@@ -1201,17 +1183,14 @@ cmd_verify() {
   log "      『本地独有残留』⇒ V13/V14 部署后线上与本地表数一致（27 + 1 = 28）。"
 
   step "核验：公开接口冒烟"
-  # ⚠️ 下面三个 API 的码**只打印、不判失败**（见函数头注释：它们是给人看的记录；
-  #    且 OSS 未配置时某端点 5xx 属已知情形，不该让核验"红"）。
+  # ⚠️ 下面三个 API 的码**只打印、不判失败**（见函数头：它们是记录；OSS 未配置时某端点 5xx 属已知情形）。
   local p code
   for p in /api/public/settings /api/public/cases "/api/products?page=0&size=1"; do
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${BACKEND_PORT}${p}" || true)"
     printf '  %-40s %s\n' "$p" "${code:-无响应}"
   done
-  # 前端首页**参与判定**，但判据放宽到"非 5xx 且非无响应"：
-  #   容忍 3xx（`$WEB_URL` 很可能被 nginx 重定向到 https，判 !=200 会误报）
-  #   容忍 4xx（路由/鉴权问题，不代表前端没起）
-  #   只把 5xx 与"连不上（码为空 / 000）"当成失败 —— 那才是前端真没起来。
+  # 前端首页**参与判定**：只把 5xx 与"连不上（码为空 / 000）"当失败 —— 那才是前端真没起来；
+  #   容忍 3xx（`$WEB_URL` 很可能被 nginx 重定向到 https）与 4xx（路由/鉴权问题）。
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$WEB_URL" || true)"
   printf '  %-40s %s\n' "前端 ${WEB_URL}" "${code:-无响应}"
   if [[ -z "$code" || "$code" == "000" || "$code" =~ ^5 ]]; then

@@ -766,7 +766,15 @@ function Get-RemotePlan {
     Write-Step '远端预检（release.sh plan，只读）'
     $a = New-SshArgs
     $a += "$($script:SshUser)@$($script:SshHost)"
-    $a += "bash '$($script:RemoteScript)' plan --staged-jar '$($script:RemoteIncoming)/$JarName'"
+    # ⚠️ 远端命令串一律拼进 `$remote`（`Invoke-Deploy` / `Invoke-Init` 同此约定）——
+    #    `scripts/check-orchestrator-parity.mjs` 就是靠这个变量名识别"往远端传了哪些 flag"；
+    #    另起 `$planCmd` 之类会让它漏看（守卫文件头写明了这条约定）。
+    $remote = "bash '$($script:RemoteScript)' plan --staged-jar '$($script:RemoteIncoming)/$JarName'"
+    # `--skip-backend` 必须真的透传：远端 `cmd_plan` 靠它走早退分支（打 PLAN_SKIPPED=1）。
+    # 不透传的话，`plan -SkipBackend` 会照旧去检一个这次根本没上传的 jar —— 要么 die
+    # "找不到待检的 jar"，要么（若服务器上残留着上次的 jar）给出一份**过期的**结论。
+    if ($SkipBackend) { $remote += ' --skip-backend' }
+    $a += $remote
     Write-Log ("远端: bash {0} plan ..." -f $script:RemoteScript)
     # 走统一出口（OP-107）。这里必须把远端 stderr 也收进来 —— 远端把
     # "本次上线会执行 N 个破坏性迁移"写在 stderr 上（`err`），那正是操作者最需要看到的一句；
@@ -778,6 +786,10 @@ function Get-RemotePlan {
     $verdict = ($lines | Where-Object { $_ -match '^PLAN_VERDICT=' } | Select-Object -Last 1)
     $hard = ($lines | Where-Object { $_ -match '^PLAN_HARD=' } | Select-Object -Last 1)
     $pending = ($lines | Where-Object { $_ -match '^PLAN_PENDING=' } | Select-Object -Last 1)
+    # `--skip-backend` 时远端走早退分支，只打 `PLAN_SKIPPED=1` + `PLAN_VERDICT=ok`（pending=0）。
+    # 不解析它的话，调用方会把"**根本没检**"读成"检过且干净"——那正是 `cmd_plan` 里
+    # 紧挨着早退分支那句注释警告的事，也是本脚本最不该有的形态（flag 写了、看起来生效了、其实没做）。
+    $skipped = ($lines | Where-Object { $_ -match '^PLAN_SKIPPED=' } | Select-Object -Last 1)
     if (-not $verdict) { Fail "远端预检没有给出结论（exit=$rc）—— 见上方输出" }
 
     # ⚠️ 不在这里用 `if (...) {...} else {...}` 当哈希值：PowerShell 5.1 的哈希字面量
@@ -787,11 +799,14 @@ function Get-RemotePlan {
     if ($hard)    { $vHard = ($hard -replace '^PLAN_HARD=', '').Trim() }
     $vPending = '?'
     if ($pending) { $vPending = ($pending -replace '^PLAN_PENDING=', '').Trim() }
+    $vSkipped = '0'
+    if ($skipped) { $vSkipped = ($skipped -replace '^PLAN_SKIPPED=', '').Trim() }
 
     return @{
         Verdict = $vVerdict
         Hard    = $vHard
         Pending = $vPending
+        Skipped = $vSkipped
         Exit    = $rc
     }
 }
@@ -855,7 +870,12 @@ DELETE 删掉的行同样不可回滚（Flyway 不会替你回滚）。上方远
 
     Write-Host ''
     Write-Host '上线完成。' -ForegroundColor Green
+    # ⚠️ 这句提示必须是「要跑」而不是「可以跑」：`Invoke-Deploy` 尾部那次核验**有意只看输出**
+    #    （OP-110 同批拍板 —— 上线已成功，不该被某个公开端点 500 反判成"发版失败"）。
+    #    所以"上线完成"**不等于**"我核验过了"。只有 `verify` 子命令会以非零码报出
+    #    readiness 非 2xx / 前端首页 5xx 或连不上 —— 它是操作者唯一的复核入口。
     Write-Host "  核验：  ./deploy/release.ps1 verify"
+    Write-Host '          ^ 必须跑 —— readiness 非 2xx 或首页 5xx/连不上会返回非 0'
     Write-Host "  状态：  ./deploy/release.ps1 status"
     Write-Host "  回滚：  ./deploy/release.ps1 rollback"
 }
@@ -863,12 +883,18 @@ DELETE 删掉的行同样不可回滚（Flyway 不会替你回滚）。上方远
 function Invoke-PlanOnly {
     Assert-Preflight
     Push-ReleaseScript
-    if ($SkipBackend) { Fail 'plan 需要后端 jar（不要加 -SkipBackend）' }
 
     if (-not $NoUpload) {
         if ($SkipTests) { Write-Warn2 '按 -SkipTests 跳过门禁' } else { Invoke-Gates }
-        $jarPath = Build-Backend
-        Push-All -JarPath $jarPath
+        if ($SkipBackend) {
+            # 本次不换后端 ⇒ 没有 jar 可构建、可上传（远端 `cmd_plan` 同口径早退）。
+            # 门禁照跑（上面那行）：plan 的定位是"把 deploy 之前该做的都做一遍"，
+            # 跳过它省不下多少，却让"plan 绿了"这件事的含金量变得说不清。
+            Write-Warn2 '按 -SkipBackend 跳过 jar 构建与上传（本次不换后端）'
+        } else {
+            $jarPath = Build-Backend
+            Push-All -JarPath $jarPath
+        }
     }
     $plan = Get-RemotePlan
     Write-Host ''
@@ -877,6 +903,16 @@ function Invoke-PlanOnly {
     # fail-closed 拒绝当成"没事"吞掉（2026-09-24 复核发现：原先只判 destructive）。
     if ($plan.Verdict -eq 'unknown') {
         Fail '远端无法判定待跑迁移是否安全（fail-closed）—— 见上方输出，需人工确认后加 -AllowDestructive'
+    }
+    # `-SkipBackend` 下远端早退：PLAN_VERDICT=ok **且** PLAN_SKIPPED=1（pending=0）。
+    # 那个 ok 是"没检"，不是"检过且干净"—— 必须在这里说开，否则下面那句
+    # "待跑迁移 0 个，无破坏性变更"会被读成一次通过的健康检查（cmd_plan 早退分支的注释
+    # 警告的正是这件事）。早退放在 unknown 之后：fail-closed 永远优先。
+    if ($plan.Skipped -eq '1') {
+        Write-Warn2 '本次**未**做待跑迁移预检（-SkipBackend：不换 jar，也就没有迁移可检）'
+        Write-Host '  这不等于"已检过且无风险" —— 只是本次不涉及后端变更。'
+        Write-Host '  下次要带后端上线时，仍需跑一次 ./deploy/release.ps1 plan（不加 -SkipBackend）拿结论。'
+        return
     }
     Write-Host ("预检结论：{0}（待跑 {1} 个，其中破坏性 {2} 个）" -f $plan.Verdict, $plan.Pending, $plan.Hard)
     if ($plan.Verdict -eq 'destructive') {
