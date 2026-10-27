@@ -4,21 +4,13 @@ import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
-
-interface LogEntry {
-  id: number;
-  operatorId: number | null;
-  operatorName: string | null;
-  action: string;
-  targetType: string;
-  targetId: number | null;
-  targetName: string | null;
-  detail: string | null;
-  ip: string | null;
-  createdAt: string;
-}
-
 import { InlineError, ListLoading } from '@/components/admin/ListState';
+
+// 日志条目的形状来自 `lib/contract.ts#OperationLogEntry`——**不在页面里手写**。
+// 此前这里是 12 行本地 `interface LogEntry`，因为 `getOperationLogs()` 返回
+// `PageResponse<unknown>`，页面只能用 `as LogEntry[]` 把断点补回来：后端
+// `OperationLogResponse` 改字段名时 `tsc` 全绿，日志页静默显示空白列。
+// 现在 `useAdminFetch` 的泛型从 `getOperationLogs` 一路推下来，不需要再点名类型。
 
 const ACTION_LABELS: Record<string, string> = {
   CREATE: '创建', UPDATE: '更新', DELETE: '删除',
@@ -51,7 +43,7 @@ export default function AdminLogs() {
       const r = await apiClient.getOperationLogs(page, 20, actionFilter || undefined, typeFilter || undefined);
       if (!r.success || !r.data) throw new Error(r.message || '获取日志失败');
       return {
-        items: (r.data.content as LogEntry[] | undefined) ?? [],
+        items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
       };
     },

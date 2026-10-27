@@ -87,6 +87,12 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   NewsResponse: ['id', 'category', 'featured', 'sortOrder', 'image', 'publishedAt', 'createdAt', 'updatedAt', 'translations'],
   // B11：标题/描述已从 `CaseResponse` 迁到 `translations`。
   CaseResponse: ['id', 'sector', 'image', 'createdAt', 'updatedAt', 'translations'],
+  // ── 案例/新闻的**写请求**（`apiClient.createCase` / `updateCase` 的入参）──
+  // 契约里新建与更新共用同一个 schema（没有分开的 Create/Update），前端直接用它当入参类型，
+  // 于是这七个键从"页面自己拼一个对象"变成了**编译期依赖**：改字段名会红在 `lib/api.ts`。
+  // `version` 也点名——它是乐观锁令牌，后端缺了它一律 409（`VersionGuard`）。
+  CaseRequest: ['image', 'sector', 'sortOrder', 'status', 'translations', 'version'],
+  NewsRequest: ['category', 'featured', 'image', 'sortOrder', 'status', 'translations', 'version'],
   // B11：series 名称/描述迁到 `translations`，`slug` 是 V9 起的 NOT NULL 唯一键（`SeriesItem` 依赖它）。
   SeriesResponse: ['id', 'slug', 'translations'],
   // B11：系列拆到 `SeriesResponse` 后，`DictResponse` 瘦身成材质/安装方式共有的三列
