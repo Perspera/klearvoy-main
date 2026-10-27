@@ -15,7 +15,8 @@ import {
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
 import { casesFilterPath } from '@/lib/cases-query';
-import { ArrowRight, ChevronEnd, ChevronStart, Document, Photo, Warning } from '@/components/icons';
+import Pagination from '@/components/list/Pagination';
+import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
 
 /**
  * 案例展示页（客户端交互层）。数据由服务端 page.tsx 取好（**已分页、已按行业筛选**）经 props 传入。
@@ -218,37 +219,14 @@ export default function CasesClient({
           )}
 
           {/* 分页：真实导航（Link）→ 服务端重新取数，浏览器前进/后退天然可用。
-              页码 1 起：第 1 页无"上一页"，末页无"下一页"。 */}
-          {hasCases && totalPages > 1 && (
-            <nav
-              aria-label={t('cases.paginationLabel')}
-              className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
-              {page > 1 ? (
-                <Link href={casesFilterPath({ sector: activeSector, page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  <ChevronStart size={16} />
-                  {t('cases.prevPage')}
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  <ChevronStart size={16} />
-                  {t('cases.prevPage')}
-                </span>
-              )}
-              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
-                {t('cases.pageStatus', { page, total: totalPages })}
-              </p>
-              {page < totalPages ? (
-                <Link href={casesFilterPath({ sector: activeSector, page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  {t('cases.nextPage')}
-                  <ChevronEnd size={16} />
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  {t('cases.nextPage')}
-                  <ChevronEnd size={16} />
-                </span>
-              )}
-            </nav>
+              `hasCases` 是本页口径（出错/空列表时不出现分页条）；`totalPages > 1` 由组件判断。 */}
+          {hasCases && (
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              namespace="cases"
+              hrefFor={(target) => casesFilterPath({ sector: activeSector, page: target })}
+            />
           )}
         </div>
       </section>

@@ -284,6 +284,7 @@ export default {
     dimensions: 'מידות',
     loadError: 'לא ניתן לטעון מוצרים',
     loadErrorHint: 'אנא רענן את הדף או צור איתנו קשר לקבלת מידע על המוצרים.',
+    retry: 'נסה שוב',
     emptyTitle: 'אין מוצרים עדיין',
     emptyHint: 'המוצרים מתעדכנים. אנא בדוק שוב בקרוב.',
     customizeMessage: 'אני רוצה להתאים אישית: {{name}}\nקוד: {{code}}\n\nאנא ספר לי פרטים נוספים...',

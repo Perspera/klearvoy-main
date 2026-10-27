@@ -280,6 +280,7 @@ export default {
     dimensions: 'Dimensions',
     loadError: 'Unable to load products',
     loadErrorHint: 'Please refresh the page or contact us for product information.',
+    retry: 'Retry',
     emptyTitle: 'No Products Yet',
     emptyHint: 'Products are being updated. Please check back soon.',
     customizeMessage: "I'd like to customize: {{name}}\nCode: {{code}}\n\nPlease tell me more details...",

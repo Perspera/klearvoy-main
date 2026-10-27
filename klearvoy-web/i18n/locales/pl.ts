@@ -284,6 +284,7 @@ export default {
     dimensions: 'Wymiary',
     loadError: 'Nie można załadować produktów',
     loadErrorHint: 'Odśwież stronę lub skontaktuj się z nami, aby uzyskać informacje o produktach.',
+    retry: 'Ponów',
     emptyTitle: 'Brak produktów',
     emptyHint: 'Produkty są aktualizowane. Sprawdź ponownie wkrótce.',
     customizeMessage: 'Chciałbym spersonalizować: {{name}}\nKod: {{code}}\n\nProszę o więcej szczegółów...',

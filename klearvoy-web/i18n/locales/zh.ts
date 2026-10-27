@@ -282,6 +282,7 @@ export default {
     dimensions: '尺寸',
     loadError: '暂时无法加载产品数据',
     loadErrorHint: '请稍后刷新页面重试，或直接联系我们了解更多产品信息。',
+    retry: '重试',
     emptyTitle: '暂无产品',
     emptyHint: '产品信息正在更新中，请稍后再来查看。',
     customizeMessage: '我想定制产品：{{name}}\n编码：{{code}}\n\n请告诉我更多细节...',
