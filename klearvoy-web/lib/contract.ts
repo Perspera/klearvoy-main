@@ -125,6 +125,91 @@ export type ProductVariantItem = Contract<
 export type ProductImageItem = Contract<Schemas['ProductImageResponse'], 'imagePath' | 'isCover'>;
 
 /**
+ * 产品条目：**公开读口径**（前台列表 / 详情 / 首页磁贴 / 页脚都用它）。
+ *
+ * ⚠️ 这里收窄**一次**，`lib/api.ts#ProductResponse` 与 `lib/catalog.ts#CatalogProduct` 都从这里派生。
+ * 在此之前两边各写了 40 行镜像、互相用注释叮嘱"必须与另一边保持一致"——那是把编译期问题降级成
+ * code review 靠人眼：给 `ProductResponse` 加一个聚合字段要改 4 处，漏一处的症状是"前台能渲染、
+ * 管理端类型不认"，且只在某次重构恰好跨边传对象时才报错（潜伏期可以很长）。
+ *
+ * 第二个类型参数列的是**"键一定在响应里"**的字段——与"值可能为 null"是两件事：
+ * `subtype`/`imagePath` 都在列表里，因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，
+ * 它们会以 `null` 出现而不是消失。依据是数据库约束（`V1__baseline.sql` 的 products 建表语句 +
+ * V2 给 series 加的两列 + V9 起 series.slug 为 NOT NULL 唯一键）：
+ * - NOT NULL → 一定是字符串：`companyCode`/`installationMethod`/`material`/`seriesSlug`；
+ * - `installationMethodName`/`materialName` 也一定在：`fromEntity` 查不到字典时回退成代码本身，
+ *   而代码列是 NOT NULL；
+ * - `images` 也一定在且恒为数组：`parseImagePaths` 把 null/空串折成 `[]`；
+ * - `translations`/`seriesTranslations` 也一定在且恒为对象：无译文时后端给 `{}`（不是 null）。
+ *   它们的**值**各自收窄——`Map<String,X>` 生成 `additionalProperties`，其值的 `$ref` 会被
+ *   生成器降级成全可选，故必须在这里显式重包，否则"外层严、嵌套松"地**静默**退化。
+ *
+ * ⚠️ 名称/描述**不再是扁平字段**：`nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 已随 B11 迁到
+ * `product_translations`，系列的 `seriesName`/`seriesNameEn` 也换成了 `seriesTranslations`
+ * （V9 起 series 的名称同样在 `series_translations` 里）。取值一律走 `lib/translations.ts#pickTranslated`。
+ *
+ * ⚠️ **`seriesId` / `seriesSlug` 不在必填名单**（T04）：`series_id` 现在可空（2026 导入的 209 条
+ * 产品全为 NULL），后端对无结构系列的产品把它们序列化成 `null`（DTO 上没标
+ * `@Schema(nullable = true)`，故契约里仍是 `number`/`string` 可选、而非 `| null`）。
+ * 声明成必填 `number` 就是**假声明**，故只保留"键可能在"，取值一律 `?? null` 兜底。
+ *
+ * ⚠️ **T03 聚合字段**：`category`/`style`（可空 ManyToOne）、`materials`/`finishes`（SPU 级多对多）、
+ * `variants`（SKU 层）、`productImages`（复活的 `product_images` 结构化图）。它们恒为数组/对象，
+ * 故列为必填并在本地重包。
+ *
+ * ⚠️ `category`/`style` 是**可空** ManyToOne（无类目/风格系列时后端序列化成 null）。契约里写成
+ * `{"type":"null","$ref":…}`，但 `openapi-typescript` 遇到"`type` 与 `$ref` 并存"会**丢掉 null**、
+ * 只生成 `category?: ProductCategoryResponse`——所以这里**不能**手写 `| null`（那是本地假声明，
+ * 会让 `PaginationContractAnchor` 的结构兼容断言报错），只保留"键可能在"，取值一律 `?.`/`?? null`。
+ */
+export type ProductItem = Omit<
+  Contract<
+    Schemas['ProductResponse'],
+    | 'id'
+    | 'companyCode'
+    | 'installationMethod'
+    | 'installationMethodName'
+    | 'material'
+    | 'materialName'
+    | 'subtype'
+    | 'imagePath'
+    | 'images'
+  >,
+  | 'translations'
+  | 'seriesTranslations'
+  | 'category'
+  | 'style'
+  | 'materials'
+  | 'finishes'
+  | 'variants'
+  | 'productImages'
+> & {
+  translations: Record<string, ProductTranslationEntry>;
+  seriesTranslations: Record<string, SeriesTranslationEntry>;
+  category?: ProductCategoryItem;
+  style?: ProductStyleItem;
+  materials: ProductMaterialItem[];
+  finishes: ProductFinishItem[];
+  variants: ProductVariantItem[];
+  productImages: ProductImageItem[];
+};
+
+/**
+ * 管理端产品条目 = 公开读口径 **+ 内部字段**。
+ *
+ * 那 6 个字段为什么不能进 `ProductItem`：`status`/`creator`/`remark`/`version` 是内部字段
+ * （公开读接口由 `stripInternal` 抹掉，`@JsonInclude(NON_NULL)` 让键直接不出现在 JSON 里），
+ * `createdAt`/`updatedAt` 前台不展示。**不声明它们 = 声明"前台只消费这些"**——把内部字段
+ * 塞进公开类型，前台就会以为它们一定在，而实际拿到 `undefined`。
+ *
+ * `createdAt`/`updatedAt` 用 `Required` 补回：契约漏标（DTO 上无校验注解），但 `ProductResponse`
+ * 没有类级 `NON_NULL`、键一定在。`status` 等四个保持契约原样的可选性——补成必填是假声明。
+ */
+export type AdminProductItem = ProductItem &
+  Pick<Schemas['ProductResponse'], 'status' | 'creator' | 'remark' | 'version'> &
+  Required<Pick<Schemas['ProductResponse'], 'createdAt' | 'updatedAt'>>;
+
+/**
  * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
  * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
  */

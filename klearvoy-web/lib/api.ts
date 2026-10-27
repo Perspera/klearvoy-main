@@ -11,6 +11,7 @@ import type { ContactFormData } from './contact-form';
 // `Schemas`/`Contract` 这些公共原语在 `lib/contract.ts`（那个模块**只有类型**，
 // 见其文件头：三份 DTO 镜像也要用，而它们不能被拖进本模块的运行时副作用里）。
 import type {
+  AdminProductItem,
   AssertTrue,
   Contract,
   IsAssignable,
@@ -19,10 +20,8 @@ import type {
   ProductImageItem,
   ProductMaterialItem,
   ProductStyleItem,
-  ProductTranslationEntry,
   ProductVariantItem,
   Schemas,
-  SeriesTranslationEntry,
   SurfaceFinishTranslationEntry,
 } from './contract';
 // 仅类型引用（`import type` 会被 `tsc` 擦除，不产生运行时耦合）：系列字典的形状与前台
@@ -108,81 +107,17 @@ type UserResponse = Contract<
 >;
 
 /**
- * 产品条目（公开读与管理端共用）。
+ * 管理端产品条目。
  *
- * 第二个类型参数列的是**"键一定在响应里"**的字段——与"值可能为 null"是两件事：
- * `subtype`/`imagePath`/`updatedAt` 都在列表里，因为 `ProductResponse` 没有类级
- * `@JsonInclude(NON_NULL)`，它们会以 `null` 出现而不是消失。
+ * 类型本体与全部字段理由都在 `lib/contract.ts#ProductItem` / `#AdminProductItem` ——
+ * 那份是**唯一收窄点**，`lib/catalog.ts#CatalogProduct` 也从同一处派生。
  *
- * 依据是数据库约束（`V1__baseline.sql` 的 products 建表语句 + V2 给 series 加的两列 +
- * V9 起 series.slug 为 NOT NULL 唯一键）：
- * - NOT NULL → 一定是字符串：`companyCode`/`installationMethod`/`material`/`seriesSlug`；
- * - `installationMethodName`/`materialName` 也一定在：`fromEntity` 查不到字典时回退成代码本身，
- *   而代码列是 NOT NULL；
- * - `images` 也一定在且恒为数组：`parseImagePaths` 把 null/空串折成 `[]`；
- * - `translations`/`seriesTranslations` 也一定在且恒为对象：无译文时后端给 `{}`（不是 null）。
- *   它们的**值**（`ProductTranslationEntry`/`SeriesTranslationEntry`）各自收窄——
- *   `Map<String,X>` 生成 `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选，
- *   故必须在这里显式重包，否则"外层严、嵌套松"地**静默**退化。
- * - 其余（`subtype`/`imagePath`/`updatedAt`）**可空但键在**。
- *
- * ⚠️ 名称/描述**不再是扁平字段**：`nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 已随
- * B11 迁到 `product_translations`（一行一语言），由服务层批量装载后注入 `translations`；
- * 系列的 `seriesName`/`seriesNameEn` 也换成了 `seriesTranslations`（V9 起 series 的名称同样在
- * `series_translations` 里）。取值一律走 `lib/translations.ts#pickTranslated`。
- *
- * ⚠️ 这份清单与 `lib/catalog.ts` 的 `CatalogProduct` 必须一致（后者是公开读的子集，
- * 只是去掉了 `status`/`creator`/`remark`/`version` 与两个时间戳）。两边不一致的症状是
- * "同一个后端字段在管理端是必填、在前台是可空"，而且只在把一份对象传给另一边的函数时才报错，
- * 很难一眼看出根因——本轮就是靠 `tsc` 撞出来的。
- *
- * ⚠️ **`seriesId` / `seriesSlug` 已从必填名单移除**（T04）：`series_id` 现在可空
- * （2026 导入的 209 条产品全为 NULL），后端对无结构系列的产品把它们序列化成 `null`
- * （DTO 上没标 `@Schema(nullable = true)`，故契约里仍是 `number`/`string` 可选、而非 `| null`）。
- * 声明成必填 `number` 就是**假声明**，故这里只保留"键可能在"，取值一律 `?? null` 兜底。
- *
- * ⚠️ **T03 新增聚合字段**：`category`/`style`（可空 ManyToOne）、`materials`/`finishes`
- * （SPU 级多对多）、`variants`（SKU 层）、`productImages`（复活的 `product_images` 结构化图）。
- * 它们恒为数组/对象，故列为必填并在本地重包（嵌套 `translations` 的 `$ref` 会被生成器降级）。
+ * ⚠️ 不要再把字段清单抄回来。历史上这里是 38 行镜像、`lib/catalog.ts` 是 41 行镜像，
+ * 靠两段注释互相叮嘱"必须与另一边保持一致"：给契约加一个聚合字段要改 4 处，漏改一处
+ * 只在"某次重构恰好跨边传对象"时才报错，潜伏期可以很长。同一个 `category` 可空性坑
+ * 也被解释了两遍、措辞还不一样。
  */
-type ProductResponse = Omit<
-  Contract<
-    Schemas['ProductResponse'],
-    | 'id'
-    | 'companyCode'
-    | 'installationMethod'
-    | 'installationMethodName'
-    | 'material'
-    | 'materialName'
-    | 'subtype'
-    | 'imagePath'
-    | 'images'
-    | 'createdAt'
-    | 'updatedAt'
-  >,
-  | 'translations'
-  | 'seriesTranslations'
-  | 'category'
-  | 'style'
-  | 'materials'
-  | 'finishes'
-  | 'variants'
-  | 'productImages'
-> & {
-  translations: Record<string, ProductTranslationEntry>;
-  seriesTranslations: Record<string, SeriesTranslationEntry>;
-  // ⚠️ `category`/`style` 是**可空** ManyToOne（无类目/风格系列时后端序列化成 null）。
-  // 契约里写成 `{"type":"null","$ref":…}`，但 `openapi-typescript` 遇到"`type` 与 `$ref` 并存"
-  // 会**丢掉 null**、只生成 `category?: ProductCategoryResponse`——所以这里**不能**手写 `| null`
-  // （那是本地假声明，会让 `PaginationContractAnchor` 的结构兼容断言报错），
-  // 与 `seriesId`/`seriesSlug` 同一取向：只保留"键可能在"，取值一律 `?.`/`?? null` 兜底。
-  category?: ProductCategoryItem;
-  style?: ProductStyleItem;
-  materials: ProductMaterialItem[];
-  finishes: ProductFinishItem[];
-  variants: ProductVariantItem[];
-  productImages: ProductImageItem[];
-};
+type ProductResponse = AdminProductItem;
 
 /**
  * Spring `Page<T>` 的通用形状。
