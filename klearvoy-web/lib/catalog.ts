@@ -11,18 +11,7 @@
  * `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
  */
 
-import type {
-  Contract,
-  ProductCategoryItem,
-  ProductFinishItem,
-  ProductImageItem,
-  ProductMaterialItem,
-  ProductStyleItem,
-  ProductTranslationEntry,
-  ProductVariantItem,
-  Schemas,
-  SeriesTranslationEntry,
-} from './contract';
+import type { Contract, ProductItem, Schemas, SeriesTranslationEntry } from './contract';
 import { hasReadableName, pickTranslated, type TranslationEntry, type Translations } from './translations';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
@@ -85,83 +74,17 @@ export function dictOptionLabel(option: DictOption, lang: string): string {
 }
 
 /**
- * 产品条目（`GET /api/products` 的返回体，公开读接口）。
+ * 公开读产品条目（前台列表 / 详情 / 首页磁贴 / 页脚）。
  *
- * **字段名与字段类型来自后端契约**（`ProductResponse`），**"哪些字段一定在"来自数据库约束**
- * （`V1__baseline.sql` 的 `products` 建表语句 + V9 起 `series.slug` 为 NOT NULL）。契约本身
- * 把 NOT NULL 的列也标成可选，因为 DTO 上没有 Jakarta 校验注解、springdoc 推不出 `required`。
+ * ⚠️ 只是 `lib/contract.ts#ProductItem` 的别名 —— **不要再写一份镜像**。
+ * 历史上这里与 `lib/api.ts#ProductResponse` 是两份 40 行镜像，靠注释互相叮嘱
+ * "必须与另一边保持一致"；同一个 `category` 可空性坑被解释了两遍，措辞还不一样。
+ * 字段清单与"为什么这些键一定在"的全部理由都收在 `ProductItem` 的文档里。
  *
- * 三处需要说明的判断：
- * - **"键一定在"与"值可能为 null"是两件事**：第二个类型参数列的是前者。
- *   `subtype` / `imagePath` 都在列表里，因为 `ProductResponse` 没有类级 `@JsonInclude(NON_NULL)`，
- *   它们会以 `null` 出现而不是消失；
- * - **`installationMethodName` / `materialName` 也一定在**：`ProductResponse.fromEntity`
- *   在字典查不到时回退成代码本身，而代码列是 NOT NULL，所以它永远不会是 null；
- * - **`images` 一定在且是数组**：`parseImagePaths` 把 null/空串折成 `[]`
- *   （"空数组"与"null"是两件事，标成可空会让调用方去防一个不存在的 null）；
- * - **`seriesSlug` / `seriesId` 不再保证非空**（T04）：`series_id` 现在可空（2026 导入的 209 条
- *   产品全为 NULL），后端把它们序列化成 `null`。取值一律 `?? null` 兜底，**不要**假定有值；
- * - **T03 聚合字段一定在**：`category`/`style`（可空 ManyToOne，值可为 `null`）、
- *   `materials`/`finishes`/`variants`/`productImages`（恒为数组，无数据时空数组）。
- *   嵌套 `translations` 已由 `lib/contract.ts` 的条目类型重包（防"外层严、嵌套松"地静默退化）。
- * - **`translations` / `seriesTranslations` 一定在且恒为对象**：名称/描述已随 B11 迁到
- *   `product_translations` / `series_translations`（一行一语言），无译文时后端给 `{}`（不是 null）。
- *   它们的**值**由 `ProductTranslationEntry` / `SeriesTranslationEntry` 收窄——`Map<String,X>`
- *   生成 `additionalProperties`，其值的 `$ref` 会被生成器降级成全可选，故必须显式重包，
- *   否则"外层严、嵌套松"地**静默**退化（`lib/api.ts` 的 `SettingsResponse.groups` 是同一个坑）；
- * - **`status` / `creator` / `remark` / `version` / `createdAt` / `updatedAt` 不在镜像里**：
- *   前四个是内部字段（公开读接口由 `stripInternal` 抹掉，`@JsonInclude(NON_NULL)`
- *   让键直接不出现在 JSON 里），后两个前台不展示。不声明它们 = 声明"前台只消费这些"。
- *
- * ⚠️ 名称/描述**不再是扁平字段**：`nameCn`/`nameEn`/`descriptionCn`/`descriptionEn` 已迁到
- * `translations`，系列的 `seriesName`/`seriesNameEn` 换成了 `seriesTranslations`。
- * 取值一律走 `lib/translations.ts#pickTranslated`（唯一回退链口径）。
- *
- * ⚠️ 这份清单必须与 `lib/api.ts` 的 `ProductResponse` 保持一致（那边是公开读 + 管理端的并集）。
- * 两边不一致的症状是"同一个后端字段在管理端是必填、在前台是可空"，而它只在把一份对象
- * 传给另一边的函数时才报错，很难一眼看出根因。
+ * 管理端那份是 `AdminProductItem`（= 本类型 + status/creator/remark/version +
+ * createdAt/updatedAt）：公开读接口会把内部字段抹掉，所以两者**不能**合并成一个。
  */
-export type CatalogProduct = Omit<
-  Contract<
-    Schemas['ProductResponse'],
-    | 'id'
-    | 'companyCode'
-    | 'installationMethod'
-    | 'installationMethodName'
-    | 'material'
-    | 'materialName'
-    | 'subtype'
-    | 'imagePath'
-    | 'images'
-  >,
-  | 'status'
-  | 'creator'
-  | 'remark'
-  | 'version'
-  | 'createdAt'
-  | 'updatedAt'
-  | 'translations'
-  | 'seriesTranslations'
-  | 'category'
-  | 'style'
-  | 'materials'
-  | 'finishes'
-  | 'variants'
-  | 'productImages'
-> & {
-  translations: Record<string, ProductTranslationEntry>;
-  seriesTranslations: Record<string, SeriesTranslationEntry>;
-  // ⚠️ `category`/`style` 是**可空** ManyToOne，后端序列化成 null；但 openapi-typescript
-  // 遇到"`type` 与 `$ref` 并存"会**丢掉 null**，只生成 `category?: ProductCategoryResponse`。
-  // 所以本地只保留"键可能在"（不写 `| null`），取值一律 `?.`/`?? null` 兜底——
-  // 与 `lib/api.ts` 的 `ProductResponse` 严格一致，避免同一份对象在两边之间赋值时报错。
-  category?: ProductCategoryItem;
-  style?: ProductStyleItem;
-  materials: ProductMaterialItem[];
-  finishes: ProductFinishItem[];
-  variants: ProductVariantItem[];
-  productImages: ProductImageItem[];
-};
+export type CatalogProduct = ProductItem;
 
 /**
  * 统一响应信封（本地泛型）。
