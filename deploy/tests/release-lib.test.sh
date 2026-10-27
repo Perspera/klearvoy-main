@@ -429,6 +429,45 @@ eq "列表不删东西" "$(ls -1d "$slot_dir"/.next.[0-9]* 2>/dev/null | wc -l)"
 eq "列表提到最新槽位" "$(grep -c '\.next\.4' <<<"$listout")" "1"
 eq "列表为空目录时返回 0" "$(list_rollback_slots "$TMP/emptyslots" ".next.[0-9]*" "x" >/dev/null 2>&1; echo $?)" "0"
 
+# ★ 有东西要删却**没删掉** → 必须返回非 0。
+#   旧实现里 `rm -rf` 的返回码没人看、函数恒 `return 0` ⇒ 删失败也报「清理完成」，
+#   槽位会一直累积到磁盘撑满，而那时报出来的错会落在完全不相干的地方（cp 失败 / mv 半截 /
+#   服务起不来），根本追不回「是清理没做成」。2026-10-27 本机就是被这条绊住：
+#   safe-delete 垫片拒绝 `C:\` 中间盘符 ⇒ rm rc=1、目录留着、测试只表现为「计数比期望多」。
+#   ⚠️ 用**函数覆盖 rm** 模拟删不掉（只读 FS / 权限），比 chmod 可靠且跨平台；
+#      覆盖必须留在子 shell 里 —— 函数定义是全局的，漏出去后面所有用例的 rm 全坏。
+fail_dir="$TMP/failslots"
+mkdir -p "$fail_dir"
+for n in 1 2 3 4; do
+  mkdir -p "$fail_dir/.next.$n"
+  touch -d "2026-10-0${n} 10:00:00" "$fail_dir/.next.$n"
+done
+failout="$(
+  rm() { return 1; }
+  DRY_RUN=0; KEEP_ROLLBACK_SLOTS=3
+  prune_rollback_slots "$fail_dir" ".next.[0-9]*" "前端构建产物" 2>&1
+  echo "RC=$?"
+)"
+eq "★ 删不掉 → 返回非 0（不是静默成功）" "$(grep -o 'RC=[0-9]*' <<<"$failout" | tail -1)" "RC=1"
+eq "删不掉 → 点名是哪一份" "$(grep -c '删除失败' <<<"$failout")" "1"
+eq "删不掉 → 给出排查方向" "$(grep -c '别继续发版' <<<"$failout")" "1"
+eq "删不掉 → 目录确实还在（反例不是空转）" \
+  "$([[ -d "$fail_dir/.next.1" ]] && echo exists || echo gone)" "exists"
+# 防空转：同一份数据、rm **真能成功**时必须返回 0 —— 否则上面三条只是「恒返回 1」也能全绿。
+# ⚠️ 不能拿本机的 rm 当"正常"基准：本机 safe-delete 垫片拒绝 `C:\` 中间盘符，rm 恒返回 1
+#    ⇒ 这条会在 Windows 上假红、在 Linux 上绿，变成"看平台出结论"的用例。
+#    改为把目标挪进回收目录：既真的少了一份（下一条断言要的就是这个），又跨平台成立。
+recycle="$TMP/recycle"
+mkdir -p "$recycle"
+okout="$(
+  rm() { command mv -- "${!#}" "$recycle/"; }
+  DRY_RUN=0; KEEP_ROLLBACK_SLOTS=3
+  prune_rollback_slots "$fail_dir" ".next.[0-9]*" "前端构建产物" 2>&1
+  echo "RC=$?"
+)"
+eq "rm 正常 → 返回 0（上面不是恒 1）" "$(grep -o 'RC=[0-9]*' <<<"$okout" | tail -1)" "RC=0"
+eq "rm 正常 → 确实删掉了一份" "$(ls -1d "$fail_dir"/.next.[0-9]* 2>/dev/null | wc -l)" "3"
+
 # =============================================================================
 # 维护态开关（OP-132）
 # =============================================================================
