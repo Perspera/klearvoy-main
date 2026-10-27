@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import FileUpload, { FileUploadRef, type UploadedFile } from '@/components/FileUpload';
 import { apiClient } from '@/lib/api';
-import { translationEntry, type Translations } from '@/lib/translations';
+import { type Translations } from '@/lib/translations';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
+import { useProductFormOptions } from '@/components/admin/product-form/useProductFormOptions';
 import {
   PRODUCT_FIELDS,
   PRODUCT_PRIMARY_FIELD,
@@ -78,27 +79,29 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
-  const [seriesOptions, setSeriesOptions] = useState<{ id: number; name: string }[]>([]);
-  const [materialOptions, setMaterialOptions] = useState<{ code: string; name: string }[]>([]);
-  const [installOptions, setInstallOptions] = useState<{ code: string; name: string }[]>([]);
-  // T03 的三个新字典：类目 / 风格系列（id 维度）与表面处理（code 维度）。
-  const [categoryOptions, setCategoryOptions] = useState<{ id: number; label: string }[]>([]);
-  const [styleOptions, setStyleOptions] = useState<{ id: number; label: string }[]>([]);
-  const [finishOptions, setFinishOptions] = useState<{ code: string; label: string }[]>([]);
+  // 6 个下拉字典（系列 / 材质 / 安装方式 / 类目 / 风格 / 表面处理）连同"加载中/加载失败"
+  // 一起由 hook 持有：它们本是同一件事的 6 个实例，摊在这里只会让加字典要改三处。
+  const {
+    seriesOptions,
+    materialOptions,
+    installOptions,
+    categoryOptions,
+    styleOptions,
+    finishOptions,
+    loadingOptions,
+    optionsError,
+    defaultSeriesId,
+  } = useProductFormOptions();
 
   const initRef = useRef(false);
   useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); initRef.current = true; } }, []);
 
+  // 新建产品需要一个非 0 的系列 id（后端系列必填），系列列表回来后补上第一条。
+  // 编辑态/用户已选时不动 —— `prev.seriesId` 非 0 就说明已经有值了。
   useEffect(() => {
-    // B11：系列名已迁到翻译表，下拉标签按数据口径取中文名（缺则回退 slug）。
-    apiClient.getSeries().then(res => { if (res.success && res.data) { const list = res.data.map(s => ({ id: s.id, name: translationEntry(s.translations, 'zh')?.name || s.slug })); setSeriesOptions(list); /* `list[0]!`：上面的 `list.length > 0` 已保证存在（非空断言在此是事实）。 */ if (list.length > 0 && !initialData?.seriesId) setFormData(prev => ({ ...prev, seriesId: list[0]!.id })); } }).catch(err => console.error('Failed to load series:', err));
-    apiClient.getMaterials().then(res => { if (res.success && res.data) setMaterialOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load materials:', err));
-    apiClient.getInstallationMethods().then(res => { if (res.success && res.data) setInstallOptions(res.data as { code: string; name: string }[]); }).catch(err => console.error('Failed to load install methods:', err));
-    // 类目 / 风格系列：名称同样在翻译表里，下拉标签按数据口径取中文名（缺则回退 code）。
-    apiClient.getProductCategories().then(res => { if (res.success && res.data) setCategoryOptions(res.data.map(c => ({ id: c.id, label: translationEntry(c.translations, 'zh')?.name || c.code }))); }).catch(err => console.error('Failed to load categories:', err));
-    apiClient.getProductStyles().then(res => { if (res.success && res.data) setStyleOptions(res.data.map(s => ({ id: s.id, label: translationEntry(s.translations, 'zh')?.name || s.code }))); }).catch(err => console.error('Failed to load styles:', err));
-    apiClient.getSurfaceFinishes().then(res => { if (res.success && res.data) setFinishOptions(res.data.map(f => ({ code: f.code, label: translationEntry(f.translations, 'zh')?.name || f.code }))); }).catch(err => console.error('Failed to load surface finishes:', err));
-  }, []);
+    if (defaultSeriesId === null) return;
+    setFormData(prev => (prev.seriesId ? prev : { ...prev, seriesId: defaultSeriesId }));
+  }, [defaultSeriesId]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -241,6 +244,16 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   return (
     <div className="admin-card p-6">
       {errors.general && <div className="p-4 rounded-2xl text-sm flex items-center gap-2 mb-6" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}><QuestionMarkCircle size={16} className="flex-shrink-0" />{errors.general}</div>}
+
+      {/* 字典加载失败必须说出来：一个空下拉框与"这个字典本来就没有数据"看起来**完全一样**，
+          运营只会以为该维度没选项，然后把产品存成缺维度。等 6 个请求都有结论后再提示，
+          避免加载中途闪一下。 */}
+      {!loadingOptions && optionsError !== '' && (
+        <div role="alert" className="p-4 rounded-2xl text-sm flex items-center gap-2 mb-6" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)', color: '#fca5a5' }}>
+          <QuestionMarkCircle size={16} className="flex-shrink-0" />
+          <span>{optionsError}下拉选项加载失败，对应字段暂时没有可选项。刷新页面可重试；<b>不要</b>把已选好的值改掉。</span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Image Upload — drag-reorder + primary marker */}
