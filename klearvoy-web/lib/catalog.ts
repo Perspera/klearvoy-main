@@ -4,18 +4,35 @@
  * 设计约束：
  * - 首页产品区块与静态回退都在客户端渲染，后端抖动时**绝不能白屏或空网格**：
  *   因此这里所有函数都不抛异常，失败一律返回空数组，由调用方回退到静态展示。
- * - 模块级 promise 缓存：同一次页面加载内多个消费方只发一次请求。
+ * - 模块级 promise 缓存：同一次页面加载内多个消费方只发一次请求。**失败不进缓存**（见 `fetchSeries`）。
  * - 超时保护：后端挂起时不长期占用连接，超时即返回空数组走回退分支。
  *
- * **本模块是浏览器端的**：用相对路径 `/api`（同域 Nginx 反代）。服务端组件取数请用
- * `lib/server-api.ts` —— 服务端 `fetch()` 不接受相对 URL（空 base 下会抛 "Failed to parse URL"）。
+ * **本模块两端的基地址不同**：浏览器走相对路径 `/api`（同域 Nginx 反代），服务端必须是绝对地址
+ * —— 服务端 `fetch()` 不接受相对 URL（空 base 下抛 "Failed to parse URL"，`lib/server-api.ts`
+ * 头注释记录了那次四个路由全挂的事故）。今天的两个消费方都是 `'use client'` 组件，所以实际
+ * 走的是相对路径那条；但**按环境取**而不是靠调用位置侥幸，理由见 `resolveBase()`。
  */
 
 import type { Contract, ProductItem, Schemas, SeriesTranslationEntry } from './contract';
+import { SERVER_FETCH_TIMEOUT_MS, serverApiBase } from './server-api';
 import { hasReadableName, pickTranslated, type TranslationEntry, type Translations } from './translations';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
+/** 浏览器侧超时。比服务端那 10s 更紧：磁贴取不到就早点回退静态展示，别让首屏空着等。 */
 const REQUEST_TIMEOUT_MS = 6000;
+
+/**
+ * 取数基地址（按运行环境取，而不是假定调用位置）。
+ *
+ * ⚠️ 为什么不是写死 `NEXT_PUBLIC_API_URL || ''`：把 `fetchSeriesGroups()` 挪进服务端组件是
+ * 最自然的优化（让系列磁贴进首屏 HTML），而那一刻若基地址还是空串，`fetch('/api/series')`
+ * 会抛 `TypeError: Failed to parse URL` —— 被 `getJson` 的 `catch` 吞成空数组，**改动看起来
+ * 只是移动一个 await**。服务端分支直接复用 `lib/server-api.ts#serverApiBase` 的三级解析
+ * （`INTERNAL_API_BASE` → `NEXT_PUBLIC_API_URL` → `127.0.0.1:8080`），不在这里再写一份。
+ */
+function resolveBase(): string {
+  return typeof window === 'undefined' ? serverApiBase() : API_BASE_URL;
+}
 
 /**
  * 系列字典项（`GET /api/series` 的返回体）。
@@ -118,9 +135,10 @@ type ProductPageContent = Omit<Schemas['PageProductResponse'], 'content'> & {
 
 async function getJson<T>(path: string): Promise<T | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutMs = typeof window === 'undefined' ? SERVER_FETCH_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+    const res = await fetch(`${resolveBase()}${path}`, {
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
@@ -141,27 +159,49 @@ let seriesPromise: Promise<SeriesItem[]> | null = null;
 /** 公开系列字典（GET /api/series，后端 SecurityConfig 已 permitAll）。失败返回 []。 */
 export function fetchSeries(): Promise<SeriesItem[]> {
   if (!seriesPromise) {
-    seriesPromise = getJson<SeriesItem[]>('/api/series').then((list) =>
+    seriesPromise = getJson<SeriesItem[]>('/api/series').then((list) => {
+      // ⚠️ **失败不进缓存**：`getJson` 把所有失败（超时 / 5xx / 解析失败 / success!==true）
+      // 统一折成 `null` 且从不 reject，所以"失败"在这里的表现就是 `list` 不是数组。
+      // 之前直接把它当 `[]` 缓存下来，于是**首屏那一次抖动会被固化**：1GB VPS 上后端重启
+      // 窗口 20~150s，撞上一次就整个标签页生命周期内首页系列磁贴与页脚产品列永久为空，
+      // 必须整页刷新才恢复。现在把 promise 置回 null，下次调用（下一次挂载 / 重新渲染）
+      // 会真的再发一次请求。
+      if (!Array.isArray(list)) {
+        seriesPromise = null;
+        return [];
+      }
       // 只保留"至少有一种语言有可用名称"的系列：没有名字的磁贴/链接是空的，不如不显示。
-      Array.isArray(list) ? list.filter((s) => Boolean(s) && hasReadableName(s.translations)) : []
-    );
+      return list.filter((s) => Boolean(s) && hasReadableName(s.translations));
+    });
   }
   return seriesPromise;
 }
 
+/** 首页/页脚给系列配图用的产品条数（原先是个"只在第一次生效"的形参，见下）。 */
+const PRODUCTS_PAGE_SIZE = 200;
+
 let productsPromise: Promise<CatalogProduct[]> | null = null;
 
-/** 公开产品列表（仅用于给系列配图 / 计数）。失败返回 []。 */
-export function fetchProducts(limit = 200): Promise<CatalogProduct[]> {
+/**
+ * 公开产品列表（仅用于给系列配图 / 计数）。失败返回 []。
+ *
+ * ⚠️ 原签名是 `fetchProducts(limit = 200)`，但 `limit` **只拼进首次请求的 URL**：
+ * 模块级 promise 无键，第二次传别的 `limit` 会被静默忽略——一个看起来可配、实际只有
+ * 第一次生效的形参，比没有这个参数更误导（唯一调用者 `fetchSeriesGroups` 本来也不传）。
+ * 现在它是模块常量 `PRODUCTS_PAGE_SIZE`。
+ */
+export function fetchProducts(): Promise<CatalogProduct[]> {
   if (!productsPromise) {
     // 联合类型里的 `CatalogProduct[]` 是**运行时容错**（裸数组也收下），不是"契约有两种形状"：
     // `/api/products` 契约上是分页响应，所以 `content` 这个名字一旦漂移，`ProductPageContent`
     // 会立刻报错——而不是像手写类型那样静默返回 []（首页产品网格整片消失且没有报错）。
     productsPromise = getJson<ProductPageContent | CatalogProduct[]>(
-      `/api/products?page=0&size=${limit}`
+      `/api/products?page=0&size=${PRODUCTS_PAGE_SIZE}`
     ).then((data) => {
       if (Array.isArray(data)) return data;
       if (data && Array.isArray(data.content)) return data.content;
+      // 同 `fetchSeries`：失败不进缓存（见上面的说明）。
+      productsPromise = null;
       return [];
     });
   }
