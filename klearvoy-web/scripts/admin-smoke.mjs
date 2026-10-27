@@ -9,9 +9,10 @@
  * 两种模式：
  * - **打桩模式（默认）**：`page.setRequestInterception` 拦下 `/api/**` 返回固定 fixture。
  *   不需要后端、不需要管理员密码，断言"数据真渲染出来"（fixture 里带页码标记）。
+ *   fixture 在 `scripts/admin-smoke-fixture.mjs`，**受 `tsc` 检查**：形状与前端取数类型
+ *   不符会在构建期报红（见那个文件头部），不再是"写错了打桩测试照样绿"。
  * - **联调模式（`SMOKE_ADMIN_LIVE=1` + `SMOKE_ADMIN_TOKEN=<JWT>`）**：不拦请求，直接打真实后端。
- *   用来补打桩模式**验不到**的那一半：真实响应形状与加载器读的字段是否一致
- *   （fixture 是手写的，形状写错了打桩测试照样绿）。
+ *   用来补打桩模式**验不到**的那一半：真实响应形状与加载器读的字段是否一致。
  *
  * 每个页面断言四件事：
  * 1. 渲染不崩（无 pageerror / 无真实 console.error）；
@@ -31,6 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
+import { fixtureFor } from './admin-smoke-fixture.mjs';
 import { waitForHydration, noHydrationMessage } from './hydration.mjs';
 
 const BASE = (process.env.SMOKE_ADMIN_BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -75,86 +77,6 @@ async function waitForServer(url, timeoutMs) {
     await new Promise((r) => setTimeout(r, 1000));
   }
   return false;
-}
-
-// ── fixture：按路径返回后台各接口的形状（字段取自 lib/api.ts 的响应类型） ──────────
-const NOW = '2026-09-01T10:00:00';
-
-function paged(content) {
-  return { content, totalElements: content.length * 3, totalPages: 3 };
-}
-
-/** 列表项都带页码标记（P1/P2），用来断言"翻页后换了一批数据"。 */
-function fixtureFor(url) {
-  const page = Number(new URL(url).searchParams.get('page') || 0) + 1;
-  const t = (name) => `P${page}-${name}`;
-
-  if (url.includes('/api/contacts')) {
-    return paged([{ id: 1, name: t('张三'), email: 'a@b.com', phone: '1', company: 'ACME', subject: '询价', message: 'm', status: 'PENDING', createdAt: NOW }]);
-  }
-  if (url.includes('/api/admin/cases')) {
-    return paged([{ id: 1, sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 1, createdAt: NOW, version: 0, translations: { zh: { title: t('案例'), description: 'd', reviewStatus: 'reviewed' }, en: { title: 'case', description: 'd', reviewStatus: 'reviewed' } } }]);
-  }
-  if (url.includes('/api/admin/news')) {
-    return paged([{ id: 1, category: 'product', image: '', status: 'PUBLISHED', featured: true, sortOrder: 1, publishedAt: NOW, createdAt: NOW, version: 0, translations: { zh: { title: t('新闻'), summary: 's', content: 'c', reviewStatus: 'reviewed' }, en: { title: 'news', summary: 's', content: 'c', reviewStatus: 'reviewed' } } }]);
-  }
-  if (url.includes('/api/files/admin/list')) {
-    return paged([{ id: 1, originalName: t('文档.pdf'), fileUrl: null, filePath: 'p', fileType: 'application/pdf', businessType: 'document', fileSize: 2048, suffix: 'pdf', createdAt: NOW, sensitive: true }]);
-  }
-  if (url.includes('/api/admin/logs')) {
-    return paged([{ id: 1, operatorId: 1, operatorName: '管理员', action: 'CREATE', targetType: 'PRODUCT', targetId: 1, targetName: t('产品'), detail: 'd', ip: '127.0.0.1', createdAt: NOW }]);
-  }
-  if (url.includes('/api/products/admin/list')) {
-    return paged([{ id: 1, companyCode: 'K-001', installationMethod: 'i', material: 'm', materialName: '材质A', seriesId: 1, seriesSlug: 'series-a', seriesTranslations: { zh: { name: '系列A' } }, subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0, translations: { zh: { name: t('产品'), description: '' }, en: { name: 'prod', description: '' } } }]);
-  }
-  if (/\/api\/products\/admin\/\d+/.test(url)) {
-    return { id: 1, companyCode: 'K-001', installationMethod: 'i', material: 'm', materialName: '材质A', seriesId: 1, seriesSlug: 'series-a', seriesTranslations: { zh: { name: '系列A' } }, subtype: 's', status: '正常', imagePath: '', images: [], createdAt: NOW, updatedAt: NOW, version: 0, translations: { zh: { name: '产品详情', description: '' }, en: { name: 'prod', description: '' } } };
-  }
-  if (url.includes('/api/admin/users')) {
-    return paged([{ id: 1, email: 'u@b.com', name: t('用户'), company: 'ACME', country: 'CN', role: 'USER', enabled: true, createdAt: NOW }]);
-  }
-  // 翻译管理页（B11 第 7 批）：provider 概览 + series 管理端读（含 draft）。
-  // ⚠️ `/api/series/admin/list` 必须排在下面的 `/api/series` 之前——后者用的是 includes 匹配。
-  if (url.includes('/api/admin/translations/providers')) {
-    return { enabled: true, configuredProvider: 'stub', activeProvider: 'stub-provider', model: 'stub-model' };
-  }
-  if (url.includes('/api/series/admin/list')) {
-    return [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: t('系列'), description: 'd', reviewStatus: 'reviewed' }, ru: { name: 'Серия', description: 'd', reviewStatus: 'draft' } } }];
-  }
-  if (url.includes('/api/series')) return [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: '系列A', description: 'd' } } }];
-  if (url.includes('/api/materials')) return [{ code: 'm', name: '材质A' }];
-  if (url.includes('/api/installation-methods')) return [{ code: 'i', name: '安装A' }];
-  // 三个分类字典：产品表单页会拉它们，缺了会 `data.map is not a function`
-  // （落到函数末尾的 `return {}`，而前端期望的是数组）。
-  // 顺序要求：admin/list 必须排在公开读之前，否则 includes 会误命中。
-  if (url.includes('/api/product-categories/admin/list')) {
-    return [{ id: 1, code: 'wardrobe', sortOrder: 1, version: 0, translations: { zh: { name: t('类目'), description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/product-categories')) {
-    return [{ id: 1, code: 'wardrobe', sortOrder: 1, version: 0, translations: { zh: { name: '类目A', description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/product-styles/admin/list')) {
-    return [{ id: 1, code: 'modern', sortOrder: 1, version: 0, translations: { zh: { name: t('风格'), description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/product-styles')) {
-    return [{ id: 1, code: 'modern', sortOrder: 1, version: 0, translations: { zh: { name: '风格A', description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/surface-finishes/admin/list')) {
-    return [{ id: 1, code: 'brushed', sortOrder: 1, version: 0, translations: { zh: { name: t('表面'), description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/surface-finishes')) {
-    return [{ id: 1, code: 'brushed', sortOrder: 1, version: 0, translations: { zh: { name: '表面A', description: 'd', reviewStatus: 'reviewed' } } }];
-  }
-  if (url.includes('/api/admin/settings')) {
-    return {
-      groups: {
-        SITE: [{ key: 'site.name', value: 'Klearvoy', type: 'STRING', group: 'SITE', label: '站点名称', description: 'd', updatedAt: NOW }],
-        UPLOAD: [{ key: 'upload.max', value: '10', type: 'NUMBER', group: 'UPLOAD', label: '上传上限', description: 'd', updatedAt: NOW }],
-        SECURITY: [{ key: 'security.audit', value: 'true', type: 'BOOLEAN', group: 'SECURITY', label: '审计', description: 'd', updatedAt: NOW }],
-      },
-    };
-  }
-  return {};
 }
 
 /**
