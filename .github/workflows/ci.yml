@@ -225,15 +225,28 @@ jobs:
   secret-scan:
     name: 凭据扫描 (gitleaks)
     runs-on: ubuntu-latest
+    # ⚠️ job 级 `permissions` **整体覆盖**顶层声明，不是合并 —— 所以 contents 要一起写上。
+    # `pull-requests: read` 是 action 取 PR 提交列表用的（见下面 GITHUB_TOKEN 那条注释）。
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
           # 扫描全部历史，防止旧凭据通过新分支回归
           fetch-depth: 0
 
+      # ⚠️ `GITHUB_TOKEN` 是**必需**的，不是可选：gitleaks-action 的破坏性更新之后，
+      #    扫 PR 会先读 PR 的提交列表，缺 token 直接
+      #    `##[error]🛑 GITHUB_TOKEN is now required to scan pull requests`。
+      #    这个 job 因此从 2026-10 起一直红在 step 3 —— **与仓库里有没有泄漏无关**，
+      #    是"守卫压根没跑起来"的另一种形态（同 job 内后续步骤全 skipped）。
+      #    2026-10-27 从 job 日志查明；本地 `gitleaks detect` 全历史扫出 8 条历史命中，
+      #    那是另一件事（旧提交里的测试夹具/备份 JSON），不在本 job 的判定范围内。
       - name: gitleaks
         uses: gitleaks/gitleaks-action@v2
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
           GITLEAKS_ENABLE_COMMENTS: false
 
