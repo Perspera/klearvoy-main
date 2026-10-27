@@ -106,7 +106,25 @@
   `printf: write error: Permission denied`）。⚠️ **因为它是导出的，子 bash 也继承** → 脚本里的
   `trap 'rm -rf "$TMP"' EXIT` 照样挂。**可行写法**：`unset -f rm; PATH=/usr/bin:$PATH`（写在**同一条**命令里）。
   ⚠️ 别把"慢"误判成"挂住"：Git Bash 起进程很贵，`deploy/tests/release-lib.test.sh` 每次 `env_get` 都要起
-  `grep`+`tail`，整脚本要跑**一分多钟**（真实退出码 0）→ **用后台跑 + 重定向到文件再读**。
+  `grep`+`tail`，**实测跑 16 分钟还没结束**（不是一分多钟）→ **用后台跑 + 重定向到文件再读**。
+  ⚠️⚠️ **它在本机有 7 条**既有** FAIL**，跑完别当成自己引入的回归。2026-10-27 实测清单：
+  `usage 末条内容 == 横幅上一行`（44 vs 52）/ `保留 KEEP_ROLLBACK_SLOTS 份` / `最旧一份被清理` /
+  `★ 坏模式 .next.* 会误删 .next.bak` / `非 root 且未开逃生门 → 被拒绝` / `status 会打印标记文件路径` /
+  `off 删掉了标记文件`。前三条 + 后两条都是"**删除没发生**"（safe-delete 垫片拦了 `rm`），
+  `非 root` 那条在 Windows 上无意义。**定性手法**（省掉跑第二遍）：① 比两边 `set_line` / `content_end`
+  （`grep -n '^set -Eeuo pipefail'`，实测两边都是 54/52 ⇒ 行号没漂）；② 看失败断言落在**哪个函数**，
+  与自己改的函数不相交即可判"无关"。⚠️ 这一步省不得 —— CI 的 `release.sh 纯逻辑单测` 这一步
+  **从 2026-10-12 起每次都被 shellcheck 挡住 skipped**，本地这 7 条是唯一线索。
+- ⚠️ **CI 上 `steps=0` + `runner_name=null` + 秒级 `failure` = 平台侧拒单，不是代码问题**。
+  判据来源：`GET /repos/<o>/<r>/check-runs/<check_run_id>/annotations`（`check_run_id` 从
+  `actions/runs/<id>/jobs` 的 `check_run_url` 里取）—— GitHub 会把原话写进 `message`。
+  本次（2026-10-27）原话：`The job was not started because recent account payments have failed
+  or your spending limit needs to be increased` ⇒ **私有仓库 Actions 额度/支出上限**。
+  ⚠️ **别用"有的 run 成功"来排除额度**：Dependabot 触发的运行**不占私有仓库额度**，
+  所以同一小时里会出现"Dependabot run 绿、push run 全红"。⚠️ 账单端点
+  `/users/<u>/settings/billing/actions` 需要 `user` scope，本机 token（40 位经典 PAT）读它返回 **404**。
+  取 token：`git credential fill`（`printf "protocol=https\nhost=github.com\n\n"` 喂进去，`sed -n 's/^password=//p'`），
+  `curl` 必须 `--noproxy '*'`。
 
 ## 前端取数
 
@@ -443,6 +461,16 @@ CI（Ubuntu）却正常 → 这类守卫会变成"只有 CI 红过、本地从�
 **推论**：变异失败时**先怀疑基线**、再怀疑锚点——顺序反了会白改半小时锚点。
 
 **第 20 条（2026-10-26 补，乙批 `R-41` 收敛清单）**：⚠️ **手维护清单型守卫，先分辨清单是「扫描范围」还是「契约断言」**。`noEffectSetState.test.ts` 的 `CONVERGED_PAGES` 长得像扫描范围，实际扫描走 `collectSourceFiles` 覆盖 `app` / `components` / `lib` 全量；清单只在断言里出现，gate 的是「清单内页面必须继续引用 `useAdminFetch`」这条契约。⇒ 漏项的真实后果是「该页面**改回手写取数**时守卫不会红」，**不是**「该页面违规也不红」。**一眼判法**：读清单变量被传给谁 —— 传给收集函数才是扫描范围，只出现在断言里就是契约。⚠️ **清单类守卫的两档变异验红**：漏项态 + 变异应**全绿**（缺口成立，证明清单确实是唯一的 gate）；补齐态 + 同一变异应 **1 failed 且点名该文件**、其余用例不红。只做补齐态那一档，等于没验证清单有没有用。⚠️ **别为「新页面忘登记」加前置断言**（扫 `app/admin/**` 的 import、断言结果集 ⊆ 清单）：清单与实测对齐后它边际收益接近 0，等真新增管理页时再补 —— 不为假设先加守卫。
+
+**第 21 条（2026-10-27 补，同 job 内的守卫是**串联**的）**：⚠️ **同一个 CI job 里，前面某一步红 ⇒
+后面所有步骤 `skipped`**。所以"守卫没拦住某个问题"的第一嫌疑**不是守卫判据太松，而是这个 job
+根本没跑到那一步**。事故形态：部署 job 的 `shellcheck -S warning` 是第 3 个具名步骤（GitHub 编号第 5），
+它因一条 `SC2120` warning 变红 ⇒ 后面 11 步（含 8 个静态守卫）**连续七天没执行过**，而 job 名、
+步骤清单、脚本文件看起来全都正常；同一窗口里新入仓的测试夹具因此从没被凭据守卫扫过。
+→ 排查口径：**先看 `actions/runs/<id>/jobs` 里目标 job 的 `steps` 数量**（`steps=0` 或明显偏少 =
+没跑到），再谈判据。→ 设计取向：`shellcheck` 这类"风格告警"与"阻断型守卫"**不要放同一个 job**，
+否则一条风格 warning 就能让整层阻断失效；真要放一起，就必须让它们的**失败可见**
+（`continue-on-error` + 汇总步骤，或拆 job）。
 
 ## 其它教训
 
@@ -968,6 +996,15 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
 
 - **Windows 路径坑**：`tar -czf "D:/…"` 会把 `D:` 当**远程主机**（改 `/d/…`）；`git --git-dir=/d/…`
   被 Windows git 判成非仓库（改 `D:/…`）；`grep -rn` 扫整个 `klearvoy-web` 会超时（含 node_modules）。
+- ⚠️⚠️ **`Edit` 工具会把整个文件的行尾改成 CRLF**（哪怕原文件是纯 LF）。2026-10-27 改
+  `.github/workflows/ci.yml` 时触发：改完 `CR=476`（原来 0）。`git diff --stat` 仍然只算真实改动行
+  （索引里已归一成 LF，提交内容是对的），但**工作区形态被改了**。⇒ 编辑纯 LF 文件后必须复核并还原：
+  `python -c "b=open(p,'rb').read(); open(p,'wb').write(b.replace(b'\r\n',b'\n'))"`。
+- ⚠️ **判断行尾/BOM 别用 `grep -c $'\r'`，用 Python 数字节**：同一条命令在嵌套
+  `$( … )` 里会给出**等于总行数**的假结果（2026-10-27 差点误判"CRLF 还原失败"）。
+  可靠写法：`python -c "b=open(p,'rb').read(); print(b.count(b'\r'), b.count(b'\n'), b[:3]==b'\xef\xbb\xbf')"`。
+  另：`pyyaml` 只装在**系统 Python 3.10**（`C:/Users/Praspera/AppData/Local/Programs/Python/Python310/python.exe`），
+  托管 3.13 没有且 pip 装不上 ⇒ 校验 `ci.yml` 结构用它。
 - ⚠️ **同一文件多处编辑必须串行**——**同批多 Edit 会静默丢掉前面的**且每次都"报成功"（已踩两批）
   → 改完**回读 + 看 mtime**。JSX 属性位置不能放 `{/* */}`。
 - ⚠️ **追加"表尾行"时，`old_string` 绝不要用"上一行的开头"**——`Edit` 会把 `old_string`
