@@ -228,23 +228,30 @@ CI 覆盖不到——CI 只跑 `bash -n` + `shellcheck -S warning` + `tests/hard
 | 2 | 每行既跑真文件、也跑**注入了该缺陷的 fixture**，断言命令转红 | 本仓 12 个守卫都是 `--self-test &&` 双跑 |
 | 3 | **防空转**：任何「计数相等」型断言必须配 `≥ 1` | 否则 `count(return) == count(return 0)` 在两者都为 0 时恒成立 |
 | 4 | 值域**四值**：`机械：<模板>` / `人工：<理由>` / `未判` / 空白（违规） | 只判「空白=违规」时，「人工还没判」没有取值可用，会被迫填一个假的机械命令 |
+| 5 | **行为断言优先**：能 `source` + 调函数断言返回码的，不许写语法判据 | `恒返回 0` / `吞掉错误` 这类是**执行**属性，语法判据只能判单向；本仓测试框架已支持 source + 清 trap |
 
-**`do_firewall` 恒返回 0 的判据只有「单向」形态**（2026-10-27 实测修正：先前写的
-「末语句必须是顶格 `return 0`」**是错的**，会把恒返回 0 的函数判成红，已删）：
+**`do_firewall` 恒返回 0：用行为断言双向判，别用语法判据**（2026-10-27 两次修正后的定稿）：
 
 ```bash
-awk '/^do_firewall\(\)/,/^}$/' deploy/harden-server.sh \
-  | grep -cE 'return[[:space:]]+[1-9]|(^|[[:space:];])die[[:space:]]|(^|[[:space:];])exit[[:space:]]'
-# 期望 0。命中 ⇒ 确定**不是**恒返回 0（转红）；未命中 ⇒ **未判**，不得读成「恒返回 0」。
+# source 之后必须清掉 set -Eeuo pipefail 与 ERR/EXIT trap，否则"故意返回非零"会被 trap 打死
+source deploy/harden-server.sh >/dev/null 2>&1
+set +eu; set +o pipefail; trap - ERR; trap - EXIT
+PUBLIC_IP=""
+do_firewall >/dev/null 2>&1
+# 期望 0；将来若给它加了真断言（ufw 未启 / 探测失败即返回非 0），本用例应随之转红。
 ```
 
-为什么不给双向判据 —— `恒返回 0` 是**执行**属性，源码结构判不了。实测三个恒返回 0 的函数
-末语句都不是 `return 0`：`f1(){ if false; then return 0; fi; }`（末语句 `fi`）、
-`f4(){ if true; then return 0; fi; }`、`f5(){ case 1 in 1) return 0;; esac; }`（末语句 `esac`）。
-反向同样不成立：`f2(){ grep -q x /nonexistent; }` 返回 2、`f3(){ if false; then echo x; fi; false; }`
-返回 1，两者都没有 `return 0`。
+**演进过程记在这里，因为它本身就是一条教训**：
+- 第一版写「末语句必须是顶格 `return 0`」—— **误报源**。实测 `f1(){ if false; then return 0; fi; }`
+  （末语句 `fi`）、`f4(){ if true; then return 0; fi; }`、`f5(){ case 1 in 1) return 0;; esac; }`
+  （末语句 `esac`）都恒返回 0，会被判红。
+- 第二版退成「单向」：命中 `return 非0` / `die` / `exit` ⇒ 确定不是恒返回 0；未命中 ⇒ 未判。
+  这一版**没错但不该是终点** —— 它把「语法判据判不了」误当成了「性质本身判不了」。
+- 定稿：`恒返回 0` 是**执行**属性，而本仓的测试框架本来就能 source 脚本并清 trap
+  （`harden-server-lib.test.sh` 就是这么做的）⇒ **直接调它、断言返回码**，双向都成立。
 
-🔴 **凡只能判红的机械判据，值里必须标「单向」** —— 否则读的人会把「没命中」当成「已确认」。
+🔴 **纪律：先问"能不能写行为断言"，再退到语法判据。** 真退到语法判据时，值里必须标
+`单向：<命令>`（不许写成功路径）—— 否则「没命中」会被读成「已确认」。
 
 ⚠️ 本表每一条都在 2026-10-27 对着源码核过（`SystemMainPID` 这类**不存在**的缺陷曾被误登记、已删）。
 转述别人的结论前先 `grep` 一遍 —— 一张混了假条目的缺陷表，会让真条目也失去可信度。
