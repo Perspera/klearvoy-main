@@ -990,6 +990,15 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
 - ⚠️ **Python 在 Windows 无法执行 maven 的 shell 脚本**（`subprocess` 抛 `FileNotFoundError:
   [WinError 2]`，因为 `.../bin/mvn` 是无扩展名的 sh 脚本）⇒ 自动化脚本**只做文件改动**，
   跑构建/测试交给外层 bash 串联（`python mutate.py apply M1 && mvn ... ; python mutate.py restore`）。
+- ✅ **"纯格式变更"的硬判据是 `git diff -w -- <path>` 输出为空**（忽略空白后逐字相同），
+  比人眼过一遍或"我看只动了空格"可靠得多。反向用法：任何 `-w` 非空的 diff 都说明
+  **不只是**格式变了 —— 要么收窄范围，要么在提交信息里如实说明（2026-10-27 归一 `api.ts`
+  缩进时用这条自证，401 行 diff 全在空白上）。
+- ⚠️ **重排一段代码的缩进，别用「每行减 N 空格」**：同一段里"过深的行"和"本来就对的换行"
+  混在一起时（`api.ts` 里 `copyProduct` 的声明多缩 2 格、方法体却已是标准口径），
+  减固定格数会把对的行也改错，甚至压到 0/1 空格。**做法**：按**大括号深度**重算
+  （`indent = 2 * depth`，行首 `}`/`)`/`]` 先降一级，JSDoc 续行多一格），并在脚本里断言
+  收尾深度回到 1。前提是段内没有跨行模板字符串（先用"每行反引号计数是否成双"筛一遍）。
 
 ### 截线上页面（CDP，无头 Edge 截不到下方内容时）
 
