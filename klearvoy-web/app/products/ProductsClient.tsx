@@ -20,7 +20,8 @@ import {
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
 import ProductCard from '@/components/products/ProductCard';
-import { ChevronDown, ChevronEnd, ChevronStart, Cube, MagnifyingGlass, Sliders, Warning, XMark } from '@/components/icons';
+import Pagination from '@/components/list/Pagination';
+import { ChevronDown, Cube, MagnifyingGlass, Sliders, Warning, XMark } from '@/components/icons';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
@@ -502,13 +503,20 @@ export default function ProductsClient({
             </div>
           )}
 
-          {/* Error */}
+          {/* Error：重试走 `router.refresh()`（重跑服务端组件），不整页重载、不丢当前筛选。
+              此前这里只有"联系我们"一条出口 —— 后端抖一下就再也回不到产品列表，
+              而 `/products` 是转化入口页，恢复路径缺失的代价比新闻/案例页更高。 */}
           {showError && (
             <div className="py-20 text-center">
               <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
               <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('products.loadError')}</h3>
               <p className="mb-6 text-zinc-600">{t('products.loadErrorHint')}</p>
-              <Link href="/contact" className="btn-primary">{t('home.contactCTA.button')}</Link>
+              <button type="button" onClick={() => router.refresh()} className="btn-primary mx-auto mb-3">
+                {t('products.retry')}
+              </button>
+              <div>
+                <Link href="/contact" className="btn-secondary">{t('home.contactCTA.button')}</Link>
+              </div>
             </div>
           )}
 
@@ -546,36 +554,13 @@ export default function ProductsClient({
           )}
 
           {/* 分页：真实导航（Link）→ 服务端重新取数，浏览器前进/后退天然可用。
-              页码 1 起：第 1 页无"上一页"，末页无"下一页"；链接直接带目标页码（`page - 1` / `page + 1`）。 */}
-          {totalPages > 1 && (
-            <nav aria-label={t('products.paginationLabel')} className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
-              {page > 1 ? (
-                <Link href={hrefFor({ page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  <ChevronStart size={16} />
-                  {t('products.prevPage')}
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  <ChevronStart size={16} />
-                  {t('products.prevPage')}
-                </span>
-              )}
-              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
-                {t('products.pageStatus', { page, total: totalPages })}
-              </p>
-              {page < totalPages ? (
-                <Link href={hrefFor({ page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  {t('products.nextPage')}
-                  <ChevronEnd size={16} />
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  {t('products.nextPage')}
-                  <ChevronEnd size={16} />
-                </span>
-              )}
-            </nav>
-          )}
+              组件内部只渲染 `totalPages > 1`，`page` 1 起；筛选状态由 `hrefFor` 带过去。 */}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            namespace="products"
+            hrefFor={(target) => hrefFor({ page: target })}
+          />
         </div>
       </section>
 

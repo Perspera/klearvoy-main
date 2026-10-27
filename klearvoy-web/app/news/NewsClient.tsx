@@ -18,7 +18,8 @@ import {
   type NewsArticle,
 } from '@/lib/news';
 import { newsFilterPath } from '@/lib/news-query';
-import { ArrowRight, ChevronEnd, ChevronStart, DocumentDuplicate, Warning } from '@/components/icons';
+import Pagination from '@/components/list/Pagination';
+import { ArrowRight, DocumentDuplicate, Warning } from '@/components/icons';
 
 /**
  * 新闻动态页（客户端交互层）。数据由服务端 page.tsx 取好（**已分页、已按分类筛选**）经 props 传入。
@@ -315,37 +316,16 @@ export default function NewsClient({
             </div>
           )}
 
-          {/* 分页（替代原"加载更多"）：真实导航（Link）→ 服务端重新取数，前进/后退天然可用。 */}
-          {hasArticles && totalPages > 1 && (
-            <nav
-              aria-label={t('news.paginationLabel')}
-              className="mt-12 flex items-center justify-center gap-4 border-t border-zinc-100 pt-8">
-              {page > 1 ? (
-                <Link href={newsFilterPath({ category: activeCategory, page: page - 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  <ChevronStart size={16} />
-                  {t('news.prevPage')}
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  <ChevronStart size={16} />
-                  {t('news.prevPage')}
-                </span>
-              )}
-              <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
-                {t('news.pageStatus', { page, total: totalPages })}
-              </p>
-              {page < totalPages ? (
-                <Link href={newsFilterPath({ category: activeCategory, page: page + 1 })} className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
-                  {t('news.nextPage')}
-                  <ChevronEnd size={16} />
-                </Link>
-              ) : (
-                <span aria-hidden="true" className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300">
-                  {t('news.nextPage')}
-                  <ChevronEnd size={16} />
-                </span>
-              )}
-            </nav>
+          {/* 分页：真实导航（Link）→ 服务端重新取数，前进/后退天然可用。
+              `hasArticles` 是**本页**的口径（出错/空列表时连分页条都不该出现），留在调用方；
+              `totalPages > 1` 由组件自己判断。 */}
+          {hasArticles && (
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              namespace="news"
+              hrefFor={(target) => newsFilterPath({ category: activeCategory, page: target })}
+            />
           )}
         </div>
       </section>
