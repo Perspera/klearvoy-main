@@ -162,6 +162,38 @@ PubkeyAuthentication yes
 EOF
 }
 
+# 目标态键值对，**从 render_sshd_dropin() 派生**，不手抄。
+# 2026-10-27：此前 do_ssh / cmd_check 各自硬编码 2 个键（passwordauthentication + permitrootlogin），
+# 而 drop-in 实际写 5 个 ⇒ `kbdinteractiveauthentication yes` 时两条命令都报 ✅，
+# 而键盘交互本身就是一条密码通道。目标态与判据必须是同一个来源，否则加一个键就漏一个。
+dropin_expect() {
+  render_sshd_dropin | grep -vE '^[[:space:]]*(#|$)' | awk 'NF >= 2 { print tolower($1), tolower($2) }'
+}
+
+# 从 `sshd -T` 的合并结果里挑出目标态涉及的那几个键，用于打印生效值。
+print_sshd_eff_keys() {
+  local eff="$1" re
+  re="$(dropin_expect | awk '{ printf "%s|", $1 }' | sed 's/|$//')"
+  [[ -n "$re" ]] || return 0
+  printf '%s\n' "$eff" | grep -E "^(${re}) " || true
+}
+
+# 判定 `sshd -T` 的生效值是否**逐键**达到 drop-in 的目标态。
+# 返回：0=全部达标；1=有偏差（已逐条 err 打印）；2=无法判定（eff 为空，不是通过）
+judge_sshd_eff() {
+  local eff="$1" key want got bad=0
+  [[ -n "$eff" ]] || return 2
+  while read -r key want; do
+    [[ -n "$key" ]] || continue
+    got="$(printf '%s\n' "$eff" | awk -v k="$key" 'tolower($1) == k { print tolower($2); exit }')"
+    if [[ "$got" != "$want" ]]; then
+      err "❌ ${key} 期望 ${want}，实际 ${got:-<缺失>} —— 加固未生效，或被字典序更靠前的 drop-in 压住"
+      bad=1
+    fi
+  done < <(dropin_expect)
+  return "$bad"
+}
+
 resolve_service_src() {
   if [[ -n "$SERVICE_SRC" ]]; then printf '%s' "$SERVICE_SRC"; return 0; fi
   printf '%s' "${SCRIPT_DIR}/systemd/${SERVICE_NAME}"
@@ -182,12 +214,30 @@ print_rollback() {
   log "本次备份目录：${BACKUP_TS_DIR:-<dry-run 未产生>}"
   log "  1) 恢复 systemd 单元："
   log "       install -m 644 ${BACKUP_TS_DIR}/${SERVICE_NAME} ${SERVICE_FILE} && systemctl daemon-reload && systemctl restart ${SERVICE_NAME}"
-  log "  2) 撤销 SSH 加固："
-  log "       rm -f ${SSHD_DROPIN} && sshd -t && systemctl reload ${SSHD_SERVICE}"
-  log "       （若本次也备份了主配置：cp -a ${BACKUP_TS_DIR}/sshd_config ${SSHD_CONFIG} && sshd -t && systemctl reload ${SSHD_SERVICE}）"
+  log "  2) 撤销 SSH 加固（⚠️ 会**重新打开密码登录**，只在确认被锁死时用）："
+  # ⚠️ 用 mv 而不是 rm：原清单是 `rm -f $DROPIN && sshd -t && systemctl reload` —— 先删后验，
+  #    而「验证失败后怎么退回去」没写。drop-in 一删就没了，回滚的人此时手里只剩"重开密码面"
+  #    这一条路。改成改名保留，任何一步失败都能 mv 回来。
+  log "       mv ${SSHD_DROPIN} ${SSHD_DROPIN}.off-\$(date +%F_%H%M%S)   # 改名保留，不删"
+  log "       sshd -t && systemctl reload ${SSHD_SERVICE} || echo '失败：把上一步的 .off-* 改回原名再 reload'"
+  log "       （本脚本**从不修改** ${SSHD_CONFIG} —— 只加/删 drop-in，所以撤销时不需要恢复主配置。
+    2026-10-27 更正：此处原写"若本次也备份了主配置：cp -a …"，但 backup_file 从未备份过它，
+    那句是**不可执行**的说明，会让回滚的人去找一个不存在的备份。）"
   log "  3) 低权用户一般**不回滚**（删用户要先把服务切回 root，风险更大）："
   log "       systemctl stop ${SERVICE_NAME} && userdel ${APP_USER} && （改单元 User=root 后）systemctl start ${SERVICE_NAME}"
   log "⚠️ 回滚第 2 步会**重新打开密码登录** —— 只在确认被锁死时用。"
+  # 2026-10-27 补：原清单只有"怎么做"，没有"从哪做"和"做完算不算数"。改的是唯一远程管理通道，
+  # 这三条比步骤本身更要紧。
+  log "⚠️ 本清单**修不了「改 sshd 后被锁死」**：锁死时 ssh 根本进不来。唯一出路是 Vultr 控制台 →"
+  log "   实例 → View Console（Web Console / VNC），用**系统账号口令**以 root 登录后执行第 2 步。"
+  log "   ⇒ 「关掉 SSH 密码登录」并不能关掉控制台这条通道，口令轮换才是（见《部署手顺》§15.5）。"
+  log "⚠️ 第 2 步删掉的 ${SSHD_DROPIN_LEGACY}（99- 前缀旧文件）**不在**本次备份的恢复清单里；"
+  log "   真要恢复它，从 ${BACKUP_TS_DIR}/$(basename "$SSHD_DROPIN_LEGACY") 手工 install 回去（存在才需要）。"
+  log "⚠️ 回滚完成后必须**立刻恢复加固**，否则密码面一直开着。判据（$(dropin_expect | wc -l | tr -d ' ') 项全达标）："
+  log "       deploy/harden-server.sh check   # 逐键判定，返回码非 0 即未达标"
+  log "   期望：$(dropin_expect | awk '{ printf "%s=%s ", $1, $2 }')"
+  log "   （原清单只列 passwordauthentication / permitrootlogin 两项 —— 而 drop-in 写 5 项，
+    只核两项会让 kbdinteractiveauthentication yes 漏过去，那也是密码通道。）"
   return 0
 }
 
@@ -359,27 +409,33 @@ do_ssh() {
     die "已删除刚写入的 ${SSHD_DROPIN}；请检查后重跑"
   fi
   log "sshd -t 通过"
-  systemctl reload "$SSHD_SERVICE" || systemctl reload sshd || warn "reload 失败，请人工 systemctl reload ${SSHD_SERVICE}"
+  # ⚠️ reload 失败必须**中止**，不能只 warn。原因：reload 只换 sshd **内存里**的配置，
+  #    而下一步的 `sshd -T` 读的是**磁盘上的配置文件** —— reload 失败时它会显示"已加固"，
+  #    于是日志看起来成功、实际线上仍是旧策略。这正是 2026-09-28 那类"看着生效、其实是空操作"
+  #    的形态，`sshd -T` 兜不住它。（2026-10-27 补：原实现是 `|| warn`，等于给自己留了一条假绿路径。）
+  #    注意这里**不会**锁死自己：reload 失败 = 守护进程还在用旧配置（密码面仍开），连接不受影响。
+  systemctl reload "$SSHD_SERVICE" || systemctl reload sshd \
+    || die "reload sshd 失败 —— 配置已写盘但守护进程仍是旧策略。先 sshd -t 排查，再手工 reload；别关当前会话"
   log "sshd 已 reload（**未**断开任何现有会话）"
 
   # ⚠️ 只打印生效值是不够的 —— 必须**判定**。本项就是 2026-09-28 踩出来的：
   #    写入 drop-in 后 `passwordauthentication` 仍是 yes（被 50-cloud-init 按字典序压住），
   #    而日志只打了一行 `生效值：… passwordauthentication yes`，**看起来像成功**。
-  local eff
+  local eff jrc=0
   eff="$(sshd -T 2>/dev/null || true)"
-  log "生效值：$(printf '%s\n' "$eff" | grep -E '^(passwordauthentication|permitrootlogin) ' | tr '\n' ' ' || true)"
-  if grep -qiE '^passwordauthentication yes$' <<<"$eff"; then
-    err "❌ 加固未生效：sshd 生效值里 PasswordAuthentication 仍是 yes（drop-in 被其他文件压住了）"
+  log "生效值：$(print_sshd_eff_keys "$eff" | tr '\n' ' ' || true)"
+  judge_sshd_eff "$eff" || jrc=$?
+  if (( jrc == 2 )); then
+    err "❌ 无法判定：sshd -T 无输出（需要 root，或 sshd 不可用）—— 这不是通过"
+    return 1
+  fi
+  if (( jrc != 0 )); then
     err "   排查：ls -la ${SSHD_DROPIN_DIR}/ —— drop-in **按文件名字典序**加载，**第一个出现的值获胜**。"
-    err "   若存在比 $(basename "$SSHD_DROPIN") 更靠前的文件（如 50-cloud-init.conf）且其中设了 yes，它会赢。"
-    err "   处置：确认本脚本写的 ${SSHD_DROPIN} 前缀足够靠前；或把那处的 yes 改掉后 systemctl reload ${SSHD_SERVICE}。"
+    err "   若存在比 $(basename "$SSHD_DROPIN") 更靠前的文件（如 50-cloud-init.conf）且其中设了相反值，它会赢。"
+    err "   处置：确认本脚本写的 ${SSHD_DROPIN} 前缀足够靠前；或把那处改掉后 systemctl reload ${SSHD_SERVICE}。"
     return 1
   fi
-  if grep -qiE '^permitrootlogin yes$' <<<"$eff"; then
-    err "❌ 加固未生效：sshd 生效值里 PermitRootLogin 仍是 yes。"
-    return 1
-  fi
-  log "✅ 生效值已确认：PasswordAuthentication no / PermitRootLogin prohibit-password"
+  log "✅ 生效值已确认（$(dropin_expect | wc -l | tr -d ' ') 项全达标）：$(dropin_expect | awk '{ printf "%s=%s ", $1, $2 }')"
   warn "⚠️ 先别关当前这个 SSH 会话：**另开一个新终端**验证密钥登录可用，再关这个。"
   return 0
 }
@@ -457,32 +513,49 @@ cmd_check() {
     log "drop-in 目录内容（**按字典序加载、第一个出现的值获胜**）："
     ls -1 "$SSHD_DROPIN_DIR" 2>/dev/null | sed 's/^/    /' || true
   fi
-  local dropin_state key_state
+  local dropin_state key_state key_ok=0
   if [[ -f "$SSHD_DROPIN" ]]; then dropin_state="是（${SSHD_DROPIN}）"; else dropin_state="否"; fi
   log "本脚本的 drop-in 是否已装：${dropin_state}"
   if [[ -f "$SSHD_DROPIN_LEGACY" ]]; then
     warn "发现历史 drop-in（99- 前缀，会因字典序落后于 50-* 而失效）：${SSHD_DROPIN_LEGACY} —— 建议删掉"
   fi
-  if check_ssh_key_present; then key_state="有（${AUTHORIZED_KEYS}）"; else key_state="无 ⚠️"; fi
+  # ⚠️ 用**布尔标志**承接结果，不拿 key_state 的文案当判据 —— 后者是给人看的字符串，
+  #    改一个字（哪怕只是去掉那个 ⚠️）判定就静默失效，属于「判据耦合显示层」的典型。
+  if check_ssh_key_present; then key_state="有（${AUTHORIZED_KEYS}）"; key_ok=1; else key_state="无 ⚠️"; fi
   log "可用公钥：${key_state}"
 
-  # 判定（不只打印）：这三项是 SSH 加固的目标，任一不达标就明说
+  # 判定（不只打印）：这三项是 SSH 加固的目标，任一不达标就明说。
+  # ⚠️ 2026-10-27 补：**判定必须影响返回码**。原实现无论判定如何都 `return 0`，
+  #    于是 `harden-server.sh check` 永远"成功"、根本不能当门禁 —— 一个只喊"❌"却返回 0 的
+  #    体检命令，在任何脚本里都会被读成"通过"。同理：`sshd -T` 拿不到时是**无法判定**，不是通过。
+  local bad=0
   if [[ -n "$eff" ]]; then
-    if grep -qiE '^passwordauthentication yes$' <<<"$eff"; then
-      err "❌ 密码认证仍开着（passwordauthentication yes）—— 加固未生效或未做"
-    fi
-    if grep -qiE '^permitrootlogin yes$' <<<"$eff"; then
-      err "❌ root 仍可密码登录（permitrootlogin yes）—— 加固未生效或未做"
-    fi
-    if ! grep -qiE '^passwordauthentication no$' <<<"$eff" || ! grep -qiE '^permitrootlogin prohibit-password$' <<<"$eff"; then
-      log "（目标态：passwordauthentication no / permitrootlogin prohibit-password）"
+    # 逐键判定，键集从 render_sshd_dropin() 派生（见 dropin_expect 的注释）。
+    local jrc=0
+    judge_sshd_eff "$eff" || jrc=$?
+    if (( jrc != 0 )); then
+      log "（目标态：$(dropin_expect | awk '{ printf "%s=%s ", $1, $2 }')）"; bad=1
     else
-      log "✅ SSH 认证面已达到目标态"
+      log "✅ SSH 认证面已达到目标态（$(dropin_expect | wc -l | tr -d ' ') 项全达标）"
     fi
+  else
+    warn "sshd -T 无输出 ⇒ SSH 认证面**无法判定**（不是通过）：需要 root，或 sshd 不可用"; bad=1
   fi
 
+  # ⚠️ 钥匙为空必须计入 bad：`check_ssh_key_present` 早就返回 1 了，但此前只用于打印
+  #    `可用公钥：无 ⚠️`，没进判定 ⇒ 一台**已经锁死**（无钥匙 + 密码面已关）的机器
+  #    照样拿到 ✅ 和退出码 0。门禁最不该漏的恰恰是「进不去了」这种状态。
+  if (( key_ok == 0 )); then
+    err "❌ 没有任何可用公钥 —— 与「密码面已关」叠加就是**锁死**（进不去）。这是最严重的失败态。"; bad=1
+  fi
+
+  # 覆盖范围声明：不写清"没查什么"，退出码 0 会被读成"全部没问题"。
+  log "本体检覆盖：SSH 认证面 $(dropin_expect | wc -l | tr -d ' ') 项 + 公钥存在性。"
+  log "**不覆盖**：防火墙（Vultr 组在网络边缘、服务器内不可观测）/ Match 块（见《部署手顺》§9.3.5 的"
+  log "  deploy/audit/ssh-match-scan.sh）/ root 等价路径（cron·timer·sudoers·UID 0）。"
+
   do_firewall
-  return 0
+  return "$bad"
 }
 
 cmd_harden() {
@@ -495,7 +568,9 @@ cmd_harden() {
   log "备份根目录：${BACKUP_TS_DIR}"
 
   if only_has user;    then do_user;    fi
-  if only_has systemd; then do_systemd; fi
+  # ⚠️ 必须 `|| die`：原先裸调用，`--only systemd` 时 do_systemd 返回非 0 也不影响整体，
+  #    而它是**唯一**做的项 ⇒ 命令报成功、实际什么都没换成。
+  if only_has systemd; then do_systemd || die "systemd 项失败（见上），已中止"; fi
   # ⚠️ SSH 项**必须判返回码**：do_ssh 会在"生效值复核不通过"时返回 1。
   #    放在裸 `if only_has ssh; then do_ssh; fi` 里会被 `if` 静默吞掉、fi 之后继续跑完并报"完成"
   #    —— 那正是 2026-09-28 那次"看起来成功、实际 passwordauthentication 仍是 yes"的形态。
