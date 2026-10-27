@@ -154,6 +154,45 @@ else
   fail=1
 fi
 
+echo "== do_ssh 的 reload 失败必须中止（不许留假绿路径） =="
+# 背景：reload 只换 sshd **内存里**的配置，而紧随其后的 `sshd -T` 读的是**磁盘文件**。
+# 所以 reload 失败时 `sshd -T` 会显示"已加固"，日志看起来成功、线上仍是旧策略。
+# 2026-10-27 前的实现是 `|| warn`，等于给自己留了一条假绿路径。两条断言成对：
+# 既要求 `die` 在场，也要求旧的 `warn` 已消失（只加不删 = 两套语义并存，仍可能走 warn）。
+eq "reload 失败走 die" "$(grep -c 'die "reload sshd 失败' "$SCRIPT")" "1"
+eq "reload 失败不再只 warn" "$(grep -c 'warn "reload 失败' "$SCRIPT")" "0"
+
+echo "== check 的判定必须影响返回码（否则不能当门禁） =="
+# 背景：原实现无论判定如何都 `return 0` —— 一个只喊 ❌ 却返回 0 的体检命令，
+# 在任何脚本里都会被读成"通过"。2026-10-27 改为累积 bad 并 `return "$bad"`。
+# ⚠️ 口径必须是**函数内** grep：`judge_sshd_eff()` 也以 `return "$bad"` 结尾，
+#    全局 grep 会数到 2，于是断言变成"文件里有几处这个字符串"，而不是"cmd_check 有没有返回判定"。
+eq "cmd_check 返回累积判定值" "$(awk '/^cmd_check\(\)/,/^}$/' "$SCRIPT" | grep -c 'return "\$bad"')" "1"
+eq "cmd_check 不再恒 return 0" "$(awk '/^cmd_check\(\)/,/^}$/' "$SCRIPT" | grep -cE '^  return 0$')" "0"
+# 钥匙为空必须计入 bad：否则一台已锁死（无钥匙 + 密码面已关）的机器照样拿到 ✅ / 退出码 0。
+eq "cmd_check 把「无可用公钥」计入 bad" "$(awk '/^cmd_check\(\)/,/^}$/' "$SCRIPT" | grep -c '没有任何可用公钥')" "1"
+# ⚠️ 判据不得耦合显示文案：key_state 是给人看的字符串，改一个字（去掉那个 ⚠️）判定就静默失效。
+eq "cmd_check 不拿 key_state 文案当判据" "$(grep -c 'key_state" == 无' "$SCRIPT")" "0"
+# ⚠️ only_has 分支必须 `|| die`：`--only systemd` 时它是唯一做的项，吞掉失败 = 报成功但什么都没换。
+eq "only_has systemd 失败必须中止" "$(grep -c 'do_systemd || die' "$SCRIPT")" "1"
+
+echo "== 目标态键集必须从 render_sshd_dropin() 派生，不得硬编码 =="
+# 背景：do_ssh / cmd_check 曾各自硬编码 2 个键，而 drop-in 实际写 5 个 ⇒
+# `kbdinteractiveauthentication yes` 时两条命令都报 ✅，而键盘交互就是一条密码通道。
+eq "dropin_expect 存在" "$(grep -c '^dropin_expect() {' "$SCRIPT")" "1"
+eq "judge_sshd_eff 存在" "$(grep -c '^judge_sshd_eff() {' "$SCRIPT")" "1"
+eq "do_ssh 不再硬编码 2 键判定" "$(grep -c 'grep -qiE .\^passwordauthentication yes\$' "$SCRIPT")" "0"
+eq "drop-in 目标态恰为 5 项" "$(sed -n '/^render_sshd_dropin()/,/^}$/p' "$SCRIPT" | grep -vE '^[[:space:]]*(#|$)' | grep -cE '^[A-Za-z]+[[:space:]]')" "5"
+
+echo "== 回滚清单不得先 rm（锁死路径上要先保命） =="
+# 背景：原清单 `rm -f $SSHD_DROPIN && sshd -t && systemctl reload` —— 先 rm 后验，
+# 而「验证失败后怎么退回去」没写。改成 mv 保留可逆性。
+eq "print_rollback 用 mv 而非 rm 撤销 drop-in" "$(awk '/^print_rollback\(\)/,/^}$/' "$SCRIPT" | grep -c 'rm -f \${SSHD_DROPIN}')" "0"
+# ⚠️ 锚点必须是**命令行本身**（`log "       mv …`），不能是裸 `mv `：
+#    上面那段注释里就写了「用 mv 而不是 rm」「mv 回来」，裸 grep 会数到 3 行。
+#    源码口径的守卫必须先剥注释/锚定到语句，否则守的是注释。
+eq "print_rollback 撤销时用 mv 留后路" "$(awk '/^print_rollback\(\)/,/^}$/' "$SCRIPT" | grep -c 'log "       mv \${SSHD_DROPIN}')" "1"
+
 echo "== usage 行范围防漂移 =="
 set_line="$(grep -n '^set -Eeuo pipefail' "$SCRIPT" | head -1 | cut -d: -f1)"
 if [[ -z "$set_line" ]]; then
