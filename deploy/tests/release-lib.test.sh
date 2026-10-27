@@ -176,7 +176,7 @@ aliasfile="$TMP/alias.env"
 write_alias() { # write_alias <公共桶> <私有桶> —— 只写这两个键，其余与判据无关
   printf 'OSS_BUCKET_NAME=%s\nOSS_PRIVATE_BUCKET_NAME=%s\n' "$1" "$2" >"$aliasfile"
 }
-alias_of() { env_bucket_alias_problem; }
+alias_of() { env_bucket_alias_problem "$ENV_FILE"; }
 ENV_FILE="$aliasfile"
 # ① 同名 → 报
 write_alias pub pub

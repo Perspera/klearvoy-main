@@ -284,8 +284,12 @@ env_required_problems() {
 #    会把 `Klearvoy` / `klearvoy` 这个真实同桶场景漏掉（正是 2026-10-04 踩到的形态）。
 # ⚠️ 取值用 `v="$(env_get "$k" 2>/dev/null || true)"`（与 env_required_problems 同口径），
 #    **不**写 `env_get <KEY> >/dev/null`——单测有一条白名单式接线守卫专门断言后者出现 0 次。
-env_bucket_alias_problem() {   # 可选参数：env 文件路径，默认 $ENV_FILE
-  local file="${1:-$ENV_FILE}" pub priv
+env_bucket_alias_problem() {  # env_bucket_alias_problem <env 文件路径> → 冲突时输出一句人话，否则输出空
+  # ⚠️ env 文件路径是**必填**参数，不给默认值：两个生产调用点都显式传 `"$ENV_FILE"`。
+  #    曾经写成 `${1:-$ENV_FILE}`，shellcheck 因此报 SC2120（"引用了参数但没有任何调用点传过"）
+  #    —— 那条 warning 让 CI 的 `shellcheck -S warning` 直接红，把后面 7 个静态守卫全跳过了
+  #    （2026-10-20 起，直到 2026-10-27 才发现）。必填后漏传会因 `set -u` 当场炸，比默认值更响。
+  local file="$1" pub priv
   pub="$(env_get OSS_BUCKET_NAME "$file" 2>/dev/null || true)"
   priv="$(env_get OSS_PRIVATE_BUCKET_NAME "$file" 2>/dev/null || true)"
   # 私有桶取不到值 / 为空：由 cmd_init 里已有的 WARN 覆盖（缺私有桶是「配置不完整」、
@@ -1395,7 +1399,7 @@ EOF
   #   private ACL，运维会把公共桶设成 private → 全站产品图 403。两条都不在部署期显形，
   #   不能让它上线。判据见 env_bucket_alias_problem。
   local alias_problem
-  alias_problem="$(env_bucket_alias_problem)"
+  alias_problem="$(env_bucket_alias_problem "$ENV_FILE")"
   if [[ -n "$alias_problem" ]]; then
     die "$alias_problem"
   fi
@@ -1551,7 +1555,7 @@ cmd_deploy() {
   #    这种必然失败的场景在花掉一次全库 dump 之前就退出（与下面 check_pending_migrations 的
   #    排布理由一致）。
   local alias_problem
-  alias_problem="$(env_bucket_alias_problem)"
+  alias_problem="$(env_bucket_alias_problem "$ENV_FILE")"
   if [[ -n "$alias_problem" ]]; then
     die "$alias_problem"
   fi
