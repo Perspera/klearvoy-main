@@ -14,29 +14,15 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
-import type { NewsTranslationEntry } from '@/lib/contract';
+import type { NewsItem } from '@/lib/contract';
 
 /**
- * 新闻条目（列表响应形状）。
+ * 新闻条目（列表响应形状）来自 `lib/contract.ts#NewsItem`——**不在页面里手写**。
  *
- * ⚠️ **不再手写扁平双语字段**（`title`/`titleEn`/`summary`/`summaryEn`/`content`/`contentEn`）：
- * 这些字段在后端 DTO 里已随 B11 迁到 `translations`（一行一语言）。此前列表用 `as NewsItem[]`
- * 关掉了类型检查，于是"手写类型 + 断言"让漂移变成静默的——`tsc` 全绿、运行时读到 `undefined`。
- * 现在字段来自契约收窄类型 `NewsTranslationEntry`，字段名写错会直接是编译错误。
+ * ⚠️ 这里曾有一段 13 行的本地 `interface NewsItem`：`apiClient.getNews()` 当时返回
+ * `PageResponse<unknown>`，页面用 `as NewsItem[]` 把断点补回来。于是"手写类型 + 断言"
+ * 让漂移变成静默的——`tsc` 全绿、运行时读到 `undefined`。
  */
-interface NewsItem {
-  id: number;
-  category: string;
-  image: string | null;
-  status: string;
-  featured: boolean;
-  sortOrder: number;
-  publishedAt: string | null;
-  createdAt: string;
-  translations: Record<string, NewsTranslationEntry>;
-  /** 乐观锁版本号（OP-49）：编辑时整对象回传，后端比对不一致即 409。 */
-  version?: number;
-}
 
 /** 弹窗表单状态：非译文字段 + 10 语言译文模型 + 只读原始译文（面板徽章用）。 */
 interface NewsFormState {
@@ -71,7 +57,7 @@ export default function AdminNews() {
       const r = await apiClient.getNews(page, 20);
       if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
       return {
-        items: (r.data.content as NewsItem[] | undefined) ?? [],
+        items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
       };
     },

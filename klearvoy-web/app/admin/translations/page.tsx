@@ -58,12 +58,6 @@ interface TranslationRow {
   translations: Translations;
 }
 
-/** 列表响应里我们真正要用的两个字段（其余忽略）。 */
-interface EntityLike {
-  id: number;
-  translations?: Translations;
-}
-
 /** 某语言的校对状态：`reviewed` / `draft` / `empty`（没有该语言行）。 */
 type LangStatus = 'reviewed' | 'draft' | 'empty';
 
@@ -108,7 +102,7 @@ async function loadRows(type: TranslationEntityType): Promise<TranslationRow[]> 
   if (type === 'product') {
     const r = await apiClient.getAdminProducts(0, 200);
     if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
-    const items = (r.data.content as EntityLike[] | undefined) ?? [];
+    const items = r.data.content ?? [];
     return items.map((p) => ({
       id: p.id,
       label: zhLabel(p.translations, 'name', `产品 #${p.id}`),
@@ -126,7 +120,10 @@ async function loadRows(type: TranslationEntityType): Promise<TranslationRow[]> 
   }
   const r = type === 'news' ? await apiClient.getNews(0, 200) : await apiClient.getCases(0, 200);
   if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
-  const items = (r.data.content as EntityLike[] | undefined) ?? [];
+  // 两个分支的 `content` 是 `NewsItem[] | CaseItem[]`，联合类型上不能直接 `.map` ——
+  // 但它们在这里的**公共形状**恰好就是 `TranslationRow` 要的两个字段，故显式标注一次。
+  // 这比原来的 `as EntityLike[]` 强：断言关掉了检查，标注会真的验证两边的字段都在。
+  const items: Pick<TranslationRow, 'id' | 'translations'>[] = r.data.content ?? [];
   const noun = type === 'news' ? '新闻' : '案例';
   return items.map((n) => ({
     id: n.id,

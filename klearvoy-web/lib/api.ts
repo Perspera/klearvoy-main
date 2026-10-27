@@ -13,8 +13,11 @@ import type { ContactFormData } from './contact-form';
 import type {
   AdminProductItem,
   AssertTrue,
+  CaseItem,
   Contract,
   IsAssignable,
+  NewsItem,
+  OperationLogEntry,
   ProductCategoryItem,
   ProductFinishItem,
   ProductImageItem,
@@ -459,13 +462,13 @@ class ApiClient {
     return this.handleResponse<UserResponse>(response);
   }
 
-  async sendContactForm(formData: ContactFormData): Promise<ApiResponse<unknown>> {
+  async sendContactForm(formData: ContactFormData): Promise<ApiResponse<ContactResponse>> {
     const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
       headers: this.getJsonHeaders(),
       body: JSON.stringify(formData),
     });
-    return this.handleResponse<unknown>(response);
+    return this.handleResponse<ContactResponse>(response);
   }
 
   async getProducts(
@@ -809,39 +812,39 @@ class ApiClient {
 
     // ====== 字典管理 ======
 
-    async createSeries(data: SeriesCreateRequest): Promise<ApiResponse<unknown>> {
+    async createSeries(data: SeriesCreateRequest): Promise<ApiResponse<AdminSeriesItem>> {
         const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<AdminSeriesItem>(r);
     }
-    async updateSeries(id: number, data: SeriesUpdateRequest): Promise<ApiResponse<unknown>> {
+    async updateSeries(id: number, data: SeriesUpdateRequest): Promise<ApiResponse<AdminSeriesItem>> {
         const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<AdminSeriesItem>(r);
     }
     async deleteSeries(id: number): Promise<ApiResponse<void>> {
         const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
-    async createMaterial(data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async createMaterial(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<DictItemResponse>(r);
     }
-    async updateMaterial(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
+    async updateMaterial(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<DictItemResponse>(r);
     }
     async deleteMaterial(id: number): Promise<ApiResponse<void>> {
         const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
         return this.handleResponse(r);
     }
 
-    async createInstallMethod(data: Record<string, string>): Promise<ApiResponse<unknown>> {
+    async createInstallMethod(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<DictItemResponse>(r);
     }
-    async updateInstallMethod(id: number, data: Record<string, string | number>): Promise<ApiResponse<unknown>> {
+    async updateInstallMethod(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse(r);
+        return this.handleResponse<DictItemResponse>(r);
     }
     async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
         const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
@@ -948,44 +951,53 @@ class ApiClient {
 
   // ====== 操作日志 ======
 
-  async getOperationLogs(page: number = 0, size: number = 20, action?: string, targetType?: string): Promise<ApiResponse<PageResponse<unknown>>> {
+  async getOperationLogs(page: number = 0, size: number = 20, action?: string, targetType?: string): Promise<ApiResponse<PageResponse<OperationLogEntry>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (action) params.append('action', action);
     if (targetType) params.append('targetType', targetType);
     const r = await this.request(`${API_BASE_URL}/api/admin/logs?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
-    return this.handleResponse(r);
+    return this.handleResponse<PageResponse<OperationLogEntry>>(r);
   }
 
   // ====== 案例/新闻 CMS ======
+  //
+  // ⚠️ 这 7 个方法的返回/入参此前是 `unknown`，页面靠 `as CaseItem[]` 把断点补回来 ——
+  //    后端 `CaseResponse` 改字段名时 `tsc` 全绿、运营看到空白列。现在形状来自
+  //    `lib/contract.ts` 的 `CaseItem` / `NewsItem` / `OperationLogEntry`。
+  //
+  // ⚠️ 写请求**直接**用契约的 `CaseRequest` / `NewsRequest`：新建与更新共用同一个 schema，
+  //    `version` 在其中是可选。这里不像 `ProductUpdateRequest` 那样把它补成必填 —— 列表响应
+  //    里的 `version` 本身也是可选的，补成必填只会把一处断言推进每个调用方；而漏传时后端
+  //    `VersionGuard` 一律 409 并把原因写在 `message` 里（页面如实显示），失败是响亮的。
 
-  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<unknown>>> {
+  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
-    return this.handleResponse(r);
+    return this.handleResponse<PageResponse<CaseItem>>(r);
   }
-  async createCase(data: unknown): Promise<ApiResponse<unknown>> {
+  async createCase(data: Schemas['CaseRequest']): Promise<ApiResponse<CaseItem>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-    return this.handleResponse(r);
+    return this.handleResponse<CaseItem>(r);
   }
-  async updateCase(id: number, data: unknown): Promise<ApiResponse<unknown>> {
+  async updateCase(id: number, data: Schemas['CaseRequest']): Promise<ApiResponse<CaseItem>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-    return this.handleResponse(r);
+    return this.handleResponse<CaseItem>(r);
   }
   async deleteCase(id: number): Promise<ApiResponse<void>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'DELETE', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
-  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<unknown>>> {
+  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
-    return this.handleResponse(r);
+    return this.handleResponse<PageResponse<NewsItem>>(r);
   }
-  async createNews(data: unknown): Promise<ApiResponse<unknown>> {
+  async createNews(data: Schemas['NewsRequest']): Promise<ApiResponse<NewsItem>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-    return this.handleResponse(r);
+    return this.handleResponse<NewsItem>(r);
   }
-  async updateNews(id: number, data: unknown): Promise<ApiResponse<unknown>> {
+  async updateNews(id: number, data: Schemas['NewsRequest']): Promise<ApiResponse<NewsItem>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-    return this.handleResponse(r);
+    return this.handleResponse<NewsItem>(r);
   }
   async deleteNews(id: number): Promise<ApiResponse<void>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'DELETE', headers: this.getHeaders() });
@@ -1032,13 +1044,19 @@ class ApiClient {
     return this.handleResponse<TranslationGenerationResult>(r);
   }
 
-  /** 逐语言校对通过 / 撤销：`approved=true` → reviewed；`false` → draft。 */
+  /**
+   * 逐语言校对通过 / 撤销：`approved=true` → reviewed；`false` → draft。
+   *
+   * 返回体**随 `entityType` 变**（后端回 `fetchAdminResponse(...)`，即该实体的管理端形状），
+   * 故这里写成联合而不是 `unknown`——真要读 `data` 的人必须先按 `entityType` 收窄，
+   * 而不是一句断言关掉检查。当前无消费方读它（页面只判 `success` 后刷新列表）。
+   */
   async reviewTranslation(
     entityType: TranslationEntityType,
     id: number,
     lang: string,
     approved: boolean,
-  ): Promise<ApiResponse<unknown>> {
+  ): Promise<ApiResponse<AdminProductItem | AdminSeriesItem | NewsItem | CaseItem>> {
     const r = await this.request(
       `${API_BASE_URL}/api/admin/translations/${entityType}/${id}/${lang}/review`,
       { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify({ approved }) },
