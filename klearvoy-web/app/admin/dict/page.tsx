@@ -106,6 +106,47 @@ function toNameTranslations(form: TranslationForm): Record<string, { name: strin
   return out;
 }
 
+/** 一次写入的三种动作（成功/失败文案按它取，不按 Tab 取——文案与字典无关）。 */
+type MutationKind = 'create' | 'update' | 'remove';
+
+const MUTATION_LABEL: Record<MutationKind, { ok: string; fail: string }> = {
+  create: { ok: '创建成功', fail: '创建失败' },
+  update: { ok: '更新成功', fail: '更新失败' },
+  remove: { ok: '删除成功', fail: '删除失败' },
+};
+
+/**
+ * 四种请求体形状（由 `buildPayload` 按 Tab 产出）：
+ * - 系列：`{ slug, translations }`
+ * - 材质 / 安装方式：扁平 `{ code?, name }`
+ * - 风格系列：`{ code, translations }`（6 字段译文）
+ * - 类目 / 表面处理：`{ code, translations }`（只有名称）
+ */
+type DictPayload =
+  | ReturnType<typeof toSeriesPayload>
+  | Record<string, string>
+  | { code: string; translations: Record<string, { name: string }> }
+  | ReturnType<typeof toStylePayload>;
+
+/**
+ * 六个 Tab 的写接口。
+ *
+ * 收敛之前，create / update / remove 各有一条 6 路 `if/else` 链（共 18 个分支），
+ * 加一个字典要改三处——漏掉任何一处都表现为"这个 Tab 保存没反应"，而且只有点下去
+ * 才会发现。现在每个 Tab 的 create/update/remove 挤在同一行：漏一个就是编译错误
+ * （`satisfies` 要求六个 Tab 都在），写错方法名也是编译错误。
+ *
+ * `bind(apiClient)` 不能省：这些方法内部用 `this.request`，解构出来直接调会丢 `this`。
+ */
+const DICT_WRITERS = {
+  series: { create: apiClient.createSeries.bind(apiClient), update: apiClient.updateSeries.bind(apiClient), remove: apiClient.deleteSeries.bind(apiClient) },
+  material: { create: apiClient.createMaterial.bind(apiClient), update: apiClient.updateMaterial.bind(apiClient), remove: apiClient.deleteMaterial.bind(apiClient) },
+  install: { create: apiClient.createInstallMethod.bind(apiClient), update: apiClient.updateInstallMethod.bind(apiClient), remove: apiClient.deleteInstallMethod.bind(apiClient) },
+  category: { create: apiClient.createProductCategory.bind(apiClient), update: apiClient.updateProductCategory.bind(apiClient), remove: apiClient.deleteProductCategory.bind(apiClient) },
+  style: { create: apiClient.createProductStyle.bind(apiClient), update: apiClient.updateProductStyle.bind(apiClient), remove: apiClient.deleteProductStyle.bind(apiClient) },
+  finish: { create: apiClient.createSurfaceFinish.bind(apiClient), update: apiClient.updateSurfaceFinish.bind(apiClient), remove: apiClient.deleteSurfaceFinish.bind(apiClient) },
+} satisfies Record<TabKey, unknown>;
+
 /** 归一化后的表格行：六种字典统一成同一形状，便于一套表格渲染。 */
 interface DictRow {
   id: number;
@@ -206,108 +247,99 @@ export default function AdminDict() {
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
   const resetForm = () => { setForm(emptyForm()); setFormErrors({}); setAdding(false); setEditing(null); };
 
-  const handleCreate = async () => {
-    setError('');
+  /**
+   * 校验并构造请求体（**不含** `version`；更新时由 `handleUpdate` 补）。
+   *
+   * 返回 `null` 表示校验没过——错误已写进 `formErrors`，调用方直接返回即可。
+   * 新建与更新共用这一份：原先两条路径各写了一遍同样的校验与载荷拼装（约 80 行 × 2），
+   * 于是"给某个字典加一个必填字段"只要漏改一边，就会出现"能建不能改"或反之。
+   */
+  const buildPayload = (): DictPayload | null => {
     if (activeTab === 'series') {
       const series = { slug: form.slug, translations: form.translations };
       const errs = validateSeries(series);
-      if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
-      try { await apiClient.createSeries(toSeriesPayload(series)); resetForm(); fetch(); showMsg('创建成功'); }
-      catch (err) { setError(err instanceof Error ? err.message : '创建失败'); }
-      return;
+      if (Object.keys(errs).length > 0) { setFormErrors(errs); return null; }
+      return toSeriesPayload(series);
     }
     if (activeTab === 'material' || activeTab === 'install') {
-      if (!form.name.trim()) { setError('请输入名称'); return; }
-      try {
-        const payload = { code: form.code, name: form.name };
-        if (activeTab === 'material') await apiClient.createMaterial(payload);
-        else await apiClient.createInstallMethod(payload);
-        resetForm(); fetch(); showMsg('创建成功');
-      } catch (err) { setError(err instanceof Error ? err.message : '创建失败'); }
-      return;
+      if (!form.name.trim()) { setError('请输入名称'); return null; }
+      // 编码留空就**不传**：后端更新是 `if (code != null) setCode(code)`，传空串会把编码清掉。
+      const body: Record<string, string> = { name: form.name };
+      if (form.code) body.code = form.code;
+      return body;
     }
     if (activeTab === 'style') {
       const style = { code: form.code, translations: form.translations };
       const errs = validateStyle(style);
-      if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+      if (Object.keys(errs).length > 0) { setFormErrors(errs); return null; }
       const payload = toStylePayload(style);
-      try {
-        await apiClient.createProductStyle({ code: payload.code, translations: payload.translations });
-        resetForm(); fetch(); showMsg('创建成功');
-      } catch (err) { setError(err instanceof Error ? err.message : '创建失败'); }
-      return;
+      return { code: payload.code, translations: payload.translations };
     }
     // 类目 / 表面处理：code + 单字段（名称）
     const errs = validatePrimary(form.translations, NAME_PRIMARY_FIELD, { zh: '请输入中文名称', en: '请输入英文名称' });
     if (form.code.trim() === '') errs.code = '请输入编码';
-    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
-    const payload = { code: form.code.trim(), translations: toNameTranslations(form.translations) };
+    if (Object.keys(errs).length > 0) { setFormErrors(errs); return null; }
+    return { code: form.code.trim(), translations: toNameTranslations(form.translations) };
+  };
+
+  /**
+   * 当前 Tab 的写接口三件套。
+   *
+   * ⚠️ 这里的类型断言是**唯一**一处：`activeTab` 是联合键，TS 无法把"键"与"该键对应的
+   * 载荷类型"关联起来。载荷本身的形状由 `buildPayload` 按同一个 `activeTab` 产出，两者
+   * 天然对齐；能兜住"漏配方法"的是 `DICT_WRITERS` 那张表（`satisfies` 要求六个 Tab 齐全，
+   * 方法名也逐个查过 `apiClient`），这里只是把调用点收窄。
+   */
+  const writeApi = () => DICT_WRITERS[activeTab] as unknown as {
+    create: (payload: DictPayload) => Promise<unknown>;
+    update: (id: number, payload: Record<string, unknown>) => Promise<unknown>;
+    remove: (id: number) => Promise<unknown>;
+  };
+
+  /**
+   * 唯一的写入出口：调用、成功收尾（重新取数 + 提示）、失败收尾都在这里。
+   *
+   * 收敛之前，三个操作各有自己的 try/catch，`remove` 那条还把后端的原因吞掉、只写
+   * 「删除失败」——而字典项被产品引用时后端回的是 409 +「该材质被 3 个产品引用」，
+   * 那正是运营唯一能自救的信息。
+   *
+   * 返回是否成功：**重置表单**留给调用方决定。删除后不该重置——运营可能正编辑着另一行，
+   * 关掉面板等于静默丢掉他没保存的改动。
+   */
+  const runMutation = async (kind: MutationKind, run: () => Promise<unknown>): Promise<boolean> => {
     try {
-      if (activeTab === 'category') await apiClient.createProductCategory(payload);
-      else await apiClient.createSurfaceFinish(payload);
-      resetForm(); fetch(); showMsg('创建成功');
-    } catch (err) { setError(err instanceof Error ? err.message : '创建失败'); }
+      await run();
+      fetch();
+      showMsg(MUTATION_LABEL[kind].ok);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : MUTATION_LABEL[kind].fail);
+      return false;
+    }
+  };
+
+  const handleCreate = async () => {
+    setError('');
+    const payload = buildPayload();
+    if (!payload) return;
+    if (await runMutation('create', () => writeApi().create(payload))) resetForm();
   };
 
   const handleUpdate = async () => {
     if (!editing) return;
     // 乐观锁（OP-49）：更新必须回传读取时的版本号，否则"两人同时编辑"的后者会静默覆盖前者
     if (editing.version === undefined) { setError('未取得该条目的版本号，请刷新页面后重试'); return; }
+    // 先落到局部常量：`editing` 是 state，窄化结果进不了下面那个闭包。
+    const { id, version } = editing;
     setError('');
-    if (activeTab === 'series') {
-      const series = { slug: form.slug, translations: form.translations };
-      const errs = validateSeries(series);
-      if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
-      try { await apiClient.updateSeries(editing.id, { ...toSeriesPayload(series), version: editing.version }); resetForm(); fetch(); showMsg('更新成功'); }
-      catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
-      return;
-    }
-    if (activeTab === 'material' || activeTab === 'install') {
-      if (!form.name.trim()) { setError('请输入名称'); return; }
-      try {
-        const payload: Record<string, string | number> = { version: editing.version };
-        if (form.code) payload.code = form.code;
-        payload.name = form.name;
-        if (activeTab === 'material') await apiClient.updateMaterial(editing.id, payload);
-        else await apiClient.updateInstallMethod(editing.id, payload);
-        resetForm(); fetch(); showMsg('更新成功');
-      } catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
-      return;
-    }
-    if (activeTab === 'style') {
-      const style = { code: form.code, translations: form.translations };
-      const errs = validateStyle(style);
-      if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
-      const payload = toStylePayload(style);
-      try {
-        await apiClient.updateProductStyle(editing.id, { code: payload.code, translations: payload.translations, version: editing.version });
-        resetForm(); fetch(); showMsg('更新成功');
-      } catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
-      return;
-    }
-    // 类目 / 表面处理
-    const errs = validatePrimary(form.translations, NAME_PRIMARY_FIELD, { zh: '请输入中文名称', en: '请输入英文名称' });
-    if (form.code.trim() === '') errs.code = '请输入编码';
-    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
-    const payload = { code: form.code.trim(), translations: toNameTranslations(form.translations), version: editing.version };
-    try {
-      if (activeTab === 'category') await apiClient.updateProductCategory(editing.id, payload);
-      else await apiClient.updateSurfaceFinish(editing.id, payload);
-      resetForm(); fetch(); showMsg('更新成功');
-    } catch (err) { setError(err instanceof Error ? err.message : '更新失败'); }
+    const payload = buildPayload();
+    if (!payload) return;
+    if (await runMutation('update', () => writeApi().update(id, { ...payload, version }))) resetForm();
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm('确定删除？')) return;
-    try {
-      if (activeTab === 'series') await apiClient.deleteSeries(id);
-      else if (activeTab === 'material') await apiClient.deleteMaterial(id);
-      else if (activeTab === 'install') await apiClient.deleteInstallMethod(id);
-      else if (activeTab === 'category') await apiClient.deleteProductCategory(id);
-      else if (activeTab === 'style') await apiClient.deleteProductStyle(id);
-      else await apiClient.deleteSurfaceFinish(id);
-      fetch(); showMsg('删除成功');
-    } catch { setError('删除失败'); }
+    await runMutation('remove', () => writeApi().remove(id));
   };
 
   const startEdit = (item: DictRow) => {
