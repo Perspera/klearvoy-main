@@ -723,213 +723,213 @@ class ApiClient {
   }
 
   async getInstallationMethods(): Promise<ApiResponse<DictItemResponse[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/installation-methods`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<DictItemResponse[]>(response);
-    }
+    const response = await this.request(`${API_BASE_URL}/api/installation-methods`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DictItemResponse[]>(response);
+  }
 
-    // T03/T04：类目 / 风格系列 / 表面处理三个新字典（公开读，只回 reviewed 译文）。
-    // 与 `getSeries`/`getMaterials` 同取向——形状直接复用契约收窄类型，不手抄。
-    async getProductCategories(): Promise<ApiResponse<ProductCategoryItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/product-categories`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<ProductCategoryItem[]>(response);
-    }
+  // T03/T04：类目 / 风格系列 / 表面处理三个新字典（公开读，只回 reviewed 译文）。
+  // 与 `getSeries`/`getMaterials` 同取向——形状直接复用契约收窄类型，不手抄。
+  async getProductCategories(): Promise<ApiResponse<ProductCategoryItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/product-categories`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductCategoryItem[]>(response);
+  }
 
-    async getProductStyles(): Promise<ApiResponse<ProductStyleItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/product-styles`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<ProductStyleItem[]>(response);
-    }
+  async getProductStyles(): Promise<ApiResponse<ProductStyleItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/product-styles`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductStyleItem[]>(response);
+  }
 
-    async getSurfaceFinishes(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/surface-finishes`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<SurfaceFinishDictItem[]>(response);
-    }
+  async getSurfaceFinishes(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/surface-finishes`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<SurfaceFinishDictItem[]>(response);
+  }
 
-    // T05-B：三个字典的**管理端**读（`GET /admin/list`，含 draft 译文，不缓存）。
-    //
-    // 为什么字典页要用它而不是公开读：公开 `GET /api/product-categories`（及 styles/finishes）
-    // 在控制器里 `stripUnreviewedTranslations`，只回 `review_status='reviewed'` 的译文行；
-    // 运营在字典页要编辑的正是"还没校对/刚建"的条目，用公开读会**看不见草稿、改不动它**
-    // （与 `getSeriesAdmin` 同因，见其注释）。`/admin/list` 回全部译文且带 `version`（乐观锁）。
-    async getProductCategoriesAdmin(): Promise<ApiResponse<ProductCategoryItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/product-categories/admin/list`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<ProductCategoryItem[]>(response);
-    }
+  // T05-B：三个字典的**管理端**读（`GET /admin/list`，含 draft 译文，不缓存）。
+  //
+  // 为什么字典页要用它而不是公开读：公开 `GET /api/product-categories`（及 styles/finishes）
+  // 在控制器里 `stripUnreviewedTranslations`，只回 `review_status='reviewed'` 的译文行；
+  // 运营在字典页要编辑的正是"还没校对/刚建"的条目，用公开读会**看不见草稿、改不动它**
+  // （与 `getSeriesAdmin` 同因，见其注释）。`/admin/list` 回全部译文且带 `version`（乐观锁）。
+  async getProductCategoriesAdmin(): Promise<ApiResponse<ProductCategoryItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/product-categories/admin/list`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductCategoryItem[]>(response);
+  }
 
-    async getProductStylesAdmin(): Promise<ApiResponse<ProductStyleItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/product-styles/admin/list`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<ProductStyleItem[]>(response);
-    }
+  async getProductStylesAdmin(): Promise<ApiResponse<ProductStyleItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/product-styles/admin/list`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<ProductStyleItem[]>(response);
+  }
 
-    async getSurfaceFinishesAdmin(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
-        const response = await this.request(`${API_BASE_URL}/api/surface-finishes/admin/list`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<SurfaceFinishDictItem[]>(response);
-    }
+  async getSurfaceFinishesAdmin(): Promise<ApiResponse<SurfaceFinishDictItem[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/surface-finishes/admin/list`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<SurfaceFinishDictItem[]>(response);
+  }
 
-    async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
-        const response = await this.request(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-        });
-        return this.handleResponse<boolean>(response);
-    }
+  async checkCompanyCodeExists(companyCode: string): Promise<ApiResponse<boolean>> {
+    const response = await this.request(`${API_BASE_URL}/api/products/check-code/${encodeURIComponent(companyCode)}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<boolean>(response);
+  }
 
-    async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
-        const response = await this.request(`${API_BASE_URL}/api/products/batch`, {
-            method: 'DELETE',
-            headers: this.getJsonHeaders(),
-            body: JSON.stringify({ ids }),
-        });
-        return this.handleResponse<void>(response);
-    }
+  async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
+    const response = await this.request(`${API_BASE_URL}/api/products/batch`, {
+      method: 'DELETE',
+      headers: this.getJsonHeaders(),
+      body: JSON.stringify({ ids }),
+    });
+    return this.handleResponse<void>(response);
+  }
 
-    getExportUrl(search?: string, category?: string): string {
-        const params = new URLSearchParams();
-        if (search) params.append('search', search);
-        if (category && category !== 'all') params.append('category', category);
-        return `${API_BASE_URL}/api/products/export?${params.toString()}`;
-    }
+  getExportUrl(search?: string, category?: string): string {
+    const params = new URLSearchParams();
+    if (search) params.append('search', search);
+    if (category && category !== 'all') params.append('category', category);
+    return `${API_BASE_URL}/api/products/export?${params.toString()}`;
+  }
 
-    // ====== 字典管理 ======
+  // ====== 字典管理 ======
 
-    async createSeries(data: SeriesCreateRequest): Promise<ApiResponse<AdminSeriesItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<AdminSeriesItem>(r);
-    }
-    async updateSeries(id: number, data: SeriesUpdateRequest): Promise<ApiResponse<AdminSeriesItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<AdminSeriesItem>(r);
-    }
-    async deleteSeries(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createSeries(data: SeriesCreateRequest): Promise<ApiResponse<AdminSeriesItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/series`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<AdminSeriesItem>(r);
+  }
+  async updateSeries(id: number, data: SeriesUpdateRequest): Promise<ApiResponse<AdminSeriesItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<AdminSeriesItem>(r);
+  }
+  async deleteSeries(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/series/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    async createMaterial(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<DictItemResponse>(r);
-    }
-    async updateMaterial(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<DictItemResponse>(r);
-    }
-    async deleteMaterial(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createMaterial(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/materials`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<DictItemResponse>(r);
+  }
+  async updateMaterial(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<DictItemResponse>(r);
+  }
+  async deleteMaterial(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/materials/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    async createInstallMethod(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<DictItemResponse>(r);
-    }
-    async updateInstallMethod(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<DictItemResponse>(r);
-    }
-    async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createInstallMethod(data: Record<string, string>): Promise<ApiResponse<DictItemResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/installation-methods`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<DictItemResponse>(r);
+  }
+  async updateInstallMethod(id: number, data: Record<string, string | number>): Promise<ApiResponse<DictItemResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<DictItemResponse>(r);
+  }
+  async deleteInstallMethod(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/installation-methods/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    // ====== T05-B：类目 / 风格系列 / 表面处理三个新字典的写接口 ======
-    //
-    // 三者共用 `TaxonomyDictRequest`（`code` 单列 + `translations` 多语言表），端点前缀不同。
-    // 创建返回 201 + 该条目；更新需回传 `version`（乐观锁）；删除返回 200。
+  // ====== T05-B：类目 / 风格系列 / 表面处理三个新字典的写接口 ======
+  //
+  // 三者共用 `TaxonomyDictRequest`（`code` 单列 + `translations` 多语言表），端点前缀不同。
+  // 创建返回 201 + 该条目；更新需回传 `version`（乐观锁）；删除返回 200。
 
-    async createProductCategory(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductCategoryItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-categories`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<ProductCategoryItem>(r);
-    }
-    async updateProductCategory(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductCategoryItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<ProductCategoryItem>(r);
-    }
-    async deleteProductCategory(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createProductCategory(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductCategoryItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-categories`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<ProductCategoryItem>(r);
+  }
+  async updateProductCategory(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductCategoryItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<ProductCategoryItem>(r);
+  }
+  async deleteProductCategory(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-categories/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    async createProductStyle(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductStyleItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-styles`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<ProductStyleItem>(r);
-    }
-    async updateProductStyle(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductStyleItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<ProductStyleItem>(r);
-    }
-    async deleteProductStyle(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createProductStyle(data: TaxonomyDictCreateRequest): Promise<ApiResponse<ProductStyleItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-styles`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<ProductStyleItem>(r);
+  }
+  async updateProductStyle(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<ProductStyleItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<ProductStyleItem>(r);
+  }
+  async deleteProductStyle(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/product-styles/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    async createSurfaceFinish(data: TaxonomyDictCreateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/surface-finishes`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<SurfaceFinishDictItem>(r);
-    }
-    async updateSurfaceFinish(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
-        const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
-        return this.handleResponse<SurfaceFinishDictItem>(r);
-    }
-    async deleteSurfaceFinish(id: number): Promise<ApiResponse<void>> {
-        const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'DELETE', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
+  async createSurfaceFinish(data: TaxonomyDictCreateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/surface-finishes`, { method: 'POST', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<SurfaceFinishDictItem>(r);
+  }
+  async updateSurfaceFinish(id: number, data: TaxonomyDictUpdateRequest): Promise<ApiResponse<SurfaceFinishDictItem>> {
+    const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify(data) });
+    return this.handleResponse<SurfaceFinishDictItem>(r);
+  }
+  async deleteSurfaceFinish(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/surface-finishes/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
-    async copyProduct(id: number): Promise<ApiResponse<ProductResponse>> {
+  async copyProduct(id: number): Promise<ApiResponse<ProductResponse>> {
     const r = await this.request(`${API_BASE_URL}/api/products/${id}/copy`, { method: 'POST', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
   // ====== 用户管理 ======
 
-    async getUsers(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<UserResponse>>> {
-        const params = new URLSearchParams({ page: String(page), size: String(size) });
-        if (search) params.set('search', search);
-        const r = await this.request(`${API_BASE_URL}/api/admin/users?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
-    async updateUserStatus(id: number, enabled: boolean): Promise<ApiResponse<UserResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ enabled }) });
-        return this.handleResponse(r);
-    }
-    /**
-     * 待审核用户数（OP-127）。
-     *
-     * ⚠️ 路径是 `/pending-count` 而**不是** `/pending`：控制器里同时存在 `/{id}`，
-     * 单段字面量与之并存要赌 Spring 的路径匹配优先级，而 `/pending` 看起来完全像个合法 id。
-     */
-    async getPendingUserCount(): Promise<ApiResponse<number>> {
-        const r = await this.request(`${API_BASE_URL}/api/admin/users/pending-count`, { method: 'GET', headers: this.getHeaders() });
-        return this.handleResponse(r);
-    }
-    async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ role }) });
-        return this.handleResponse(r);
-    }
-    async resetUserPassword(id: number, newPassword: string): Promise<ApiResponse<UserResponse>> {
-        const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/password`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ newPassword }) });
-        return this.handleResponse(r);
-    }
+  async getUsers(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<UserResponse>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.set('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/users?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async updateUserStatus(id: number, enabled: boolean): Promise<ApiResponse<UserResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/status`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ enabled }) });
+    return this.handleResponse(r);
+  }
+  /**
+   * 待审核用户数（OP-127）。
+   *
+   * ⚠️ 路径是 `/pending-count` 而**不是** `/pending`：控制器里同时存在 `/{id}`，
+   * 单段字面量与之并存要赌 Spring 的路径匹配优先级，而 `/pending` 看起来完全像个合法 id。
+   */
+  async getPendingUserCount(): Promise<ApiResponse<number>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/users/pending-count`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  async updateUserRole(id: number, role: string): Promise<ApiResponse<UserResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/role`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ role }) });
+    return this.handleResponse(r);
+  }
+  async resetUserPassword(id: number, newPassword: string): Promise<ApiResponse<UserResponse>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/users/${id}/password`, { method: 'PUT', headers: this.getJsonHeaders(), body: JSON.stringify({ newPassword }) });
+    return this.handleResponse(r);
+  }
 
   // ====== 系统设置 ======
 
