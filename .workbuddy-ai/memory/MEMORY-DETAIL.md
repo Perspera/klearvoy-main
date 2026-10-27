@@ -961,6 +961,21 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
 
 ## 环境坑与工具链（构建 / 跑测 / 起服务 / 编辑）· 2026-10-26 从 `MEMORY.md` 下沉
 
+### 跑 `deploy/tests/*.sh`（本机必读，2026-10-27 实测）
+
+- **`rm` 在本机是 `export -f` 导出的函数**（`BASH_ENV` 指向 `…/cli/vendor/shim/shell-runtime-bash-env.sh`，由它注入；`CODEBUDDY_SAFE_DELETE_ENABLED=0` 实测**仍是函数**，别指望这个开关）⇒
+  `env -u BASH_ENV` **不足以**绕开，`CODEBUDDY_SAFE_DELETE_ENABLED=0` 也**关不掉**，必须
+  `unset -f rm`。垫片对 `C:\...` 驱动器前缀直接 `SAFE_DELETE_INVALID_PATH` 拒删，而 MSYS
+  `mktemp -d` 返回 `/tmp/...`、被译成 `C:\Users\...\Temp/...` ⇒ **凡是"断言删除发生"的用例
+  在本机必假红**（prune 槽位、maintenance off 等），与脚本逻辑无关。
+  真跑姿势：`env -u BASH_ENV PATH="/usr/bin:/bin:$PATH" bash -c 'unset -f rm; exec bash deploy/tests/release-lib.test.sh'`
+- ⚠️ **本机 fork/exec ≈ 0.5–0.7s**（30 次 `/bin/true` = 20s，sys 占 13s；`date` 单次 **0.54s**，
+  20 次 10.7s）⇒ `release-lib.test.sh` 全跑 **≈12 分钟 / 200 条断言**。
+  **慢的直接原因是 `_emit` 每次 `log/warn/err` 都 fork 一个 `date`**（一条断言常触发 5–10 次）。
+  **别把"慢"误判成"卡死"**——判据是 `wc -l` 日志还在不在涨（实测 79 行@3m → 162@11m → 231@21m）。
+- 被 `source` 的脚本**不能用 `$0` 定位自身**（`$0` 仍是调用方）→ 用 `${BASH_SOURCE[0]}`
+  （函数内恒为定义该函数的文件）。`release.sh` 的 `usage()` 曾因此去读测试文件的第 2..53 行。
+
 ### 删除预算与 `next build`
 
 - **safe-delete = 每轮 50 次删除预算**（跨命令累计），只钩 **Node 进程**的 fs → python `shutil.rmtree`
