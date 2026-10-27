@@ -210,6 +210,47 @@ export type AdminProductItem = ProductItem &
   Required<Pick<Schemas['ProductResponse'], 'createdAt' | 'updatedAt'>>;
 
 /**
+ * 案例条目（管理端 CMS 的列表项与写回体）。
+ *
+ * ⚠️ 这三个 CMS 类型（案例 / 新闻 / 操作日志）此前在**页面里手写**：`apiClient.getCases()`
+ * 的返回是 `ApiResponse<PageResponse<unknown>>`，页面用 `as CaseItem[]` 把断点补回来——
+ * 于是后端 `CaseResponse` 改一个字段名，`tsc` 全绿，运营看到的是空白列或 `undefined`。
+ * 类型在 client 边界断掉之后，"手写类型 + 断言"让漂移变成静默的。
+ *
+ * 必填名单只列**页面按非空使用**的键（`sector` 要拿去做 `SECTOR_LABELS` 索引、
+ * `sortOrder` 要参与排序、`createdAt` 直接渲染）；`image` 保持契约的可空原样，
+ * 取值一律 `?? ''`。`version` 是乐观锁令牌，编辑时整对象回传，保持可选。
+ */
+export type CaseItem = Omit<
+  Contract<Schemas['CaseResponse'], 'id' | 'sector' | 'status' | 'sortOrder' | 'createdAt'>,
+  'translations'
+> & {
+  translations: Record<string, CaseTranslationEntry>;
+};
+
+/** 新闻条目。必填名单口径同 `CaseItem`（多一个 `featured`：卡片徽章要判真假）。 */
+export type NewsItem = Omit<
+  Contract<Schemas['NewsResponse'], 'id' | 'category' | 'status' | 'featured' | 'sortOrder' | 'createdAt'>,
+  'translations'
+> & {
+  translations: Record<string, NewsTranslationEntry>;
+};
+
+/**
+ * 操作日志条目（`GET /api/admin/logs` 的 `content[]`）。
+ *
+ * 只补三个必填：`id`（列表 key）、`action`（`ACTION_LABELS` 索引）、`createdAt`（直接渲染）。
+ * `targetType` 也补上：日志页拿它做 `TARGET_LABELS` 的索引，可选类型在那里是编译错误，
+ * 而每条审计记录都必然带目标类型（`LOGIN`/`REGISTER` 记 `USER`）。
+ * `operatorName`/`targetName`/`detail`/`ip` 等保持契约的可选性——它们在不同动作下**真的可能缺**，
+ * 补成必填就是假声明（页面对它们一律 `?? '—'`）。
+ */
+export type OperationLogEntry = Contract<
+  Schemas['OperationLogResponse'],
+  'id' | 'action' | 'createdAt' | 'targetType'
+>;
+
+/**
  * 编译期断言：`tsc --noEmit` 会检查（`vitest run` **不做**类型检查，所以这类断言不能只写在测试里）。
  * 用法：`type _X = AssertTrue<IsAssignable<A, B>>`。
  */

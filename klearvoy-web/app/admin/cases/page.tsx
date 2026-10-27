@@ -14,27 +14,15 @@ import {
   type CaseForm,
 } from '@/lib/case-form-mapping';
 import { adminText, adminTextMuted } from '@/lib/admin-theme';
-import type { CaseTranslationEntry } from '@/lib/contract';
+import type { CaseItem } from '@/lib/contract';
 
 /**
- * 案例条目（列表响应形状）。
+ * 案例条目（列表响应形状）来自 `lib/contract.ts#CaseItem`——**不在页面里手写**。
  *
- * ⚠️ **不再手写扁平双语字段**（`title`/`titleEn`/`description`/`descriptionEn`）：这些字段
- * 在后端 DTO 里已随 B11 迁到 `translations`（一行一语言）。此前列表用 `as CaseItem[]` 关掉了
- * 类型检查，于是手写类型里的旧字段名不会报错、运行时读到 `undefined`。现在字段来自契约收窄
- * 类型 `CaseTranslationEntry`，写错字段名会直接是编译错误。
+ * ⚠️ 这里曾有一段 11 行的本地 `interface CaseItem`：`apiClient.getCases()` 当时返回
+ * `PageResponse<unknown>`，页面用 `as CaseItem[]` 把断点补回来。于是后端 `CaseResponse`
+ * 改一个字段名，`tsc` 全绿、运营看到空白列。类型现在由契约收窄一次，断言随之删掉。
  */
-interface CaseItem {
-  id: number;
-  sector: string;
-  image: string | null;
-  status: string;
-  sortOrder: number;
-  createdAt: string;
-  translations: Record<string, CaseTranslationEntry>;
-  /** 乐观锁版本号（OP-49）：编辑时整对象回传，后端比对不一致即 409。 */
-  version?: number;
-}
 
 /** 弹窗表单状态：非译文字段 + 10 语言译文模型 + 只读原始译文（面板徽章用）。 */
 interface CaseFormState {
@@ -69,7 +57,7 @@ export default function AdminCases() {
       const r = await apiClient.getCases(page, 20);
       if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
       return {
-        items: (r.data.content as CaseItem[] | undefined) ?? [],
+        items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
       };
     },
