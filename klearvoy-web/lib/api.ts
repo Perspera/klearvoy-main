@@ -389,6 +389,33 @@ export type TranslationGenerationResult = Schemas['TranslationGenerationResponse
 /** 四实体类型（与后端 `TranslationEntityType` 的 code 对齐）。 */
 export type TranslationEntityType = 'product' | 'series' | 'news' | 'case';
 
+/**
+ * 带 HTTP 状态码的 API 错误。
+ *
+ * ⚠️ 存在的理由：`handleResponse` 已经把后端错误码翻成当前语言、再 `throw new Error(message)`，
+ * 但裸 `Error` **不携带状态码**，于是调用方无法区分「会话过期（401）」「乐观锁冲突（409）」
+ * 「字段校验失败（400）」。`lib/useAdminFetch.ts` 接住后只能统一换成一句"获取某某失败"，
+ * 全站因此**没有一处 401 分支**：cookie 到期后用户看到的是"获取失败"，而不是"登录已过期，
+ * 请重新登录"——他得自己想到刷新页面才会被踢到 `/login`。
+ *
+ * 只**加维度**、不改语义：`message` 仍是那条已翻译的文案（保持 `Error` 的既有契约），
+ * 状态码另走 `status`。这样 10 语言站点不会因为后端 `description` 是英文而语言回退，
+ * 也不必去改 `useAdminFetch` 那条"`error` 由调用方给文案"的正确契约。
+ *
+ * `code` 是后端返回的**原始错误码**（如 `VERSION_REQUIRED`），未翻译——要做分支判断时
+ * 用它比拿 `message` 做字符串比对可靠（后者会随译文改字而静默失效）。
+ */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 class ApiClient {
   private getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {};
@@ -431,7 +458,9 @@ class ApiClient {
     try {
       data = await response.json();
     } catch {
-      throw new Error(this.translateErrorCode('INVALID_RESPONSE'));
+      // 非 JSON 响应（网关错误页、反向代理 502 HTML…）也要带上状态码：
+      // 否则调用方连"这是 500"都拿不到，只能显示一句通用文案。
+      throw new ApiError(this.translateErrorCode('INVALID_RESPONSE'), response.status);
     }
     if (!response.ok) {
       const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
@@ -457,7 +486,7 @@ class ApiClient {
         }
         body.data = translatedData;
       }
-      throw new Error(message);
+      throw new ApiError(message, response.status, rawMessage ?? undefined);
     }
     return data as ApiResponse<T>;
   }
