@@ -397,8 +397,10 @@ prune_backups() {
 # ⚠️ 只删文件与目录、不跟随符号链接（`rm -rf --` 对符号链接只删链接本身），且逐条 log 出来 ——
 #    删除是不可逆动作，宁可日志啰嗦。
 # 目录不存在 / 什么都没匹配到：静默 return 0（首次部署本来就没有历史副本）。
+# ⚠️ 但"有东西要删却没删掉"**必须 return 1**：两者都是"没删任何东西"，含义却相反 ——
+#    前者是正常，后者是磁盘/权限已出问题。混成一个返回码，就等于把后者也报成正常。
 prune_rollback_slots() {
-  local dir="$1" pattern="$2" label="$3" stale
+  local dir="$1" pattern="$2" label="$3" stale failed=0
   # ⚠️ 这段**不能**把 `(( DRY_RUN )) && { log ...; return 0; }` 当作函数收尾（下面用 if 分流）。
   #    `set -e` 不会因为 `&&` 列表的左操作数失败而退出，但**整个列表的退出码**是调用点的退出码；
   #    本函数末条语句若是那个列表，非 DRY_RUN 时函数就返回 1 —— 而它是在 `deploy_backend` /
@@ -417,8 +419,21 @@ prune_rollback_slots() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     log "  rm $(basename "$f")"
-    rm -rf -- "$f"
+    # ⚠️ 必须看 rm 的返回码。删不掉还 `return 0` 就是**静默假装清理成功**：槽位会一直累积
+    #    到磁盘撑满，而那时报出来的错会落在完全不相干的地方（cp 失败 / mv 半截 / 服务起不来），
+    #    根本追不回「是清理没做成」。2026-10-27 本机实测过这条路径：safe-delete 垫片拒绝
+    #    `C:\` 中间盘符 ⇒ rm rc=1、目录留着、函数照样返回 0，测试只表现为「计数比期望多」，
+    #    看不出根因。
+    if ! rm -rf -- "$f"; then
+      err "❌ 删除失败：$(basename "$f") —— 槽位会继续累积"
+      failed=1
+    fi
   done <<<"$stale"
+  if (( failed )); then
+    err "旧${label}槽位清理未全部完成（${dir}）。常见原因：磁盘满 / 目录属主变更 / 只读挂载。"
+    err "**别继续发版**：下一步要写入的正是这个分区。先 df -h 与 ls -ld \"${dir}\" 排查。"
+    return 1
+  fi
   return 0
 }
 
@@ -910,7 +925,10 @@ deploy_backend() {
     cp -f "${APP_DIR}/${JAR_NAME}" "$prev_jar"
     cp -f "${APP_DIR}/${JAR_NAME}" "${BACKUP_DIR}/${JAR_NAME}.${DEPLOY_TS}"
     log "已留底：$(basename "$prev_jar") + backup/$(basename "$JAR_NAME").${DEPLOY_TS}"
-    prune_rollback_slots "$BACKUP_DIR" "${JAR_NAME}.*" "后端 jar"
+    # ⚠️ `|| die`：此处**尚未停服**，清理失败就中止是最便宜的时机。
+    #    若放过去，后面 cp/mv/启服务会一个个失败，而根因（槽位删不掉）不会出现在任何一条报错里。
+    prune_rollback_slots "$BACKUP_DIR" "${JAR_NAME}.*" "后端 jar" \
+      || die "旧 jar 槽位清理失败（见上）—— 已中止，服务未停"
   else
     warn "现网还没有 ${JAR_NAME}（首次部署），无 jar 可留底"
   fi
@@ -1070,7 +1088,10 @@ deploy_frontend() {
       run mkdir -p "$ROLLBACK_DIR"
       run cp -a "${WEB_DIR}/.next" "${ROLLBACK_DIR}/.next.${DEPLOY_TS}"
       log "已留历史副本：${ROLLBACK_DIR}/.next.${DEPLOY_TS}"
-      prune_rollback_slots "$ROLLBACK_DIR" ".next.[0-9]*" "前端构建产物"
+      # ⚠️ `|| die`：下面紧接着 cp -a 整个 .next（数十 MB 起）—— 磁盘真满的话
+      #    会在中途失败并留下半坏状态，比在这里停下贵得多。
+      prune_rollback_slots "$ROLLBACK_DIR" ".next.[0-9]*" "前端构建产物" \
+        || die "旧前端构建产物槽位清理失败（见上）—— 已中止"
     fi
   fi
   rm -rf "$bak_dir"
