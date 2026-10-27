@@ -1,0 +1,5 @@
+# 模拟 sshd 主配置。真实 Ubuntu 上这里有一行 `Include /etc/ssh/sshd_config.d/*.conf`，
+# 加固 drop-in 全部落在那个目录里。
+Include /etc/ssh/sshd_config.d/*.conf
+PasswordAuthentication no
+PermitRootLogin prohibit-password
