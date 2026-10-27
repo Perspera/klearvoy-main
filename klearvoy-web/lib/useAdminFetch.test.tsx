@@ -3,6 +3,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { useAdminFetch } from './useAdminFetch';
+import { ApiError } from './api';
 
 /**
  * `useAdminFetch` 守卫（OP-12）。
@@ -73,6 +74,16 @@ function MutateHarness({ load }: { load: () => Promise<{ items: string[] }> }) {
       <span data-testid="state">{loading ? 'loading' : JSON.stringify(data)}</span>
       <button onClick={() => mutate((prev) => ({ items: [...prev.items, 'patched'] }))}>patch</button>
     </div>
+  );
+}
+
+/** 状态码维度：`error` 与 `errorCode` 并存，互不覆盖。 */
+function CodeHarness({ load }: { load: () => Promise<string> }) {
+  const { error, errorCode } = useAdminFetch(load, [], '获取列表失败');
+  return (
+    <span data-testid="code">
+      {errorCode}|{error}
+    </span>
   );
 }
 
@@ -180,5 +191,28 @@ describe('useAdminFetch', () => {
 
     fireEvent.click(screen.getByText('patch'));
     expect(screen.getByTestId('state').textContent).toBe('{"items":["a","patched"]}');
+  });
+
+  it('HTTP 失败时 errorCode 带上状态码，而 error 仍是调用方给的文案', async () => {
+    const d = deferred<string>();
+    render(<CodeHarness load={() => d.promise} />);
+
+    await act(async () => {
+      d.reject(new ApiError('版本号缺失', 409, 'VERSION_REQUIRED'));
+    });
+    // 两个维度并存：状态码可用于分支（409 → 提示先刷新），文案仍是页面自己的那句。
+    // 这条用例的存在意义是钉住「不许把 error 换成 err.message」——那样会破坏
+    // `error` 的既有契约，并让 10 语言站点显示后端英文原文。
+    expect(screen.getByTestId('code').textContent).toBe('409|获取列表失败');
+  });
+
+  it('非 HTTP 失败（网络中断）的 errorCode 是 0，不冒充某个状态码', async () => {
+    const d = deferred<string>();
+    render(<CodeHarness load={() => d.promise} />);
+
+    await act(async () => {
+      d.reject(new TypeError('Failed to fetch'));
+    });
+    expect(screen.getByTestId('code').textContent).toBe('0|获取列表失败');
   });
 });
