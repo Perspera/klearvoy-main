@@ -348,8 +348,11 @@ else
   eq "头部末行是闭合横幅" "$(sed -n "${banner_line}p" "$SCRIPT" | grep -cE '^# =+$')" "1"
   # 再断言 usage 打出来的**最后一行有内容的注释**就是 banner_line 上面那行 ——
   # 这样既钉住"没截断"，也钉住"没少打最后一条说明"（`usage_lines >= 20` 只能证明没截断）。
+  # ⚠️ 比的是**文本**、不是行数：早先写成 `grep -c .`（内容行计数 44）去比 `$content_end`
+  #    （行号 52），两个量纲不同，永远不可能相等 —— 这条曾长期假红。
   eq "usage 末条内容 == 横幅上一行" \
-    "$(usage | grep -vE '^=*$' | grep -c .)" "$content_end"
+    "$(usage | grep -vE '^=*$' | grep . | tail -1)" \
+    "$(sed -n "${content_end}p" "$SCRIPT" | sed 's/^# \{0,1\}//')"
   usage_lines="$(usage | grep -c .)"
   if (( usage_lines >= 20 )); then
     echo "  ok   usage 输出 ${usage_lines} 行（非空、未截断）"
@@ -451,8 +454,11 @@ mkdir -p "$MAINT_DIR"
 #   ⚠️ 这里**不能**用 `MAINT_ALLOW_NONROOT=0 cmd_maintenance` 前缀写法（那个赋值在函数体内
 #   看不见），必须显式 unset —— 未设时 `${MAINT_ALLOW_NONROOT:-0}` 取默认 0 = 不放行。
 if (( EUID != 0 )); then
+  # ⚠️ 必须再套一层内层子 shell：cmd_maintenance 走 die() → exit 1，会直接结束
+  #    `$( ... )` 这个命令替换的 shell，`echo $?` 根本没机会执行 ⇒ 实测拿到空串
+  #    （不是 1）。与上面 env_require 那几条同一个坑。
   eq "非 root 且未开逃生门 → 被拒绝" \
-     "$(unset MAINT_ALLOW_NONROOT; cmd_maintenance status >/dev/null 2>&1; echo $?)" "1"
+     "$(unset MAINT_ALLOW_NONROOT; ( cmd_maintenance status ) >/dev/null 2>&1; echo $?)" "1"
 else
   echo "  skip 当前是 root，跳过「非 root 被拒绝」断言"
 fi
@@ -462,7 +468,9 @@ export MAINT_ALLOW_NONROOT=1
 # status：初始应是关闭
 out="$(cmd_maintenance status 2>&1)"
 eq "初始 status 报关闭" "$(grep -c '维护态：关闭' <<<"$out")" "1"
-eq "status 会打印标记文件路径" "$(grep -c "$MAINT_FLAG" <<<"$out")" "1"
+# ⚠️ 用 `grep -cF`（固定串）：$MAINT_FLAG 在 Windows 下形如 C:\Users\...\maintenance.flag，
+#    不加 -F 时 `\U \P \A` 会被当成 BRE 转义 ⇒ 明明打印了也匹配 0 条（假红）。
+eq "status 会打印标记文件路径" "$(grep -cF "$MAINT_FLAG" <<<"$out")" "1"
 eq "status 提示维护页缺失" "$(grep -c '缺失' <<<"$out")" "1"
 
 # off：本来就是关的，应**幂等返回 0**、且不报错
@@ -1050,8 +1058,13 @@ eq "list_rollback_slots 对空目录不报错（静默 return 0）" "$?" "0"
 #    裸 grep 会把注释算成命中（"会误报的守卫迟早被关掉"那条坑）。
 eq "deploy_backend 部署时清理后端 jar 槽位" \
    "$(fn_code deploy_backend | grep -c 'prune_rollback_slots "\$BACKUP_DIR" "\${JAR_NAME}\.\*"')" "1"
+# ⚠️ 期望的模式是 `.next.[0-9]*`（**数字锚点**），不是 `.next.*`：后者会连 `.next.bak`
+#    一起命中，而 `.next.bak` 是 rollback_frontend 唯一认的回滚退路。本文件上面那条
+#    "坏模式 .next.* 会误删 .next.bak（反例成立）"已经实测钉死了这件事。
+#    这两条守卫曾长期按 `.next.*` 断言 —— 源码后来加固成数字锚点，守卫没跟着改，
+#    于是"钉安全属性"的断言反而在要求不安全的写法（长期假红，且方向是错的）。
 eq "deploy_frontend 部署时留前端历史副本并清理槽位" \
-   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\*"')" "1"
+   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\[0-9\]\*"')" "1"
 eq "rollback_backend 在 .prev 缺失时列出可用槽位（而不是只喊『请人工处理』）" \
    "$(fn_code rollback_backend | grep -c 'list_rollback_slots')" "1"
 eq "rollback_frontend 在 .next.bak 缺失时列出可用槽位" \
@@ -1060,8 +1073,8 @@ eq "rollback_frontend 在 .next.bak 缺失时列出可用槽位" \
 #    `ls ${JAR_NAME}*` 会把**正在使用的** jar 也算成历史副本，清理时删掉当前版本。
 eq "清理模式带分隔点，不吞当前版本（deploy_backend）" \
    "$(fn_code deploy_backend | grep -c 'JAR_NAME}\.\*')" "1"
-eq "清理模式带分隔点，不吞 .next.bak（deploy_frontend）" \
-   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\*"')" "1"
+eq "清理模式用数字锚点，不吞 .next.bak（deploy_frontend）" \
+   "$(fn_code deploy_frontend | grep -c 'prune_rollback_slots "\$ROLLBACK_DIR" "\.next\.\[0-9\]\*"')" "1"
 
 # ── expand-contract 指引：拒绝信息里必须给出"不用加旗标"的出路 ───────────────
 # 只拦不导 ⇒ 操作者被训练成"出事就加 --allow-destructive"，安全门退化成形式。
