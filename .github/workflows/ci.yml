@@ -316,7 +316,7 @@ jobs:
       # verify-migrations.sh 与另两个脚本同档（-S warning）：它同样"只在关键时刻被真人跑一次"，
       # 而非每日执行 —— 这类脚本的缺陷最容易一路潜伏到最贵的时刻。
       - name: shellcheck（-S warning）
-        run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh scripts/verify-migrations.sh
+        run: shellcheck -S warning deploy/release.sh deploy/harden-server.sh deploy/audit/ssh-match-scan.sh scripts/verify-migrations.sh
 
       # release.ps1 的**语法**门禁。下面两个 check-ps-*.mjs 自述是启发式（自己按括号配平 / 正则
       # 扫源码，**不引 PowerShell 解析器**），`bash -n` 又只覆盖 .sh —— 于是 `deploy/release.ps1`
@@ -361,6 +361,13 @@ jobs:
       # drop-in 内容 / usage 行范围）。真机步骤（useradd/systemctl/sshd -t/ufw）不在 CI 内，见 deploy/README.md。
       - name: harden-server.sh 纯逻辑单测
         run: bash deploy/tests/harden-server-lib.test.sh
+
+      # SSH `Match` 块静态扫描器：`sshd -T -C` 没有 group= 维度 ⇒ `Match Group` 对任何 -C 都
+      # 不可见，只能静态扫。**这条守卫自己假绿 = 整条链没有兜底**，所以用例用 fixture 钉住了它
+      # 历史上两次真假绿（大写模式匹配 / 只扫主配置漏掉 sshd_config.d），并做过四步变异验红。
+      # 纯离线：读 `deploy/tests/fixtures/sshd/`，不碰真机 /etc/ssh，也不需要 root。
+      - name: ssh-match-scan 行为单测
+        run: bash deploy/tests/ssh-match-scan.test.sh
 
       # 本 job 里唯一的 node 步骤就是下面那个守卫：把版本显式钉住，不去赌 runner 镜像
       # 恰好预装了 node（`web` / `docs` 两个 job 也是这个写法）。
