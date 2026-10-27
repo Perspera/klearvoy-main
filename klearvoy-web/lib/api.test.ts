@@ -224,6 +224,38 @@ describe('handleResponse：错误信息回落链', () => {
   });
 });
 
+describe('handleResponse：失败要带得出状态码（ApiError）', () => {
+  /**
+   * ⚠️ 为什么单独立一组：错误文案是**已翻译的短句**，里面没有、也不该有状态码。
+   * 裸 `Error` 抛出去之后，`useAdminFetch` 只能统一显示"获取某某失败"——
+   * 会话过期（401）与乐观锁冲突（409）在界面上完全同形，用户无从自助。
+   * 这两条钉住"状态码真的带出来了"，而不是只钉住"文案对不对"。
+   */
+  it('JSON 错误体：status 与后端原始 code 都带出来（409 可判）', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      jsonResponse({ message: 'VERSION_REQUIRED' }, { ok: false, status: 409 }),
+    ));
+
+    const { apiClient, ApiError } = await loadApi();
+    const err = await apiClient.getCurrentUser().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(409);
+    // code 保留**未翻译**的原始错误码：拿它做分支比比对文案可靠（译文改字就静默失效）
+    expect((err as InstanceType<typeof ApiError>).code).toBe('VERSION_REQUIRED');
+  });
+
+  it('非 JSON 错误体（网关 HTML 页）：仍然带状态码，而不是丢成"未知失败"', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(brokenJsonResponse({ ok: false, status: 502 })));
+
+    const { apiClient, ApiError } = await loadApi();
+    const err = await apiClient.getCurrentUser().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(502);
+  });
+});
+
 describe('query 参数拼装', () => {
   it('category=all 不下发（"全部"是前端的空筛选，不是后端的分类值）', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: { content: [] } }));

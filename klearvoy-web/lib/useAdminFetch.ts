@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError } from './api';
 
 /**
  * 后台「进入页面即取数」的统一取数原语（OP-12）。
@@ -48,6 +49,15 @@ export interface AdminFetchResult<T> {
   data: T | null;
   loading: boolean;
   error: string;
+  /**
+   * 本次失败对应的 **HTTP 状态码**；`0` 表示"不是 HTTP 失败"（网络中断、超时、解析失败…）。
+   *
+   * ⚠️ 与 `error` 是**两个维度**，不是替代关系：`error` 仍是调用方给的本地化短句（各页文案不同），
+   * 这里只多给一个可判分支的数字。要区分"会话过期（401，该给重新登录 CTA）"与
+   * "乐观锁冲突（409，该提示先刷新再改）"就只能靠它——`lib/api.ts#handleResponse` 早把
+   * 后端错误码翻成了文案，文案里没有状态码，也不该有。
+   */
+  errorCode: number;
   setError: (message: string) => void;
   /** 重新取数：删除 / 保存成功后刷新列表，或错误横幅上的「重试」。 */
   reload: () => void;
@@ -66,6 +76,7 @@ export function useAdminFetch<T>(
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState(0);
   const [reloadToken, setReloadToken] = useState(0);
 
   // 最新闭包转存：effect 只依赖 depKey，不必（也不能）把 load 列进依赖。
@@ -88,12 +99,19 @@ export function useAdminFetch<T>(
       // 翻页时先回到 loading 态，且旧错误横幅随新请求消失。
       setLoading(true);
       setError('');
+      setErrorCode(0);
       try {
         const result = await loadRef.current();
         if (cancelled) return;
         setData(result);
-      } catch {
-        if (!cancelled) setError(failureMessage);
+      } catch (err) {
+        // ⚠️ `error` 的契约不变（仍是调用方给的 failureMessage，见文件头 JSDoc）；
+        //    状态码另走 errorCode —— 把 `error` 换成 `err.message` 会让 10 语言站点
+        //    把后端英文 `description` 直接显示给中文用户，那是另一种缺陷。
+        if (!cancelled) {
+          setError(failureMessage);
+          setErrorCode(err instanceof ApiError ? err.status : 0);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -111,5 +129,5 @@ export function useAdminFetch<T>(
     setData((prev) => (prev === null ? prev : updater(prev)));
   }, []);
 
-  return { data, loading, error, setError, reload, mutate };
+  return { data, loading, error, errorCode, setError, reload, mutate };
 }
