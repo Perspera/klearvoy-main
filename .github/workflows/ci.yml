@@ -282,7 +282,7 @@ jobs:
   # 真机步骤（scp/systemctl/sshd -t/nginx/certbot/mysql 建号…）不在此列——它们只能真机跑，
   # 见 deploy/README.md。
   deploy:
-    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 七个静态守卫)
+    name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 八个静态守卫)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -413,6 +413,23 @@ jobs:
         run: |
           node scripts/check-plan-verdict-contract.mjs --self-test
           node scripts/check-plan-verdict-contract.mjs
+
+      # 编排层两侧**选项集对等**。`release.sh` 与 `release.ps1` 是同一套上线流程的两份实现，
+      # 一处改了另一处没跟上就是"flag 写了、看起来生效了、其实没做"——本仓最不该有的形态。
+      # 真实案情：`--skip-backend` 在 sh 侧全链路修通了（plan 早退 + PLAN_SKIPPED + 部署分支），
+      # 而 ps1 的 `Invoke-PlanOnly` 仍在入口**硬拒** `-SkipBackend`，且 `Get-RemotePlan`
+      # 从不传 `--skip-backend` ⇒ 那条能力**经 ps1 一次也走不到**。
+      # 为什么此前十几个守卫一条都没发现：它们各自只读**单侧**文本（plan-verdict 只读 .sh、
+      # ps-* 只读 .ps1），没有任何一条在做跨文件比对。
+      # R1 ps1 传的 flag 必须被 sh `main()` 接受 / R2 sh 独有的必须在 SH_ONLY 登记理由
+      # （本次漂移方向恰好是「sh 有、ps1 没有」，只做 R1 单向堵不住）/ R3 白名单防腐
+      # （登记过的 flag 一旦 ps1 也开始传，就必须删登记）/ R0 防空转。
+      # ⚠️ ps1 侧只认「往远端命令串追加」的动作（`$remote` / `$a`），不是全文件扫 `--xxx`：
+      #    同一个文件里还有 `tsc --noEmit` / `npm ci --no-audit` / `certbot --webroot`。
+      - name: 编排队列两侧选项集对等（sh ↔ ps1 的 flag 漂移）
+        run: |
+          node scripts/check-orchestrator-parity.mjs --self-test
+          node scripts/check-orchestrator-parity.mjs
 
       # 凭据残留（OP-27 / A1 的真实教训）。2026-09-28 做 OSS AK 轮换时，卡住收尾的
       # **不是轮换本身**，而是散落的旧凭据副本：`/root/env.bak-*`（旧 AK 明文）、
