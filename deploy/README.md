@@ -229,12 +229,22 @@ CI 覆盖不到——CI 只跑 `bash -n` + `shellcheck -S warning` + `tests/hard
 | 3 | **防空转**：任何「计数相等」型断言必须配 `≥ 1` | 否则 `count(return) == count(return 0)` 在两者都为 0 时恒成立 |
 | 4 | 值域**四值**：`机械：<模板>` / `人工：<理由>` / `未判` / 空白（违规） | 只判「空白=违规」时，「人工还没判」没有取值可用，会被迫填一个假的机械命令 |
 
-**`do_firewall` 恒返回 0 的充分条件**（三条同时成立；缺一条就能被绕过）：
+**`do_firewall` 恒返回 0 的判据只有「单向」形态**（2026-10-27 实测修正：先前写的
+「末语句必须是顶格 `return 0`」**是错的**，会把恒返回 0 的函数判成红，已删）：
 
-① 体内无 `return <非 0>`、无 `die`、无 `exit`；② **`return` 计数 ≥ 1**；
-③ 函数体**末语句**是**顶格** `return 0`（不在任何 `if` / 循环内）。
-②③ 缺一即不成立：`do_firewall(){ grep -q x /nonexistent; }`（无 return，落下来返回 1）与
-`do_firewall(){ …; false; }`（末语句是 `false`）都能骗过只数 `return` 的版本。
+```bash
+awk '/^do_firewall\(\)/,/^}$/' deploy/harden-server.sh \
+  | grep -cE 'return[[:space:]]+[1-9]|(^|[[:space:];])die[[:space:]]|(^|[[:space:];])exit[[:space:]]'
+# 期望 0。命中 ⇒ 确定**不是**恒返回 0（转红）；未命中 ⇒ **未判**，不得读成「恒返回 0」。
+```
+
+为什么不给双向判据 —— `恒返回 0` 是**执行**属性，源码结构判不了。实测三个恒返回 0 的函数
+末语句都不是 `return 0`：`f1(){ if false; then return 0; fi; }`（末语句 `fi`）、
+`f4(){ if true; then return 0; fi; }`、`f5(){ case 1 in 1) return 0;; esac; }`（末语句 `esac`）。
+反向同样不成立：`f2(){ grep -q x /nonexistent; }` 返回 2、`f3(){ if false; then echo x; fi; false; }`
+返回 1，两者都没有 `return 0`。
+
+🔴 **凡只能判红的机械判据，值里必须标「单向」** —— 否则读的人会把「没命中」当成「已确认」。
 
 ⚠️ 本表每一条都在 2026-10-27 对着源码核过（`SystemMainPID` 这类**不存在**的缺陷曾被误登记、已删）。
 转述别人的结论前先 `grep` 一遍 —— 一张混了假条目的缺陷表，会让真条目也失去可信度。
