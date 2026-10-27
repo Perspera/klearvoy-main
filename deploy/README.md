@@ -16,10 +16,11 @@
 |---|---|---|
 | 日常上线（每次） | 本地 `./deploy/release.ps1 deploy`，服务器侧 `release.sh deploy` | 维护中 |
 | 重建机器 / 首次部署 | 服务器上 `release.sh init` | 维护中。它与 `release.sh` 共享变量，`deploy/tests/release-lib.test.sh` 能单测 |
-| 首次安全加固（A2） | `deploy/harden-server.sh` | **一次性、已完成、不再维护**。重建机器时可照它做，但**只归档不删除**——删了会缺 SSH 加固那一步 |
+| 首次安全加固（A2） | `deploy/harden-server.sh` | **冻结（仅重建时照做；止血批例外）**。加固本身 2026-10-05 已完成、**不重跑**；但**判据逻辑**在 2026-10-27 的止血批里被改过（`check` 判定进返回码、目标态改 5 键派生、回滚由 `rm` 改 `mv`）⇒ 它既不是「维护中」也不是「不再维护」，是**第三种状态**。**只归档不删除**——删了会缺 SSH 加固那一步。⚠️ `check` 是**单向门禁**：只证明「不达标」，不证明「达标」（覆盖范围见文末「已知缺陷」） |
+| 审计 SSH `Match` 块 / 认证面 | `deploy/audit/ssh-match-scan.sh` | **维护中**，由 `deploy/tests/ssh-match-scan.test.sh` 守着。**只读**，生产上直接跑 |
 | 想看步骤与原理 | [部署手顺](../docs/handbook/部署手顺.md) §1~§4 | 系统初始化的**唯一人读版本** |
 
-一句话：**跑用 `init`，读用手顺，`harden-server.sh` 只留作参考。** 三份都不新增功能——
+一句话：**跑用 `init`，读用手顺，`harden-server.sh` 只留作参考。** 重建类脚本都不新增功能（**审计类的 `deploy/audit/ssh-match-scan.sh` 不在此列**：只读、维护中、有单测与 CI）——
 一年重建一次机器的操作序列，维护第二遍就是纯亏损（`cmd_init` 与 nginx 模板的关系已经要靠
 `scripts/check-nginx-template.mjs` 来守，正是「同一份配置写两遍」的派生成本）。
 
@@ -185,7 +186,7 @@ deploy/harden-server.sh harden                # 真正执行（每步都要 y �
 |---|---|---|
 | `user` | `useradd -r -s /usr/sbin/nologin klearvoy` + `chown -R klearvoy:klearvoy /opt/klearvoy` | `id -u klearvoy` 已存在则跳过 |
 | `systemd` | 用仓库模板替换 `klearvoy-backend.service` + `daemon-reload` + `restart` + **核验 MainPID 属主确实是 klearvoy** + readiness | 现网单元与模板逐字节一致则跳过 |
-| `ssh` | 写 `sshd_config.d/01-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → **判定生效值** → `reload`，并删掉历史 `99-` 前缀文件 | drop-in 内容一致则跳过 |
+| `ssh` | 写 `sshd_config.d/01-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → **逐键判定生效值** → `reload`，并删掉历史 `99-` 前缀文件。判定键集由 `dropin_expect()` **从 drop-in 内容派生**（5 项），不手抄 | drop-in 内容一致则跳过 |
 | `firewall` | **只核对 + 提示**（Vultr 组在云边缘，服务器内读不到）；加 `--public-ip <IP>` 时尽力探测 8080/3000 的对外可达性 | 只读 |
 
 **安全设计（别为"跑通"删掉）**：
@@ -203,3 +204,25 @@ deploy/harden-server.sh harden                # 真正执行（每步都要 y �
 
 ⚠️ **真机依赖**：`useradd` / `chown` / `systemctl` / `sshd` / `ufw` / `nc` 这几行**只能在真机跑**，
 CI 覆盖不到——CI 只跑 `bash -n` + `shellcheck -S warning` + `tests/harden-server-lib.test.sh` 的纯逻辑单测。
+
+## 已知缺陷（**明确不在本批修，单开一项**）
+
+`harden-server.sh` 已标「一次性、不再维护」，下列问题是**既有的**，2026-10-27 复核时确认存在但
+**刻意不动**（本批只修了与「判据宽度」直接相关的那一处，理由见《部署手顺》修订记录 v2.13）：
+
+| 位置 | 问题 | 为什么本批不修 |
+|---|---|---|
+| `check_ssh_key_present()` | 只认行首是 `ssh-`/`ecdsa-`/`sk-` 的行 ⇒ **带 options 的钥匙**（`from=`/`command=`）与 `cert-authority` 行一律漏算 ⇒ 真机误 `die` | 修它会改变「拒绝执行」的触发面，需单独验证 |
+| `do_firewall()` | 恒 `return 0` 且无断言 ⇒ `harden --only firewall` 永远成功；Vultr 组在云边缘，服务器内**不可观测** | 它本质不可判定，做成门禁会变假绿；已在 `check` 的覆盖范围声明里写明「不覆盖」 |
+| `cmd_check` 的 readiness | `systemd` 项的 readiness 检查 `curl` 失败也 `return 0` | 与 SSH 面无关 |
+| `check_ssh_key_present` 的 `--allow-ssh-without-key` | 该逃生门把方向推向 **fail-open** | 改默认值属行为变更，需单独评估 |
+
+🔴 **本表没有自动守卫**：复核需要逐条人工判定（例如「`do_firewall` 正文里没有任何命令能失败」这条写不成一行 grep）。**别把「已登记」读成「已守住」。**
+（曾考虑给每行加「复核命令」列 —— 不做：命令写在表里没人跑，只是把「凭记忆判条目」换成「凭记忆写命令」，反而生产假验证。要做得对，得再加一条解析并执行该列的守卫，属下一批。）
+
+⚠️ 本表每一条都在 2026-10-27 对着源码核过（`SystemMainPID` 这类**不存在**的缺陷曾被误登记、已删）。
+转述别人的结论前先 `grep` 一遍 —— 一张混了假条目的缺陷表，会让真条目也失去可信度。
+
+**这几项的共同点**：都不是「安全面开着」而是「命令报了不该报的结论」。修它们的正确方式是
+**单开一批 + 各自配一条行为化用例**，而不是在止血批里顺手改——顺手改最容易把「已知会误报」
+变成「已知会误报、且没人记得为什么」。
