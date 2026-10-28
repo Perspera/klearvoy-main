@@ -100,14 +100,18 @@ has "PermitRootLogin 在" "$(sshd_active_directives "$sshd")" "permitrootlogin y
 eq "无关键不抽"        "$(sshd_active_directives "$sshd" | grep -c 'x11forwarding')" "0"
 eq "文件不存在返回空"  "$(sshd_active_directives "$TMP/nope" | wc -l | tr -d ' ')" "0"
 
-echo "== render_sshd_dropin：内容口径 =="
+echo "== render_sshd_dropin：内容口径（2026-10-28 改为 密码+密钥双开） =="
 dp="$(render_sshd_dropin)"
-has "关密码登录"        "$dp" "PasswordAuthentication no"
-has "关键盘交互"        "$dp" "KbdInteractiveAuthentication no"
-has "root 仅密钥"       "$dp" "PermitRootLogin prohibit-password"
+has "开密码登录"        "$dp" "PasswordAuthentication yes"
+has "开键盘交互"        "$dp" "KbdInteractiveAuthentication yes"
+has "root 允许密码登录" "$dp" "PermitRootLogin yes"
 has "关空密码"          "$dp" "PermitEmptyPasswords no"
 has "放行公钥"          "$dp" "PubkeyAuthentication yes"
-eq "不含 PasswordAuthentication yes" "$(printf '%s\n' "$dp" | grep -c 'PasswordAuthentication yes')" "0"
+# 反向断言：这两个值一旦回潮，就说明有人把目标态悄悄改回「仅密钥」而没同步各处口径。
+eq "不再含 PasswordAuthentication no" "$(printf '%s\n' "$dp" | grep -cE '^PasswordAuthentication no$')" "0"
+eq "不再含 PermitRootLogin prohibit-password" "$(printf '%s\n' "$dp" | grep -c 'PermitRootLogin prohibit-password')" "0"
+# 双开的核心断言：密码通道与密钥通道必须**同时**在 —— 只关一边就是回归。
+eq "密码 + 密钥两条通道并存" "$(printf '%s\n' "$dp" | grep -cE '^(PasswordAuthentication yes|PubkeyAuthentication yes)$')" "2"
 
 echo "== drop-in 文件名前缀：必须排在 50-cloud-init 之前（2026-09-28 真机踩坑） =="
 # 背景：OpenSSH 规则是「第一个出现的值获胜」，drop-in 之间按**文件名字典序**加载。
