@@ -1026,8 +1026,12 @@ class ApiClient {
   }
 
   /**
-   * 生成机翻草稿。`force=false`（默认）：只填缺失/draft；`force=true`：连带重译 draft。
-   * 两者都**绝不覆盖 reviewed**（这些语言会出现在返回的 `skippedReviewed` 里）。
+   * 生成机翻草稿。
+   *
+   * ⚠️ **`force` 不改变目标集合**：`false` 与 `true` 都会「填缺失 + 重译 draft」，
+   * 已 `reviewed` 的语言一律跳过（会出现在返回的 `skippedReviewed` 里）。
+   * 参数只表达调用意图——UI 用它决定「生成机翻」与「强制重译」是否二次确认。
+   * 不要据此认为 `force=false` 会保留草稿：它同样会覆盖。
    *
    * <p>失败语义（前端要分文案展示，别笼统"操作失败"）：未启用 → 503
    * `TRANSLATION_NOT_CONFIGURED`；同实体并发 → 409；`lang` 不在白名单 → 400。

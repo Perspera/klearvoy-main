@@ -17,7 +17,11 @@ import { PRODUCT_FIELDS, PRODUCT_PRIMARY_FIELD, type ProductForm } from '@/lib/p
  * jsdom 而非浏览器：这里只断言结构、文案与回调，不涉及样式与真实渲染。
  */
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // window.confirm 的 spy 必须每次还原：残留的 mockReturnValue(false) 会让后续用例静默不更新模型
+  vi.restoreAllMocks();
+});
 
 const group = (lang: keyof typeof LANG_LABELS) =>
   screen.getByRole('group', { name: `${LANG_LABELS[lang]}（${lang}）` });
@@ -149,5 +153,63 @@ describe('TranslationsPanel', () => {
     );
     expect(within(group('ar')).getAllByRole('textbox')[0]!.getAttribute('dir')).toBe('rtl');
     expect(within(group('ru')).getAllByRole('textbox')[0]!.getAttribute('dir')).toBeNull();
+  });
+
+  it('清空已有译文行的主字段 → 二次确认；取消则不更新模型', () => {
+    const onChange = vi.fn<(next: ProductForm) => void>();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(
+      <TranslationsPanel
+        fields={PRODUCT_FIELDS}
+        primaryField={PRODUCT_PRIMARY_FIELD}
+        value={{ ru: { name: 'Русский', description: 'Описание' } }}
+        onChange={onChange}
+        sourceTranslations={{
+          ru: { name: 'Русский', description: 'Описание', reviewStatus: 'reviewed' },
+        }}
+      />,
+    );
+    fireEvent.change(within(group('ru')).getAllByRole('textbox')[0]!, { target: { value: '' } });
+
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    // 取消 = 不调用 onChange，输入框保持原值（受控组件由 value 决定）
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('清空已有译文行的主字段 → 确认后正常更新模型', () => {
+    const onChange = vi.fn<(next: ProductForm) => void>();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(
+      <TranslationsPanel
+        fields={PRODUCT_FIELDS}
+        primaryField={PRODUCT_PRIMARY_FIELD}
+        value={{ ru: { name: 'Русский', description: 'Описание' } }}
+        onChange={onChange}
+        sourceTranslations={{
+          ru: { name: 'Русский', description: 'Описание', reviewStatus: 'reviewed' },
+        }}
+      />,
+    );
+    fireEvent.change(within(group('ru')).getAllByRole('textbox')[0]!, { target: { value: '' } });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0].ru!.name).toBe('');
+  });
+
+  it('新增语言（没有原译文行）清空主字段不弹确认', () => {
+    const onChange = vi.fn<(next: ProductForm) => void>();
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    render(
+      <TranslationsPanel
+        fields={PRODUCT_FIELDS}
+        primaryField={PRODUCT_PRIMARY_FIELD}
+        value={{ ru: { name: 'Русский', description: '' } }}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.change(within(group('ru')).getAllByRole('textbox')[0]!, { target: { value: '' } });
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
