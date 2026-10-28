@@ -148,7 +148,25 @@ export default function TranslationsPanel({
                   const required = isRequiredLang && field.key === primaryField;
                   const handleChange = (
                     event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
-                  ) => onChange(withField(value, lang, field.key, event.target.value, fields));
+                  ) => {
+                    const next = event.target.value;
+                    // 清空「已有译文行」的主字段 = 保存时删掉该语言整行（后端 applyUpsert 的语义）。
+                    // 这是不可撤销的：保存后该语言的所有字段（含描述/正文）一起消失。
+                    // 只在「从非空变空」时确认一次，避免输入过程中反复弹窗；新增行没有可删的东西，不弹。
+                    if (
+                      field.key === primaryField &&
+                      !isBlank(row[field.key]) &&
+                      isBlank(next) &&
+                      hasRow &&
+                      !isProtected &&
+                      !window.confirm(
+                        `清空「${LANG_LABELS[lang]}」的主字段，保存时会删除该语言的整行译文（含其它字段）。确定继续？`,
+                      )
+                    ) {
+                      return;
+                    }
+                    onChange(withField(value, lang, field.key, next, fields));
+                  };
 
                   return (
                     <div key={field.key}>
