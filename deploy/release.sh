@@ -368,7 +368,56 @@ db_backup() {
     return 1
   fi
   log "备份完成：$(basename "$out")（$((size / 1024)) KB，已验收尾标记）"
+  # S5：本地备份已验收，再尽力传一份到私有桶（失败只 warn，不阻断发版）。
+  upload_backup_to_oss "$out"
   printf '%s' "$out"
+}
+
+# 备份异地（S5）：把 dump 上传到**私有桶**的 backup/ 前缀。
+#
+# 为什么用私有桶：dump 含全部业务数据与用户邮箱，公共读桶等于把整库泄露到公网。
+# 为什么失败只 warn：本地备份此时已通过退出码 + 收尾标记双重验收，异地副本是**加固**
+#   而不是**前提**；因为 OSS 网络抖动阻断一次发版不划算。
+# 为什么脚本不删旧对象：删除是不可逆的，而 OSS 的**生命周期规则**是桶级声明——
+#   给 backup/ 前缀配「7 天过期」一次生效、长期可靠；脚本删错无法恢复。
+upload_backup_to_oss() {
+  local file="$1"
+  [[ -n "$file" && -f "$file" ]] || { warn "备份文件不存在，跳过异地副本"; return 0; }
+  local bucket endpoint ak sk
+  bucket="$(env_get OSS_PRIVATE_BUCKET_NAME || true)"
+  endpoint="$(env_get OSS_ENDPOINT || true)"
+  ak="$(env_get OSS_ACCESS_KEY_ID || true)"
+  sk="$(env_get OSS_ACCESS_KEY_SECRET || true)"
+  if [[ -z "$bucket" || -z "$endpoint" || -z "$ak" || -z "$sk" ]]; then
+    warn "未配置私有桶或凭据，跳过备份异地副本（本地备份仍在 ${BACKUP_DIR}）"
+    return 0
+  fi
+
+  local object date ctype resource sts sign url code size
+  object="backup/$(basename "$file")"
+  date="$(date -u '+%a, %d %b %Y %H:%M:%S GMT')"
+  ctype="application/gzip"
+  resource="/${bucket}/${object}"
+  url="https://${bucket}.${endpoint}/${object}"
+  sts="PUT\n\n\n${ctype}\n${date}\n${resource}"
+  sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
+  if (( DRY_RUN )); then
+    log "[dry-run] 将上传备份 → ${url}"
+    return 0
+  fi
+
+  size="$(stat -c '%s' "$file" 2>/dev/null || echo 0)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 -X PUT \
+    -H "Date: ${date}" -H "Content-Type: ${ctype}" \
+    -H "Authorization: OSS ${ak}:${sign}" \
+    --data-binary "@${file}" "$url" || true)"
+  if [[ "$code" == "200" ]]; then
+    log "备份已上传私有桶：${url}（$((size / 1024)) KB）"
+    log "  保留 7 天依赖 OSS 生命周期规则（backup/ 前缀），脚本不删对象"
+  else
+    warn "备份上传失败（HTTP ${code}）——本地备份仍在 ${BACKUP_DIR}，发版继续"
+  fi
+  return 0
 }
 
 prune_backups() {
@@ -1214,6 +1263,98 @@ cmd_verify() {
   return 0
 }
 
+# --------------------------- 外部依赖自检（S4） -----------------------------
+# 为什么单独一个子命令、**不塞进 verify**：
+#   verify 的返回码是发版门禁（readiness + 前端首页）。外部依赖不通（OSS 网络/AK 权限、
+#   LLM key 失效）不代表这次发版失败——并进 verify 会让「发版被第三方卡住」。
+#   本命令只回答一个问题：**这台机器现在能不能真的写 OSS、真的调到 LLM**。
+#
+# 为什么值得有：单测里 OSS 与 LLM 都走 mock，上线后第一次真调用才知道通不通；
+#   而"第一次真调用"往往就是运营点生成、或客户上传文件的那一刻。
+#
+# 只读业务数据：OSS 写一个随机探针对象后立即删除；LLM 只发 1 次最小请求（max_tokens=5）。
+# 用法：deploy/release.sh probe [--dry-run]
+cmd_probe() {
+  local failed=0
+
+  step "外部依赖自检：OSS（PUT → DELETE 探针）"
+  local endpoint bucket ak sk
+  endpoint="$(env_get OSS_ENDPOINT || true)"
+  bucket="$(env_get OSS_BUCKET_NAME || true)"
+  ak="$(env_get OSS_ACCESS_KEY_ID || true)"
+  sk="$(env_get OSS_ACCESS_KEY_SECRET || true)"
+  if [[ -z "$endpoint" || -z "$bucket" || -z "$ak" || -z "$sk" ]]; then
+    warn "  OSS 凭据不完整（endpoint/bucket/AK/SK 有空值）——跳过"
+  elif (( DRY_RUN )); then
+    log "  [dry-run] PUT https://${bucket}.${endpoint}/__probe__/<timestamp>.txt 后立即 DELETE"
+  else
+    # OSS V1 签名：Signature = base64(hmac-sha1(SK, VERB\nContent-MD5\nContent-Type\nDate\nCanonicalizedResource))
+    # CanonicalizedResource 必须带 bucket 前缀；Date 必须是 GMT 格式，否则签名对不上。
+    local object date ctype resource sts sign url code
+    object="__probe__/probe-$(date -u +%Y%m%dT%H%M%SZ)-$$.txt"
+    date="$(date -u '+%a, %d %b %Y %H:%M:%S GMT')"
+    ctype="text/plain"
+    resource="/${bucket}/${object}"
+    url="https://${bucket}.${endpoint}/${object}"
+    sts="PUT\n\n\n${ctype}\n${date}\n${resource}"
+    sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X PUT \
+      -H "Date: ${date}" -H "Content-Type: ${ctype}" \
+      -H "Authorization: OSS ${ak}:${sign}" \
+      --data-binary 'klearvoy-probe' "$url" || true)"
+    if [[ "$code" == "200" ]]; then
+      log "  PUT 成功（${object}）"
+      sts="DELETE\n\n\n${ctype}\n${date}\n${resource}"
+      sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X DELETE \
+        -H "Date: ${date}" -H "Content-Type: ${ctype}" \
+        -H "Authorization: OSS ${ak}:${sign}" "$url" || true)"
+      if [[ "$code" == "204" || "$code" == "200" ]]; then
+        log "  DELETE 成功，探针已清理"
+      else
+        warn "  DELETE 返回 ${code}——探针对象可能残留：${object}"
+        failed=1
+      fi
+    else
+      warn "  PUT 返回 ${code}（AK 权限 / 桶名 / 网络）"
+      failed=1
+    fi
+  fi
+
+  step "外部依赖自检：机翻上游（最小请求）"
+  local base key model
+  base="$(env_get TRANSLATION_BASE_URL || true)"; base="${base:-https://api.deepseek.com/v1}"
+  key="$(env_get TRANSLATION_API_KEY || true)"
+  model="$(env_get TRANSLATION_MODEL || true)"; model="${model:-deepseek-chat}"
+  if [[ -z "$key" ]]; then
+    warn "  TRANSLATION_API_KEY 为空——跳过（机翻未启用时属正常）"
+  elif (( DRY_RUN )); then
+    log "  [dry-run] POST ${base%/}/chat/completions（model=${model}，max_tokens=5）"
+  else
+    local body tmp code
+    body="$(printf '{"model":"%s","messages":[{"role":"user","content":"Reply with the single word: ok"}],"max_tokens":5}' "$model")"
+    tmp="$(mktemp)"
+    code="$(curl -s -o "$tmp" -w '%{http_code}' --max-time 30 -X POST "${base%/}/chat/completions" \
+      -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
+      --data-binary "$body" || true)"
+    if [[ "$code" == "200" ]]; then
+      log "  LLM 调用成功（model=${model}）"
+    else
+      # 只回显前 200 字符：足以看出 401（key）还是 429（限流），又不会把整段响应刷屏。
+      warn "  LLM 返回 ${code}：$(head -c 200 "$tmp" 2>/dev/null | tr '\n' ' ')"
+      failed=1
+    fi
+    rm -f "$tmp"
+  fi
+
+  if (( failed )); then
+    err "外部依赖自检未全通（见上方 WARN）"
+    return 1
+  fi
+  log "外部依赖自检通过"
+  return 0
+}
+
 cmd_status() {
   log "===== 服务 ====="
   local s
@@ -1762,6 +1903,11 @@ usage() {
   # ⚠️ 上界取**闭合横幅那一行**、不是它上一行：横幅是这段注释的一部分，漏掉只表现为
   #    `--help` 末尾少一条横线，最难发现（OP-133 时踩过：47→50 改对了数量却错位一行）。
   sed -n '2,53p' "$0" | sed 's/^# \{0,1\}//'
+  # 子命令清单在头部注释块之外追加：头部行数被 usage 的 sed 上界（2,53）锁着，
+  # 往里加一行会让 --help 截断错位（deploy/tests 里有一条防漂移断言盯着这个上界）。
+  cat <<'PROBE_USAGE'
+  probe                 外部依赖自检（OSS PUT/DELETE 探针 + 机翻最小请求；不改业务数据）
+PROBE_USAGE
   return 0
 }
 
@@ -1839,6 +1985,15 @@ main() {
       fi
       ;;
     status)   cmd_status ;;
+    # 外部依赖自检（S4）：与 verify 分开，**不参与发版门禁**——第三方不通不该判发版失败。
+    probe)
+      if cmd_probe; then
+        return 0
+      else
+        err "外部依赖自检未全通（exit=1）"
+        exit 1
+      fi
+      ;;
     # 维护态是唯一的**带位置参数**的子命令（on / off / status）。
     # ⚠️ 位置参数在这里拿不到：上面那个 while 已经把 `main` 的 "$@" 消费光了，
     #    所以提前在解析阶段把它存进 MAINT_ACTION（见上面 local cmd 之后那段）。
