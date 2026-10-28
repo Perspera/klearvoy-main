@@ -186,13 +186,15 @@ deploy/harden-server.sh harden                # 真正执行（每步都要 y �
 |---|---|---|
 | `user` | `useradd -r -s /usr/sbin/nologin klearvoy` + `chown -R klearvoy:klearvoy /opt/klearvoy` | `id -u klearvoy` 已存在则跳过 |
 | `systemd` | 用仓库模板替换 `klearvoy-backend.service` + `daemon-reload` + `restart` + **核验 MainPID 属主确实是 klearvoy** + readiness | 现网单元与模板逐字节一致则跳过 |
-| `ssh` | 写 `sshd_config.d/01-klearvoy-hardening.conf`（`PasswordAuthentication no` / `PermitRootLogin prohibit-password`）→ `sshd -t` 校验 → **逐键判定生效值** → `reload`，并删掉历史 `99-` 前缀文件。判定键集由 `dropin_expect()` **从 drop-in 内容派生**（5 项），不手抄 | drop-in 内容一致则跳过 |
+| `ssh` | 写 `sshd_config.d/01-klearvoy-hardening.conf`（**2026-10-28 起为密码+密钥双开**：`PasswordAuthentication yes` / `KbdInteractiveAuthentication yes` / `PermitRootLogin yes` / `PubkeyAuthentication yes` / `PermitEmptyPasswords no`）→ `sshd -t` 校验 → **逐键判定生效值** → `reload`，并删掉历史 `99-` 前缀文件。判定键集由 `dropin_expect()` **从 drop-in 内容派生**（5 项），不手抄 | drop-in 内容一致则跳过 |
 | `firewall` | **只核对 + 提示**（Vultr 组在云边缘，服务器内读不到）；加 `--public-ip <IP>` 时尽力探测 8080/3000 的对外可达性 | 只读 |
 
 **安全设计（别为"跑通"删掉）**：
 
-1. **SSH 加固前先证明密钥能用** —— `/root/.ssh/authorized_keys` 里找不到可用公钥时**拒绝执行**
-   （除非显式 `--allow-ssh-without-key`）。否则关掉密码登录 = 把自己锁在门外。
+1. **SSH 项前先证明密钥能用** —— `/root/.ssh/authorized_keys` 里找不到可用公钥时**拒绝执行**
+   （除非显式 `--allow-ssh-without-key`）。2026-10-28 起目标态是「密码 + 密钥双开」，所以缺钥匙
+   **不再等于锁死**（口令还能进）；但钥匙是「口令被改错 / 遗忘」时唯一的兜底入口——2026-10-28
+   那次忘掉口令就是靠它把口令换回来的，故仍要求必须有钥匙。
    ⚠️ **drop-in 前缀必须是 `01-`，不能用 `99-`**（2026-09-28 真机踩坑）：OpenSSH 的规则是
    「**第一个出现的值获胜**」，drop-in 之间按**文件名字典序**加载；Ubuntu 云镜像自带的
    `50-cloud-init.conf` 里设了 `PasswordAuthentication yes`，`99-*` 排在它**之后** → 静默失效
