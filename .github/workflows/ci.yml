@@ -281,6 +281,14 @@ jobs:
       - name: 迁移幂等性
         run: node scripts/check-migration-idempotency.mjs
 
+      # 译文可见性不变量（只有 reviewed 可对外）由**控制器层**保证：Service 返回全量，
+      # 公开读端点各自调 strip。新增一个公开 @GetMapping 却忘了 strip 时，既不会编译报错、
+      # 也不会让现有测试变红，症状是「访客看到未校对译文」——只在有 draft 数据时暴露。
+      # 本守卫扫全部 controller 的 @GetMapping，公开端点必须在方法体里调用 strip；
+      # 确实不含译文的端点登记白名单并写明理由。--self-test 防解析器空转。
+      - name: 公开读 draft 过滤
+        run: node scripts/check-public-endpoint-strips.mjs --self-test && node scripts/check-public-endpoint-strips.mjs
+
       # `.pre-commit-config.yaml` 的 check-added-large-files / detect-private-key /
       # end-of-file-fixer / trailing-whitespace 四个钩子此前**只在本机生效**：没装
       # pre-commit 的机器（以及 CI 本身）完全不检查。本仓库已经有 >2MB 的素材文件被
