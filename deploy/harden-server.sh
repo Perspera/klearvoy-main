@@ -3,7 +3,7 @@
 # Klearvoy 服务器加固引擎（Ubuntu 26.04 · 单实例）
 #
 # 把 deploy/README.md 偏差表与《部署手顺》§9 / §15 里那几件"只能在真机上做"的事，
-# 变成一条**幂等**命令：低权用户迁移 + systemd 单元替换 + SSH 仅密钥 + 防火墙核对。
+# 变成一条**幂等**命令：低权用户迁移 + systemd 单元替换 + SSH 认证面 + 防火墙核对。
 #
 # 用法（在服务器上以 root 执行）：
 #   deploy/harden-server.sh check   [选项]   # 只读体检：当前谁在跑 / SSH 现状 / 防火墙
@@ -28,8 +28,9 @@
 #      且脚本自身不做任何 kill、不主动断开任何会话。
 #   2. 切低权用户前先建用户 + chown；User= 指向不存在的用户会让服务直接 failed。
 #   3. 所有被改文件先备份到 ${BACKUP_ROOT}/<时间戳>/，末尾打印逐条回滚命令。
-#   4. SSH 加固前先确认存在可用公钥；找不到且未加 --allow-ssh-without-key 时**拒绝执行**
-#      （公网 IP + 用户名 root 已进过 git 历史，密码面必须关死，但关死前得先证明密钥能用）。
+#   4. SSH 项前先确认存在可用公钥；找不到且未加 --allow-ssh-without-key 时**拒绝执行**。
+#      2026-10-28 起目标态是「密码 + 密钥**双开**」（用户要求保留密码登录），所以缺钥匙
+#      不再等于锁死；但仍要求必须有钥匙 —— 它是口令被改错/遗忘时的唯一兜底通道。
 # =============================================================================
 set -Eeuo pipefail
 
@@ -146,18 +147,23 @@ sshd_active_directives() {
 # SSH 加固 drop-in 的内容（纯函数：不读不写，便于单测比对）
 render_sshd_dropin() {
   cat <<'EOF'
-# Klearvoy SSH 加固 —— 由 deploy/harden-server.sh 写入，勿手工改（改脚本）。
-# 背景：生产公网 IP + 用户名 root 已进过 git 历史且无法收回 → 把"密码面"关死。
+# Klearvoy SSH 配置 —— 由 deploy/harden-server.sh 写入，勿手工改（改脚本）。
+# 目标态（**2026-10-28 变更**）：**密码 + 密钥双开**，root 允许密码登录。
+#   原目标态是「关死密码面」，理由是「生产公网 IP + 用户名 root 已进过 git 历史且无法收回」。
+#   2026-10-28 用户明确要求保留密码登录（运维习惯用密码 + Xshell），并按《部署手顺》§15.5
+#   完成口令轮换（chage 实测 Last password change = 2026-10-28），故改为双开。
+#   要收回这个决定：把下面 PasswordAuthentication / KbdInteractiveAuthentication 改回 no、
+#   PermitRootLogin 改回 prohibit-password，然后 `deploy/harden-server.sh harden --only ssh`。
 # 生效顺序：OpenSSH 规则是「第一个出现的值获胜」。Ubuntu 的 sshd_config 顶部
 #   `Include /etc/ssh/sshd_config.d/*.conf` 先于主配置正文，所以 drop-in 优先于正文；
 #   而 drop-in **之间按文件名字典序**加载，故本文件前缀取 `01-`，排在云镜像自带的
-#   `50-cloud-init.conf`（其中把密码认证设为"开"）**之前**，才能真正生效。
-#   ⚠️ 曾用 `99-` 前缀 —— 排在 `50-` 之后、被云镜像压住，"关密码认证"这条静默失效
-#   （2026-09-28 真机实测：sshd -T 仍显示 passwordauthentication=yes）。
-PasswordAuthentication no
-KbdInteractiveAuthentication no
+#   `50-cloud-init.conf` **之前**，才能真正生效。
+#   ⚠️ 曾用 `99-` 前缀 —— 排在 `50-` 之后、被云镜像压住，配置静默失效
+#   （2026-09-28 真机实测：sshd -T 与文件内容不一致）。
+PasswordAuthentication yes
+KbdInteractiveAuthentication yes
 PermitEmptyPasswords no
-PermitRootLogin prohibit-password
+PermitRootLogin yes
 PubkeyAuthentication yes
 EOF
 }
@@ -214,10 +220,10 @@ print_rollback() {
   log "本次备份目录：${BACKUP_TS_DIR:-<dry-run 未产生>}"
   log "  1) 恢复 systemd 单元："
   log "       install -m 644 ${BACKUP_TS_DIR}/${SERVICE_NAME} ${SERVICE_FILE} && systemctl daemon-reload && systemctl restart ${SERVICE_NAME}"
-  log "  2) 撤销 SSH 加固（⚠️ 会**重新打开密码登录**，只在确认被锁死时用）："
+  log "  2) 撤销本脚本写入的 SSH drop-in（撤销后回退到主配置正文的值）："
   # ⚠️ 用 mv 而不是 rm：原清单是 `rm -f $DROPIN && sshd -t && systemctl reload` —— 先删后验，
-  #    而「验证失败后怎么退回去」没写。drop-in 一删就没了，回滚的人此时手里只剩"重开密码面"
-  #    这一条路。改成改名保留，任何一步失败都能 mv 回来。
+  #    而「验证失败后怎么退回去」没写。drop-in 一删就没了，回滚的人此时手里没有退路。
+  #    改成改名保留，任何一步失败都能 mv 回来。
   log "       mv ${SSHD_DROPIN} ${SSHD_DROPIN}.off-\$(date +%F_%H%M%S)   # 改名保留，不删"
   log "       sshd -t && systemctl reload ${SSHD_SERVICE} || echo '失败：把上一步的 .off-* 改回原名再 reload'"
   log "       （本脚本**从不修改** ${SSHD_CONFIG} —— 只加/删 drop-in，所以撤销时不需要恢复主配置。
@@ -225,7 +231,8 @@ print_rollback() {
     那句是**不可执行**的说明，会让回滚的人去找一个不存在的备份。）"
   log "  3) 低权用户一般**不回滚**（删用户要先把服务切回 root，风险更大）："
   log "       systemctl stop ${SERVICE_NAME} && userdel ${APP_USER} && （改单元 User=root 后）systemctl start ${SERVICE_NAME}"
-  log "⚠️ 回滚第 2 步会**重新打开密码登录** —— 只在确认被锁死时用。"
+  log "⚠️ 2026-10-28 起目标态是「密码 + 密钥双开」，所以回滚第 2 步**不再等于重开密码面**"
+  log "   （主配置正文第 54/78 行本来就写着 yes，撤销 drop-in 后密码登录依旧开着）。"
   # 2026-10-27 补：原清单只有"怎么做"，没有"从哪做"和"做完算不算数"。改的是唯一远程管理通道，
   # 这三条比步骤本身更要紧。
   log "⚠️ 本清单**修不了「改 sshd 后被锁死」**：锁死时 ssh 根本进不来。唯一出路是 Vultr 控制台 →"
@@ -233,11 +240,11 @@ print_rollback() {
   log "   ⇒ 「关掉 SSH 密码登录」并不能关掉控制台这条通道，口令轮换才是（见《部署手顺》§15.5）。"
   log "⚠️ 第 2 步删掉的 ${SSHD_DROPIN_LEGACY}（99- 前缀旧文件）**不在**本次备份的恢复清单里；"
   log "   真要恢复它，从 ${BACKUP_TS_DIR}/$(basename "$SSHD_DROPIN_LEGACY") 手工 install 回去（存在才需要）。"
-  log "⚠️ 回滚完成后必须**立刻恢复加固**，否则密码面一直开着。判据（$(dropin_expect | wc -l | tr -d ' ') 项全达标）："
+  log "⚠️ 回滚完成后必须**立刻恢复本脚本的目标态**，否则线上会漂移到主配置正文的值、与本脚本的判据不一致。"
   log "       deploy/harden-server.sh check   # 逐键判定，返回码非 0 即未达标"
   log "   期望：$(dropin_expect | awk '{ printf "%s=%s ", $1, $2 }')"
-  log "   （原清单只列 passwordauthentication / permitrootlogin 两项 —— 而 drop-in 写 5 项，
-    只核两项会让 kbdinteractiveauthentication yes 漏过去，那也是密码通道。）"
+  log "   （键集从 render_sshd_dropin() 派生、共 $(dropin_expect | wc -l | tr -d ' ') 项 ——
+    手抄键名会随目标态变更而漏键：2026-09-28 就是因为只核两项，让 kbdinteractiveauthentication 漏了过去。）"
   return 0
 }
 
@@ -336,19 +343,20 @@ check_ssh_key_present() {
 }
 
 do_ssh() {
-  step "SSH 加固（仅密钥 + root 仅密钥）"
+  step "SSH 认证面（密码 + 密钥双开，root 允许密码登录）"
   if [[ ! -d "$SSHD_DROPIN_DIR" ]]; then
     warn "没有 ${SSHD_DROPIN_DIR}（旧版 OpenSSH？）→ 跳过 drop-in，请手工改 ${SSHD_CONFIG}"
     return 0
   fi
 
-  # 关死密码面前，先证明密钥能用（否则会把自己锁在门外）
+  # 目标态是「密码 + 密钥双开」⇒ 缺钥匙不再是锁死路径，但**仍要求有钥匙**：
+  # 它是口令被改错 / 遗忘时唯一不依赖口令的入口（2026-10-28 就是靠它把忘掉的口令换回来的）。
   if check_ssh_key_present; then
     log "已发现可用公钥：${AUTHORIZED_KEYS}"
   elif (( ALLOW_SSH_WITHOUT_KEY )); then
     warn "未发现可用公钥，但已显式 --allow-ssh-without-key → 继续（确认你另有可用账号）"
   else
-    die "未在 ${AUTHORIZED_KEYS} 找到可用公钥 —— 关掉密码登录会把自己锁在门外。先 ssh-copy-id，或加 --allow-ssh-without-key 显式承担风险"
+    die "未在 ${AUTHORIZED_KEYS} 找到可用公钥 —— 双开状态下口令仍能进，但你将失去「口令忘掉/改错」时的兜底入口。先 ssh-copy-id，或加 --allow-ssh-without-key 显式承担风险"
   fi
 
   local main_dirs
@@ -356,13 +364,17 @@ do_ssh() {
   if [[ -n "$main_dirs" ]]; then
     log "主配置 ${SSHD_CONFIG} 里的生效认证指令（drop-in 优先，这里仅作核对）："
     printf '%s\n' "$main_dirs" | sed 's/^/    /'
-    if grep -qE '^(passwordauthentication|kbdinteractiveauthentication|permitemptypasswords) yes$' <<<"$main_dirs"; then
-      warn "主配置里存在与加固目标相反的 '... yes'（drop-in 因 Include 在顶部而优先，通常不生效）"
-      warn "但仍请以 sshd -T 的实际值为准 —— 若显示 yes，需在 ${SSHD_CONFIG} 里同步改掉"
-    fi
-    if grep -qE '^permitrootlogin yes$' <<<"$main_dirs"; then
-      warn "主配置里 PermitRootLogin yes —— 核对 sshd -T 的 permitrootlogin 是否为 prohibit-password"
-    fi
+    # 与目标态**逐键**比对，不预设目标是 yes 还是 no。目标态已从「关死密码面」改为「双开」，
+    # 若这里仍硬编码「值等于 yes 就是与目标相反」，改目标态后会立刻变成反向误报。
+    local mk want got_val
+    while read -r mk want; do
+      [[ -n "$mk" ]] || continue
+      got_val="$(printf '%s\n' "$main_dirs" | awk -v k="$mk" '$1 == k { print $2; exit }')"
+      if [[ -n "$got_val" && "$got_val" != "$want" ]]; then
+        warn "主配置 ${SSHD_CONFIG} 写了 ${mk} ${got_val}，与目标态 ${want} 不同（drop-in 因 Include 在顶部而优先，通常不生效）"
+      fi
+    done < <(dropin_expect)
+    warn "仍请以 sshd -T 的实际值为准 —— 若与目标态不符，需在 ${SSHD_CONFIG} 里同步改掉"
   fi
 
   # ⚠️ 顺序要紧：**先写新的、成功后再删旧的**。2026-09-28 踩到的真实中间态：
@@ -373,7 +385,7 @@ do_ssh() {
   if [[ -f "$SSHD_DROPIN" ]] && cmp -s <(render_sshd_dropin) "$SSHD_DROPIN"; then
     log "drop-in 已是最新内容（幂等：跳过写回）"
   else
-    confirm "写入 ${SSHD_DROPIN}（PasswordAuthentication no / PermitRootLogin prohibit-password）并 reload sshd？" || die "已取消"
+    confirm "写入 ${SSHD_DROPIN}（PasswordAuthentication yes / PermitRootLogin yes = 密码+密钥双开）并 reload sshd？" || die "已取消"
     backup_file "$SSHD_DROPIN"
     if (( DRY_RUN )); then
       log "DRY-RUN 跳过写入 ${SSHD_DROPIN}"
@@ -545,8 +557,10 @@ cmd_check() {
   # ⚠️ 钥匙为空必须计入 bad：`check_ssh_key_present` 早就返回 1 了，但此前只用于打印
   #    `可用公钥：无 ⚠️`，没进判定 ⇒ 一台**已经锁死**（无钥匙 + 密码面已关）的机器
   #    照样拿到 ✅ 和退出码 0。门禁最不该漏的恰恰是「进不去了」这种状态。
+  #    2026-10-28 目标态改为双开后，缺钥匙**不再等于锁死**（口令还能进），
+  #    但它仍是「口令忘掉/改错时」的唯一兜底通道 ⇒ 继续计入 bad，只是文案不再说"锁死"。
   if (( key_ok == 0 )); then
-    err "❌ 没有任何可用公钥 —— 与「密码面已关」叠加就是**锁死**（进不去）。这是最严重的失败态。"; bad=1
+    err "❌ 没有任何可用公钥 —— 若同时把密码面关掉就是**锁死**；即使双开，你也失去了口令失效时的兜底入口。判为失败。"; bad=1
   fi
 
   # 覆盖范围声明：不写清"没查什么"，退出码 0 会被读成"全部没问题"。
@@ -588,7 +602,7 @@ cmd_harden() {
 # ------------------------------- 用法 ---------------------------------------
 usage() {
   # 2..32 = 文件头部的注释块；改了头部行数要同步这里，否则 --help 会截断（有单测守卫）
-  sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
   return 0
 }
 
