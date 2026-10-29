@@ -1024,7 +1024,9 @@ sync_web_assets() {
     run rm -rf "$src"
     run mkdir -p "$src"
     run tar -xzf "$tar" -C "$src"
-    run rm -f "$tar"
+    # ⚠️ 解包后**不删** tar：它是下一轮 `Push-Artifact` 的 sha256 对比基准。
+    #    删掉后服务器上永远没有同名文件 → 每次发版都重传整个 public/（73MB）。
+    #    保留占约 73MB 磁盘（/opt 还有 12G），换掉每次数十分钟的上传。
   fi
   if [[ ! -d "$src" ]]; then
     # 不许再静默 return：tar 与目录都没有时，静态资源本轮就是不上线，必须点名。
@@ -1125,7 +1127,8 @@ deploy_frontend() {
   rm -rf "$bak_dir"
   if [[ -d "${WEB_DIR}/.next" ]]; then mv "${WEB_DIR}/.next" "$bak_dir"; fi
   mv "$new_dir" "${WEB_DIR}/.next"
-  rm -f "$tar"
+  # ⚠️ 同上：保留 next-build.tar.gz 作为下一轮 sha256 基准，别删（约 29MB）。
+  #    删掉它会让「内容没变就跳过上传」永久失效。
 
   step "前端：重启 PM2"
   if pm2 describe "$PM2_APP" >/dev/null 2>&1; then
