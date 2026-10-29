@@ -57,6 +57,10 @@ param(
     [switch]$SkipTests,          # 跳过测试门禁
     [switch]$SkipBackend,
     [switch]$SkipFrontend,
+    # 跳过静态资源包（i18n/ + public/ + 三个配置文件）。用于「本轮没动静态资源、且上传带宽很差」：
+    # 这个包有 73MB，实测上行只有 ~14 KB/s，不跳的话一次发版要多花一个多小时。
+    # ⚠️ 跳过后远端 `sync_web_assets` 会明确 WARN「本轮不同步」，不是静默跳过。
+    [switch]$SkipAssets,
     [switch]$ForceNpmCi,         # 前端强制 npm ci（默认按 lockfile 时间决定）
     [switch]$NoUpload,           # 跳过构建与上传，直接用服务器 incoming/ 里已有的产物
     [switch]$DryRun,             # 透传给远端 --dry-run
@@ -397,7 +401,9 @@ function Copy-ToRemote {
         [Parameter(Mandatory)][string]$RemotePath
     )
     if (-not (Test-Path -LiteralPath $LocalPath)) { Fail "本地文件不存在：$LocalPath" }
-    $a = @('-P', "$($script:SshPort)", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15')
+    # `-C` 压缩：`.next` 里的 JS/CSS/HTML 能压 3-5 倍；jar 本身已压缩，压缩无害。
+    # 这条链路实测上传只有 ~14 KB/s（Vultr 法兰克福），压缩是唯一不换网络就能提速的手段。
+    $a = @('-C', '-P', "$($script:SshPort)", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ConnectTimeout=15')
     if ($script:IdentityFile) { $a += @('-i', $script:IdentityFile) }
     $a += $LocalPath
     $a += "$($script:SshUser)@$($script:SshHost):$RemotePath"
@@ -825,7 +831,14 @@ function Invoke-Deploy {
     } else {
         Invoke-Gates
         if (-not $SkipBackend)  { $jarPath  = Build-Backend }
-        if (-not $SkipFrontend) { $nextTar  = Build-Frontend; $assetsTar = New-WebAssets }
+        if (-not $SkipFrontend) {
+            $nextTar = Build-Frontend
+            if ($SkipAssets) {
+                Write-Warn2 '按 -SkipAssets 跳过静态资源打包与上传（i18n/public 本轮不同步）'
+            } else {
+                $assetsTar = New-WebAssets
+            }
+        }
         Push-All -JarPath $jarPath -NextTar $nextTar -AssetsTar $assetsTar
     }
 
@@ -1013,6 +1026,7 @@ Klearvoy 本地上线编排（deploy/release.ps1）
   -AllowDestructive   允许含 DROP/TRUNCATE/DELETE 的迁移（远端默认拒绝；有备份才用）
   -SkipTests          跳过测试门禁（后端 test / 前端 tsc+lint+test）
   -SkipBackend        只发前端        -SkipFrontend  只发后端
+  -SkipAssets         跳过静态资源包（i18n/ + public/，约 73MB；上行慢或本轮没动静态资源时用）
   -ForceNpmCi         前端强制重装依赖
   -NoUpload           跳过构建与上传，直接用服务器 incoming/ 里已有的产物
   -DryRun             远端只打印动作、不做修改
