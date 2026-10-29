@@ -55,8 +55,19 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final TranslationProperties properties;
-    private final RestClient restClient;
     private final long initialBackoffMs;
+    private final Duration timeout;
+
+    /**
+     * 当前 {@link RestClient} 与其 base URL。
+     *
+     * <p><b>为什么要缓存 + 比对，而不是构造时建一次</b>：{@code RestClient} 把 base URL 烘进了实例，
+     * 而 base URL 从 2026-10-29 起可以在后台改（{@code TranslationSettingsStore} 直接改
+     * {@link TranslationProperties}）。构造时建一次的话，"后台把 base URL 从 DeepSeek 换成另一家
+     * 兼容服务"会静默不生效——直到重启。这里改成"URL 变了就重建"，代价是一次字符串比较。
+     */
+    private volatile RestClient restClient;
+    private volatile String restClientBaseUrl;
 
     public OpenAiCompatibleTranslationProvider(TranslationProperties properties) {
         this(properties, DEFAULT_INITIAL_BACKOFF_MS);
@@ -69,18 +80,38 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     OpenAiCompatibleTranslationProvider(TranslationProperties properties, long initialBackoffMs) {
         this.properties = properties;
         this.initialBackoffMs = Math.max(0L, initialBackoffMs);
-        Duration timeout = Duration.ofMillis(Math.max(1L, properties.getTimeoutMs()));
-        // 用 JDK 11+ 的 java.net.http.HttpClient（Spring 的 JdkClientHttpRequestFactory）而不是
-        // 老的 HttpURLConnection（SimpleClientHttpRequestFactory）：后者对 **401 响应体会丢**——
-        // 实测同一个桩服务，429 的 error.message 能读到、401 的却读成空串（只剩 statusText "Unauthorized"），
-        // 而需求明确要求"401/429 的 message 原样透出"。JDK HttpClient 对 4xx 响应体读取可靠。
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(timeout);
-        this.restClient = RestClient.builder()
-                .baseUrl(properties.getBaseUrl())
-                .requestFactory(factory)
-                .build();
+        // 超时不在后台可改范围内（改它要连带改连接池），构造时定死即可。
+        this.timeout = Duration.ofMillis(Math.max(1L, properties.getTimeoutMs()));
+    }
+
+    /**
+     * 取当前 base URL 对应的客户端；URL 未变则复用，变了就重建。
+     *
+     * <p>用 JDK 11+ 的 {@code java.net.http.HttpClient}（Spring 的
+     * {@link JdkClientHttpRequestFactory}）而不是老的 {@code HttpURLConnection}
+     * （{@code SimpleClientHttpRequestFactory}）：后者对 **401 响应体会丢**——实测同一个桩服务，
+     * 429 的 {@code error.message} 能读到、401 的却读成空串（只剩 statusText "Unauthorized"），
+     * 而需求明确要求"401/429 的 message 原样透出"。JDK HttpClient 对 4xx 响应体读取可靠。
+     */
+    private RestClient restClient() {
+        String currentBaseUrl = properties.getBaseUrl();
+        RestClient cached = this.restClient;
+        if (cached != null && currentBaseUrl != null && currentBaseUrl.equals(this.restClientBaseUrl)) {
+            return cached;
+        }
+        synchronized (this) {
+            if (this.restClient == null || !java.util.Objects.equals(currentBaseUrl, this.restClientBaseUrl)) {
+                HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
+                JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+                factory.setReadTimeout(timeout);
+                this.restClient = RestClient.builder()
+                        .baseUrl(currentBaseUrl)
+                        .requestFactory(factory)
+                        .build();
+                this.restClientBaseUrl = currentBaseUrl;
+            }
+            return this.restClient;
+        }
     }
 
     @Override
@@ -115,7 +146,7 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     private TranslationResult doCall(String requestBody) {
         String rawResponse;
         try {
-            rawResponse = restClient.post()
+            rawResponse = restClient().post()
                     .uri("/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
