@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # 手动触发全量：额度紧张时用来按需补跑，不必为验证某一次改动而推一个空提交。
+  workflow_dispatch:
 
 # 同一分支的新推送取消旧的进行中任务，节省额度
 concurrency:
@@ -59,6 +61,10 @@ jobs:
   # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
   migration-verify:
     name: 迁移全量核验 (MySQL 8 + Flyway 全量 + validate)
+    # 只在 push 到 main 时跑（额度裁剪，2026-10-29）：
+    # 这条要起 MySQL service + 起一次 Spring，约 7 分钟，是额度大头之一。
+    # PR 阶段由 backend job 的 H2 测试兜底；「迁移在真实 MySQL 上跑得通」放到合并后验证。
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -159,6 +165,10 @@ jobs:
   #   2) 用 next start 跑生产产物，而不是脚本自带的 SMOKE_START_DEV（dev 模式慢且不稳）。
   smoke:
     name: 无头冒烟 (Chrome + 公开页/后台页)
+    # 只在 push 到 main 时跑（额度裁剪，2026-10-29）：
+    # 这条要装 Chrome + 跑生产 build + 起 next start，约 10 分钟，是**最大头**。
+    # 代价：PR 阶段不再挡「页面渲染崩了 / 没水合」，这类问题会在合并后才发现。
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     defaults:
       run:
