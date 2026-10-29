@@ -240,6 +240,22 @@ env_require() {
   printf '%s' "$v"
 }
 
+# 从后台「翻译管理 → 机翻服务配置」写入的配置文件里取一个变量。
+#
+# ⚠️ **绝对不要 `source` 这个文件**：它是**应用用户（klearvoy）可写**的，而本脚本以 root 跑。
+#    source 一个低权限用户可写的文件 = 把"应用账号可写"直接升级成"root 执行任意命令"。
+#    这里只用 sed 抽一行文本，不执行任何内容。
+#
+# 优先级与后端一致：文件（后台显式操作）> 环境变量 > 默认值。
+translation_settings_get() {
+  local key="$1" file="${TRANSLATION_SETTINGS_FILE:-${APP_DIR}/config/translation.env}"
+  [[ -r "$file" ]] || return 1
+  local v
+  v="$(sed -n "s/^${key}=//p" "$file" | tail -n 1)"
+  [[ -n "$v" ]] || return 1
+  printf '%s' "$v"
+}
+
 # 「键存在」≠「值非空」——判"某项配了没"必须看**值**。
 # ⚠️ 别用 `env_get "$k" >/dev/null` 的**返回码**：env_get 只要求匹配到 `KEY=` 这一行
 #    （刻意与 systemd EnvironmentFile 同口径），对**空值**照样返回 0。用它判配置会让
@@ -1348,13 +1364,27 @@ cmd_probe() {
 
   step "外部依赖自检：机翻上游（最小请求）"
   local base key model
-  base="$(env_get TRANSLATION_BASE_URL || true)"; base="${base:-https://api.deepseek.com/v1}"
-  key="$(env_get TRANSLATION_API_KEY || true)"
-  model="$(env_get TRANSLATION_MODEL || true)"; model="${model:-deepseek-chat}"
+  # 配置可能来自两处：后台页面写入的 translation.env（**优先**）或 /etc/klearvoy/env。
+  # 只看环境变量会误报"跳过"——2026-10-29 起运营在后台配好 key、env 里什么都没有是常态。
+  local base key model key_from
+  local file_key file_base file_model
+  file_key="$(translation_settings_get TRANSLATION_API_KEY || true)"
+  file_base="$(translation_settings_get TRANSLATION_BASE_URL || true)"
+  file_model="$(translation_settings_get TRANSLATION_MODEL || true)"
+  key="${file_key:-$(env_get TRANSLATION_API_KEY || true)}"
+  base="${file_base:-$(env_get TRANSLATION_BASE_URL || true)}"; base="${base:-https://api.deepseek.com/v1}"
+  model="${file_model:-$(env_get TRANSLATION_MODEL || true)}"; model="${model:-deepseek-chat}"
+  if [[ -n "$file_key" ]]; then
+    key_from="后台配置文件"
+  elif [[ -n "$key" ]]; then
+    key_from="环境变量"
+  else
+    key_from=""
+  fi
   if [[ -z "$key" ]]; then
-    warn "  TRANSLATION_API_KEY 为空——跳过（机翻未启用时属正常）"
+    warn "  TRANSLATION_API_KEY 为空——跳过（机翻未启用时属正常；可在后台「翻译管理 → 配置机翻」填写）"
   elif (( DRY_RUN )); then
-    log "  [dry-run] POST ${base%/}/chat/completions（model=${model}，max_tokens=5）"
+    log "  [dry-run] POST ${base%/}/chat/completions（model=${model}，max_tokens=5，key 来源=${key_from}）"
   else
     local body tmp code
     body="$(printf '{"model":"%s","messages":[{"role":"user","content":"Reply with the single word: ok"}],"max_tokens":5}' "$model")"
@@ -1363,7 +1393,7 @@ cmd_probe() {
       -H "Authorization: Bearer ${key}" -H 'Content-Type: application/json' \
       --data-binary "$body" || true)"
     if [[ "$code" == "200" ]]; then
-      log "  LLM 调用成功（model=${model}）"
+      log "  LLM 调用成功（model=${model}，key 来源=${key_from}）"
     else
       # 只回显前 200 字符：足以看出 401（key）还是 429（限流），又不会把整段响应刷屏。
       warn "  LLM 返回 ${code}：$(head -c 200 "$tmp" 2>/dev/null | tr '\n' ' ')"
