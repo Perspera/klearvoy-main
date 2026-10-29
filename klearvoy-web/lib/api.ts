@@ -317,6 +317,57 @@ export interface TranslationProviders {
 }
 
 /**
+ * 机翻配置（`GET /api/admin/translations/config`）。
+ *
+ * ⚠️ **没有明文 apiKey 字段**，只有 {@link apiKeyMasked}。后端有意不下发明文：
+ * 一旦它进了响应体，就会出现在 devtools、代理日志、前端错误上报里。
+ * 页面要做的只是"确认 key 还在、前缀对不对"，不需要读回来。
+ */
+export interface TranslationConfig {
+  enabled: boolean;
+  /** 配置里声明的 provider（`openai-compatible` / `mock`）。 */
+  provider?: string | null;
+  /** 运行时实际生效的 provider。 */
+  activeProvider?: string | null;
+  model?: string | null;
+  baseUrl?: string | null;
+  hasApiKey: boolean;
+  /** 掩码后的 key（如 `sk-abc…wxyz`）；没有 key 时为空串。 */
+  apiKeyMasked: string;
+  /** key 的来源：`file`（后台保存）/ `env`（环境变量）/ `none`。 */
+  apiKeySource: string;
+  /** 配置文件绝对路径（保存写到这里）。 */
+  settingsFile: string;
+  settingsFileExists: boolean;
+  /** 进程是否可写该文件——false 时保存必然失败，UI 应提前提示。 */
+  settingsFileWritable: boolean;
+  /** 是否在用 mock provider（假数据）。生产必须为 false。 */
+  mockProvider: boolean;
+}
+
+/**
+ * 修改机翻配置的请求体（`PUT /api/admin/translations/config`）。
+ *
+ * 全部字段可选 = **部分更新**：没给的字段保持原值。
+ * ⚠️ `apiKey` 缺省或空串表示"不改"；真删除必须显式 `clearApiKey: true`，
+ * 且后端要求同时 `enabled: false`（启用状态下没 key，重启会起不来）。
+ */
+export interface TranslationConfigUpdate {
+  enabled?: boolean;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  model?: string;
+  baseUrl?: string;
+}
+
+/** 连通性自检结果。失败也是 HTTP 200，`ok=false` + 上游原文。 */
+export interface TranslationConfigTestResult {
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+}
+
+/**
  * 机翻生成结果（`POST .../generate` 的 `data`）。字段全部来自契约 schema。
  *
  * <p>`skippedReviewed` 必须**完整展示**：它说明"这些语言已有已校对译文、未被覆盖"——
@@ -1023,6 +1074,49 @@ class ApiClient {
       headers: this.getHeaders(),
     });
     return this.handleResponse<TranslationProviders>(r);
+  }
+
+  /**
+   * 机翻配置（key **只回掩码**，永不下发明文）。
+   *
+   * 同时回 `settingsFile` / `settingsFileWritable`：页面据此提前提示"这台机器写不了配置文件"，
+   * 而不是等运维填完 key 点保存才吃 400。
+   */
+  async getTranslationConfig(): Promise<ApiResponse<TranslationConfig>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/translations/config`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<TranslationConfig>(r);
+  }
+
+  /**
+   * 修改机翻配置：后端写盘后**立即生效**（不重启后端）。
+   *
+   * 部分更新语义：只传改过的字段。`apiKey` 留空 = 不改；
+   * 清除必须显式 `clearApiKey: true` 且 `enabled: false`，否则 400。
+   */
+  async updateTranslationConfig(body: TranslationConfigUpdate): Promise<ApiResponse<TranslationConfig>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/translations/config`, {
+      method: 'PUT',
+      headers: this.getJsonHeaders(),
+      body: JSON.stringify(body),
+    });
+    return this.handleResponse<TranslationConfig>(r);
+  }
+
+  /**
+   * 用当前配置发一次最小请求（1 字段 1 语言，约几十 token，**会真花钱**）。
+   *
+   * 失败也是 HTTP 200：`ok=false` + 上游原文（`401 Invalid API key` / `402 Insufficient Balance`）。
+   * 别把它当业务失败去 catch——要读 `ok`。
+   */
+  async testTranslationConfig(): Promise<ApiResponse<TranslationConfigTestResult>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/translations/config/test`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<TranslationConfigTestResult>(r);
   }
 
   /**
