@@ -399,7 +399,7 @@ upload_backup_to_oss() {
   ctype="application/gzip"
   resource="/${bucket}/${object}"
   url="https://${bucket}.${endpoint}/${object}"
-  sts="PUT\n\n\n${ctype}\n${date}\n${resource}"
+  sts="PUT\n\n${ctype}\n${date}\n${resource}"
   sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
   if (( DRY_RUN )); then
     log "[dry-run] 将上传备份 → ${url}"
@@ -1296,7 +1296,7 @@ cmd_probe() {
     ctype="text/plain"
     resource="/${bucket}/${object}"
     url="https://${bucket}.${endpoint}/${object}"
-    sts="PUT\n\n\n${ctype}\n${date}\n${resource}"
+    sts="PUT\n\n${ctype}\n${date}\n${resource}"
     sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
     code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X PUT \
       -H "Date: ${date}" -H "Content-Type: ${ctype}" \
@@ -1304,7 +1304,7 @@ cmd_probe() {
       --data-binary 'klearvoy-probe' "$url" || true)"
     if [[ "$code" == "200" ]]; then
       log "  PUT 成功（${object}）"
-      sts="DELETE\n\n\n${ctype}\n${date}\n${resource}"
+      sts="DELETE\n\n${ctype}\n${date}\n${resource}"
       sign="$(printf '%b' "$sts" | openssl dgst -sha1 -hmac "$sk" -binary | openssl base64 -A)"
       code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X DELETE \
         -H "Date: ${date}" -H "Content-Type: ${ctype}" \
@@ -1952,8 +1952,8 @@ main() {
   done
 
   case "$cmd" in
-    init|plan|deploy|rollback|verify|status|maintenance|help|"") ;;
-    *) die "未知子命令：$cmd（init|plan|deploy|rollback|verify|status|maintenance）" ;;
+    init|plan|deploy|rollback|verify|status|maintenance|probe|help|"") ;;
+    *) die "未知子命令：$cmd（init|plan|deploy|rollback|verify|status|maintenance|probe）" ;;
   esac
   [[ -z "$cmd" || "$cmd" == "help" ]] && { usage; return 0; }
 
