@@ -350,8 +350,11 @@ else
   # 这样既钉住"没截断"，也钉住"没少打最后一条说明"（`usage_lines >= 20` 只能证明没截断）。
   # ⚠️ 比的是**文本**、不是行数：早先写成 `grep -c .`（内容行计数 44）去比 `$content_end`
   #    （行号 52），两个量纲不同，永远不可能相等 —— 这条曾长期假红。
+  # ⚠️ 按**位置**取，不用 `tail -1`：usage 在头部注释块之后还会追加子命令清单
+  #    （probe 那两行），tail -1 取到的是清单末行而不是头部末条 ⇒ 合并后会假红。
+  #    位置换算：usage 从文件第 2 行开始打印，故输出第 N 行 == 文件第 N+1 行。
   eq "usage 末条内容 == 横幅上一行" \
-    "$(usage | grep -vE '^=*$' | grep . | tail -1)" \
+    "$(usage | sed -n "$((content_end - 1))p")" \
     "$(sed -n "${content_end}p" "$SCRIPT" | sed 's/^# \{0,1\}//')"
   usage_lines="$(usage | grep -c .)"
   if (( usage_lines >= 20 )); then
