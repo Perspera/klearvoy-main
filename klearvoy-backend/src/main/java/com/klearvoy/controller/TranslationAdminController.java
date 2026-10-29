@@ -81,8 +81,12 @@ public class TranslationAdminController {
     }
 
     /**
-     * 生成机翻草稿。{@code force=false}（默认）：只填"缺失"语言；{@code force=true}：连带重译 draft。
-     * 两者都**绝不覆盖 reviewed**（见 {@code TranslationGenerationService}）。
+     * 生成机翻草稿。
+     *
+     * <p><b>⚠️ {@code force} 不改变目标集合</b>：两种取值都会「填缺失 + 重译 draft」，
+     * 已 {@code reviewed} 的语言一律跳过（硬不变量，见 {@code TranslationGenerationService}）。
+     * 参数只表达调用意图——前端用它区分「生成机翻」与「强制重译」两个按钮是否二次确认，
+     * **不要**据此认为 {@code force=false} 会保留草稿：它同样会覆盖。
      *
      * <p>{@code enabled=false} → 503 {@code TRANSLATION_NOT_CONFIGURED}；同实体并发 → 409。
      *
