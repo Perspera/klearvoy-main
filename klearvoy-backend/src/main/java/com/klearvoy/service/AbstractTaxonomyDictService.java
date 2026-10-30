@@ -134,7 +134,7 @@ public abstract class AbstractTaxonomyDictService<E extends TaxonomyDictEntity, 
 
         Map<String, TRES> translations = translationsOf(saved);
         String name = displayName(translations);
-        logService.log("CREATE", meta().logType(), saved.getId(), name,
+        logService.logAfterCommit("CREATE", meta().logType(), saved.getId(), name,
                 "创建" + meta().label() + "：" + name);
         return responseFactory.apply(saved, translations);
     }
@@ -166,7 +166,7 @@ public abstract class AbstractTaxonomyDictService<E extends TaxonomyDictEntity, 
 
         Map<String, TRES> translations = translationsOf(saved);
         String name = displayName(translations);
-        logService.log("UPDATE", meta().logType(), saved.getId(), name,
+        logService.logAfterCommit("UPDATE", meta().logType(), saved.getId(), name,
                 "更新" + meta().label() + "：" + name);
         return responseFactory.apply(saved, translations);
     }
@@ -178,7 +178,7 @@ public abstract class AbstractTaxonomyDictService<E extends TaxonomyDictEntity, 
         }
         deleteTranslations(id);
         repository.deleteById(id);
-        logService.log("DELETE", meta().logType(), id, null, "删除" + meta().label() + " (ID: " + id + ")");
+        logService.logAfterCommit("DELETE", meta().logType(), id, null, "删除" + meta().label() + " (ID: " + id + ")");
     }
 
     // ==================== 共用小工具 ====================

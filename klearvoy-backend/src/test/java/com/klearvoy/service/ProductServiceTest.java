@@ -178,17 +178,17 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("删除产品：DB 删除后按封面/多图解析出的对象键逐一调度清理")
+    @DisplayName("软删除产品：只写 deletedAt，不删行、不碰 OSS（30 天内要能完整恢复）")
     void deleteProduct_schedulesOssCleanupForImageKeys() {
         Product product = productWithImages(1L);
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
 
         productService.deleteProduct(1L);
 
-        verify(productRepository).deleteById(1L);
-        verify(ossCleanupService).afterCommitDelete("images/products/a.jpg");
-        verify(ossCleanupService).afterCommitDelete("images/products/b.jpg");
-        verify(ossCleanupService).afterCommitDelete("images/products/c.jpg");
+        // V22：软删除只写 deleted_at。删了行/OSS 对象，"恢复"就只剩空壳。
+        assertNotNull(product.getDeletedAt(), "软删除必须写 deletedAt");
+        verify(productRepository, never()).deleteById(anyLong());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
     }
 
     @Test
@@ -203,7 +203,7 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("批量删除：收集所有产品图片对象键并调度清理")
+    @DisplayName("批量软删除：只写 deletedAt，不删行、不碰 OSS")
     void batchDeleteProducts_cleansAllImageKeys() {
         Product p1 = productWithImages(1L);
         Product p2 = productWithImages(2L);
@@ -211,9 +211,10 @@ public class ProductServiceTest {
 
         productService.batchDeleteProducts(Arrays.asList(1L, 2L));
 
-        verify(productRepository).deleteAllById(Arrays.asList(1L, 2L));
-        // 每个产品 3 个键（a/b/c），两个产品共 6 次调度
-        verify(ossCleanupService, times(6)).afterCommitDelete(anyString());
+        assertNotNull(p1.getDeletedAt());
+        assertNotNull(p2.getDeletedAt());
+        verify(productRepository, never()).deleteAllById(anyList());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
     }
 
     @Test
@@ -486,15 +487,15 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("删除产品：显式删除其翻译行（ddl-auto 不生成 CASCADE，必须显式删）")
+    @DisplayName("软删除产品：不删翻译行（恢复后翻译必须还在）")
     void deleteProduct_deletesTranslationRows() {
         Product product = productWithImages(1L);
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
 
         productService.deleteProduct(1L);
 
-        verify(translationRepository).deleteByProductId(1L);
-        verify(productRepository).deleteById(1L);
+        verify(translationRepository, never()).deleteByProductId(anyLong());
+        verify(productRepository, never()).deleteById(anyLong());
     }
 
     @Test
@@ -697,7 +698,8 @@ public class ProductServiceTest {
 
         productService.updateProduct(1L, req);
 
-        assertEquals("zinc", p.getMaterial());
+        // V22：遗留列恒为空串（不再回写材质码），材质唯一事实源是 product_materials
+        assertEquals("", p.getMaterial());
     }
 
     @Test
@@ -721,7 +723,8 @@ public class ProductServiceTest {
 
         productService.updateProduct(1L, req);
 
-        assertEquals("brass", p.getMaterial());
+        // V22：遗留列恒为空串（不再回写材质码），材质唯一事实源是 product_materials
+        assertEquals("", p.getMaterial());
     }
 
     @Test
@@ -744,7 +747,8 @@ public class ProductServiceTest {
 
         productService.updateProduct(1L, req);
 
-        assertEquals("zinc", p.getMaterial());
+        // V22：遗留列恒为空串（不再回写材质码），材质唯一事实源是 product_materials
+        assertEquals("", p.getMaterial());
     }
 
     @Test
@@ -779,6 +783,9 @@ public class ProductServiceTest {
         p.setVersion(0L);
         p.setSeries(stubSeries(5L));
         when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        // V22：updateProduct 在 replaceVariants 之前还会调 replaceImages，那里要用 save 的返回值；
+        // 不 stub 会先抛 NPE，掩盖本用例真正要断言的 BusinessException。
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ProductUpdateRequest req = new ProductUpdateRequest();
         req.setVersion(0L);
@@ -812,17 +819,17 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("删除产品：连带删除变体/材质/表面处理/图片关联行（否则导入的产品删不掉，撞外键 500）")
+    @DisplayName("软删除产品：不删变体/材质/表面处理/图片关联行（恢复后必须完整）")
     void deleteProduct_deletesRelationRows() {
         Product product = productWithImages(1L);
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
 
         productService.deleteProduct(1L);
 
-        verify(productVariantRepository).deleteByProductId(1L);
-        verify(productMaterialRepository).deleteByProductId(1L);
-        verify(productFinishRepository).deleteByProductId(1L);
-        verify(productImageRepository).deleteByProductId(1L);
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+        verify(productMaterialRepository, never()).deleteByProductId(anyLong());
+        verify(productFinishRepository, never()).deleteByProductId(anyLong());
+        verify(productImageRepository, never()).deleteByProductId(anyLong());
     }
 
     // ==================== B5：组合查询（search + material + seriesId AND）====================

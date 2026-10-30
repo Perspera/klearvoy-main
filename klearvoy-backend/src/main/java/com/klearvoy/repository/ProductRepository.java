@@ -40,10 +40,21 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"series", "category", "style"})
     Page<Product> findAll(Pageable pageable);
 
+    /**
+     * 按公司编码查未删除的产品。
+     *
+     * <p>⚠️ <b>V24 之后必须保留 {@code deletedAt IS NULL}</b>：唯一键会从单列 {@code company_code}
+     * 改成 {@code (company_code, deleted_at)}，同一编码可以同时存在「1 条未删 + N 条已删」。
+     * 那时若去掉这个谓词，返回 {@code Optional} 的方法会抛 {@code NonUniqueResultException}。
+     */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    Optional<Product> findByCompanyCode(String companyCode);
+    @Query("SELECT p FROM Product p WHERE p.companyCode = :companyCode AND p.deletedAt IS NULL")
+    Optional<Product> findByCompanyCode(@Param("companyCode") String companyCode);
 
-    boolean existsByCompanyCode(String companyCode);
+    /** 编码是否已被**未删除**的产品占用。软删除的记录不占编码，允许重建同编码产品。 */
+    @Query("SELECT COUNT(p) > 0 FROM Product p"
+            + " WHERE p.companyCode = :companyCode AND p.deletedAt IS NULL")
+    boolean existsByCompanyCode(@Param("companyCode") String companyCode);
 
     /**
      * **公开列表全量**（R-02）：只含发布态记录（{@code status = '正常'}）。
@@ -65,24 +76,64 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 不需要 {@code status IS NULL OR ...} 那种兼容写法。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    @Query("SELECT p FROM Product p WHERE p.status = '正常'")
+    @Query("SELECT p FROM Product p WHERE p.status = '正常' AND p.deletedAt IS NULL")
     Page<Product> findPublished(Pageable pageable);
 
     /**
-     * **管理端口径**（不筛 status）：材质维度单查。公开面请用 {@link #findPublishedByMaterial}。
+     * **管理端主列表**（不筛 status，但**排除已软删除**）：与回收站分离。
+     *
+     * <p>为什么不直接给 {@code findAll(Pageable)} 加过滤：那是 {@link JpaRepository} 的契约方法，
+     * 覆盖它会让「回收站」「彻底清除」这些必须读到已删行的路径失去基础方法。改为新增一个
+     * 语义明确的方法，调用点显式可见。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    Page<Product> findByMaterial(String material, Pageable pageable);
+    @Query("SELECT p FROM Product p WHERE p.deletedAt IS NULL")
+    Page<Product> findAdminActive(Pageable pageable);
+
+    /**
+     * **回收站**：只看已软删除的记录，按删除时间倒序（最近删的在最前，符合"刚删错了"的使用场景）。
+     *
+     * <p>⚠️ 这是 {@code deletedAt IS NOT NULL} 的**唯一**入口。不要给它加 status 或其它过滤——
+     * 回收站的价值就是"不管它现在什么状态，删过就能找到"。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p WHERE p.deletedAt IS NOT NULL ORDER BY p.deletedAt DESC, p.id DESC")
+    Page<Product> findDeleted(Pageable pageable);
+
+    /** 清理任务用：取软删除已超过 cutoff 的记录（物理清除 + 清 OSS）。 */
+    @Query("SELECT p FROM Product p WHERE p.deletedAt IS NOT NULL AND p.deletedAt < :cutoff")
+    List<Product> findDeletedBefore(@Param("cutoff") java.time.LocalDateTime cutoff);
+
+    /**
+     * **管理端口径**（不筛 status，排除已软删除）：材质维度单查。公开面请用 {@link #findPublishedByMaterial}。
+     *
+     * <p><b>V22 起改走 {@code product_materials}（多对多）</b>：此前查 {@code products.material}
+     * 单值旧列，而该列只存「排序第一」的材质码（{@code ProductService#replaceMaterials} 的
+     * legacyCode）。复合材质产品（如 铝合金+不锈钢）用第二种材质筛选时**查不到**，与
+     * {@link #searchByMultiFilters} 走新表的口径分裂。V25 会删掉旧列，这里必须提前切过来。
+     */
+    @EntityGraph(attributePaths = {"series", "category", "style"})
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.deletedAt IS NULL"
+            + "   AND EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                WHERE pm.product = p AND pm.material.code = :material)")
+    Page<Product> findByMaterial(@Param("material") String material, Pageable pageable);
 
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    Page<Product> findByInstallationMethod(String installationMethod, Pageable pageable);
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.deletedAt IS NULL AND p.installationMethod = :installationMethod")
+    Page<Product> findByInstallationMethod(@Param("installationMethod") String installationMethod,
+                                           Pageable pageable);
 
     /**
      * **公开口径**（R-02）：材质维度单查 + 只含发布态。语义与 {@link #findPublished} 一致，
-     * 与该方法的差异**只有**多出的 {@code AND p.material = :material}。
+     * 与该方法的差异**只有**多出的材质条件（同样走 {@code product_materials}，见 {@link #findByMaterial}）。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    @Query("SELECT p FROM Product p WHERE p.status = '正常' AND p.material = :material")
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.status = '正常' AND p.deletedAt IS NULL"
+            + "   AND EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                WHERE pm.product = p AND pm.material.code = :material)")
     Page<Product> findPublishedByMaterial(@Param("material") String material, Pageable pageable);
 
     /**
@@ -129,7 +180,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "            WHERE t.product = p"
             + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + "              AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
-            + "   AND p.status = '正常'")
+            + "   AND p.status = '正常'"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
 
     /**
@@ -163,7 +215,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Page<Product> searchByKeywordIncludingDrafts(@Param("keyword") String keyword, Pageable pageable);
 
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    List<Product> findBySeriesId(Long seriesId);
+    @Query("SELECT p FROM Product p WHERE p.series.id = :seriesId AND p.deletedAt IS NULL")
+    List<Product> findBySeriesId(@Param("seriesId") Long seriesId);
 
     /**
      * **管理端口径**（不筛 status）：seriesId 维度单查。公开面请用 {@link #findPublishedBySeriesId}。
@@ -173,7 +226,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 同 seriesId 的产品按 createdAt desc 排序（与公开列表默认一致），由调用方传入 Pageable。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    Page<Product> findBySeriesId(Long seriesId, Pageable pageable);
+    @Query("SELECT p FROM Product p WHERE p.series.id = :seriesId AND p.deletedAt IS NULL")
+    Page<Product> findBySeriesId(@Param("seriesId") Long seriesId, Pageable pageable);
 
     /**
      * **公开口径**（R-02）：seriesId 维度单查 + 只含发布态。语义与 {@link #findPublished} 一致，
@@ -184,7 +238,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * **不该**出现在这几处——否则"下架"只对全量列表生效、对系列页静默失效。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
-    @Query("SELECT p FROM Product p WHERE p.status = '正常' AND p.series.id = :seriesId")
+    @Query("SELECT p FROM Product p"
+            + " WHERE p.status = '正常' AND p.deletedAt IS NULL AND p.series.id = :seriesId")
     Page<Product> findPublishedBySeriesId(@Param("seriesId") Long seriesId, Pageable pageable);
 
     /**
@@ -230,7 +285,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                       AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
             + "   AND (:material IS NULL OR p.material = :material)"
             + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
-            + "   AND p.status = '正常'")
+            + "   AND p.status = '正常'"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByFilters(@Param("search") String search,
                                   @Param("material") String material,
                                   @Param("seriesId") Long seriesId,
@@ -329,7 +385,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pvSize.product = p"
             + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
             + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))"
-            + "   AND p.status = '正常'")
+            + "   AND p.status = '正常'"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByMultiFilters(@Param("search") String search,
                                        @Param("categoryId") Long categoryId,
                                        @Param("styleId") Long styleId,

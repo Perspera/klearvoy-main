@@ -14,7 +14,11 @@ import java.util.Optional;
 @Repository
 public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
 
-    Page<CaseEntity> findAllByOrderBySortOrderAscCreatedAtDesc(Pageable pageable);
+    /**
+     * 管理端列表：**排除已软删除**（V22）。排序仍由调用方的 {@code StableSort} 传入。
+     */
+    @Query("SELECT c FROM CaseEntity c WHERE c.deletedAt IS NULL")
+    Page<CaseEntity> findAllByDeletedAtIsNull(Pageable pageable);
 
     /**
      * 公开读分页（B13）：已发布案例，按"展示序"翻页。
@@ -24,10 +28,15 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
      * {@code PaginationSortConventionTest} 要求分页排序**只能来自 StableSort**——
      * 写进方法名既会绕过它，也会丢掉 id 兜底（并列时页边界会漂移，OP-95）。
      */
-    Page<CaseEntity> findByStatus(String status, Pageable pageable);
+    @Query("SELECT c FROM CaseEntity c WHERE c.status = :status AND c.deletedAt IS NULL")
+    Page<CaseEntity> findByStatus(@Param("status") String status, Pageable pageable);
 
-    /** 公开读分页 + 行业筛选（{@code sector} 为空时走上面那个）。 */
-    Page<CaseEntity> findByStatusAndSector(String status, String sector, Pageable pageable);
+    /** 公开读分页 + 行业筛选（{@code sector} 为空时走上面那个）。同样排除已软删除。 */
+    @Query("SELECT c FROM CaseEntity c"
+            + " WHERE c.status = :status AND c.sector = :sector AND c.deletedAt IS NULL")
+    Page<CaseEntity> findByStatusAndSector(@Param("status") String status,
+                                           @Param("sector") String sector,
+                                           Pageable pageable);
 
     /**
      * 已发布案例里出现过的**行业去重值**（供前台筛选条取选项）。
@@ -41,7 +50,8 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
      * （固定清单在前、清单外的追加在后 —— 见 {@code lib/cases.ts#sectorKeys}）。
      */
     @Query("select distinct c.sector from CaseEntity c "
-            + "where c.status = :status and c.sector is not null and c.sector <> '' "
+            + "where c.status = :status and c.deletedAt is null "
+            + "  and c.sector is not null and c.sector <> '' "
             + "order by c.sector")
     List<String> findDistinctSectors(@Param("status") String status);
 
@@ -49,5 +59,7 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
      * 前台单条读取（OP-09）：按 id 取**且**限定状态。理由同 {@code NewsRepository#findByIdAndStatus}：
      * 把"只看已发布"写进查询名，草稿就不会因为某处忘了判状态而从详情接口漏出去。
      */
-    Optional<CaseEntity> findByIdAndStatus(Long id, String status);
+    @Query("SELECT c FROM CaseEntity c"
+            + " WHERE c.id = :id AND c.status = :status AND c.deletedAt IS NULL")
+    Optional<CaseEntity> findByIdAndStatus(@Param("id") Long id, @Param("status") String status);
 }

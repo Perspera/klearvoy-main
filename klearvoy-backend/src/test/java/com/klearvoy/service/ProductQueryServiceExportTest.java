@@ -104,7 +104,7 @@ class ProductQueryServiceExportTest {
 
     /** 让仓储按页号返回预先切好的块，末尾返回空页（模拟 Spring Data 的分页语义）。 */
     private void stubPages(List<List<Product>> pages, long total) {
-        when(productRepository.findAll(any(Pageable.class))).thenAnswer(invocation -> {
+        when(productRepository.findAdminActive(any(Pageable.class))).thenAnswer(invocation -> {
             Pageable pageable = invocation.getArgument(0);
             int index = pageable.getPageNumber();
             List<Product> content = index < pages.size() ? pages.get(index) : List.of();
@@ -127,7 +127,7 @@ class ProductQueryServiceExportTest {
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.atLeastOnce())
-                .findAll(captor.capture());
+                .findAdminActive(captor.capture());
         for (Pageable pageable : captor.getAllValues()) {
             assertEquals(QueryGuard.MAX_SIZE, pageable.getPageSize(),
                     "导出分块必须与列表读路径同一上限");
@@ -192,7 +192,7 @@ class ProductQueryServiceExportTest {
         // 首页是满块（500 = 分块大小），故还会再取一次下一页来确认到底了；总行数来自首页的
         // totalElements，没有额外的 count 查询（那会是一次多余的往返）。
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.times(2))
-                .findAll(any(Pageable.class));
+                .findAdminActive(any(Pageable.class));
     }
 
     @Test
@@ -230,7 +230,7 @@ class ProductQueryServiceExportTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         service().exportProductsCsv(out, null, "all");
 
-        org.mockito.Mockito.verify(productRepository).findAll(any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository).findAdminActive(any(Pageable.class));
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
                 .findByMaterial(anyString(), any(Pageable.class));
     }

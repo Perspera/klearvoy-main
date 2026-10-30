@@ -142,7 +142,7 @@ public class NewsService {
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
-        logService.log("CREATE", "NEWS", saved.getId(), name, "创建新闻：" + name);
+        logService.logAfterCommit("CREATE", "NEWS", saved.getId(), name, "创建新闻：" + name);
         return NewsResponse.fromEntity(saved, translations);
     }
 
@@ -170,20 +170,20 @@ public class NewsService {
 
         Map<String, NewsTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
-        logService.log("UPDATE", "NEWS", saved.getId(), name, "更新新闻：" + name);
+        logService.logAfterCommit("UPDATE", "NEWS", saved.getId(), name, "更新新闻：" + name);
         return NewsResponse.fromEntity(saved, translations);
     }
 
     @Transactional
     public void delete(Long id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("新闻", "id", id);
+        NewsEntity entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("新闻", "id", id));
+        if (entity.getDeletedAt() != null) {
+            return; // 幂等：已删除的不重复写日志
         }
-        // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE，
-        // 显式删除保证 prod/test 行为一致。
-        translationRepository.deleteByNewsId(id);
-        repository.deleteById(id);
-        logService.log("DELETE", "NEWS", id, null, "删除新闻 (ID: " + id + ")");
+        // 软删除（V22）：不删翻译行，30 天内要能完整恢复。物理清除由清理任务负责。
+        entity.setDeletedAt(java.time.LocalDateTime.now());
+        logService.logAfterCommit("DELETE", "NEWS", id, null, "软删除新闻 (ID: " + id + ")");
     }
 
     // ==================== 翻译装载 / 组装 ====================

@@ -126,6 +126,24 @@ public class Product {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /**
+     * 软删除时间（V22）。{@code null} = 未删除。
+     *
+     * <p><b>为什么不用 {@code @SQLDelete} / {@code @Where}</b>：{@code @Where} 是全局过滤，
+     * 会让回收站（按 {@code deleted_at IS NOT NULL} 查）永远查不到已删记录；而删除、恢复、
+     * 彻底清除三个动作都必须能读到已删行。过滤写在**各个查询方法**上，口径显式可见。
+     *
+     * <p>⚠️ 删除不是"把 status 改成停产"：停产的记录仍在列表里（管理端），软删除的记录
+     * 对访客和运营**都不可见**，只能从回收站看到。两者语义不同，别合并。
+     */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    /** 是否已软删除。查询侧用 {@code deletedAt IS NULL}，不要用这个方法的取反写 JPQL。 */
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

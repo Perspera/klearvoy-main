@@ -268,7 +268,7 @@ public class AuthServiceTest {
         assertEquals("jwt-token", resp.getAccessToken());
         verify(rateLimiter).clear("ip:unknown");
         verify(rateLimiter).clear("account:a@example.com");
-        verify(logService).log(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
+        verify(logService).logAfterCommit(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
     }
 
     /* ===== OP-125：prod 不回传 accessToken ===== */
@@ -332,7 +332,7 @@ public class AuthServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
         assertEquals("encoded-new", captor.getValue().getPassword());
-        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), any(), anyString());
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("USER"), eq(1L), any(), anyString());
     }
 
     @Test
@@ -453,7 +453,7 @@ public class AuthServiceTest {
         assertTrue(resp.getEnabled(), "启用后响应里的 enabled 必须是 true");
         assertTrue(u.getEnabled(), "实体必须被真的改写，不能只改响应");
         verify(userRepository).save(u);
-        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
                 contains("启用用户"));
     }
 
@@ -498,7 +498,7 @@ public class AuthServiceTest {
         // 若把 null 当作"已经是 true"，就会静默跳过 —— 与 countPendingApproval() 把
         // NULL 算作待审核的口径直接冲突（一边说待办、一边说已办）。
         verify(userRepository).save(u);
-        verify(logService).log(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("USER"), eq(1L), eq("采购商"),
                 contains("启用用户"));
     }
 
@@ -522,7 +522,7 @@ public class AuthServiceTest {
         service().register(registerRequest());
 
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
-        verify(logService).log(eq("REGISTER"), eq("USER"), any(), any(), detail.capture());
+        verify(logService).logAfterCommit(eq("REGISTER"), eq("USER"), any(), any(), detail.capture());
         // 开关是可被管理员随时改的，且改的是**行为**而不是某一条记录 ——
         // 只记"某人注册了"，事后无法解释他为什么直接可登录。
         assertTrue(detail.getValue().contains("注册审核开关=false"),
@@ -606,7 +606,7 @@ public class AuthServiceTest {
         UserResponse resp = service().updateUserRole(2L, "USER", 1L);
 
         assertEquals("USER", resp.getRole());
-        verify(logService).log(eq("UPDATE"), eq("USER"), eq(2L), any(), contains("变更用户角色"));
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("USER"), eq(2L), any(), contains("变更用户角色"));
     }
 
     @Test

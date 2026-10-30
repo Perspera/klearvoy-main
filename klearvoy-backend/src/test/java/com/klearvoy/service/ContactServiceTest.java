@@ -111,7 +111,7 @@ public class ContactServiceTest {
 
         assertEquals("REPLIED", resp.getStatus());
         assertEquals("已回复报价", resp.getAdminReply());
-        verify(logService).log(eq("UPDATE"), eq("CONTACT"), eq(1L), eq("张三"), anyString());
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("CONTACT"), eq(1L), eq("张三"), anyString());
     }
 
     @Test

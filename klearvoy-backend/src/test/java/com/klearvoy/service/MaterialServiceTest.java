@@ -72,7 +72,7 @@ class MaterialServiceTest {
         assertEquals(7L, resp.getId());
         assertEquals("AL", resp.getCode());
         assertEquals("铝合金", resp.getName());
-        verify(logService).log(eq("CREATE"), eq("MATERIAL"), eq(7L), eq("铝合金"), anyString());
+        verify(logService).logAfterCommit(eq("CREATE"), eq("MATERIAL"), eq(7L), eq("铝合金"), anyString());
     }
 
     @Test
@@ -178,7 +178,7 @@ class MaterialServiceTest {
         assertDoesNotThrow(() -> service.delete(1L));
 
         verify(repository).deleteById(1L);
-        verify(logService).log(eq("DELETE"), eq("MATERIAL"), eq(1L), isNull(), anyString());
+        verify(logService).logAfterCommit(eq("DELETE"), eq("MATERIAL"), eq(1L), isNull(), anyString());
     }
 
     @Test
