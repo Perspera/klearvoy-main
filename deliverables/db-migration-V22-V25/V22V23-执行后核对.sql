@@ -1,8 +1,10 @@
 -- V22V23-执行后核对.sql
 -- 用途：dev 启动跑完 V22 / V23 之后，一次性确认「结构改对了、数据没丢」。
 -- 跑法：mysql -uroot -p --default-character-set=utf8mb4 klearvoy_db < 本文件
--- 判据：每个结果集都应返回 0 行（除标注「预期」的两处统计）。
+-- 判据：每个结果集都应返回 0 行（除标注「预期」的几处统计）。
 -- ⚠️ 只读：本文件不含任何 INSERT / UPDATE / DELETE / DDL。
+-- 兼容：MySQL 8.0.16+ 与更旧的 8.0.x（如 8.0.1-dmr）均可直接跑，不再因
+--   CHECK_CONSTRAINTS 视图缺失而硬报错中止。
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 0. Flyway 记账：V22 / V23 都应 success=1，且没有新的失败行
@@ -55,7 +57,10 @@ SELECT TABLE_NAME, INDEX_NAME, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) A
         'idx_news_category','idx_case_sector')
  GROUP BY TABLE_NAME, INDEX_NAME
  ORDER BY TABLE_NAME, INDEX_NAME;
--- 预期：10 行
+-- 预期：14 行
+--   10 个索引名，但 operation_logs_archive 复用了 operation_logs 的 4 个同名索引
+--   （idx_oplogs_default_sort / action_sort / target_type_sort / operator_sort），
+--   故 GROUP BY TABLE_NAME, INDEX_NAME 后为 14 行，属正常。
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 4. 审计归档表（V22）
@@ -66,20 +71,27 @@ SELECT TABLE_NAME, ENGINE, TABLE_COLLATION
 -- 预期：1 行，结构与 operation_logs 相同
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- 5. CHECK 约束（V22，MySQL 8.0.16+ 才真正生效）
+-- 5. CHECK 约束（V22；MySQL 8.0.16+ 才真正生效）
 -- ─────────────────────────────────────────────────────────────────────────────
-SELECT CONSTRAINT_NAME, CHECK_CLAUSE
-  FROM information_schema.CHECK_CONSTRAINTS
+-- 用 TABLE_CONSTRAINTS（所有版本都有）列名字，避免在 <8.0.16（如 8.0.1-dmr）
+-- 直接查 CHECK_CONSTRAINTS 视图而硬报错中止脚本。
+SELECT CONSTRAINT_NAME, CONSTRAINT_TYPE
+  FROM information_schema.TABLE_CONSTRAINTS
  WHERE CONSTRAINT_SCHEMA = DATABASE()
+   AND CONSTRAINT_TYPE = 'CHECK'
    AND CONSTRAINT_NAME LIKE 'chk\_%'
  ORDER BY CONSTRAINT_NAME;
--- 预期：6 行
---   chk_files_size_nonneg
---   chk_products_status          ← 子句里应能看到中文 '正常','测试中','停产'
---   chk_settings_type
---   chk_variants_height_nonneg / length_nonneg / thickness_nonneg / width_nonneg
--- ⚠️ 如果 chk_products_status 的子句里中文变成 '???'，说明 SET NAMES 没生效：
---    该约束会永远不匹配，必须 DROP 后重建（见文末修复段）。
+-- 预期（8.0.16+）：7 行
+--   chk_files_size_nonneg / chk_products_status / chk_settings_type
+--   chk_variants_length_nonneg / width_nonneg / height_nonneg / thickness_nonneg
+-- 预期（<8.0.16，如 8.0.1-dmr）：0 行 —— 该版本静默忽略 CHECK，需升级后再建。
+--
+-- 仅 8.0.16+ 可看子句明细（含中文值域）；旧版跳过下面这条即可：
+--   SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+--    WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME LIKE 'chk\_%'
+--    ORDER BY CONSTRAINT_NAME;
+--   ⚠️ 若 chk_products_status 的子句里中文变成 '???'，说明 SET NAMES 没生效：
+--     该约束会永远不匹配，必须 DROP 后重建（见文末修复段）。
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 6. 一产品一封面（V22 的虚拟生成列 + 唯一索引）
