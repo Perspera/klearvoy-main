@@ -218,7 +218,7 @@ class CaseServiceTest {
 
         assertEquals("PUBLISHED", resp.getStatus());
         assertEquals(0, resp.getSortOrder());
-        verify(logService).log(eq("CREATE"), eq("CASE"), any(), eq("新案例"), anyString());
+        verify(logService).logAfterCommit(eq("CREATE"), eq("CASE"), any(), eq("新案例"), anyString());
     }
 
     @Test
@@ -403,19 +403,23 @@ class CaseServiceTest {
     @Test
     @DisplayName("删除成功：先显式删译文行再 deleteById，并记日志")
     void deleteSuccess() {
-        when(repository.existsById(1L)).thenReturn(true);
+        CaseEntity entity = new CaseEntity();
+        entity.setId(1L);
+        when(repository.findById(1L)).thenReturn(java.util.Optional.of(entity));
 
         assertDoesNotThrow(() -> service.delete(1L));
 
-        verify(translationRepository).deleteByCaseId(1L);
-        verify(repository).deleteById(1L);
-        verify(logService).log(eq("DELETE"), eq("CASE"), eq(1L), isNull(), anyString());
+        // V22：软删除只写 deleted_at —— 删了译文行，30 天内"恢复"就只剩空壳
+        assertNotNull(entity.getDeletedAt(), "软删除必须写 deletedAt");
+        verify(translationRepository, never()).deleteByCaseId(anyLong());
+        verify(repository, never()).deleteById(anyLong());
+        verify(logService).logAfterCommit(eq("DELETE"), eq("CASE"), eq(1L), isNull(), anyString());
     }
 
     @Test
-    @DisplayName("删除不存在的 id → 抛异常且不调用 deleteById")
+    @DisplayName("删除不存在的 id → 抛异常且不写任何删除标记")
     void deleteMissingThrows() {
-        when(repository.existsById(404L)).thenReturn(false);
+        when(repository.findById(404L)).thenReturn(java.util.Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.delete(404L));
         verify(repository, never()).deleteById(anyLong());

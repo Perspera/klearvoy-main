@@ -99,7 +99,7 @@ public class SeriesService {
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
-        logService.log("CREATE", "SERIES", saved.getId(), name, "创建系列：" + name);
+        logService.logAfterCommit("CREATE", "SERIES", saved.getId(), name, "创建系列：" + name);
         return SeriesResponse.fromEntity(saved, translations);
     }
 
@@ -127,7 +127,7 @@ public class SeriesService {
 
         Map<String, SeriesTranslationResponse> translations = translationsOf(saved);
         String name = displayName(saved);
-        logService.log("UPDATE", "SERIES", saved.getId(), name, "更新系列：" + name);
+        logService.logAfterCommit("UPDATE", "SERIES", saved.getId(), name, "更新系列：" + name);
         return SeriesResponse.fromEntity(saved, translations);
     }
 
@@ -140,7 +140,7 @@ public class SeriesService {
         // 显式删除保证 prod/test 行为一致。
         translationRepository.deleteBySeriesId(id);
         repository.deleteById(id);
-        logService.log("DELETE", "SERIES", id, null, "删除系列 (ID: " + id + ")");
+        logService.logAfterCommit("DELETE", "SERIES", id, null, "删除系列 (ID: " + id + ")");
     }
 
     // ==================== 翻译装载 / 组装 ====================

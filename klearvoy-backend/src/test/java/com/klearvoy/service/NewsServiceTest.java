@@ -235,7 +235,7 @@ class NewsServiceTest {
         assertNotNull(resp.getPublishedAt(), "发布即应盖上 publishedAt，否则前台排序会掉到末尾");
         assertEquals(Boolean.FALSE, resp.getFeatured());
         assertEquals(0, resp.getSortOrder());
-        verify(logService).log(eq("CREATE"), eq("NEWS"), any(), eq("新稿"), anyString());
+        verify(logService).logAfterCommit(eq("CREATE"), eq("NEWS"), any(), eq("新稿"), anyString());
     }
 
     @Test
@@ -472,21 +472,25 @@ class NewsServiceTest {
     // ==================== 删除 ====================
 
     @Test
-    @DisplayName("删除成功：先显式删译文行再 deleteById，并记日志")
+    @DisplayName("删除成功：软删除（写 deletedAt），不删译文行、不删记录、记日志")
     void deleteSuccess() {
-        when(repository.existsById(1L)).thenReturn(true);
+        NewsEntity entity = new NewsEntity();
+        entity.setId(1L);
+        when(repository.findById(1L)).thenReturn(java.util.Optional.of(entity));
 
         assertDoesNotThrow(() -> service.delete(1L));
 
-        verify(translationRepository).deleteByNewsId(1L);
-        verify(repository).deleteById(1L);
-        verify(logService).log(eq("DELETE"), eq("NEWS"), eq(1L), isNull(), anyString());
+        // V22：软删除只写 deleted_at —— 删了译文行，30 天内"恢复"就只剩空壳
+        assertNotNull(entity.getDeletedAt(), "软删除必须写 deletedAt");
+        verify(translationRepository, never()).deleteByNewsId(anyLong());
+        verify(repository, never()).deleteById(anyLong());
+        verify(logService).logAfterCommit(eq("DELETE"), eq("NEWS"), eq(1L), isNull(), anyString());
     }
 
     @Test
-    @DisplayName("删除不存在的 id → 抛异常且不调用 deleteById")
+    @DisplayName("删除不存在的 id → 抛异常且不写任何删除标记")
     void deleteMissingThrows() {
-        when(repository.existsById(404L)).thenReturn(false);
+        when(repository.findById(404L)).thenReturn(java.util.Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.delete(404L));
         verify(repository, never()).deleteById(anyLong());

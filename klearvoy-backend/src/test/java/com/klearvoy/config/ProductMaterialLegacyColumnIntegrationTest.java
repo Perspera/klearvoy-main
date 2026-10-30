@@ -81,10 +81,10 @@ class ProductMaterialLegacyColumnIntegrationTest {
         Product product = ensureImportedStyleProduct("IT-R07-01");
         Long pid = product.getId();
 
-        // 分叉现场自证：关联表里明明有 A，但遗留列是空串 ⇒ 单维筛选返回空集。
-        // 这就是运营看到的"筛选有时候能用有时候不能用"，也是本条要消灭的东西。
-        assertFalse(singleDimensionHits(MAT_A, pid),
-                "前置：遗留列是空串时 ?material=A 应为空集 —— 否则本用例证明不了分叉存在");
+        // V22 之后单维材质筛选直接走 product_materials，不再依赖遗留列回写：
+        // 即使 products.material 是空串，?material=A 也必须命中。这正是 P0-1 要消灭的分叉。
+        assertTrue(singleDimensionHits(MAT_A, pid),
+                "V22 起单维筛选直接查关联表：遗留列为空串时也必须命中 A —— 否则口径分裂还在");
 
         ProductUpdateRequest req = new ProductUpdateRequest();
         req.setVersion(product.getVersion());

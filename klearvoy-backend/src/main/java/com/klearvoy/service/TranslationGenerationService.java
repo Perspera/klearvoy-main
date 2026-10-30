@@ -145,7 +145,7 @@ public class TranslationGenerationService {
 
         persistAll(type, id, validated.valid());
 
-        logService.log("TRANSLATE", type.code().toUpperCase(), id, context.displayName(),
+        logService.logAfterCommit("TRANSLATE", type.code().toUpperCase(), id, context.displayName(),
                 "机翻生成：" + type.code() + " #" + id
                         + " provider=" + provider.name()
                         + " model=" + (result.usage() == null ? properties.getModel() : result.usage().model())
@@ -175,7 +175,7 @@ public class TranslationGenerationService {
         }
         ReviewStatus target = approved ? ReviewStatus.REVIEWED : ReviewStatus.DRAFT;
         String displayName = applyReview(type, id, lang, target);
-        logService.log(approved ? "REVIEW" : "UNREVIEW", type.code().toUpperCase(), id, displayName,
+        logService.logAfterCommit(approved ? "REVIEW" : "UNREVIEW", type.code().toUpperCase(), id, displayName,
                 (approved ? "校对通过" : "撤销校对") + "：" + type.code() + " #" + id + " [" + lang + "]");
     }
 

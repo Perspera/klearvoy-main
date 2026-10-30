@@ -10,6 +10,7 @@ import com.klearvoy.dto.response.ProductTranslationResponse;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductCategory;
 import com.klearvoy.entity.ProductFinish;
+import com.klearvoy.entity.ProductImage;
 import com.klearvoy.entity.Material;
 import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductStyle;
@@ -191,8 +192,6 @@ public class ProductService {
         }
         productMaterialRepository.deleteByProductId(product.getId());
         int order = 0;
-        // 遗留列只存得下一个 code，取排序第一的有效 code；没有则空串（列 NOT NULL，见 javadoc）。
-        String legacyCode = "";
         // 唯一键 (product_id, material_id)：同一 code 重复出现只算一条，否则直接撞唯一键 500。
         for (String code : new LinkedHashSet<>(codes)) {
             String normalized = blankToNull(code);
@@ -201,17 +200,64 @@ public class ProductService {
             }
             Material material = materialRepository.findByCode(normalized)
                     .orElseThrow(() -> new ResourceNotFoundException("材质", "code", normalized));
-            if (order == 0) {
-                legacyCode = normalized;
-            }
             ProductMaterial row = new ProductMaterial();
             row.setProduct(product);
             row.setMaterial(material);
             row.setSortOrder(order++);
             productMaterialRepository.save(row);
         }
-        // 实体已在事务内被管理，dirty checking 会在 flush 时把这一句带出去，无需再 save 一次。
-        product.setMaterial(legacyCode);
+        // 遗留列 `products.material` 是 varchar(50) NOT NULL，V25 才会删它。
+        // 删列之前必须继续写（否则插入直接撞 NOT NULL），但**只写空串、不再写第一个 code**：
+        // 写了就会重新造出"旧列 vs 关联表"两个数据源，正是 V22 要消灭的口径分裂。
+        // 查询侧（findByMaterial / findPublishedByMaterial / 多维筛选）已全部改走关联表。
+        product.setMaterial("");
+    }
+
+    /**
+     * 整组替换产品图片（V22）。**唯一事实源是 {@code product_images}**。
+     *
+     * <p><b>为什么必须新建这个方法而不是只删旧列写入</b>：改造前应用层**从未**写过
+     * {@code product_images}（只有 V16 导入脚本用 SQL 写过），图片一直存在
+     * {@code products.image_path / image_paths} 两个列里。若直接删掉那两列的写入，
+     * 新上传的图片会无处可去——用户看到的是"图片上传成功但产品页没有图"。
+     *
+     * <p><b>为什么删完必须 flush</b>：Hibernate 的 ActionQueue 执行顺序是
+     * Inserts → Updates → Deletions，即**先插后删**。V22 给 {@code product_images} 加了
+     * 「一产品一封面」唯一约束（{@code uk_product_images_one_cover}），不 flush 的话
+     * 新封面行会先于旧封面行的删除被插入 → 直接撞唯一键。
+     *
+     * @param imagePaths 全部图片（顺序即展示顺序）；{@code null} 表示"不改动"
+     * @param coverPath  显式指定的封面；为空则取 {@code imagePaths} 第一个
+     */
+    private void replaceImages(Product product, List<String> imagePaths, String coverPath) {
+        if (imagePaths == null && (coverPath == null || coverPath.isBlank())) {
+            return; // 两个都没传 = 不动图片，与部分更新语义一致
+        }
+        productImageRepository.deleteByProductId(product.getId());
+        productImageRepository.flush(); // 必须先删后插，理由见 javadoc
+
+        List<String> ordered = new ArrayList<>();
+        if (coverPath != null && !coverPath.isBlank()) {
+            ordered.add(coverPath);
+        }
+        if (imagePaths != null) {
+            for (String path : imagePaths) {
+                if (path != null && !path.isBlank() && !ordered.contains(path)) {
+                    ordered.add(path);
+                }
+            }
+        }
+
+        int order = 0;
+        for (String path : ordered) {
+            ProductImage image = new ProductImage();
+            image.setProduct(product);
+            image.setImagePath(path);
+            image.setIsCover(order == 0);
+            image.setSortOrder(order++);
+            image.setCreatedAt(java.time.LocalDateTime.now());
+            productImageRepository.save(image);
+        }
     }
 
     /** 整组替换产品的表面处理关系。{@code codes == null} = 不动。 */
@@ -313,7 +359,9 @@ public class ProductService {
         Product product = new Product();
         product.setCompanyCode(request.getCompanyCode());
         product.setInstallationMethod(request.getInstallationMethod());
-        product.setMaterial(request.getMaterial());
+        // 遗留列 NOT NULL（V25 删列前必须写），但不再存任何材质码——唯一事实源是 product_materials。
+        // replaceMaterials 会在下面按 request.getMaterialCodes() 建关联行。
+        product.setMaterial("");
         product.setSeries(series);
         product.setSubtype(request.getSubtype());
         // 未指定状态即"新建即发布"：复用 Product.STATUS_PUBLISHED（公开可见性判据的唯一定义点），
@@ -322,14 +370,8 @@ public class ProductService {
         product.setStatus(request.getStatus() != null ? request.getStatus() : Product.STATUS_PUBLISHED);
         product.setCreator(request.getCreator());
         product.setRemark(request.getRemark());
-        product.setImagePath(request.getImagePath());
-
-        // 保存图片（封面 + JSON多图）
-        List<String> imagePaths = request.getImagePaths();
-        if (!imagePaths.isEmpty()) {
-            product.setImagePath(imagePaths.get(0));
-            product.setImagePaths(toJson(imagePaths));
-        }
+        // 图片不再写 products.image_path / image_paths（V22）：唯一事实源是 product_images，
+        // 由下面的 replaceImages 在拿到产品 id 之后落库。旧列 V25 删除。
 
         // 新维度先落（需要产品 id 才能建关联行），再回写主表上的类目/风格/型号。
         Product savedProduct = productRepository.save(product);
@@ -339,11 +381,12 @@ public class ProductService {
         replaceMaterials(savedProduct, request.getMaterialCodes());
         replaceFinishes(savedProduct, request.getFinishCodes());
         replaceVariants(savedProduct, request.getVariants());
+        replaceImages(savedProduct, request.getImagePaths(), request.getImagePath());
         TranslationStoreRegistry.applyUpsert(store, savedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(savedProduct);
         String name = productQueryService.displayName(savedProduct);
-        logService.log("CREATE", "PRODUCT", savedProduct.getId(), name,
+        logService.logAfterCommit("CREATE", "PRODUCT", savedProduct.getId(), name,
                 "创建产品：" + name + " (" + savedProduct.getCompanyCode() + ")");
         return productQueryService.assembleSingle(savedProduct);
     }
@@ -365,7 +408,8 @@ public class ProductService {
         copy.setCompanyCode(newCode);
         copy.setShtModel(source.getShtModel());
         copy.setInstallationMethod(source.getInstallationMethod());
-        copy.setMaterial(source.getMaterial());
+        // 遗留列只写空串（NOT NULL 占位）；材质由下面复制 product_materials 关联行承载。
+        copy.setMaterial("");
         copy.setSeries(source.getSeries());
         copy.setCategory(source.getCategory());
         copy.setStyle(source.getStyle());
@@ -374,14 +418,19 @@ public class ProductService {
         copy.setStatus(Product.STATUS_PUBLISHED);
         copy.setCreator(source.getCreator());
         copy.setRemark(source.getRemark());
-        copy.setImagePath(source.getImagePath());
-        copy.setImagePaths(source.getImagePaths());
+        // 图片不再复制旧列（V22）：改在 save 之后复制 product_images 行，见下方 replaceImages。
 
         Product saved = productRepository.save(copy);
         copyTranslations(source, saved);
         // 新维度的关联行也要跟着复制，否则"复制产品"会静默丢掉类目/风格以外的材质·表面处理·变体。
         replaceMaterials(saved, productMaterialRepository.findByProductIdOrderBySortOrderAsc(source.getId())
                 .stream().map(row -> row.getMaterial().getCode()).toList());
+        // ⚠️ 复制件与原产品**共享同一批 OSS 对象**（只复制路径，不复制文件）。
+        // 这是既有行为（旧列时代也是这样）。代价：purge 任一产品会删掉共享图片，
+        // 另一个产品的图随之失效。若要彻底解决，需在复制时把对象真拷贝一份（成本高，暂不做）。
+        replaceImages(saved, productImageRepository
+                .findByProductIdOrderByIsCoverDescSortOrderAsc(source.getId())
+                .stream().map(ProductImage::getImagePath).toList(), null);
         replaceFinishes(saved, productFinishRepository.findByProductIdOrderBySortOrderAsc(source.getId())
                 .stream().map(row -> row.getFinish().getCode()).toList());
         // 变体只在源产品确实有变体时复制：`replaceVariants` 拒绝空列表（产品至少 1 个变体），
@@ -396,7 +445,7 @@ public class ProductService {
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(saved);
         String name = productQueryService.displayName(saved);
         String sourceName = productQueryService.displayName(source);
-        logService.log("CREATE", "PRODUCT", saved.getId(), name,
+        logService.logAfterCommit("CREATE", "PRODUCT", saved.getId(), name,
                 "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
         return productQueryService.assembleSingle(saved);
     }
@@ -422,9 +471,10 @@ public class ProductService {
         if (request.getInstallationMethod() != null) {
             product.setInstallationMethod(request.getInstallationMethod());
         }
-        if (request.getMaterial() != null) {
-            product.setMaterial(request.getMaterial());
-        }
+        // 单值 material 字段已废弃（V22）：不再写遗留列，材质唯一入口是 request.getMaterialCodes()
+        // → replaceMaterials() 维护 product_materials。这里保留判断而不删成空白，
+        // 是为了让"为什么 update 不改材质了"在代码里可查——否则下一个人会以为是漏写。
+        // ⚠️ 不要把它"修回去"：写遗留列会重新造出两个数据源，正是 V22 要消灭的口径分裂。
         if (request.getSeriesId() != null) {
             Series series = seriesRepository.findById(request.getSeriesId())
                     .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
@@ -452,47 +502,41 @@ public class ProductService {
         if (request.getRemark() != null) {
             product.setRemark(request.getRemark());
         }
-        if (request.getImagePath() != null) {
-            product.setImagePath(request.getImagePath());
-        }
-
-        // 处理多图：直接更新 JSON 列
-        if (request.getImagePaths() != null && !request.getImagePaths().isEmpty()) {
-            product.setImagePath(request.getImagePaths().get(0));
-            product.setImagePaths(toJson(request.getImagePaths()));
-        }
+        // 图片不再写 products.image_path / image_paths（V22）：改由下面的 replaceImages
+        // 落到 product_images（唯一事实源）。旧列 V25 删除。
+        // ⚠️ 部分更新语义保留：两个字段都为 null 时不动图片（replaceImages 内部判断）。
 
         Product updatedProduct = productRepository.save(product);
         replaceMaterials(updatedProduct, request.getMaterialCodes());
+        replaceImages(updatedProduct, request.getImagePaths(), request.getImagePath());
         replaceFinishes(updatedProduct, request.getFinishCodes());
         replaceVariants(updatedProduct, request.getVariants());
         TranslationStoreRegistry.applyUpsert(store, updatedProduct, request.getTranslations());
 
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(updatedProduct);
         String name = productQueryService.displayName(updatedProduct);
-        logService.log("UPDATE", "PRODUCT", updatedProduct.getId(), name, "更新产品：" + name);
+        logService.logAfterCommit("UPDATE", "PRODUCT", updatedProduct.getId(), name, "更新产品：" + name);
         return productQueryService.assembleSingle(updatedProduct);
     }
 
+    /**
+     * **软删除**（V22）：只写 {@code deleted_at}，不动任何子行、不删 OSS 对象。
+     *
+     * <p>为什么不再显式删翻译/变体/材质/图片：30 天内要能**完整恢复**。删了子行，
+     * 恢复出来就是一个没有翻译、没有规格、没有图的空壳。真正的物理清除由
+     * {@code ProductPurgeService} 在 30 天后执行（先收集 OSS key、再删行）。
+     *
+     * <p>幂等：已删除的记录重复调用直接返回，不重复写审计日志。
+     */
     @Transactional
     public void deleteProduct(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
-
-        // 显式删除翻译行与全部关联行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成
-        // CASCADE，显式删除保证 prod/test 行为一致。
-        // 关联行必须删：2026 导入的产品都带变体/材质/表面处理，漏删会让"删除产品"直接撞外键 500。
-        translationRepository.deleteByProductId(id);
-        productVariantRepository.deleteByProductId(id);
-        productMaterialRepository.deleteByProductId(id);
-        productFinishRepository.deleteByProductId(id);
-        productImageRepository.deleteByProductId(id);
-        productRepository.deleteById(id);
-        // DB 提交后再清理产品封面/多图引用的 OSS 对象，避免删除产品留下孤儿图片
-        for (String key : collectImageObjectKeys(product)) {
-            ossCleanupService.afterCommitDelete(key);
+        if (product.getDeletedAt() != null) {
+            return;
         }
-        logService.log("DELETE", "PRODUCT", id, null, "删除产品 (ID: " + id + ")");
+        product.setDeletedAt(java.time.LocalDateTime.now());
+        logService.logAfterCommit("DELETE", "PRODUCT", id, null, "软删除产品 (ID: " + id + ")");
     }
 
     @Transactional
@@ -501,32 +545,87 @@ public class ProductService {
             throw new BusinessException("请选择要删除的产品");
         }
         List<Product> products = productRepository.findAllById(ids);
-        for (Long id : ids) {
-            translationRepository.deleteByProductId(id);
-        }
-        productRepository.deleteAllById(ids);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        int affected = 0;
         for (Product product : products) {
-            for (String key : collectImageObjectKeys(product)) {
-                ossCleanupService.afterCommitDelete(key);
+            if (product.getDeletedAt() == null) {
+                product.setDeletedAt(now);
+                affected++;
             }
         }
-        logService.log("DELETE", "PRODUCT", null, null, "批量删除产品 (" + ids.size() + " 个)");
+        // 不存在的 id 静默跳过（与 deleteAllById 的历史行为一致：删不存在的记录不报错）
+        logService.logAfterCommit("DELETE", "PRODUCT", null, null,
+                "批量软删除产品 (" + affected + "/" + ids.size() + " 个)");
     }
 
-    /** 从产品封面/多图字段解析 OSS 对象键（兼容完整 URL 与相对路径）。 */
-    private List<String> collectImageObjectKeys(Product product) {
+    /**
+     * 从回收站恢复（V22）。恢复后立刻对访客可见（若 status 仍是「正常」）。
+     *
+     * <p>⚠️ V24 之后唯一键变成 {@code (company_code, deleted_at)}：若该编码下已有**新建的**
+     * 未删除产品，恢复会让两行同时满足 {@code deleted_at IS NULL} → 撞唯一键。
+     * 所以这里必须提前校验并给出可读的业务错误，而不是让数据库抛 500。
+     */
+    @Transactional
+    public void restoreProduct(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+        if (product.getDeletedAt() == null) {
+            return;
+        }
+        if (productRepository.existsByCompanyCode(product.getCompanyCode())) {
+            throw new BusinessException("编码 " + product.getCompanyCode()
+                    + " 已被另一个未删除的产品占用，请先处理后再恢复");
+        }
+        product.setDeletedAt(null);
+        logService.logAfterCommit("RESTORE", "PRODUCT", id, null, "恢复产品 (ID: " + id + ")");
+    }
+
+    /**
+     * **立即物理清除**（回收站里的「彻底删除」）。唯一会真正丢数据 + 删 OSS 对象的入口。
+     *
+     * <p>顺序不能反：**先**把 OSS key 收集好，**再**删 DB 行——行删掉之后就取不到
+     * {@code product_images.image_path} 了，那些对象会永久残留。
+     *
+     * <p>子行（翻译/变体/材质/表面处理/图片）靠 V24 起的 {@code ON DELETE CASCADE} 跟随；
+     * 为兼容测试环境的 H2（{@code ddl-auto} 不生成 CASCADE），仍显式删除，保证 prod/test 一致。
+     */
+    @Transactional
+    public void purgeProduct(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+        if (product.getDeletedAt() == null) {
+            throw new BusinessException("只能彻底清除回收站中的产品，请先删除");
+        }
+        List<String> keys = collectImageObjectKeys(id);
+
+        translationRepository.deleteByProductId(id);
+        productVariantRepository.deleteByProductId(id);
+        productMaterialRepository.deleteByProductId(id);
+        productFinishRepository.deleteByProductId(id);
+        productImageRepository.deleteByProductId(id);
+        productRepository.deleteById(id);
+
+        for (String key : keys) {
+            ossCleanupService.afterCommitDelete(key);
+        }
+        logService.logAfterCommit("PURGE", "PRODUCT", id, product.getCompanyCode(),
+                "彻底清除产品：" + product.getCompanyCode() + " (ID: " + id + ")");
+    }
+
+    /**
+     * 收集产品所有图片的 OSS 对象键（兼容完整 URL 与相对路径）。
+     *
+     * <p><b>V22 起从 {@code product_images} 取，不再读旧列</b>。此前读 {@code image_path} /
+     * {@code image_paths}，而应用层已改为只写新表 ⇒ 继续读旧列会**永远收集到空集**，
+     * 物理清除后 OSS 对象全部残留（持续计费且无人发现）。
+     *
+     * <p>⚠️ 必须在删除 DB 行**之前**调用——行删了就取不到 image_path 了。
+     */
+    private List<String> collectImageObjectKeys(Long productId) {
         List<String> keys = new ArrayList<>();
-        addObjectKey(keys, product.getImagePath());
-        String imagePathsJson = product.getImagePaths();
-        if (imagePathsJson != null && !imagePathsJson.isBlank()) {
-            try {
-                List<String> parsed = objectMapper.readValue(imagePathsJson, new TypeReference<List<String>>() {});
-                for (String ref : parsed) {
-                    addObjectKey(keys, ref);
-                }
-            } catch (Exception ignored) {
-                // JSON 解析失败时跳过，残留交由对账脚本兜底
-            }
+        for (ProductImage image : productImageRepository
+                .findByProductIdOrderByIsCoverDescSortOrderAsc(productId)) {
+            addObjectKey(keys, image.getImagePath());
         }
         return keys;
     }

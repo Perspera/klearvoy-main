@@ -15,6 +15,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -68,6 +70,33 @@ public class OperationLogService {
         } catch (Exception e) {
             log.warn("审计日志写入失败（不影响主流程）: {}", e.getMessage(), e);
         }
+    }
+
+    /**
+     * **在业务事务提交后**才写审计日志。
+     *
+     * <p><b>为什么需要它</b>：{@link #log} 是 {@code REQUIRES_NEW}，在主事务内部调用时它会
+     * 立刻独立提交。若主事务随后回滚（外键冲突、乐观锁失败、任何异常），审计表里就留下
+     * 一条「已删除产品 #123」而产品还在——审计记录与真实状态不一致，事后无法作为证据。
+     * 注册到 {@code afterCommit} 之后，日志只会在事务真正提交时写，回滚则什么都不留。
+     *
+     * <p><b>代价（必须知情）</b>：日志写入失败不再有任何补救，且调用方此时已拿到成功响应。
+     * 故 {@link #log} 内部的 {@code catch} 必须配 {@code log.error} 告警，不能只 warn。
+     *
+     * <p>无事务上下文时（定时任务、非事务服务方法）直接同步写——此时本来就没有"回滚"可言。
+     */
+    public void logAfterCommit(String action, String targetType, Long targetId,
+                               String targetName, String detail) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            log(action, targetType, targetId, targetName, detail);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                log(action, targetType, targetId, targetName, detail);
+            }
+        });
     }
 
     public Page<OperationLogResponse> getLogs(String action, String targetType, int page, int size) {

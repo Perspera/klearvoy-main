@@ -69,7 +69,7 @@ public class MaterialService {
         entity.setName(request.getName());
         Material saved = repository.save(entity);
         applyTranslations(saved, request.getTranslations());
-        logService.log("CREATE", "MATERIAL", saved.getId(), saved.getName(), "创建材质：" + saved.getName());
+        logService.logAfterCommit("CREATE", "MATERIAL", saved.getId(), saved.getName(), "创建材质：" + saved.getName());
         return toResponse(saved, translationsOf(saved));
     }
 
@@ -83,7 +83,7 @@ public class MaterialService {
         // 放在 setName 之后：传了 translations.zh 就以它为准（两者必须收敛到同一个值）。
         applyTranslations(entity, request.getTranslations());
         Material saved = repository.save(entity);
-        logService.log("UPDATE", "MATERIAL", saved.getId(), saved.getName(), "更新材质：" + saved.getName());
+        logService.logAfterCommit("UPDATE", "MATERIAL", saved.getId(), saved.getName(), "更新材质：" + saved.getName());
         return toResponse(saved, translationsOf(saved));
     }
 
@@ -140,7 +140,7 @@ public class MaterialService {
         // （V16）已带 10 语言译文行——漏删会让"删除材质"直接撞外键 500。
         translationRepository.deleteByMaterialId(id);
         repository.deleteById(id);
-        logService.log("DELETE", "MATERIAL", id, null, "删除材质 (ID: " + id + ")");
+        logService.logAfterCommit("DELETE", "MATERIAL", id, null, "删除材质 (ID: " + id + ")");
     }
 
     private Map<Long, Map<String, DictTranslationResponse>> loadTranslations(Collection<Material> materials) {

@@ -1043,6 +1043,35 @@ Critters / 预签名直传×3）、`klearvoy-web/README.md`、`klearvoy-backend/
   大头来自 **dev profile 的 DEBUG/TRACE**（`com.klearvoy=DEBUG`、`hibernate.SQL=DEBUG`、bind `TRACE`）；
   **服务器 prod 只有个位数 MB**（5.9M 实测）⇒ 生产无此问题。**故不做改动**（用户 2026-10-05 拍板选 A）。
 
+### 数据库 schema 陷阱（2026-10-29 全库评审，报告 `deliverables/gstack/Klearvoy-数据库设计评审-2026-10-29.md`）
+
+- ⚠️⚠️ **材质有两套数据源，且写入端只同步"第一个"**：`products.material`（旧列，单值）+
+  `product_materials`（新表，多值）。`ProductService.replaceMaterials` 显式把 `legacyCode` 取
+  **排序第一**的 code 回写旧列。后果：`findPublishedByMaterial` 查旧列、`searchByMultiFilters` 查新表
+  ⇒ **同一筛选条件两条路径结果不同**；CSV 导出（`p.getMaterial()`）同样只出第一个。
+  改产品筛选/导出前先确认走的是哪一套，别以为两套等价。
+- ⚠️ **图片三套存储**：`products.image_path` + `products.image_paths`(JSON) + `product_images` 表。
+  `deleteProduct` 清理 OSS 时**从旧列收集 key** ⇒ 只写进 `product_images` 的图变永久孤儿。
+- ⚠️ **FK 策略自相矛盾**：`products.series_id` 是 `NOT NULL + ON DELETE CASCADE`，而
+  `product_images.product_id` 是默认 `RESTRICT`。删系列时**有图的产品报 FK 错、无图的被静默物理删除**
+  ——同一操作结果取决于数据偶然状态。
+- **全库无软删除**（27 表无 `deleted_at`，实体无 `@SQLDelete`/`@Where`），删除即物理删除；
+  `operation_logs` 只记"删了 id=123"、不记内容 ⇒ 误删无法重建。
+- **`operation_logs` 与 `contacts` 除主键外零索引**；`operation_logs` 还是**唯一只增不减**的表
+  （全库无归档任务）。按 `created_at DESC` 翻页会全表扫 + filesort。
+- **`OperationLogService.log` 是 `REQUIRES_NEW` 且在业务事务内调用** ⇒ 主事务回滚时日志已提交，
+  审计记录可能与真实状态不符；每次写操作额外占一条连接。
+- **重复索引**：`products.company_code`、`users.email` 各有 UNIQUE + 普通索引指向同一列；
+  `product_variants.idx_product_variants_product` 与唯一键最左前缀重复。
+- **9 张 `*_translations` 的 `idx_*_review(review_status)` 是低区分度负债**（仅 draft/reviewed 两值，
+  且无查询单独按它过滤）。新表别再照抄这条索引。
+- 类型/口径不一致：`datetime`（秒级，products/files/users）vs `datetime(6)`；`bit(1)`（featured）
+  vs `tinyint(1)`；`products.status` 中文 `'正常'` 而 news/case 用 `'PUBLISHED'`，且 JPQL 里
+  **硬编码中文字面量**（改枚举必须同步改 SQL）。全库 DDL **未声明 COLLATE** ⇒ 5.7/8.0 默认值不同，
+  多语言内容跨环境可能踩 `Illegal mix of collations`。
+- **判"注释声称有索引"必须回建表脚本核**：`ProductRepository` javadoc 写"各维度列都有索引"，
+  实际 `product_variants.install_method_code` 没有。
+
 ### Windows 路径 / 编辑坑
 
 - **Windows 路径坑**：`tar -czf "D:/…"` 会把 `D:` 当**远程主机**（改 `/d/…`）；`git --git-dir=/d/…`

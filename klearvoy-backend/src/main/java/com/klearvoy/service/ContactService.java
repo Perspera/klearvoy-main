@@ -70,13 +70,17 @@ public class ContactService {
 
         if (request.getAdminReply() != null) {
             contact.setAdminReply(request.getAdminReply());
+            // V22：记录回复人与回复时间。只改状态不算"回复"，故放在这个分支里。
+            // 取不到当前用户时（如后台脚本）留 null，不猜一个 ID 进去。
+            contact.setRepliedBy(currentUserId());
+            contact.setRepliedAt(java.time.LocalDateTime.now());
         }
         if (request.getStatus() != null) {
             contact.setStatus(request.getStatus());
         }
 
         Contact updated = contactRepository.save(contact);
-        logService.log("UPDATE", "CONTACT", updated.getId(), updated.getName(),
+        logService.logAfterCommit("UPDATE", "CONTACT", updated.getId(), updated.getName(),
                 "处理联系表单：" + updated.getName() + " → " + (request.getStatus() != null ? request.getStatus() : updated.getStatus()));
         return ContactResponse.fromEntity(updated);
     }
@@ -87,7 +91,7 @@ public class ContactService {
             throw new ResourceNotFoundException("联系表单不存在");
         }
         contactRepository.deleteById(id);
-        logService.log("DELETE", "CONTACT", id, null, "删除联系表单 (ID: " + id + ")");
+        logService.logAfterCommit("DELETE", "CONTACT", id, null, "删除联系表单 (ID: " + id + ")");
     }
 
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {
@@ -100,5 +104,19 @@ public class ContactService {
         return contactRepository.findAll(Sort.by("createdAt").descending()).stream()
                 .map(ContactResponse::fromEntity)
                 .collect(java.util.stream.Collectors.toList());
+    }
+
+    /** 当前登录用户 id；无认证上下文（定时任务、脚本）时返回 null。 */
+    private Long currentUserId() {
+        try {
+            var auth = org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof com.klearvoy.entity.User user) {
+                return user.getId();
+            }
+        } catch (Exception ignored) {
+            // 取不到就留 null——宁可不记，也不猜一个用户 id 进审计字段
+        }
+        return null;
     }
 }

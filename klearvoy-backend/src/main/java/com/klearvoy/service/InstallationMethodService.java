@@ -69,7 +69,7 @@ public class InstallationMethodService {
         entity.setName(request.getName());
         InstallationMethod saved = repository.save(entity);
         applyTranslations(saved, request.getTranslations());
-        logService.log("CREATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "创建安装方式：" + saved.getName());
+        logService.logAfterCommit("CREATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "创建安装方式：" + saved.getName());
         return toResponse(saved, translationsOf(saved));
     }
 
@@ -83,7 +83,7 @@ public class InstallationMethodService {
         // 放在 setName 之后：传了 translations.zh 就以它为准（两者必须收敛到同一个值）。
         applyTranslations(entity, request.getTranslations());
         InstallationMethod saved = repository.save(entity);
-        logService.log("UPDATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "更新安装方式：" + saved.getName());
+        logService.logAfterCommit("UPDATE", "INSTALL_METHOD", saved.getId(), saved.getName(), "更新安装方式：" + saved.getName());
         return toResponse(saved, translationsOf(saved));
     }
 
@@ -136,7 +136,7 @@ public class InstallationMethodService {
         // 显式删译文行（同 MaterialService：ddl-auto 不生成 CASCADE，导入数据带译文行）。
         translationRepository.deleteByMethodId(id);
         repository.deleteById(id);
-        logService.log("DELETE", "INSTALL_METHOD", id, null, "删除安装方式 (ID: " + id + ")");
+        logService.logAfterCommit("DELETE", "INSTALL_METHOD", id, null, "删除安装方式 (ID: " + id + ")");
     }
 
     private Map<Long, Map<String, DictTranslationResponse>> loadTranslations(Collection<InstallationMethod> methods) {
