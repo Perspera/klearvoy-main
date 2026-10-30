@@ -10,6 +10,7 @@ import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.DictTranslationResponse;
 import com.klearvoy.dto.response.ProductCategoryResponse;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.dto.response.ProductCategoryTranslationResponse;
 import com.klearvoy.dto.response.ProductFinishResponse;
 import com.klearvoy.dto.response.ProductMaterialResponse;
@@ -235,11 +236,54 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
-    /** 管理端：产品详情（含 status/creator/remark）。 */
+    /** 管理端：产品详情（含 status/creator/remark）。已软删除的记录同样可读，供回收站确认。 */
     @GetMapping("/admin/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductAdminById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", productQueryService.getProductById(id)));
+        return ResponseEntity.ok(ApiResponse.success("查询成功", productQueryService.getProductForAdmin(id)));
+    }
+
+    /**
+     * 管理端：**回收站**列表（V22）。只看已软删除的记录，按删除时间倒序。
+     *
+     * <p>与 {@code /admin/list} 分开是刻意的：主列表排除已删记录（运营不会被"看不见的行"干扰），
+     * 回收站是唯一能看到它们的地方。合在一起会让运营误对已删产品做编辑。
+     */
+    @GetMapping("/admin/deleted")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Page<ProductResponse>>> listDeletedAdmin(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                StableSort.descending("deletedAt"));
+        return ResponseEntity.ok(ApiResponse.success("查询成功",
+                productQueryService.getDeletedProducts(pageable)));
+    }
+
+    /** 管理端：从回收站恢复（V22）。 */
+    @PostMapping("/admin/{id}/restore")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> restoreProduct(@PathVariable Long id) {
+        productService.restoreProduct(id);
+        return ResponseEntity.ok(ApiResponse.success("产品已恢复", null));
+    }
+
+    /**
+     * 管理端：**彻底清除**（V22）。唯一会真正删数据 + 删 OSS 对象的入口。
+     *
+     * <p>要求 {@code ?confirm=true} 是刻意的二次确认：这个动作不可撤销，
+     * 一次误点就是整条产品线（含 9 种语言译文、规格、图片对象）永久消失。
+     */
+    @DeleteMapping("/admin/{id}/purge")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> purgeProduct(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean confirm) {
+        if (!confirm) {
+            throw new BusinessException("彻底清除不可撤销，请传 confirm=true 确认");
+        }
+        productService.purgeProduct(id);
+        return ResponseEntity.ok(ApiResponse.success("产品已彻底清除", null));
     }
 
     // ==================== Helpers ====================

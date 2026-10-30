@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.Material;
+import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.Series;
+import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -78,6 +82,9 @@ class ProductPaginationStabilityIntegrationTest {
     @Autowired private ProductRepository productRepository;
     @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private SeriesRepository seriesRepository;
+    // V22：材质筛选改走 product_materials，测试数据必须建关联行
+    @Autowired private MaterialRepository materialRepository;
+    @Autowired private ProductMaterialRepository productMaterialRepository;
 
     /** 本类种下的 7 条产品 id（每次 @BeforeEach 重新认领）。 */
     private final List<Long> seededIds = new ArrayList<>();
@@ -117,7 +124,10 @@ class ProductPaginationStabilityIntegrationTest {
             p.setVersion(0L);
             p.setCreatedAt(TIED_CREATED_AT);
             p.setUpdatedAt(TIED_CREATED_AT);
-            return productRepository.save(p);
+            Product saved = productRepository.save(p);
+            // V22：材质筛选走 product_materials，必须建关联行（只设 products.material 已不够）
+            linkMaterial(saved);
+            return saved;
         });
 
         // @PrePersist 的 onCreate() 会把 createdAt 覆盖成 now()——必须再写回固定值，
@@ -131,6 +141,25 @@ class ProductPaginationStabilityIntegrationTest {
         ensureTranslation(product.getId(), "zh", code + " 中文名");
         ensureTranslation(product.getId(), "en", code + " en name");
         return product.getId();
+    }
+
+    /** 建材质关联行（V22 起材质筛选唯一事实源；只设 products.material 已不够）。 */
+    private void linkMaterial(Product product) {
+        if (!productMaterialRepository.findByProductIdOrderBySortOrderAsc(product.getId()).isEmpty()) {
+            return; // 幂等
+        }
+        Material material = materialRepository.findByCode(MATERIAL)
+                .orElseGet(() -> {
+                    Material created = new Material();
+                    created.setCode(MATERIAL);
+                    created.setName(MATERIAL);
+                    return materialRepository.save(created);
+                });
+        ProductMaterial row = new ProductMaterial();
+        row.setProduct(product);
+        row.setMaterial(material);
+        row.setSortOrder(0);
+        productMaterialRepository.save(row);
     }
 
     /** 幂等地补一条 reviewed 产品译文（存在则跳过）——上下文复用、@BeforeEach 会跑第二次。 */

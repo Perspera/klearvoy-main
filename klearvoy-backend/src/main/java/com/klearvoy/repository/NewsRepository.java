@@ -14,7 +14,11 @@ import java.util.Optional;
 @Repository
 public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
 
-    Page<NewsEntity> findAllByOrderBySortOrderAscCreatedAtDesc(Pageable pageable);
+    /**
+     * 管理端列表：按展示序，**排除已软删除**（V22）。排序仍由调用方的 {@code StableSort} 传入。
+     */
+    @Query("SELECT n FROM NewsEntity n WHERE n.deletedAt IS NULL")
+    Page<NewsEntity> findAllByDeletedAtIsNull(Pageable pageable);
 
     /**
      * 公开读分页（B13）：已发布新闻，按"展示序"翻页。
@@ -26,10 +30,15 @@ public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
      * <p><b>为什么方法名里不写 {@code OrderBy}</b>：口径守卫 {@code PaginationSortConventionTest}
      * 要求分页排序只能来自 {@code StableSort}——写进方法名会绕过它并丢掉 id 兜底。
      */
-    Page<NewsEntity> findByStatus(String status, Pageable pageable);
+    @Query("SELECT n FROM NewsEntity n WHERE n.status = :status AND n.deletedAt IS NULL")
+    Page<NewsEntity> findByStatus(@Param("status") String status, Pageable pageable);
 
-    /** 公开读分页 + 分类筛选（{@code category} 为空时走上面那个）。 */
-    Page<NewsEntity> findByStatusAndCategory(String status, String category, Pageable pageable);
+    /** 公开读分页 + 分类筛选（{@code category} 为空时走上面那个）。同样排除已软删除。 */
+    @Query("SELECT n FROM NewsEntity n"
+            + " WHERE n.status = :status AND n.category = :category AND n.deletedAt IS NULL")
+    Page<NewsEntity> findByStatusAndCategory(@Param("status") String status,
+                                             @Param("category") String category,
+                                             Pageable pageable);
 
     /**
      * 已发布新闻里出现过的**分类去重值**（供前台筛选条取选项）。
@@ -38,7 +47,8 @@ public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
      * 筛选项必须由服务端给，否则后台新增分类会从筛选条里静默消失。
      */
     @Query("select distinct n.category from NewsEntity n "
-            + "where n.status = :status and n.category is not null and n.category <> '' "
+            + "where n.status = :status and n.deletedAt is null "
+            + "  and n.category is not null and n.category <> '' "
             + "order by n.category")
     List<String> findDistinctCategories(@Param("status") String status);
 
@@ -54,5 +64,7 @@ public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
      * 调用方只能给出同一种"查不到"，避免有人写 {@code if (entity != null && !PUBLISHED.equals(...))}
      * 顺手回一个 403——403 等于告诉对方"这条稿子存在，只是没发布"。
      */
-    Optional<NewsEntity> findByIdAndStatus(Long id, String status);
+    @Query("SELECT n FROM NewsEntity n"
+            + " WHERE n.id = :id AND n.status = :status AND n.deletedAt IS NULL")
+    Optional<NewsEntity> findByIdAndStatus(@Param("id") Long id, @Param("status") String status);
 }

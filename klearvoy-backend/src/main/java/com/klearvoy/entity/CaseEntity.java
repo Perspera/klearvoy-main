@@ -53,6 +53,10 @@ public class CaseEntity {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /** 软删除时间（V22）。{@code null} = 未删除。语义与 {@link Product#getDeletedAt()} 一致。 */
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

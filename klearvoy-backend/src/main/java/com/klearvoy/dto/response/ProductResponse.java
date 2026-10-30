@@ -150,9 +150,15 @@ public class ProductResponse {
         response.setInstallationMethod(product.getInstallationMethod());
         response.setInstallationMethodName(installMethodNameMap.getOrDefault(
                 product.getInstallationMethod(), product.getInstallationMethod()));
-        response.setMaterial(product.getMaterial());
-        response.setMaterialName(materialNameMap.getOrDefault(
-                product.getMaterial(), product.getMaterial()));
+        // 单值 material / materialName 已改为**从 materials 派生**（取 sort_order 最小的那个），
+        // 不再读 products.material 遗留列（V22 起该列恒为空串，V25 删除）。
+        // 保留这两个字段是为了不改 API 契约：前端仍在读单值，而复合材质本来就有 materials 数组。
+        // 语义变化：旧值可能是"历史上某次写入的第一个 code"（会陈旧），新值恒等于关联表首项。
+        String primaryMaterialCode = materials == null || materials.isEmpty()
+                ? null : materials.get(0).getCode();
+        response.setMaterial(primaryMaterialCode);
+        response.setMaterialName(primaryMaterialCode == null ? null
+                : materialNameMap.getOrDefault(primaryMaterialCode, primaryMaterialCode));
         // series 可空（2026 导入无结构系列信息 → series_id=NULL）；缺失时不注入，避免 NPE。
         if (product.getSeries() != null) {
             response.setSeriesId(product.getSeries().getId());

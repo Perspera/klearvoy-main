@@ -432,14 +432,36 @@ public class ProductQueryService {
      */
     public Page<ProductResponse> getAllProducts(Pageable pageable, ProductSearchScope scope) {
         Page<Product> page = scope == ProductSearchScope.ADMIN
-                ? productRepository.findAll(pageable)
+                ? productRepository.findAdminActive(pageable)
                 : productRepository.findPublished(pageable);
         return toResponsePage(page);
+    }
+
+    /** 回收站列表（V22）：只看已软删除的记录，按删除时间倒序。 */
+    public Page<ProductResponse> getDeletedProducts(Pageable pageable) {
+        return toResponsePage(productRepository.findDeleted(pageable));
+    }
+
+    /**
+     * 管理端详情：**包含已软删除的记录**。
+     *
+     * <p>与 {@link #getProductById} 分开是刻意的：公开详情对已删记录返回 404，
+     * 但回收站里必须能点开看内容（"这是不是我删错的那条"），否则运营只能盲恢复。
+     */
+    public ProductResponse getProductForAdmin(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+        return assembleSingle(product);
     }
 
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+        // 软删除的记录对详情页等同不存在：返回 404 而不是把记录吐出去再靠字段遮蔽。
+        // 为什么不在 Repository#findById 上过滤：delete / restore / purge 都必须读得到已删行。
+        if (product.isDeleted()) {
+            throw new ResourceNotFoundException("产品", "id", id);
+        }
         return assembleSingle(product);
     }
 
@@ -592,11 +614,15 @@ public class ProductQueryService {
             // 逐块批量取译文：每块一次查询，不会退化成逐行查。
             Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(chunk);
             Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(chunk);
+            // 材质同样逐块批量取：V22 起 CSV 的材质列来自 product_materials，
+            // 不再读 products.material（该列恒为空串，V25 删除）。
+            Map<Long, List<ProductMaterialResponse>> materials =
+                    loadMaterials(chunk.stream().map(Product::getId).toList());
             for (Product p : chunk) {
                 if (written >= CSV_EXPORT_MAX_ROWS) {
                     break;
                 }
-                writeProductRow(writer, p, translations, seriesTranslations);
+                writeProductRow(writer, p, translations, seriesTranslations, materials);
                 written++;
             }
             if (chunk.size() < CSV_EXPORT_CHUNK) {
@@ -632,19 +658,23 @@ public class ProductQueryService {
         if (byMaterial) {
             return productRepository.findByMaterial(category, pageable);
         }
-        return productRepository.findAll(pageable);
+        return productRepository.findAdminActive(pageable);
     }
 
     /** 单行写出。表头与列序不变（仍导出 zh 名 + en 名两列），名称取自本块的批量译文。 */
     private void writeProductRow(java.io.PrintWriter writer, Product p,
             Map<Long, Map<String, ProductTranslationResponse>> translations,
-            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations) {
+            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations,
+            Map<Long, List<ProductMaterialResponse>> materials) {
         Map<String, ProductTranslationResponse> tr = translations.getOrDefault(p.getId(), Collections.emptyMap());
+        // 材质列取关联表首项（与 ProductResponse.material 同口径）；无材质时输出空串而不是 null。
+        List<ProductMaterialResponse> ms = materials.getOrDefault(p.getId(), Collections.emptyList());
+        String materialCell = ms.isEmpty() || ms.get(0).getCode() == null ? "" : ms.get(0).getCode();
         writer.printf("%s,%s,%s,%s,%s,%s,%s,%s,%s%n",
                 Csv.escape(p.getCompanyCode()),
                 Csv.escape(nameOfLang(tr, "zh")),
                 Csv.escape(nameOfLang(tr, "en")),
-                Csv.escape(p.getMaterial()),
+                Csv.escape(materialCell),
                 Csv.escape(p.getInstallationMethod()),
                 Csv.escape(seriesNameOf(seriesTranslations, p)),
                 Csv.escape(p.getSubtype()),

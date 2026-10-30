@@ -83,7 +83,7 @@ public class SystemSettingService {
                 repository.save(setting);
             });
         }
-        logService.log("UPDATE", "SETTING", null, null, "更新系统设置 (" + updates.size() + " 项)");
+        logService.logAfterCommit("UPDATE", "SETTING", null, null, "更新系统设置 (" + updates.size() + " 项)");
         return getAll(null);
     }
 

@@ -1,0 +1,155 @@
+package com.klearvoy.config;
+
+import com.klearvoy.entity.Product;
+import com.klearvoy.entity.Series;
+import com.klearvoy.entity.SeriesTranslation;
+import com.klearvoy.common.ReviewStatus;
+import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.SeriesRepository;
+import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.UserRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.TestPropertySource;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+
+import static com.klearvoy.config.AuthTestSupport.ADMIN_EMAIL;
+import static com.klearvoy.config.AuthTestSupport.bearer;
+import static com.klearvoy.config.AuthTestSupport.createUser;
+import static com.klearvoy.config.AuthTestSupport.token;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 守卫：**软删除的产品不得出现在任何公开入口**，但必须能在回收站里找到。
+ *
+ * <p><b>锁的是什么缺陷</b>：软删除只写 {@code deleted_at}，如果某个查询漏了
+ * {@code deleted_at IS NULL}，已删产品就会从那个入口漏出去——而且是"某个入口"，
+ * 不是全部，很容易漏测。列表接口过滤了、详情接口没过滤，是最典型的形态。
+ *
+ * <p><b>为什么要覆盖多个入口（防空转下限 ≥ 5）</b>：只测列表的话，
+ * "详情、搜索、系列筛选漏过滤"三条都会绿。这里逐个入口钉住。
+ *
+ * <p><b>为什么必须有第 6 条反向断言</b>：如果实现成"所有查询都过滤 deletedAt"，
+ * 回收站会永远为空，而前 5 条**照样全绿**。反向断言是唯一能发现"过度收紧"的线。
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = {
+        "jwt.secret=test-secret-key-at-least-32-bytes-long-for-hs256!!",
+        "spring.datasource.url=jdbc:h2:mem:klearvoy_softdel;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.flyway.enabled=false",
+        "spring.sql.init.mode=never",
+        "aliyun.oss.bucket-name=test-bucket",
+        "aliyun.oss.access-key-id=test-key",
+        "aliyun.oss.access-key-secret=test-secret"
+})
+class ProductSoftDeleteVisibilityIntegrationTest {
+
+    /** 用 companyCode 作为"是否出现在响应里"的探针——它在 JSON 里是唯一的稳定字符串。 */
+    private static final String CODE = "ITF-SOFTDEL-1";
+    private static final String SERIES_NAME = "ITF 软删除守卫系列";
+
+    @Autowired private TestRestTemplate rest;
+    @Autowired private ProductRepository productRepository;
+    @Autowired private SeriesRepository seriesRepository;
+    @Autowired private SeriesTranslationRepository seriesTranslationRepository;
+    @Autowired private UserRepository userRepository;
+
+    @Test
+    @DisplayName("软删除后：5 个入口全部不可见，但回收站仍能查到")
+    void softDeletedProductInvisibleEverywhereButRecycleBin() {
+        Long seriesId = ensureSeries();
+        Product product = ensureProduct(seriesId);
+        Long pid = product.getId();
+
+        // 前置：删除前公开列表**能**看到它 —— 否则后面那些"看不到"证明不了任何事
+        assertTrue(publicListBody().contains(CODE), "前置：未删除时公开列表应包含该产品");
+
+        product.setDeletedAt(LocalDateTime.now());
+        productRepository.save(product);
+
+        // ① 公开列表
+        assertFalse(publicListBody().contains(CODE), "软删除后公开列表仍能看到该产品");
+        // ② 公开详情 → 404（而不是 200 + 字段遮蔽）
+        ResponseEntity<String> detail = rest.getForEntity("/api/products/" + pid, String.class);
+        assertEquals(HttpStatus.NOT_FOUND, detail.getStatusCode(), "软删除后详情应 404");
+        // ③ 关键字搜索
+        assertFalse(rest.getForObject("/api/products?search=" + CODE + "&size=200", String.class).contains(CODE),
+                "软删除后仍能被搜到");
+        // ④ 系列筛选（详情页"相关产品"走的就是这条）
+        assertFalse(rest.getForObject("/api/products?seriesId=" + seriesId + "&size=200", String.class).contains(CODE),
+                "软删除后仍出现在系列筛选/相关产品里");
+        // ⑤ 管理端主列表（回收站是独立入口，主列表不该混显已删记录）
+        assertFalse(adminGet("/api/products/admin/list?size=200").contains(CODE),
+                "软删除后仍出现在管理端主列表");
+
+        // ⑥ 反向断言：回收站**必须**能查到 —— 防止"所有查询都过滤"式的过度收紧
+        assertTrue(adminGet("/api/products/admin/deleted?size=200").contains(CODE),
+                "回收站查不到已软删除的产品 —— 删除变成不可恢复，或过滤条件写反了");
+    }
+
+    private String publicListBody() {
+        return rest.getForObject("/api/products?size=200", String.class);
+    }
+
+    private String adminGet(String url) {
+        HttpHeaders headers = bearer(token(ADMIN_EMAIL, "ADMIN", 0, Duration.ofHours(1)));
+        ResponseEntity<String> resp = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        assertEquals(HttpStatus.OK, resp.getStatusCode(), "管理端请求失败：" + url);
+        return resp.getBody();
+    }
+
+    private Long ensureSeries() {
+        return seriesRepository.findAll().stream()
+                .filter(s -> SERIES_NAME.equals(s.getSlug()))
+                .findFirst()
+                .map(Series::getId)
+                .orElseGet(() -> {
+                    Series s = new Series();
+                    s.setSlug(SERIES_NAME);
+                    s.setVersion(0L);
+                    Series saved = seriesRepository.save(s);
+                    SeriesTranslation t = new SeriesTranslation();
+                    t.setSeries(saved);
+                    t.setLang("zh");
+                    t.setName(SERIES_NAME);
+                    t.setReviewStatus(ReviewStatus.REVIEWED);
+                    seriesTranslationRepository.save(t);
+                    return saved.getId();
+                });
+    }
+
+    private Product ensureProduct(Long seriesId) {
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        return productRepository.findByCompanyCode(CODE).orElseGet(() -> {
+            Product p = new Product();
+            p.setCompanyCode(CODE);
+            p.setInstallationMethod("screw");
+            p.setMaterial("");
+            p.setSeries(seriesRepository.getReferenceById(seriesId));
+            p.setSubtype("");
+            p.setStatus(Product.STATUS_PUBLISHED);
+            p.setCreator("guard-softdel");
+            p.setVersion(0L);
+            p.setCreatedAt(LocalDateTime.now());
+            p.setUpdatedAt(LocalDateTime.now());
+            return productRepository.save(p);
+        });
+    }
+}

@@ -232,7 +232,7 @@ class SystemSettingServiceTest {
         verify(repository, times(1)).save(any(SystemSetting.class));
         verify(repository, never()).saveAll(any());
         assertEquals("new", existing.getSettingValue(), "存在的 key 必须真的被改值");
-        verify(logService, times(1)).log(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), contains("2 项"));
+        verify(logService, times(1)).logAfterCommit(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), contains("2 项"));
         // 返回值是全量（getAll(null) → findAll）
         verify(repository, times(1)).findAll();
         assertTrue(resp.getGroups().containsKey("SITE"), "返回的是全量设置，供前端整页刷新");
@@ -247,7 +247,7 @@ class SystemSettingServiceTest {
         SettingsResponse resp = service().batchUpdate(Map.of("ghost", "x"));
 
         verify(repository, never()).save(any());
-        verify(logService, times(1)).log(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), anyString());
+        verify(logService, times(1)).logAfterCommit(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), anyString());
         assertTrue(resp.getGroups().isEmpty());
     }
 }

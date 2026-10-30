@@ -122,7 +122,7 @@ public class AuthService {
         // 否则事后看日志只知道"某人注册了"，看不出他为什么直接可登录 / 为什么在等审核——
         // 而这个开关是可被管理员随时改的，且改的是**行为**而不是某一条记录。
         // 出了"用户说他注册完就能进"这类争议时，唯一能回答的就是注册那一刻的快照。
-        logService.log("REGISTER", "USER", savedUser.getId(), savedUser.getName(),
+        logService.logAfterCommit("REGISTER", "USER", savedUser.getId(), savedUser.getName(),
                 "新用户注册：" + savedUser.getEmail()
                         + "；注册审核开关=" + needsApproval
                         + "（" + (needsApproval ? "落库为待审核，需管理员在用户列表启用" : "已直接启用，注册即可登录") + "）");
@@ -225,7 +225,7 @@ public class AuthService {
                 rateLimiter.clear(accountKey);
             }
 
-            logService.log("LOGIN", "USER", user.getId(), user.getName(),
+            logService.logAfterCommit("LOGIN", "USER", user.getId(), user.getName(),
                     "用户登录：" + user.getEmail());
 
             UserResponse userResponse = convertToUserResponse(user);
@@ -341,7 +341,7 @@ public class AuthService {
 
         user.setEnabled(target);
         User saved = userRepository.save(user);
-        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+        logService.logAfterCommit("UPDATE", "USER", saved.getId(), saved.getName(),
                 (target ? "启用" : "禁用") + "用户：" + saved.getName() + " (" + saved.getEmail() + ")");
         return convertToUserResponse(saved);
     }
@@ -379,7 +379,7 @@ public class AuthService {
 
         user.setRole(role);
         User saved = userRepository.save(user);
-        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+        logService.logAfterCommit("UPDATE", "USER", saved.getId(), saved.getName(),
                 "变更用户角色：" + saved.getName() + " → " + role);
         return convertToUserResponse(saved);
     }
@@ -398,7 +398,7 @@ public class AuthService {
         // OP-33：版本 +1 撤销该用户全部已签发 token（否则重置密码后旧会话仍有效 24h）
         user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
         User saved = userRepository.save(user);
-        logService.log("UPDATE", "USER", saved.getId(), saved.getName(),
+        logService.logAfterCommit("UPDATE", "USER", saved.getId(), saved.getName(),
                 "重置密码：" + saved.getEmail());
         return convertToUserResponse(saved);
     }

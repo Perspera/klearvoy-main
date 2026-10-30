@@ -4,9 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.Material;
+import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
+import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -80,6 +84,9 @@ class ProductQueryCombinationIntegrationTest {
     @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesTranslationRepository seriesTranslationRepository;
+    // V22：材质筛选改走 product_materials，测试数据必须建关联行（只设 products.material 已不够）
+    @Autowired private MaterialRepository materialRepository;
+    @Autowired private ProductMaterialRepository productMaterialRepository;
 
     private Long seriesAId;
     private Long seriesBId;
@@ -154,15 +161,38 @@ class ProductQueryCombinationIntegrationTest {
                     p.setVersion(0L);
                     p.setCreatedAt(LocalDateTime.now());
                     p.setUpdatedAt(LocalDateTime.now());
-                    return productRepository.save(p).getId();
+                    Product saved = productRepository.save(p);
+                    linkMaterial(saved, material);
+                    return saved.getId();
                 });
         ensureTranslation(pid, "zh", zhName, "中文描述", ReviewStatus.REVIEWED);
         ensureTranslation(pid, "en", enName, "en description", ReviewStatus.REVIEWED);
         return pid;
     }
 
-    /** 幂等地补一条产品语言行（存在则跳过）——同一上下文会被复用、@BeforeEach 会跑第二次。 */
-    private void ensureTranslation(Long pid, String lang, String name, String description, ReviewStatus status) {
+    /** 建材质关联行（V22 起材质筛选的唯一事实源）。字典缺失时按 code 造一条。 */
+    private void linkMaterial(Product product, String materialCode) {
+        if (materialCode == null || materialCode.isBlank()) {
+            return;
+        }
+        if (!productMaterialRepository.findByProductIdOrderBySortOrderAsc(product.getId()).isEmpty()) {
+            return; // 幂等：上下文复用，@BeforeEach 会跑第二次
+        }
+        Material material = materialRepository.findByCode(materialCode)
+                .orElseGet(() -> {
+                    Material created = new Material();
+                    created.setCode(materialCode);
+                    created.setName(materialCode);
+                    return materialRepository.save(created);
+                });
+        ProductMaterial row = new ProductMaterial();
+        row.setProduct(product);
+        row.setMaterial(material);
+        row.setSortOrder(0);
+        productMaterialRepository.save(row);
+    }
+
+    /** 幂等地补一条产品语言行（存在则跳过）——同一上下文会被复用、@BeforeEach 会跑第二次。 */    private void ensureTranslation(Long pid, String lang, String name, String description, ReviewStatus status) {
         boolean exists = translationRepository.findByProductId(pid).stream()
                 .anyMatch(t -> lang.equals(t.getLang()));
         if (exists) {

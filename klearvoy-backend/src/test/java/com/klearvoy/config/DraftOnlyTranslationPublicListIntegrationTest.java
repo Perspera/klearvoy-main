@@ -4,9 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.Material;
+import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
+import com.klearvoy.repository.MaterialRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -68,7 +72,7 @@ class DraftOnlyTranslationPublicListIntegrationTest {
 
     private static final String SERIES_SLUG = "it-draftonly-series";
     /** 专属材质码：让 "?category=" 的结果集只含本类种下的产品。 */
-    private static final String MATERIAL = "it-draftonly-material";
+    private static final String MATERIAL = "it-draft-material";
     /** 只有 draft 译文的产品。 */
     private static final String DRAFT_ONLY_CODE = "IT-DRAFTONLY-001";
     /** 对照产品：同材质、同系列，但有 reviewed 译文。 */
@@ -81,6 +85,9 @@ class DraftOnlyTranslationPublicListIntegrationTest {
     @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesTranslationRepository seriesTranslationRepository;
+    // V22：材质筛选改走 product_materials，测试数据必须建关联行
+    @Autowired private MaterialRepository materialRepository;
+    @Autowired private ProductMaterialRepository productMaterialRepository;
 
     private Long seriesId;
     private Long draftOnlyId;
@@ -149,8 +156,29 @@ class DraftOnlyTranslationPublicListIntegrationTest {
                     p.setVersion(0L);
                     p.setCreatedAt(LocalDateTime.now());
                     p.setUpdatedAt(LocalDateTime.now());
-                    return productRepository.save(p).getId();
+                    Product saved = productRepository.save(p);
+                    linkMaterial(saved);
+                    return saved.getId();
                 });
+    }
+
+    /** 建材质关联行（V22 起材质筛选唯一事实源；只设 products.material 已不够）。 */
+    private void linkMaterial(Product product) {
+        if (!productMaterialRepository.findByProductIdOrderBySortOrderAsc(product.getId()).isEmpty()) {
+            return; // 幂等
+        }
+        Material material = materialRepository.findByCode(MATERIAL)
+                .orElseGet(() -> {
+                    Material created = new Material();
+                    created.setCode(MATERIAL);
+                    created.setName(MATERIAL);
+                    return materialRepository.save(created);
+                });
+        ProductMaterial row = new ProductMaterial();
+        row.setProduct(product);
+        row.setMaterial(material);
+        row.setSortOrder(0);
+        productMaterialRepository.save(row);
     }
 
     /** 幂等地补一条语言行（存在则跳过）——同一上下文会被复用、@BeforeEach 会跑第二次。 */
