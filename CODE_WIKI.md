@@ -131,7 +131,7 @@ klearvoy-main/
 │   │   ├── translation/                     # 机翻子包（12 类：Provider 接口/实现 + 编排 + 校验 + 配置 + 枚举）
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V21) / logback-spring.xml
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V23，main 最高) / logback-spring.xml
 │   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（67 个测试类 / 526 用例）
 │   ├── pom.xml
 │   └── README.md
@@ -159,7 +159,8 @@ klearvoy-main/
 ├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md；已完成面归档在同目录 优化点-已完成归档.md）
 ├── deploy/                          # systemd/klearvoy-backend.service + nginx/klearvoy.conf + README.md
 ├── scripts/check-doc-tables.mjs     # 文档表格一致性守卫（CI 的 docs job）
-├── .github/workflows/ci.yml         # CI 七个 job：backend / migration-verify / web / smoke / secret-scan / docs / deploy
+├── .github/workflows/ci.yml         # CI：backend / web / smoke / secret-scan / docs / deploy
+├── .github/workflows/migration-verify.yml  # 独立工作流（#23）：push main 每次跑；改了迁移路径的 PR 也跑。空库建全 V1~V23
 ├── memory/                          # 项目记忆 (server-environment.md)
 ├── logs/                            # 本地排查产物（**不该进仓库**，见 §10）
 ├── .gitignore

@@ -38,7 +38,9 @@ jobs:
   # @SpringBootTest 的 @TestPropertySource），所以迁移 SQL 在单测里不跑
   # —— 真实 MySQL 上「迁移跑得通、且跑完与实体一致」只在本 job 有自动化证据。而漂移只会在
   # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
-  # 跑 `scripts/verify-migrations.sh`：空库建全 + `ddl-auto=validate`。
+  # 跑 `scripts/verify-migrations.sh`：空库建全 main 上的 V1~V23
+  # （V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id）
+  # + `ddl-auto=validate`。V24 不在 db/migration/（PR #21 未合并）。
   #
   # 这是「每次新增 `V{n}__*.sql` 都重跑 R2」那条维护口径的自动化落点（手顺 §四）。
   # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
