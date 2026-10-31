@@ -62,6 +62,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         // OP-33：改密/重置密码后 token_version 递增，旧 token 在此被拒（撤销机制）。
                         clearJwtCookie(response);
                         response.setHeader("X-Auth-Error", "INVALID_TOKEN");
+                    } else if (jwtUtils.isAbsoluteSessionExceeded(jwt)) {
+                        // 滑动续期会重签 iat。不设绝对上限的话，只要有人持续使用，会话就永不结束。
+                        // 从 sia（存量 token 回落 iat）起超过 jwt.absolute-expiration 后，
+                        // 即使这枚 token 的 exp 还在将来、甚至还没到续期窗口，也不再认证、不再签发。
+                        // 出口与过期 token 相同：清 cookie + TOKEN_EXPIRED，前端走重新登录。
+                        clearJwtCookie(response);
+                        response.setHeader("X-Auth-Error", "TOKEN_EXPIRED");
                     } else {
                         UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                                 userDetails,
@@ -71,7 +78,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authToken);
 
-                        // Sliding expiration
+                        // Sliding expiration：只在绝对寿命之内。新 token 必须带上原来的会话起点。
                         long remaining = jwtUtils.extractExpiration(jwt).getTime() - System.currentTimeMillis();
                         long halfLife = jwtUtils.getJwtExpiration() / 2;
                         if (remaining < halfLife) {
@@ -80,7 +87,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     .map(a -> a.getAuthority().replace("ROLE_", ""))
                                     .orElse("USER");
                             String newToken = jwtUtils.generateTokenWithRole(
-                                    userDetails, role, getTokenVersion(userDetails));
+                                    userDetails, role, getTokenVersion(userDetails),
+                                    jwtUtils.extractSessionStartedAt(jwt));
                             // OP-125：X-New-Token 只在 dev 下发。
                             // 生产同域靠 Cookie 自动续期，响应头里再带一份新 token 对浏览器客户端
                             // 毫无用处，却把 token 又暴露给了「任何能读响应头的脚本」——正是 OP-125
