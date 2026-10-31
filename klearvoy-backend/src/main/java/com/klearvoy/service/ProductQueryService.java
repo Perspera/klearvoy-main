@@ -422,7 +422,7 @@ public class ProductQueryService {
      * 产品列表（无过滤维度）。**可见范围由 {@code scope} 决定**：
      * <ul>
      *   <li>{@link ProductSearchScope#PUBLIC} → 只含发布态（{@code status = '正常'}）；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 全量（含停用 / 测试中）。</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 未软删除的全量（含停用 / 测试中，不含回收站）。</li>
      * </ul>
      *
      * <p>⚠️ <b>有意不提供不带 scope 的重载</b>：本方法由公开列表与后台列表**共用编排**
@@ -516,7 +516,8 @@ public class ProductQueryService {
      * 关键字搜索。**可见范围由 {@code scope} 决定**：
      * <ul>
      *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文（与后台列表、CSV 导出同口径）。</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文、含停用，但排除已软删除
+     *       （与后台列表、CSV 导出同口径；已删记录只在回收站）。</li>
      * </ul>
      */
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
@@ -690,9 +691,9 @@ public class ProductQueryService {
     }
 
     /**
-     * 导出取数的一个分块。三条分支与后台列表**同口径**：关键字搜索含 draft
-     * （运营要能导出刚生成、还没校对的条目，见 {@link ProductSearchScope}），材质筛选走
-     * {@code findByMaterial}，其余为全量分页。
+     * 导出取数的一个分块。三条分支与后台列表**同口径**：关键字搜索含 draft、排除已软删除
+     * （运营要能导出刚生成、还没校对的条目，见 {@link ProductSearchScope}；已删记录不进 CSV），
+     * 材质筛选走 {@code findByMaterial}，其余为 {@code findAdminActive}。
      *
      * <p><b>排序必须带兜底键</b>：并列时相对顺序由执行计划决定，翻页会重复/漏行
      * （{@link StableSort} 的 javadoc 记了实测）——导出文件出现重复行或漏行，运营是拿它跟
