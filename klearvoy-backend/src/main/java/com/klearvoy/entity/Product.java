@@ -31,6 +31,19 @@ public class Product {
     @Column(nullable = false)
     private Long version;
 
+    /**
+     * 克莱恩路型号。
+     *
+     * <p>V24 起，库里的活跃唯一约束不在本列，而在生成列
+     * {@code active_company_code = IF(deleted_at IS NULL, company_code, NULL)}
+     * （{@code uk_products_active_company_code}）。已软删除的行该列为 NULL，
+     * 允许同编码历史共存；未删除行仍唯一。
+     *
+     * <p>{@code unique = true} 留给测试库：单测用 H2 + {@code ddl-auto=create-drop}、
+     * Flyway 关闭，生不成那一列。生产库由 V24 建生成列，{@code ddl-auto=validate}
+     * 不要求唯一索引的名字与注解一致。查询仍必须带 {@code deletedAt IS NULL}，
+     * 否则会命中已删历史行。
+     */
     @Column(name = "company_code", unique = true, nullable = false, length = 50)
     private String companyCode;
 
