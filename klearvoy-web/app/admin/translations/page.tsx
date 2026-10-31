@@ -4,13 +4,14 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
   apiClient,
+  type TranslationConfigUpdate,
   type TranslationEntityType,
   type TranslationGenerationResult,
 } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { translationEntry, type TranslatableField, type Translations } from '@/lib/translations';
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
-import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
 import { Globe } from '@/components/icons';
 
 /**
@@ -23,8 +24,10 @@ import { Globe } from '@/components/icons';
  * （G1 已补 `GET /api/series/admin/list`）。这一页把「生成草稿 → 逐语言校对 → 前台可见」
  * 这条闭环摆到台面上：
  *
- * 1. **顶部 provider 状态条**：`enabled=false` 时明确提示「机翻未配置」并**禁用生成按钮**
- *    （不让用户点了才吃到 503）。
+ * 1. **顶部 provider 状态条 + 配置面板**：`enabled=false` 时明确提示并**禁用生成按钮**
+ *    （不让用户点了才吃到 503）。2026-10-29 起这里还能**直接配置机翻**（启用开关 / API key /
+ *    模型 / base URL / 连通性自检）——配置写入服务器上的 `translation.env` 并**立即生效**，
+ *    不需要 SSH，也不需要重启后端。
  * 2. **四实体 Tab**：列出实体，每条显示 10 语言的**覆盖 + 状态**（已校对 / 草稿 / 未填写）。
  * 3. **操作**：生成机翻（`force=true` 需二次确认）、逐语言校对通过/撤销、跳转编辑页。
  *    ⚠️ `force` 只影响「是否弹确认」——两种取值都会覆盖已有草稿，已校对的语言自动跳过。
@@ -139,6 +142,14 @@ const STATUS_STYLE: Record<LangStatus, { label: string; style: React.CSSProperti
   empty: { label: '未填写', style: { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' } },
 };
 
+/** 配置表单的本地草稿（`apiKey` 初始恒为空串：后端不下发明文，留空即"不修改"）。 */
+type ConfigDraft = {
+  enabled: boolean;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+};
+
 export default function AdminTranslations() {
   const [tab, setTab] = useState<TranslationEntityType>('product');
   const [busy, setBusy] = useState('');
@@ -160,6 +171,105 @@ export default function AdminTranslations() {
   const list = useAdminFetch(() => loadRows(tab), [tab], '获取列表失败');
   const rows = list.data ?? [];
   const enabled = providers.data?.enabled === true;
+
+  /**
+   * 机翻配置（key 已掩码）。与 `providers` 分开取，因为两者回答不同问题：
+   * `providers` 只说"能不能用"（决定生成按钮是否禁用），`config` 说"怎么配的"。
+   * 但 `config.hasApiKey` 又是必要的——没有它，"未启用"这两种完全不同的原因
+   * （没填 key / 填了没勾启用）在界面上长得一模一样。
+   */
+  const config = useAdminFetch(
+    async () => {
+      const r = await apiClient.getTranslationConfig();
+      if (!r.success || !r.data) throw new Error(r.message || '获取机翻配置失败');
+      return r.data;
+    },
+    [],
+    '获取机翻配置失败',
+  );
+
+  const [showConfig, setShowConfig] = useState(false);
+  const [configDraft, setConfigDraft] = useState<ConfigDraft | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [testingConfig, setTestingConfig] = useState(false);
+  const [configMsg, setConfigMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const cfg = config.data;
+  // 与设置页同一套派生写法：草稿为空时以服务端值为基线，保存成功后清空草稿即回到新基线。
+  const configEditing: ConfigDraft = configDraft ?? {
+    enabled: cfg?.enabled ?? false,
+    apiKey: '',
+    model: cfg?.model ?? '',
+    baseUrl: cfg?.baseUrl ?? '',
+  };
+  const patchConfig = (patch: Partial<ConfigDraft>) => setConfigDraft({ ...configEditing, ...patch });
+
+  /** 保存配置：只提交改过的项（apiKey 留空 = 不改）。成功后立即生效，无需重启。 */
+  const saveConfig = async () => {
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const body: TranslationConfigUpdate = { enabled: configEditing.enabled };
+      const key = configEditing.apiKey.trim();
+      if (key) body.apiKey = key;
+      const model = configEditing.model.trim();
+      if (model) body.model = model;
+      const baseUrl = configEditing.baseUrl.trim();
+      if (baseUrl) body.baseUrl = baseUrl;
+
+      const r = await apiClient.updateTranslationConfig(body);
+      if (!r.success || !r.data) throw new Error(r.message || '保存失败');
+      const updated = r.data;
+      config.mutate(() => updated);
+      setConfigDraft(null);
+      // providers 决定生成按钮的禁用态，必须跟着刷新——否则刚启用完按钮还是灰的
+      providers.reload();
+      setConfigMsg({ type: 'ok', text: '已保存并立即生效（不需要重启后端）' });
+    } catch (err) {
+      setConfigMsg({ type: 'err', text: describeError(err) });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  /** 连通性自检：用的是**已保存**的配置，会消耗几十 token（约几厘钱）。 */
+  const testConfig = async () => {
+    setTestingConfig(true);
+    setConfigMsg(null);
+    try {
+      const r = await apiClient.testTranslationConfig();
+      if (!r.success || !r.data) throw new Error(r.message || '测试失败');
+      const result = r.data;
+      setConfigMsg({
+        type: result.ok ? 'ok' : 'err',
+        text: `${result.message}（耗时 ${result.latencyMs} ms）`,
+      });
+    } catch (err) {
+      setConfigMsg({ type: 'err', text: describeError(err) });
+    } finally {
+      setTestingConfig(false);
+    }
+  };
+
+  /** 清除 key：必须同时关闭启用，否则后端会拒绝（启用状态没 key，重启起不来）。 */
+  const clearKey = async () => {
+    if (!confirm('清除后机翻会立即停用，且必须重新填写 key 才能再次启用。确定清除？')) return;
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const r = await apiClient.updateTranslationConfig({ clearApiKey: true, enabled: false });
+      if (!r.success || !r.data) throw new Error(r.message || '清除失败');
+      const updated = r.data;
+      config.mutate(() => updated);
+      setConfigDraft(null);
+      providers.reload();
+      setConfigMsg({ type: 'ok', text: 'key 已清除，机翻已停用' });
+    } catch (err) {
+      setConfigMsg({ type: 'err', text: describeError(err) });
+    } finally {
+      setSavingConfig(false);
+    }
+  };
 
   const runGenerate = async (row: TranslationRow, force: boolean) => {
     if (force && !confirm(`强制重译会覆盖「${row.label}」已有的草稿译文（已校对的不会动）。确定继续？`)) return;
@@ -202,8 +312,8 @@ export default function AdminTranslations() {
         <p className="text-sm mt-0.5" style={adminTextMuted}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
       </div>
 
-      {/* provider 状态条 */}
-      <div className="admin-card p-4">
+      {/* provider 状态条 + 机翻配置（后台直接改 key，不用 SSH / 不用重启） */}
+      <div className="admin-card p-4 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <Globe size={18} />
           <span className="text-sm font-medium" style={adminText}>机翻服务</span>
@@ -220,10 +330,127 @@ export default function AdminTranslations() {
             </>
           ) : (
             <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'rgba(245,158,11,0.12)', color: '#b45309' }}>
-              机翻未配置（TRANSLATION_NOT_CONFIGURED）：请先在服务端启用
+              {cfg?.hasApiKey
+                ? '已保存 key，但未启用（勾选「启用机翻」并保存即可）'
+                : '机翻未配置（TRANSLATION_NOT_CONFIGURED）：填写 API key 并启用即可'}
             </span>
           )}
+          <button
+            onClick={() => { setShowConfig((v) => !v); setConfigMsg(null); }}
+            className="ms-auto px-3 py-1.5 text-xs rounded-2xl cursor-pointer"
+            style={secondaryBtn}>
+            {showConfig ? '收起配置' : '配置机翻'}
+          </button>
         </div>
+
+        {showConfig && (
+          <div className="space-y-3 border-t pt-3" style={{ borderColor: 'var(--admin-border)' }}>
+            {config.loading ? (
+              <p className="text-sm" style={adminTextMuted}>加载配置…</p>
+            ) : config.error ? (
+              <p className="text-sm" style={{ color: '#b91c1c' }}>{config.error}</p>
+            ) : (
+              <>
+                <label className="flex items-center gap-2 text-sm cursor-pointer" style={adminText}>
+                  <input
+                    type="checkbox"
+                    checked={configEditing.enabled}
+                    onChange={(e) => patchConfig({ enabled: e.target.checked })}
+                    className="cursor-pointer"
+                  />
+                  启用机翻（保存后立即生效，不需要重启）
+                </label>
+
+                <div>
+                  <label className="block text-xs mb-1" style={adminTextMuted}>
+                    API Key
+                    {cfg?.hasApiKey
+                      ? `（已保存：${cfg.apiKeyMasked}，来源 ${cfg.apiKeySource}；留空 = 不修改）`
+                      : '（必填；保存后只回显掩码，永不下发明文）'}
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={configEditing.apiKey}
+                    onChange={(e) => patchConfig({ apiKey: e.target.value })}
+                    placeholder={cfg?.hasApiKey ? '留空 = 不修改' : 'sk-...'}
+                    className="w-full px-3 py-2.5 rounded-2xl text-sm"
+                    style={adminInputStyle}
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs mb-1" style={adminTextMuted}>模型</label>
+                    <input
+                      value={configEditing.model}
+                      onChange={(e) => patchConfig({ model: e.target.value })}
+                      placeholder="deepseek-chat"
+                      className="w-full px-3 py-2.5 rounded-2xl text-sm"
+                      style={adminInputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs mb-1" style={adminTextMuted}>Base URL（OpenAI 兼容）</label>
+                    <input
+                      value={configEditing.baseUrl}
+                      onChange={(e) => patchConfig({ baseUrl: e.target.value })}
+                      placeholder="https://api.deepseek.com/v1"
+                      className="w-full px-3 py-2.5 rounded-2xl text-sm"
+                      style={adminInputStyle}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={saveConfig}
+                    disabled={savingConfig}
+                    className="px-3 py-1.5 text-xs font-medium rounded-2xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={primaryBtn}>
+                    {savingConfig ? '保存中…' : '保存配置'}
+                  </button>
+                  <button
+                    onClick={testConfig}
+                    disabled={testingConfig || !enabled}
+                    title="用已保存的配置发一次最小请求（约几十 token）；改了表单要先保存再测"
+                    className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    style={secondaryBtn}>
+                    {testingConfig ? '测试中…' : '测试连接'}
+                  </button>
+                  {cfg?.hasApiKey && (
+                    <button
+                      onClick={clearKey}
+                      disabled={savingConfig}
+                      className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ background: 'rgba(239,68,68,0.08)', color: '#b91c1c' }}>
+                      清除 key
+                    </button>
+                  )}
+                  <span className="text-xs ms-auto break-all" style={adminTextMuted}>
+                    配置文件：{cfg?.settingsFile}
+                  </span>
+                </div>
+
+                {cfg && !cfg.settingsFileWritable && (
+                  <p className="text-xs" style={{ color: '#b91c1c' }}>
+                    配置文件当前不可写，保存会失败：请让运维给应用用户加该目录的写权限。
+                  </p>
+                )}
+                {cfg?.mockProvider && (
+                  <p className="text-xs" style={{ color: '#b91c1c' }}>
+                    ⚠️ 当前是 mock provider（产出带 [MOCK] 前缀的假译文），不能用于生产。
+                  </p>
+                )}
+                {configMsg && (
+                  <p className="text-xs break-all" style={{ color: configMsg.type === 'ok' ? '#047857' : '#b91c1c' }}>
+                    {configMsg.text}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Tab */}
