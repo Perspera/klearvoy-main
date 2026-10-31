@@ -46,7 +46,7 @@ const DEFAULT_DIR = path.join(
 
 /**
  * 防空转下限：解析逻辑一旦坏掉（正则不匹配、目录搬走），扫到的公开端点数会骤降。
- * 当前仓库实测 24 个公开 GET（17 个需过滤 + 7 个白名单）；取 18 留余量，
+ * 当前仓库实测 23 个公开 GET（15 个需过滤 + 8 个白名单）；取 18 留余量，
  * 既能在解析器退化时报警，也不会因为删掉一两个端点就误报。
  */
 const DEFAULT_MIN_PUBLIC = 18;
@@ -60,7 +60,6 @@ const ALLOWED = new Map([
   ['AuthController#getCurrentUser', '需认证（SecurityConfig: anyRequest().authenticated()），返回 UserResponse，无译文'],
   ['FileController#getFilesByBusinessType', '需认证（GET /api/files/** → authenticated），返回文件元数据，无译文'],
   ['FileController#getFileById', '同上'],
-  ['ProductController#checkCompanyCodeExists', '返回 boolean，无响应实体'],
   ['PublicHealthController#health', '探活端点，无业务实体'],
   ['PublicHealthController#readiness', '就绪探针，无业务实体'],
   ['CaseController#getPublicCaseSectors', '返回 List<String>（行业标签），无译文'],
