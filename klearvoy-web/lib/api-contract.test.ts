@@ -116,6 +116,20 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   SurfaceFinishTranslationResponse: ['name', 'reviewStatus'],
   DictTranslationResponse: ['name', 'reviewStatus'],
   ApiResponseListDictResponse: ['success', 'data'],
+  // ── 2026-10-29：后台「机翻服务配置」面板（`GET/PUT /api/admin/translations/config`）──
+  // 页面读这些键决定：能否点保存（settingsFileWritable）、要不要显示「已保存 key」、
+  // 要不要警告 mock。缺任一键 → 读成 undefined → 按钮永远禁用/警告永不出现，**静默**。
+  TranslationConfigResponse: [
+    'enabled',
+    'hasApiKey',
+    'apiKeyMasked',
+    'apiKeySource',
+    'settingsFile',
+    'settingsFileWritable',
+    'mockProvider',
+  ],
+  // 自检结果：`ok` 决定成功/失败配色，`message` 直接展示上游原文（401 / 402 的判据都在里面）。
+  TranslationConfigTestResponse: ['ok', 'message', 'latencyMs'],
 };
 
 /**

@@ -110,3 +110,8 @@ translation:
   model: ${TRANSLATION_MODEL:deepseek-chat}
   timeout-ms: 60000
   max-retries: 2
+  # 后台「翻译管理 → 机翻服务配置」把配置写到这里（应用用户可写、600 权限），**优先于上面的环境变量**。
+  # 为什么是文件而不是 system_settings 表：数据库 dump 每次发版都做、且会上传到 OSS，
+  # 密钥落库等于随每份备份散播；放文件里它只存在于本机（与 /etc/klearvoy/env 同级别）。
+  # 为什么不是 /etc/klearvoy/env：那是 root:root 600，后端以 klearvoy 运行、写不了。
+  settings-file: ${TRANSLATION_SETTINGS_FILE:/opt/klearvoy/config/translation.env}
