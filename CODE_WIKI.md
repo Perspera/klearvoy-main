@@ -97,7 +97,7 @@
 |------|------|
 | **分层** | 标准三层架构 Controller → Service → Repository → Entity |
 | **前端渲染** | Next.js App Router，前台 SSR/SSG，后台 CSR |
-| **认证** | JWT 无状态 + HttpOnly Cookie 双载体，滑动过期（`X-New-Token`） |
+| **认证** | JWT 无状态 + HttpOnly Cookie 双载体，滑动过期（`X-New-Token`），绝对会话寿命默认 7 天 |
 | **权限** | Spring Security RBAC（USER / ADMIN），`@PreAuthorize` 方法级 |
 | **存储** | MySQL 存业务数据，阿里云 OSS 存媒体文件 |
 | **国际化** | i18next 10 语言，Cookie + localStorage 持久化 |

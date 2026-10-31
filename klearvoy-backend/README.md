@@ -117,7 +117,8 @@ logging:
    | `aliyun.oss.access-key-id` | `LTAI...` | 阿里云 AK |
    | `aliyun.oss.access-key-secret` | `xxx` | 阿里云 SK |
    | `jwt.secret` | 至少 32 字符随机串 | JWT HMAC-SHA256 签名密钥 |
-   | `jwt.expiration` | `86400000` | Token 有效期（毫秒，默认 24h） |
+   | `jwt.expiration` | `86400000` | 单枚 Token 有效期（毫秒，默认 24h）；剩余不足一半时滑动续期 |
+   | `jwt.absolute-expiration` | `604800000` | 绝对会话寿命（毫秒，默认 7 天）。从首次签发的 `sia` 起算（存量 token 回落 `iat`）；超过后不再续期，需重新登录。环境变量 `JWT_ABSOLUTE_EXPIRATION` 可覆盖 |
 
 ### 数据库准备
 
@@ -215,7 +216,8 @@ curl http://localhost:8080/api/auth/me
         @PreAuthorize("hasRole('ADMIN')") 接口放行 / 拒绝
 ```
 
-- **Token 有效期**：默认 24 小时（`jwt.expiration`）
+- **Token 有效期**：单枚 token 默认 24 小时（`jwt.expiration`），剩余不足一半时滑动续期
+- **绝对会话寿命**：默认 7 天（`jwt.absolute-expiration`）。续期不会把同一次登录无限延长；到期需重新登录
 - **Cookie**：登录同时写入 HttpOnly Cookie `jwt`，防止 XSS 窃取
 - **登出**：`POST /api/auth/logout` 清除 Cookie
 

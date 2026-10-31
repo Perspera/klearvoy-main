@@ -3,6 +3,8 @@ package com.klearvoy.config;
 import com.klearvoy.entity.User;
 import com.klearvoy.service.CustomUserDetailsService;
 import com.klearvoy.util.JwtUtils;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,7 +17,10 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -196,7 +201,10 @@ public class JwtAuthenticationFilterTest {
         // 剩余寿命 < 半衰期 → 触发续期
         when(jwtUtils.extractExpiration(TOKEN)).thenReturn(new Date(System.currentTimeMillis() + 1_000L));
         when(jwtUtils.getJwtExpiration()).thenReturn(DAY_MS);
-        when(jwtUtils.generateTokenWithRole(eq(u), eq("USER"), eq(0L))).thenReturn("refreshed.jwt.token");
+        Date sessionStart = new Date(System.currentTimeMillis() - DAY_MS);
+        when(jwtUtils.extractSessionStartedAt(TOKEN)).thenReturn(sessionStart);
+        when(jwtUtils.generateTokenWithRole(eq(u), eq("USER"), eq(0L), eq(sessionStart)))
+                .thenReturn("refreshed.jwt.token");
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
         target.doFilter(requestWithBearer(), resp, new MockFilterChain());
@@ -225,5 +233,149 @@ public class JwtAuthenticationFilterTest {
         Cookie refreshed = resp.getCookie("klearvoy_token");
         assertNotNull(refreshed, "Cookie 续期不能因为不下发响应头就一并省掉");
         assertEquals("refreshed.jwt.token", refreshed.getValue());
+    }
+
+    // ===== 绝对会话寿命：滑动续期不能无限延长 =====
+
+    private static final String REAL_SECRET = "test-secret-key-at-least-32-bytes-long-for-hs256!!";
+    private static final long SEVEN_DAYS_MS = 7 * DAY_MS;
+
+    private JwtUtils realJwt() {
+        JwtUtils real = new JwtUtils();
+        ReflectionTestUtils.setField(real, "jwtSecret", REAL_SECRET);
+        ReflectionTestUtils.setField(real, "jwtExpiration", DAY_MS);
+        ReflectionTestUtils.setField(real, "absoluteExpiration", SEVEN_DAYS_MS);
+        return real;
+    }
+
+    /**
+     * @param sessionStartedAtMs 写入 {@code sia}；{@code null} 表示存量 token，没有这个声明
+     * @param expiresAtMs        token 自己的 exp。设成「很快到期」才会走进滑动续期
+     */
+    private String signedToken(String email, Long sessionStartedAtMs, long issuedAtMs, long expiresAtMs) {
+        SecretKey key = Keys.hmacShaKeyFor(REAL_SECRET.getBytes(StandardCharsets.UTF_8));
+        var builder = Jwts.builder()
+                .subject(email)
+                .claim("role", "USER")
+                .claim("ver", 0L)
+                .issuedAt(new Date(issuedAtMs))
+                .expiration(new Date(expiresAtMs));
+        if (sessionStartedAtMs != null) {
+            builder.claim(JwtUtils.SESSION_STARTED_AT_CLAIM, sessionStartedAtMs);
+        }
+        return builder.signWith(key, Jwts.SIG.HS256).compact();
+    }
+
+    @Test
+    @DisplayName("绝对寿命内、剩余不足一半 → 续期，新 token 保留原会话起点")
+    void slidingRefresh_withinAbsoluteCap_keepsSessionStart() throws Exception {
+        JwtUtils real = realJwt();
+        JwtAuthenticationFilter realFilter = new JwtAuthenticationFilter(real, userDetailsService, false);
+        User u = user("cap-ok@klearvoy.com", true);
+        when(userDetailsService.loadUserByUsername(u.getEmail())).thenReturn(u);
+
+        long start = System.currentTimeMillis() - 2 * DAY_MS;
+        String token = signedToken(u.getEmail(), start,
+                System.currentTimeMillis() - 20 * 60 * 60 * 1000L,
+                System.currentTimeMillis() + 60_000L);
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/auth/me");
+        req.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        realFilter.doFilter(req, resp, new MockFilterChain());
+
+        assertNotNull(SecurityContextHolder.getContext().getAuthentication(),
+                "绝对寿命内的滑动续期仍应放行");
+        assertNull(resp.getHeader("X-Auth-Error"));
+        String renewed = resp.getHeader("X-New-Token");
+        assertNotNull(renewed, "寿命内剩余不足一半时仍要续期");
+        assertNotEquals(token, renewed);
+        assertEquals(start, real.extractSessionStartedAt(renewed).getTime(),
+                "续期后的会话起点必须仍是原来的，而不是这次重签的时间");
+        Cookie cookie = resp.getCookie("klearvoy_token");
+        assertNotNull(cookie);
+        assertEquals(renewed, cookie.getValue());
+        long remaining = real.extractExpiration(renewed).getTime() - System.currentTimeMillis();
+        assertTrue(remaining > DAY_MS / 2, "续期后应重新获得一整段 jwt.expiration");
+    }
+
+    @Test
+    @DisplayName("会话起点已超过绝对寿命 → 不续期、不认证，按 TOKEN_EXPIRED 清 cookie")
+    void sessionStartPastAbsoluteCap_isRejectedWithoutRefresh() throws Exception {
+        JwtUtils real = realJwt();
+        JwtAuthenticationFilter realFilter = new JwtAuthenticationFilter(real, userDetailsService, false);
+        User u = user("cap-past@klearvoy.com", true);
+        when(userDetailsService.loadUserByUsername(u.getEmail())).thenReturn(u);
+
+        long start = System.currentTimeMillis() - 8 * DAY_MS;
+        // iat 很新、exp 还在将来：这正是滑动续期把寿命无限延长之后的形状。
+        String token = signedToken(u.getEmail(), start,
+                System.currentTimeMillis() - 60 * 60 * 1000L,
+                System.currentTimeMillis() + 60_000L);
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/auth/me");
+        req.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        realFilter.doFilter(req, resp, new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication(),
+                "超过绝对寿命后不得写入认证上下文");
+        assertEquals("TOKEN_EXPIRED", resp.getHeader("X-Auth-Error"));
+        assertNull(resp.getHeader("X-New-Token"), "超过绝对寿命后不得再签发新 token");
+        Cookie cleared = resp.getCookie("klearvoy_token");
+        assertNotNull(cleared);
+        assertEquals("", cleared.getValue());
+        assertEquals(0, cleared.getMaxAge(), "与撤销一样清掉 cookie，迫使重新登录");
+    }
+
+    @Test
+    @DisplayName("存量 token 没有会话起点、iat 已超过绝对寿命 → 同样拒绝且不续期")
+    void legacyIatPastAbsoluteCap_isRejectedWithoutRefresh() throws Exception {
+        JwtUtils real = realJwt();
+        JwtAuthenticationFilter realFilter = new JwtAuthenticationFilter(real, userDetailsService, false);
+        User u = user("cap-legacy@klearvoy.com", true);
+        when(userDetailsService.loadUserByUsername(u.getEmail())).thenReturn(u);
+
+        long issuedAt = System.currentTimeMillis() - 8 * DAY_MS;
+        String token = signedToken(u.getEmail(), null, issuedAt, System.currentTimeMillis() + 60_000L);
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/auth/me");
+        req.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        realFilter.doFilter(req, resp, new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals("TOKEN_EXPIRED", resp.getHeader("X-Auth-Error"));
+        assertNull(resp.getHeader("X-New-Token"));
+        Cookie cleared = resp.getCookie("klearvoy_token");
+        assertNotNull(cleared);
+        assertEquals(0, cleared.getMaxAge());
+    }
+
+    @Test
+    @DisplayName("已过绝对寿命、剩余仍超过一半 → 同样不认证、不续期")
+    void sessionPastCap_beforeRefreshWindow_isRejected() throws Exception {
+        JwtUtils real = realJwt();
+        JwtAuthenticationFilter realFilter = new JwtAuthenticationFilter(real, userDetailsService, false);
+        User u = user("cap-early@klearvoy.com", true);
+        when(userDetailsService.loadUserByUsername(u.getEmail())).thenReturn(u);
+
+        long start = System.currentTimeMillis() - 8 * DAY_MS;
+        // 剩余 20h > 半衰期 12h：若只在「准备续期」时检查，这条会被放行。
+        String token = signedToken(u.getEmail(), start,
+                System.currentTimeMillis() - 4 * 60 * 60 * 1000L,
+                System.currentTimeMillis() + 20 * 60 * 60 * 1000L);
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/auth/me");
+        req.addHeader("Authorization", "Bearer " + token);
+
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        realFilter.doFilter(req, resp, new MockFilterChain());
+
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+        assertEquals("TOKEN_EXPIRED", resp.getHeader("X-Auth-Error"));
+        assertNull(resp.getHeader("X-New-Token"), "还没到滑动窗口也不许补发新 token");
+        Cookie cleared = resp.getCookie("klearvoy_token");
+        assertNotNull(cleared);
+        assertEquals(0, cleared.getMaxAge());
     }
 }
