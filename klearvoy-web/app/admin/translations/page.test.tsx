@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AdminTranslations, { describeError } from './page';
 
 /**
@@ -30,23 +30,49 @@ vi.mock('next/link', () => ({
 // `mockResolvedValue` 都必须凑齐契约里的全部字段（`message` 必填、`ProductResponse` 还要
 // imagePath/createdAt/companyName 等十来个本用例根本不读的字段）。夹具是"喂给 UI 的输入"，
 // 不是后端响应本身，凑齐契约只会让夹具随契约增字段而碎掉。
-const { getTranslationProvidersMock, getAdminProductsMock, generateTranslationsMock } = vi.hoisted(() => ({
+const {
+  getTranslationProvidersMock,
+  getAdminProductsMock,
+  generateTranslationsMock,
+  getTranslationConfigMock,
+  updateTranslationConfigMock,
+  testTranslationConfigMock,
+} = vi.hoisted(() => ({
   getTranslationProvidersMock: vi.fn(),
   getAdminProductsMock: vi.fn(),
   generateTranslationsMock: vi.fn(),
+  getTranslationConfigMock: vi.fn(),
+  updateTranslationConfigMock: vi.fn(),
+  testTranslationConfigMock: vi.fn(),
 }));
 
-vi.mock('@/lib/api', () => ({
-  apiClient: {
-    getTranslationProviders: getTranslationProvidersMock,
-    getAdminProducts: getAdminProductsMock,
-    getSeriesAdmin: vi.fn(),
-    getNews: vi.fn(),
-    getCases: vi.fn(),
-    generateTranslations: generateTranslationsMock,
-    reviewTranslation: vi.fn(),
-  },
-}));
+vi.mock('@/lib/api', () => {
+  // `useAdminFetch` 用 `err instanceof ApiError` 取状态码，页面也 import 了它。
+  // 工厂里必须把它一起导出——否则 `instanceof undefined` 会在错误路径上再抛一次，
+  // 表现成"测试通过但 vitest 报 unhandled error"（这条踩过一次）。
+  class ApiError extends Error {
+    status: number;
+    constructor(message: string, status = 0) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return {
+    ApiError,
+    apiClient: {
+      getTranslationProviders: getTranslationProvidersMock,
+      getTranslationConfig: getTranslationConfigMock,
+      updateTranslationConfig: updateTranslationConfigMock,
+      testTranslationConfig: testTranslationConfigMock,
+      getAdminProducts: getAdminProductsMock,
+      getSeriesAdmin: vi.fn(),
+      getNews: vi.fn(),
+      getCases: vi.fn(),
+      generateTranslations: generateTranslationsMock,
+      reviewTranslation: vi.fn(),
+    },
+  };
+});
 
 /** 一条产品：zh 已校对、ru 草稿、其余语言未填写。 */
 const PRODUCT_ROW = {
@@ -55,6 +81,22 @@ const PRODUCT_ROW = {
     zh: { name: '阻尼铰链', reviewStatus: 'reviewed' },
     ru: { name: 'Петля', reviewStatus: 'draft' },
   },
+};
+
+/** 已配置好、已启用的机翻配置（key 只有掩码）。 */
+const CONFIG_ENABLED = {
+  enabled: true,
+  provider: 'openai-compatible',
+  activeProvider: 'openai-compatible',
+  model: 'deepseek-chat',
+  baseUrl: 'https://api.deepseek.com/v1',
+  hasApiKey: true,
+  apiKeyMasked: 'sk-abc…wxyz',
+  apiKeySource: 'file',
+  settingsFile: '/opt/klearvoy/config/translation.env',
+  settingsFileExists: true,
+  settingsFileWritable: true,
+  mockProvider: false,
 };
 
 describe('翻译管理页', () => {
@@ -70,10 +112,20 @@ describe('翻译管理页', () => {
       success: true,
       data: { content: [PRODUCT_ROW], totalPages: 1 },
     });
+    getTranslationConfigMock.mockResolvedValue({ success: true, data: CONFIG_ENABLED });
+    updateTranslationConfigMock.mockResolvedValue({ success: true, data: CONFIG_ENABLED });
+    testTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ok: true, message: '调用成功（provider=openai-compatible，model=deepseek-chat）', latencyMs: 820 },
+    });
   });
 
   it('enabled=false → 显示「机翻未配置」且生成按钮禁用（别让用户点了才吃 503）', async () => {
     getTranslationProvidersMock.mockResolvedValue({ success: true, data: { enabled: false } });
+    getTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ...CONFIG_ENABLED, enabled: false, hasApiKey: false, apiKeyMasked: '', apiKeySource: 'none' },
+    });
     render(<AdminTranslations />);
 
     expect(await screen.findByText(/机翻未配置（TRANSLATION_NOT_CONFIGURED）/)).toBeTruthy();
@@ -146,5 +198,103 @@ describe('翻译管理页', () => {
     expect(describeError(new Error('不支持的语言代码：xx'))).toBe('不支持的语言代码：xx');
     expect(describeError(new Error('别的错误'))).toBe('别的错误');
     expect(describeError('not-an-error')).toBe('操作失败');
+  });
+
+  // ───────────── 机翻配置面板（2026-10-29：后台直接改 key，不用 SSH / 不重启） ─────────────
+
+  it('配置面板默认收起；展开后只显示**掩码** key 与配置文件路径，输入框保持空值', async () => {
+    render(<AdminTranslations />);
+
+    expect(screen.queryByPlaceholderText('留空 = 不修改')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    expect(await screen.findByText(/已保存：sk-abc…wxyz/)).toBeTruthy();
+    expect(screen.getByText(/\/opt\/klearvoy\/config\/translation.env/)).toBeTruthy();
+    const input = screen.getByPlaceholderText('留空 = 不修改') as HTMLInputElement;
+    expect(input.value, '后端不下发明文 key，输入框必须是空的（留空=不修改）').toBe('');
+    expect(input.type).toBe('password');
+  });
+
+  it('保存配置：apiKey 留空时**不提交** apiKey 字段（否则会把已保存的 key 覆盖成空）', async () => {
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存配置' }));
+
+    await waitFor(() => expect(updateTranslationConfigMock).toHaveBeenCalled());
+    // `calls[0]` 在 noUncheckedIndexedAccess 下是 `T | undefined`，显式兜一下再断言参数形状
+    const firstCall = updateTranslationConfigMock.mock.calls[0];
+    expect(firstCall, '应当调用过一次 updateTranslationConfig').toBeDefined();
+    const body = firstCall![0] as Record<string, unknown>;
+    expect('apiKey' in body, '留空必须等同于"不修改"，不能提交空串').toBe(false);
+    expect(body).toEqual({
+      enabled: true,
+      model: 'deepseek-chat',
+      baseUrl: 'https://api.deepseek.com/v1',
+    });
+  });
+
+  it('保存配置：填了 key 才提交（并 trim）；成功后刷新 providers，否则刚启用完按钮还是灰的', async () => {
+    getTranslationProvidersMock.mockResolvedValue({ success: true, data: { enabled: false } });
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+    fireEvent.change(screen.getByPlaceholderText('留空 = 不修改'), { target: { value: '  sk-new-123  ' } });
+
+    const callsBefore = getTranslationProvidersMock.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: '保存配置' }));
+
+    await waitFor(() => expect(updateTranslationConfigMock).toHaveBeenCalled());
+    expect(updateTranslationConfigMock.mock.calls[0]?.[0]).toMatchObject({ apiKey: 'sk-new-123' });
+    await waitFor(() =>
+      expect(getTranslationProvidersMock.mock.calls.length).toBeGreaterThan(callsBefore),
+    );
+    expect(await screen.findByText(/已保存并立即生效/)).toBeTruthy();
+  });
+
+  it('测试连接：成功与失败都把上游原文 + 耗时显示出来（失败不是 5xx，要读 ok）', async () => {
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+    fireEvent.click(await screen.findByRole('button', { name: '测试连接' }));
+    expect(await screen.findByText(/调用成功.*耗时 820 ms/)).toBeTruthy();
+
+    cleanup();
+    testTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ok: false, message: '翻译服务返回错误 401：Invalid API key', latencyMs: 310 },
+    });
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+    fireEvent.click(await screen.findByRole('button', { name: '测试连接' }));
+    expect(await screen.findByText(/401：Invalid API key/)).toBeTruthy();
+  });
+
+  it('未启用但已保存 key → 文案要区分「已保存 key 但未启用」（否则用户会以为 key 没存进去）', async () => {
+    getTranslationProvidersMock.mockResolvedValue({ success: true, data: { enabled: false } });
+    render(<AdminTranslations />);
+
+    expect(await screen.findByText(/已保存 key，但未启用/)).toBeTruthy();
+    expect(screen.queryByText(/机翻未配置（TRANSLATION_NOT_CONFIGURED）/)).toBeNull();
+  });
+
+  it('配置文件不可写 → 提前警告（别等填完 key 点保存才吃 400）', async () => {
+    getTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ...CONFIG_ENABLED, settingsFileWritable: false },
+    });
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    expect(await screen.findByText(/配置文件当前不可写/)).toBeTruthy();
+  });
+
+  it('mock provider → 显式警告「产出 [MOCK] 假译文，不能用于生产」', async () => {
+    getTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ...CONFIG_ENABLED, mockProvider: true },
+    });
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    expect(await screen.findByText(/\[MOCK\] 前缀的假译文/)).toBeTruthy();
   });
 });

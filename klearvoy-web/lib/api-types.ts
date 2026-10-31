@@ -1130,6 +1130,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/translations/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConfig"];
+        put: operations["updateConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/translations/config/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2119,6 +2151,49 @@ export interface components {
         };
         UserStatusRequest: {
             enabled?: boolean;
+        };
+        TranslationConfigResponse: {
+            activeProvider?: string;
+            apiKeyMasked?: string;
+            apiKeySource?: string;
+            baseUrl?: string;
+            enabled?: boolean;
+            hasApiKey?: boolean;
+            mockProvider?: boolean;
+            model?: string;
+            provider?: string;
+            settingsFile?: string;
+            settingsFileExists?: boolean;
+            settingsFileWritable?: boolean;
+        };
+        TranslationConfigRequest: {
+            apiKey?: string;
+            baseUrl?: string;
+            clearApiKey?: boolean;
+            enabled?: boolean;
+            model?: string;
+        };
+        TranslationConfigTestResponse: {
+            /** Format: int64 */
+            latencyMs?: number;
+            message?: string;
+            ok?: boolean;
+        };
+        ApiResponseTranslationConfigResponse: {
+            data?: components["schemas"]["TranslationConfigResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
+        ApiResponseTranslationConfigTestResponse: {
+            data?: components["schemas"]["TranslationConfigTestResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
         };
     };
     responses: never;
@@ -4346,6 +4421,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTranslationConfigResponse"];
+                };
+            };
+        };
+    };
+    updateConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TranslationConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTranslationConfigResponse"];
+                };
+            };
+        };
+    };
+    testConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseTranslationConfigTestResponse"];
                 };
             };
         };
