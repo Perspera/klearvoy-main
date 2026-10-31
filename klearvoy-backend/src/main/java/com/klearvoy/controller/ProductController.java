@@ -99,10 +99,13 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
-    /** 公开：产品详情（对外隐藏内部字段）。 */
+    /**
+     * 公开：产品详情。只回可公开列出的记录（未删且 status=正常），其余 404。
+     * 命中之后仍 {@link #hideInternalForPublic}——那是字段口径，不是可见性本身。
+     */
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductById(@PathVariable Long id) {
-        ProductResponse response = productQueryService.getProductById(id);
+        ProductResponse response = productQueryService.getPublishedProductById(id);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -115,10 +118,10 @@ public class ProductController {
                 .body(ApiResponse.success("复制成功", response));
     }
 
-    /** 公开：按公司编码查询（对外隐藏内部字段）。 */
+    /** 公开：按公司编码查询。可见性与 {@link #getProductById} 相同，命中后同样隐藏内部字段。 */
     @GetMapping("/code/{companyCode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCompanyCode(@PathVariable String companyCode) {
-        ProductResponse response = productQueryService.getProductByCompanyCode(companyCode);
+        ProductResponse response = productQueryService.getPublishedProductByCompanyCode(companyCode);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
