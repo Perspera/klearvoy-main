@@ -1,0 +1,90 @@
+name: 迁移全量核验
+
+# 为什么单独一个工作流，而不是写在 ci.yml 里：
+# GitHub 的 paths 过滤器是**工作流级**的，不能按 job 写。挂到 ci.yml 的
+# pull_request 上会让没改迁移的 PR 把 backend / web / docs 等一起跳过。
+# 拆出来之后，普通前端 PR **不会启动本工作流**（不付 MySQL service + 起一次 Spring
+# 那约 7 分钟）。push 到 main **不带 paths**，与 2026-10-29 额度裁剪之前的
+# 「每次推 main 都核验」一样强。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'klearvoy-backend/src/main/resources/db/migration/**'
+      - 'scripts/verify-migrations.sh'
+      # 改本工作流（镜像、口令、脚本入口）的 PR 也要跑一遍，否则坏门禁要到合并后才暴露。
+      - '.github/workflows/migration-verify.yml'
+  # 手动只补跑这一条：额度紧张时不必空推 main，也不必把 ci.yml 里的前端/文档再跑一遍。
+  # paths 对 workflow_dispatch 不生效，点一次就跑。ci.yml 自己的 workflow_dispatch
+  # **不会**带上本 job（它不在那个文件里）。
+  workflow_dispatch:
+
+# 与 ci.yml 的 ci-${{ github.ref }} 分开：并发组是仓库级的，同名会互相取消。
+concurrency:
+  group: migration-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+# 与 ci.yml 相同：本流水线只读代码。MySQL 口令是下面 service 的一次性明文，
+# 不是仓库 secret。
+permissions:
+  contents: read
+
+jobs:
+  # ★ 迁移全量核验（R2/R5 的自动化落点）。
+  #
+  # 为什么需要它：后端单测用 H2 + `ddl-auto=create-drop` + **Flyway 关闭**（见各
+  # @SpringBootTest 的 @TestPropertySource），所以迁移 SQL 在单测里不跑
+  # —— 真实 MySQL 上「迁移跑得通、且跑完与实体一致」只在本 job 有自动化证据。而漂移只会在
+  # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
+  # 跑 `scripts/verify-migrations.sh`：空库建全 main 上的 V1~V23
+  # （V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id）
+  # + `ddl-auto=validate`。V24 不在 db/migration/（PR #21 未合并）。
+  #
+  # 这是「每次新增 `V{n}__*.sql` 都重跑 R2」那条维护口径的自动化落点（手顺 §四）。
+  # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
+  #
+  # 触发（没有 job 级 if：该不该跑由上面的 on 决定）：
+  #   - push 到 main：每次都跑。
+  #   - pull_request 到 main：仅当改动命中 paths（迁移目录、verify-migrations.sh、本文件）。
+  #   - workflow_dispatch：手动跑，不看路径。
+  migration-verify:
+    name: 迁移全量核验 (MySQL 8 + Flyway 全量 + validate)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_pw
+          # runner 经 TCP（127.0.0.1:3306）连服务容器，必须让 root 允许非 localhost 来源。
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -pci_root_pw"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # 脚本用 mysql 客户端建/查/删一次性 scratch 库；runner 通常自带，兜底装一次。
+      - name: 确保 mysql 客户端可用
+        run: if ! command -v mysql >/dev/null; then sudo apt-get update && sudo apt-get install -y mysql-client; fi
+
+      - name: 空库建全 + validate
+        env:
+          MVN: mvn
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: '3306'
+          MYSQL_USER: root
+          MYSQL_PASSWORD: ci_root_pw
+        run: bash scripts/verify-migrations.sh

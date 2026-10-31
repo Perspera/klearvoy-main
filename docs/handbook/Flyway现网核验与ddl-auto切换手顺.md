@@ -24,7 +24,7 @@
 >
 > ✅ **仓库脚本（2026-10-31，对照 main）**：2026-10-05 的进度块是**当天的现网读数**，不是仓库天花板。
 > `db/migration/` 现为 **V1 ~ V23**（23 个脚本）。`V22` 加软删除列、联系人回复字段、审计归档表 `operation_logs_archive`（无 `@Entity`）；`V23` 统一时间精度 / `featured` 类型 / `utf8mb4_0900_ai_ci` / `products.creator_id`。全量空库 **28 张业务表** + 1 记账 = `SHOW TABLES` **29** 行。两支脚本头声明**不含 `DROP`/`DELETE`**。
-> **未合并、不在 main**：PR #21（把 `V24` 放进 `db/migration/`）、PR #23（把 `migration-verify` 拆成独立 workflow，并在改了迁移的 PR 上跑）。`V24`/`V25` 草稿仍在 `deliverables/db-migration-V22-V25/`。判定表与 `verify-migrations.sh` 的登记值按 **V23 / 28 张业务表**。
+> **未合并、不在 main**：PR #21（把 `V24` 放进 `db/migration/`）。`V24`/`V25` 草稿仍在 `deliverables/db-migration-V22-V25/`。**#23 已合入**：`migration-verify` 在 `.github/workflows/migration-verify.yml`，不在 `ci.yml`；push 到 main 每次跑，pull_request 仅当命中迁移目录、`verify-migrations.sh` 或该工作流时跑。判定表与 `verify-migrations.sh` 的登记值按 **V23 / 28 张业务表**。
 >
 > ✅ **进度（2026-10-05，核验首次真机执行）**：**§2.1 现网核验首次真机执行完成** —— 实现在网停在 **`MAX(version)=12`**、
 > 记账 12 条全 `success=1`、业务表 **16 张**（详见 §三 补记）。⚠️ **核验的结论不是"可以切了"，而是
@@ -353,9 +353,9 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 > 表数/迁移数用**登记制常量**（`EXPECTED_BUSINESS_TABLES`），有意增删表时会红、提醒你确认。
 > **以后新增 `V{n}__*.sql` 后请跑它**（下面那段手工 PowerShell 保留作"原理 / 可读版"，两者等价）。
 >
-> 已挂进 CI：`.github/workflows/ci.yml` 的 **`migration-verify`** job（MySQL 8 service container，**仍只在 push 到 main 时跑**）
-> —— 这补上了"后端单测用 H2 + Flyway 关闭、迁移 SQL 在自动化里从没跑过"的证据缺口。
-> 把该 job 拆到独立 workflow、并在改了迁移的 PR 上跑，是未合并的 PR #23，**不要当成已经落地**。本 job 核验的是 main 上的 `V1~V23`，不是 PR #21 里的 `V24`。
+> 已挂进 CI：`.github/workflows/migration-verify.yml`（**#23 已合入**，不在 `ci.yml`）。MySQL 8 service container。
+> push 到 main **每次都跑**；pull_request 到 main **仅当**改动命中迁移目录、`scripts/verify-migrations.sh` 或该工作流文件时跑。
+> 这补上了"后端单测用 H2 + Flyway 关闭、迁移 SQL 在自动化里从没跑过"的证据缺口。本工作流核验的是 main 上的 `V1~V23`，不是 PR #21 里的 `V24`。
 
 > 演练只影响本机进程与临时库，不修改 `application.yml`，也不动现网。
 
@@ -588,4 +588,5 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.5 | 2026-10-05 | **§2.1 现网核验首次真机执行，抓到一批"文档假设与现网实际不符"的判据。**<br>**实测事实**（用 §2.1 原命令对现网 `klearvoy_db`，2026-10-05）：`MAX(version) = 12`、记账 12 条（`V1` BASELINE + `V2~V12` 全 `success=1`）、业务表 **16 张**。即现网停在 **`V12`**（合法健康的中间态），**离 `V21` 差 9 个迁移**。<br>**改动**：<br>① §三 判定表两行去硬编码 —— 「表数停在 12」改为「`MAX(version) < 21`，或表数少于 27」（**`MAX(version)` 是唯一判据**，写死版本号会让下次过期）；「表数量 ≠ 27」补注「判据是与 `EXPECTED_BUSINESS_TABLES` 对齐、不是硬编码 27」。<br>② §三 新增 **补记**：记本次实测读数 + `V13~V21` 九个待跑迁移逐个说明（仅 `V21` 破坏性）+ **本次最重要的结论「硬顺序」** —— 必须先发版跑完 `V13~V21` 才能切 `validate`。依据：实体层 **27 个 `@Table` 映射** vs 现网 **16 张**表，缺的 11 张正是 `V13`/`V14` 建的 ⇒ 提前切 `validate` 会因"表/列不存在"抛 `SchemaManagementException`、**服务起不来**。<br>③ §5.3 去掉写死的「`applied 20 migrations`」改为 `N` 并补注（本次预期 `applied 9 migrations`；以 `now at version v21` 与 `MAX(version)=21` 为准）—— 避免"数字不对看起来像故障"。<br>**同批更正**：`优化点.md` v2.98 的「生产若已应用到 `V20`，只待跑 `V21`」前提不成立；该行按"历史陈述不回改"保留原文，由 `优化点.md` **v3.00** 追加更正。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 / §六 / §八 / §九 的正文（历史记录与设计论述）。 |
 | v1.6 | 2026-10-05 | **本手顺执行完毕（A5 / OP-75 关闭）：发版跑到 `V21` → 核验 → 切 `validate`，三步全绿；并记录一起 V14 自愈建表的事故修复。**<br>**起因**：v1.5 核验得出「硬顺序」——必须先发版跑完 `V13~V21` 才能切 `validate`；本轮把三步一次做完。**真机读数**：发版 `Successfully applied 7 migrations … now at version v21`、`readiness {"db":"UP","oss":"UP"}`、服务 `active`、`SHOW TABLES` **28 行**（27 业务 + 1 记账）；核验 `MAX(version)=21`、`success=1` **21 条**、`success=0` **0 条**、`products` 209 / `product_images` 208（9 列含 `variant_id`）/ `product_variants` 350；切 `validate` 后 `Successfully validated 22 migrations`、`Started … in 33.269 seconds`、**无 `SchemaManagementException`**、`DdlAutoProductionCheck` 切换后**无新增 WARN**；冒烟六页全 200、`127.0.0.1` 命中 0。<br>**新增 §5.5「切换执行结果」**（已执行的事实记录，§5.1~§5.4 是本轮走过的路径）。<br>**改动**：① §五 新增 **§5.5** 记本次四步读数 + 事故修复；② 顶部进度块标「已执行完毕」；③ §六 回滚口径更正（默认值已切 `validate` ⇒ 删环境变量后**落回 `validate`**、不再回到 `update`；要重开双轨必须显式设 `update`）；④ §七 标「已完成」并注明本节的 `git commit`/`push` 由主理人执行、本任务不做 git 操作。<br>**⚠️ 过程中的事故（方案 A 修复）**：首次发版失败于 `Table 'klearvoy_db.product_images' doesn't exist` —— 现网 `V1` 走 BASELINE（只打标记不建表）而该表**从来不存在**，dev 从 `V1` 全量跑起却真建了它 ⇒ 表集合不一致、dev 绿现网红。修法：在 `V14__extend_products_and_relations.sql` 的 `ALTER TABLE product_images` 前补 `CREATE TABLE IF NOT EXISTS`（与 `V1` 逐字一致，自愈）+ 手工补完现网 `V14` 剩余语句 + `flyway repair` + 手工修 `flyway_schema_history`（删 `V13` 的 `type='DELETE'` 墓碑行、INSERT `V14` 成功记录 checksum `839996392`）；scratch 库 `V1~V21` 全量跑绿且 `V14` checksum 与现网**完全一致**（闭环）。<br>**⚠️ 未改动**：§二 / §四 R1~R5 / §5.1 备份命令 / §八 / §九 的正文（历史记录与设计论述）；§5.5 为新增，不覆盖任何历史读数。 |
 | v1.7 | 2026-10-06 | **文档精简：原独立文档《Flyway-迁移准备报告》整份并入 §2.3.1**（保留其独有结论——备份为 UTF-16LE 不可作 V1 基线、12 张表列/表级零漂移对照、V1 生成命令、移除 `spring.jpa.defer-datasource-initialization` 的理由、演练产物路径），该独立文档已删除；「关联文档」去掉失效链接。 |
-| v1.8 | 2026-10-31 | **活指令里的迁移天花板从 V21 / 27 张改为 main 上的 V1~V23 / 28 张业务表。** 文首补 2026-10-31 注；§1.1、§1.3、§三判定表、首次部署终点、§四 `verify-migrations.sh` 说明同步。2026-10-05 的 `MAX(version)=21` 与 §5.5、§三补记保留为当天事实。`V24`（PR #21）与独立 `migration-verify` workflow（PR #23）标为未合并。R1~R5 的时点记录不回改。 |
+| v1.8 | 2026-10-31 | **活指令里的迁移天花板从 V21 / 27 张改为 main 上的 V1~V23 / 28 张业务表。** 文首补 2026-10-31 注；§1.1、§1.3、§三判定表、首次部署终点、§四 `verify-migrations.sh` 说明同步。2026-10-05 的 `MAX(version)=21` 与 §5.5、§三补记保留为当天事实。`V24`（PR #21）标为未合并。R1~R5 的时点记录不回改。 |
+| v1.9 | 2026-10-31 | **与 main 合并后改 CI 口径。** #23 已合入：`migration-verify` 在 `.github/workflows/migration-verify.yml`，不在 `ci.yml`。push 到 main 每次跑；改了迁移相关路径的 PR 也跑。文首与 §四 的「仍只在 push / #23 未合并」改为这一条。 |
