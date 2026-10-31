@@ -291,7 +291,7 @@ POST /api/auth/login
 | GET | `/api/products` | 分页产品列表（支持 search 关键词 + category 材质筛选 + 排序） | PUBLIC |
 | GET | `/api/products/{id}` | 根据 ID 获取产品详情 | PUBLIC |
 | GET | `/api/products/code/{companyCode}` | 根据公司编码获取产品 | PUBLIC |
-| GET | `/api/products/check-code/{companyCode}` | 检查公司编码是否已存在 | PUBLIC |
+| GET | `/api/products/check-code/{companyCode}` | 检查公司编码是否已被未删除产品占用（含停产/测试中；创建查重） | ADMIN |
 | PUT | `/api/products/{id}` | 更新产品（请求体必须带 `version`，为读取时响应里的版本号；缺失或不一致返回 **409**） | ADMIN |
 | DELETE | `/api/products/{id}` | 删除单个产品 | ADMIN |
 | POST | `/api/products/{id}/copy` | 复制产品（快速创建类似款） | ADMIN |
