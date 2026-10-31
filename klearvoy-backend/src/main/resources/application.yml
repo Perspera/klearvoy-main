@@ -34,6 +34,8 @@ spring:
       # 2026-10-05：现网核验已通过 —— 发版跑到 `V21`（`flyway_schema_history` 21 条全 `success=1`、
       # 表数 27+1），随后重启切 `validate`，日志 `Successfully validated 22 migrations`、无
       # `SchemaManagementException`（见 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §五）。
+      # 仓库脚本现已到 V24（V25 未纳入）。V24 含 DROP INDEX / DROP FOREIGN KEY，不删列；
+      # 发版需 --allow-destructive。
       # 默认值据此由 `update` 切为 `validate`，彻底关闭 Hibernate 改表能力（结构漂移会直接启动失败）。
       # 现网仍由 `/etc/klearvoy/env` 的 `JPA_DDL_AUTO=validate` 显式控制，本默认值只影响新环境与本地。
       # 想临时回退：把环境变量设回 update 或删掉该行（不动本文件）。

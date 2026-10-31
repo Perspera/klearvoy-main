@@ -43,9 +43,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     /**
      * 按公司编码查未删除的产品。
      *
-     * <p>⚠️ <b>V24 之后必须保留 {@code deletedAt IS NULL}</b>：唯一键会从单列 {@code company_code}
-     * 改成 {@code (company_code, deleted_at)}，同一编码可以同时存在「1 条未删 + N 条已删」。
-     * 那时若去掉这个谓词，返回 {@code Optional} 的方法会抛 {@code NonUniqueResultException}。
+     * <p>⚠️ <b>V24 之后必须保留 {@code deletedAt IS NULL}</b>：活跃唯一约束在生成列
+     * {@code active_company_code} 上，不是 {@code UNIQUE(company_code, deleted_at)}
+     * （复合唯一键在 {@code deleted_at IS NULL} 时不防重复，已弃用）。
+     * 同一编码可以同时存在「1 条未删 + N 条已删」。去掉这个谓词，返回 {@code Optional}
+     * 的方法会抛 {@code NonUniqueResultException}。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p WHERE p.companyCode = :companyCode AND p.deletedAt IS NULL")
