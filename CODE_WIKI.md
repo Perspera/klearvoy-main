@@ -131,7 +131,7 @@ klearvoy-main/
 │   │   ├── translation/                     # 机翻子包（12 类：Provider 接口/实现 + 编排 + 校验 + 配置 + 枚举）
 │   │   └── util/                            # JwtUtils / AliOssUtil / Csv / FileMagicValidator
 │   ├── config/application-dev.yml           # 本地凭据（gitignore；由 application.yml 的 `optional:file:` 导入，**不是** resources/ 下）
-│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V21) / logback-spring.xml
+│   ├── src/main/resources/                  # application*.yml / db/migration(Flyway V1~V23，main 最高) / logback-spring.xml
 │   ├── src/test/java/com/klearvoy/          # JUnit 5 测试（67 个测试类 / 526 用例）
 │   ├── pom.xml
 │   └── README.md

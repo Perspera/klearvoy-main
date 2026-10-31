@@ -52,10 +52,14 @@ jobs:
   # ★ 迁移全量核验（R2/R5 的自动化落点）。
   #
   # 为什么需要它：后端单测用 H2 + `ddl-auto=create-drop` + **Flyway 关闭**（见各
-  # @SpringBootTest 的 @TestPropertySource），所以 **V1~V11 的迁移 SQL 在自动化里从来没跑过**
-  # —— 真实 MySQL 上"迁移跑得通、且跑完与实体一致"此前**零自动化证据**。而漂移只会在
+  # @SpringBootTest 的 @TestPropertySource），所以迁移 SQL 不在单测里跑
+  # —— 真实 MySQL 上"迁移跑得通、且跑完与实体一致"要靠本 job。而漂移只会在
   # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
-  # 跑 `scripts/verify-migrations.sh`：空库建全 V1~V11 + `ddl-auto=validate`。
+  # 跑 `scripts/verify-migrations.sh`：空库建全 **main 上现有的 V1~V23**
+  # （V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id）
+  # + `ddl-auto=validate`。注释里曾经写「V1~V11」，那是建 job 时的范围，不是当前 main。
+  # 未合并、不要当成已经在 main：PR #21 的 V24，PR #23 把本 job 拆到独立 workflow
+  # 并在改了迁移的 PR 上跑。本 job 仍在 ci.yml，且只在 push 到 main 时跑。
   #
   # 这是"每次新增 `V{n}__*.sql` 都重跑 R2"那条维护口径的自动化落点（手顺 §四）。
   # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
@@ -319,7 +323,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # scripts/verify-migrations.sh 是本 job 之外**唯一**会被执行的 shell 入口：migration-verify
-      # job 用它空库建全 V1~Vn + `ddl-auto=validate`。但它此前从未被 `bash -n` 或 shellcheck 看过
+      # job 用它空库建全 main 上的 V1~V23 + `ddl-auto=validate`。但它此前从未被 `bash -n` 或 shellcheck 看过
       # —— 真出语法/引号类错误的唯一暴露时机就是「上线前那次迁移窗口」，而那正是最不该出错的时刻。
       - name: bash 语法检查
         run: |
