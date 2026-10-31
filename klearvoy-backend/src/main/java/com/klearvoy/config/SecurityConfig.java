@@ -59,6 +59,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")  // 管理端读取（含内部字段）
+                // 编码存在性探针只给后台创建/编辑做查重（ProductForm 失焦）。
+                // 口径是「任一未删除编码」，含停产/测试中，所以不能对匿名开放。
+                // **必须排在下面 `GET /api/products/**` permitAll 之前**（先匹配先赢）。
+                // 方法上另有 @PreAuthorize：两条都在时，漏掉其中一条仍是 ADMIN；
+                // 两条都漏，匿名 true/false 就能探出未发布编码是否占用。
+                // 回归：ProductCompanyCodeExistsAuthorizationIntegrationTest。
+                .requestMatchers(HttpMethod.GET, "/api/products/check-code/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
                 // OP-96：管理端文件库**必须排在下面那条 `GET /api/files/**` 之前**。

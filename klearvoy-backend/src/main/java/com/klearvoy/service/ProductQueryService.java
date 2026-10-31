@@ -611,6 +611,13 @@ public class ProductQueryService {
         return toResponsePage(page);
     }
 
+    /**
+     * 管理端查重口径：编码是否已被<b>任一未删除</b>产品占用。
+     *
+     * <p>故意不过滤 {@code status}。停产 / 测试中的记录同样占码，后台新建必须拦住；
+     * 软删除的记录不占码，允许重建同编码。公开面「是否存在」不是这个方法的职责
+     * （访客不该知道未发布编码）。
+     */
     public boolean checkCompanyCodeExists(String companyCode) {
         return productRepository.existsByCompanyCode(companyCode);
     }
