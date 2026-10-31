@@ -27,7 +27,7 @@
 | **JJWT** | 0.12.6 | JWT HMAC-SHA256 签发 / 验证 |
 | **Spring Validation** | — | `@Valid` 参数校验 |
 | **MySQL Connector/J** | 8.x | JDBC 驱动 |
-| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V21） |
+| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V24；V25 未纳入） |
 | **springdoc-openapi** | 2.8.17 | OpenAPI 契约（`/v3/api-docs`，ADMIN + prod 关闭） |
 | **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
 | **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名下载（私有桶） |
@@ -125,9 +125,10 @@ logging:
 -- 1. 创建数据库
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V21），**不需要手工建表**：
---    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V21（含 4 张翻译表 + 8 张产品字典/译文表 + 3 张关系表，最终 27 张业务表）；
---    已有库首次启动自动 baseline（写 flyway_schema_history）后再补齐 V2 ~ V21。
+-- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V24；V25 未纳入），**不需要手工建表**：
+--    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V24（含 4 张翻译表 + 8 张产品字典/译文表 + 3 张关系表，另加 V22 的 operation_logs_archive，最终 28 张业务表）；
+--    已有库首次启动自动 baseline（写 flyway_schema_history）后再补齐 V2 ~ V24。
+--    ⚠️ V24 含 DROP INDEX / DROP FOREIGN KEY（不删列、不删行），release.sh 会要求 --allow-destructive。
 --    Hibernate ddl-auto 只是过渡期兜底，不要依赖它建表。
 --    ⚠️ V8 ~ V11 是破坏性迁移（DROP COLUMN）；在**已有数据的库**上跑之前必须先备份，见《部署手顺》§5.2。
 --    （字典 / 演示数据已并入 V4__seed_dict_data.sql；仓库根 data.sql 已删除）
@@ -181,7 +182,7 @@ curl http://localhost:8080/api/auth/me
 
 ## 🗃️ 数据库初始化
 
-- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V21`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表 → **最终 27 张业务表**）。全新空库首次启动依次执行 V1~V21 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐 V2~V21。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。
+- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V24`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive` → **最终 28 张业务表**。**`V25` 未纳入**）。全新空库首次启动依次执行 V1~V24 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐 V2~V24。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行），`release.sh` 仍会要求 `--allow-destructive`。
 - **Hibernate 的角色**：`ddl-auto` 现为 `update` 兜底，仅作过渡；待现网确认 `flyway_schema_history` 写入 `V1/BASELINE/success=1` 后切换为 `validate`，彻底关闭 Hibernate 改表能力（避免 Flyway 与 Hibernate 双轨分叉）。手工快照 `schema.sql` 已移除。**过渡期内"忘了在服务器上设 `JPA_DDL_AUTO=validate`"不会静默**：prod profile 下 `ddl-auto` 不是 `validate` 时，启动自检 `DdlAutoProductionCheck` 会打一条 ERROR（见 P3 表该行）。
 - **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）

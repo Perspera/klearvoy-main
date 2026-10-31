@@ -133,7 +133,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V21**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表 → **最终 27 张业务表**）。全新空库首次启动依次执行 V1~V21 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐 V2~V21。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `update` 兜底，待现网验证后切 `validate`）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。
+**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V24**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive` → **最终 28 张业务表**。**`V25` 未纳入**）。全新空库首次启动依次执行 V1~V24 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐 V2~V24。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `validate`；2026-10-05 起默认值已从 `update` 切过来）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。**`V24` 删冗余索引并改外键**（不删列、不删行），发版仍需 `--allow-destructive`。
 
 **默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
@@ -191,7 +191,7 @@ klearvoy-main/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V21（V1 基线 12 张 + V7 翻译表 4 张 + V13 字典/译文表 8 张 + V14 关系表 3 张 → 27 张业务表；V8~V11 破坏性删列，V21 删数据）
+│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V24（V25 未纳入；V8~V11 破坏性删列，V21 删数据，V24 删索引/改外键）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档
