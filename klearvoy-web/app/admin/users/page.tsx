@@ -140,7 +140,7 @@ export default function AdminUsers() {
   /**
    * 管理员代重置密码（采购商忘记密码 / 账号被锁时的人工兜底）。
    *
-   * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 6, max = 100)` 对齐：
+   * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 12, max = 100)` 对齐：
    * 前端只做"早失败"，真正的边界仍由后端把关（两边都写，是为了别让用户提交后才看到 400）。
    * 后端成功后会把该用户的 `tokenVersion + 1` —— 重置密码必须同时撤销已签发的会话，
    * 否则被重置的人拿着旧 token 还能继续用 24 小时。
@@ -148,8 +148,8 @@ export default function AdminUsers() {
   const submitResetPassword = async () => {
     if (!resetTarget) return;
     const trimmed = newPassword.trim();
-    if (trimmed.length < 6 || trimmed.length > 100) {
-      setResetError('新密码长度需在 6-100 位之间');
+    if (trimmed.length < 12 || trimmed.length > 100) {
+      setResetError('新密码长度需在 12-100 位之间');
       return;
     }
     if (trimmed !== confirmPassword.trim()) {
@@ -364,7 +364,7 @@ export default function AdminUsers() {
         <div className="space-y-4">
           <div>
             <label htmlFor="reset-new-password" className="mb-1.5 block text-xs" style={adminTextMuted}>
-              新密码（6-100 位）
+              新密码（12-100 位）
             </label>
             <input
               id="reset-new-password"

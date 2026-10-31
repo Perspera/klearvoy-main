@@ -17,11 +17,23 @@ import java.util.function.Function;
 @Component
 public class JwtUtils {
 
+    /**
+     * 会话起点（epoch millis）。滑动续期会重写 {@code iat}，这个声明原样拷贝，
+     * 用来执行 {@code jwt.absolute-expiration}。存量 token 没有它时回落到 {@code iat}。
+     */
+    public static final String SESSION_STARTED_AT_CLAIM = "sia";
+
+    /** 与 {@code application.yml} 的 {@code jwt.absolute-expiration} 默认值一致：7 天。 */
+    public static final long DEFAULT_ABSOLUTE_EXPIRATION_MS = 7L * 24 * 60 * 60 * 1000;
+
     @Value("${jwt.secret}")
     private String jwtSecret;
 
     @Value("${jwt.expiration}")
     private Long jwtExpiration;
+
+    @Value("${jwt.absolute-expiration:" + DEFAULT_ABSOLUTE_EXPIRATION_MS + "}")
+    private Long absoluteExpiration;
 
     public Long getJwtExpiration() {
         return jwtExpiration;
@@ -59,18 +71,29 @@ public class JwtUtils {
 
     public String generateToken(UserDetails userDetails) {
         Map<String, Object> claims = new HashMap<>();
-        return createToken(claims, userDetails.getUsername());
+        return createToken(claims, userDetails.getUsername(), null);
     }
 
     /**
      * OP-33：签发携带撤销版本号（ver 声明）。version 为 null（理论不发生）按 0 签，
      * 与 filter 对存量无 ver 声明 token 的处理一致。
+     * 会话起点取当前时间（登录签发）。
      */
     public String generateTokenWithRole(UserDetails userDetails, String role, Long tokenVersion) {
+        return generateTokenWithRole(userDetails, role, tokenVersion, null);
+    }
+
+    /**
+     * @param sessionStartedAt 原 token 的会话起点。null 表示这次登录就是起点。
+     *                         滑动续期要传入 {@link #extractSessionStartedAt} 的结果；
+     *                         传 now 会把绝对寿命清零。
+     */
+    public String generateTokenWithRole(UserDetails userDetails, String role, Long tokenVersion,
+                                        Date sessionStartedAt) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
         claims.put("ver", tokenVersion == null ? 0L : tokenVersion);
-        return createToken(claims, userDetails.getUsername());
+        return createToken(claims, userDetails.getUsername(), sessionStartedAt);
     }
 
     /** OP-33：提取撤销版本号；存量 token 无 ver 声明时按 0（与 token_version 默认值一致，平滑发布）。 */
@@ -79,14 +102,51 @@ public class JwtUtils {
         return ver == null ? 0L : ver;
     }
 
-    private String createToken(Map<String, Object> claims, String subject) {
+    /**
+     * 会话起点。优先 {@code sia}；没有这个声明时回落 {@code iat}
+     * （只发生在本次改动之前签发的 token 上）。
+     */
+    public Date extractSessionStartedAt(String token) {
+        Claims claims = extractAllClaims(token);
+        Long startedAt = longClaim(claims, SESSION_STARTED_AT_CLAIM);
+        if (startedAt != null) {
+            return new Date(startedAt);
+        }
+        return claims.getIssuedAt();
+    }
+
+    /**
+     * 从会话起点算起是否已超过 {@code jwt.absolute-expiration}。
+     * 只比较起点，不看这枚 token 自己的 exp——滑动续期会把 exp 不断往后推。
+     * 没有起点也没有 iat 时拒绝（否则可以造一张没有时钟的 token 一直续）。
+     */
+    public boolean isAbsoluteSessionExceeded(String token) {
+        Date started = extractSessionStartedAt(token);
+        if (started == null) {
+            return true;
+        }
+        return System.currentTimeMillis() - started.getTime() > absoluteExpiration;
+    }
+
+    private String createToken(Map<String, Object> claims, String subject, Date sessionStartedAt) {
+        long now = System.currentTimeMillis();
+        Date started = sessionStartedAt != null ? sessionStartedAt : new Date(now);
+        claims.put(SESSION_STARTED_AT_CLAIM, started.getTime());
         return Jwts.builder()
                 .claims(claims)
                 .subject(subject)
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis() + jwtExpiration))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + jwtExpiration))
                 .signWith(getSigningKey(), Jwts.SIG.HS256)
                 .compact();
+    }
+
+    private static Long longClaim(Claims claims, String name) {
+        Object raw = claims.get(name);
+        if (raw instanceof Number number) {
+            return number.longValue();
+        }
+        return null;
     }
 
     public Boolean validateToken(String token, UserDetails userDetails) {
