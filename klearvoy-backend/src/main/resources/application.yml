@@ -93,7 +93,13 @@ jwt:
   #   保留空默认是为了让本地开发（config/application-dev.yml 提供密钥）零环境变量启动；
   #   生产必须注入 JWT_SECRET（deploy/env.prod.example 的必填项之一）。
   secret: ${JWT_SECRET:}
+  # 单枚 token 的寿命（毫秒）。剩余不足一半时 JwtAuthenticationFilter 滑动续期。
   expiration: 86400000
+  # 绝对会话寿命（毫秒），从首次签发的 sia 起算；存量 token 没有 sia 时回落 iat。
+  # 滑动续期不能越过它：超过后不再签发新 token，请求按未登录处理（清 cookie，TOKEN_EXPIRED）。
+  # 默认 7 天。环境变量 JWT_ABSOLUTE_EXPIRATION 可覆盖——它映射 jwt.absolute-expiration。
+  # 写成 APP_JWT_ABSOLUTE_EXPIRATION 会落到 app.jwt.absolute-expiration，没人读。
+  absolute-expiration: 604800000
 
 # 机翻子系统（T05）。OpenAI 兼容接口（默认 DeepSeek）。
 #
