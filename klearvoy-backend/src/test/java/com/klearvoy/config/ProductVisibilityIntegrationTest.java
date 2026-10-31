@@ -216,7 +216,7 @@ class ProductVisibilityIntegrationTest {
                         + List.of(published, testing, stopped));
     }
 
-    // ==================== 已下线端点 ====================
+    // ==================== 公开详情直取（与公开列表同一条记录级谓词） ====================
 
     @Test
     @DisplayName("公开详情（/{id} 与 /code/{companyCode}）：发布态 200，测试中/停产 404")
@@ -247,6 +247,8 @@ class ProductVisibilityIntegrationTest {
         productRepository.saveAndFlush(product);
         assertAdminDetail(stopped, "停产");
     }
+
+    // ==================== 已下线端点 ====================
 
     @Test
     @DisplayName("GET /api/products/status/{status} 已下线：返回 404（公开面不得按状态枚举）")
@@ -315,16 +317,15 @@ class ProductVisibilityIntegrationTest {
                 "/api/products/admin/" + id, HttpMethod.GET, entity, String.class);
         assertEquals(200, resp.getStatusCode().value(),
                 "管理端详情应 200，实际 " + resp.getStatusCode().value() + "，body=" + resp.getBody());
+        JsonNode data;
         try {
-            JsonNode data = JSON.readTree(resp.getBody()).path("data");
-            assertEquals(id.longValue(), data.path("id").asLong(), "管理端详情 id 不符：" + resp.getBody());
-            assertEquals(expectedStatus, data.path("status").asText(),
-                    "管理端详情必须带回 status=" + expectedStatus + "，实际 data=" + data);
-        } catch (AssertionError e) {
-            throw e;
+            data = JSON.readTree(resp.getBody()).path("data");
         } catch (Exception e) {
             throw new AssertionError("管理端详情不是合法 JSON：" + resp.getBody(), e);
         }
+        assertEquals(id.longValue(), data.path("id").asLong(), "管理端详情 id 不符：" + resp.getBody());
+        assertEquals(expectedStatus, data.path("status").asText(),
+                "管理端详情必须带回 status=" + expectedStatus + "，实际 data=" + data);
     }
 
     /** 公开端点的结果集 id（{@code data.content[].id}）。 */
