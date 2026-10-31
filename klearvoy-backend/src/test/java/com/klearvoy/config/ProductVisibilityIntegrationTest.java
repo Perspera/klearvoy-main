@@ -54,9 +54,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 看得见它们。若在哪一层把 status 谓词写成了无条件，"公开面正确"与"后台再也改不回来"
  * 会同时成立——所以本类对管理端列表与后台搜索都做了**正向**断言。
  *
- * <p><b>已知边界（本类有意不锁）</b>：{@code GET /api/products/{id}} 详情与
- * {@code /code/{companyCode}} 与译文管理、后台详情**共用**同一条服务方法，故直接知道 id 仍能取到
- * 记录（响应体里的 status 已被置 null）。这是"详情能否直取停用品"的独立口径问题，不在 R-02 范围内。
+ * <p><b>详情直取与列表同一条记录级谓词</b>（R-02 对齐）：{@code GET /api/products/{id}} 与
+ * {@code GET /api/products/code/{companyCode}} 对未发布态（{@code 测试中} / {@code 停产}）和已软删除
+ * 一律 404，与「查无此记录」同形。只把 {@code status} 置 null 仍会把停用品整条交出去。
+ * 译文管理与 {@code GET /api/products/admin/{id}} 不走这条公开查询，停产 / 测试中 / 已删仍可读。
  *
  * <p>属性与既有集成测试**逐字相同**（复用同一 Spring 上下文 / H2 库 {@code klearvoy_cors}）。
  * 数据用专属 code / slug / 材质码隔离，幂等 helper 按唯一键认领（上下文复用、{@code @BeforeEach} 会重跑）。
@@ -215,6 +216,38 @@ class ProductVisibilityIntegrationTest {
                         + List.of(published, testing, stopped));
     }
 
+    // ==================== 公开详情直取（与公开列表同一条记录级谓词） ====================
+
+    @Test
+    @DisplayName("公开详情（/{id} 与 /code/{companyCode}）：发布态 200，测试中/停产 404")
+    void publicDetailMatchesPublishedList() {
+        assertPublicDetailVisible(published, "IT-VIS-PUB");
+        assertPublicDetailMissing(testing, "IT-VIS-TEST", "测试中");
+        assertPublicDetailMissing(stopped, "IT-VIS-STOP", "停产");
+    }
+
+    @Test
+    @DisplayName("公开详情：已软删除的发布态产品按 id 与编码都是 404")
+    void publicDetailHidesSoftDeleted() {
+        Product product = productRepository.findById(published).orElseThrow();
+        product.setDeletedAt(LocalDateTime.now());
+        productRepository.saveAndFlush(product);
+
+        assertPublicDetailMissing(published, "IT-VIS-PUB", "已软删除");
+    }
+
+    @Test
+    @DisplayName("管理端详情：测试中/停产/已软删除仍可按 id 取到")
+    void adminDetailStillReturnsUnpublished() {
+        assertAdminDetail(testing, "测试中");
+        assertAdminDetail(stopped, "停产");
+
+        Product product = productRepository.findById(stopped).orElseThrow();
+        product.setDeletedAt(LocalDateTime.now());
+        productRepository.saveAndFlush(product);
+        assertAdminDetail(stopped, "停产");
+    }
+
     // ==================== 已下线端点 ====================
 
     @Test
@@ -234,6 +267,65 @@ class ProductVisibilityIntegrationTest {
     private void assertNotContains(List<Long> ids, Long forbidden, String label) {
         assertFalse(ids.contains(forbidden),
                 label + "（id=" + forbidden + "）不得出现在公开面，实际 ids=" + ids);
+    }
+
+    /** 发布态详情：两条公开入口都 200，且带回这条记录（编码在响应里）。 */
+    private void assertPublicDetailVisible(Long id, String companyCode) {
+        JsonNode byId = publicDetail("/api/products/" + id, 200);
+        assertEquals(companyCode, byId.path("companyCode").asText(),
+                "发布态产品必须能按 id 取到，实际 data=" + byId);
+        JsonNode byCode = publicDetail("/api/products/code/" + companyCode, 200);
+        assertEquals(id.longValue(), byCode.path("id").asLong(),
+                "发布态产品必须能按公司编码取到，实际 data=" + byCode);
+    }
+
+    /**
+     * 非公开可列的记录：两条公开入口都是 404，响应里不得出现这条产品的名称
+     * （404 文案会回显调用方已经知道的 id / 编码，那不是泄露）。
+     */
+    private void assertPublicDetailMissing(Long id, String companyCode, String label) {
+        ResponseEntity<String> byId = rest.getForEntity("/api/products/" + id, String.class);
+        assertEquals(404, byId.getStatusCode().value(),
+                label + " 按 id 直取必须 404，实际 " + byId.getStatusCode().value()
+                        + "，body=" + byId.getBody());
+        assertFalse(byId.getBody() != null && byId.getBody().contains("IT vis"),
+                label + " 的详情 404 不应带回产品名称，body=" + byId.getBody());
+
+        ResponseEntity<String> byCode = rest.getForEntity("/api/products/code/" + companyCode, String.class);
+        assertEquals(404, byCode.getStatusCode().value(),
+                label + " 按编码直取必须 404，实际 " + byCode.getStatusCode().value()
+                        + "，body=" + byCode.getBody());
+        assertFalse(byCode.getBody() != null && byCode.getBody().contains("IT vis"),
+                label + " 的按编码 404 不应带回产品名称，body=" + byCode.getBody());
+    }
+
+    private JsonNode publicDetail(String url, int expectedStatus) {
+        ResponseEntity<String> resp = rest.getForEntity(url, String.class);
+        assertEquals(expectedStatus, resp.getStatusCode().value(),
+                "GET " + url + " 期望 " + expectedStatus + "，body=" + resp.getBody());
+        try {
+            return JSON.readTree(resp.getBody()).path("data");
+        } catch (Exception e) {
+            throw new AssertionError("GET " + url + " 的响应不是合法 JSON：" + resp.getBody(), e);
+        }
+    }
+
+    /** 管理端单条详情必须仍含发布态字段，否则运营无法分辨停产 / 测试中。 */
+    private void assertAdminDetail(Long id, String expectedStatus) {
+        HttpEntity<?> entity = new HttpEntity<>(AuthTestSupport.bearer(adminToken));
+        ResponseEntity<String> resp = rest.exchange(
+                "/api/products/admin/" + id, HttpMethod.GET, entity, String.class);
+        assertEquals(200, resp.getStatusCode().value(),
+                "管理端详情应 200，实际 " + resp.getStatusCode().value() + "，body=" + resp.getBody());
+        JsonNode data;
+        try {
+            data = JSON.readTree(resp.getBody()).path("data");
+        } catch (Exception e) {
+            throw new AssertionError("管理端详情不是合法 JSON：" + resp.getBody(), e);
+        }
+        assertEquals(id.longValue(), data.path("id").asLong(), "管理端详情 id 不符：" + resp.getBody());
+        assertEquals(expectedStatus, data.path("status").asText(),
+                "管理端详情必须带回 status=" + expectedStatus + "，实际 data=" + data);
     }
 
     /** 公开端点的结果集 id（{@code data.content[].id}）。 */
@@ -312,7 +404,13 @@ class ProductVisibilityIntegrationTest {
      * 否则用例会以"上一次的残留"为前提跑出莫名其妙的失败。
      */
     private Long ensureProduct(String code, String status, Long seriesId, String zhName) {
-        Product product = productRepository.findByCompanyCode(code).orElseGet(Product::new);
+        // findByCompanyCode 不含已软删除行。本类有用例会把记录标成已删，下一次 @BeforeEach
+        // 必须仍认领同一行并清掉 deletedAt，否则会按编码再插一条，撞上 company_code 唯一键。
+        Product product = productRepository.findAll().stream()
+                .filter(p -> code.equals(p.getCompanyCode()))
+                .findFirst()
+                .orElseGet(Product::new);
+        product.setDeletedAt(null);
         product.setCompanyCode(code);
         product.setInstallationMethod("screw");
         product.setMaterial(MATERIAL);
