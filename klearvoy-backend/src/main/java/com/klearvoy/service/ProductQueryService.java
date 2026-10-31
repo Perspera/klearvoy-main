@@ -422,7 +422,7 @@ public class ProductQueryService {
      * 产品列表（无过滤维度）。**可见范围由 {@code scope} 决定**：
      * <ul>
      *   <li>{@link ProductSearchScope#PUBLIC} → 只含发布态（{@code status = '正常'}）；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 全量（含停用 / 测试中）。</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 未软删除的全量（含停用 / 测试中，不含回收站）。</li>
      * </ul>
      *
      * <p>⚠️ <b>有意不提供不带 scope 的重载</b>：本方法由公开列表与后台列表**共用编排**
@@ -443,10 +443,11 @@ public class ProductQueryService {
     }
 
     /**
-     * 管理端详情：**包含已软删除的记录**。
+     * 管理端详情：**包含已软删除的记录**，也不筛发布态。
      *
-     * <p>与 {@link #getProductById} 分开是刻意的：公开详情对已删记录返回 404，
-     * 但回收站里必须能点开看内容（"这是不是我删错的那条"），否则运营只能盲恢复。
+     * <p>与 {@link #getPublishedProductById} 分开是刻意的：公开详情对已删、停产、测试中
+     * 一律 404，但回收站里必须能点开看内容（"这是不是我删错的那条"），否则运营只能盲恢复。
+     * 停产 / 测试中同样必须看得见，否则无法改回 {@link Product#STATUS_PUBLISHED}。
      */
     public ProductResponse getProductForAdmin(Long id) {
         Product product = productRepository.findById(id)
@@ -454,28 +455,69 @@ public class ProductQueryService {
         return assembleSingle(product);
     }
 
+    /**
+     * 未软删除的产品，**不筛发布态**。
+     *
+     * <p>译文管理校对后刷新走这里：停产 / 测试中仍要能校对。公开详情不要调用本方法——
+     * 知道 id 就能把未发布记录整条取走。公开入口用 {@link #getPublishedProductById}。
+     *
+     * <p>软删除在这里等同不存在。为什么不在 {@code Repository#findById} 上过滤：
+     * delete / restore / purge 以及 {@link #getProductForAdmin} 都必须读得到已删行。
+     */
     public ProductResponse getProductById(Long id) {
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
-        // 软删除的记录对详情页等同不存在：返回 404 而不是把记录吐出去再靠字段遮蔽。
-        // 为什么不在 Repository#findById 上过滤：delete / restore / purge 都必须读得到已删行。
         if (product.isDeleted()) {
             throw new ResourceNotFoundException("产品", "id", id);
         }
         return assembleSingle(product);
     }
 
-    public ProductResponse getProductByCompanyCode(String companyCode) {
+    /**
+     * 公开详情：与 {@code ProductRepository#findPublished} 同一条记录级谓词
+     * （未软删除且 {@code status =} {@link Product#STATUS_PUBLISHED}）。其余 404，
+     * 与「没有这条记录」同形——不能靠把 status 字段置 null 冒充不可见。
+     *
+     * <p>不额外要求存在 reviewed 译文。公开列表会包含「只有 draft 译文」的发布态产品，
+     * 详情必须同口径；reviewed 只约束搜索关键字那一支 EXISTS，不是记录级可见性。
+     */
+    public ProductResponse getPublishedProductById(Long id) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
+        if (!isPubliclyListable(product)) {
+            throw new ResourceNotFoundException("产品", "id", id);
+        }
+        return assembleSingle(product);
+    }
+
+    /**
+     * 公开按公司编码取详情。谓词与 {@link #getPublishedProductById} 相同。
+     *
+     * <p>{@code findByCompanyCode} 已经排除软删除；这里再挡非发布态，避免两条公开入口口径分叉。
+     */
+    public ProductResponse getPublishedProductByCompanyCode(String companyCode) {
         Product product = productRepository.findByCompanyCode(companyCode)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "companyCode", companyCode));
+        if (!isPubliclyListable(product)) {
+            throw new ResourceNotFoundException("产品", "companyCode", companyCode);
+        }
         return assembleSingle(product);
+    }
+
+    /**
+     * 公开列表的记录级谓词：未软删除，且 status 等于 {@link Product#STATUS_PUBLISHED}。
+     * 用常量而不是再写一份「正常」字面量，避免和 JPQL 谓词各漂移一份。
+     */
+    private static boolean isPubliclyListable(Product product) {
+        return !product.isDeleted() && Product.STATUS_PUBLISHED.equals(product.getStatus());
     }
 
     /**
      * 关键字搜索。**可见范围由 {@code scope} 决定**：
      * <ul>
      *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文；</li>
-     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文（与后台列表、CSV 导出同口径）。</li>
+     *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文、含停用，但排除已软删除
+     *       （与后台列表、CSV 导出同口径；已删记录只在回收站）。</li>
      * </ul>
      */
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
@@ -570,6 +612,13 @@ public class ProductQueryService {
         return toResponsePage(page);
     }
 
+    /**
+     * 管理端查重口径：编码是否已被<b>任一未删除</b>产品占用。
+     *
+     * <p>故意不过滤 {@code status}。停产 / 测试中的记录同样占码，后台新建必须拦住；
+     * 软删除的记录不占码，允许重建同编码。公开面「是否存在」不是这个方法的职责
+     * （访客不该知道未发布编码）。
+     */
     public boolean checkCompanyCodeExists(String companyCode) {
         return productRepository.existsByCompanyCode(companyCode);
     }
@@ -642,9 +691,9 @@ public class ProductQueryService {
     }
 
     /**
-     * 导出取数的一个分块。三条分支与后台列表**同口径**：关键字搜索含 draft
-     * （运营要能导出刚生成、还没校对的条目，见 {@link ProductSearchScope}），材质筛选走
-     * {@code findByMaterial}，其余为全量分页。
+     * 导出取数的一个分块。三条分支与后台列表**同口径**：关键字搜索含 draft、排除已软删除
+     * （运营要能导出刚生成、还没校对的条目，见 {@link ProductSearchScope}；已删记录不进 CSV），
+     * 材质筛选走 {@code findByMaterial}，其余为 {@code findAdminActive}。
      *
      * <p><b>排序必须带兜底键</b>：并列时相对顺序由执行计划决定，翻页会重复/漏行
      * （{@link StableSort} 的 javadoc 记了实测）——导出文件出现重复行或漏行，运营是拿它跟

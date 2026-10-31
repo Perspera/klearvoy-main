@@ -2,6 +2,7 @@ package com.klearvoy.config;
 
 import com.klearvoy.entity.User;
 import com.klearvoy.repository.UserRepository;
+import com.klearvoy.util.JwtUtils;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.http.HttpHeaders;
@@ -16,8 +17,9 @@ import java.util.Date;
  *
  * <p><b>为什么单独抽出来</b>：{@code AuthErrorChainIntegrationTest} 与 {@code FileConfirmIntegrationTest}
  * 都要"造一个真实用户 + 签一个真实 token"，而 token 的 claim 结构（{@code sub} = 邮箱、
- * {@code role}、{@code ver}）必须与 {@code JwtUtils.generateTokenWithRole} **逐字一致**——
- * 抄成两份的话，哪天 claim 名改了只会修一份，另一份开始"莫名其妙 401"。
+ * {@code role}、{@code ver}、会话起点 {@code sia}）必须与 {@code JwtUtils.generateTokenWithRole}
+ * **逐字一致**——抄成两份的话，哪天 claim 名改了只会修一份，另一份开始"莫名其妙 401"。
+ * {@code sia} 取本次 {@code iat}：集成测试签的是「刚登录」的 token，不是滑动续出来的。
  *
  * <p>**为什么在测试里直接签 token 而不是调 {@code JwtUtils}**：要覆盖"签名不对"与"已过期"
  * 这两种失败，而生产方法只会签出有效 token；用同一套密钥手工签，才能把这两种状态造出来。
@@ -60,6 +62,7 @@ final class AuthTestSupport {
                 .subject(email)
                 .claim("role", role)
                 .claim("ver", tokenVersion)
+                .claim(JwtUtils.SESSION_STARTED_AT_CLAIM, now.toEpochMilli())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(validFor)))
                 .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS256)

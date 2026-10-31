@@ -193,6 +193,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * {@code AND t.reviewStatus = ...REVIEWED}（含 draft）；② 本条没有 {@code AND p.status = '正常'}
      * （含停用/测试中记录——运营要把它们改回正常，就得先搜得到）。除此之外逐字相同。
      *
+     * <p>软删除<b>不是</b>这两处差异之一：两条都带 {@code AND p.deletedAt IS NULL}。
+     * 已删记录只从回收站进入，不从后台搜索或 CSV 导出回来。OR 的三支必须整体加括号，
+     * 否则 {@code deletedAt} 只约束最后一支，按编码或型号搜索仍会命中已删行。
+     *
      * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.ADMIN)}
      * （服务后台列表 {@code GET /api/products/admin/list?search=}）与
      * {@code ProductService#exportProductsCsv}（CSV 导出，控制器 {@code @PreAuthorize} ADMIN）。
@@ -209,11 +213,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
-            + " WHERE p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
+            + " WHERE (p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR p.shtModel LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "            WHERE t.product = p"
-            + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!')")
+            + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'))"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByKeywordIncludingDrafts(@Param("keyword") String keyword, Pageable pageable);
 
     @EntityGraph(attributePaths = {"series", "category", "style"})
@@ -299,6 +304,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * ① 本条没有 EXISTS 里的 {@code AND t.reviewStatus = ...REVIEWED}（含 draft）；
      * ② 本条没有末尾的 {@code AND p.status = '正常'}（含停用/测试中记录——运营要把它们改回
      * 正常，就得先在后台列表里看得见）。除此之外逐字相同（日后改一条忘另一条，正是要避免的漂移）。
+     * {@code AND p.deletedAt IS NULL} 两条都有：软删除的记录不进后台组合筛选，只进回收站。
      *
      * <p>被谁调用：{@code ProductService#searchProducts(search, material, seriesId, pageable,
      * ProductSearchScope.ADMIN)}（后台列表 {@code GET /api/products/admin/list} 的组合筛选）。
@@ -316,7 +322,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE t.product = p"
             + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'))"
             + "   AND (:material IS NULL OR p.material = :material)"
-            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)")
+            + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByFiltersIncludingDrafts(@Param("search") String search,
                                                  @Param("material") String material,
                                                  @Param("seriesId") Long seriesId,
@@ -405,7 +412,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * ——① 本条 EXISTS 里**没有** {@code AND t.reviewStatus = ...REVIEWED}；
      * ② 本条**没有**末尾的 {@code AND p.status = '正常'}（含停用 / 测试中的记录：运营要把它们
      * 改回正常，就得先在后台列表里看得见）。差异**必须仅有这两处**，否则"拆分"就悄悄引入了
-     * 第三个变量（日后改一条忘另一条）。
+     * 第三个变量（日后改一条忘另一条）。{@code AND p.deletedAt IS NULL} 两条都有。
      *
      * <p><b>为什么不能与 {@link #searchByMultiFilters} 互换</b>：互换 = 公开多维筛选命中 draft →
      * 访客能用只存在于草稿里的词搜出产品（B11 回归）；同时访客会看到停用 / 测试中的产品（R-02
@@ -434,7 +441,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "        OR EXISTS (SELECT 1 FROM ProductVariant pvSize"
             + "                     WHERE pvSize.product = p"
             + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
-            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))")
+            + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))"
+            + "   AND p.deletedAt IS NULL")
     Page<Product> searchByMultiFiltersIncludingDrafts(@Param("search") String search,
                                                       @Param("categoryId") Long categoryId,
                                                       @Param("styleId") Long styleId,

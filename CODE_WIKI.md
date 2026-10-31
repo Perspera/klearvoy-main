@@ -97,7 +97,7 @@
 |------|------|
 | **分层** | 标准三层架构 Controller → Service → Repository → Entity |
 | **前端渲染** | Next.js App Router，前台 SSR/SSG，后台 CSR |
-| **认证** | JWT 无状态 + HttpOnly Cookie 双载体，滑动过期（`X-New-Token`） |
+| **认证** | JWT 无状态 + HttpOnly Cookie 双载体，滑动过期（`X-New-Token`），绝对会话寿命默认 7 天 |
 | **权限** | Spring Security RBAC（USER / ADMIN），`@PreAuthorize` 方法级 |
 | **存储** | MySQL 存业务数据，阿里云 OSS 存媒体文件 |
 | **国际化** | i18next 10 语言，Cookie + localStorage 持久化 |
@@ -159,7 +159,8 @@ klearvoy-main/
 ├── docs/                            # 评审报告 + design/（设计稿）+ handbook/（中文手顺，含唯一跟踪表 优化点.md；已完成面归档在同目录 优化点-已完成归档.md）
 ├── deploy/                          # systemd/klearvoy-backend.service + nginx/klearvoy.conf + README.md
 ├── scripts/check-doc-tables.mjs     # 文档表格一致性守卫（CI 的 docs job）
-├── .github/workflows/ci.yml         # CI 七个 job：backend / migration-verify / web / smoke / secret-scan / docs / deploy
+├── .github/workflows/ci.yml         # CI：backend / web / smoke / secret-scan / docs / deploy
+├── .github/workflows/migration-verify.yml  # 独立工作流（#23）：push main 每次跑；改了迁移路径的 PR 也跑。空库建全 V1~V24
 ├── memory/                          # 项目记忆 (server-environment.md)
 ├── logs/                            # 本地排查产物（**不该进仓库**，见 §10）
 ├── .gitignore

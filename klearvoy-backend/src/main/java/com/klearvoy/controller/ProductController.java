@@ -99,10 +99,13 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
-    /** 公开：产品详情（对外隐藏内部字段）。 */
+    /**
+     * 公开：产品详情。只回可公开列出的记录（未删且 status=正常），其余 404。
+     * 命中之后仍 {@link #hideInternalForPublic}——那是字段口径，不是可见性本身。
+     */
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductById(@PathVariable Long id) {
-        ProductResponse response = productQueryService.getProductById(id);
+        ProductResponse response = productQueryService.getPublishedProductById(id);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -115,10 +118,10 @@ public class ProductController {
                 .body(ApiResponse.success("复制成功", response));
     }
 
-    /** 公开：按公司编码查询（对外隐藏内部字段）。 */
+    /** 公开：按公司编码查询。可见性与 {@link #getProductById} 相同，命中后同样隐藏内部字段。 */
     @GetMapping("/code/{companyCode}")
     public ResponseEntity<ApiResponse<ProductResponse>> getProductByCompanyCode(@PathVariable String companyCode) {
-        ProductResponse response = productQueryService.getProductByCompanyCode(companyCode);
+        ProductResponse response = productQueryService.getPublishedProductByCompanyCode(companyCode);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -172,7 +175,15 @@ public class ProductController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
+    /**
+     * 管理端查重：该编码是否已被<b>任一未删除</b>产品占用（含停产 / 测试中）。
+     *
+     * <p>只给后台创建/编辑表单做失焦提示。不是公开存在性查询——停产 / 测试中的编码
+     * 对访客不可见，这里若匿名可达，true/false 就是一条绕过发布态的探针。
+     * 服务端创建仍会再查一次 {@code existsByCompanyCode}，本端点不是唯一闸门。
+     */
     @GetMapping("/check-code/{companyCode}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Boolean>> checkCompanyCodeExists(@PathVariable String companyCode) {
         boolean exists = productQueryService.checkCompanyCodeExists(companyCode);
         return ResponseEntity.ok(ApiResponse.success("查询成功", exists));

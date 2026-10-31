@@ -133,7 +133,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V24**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive` → **最终 28 张业务表**。**`V25` 未纳入**）。全新空库首次启动依次执行 V1~V24 建表；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐 V2~V24。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（现为 `validate`；2026-10-05 起默认值已从 `update` 切过来）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。**`V24` 删冗余索引并改外键**（不删列、不删行），发版仍需 `--allow-destructive`。
+**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V24**，共 24 个脚本；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再加审计归档表 `operation_logs_archive` → **全量空库 28 张业务表**。**`V25` 未纳入**）。全新空库首次启动依次执行 V1~V24；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐尚未应用的版本。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（`application.yml` 默认已是 `validate`，2026-10-05 起）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。`V22` 是软删除 / 联系人回复 / 归档表（纯扩，脚本头声明不含 `DROP`/`DELETE`），`V23` 统一时间精度、排序规则与 `products.creator_id`（同样不含 `DROP`/`DELETE`）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行，不新增表），发版仍需 `--allow-destructive`。2026-10-05 的现网读数停在 `V21`，那是当天的库，不是仓库天花板。`V25` 草稿仍在 `deliverables/db-migration-V22-V25/`，**未进 `db/migration/`**。`migration-verify` 在 `.github/workflows/migration-verify.yml`：push 到 main 每次跑，改了迁移目录、`verify-migrations.sh` 或该工作流的 PR 也会跑。
 
 **默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
@@ -191,7 +191,7 @@ klearvoy-main/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V24（V25 未纳入；V8~V11 破坏性删列，V21 删数据，V24 删索引/改外键）
+│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V24（V25 未纳入；V22 软删除/归档表，V23 类型与排序规则，V24 删索引/改外键 → 全量空库 28 张业务表；V8~V11 破坏性删列，V21 删数据）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档

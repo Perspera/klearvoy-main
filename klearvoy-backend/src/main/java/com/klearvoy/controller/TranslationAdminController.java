@@ -225,6 +225,7 @@ public class TranslationAdminController {
     /** 按实体类型回管理端响应（含全部译文）——校对后前端要用它刷新。 */
     private Object fetchAdminResponse(TranslationEntityType type, Long id) {
         return switch (type) {
+            // 停产 / 测试中也要能校对。不要改成 getPublishedProductById——那条对未发布态返回 404。
             case PRODUCT -> productQueryService.getProductById(id);
             case SERIES -> seriesService.getById(id);
             case NEWS -> newsService.getById(id);

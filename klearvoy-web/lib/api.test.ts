@@ -298,3 +298,43 @@ describe('query 参数拼装', () => {
     expect(url).not.toContain('search=衣柜 & 门');
   });
 });
+
+describe('产品回收站客户端', () => {
+  const page = { success: true, data: { content: [], totalElements: 0, totalPages: 0 } };
+
+  it('列出已删除产品走 GET /api/products/admin/deleted', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(page));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient } = await loadApi();
+    await apiClient.getDeletedProducts(1, 10);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${LOCAL_BASE}/api/products/admin/deleted?page=1&size=10`);
+    expect(init.method).toBe('GET');
+  });
+
+  it('恢复走 POST /api/products/admin/{id}/restore', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient } = await loadApi();
+    await apiClient.restoreProduct(42);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${LOCAL_BASE}/api/products/admin/42/restore`);
+    expect(init.method).toBe('POST');
+  });
+
+  it('彻底清除带 confirm=true（后端拒绝不带确认的清除）', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient } = await loadApi();
+    await apiClient.purgeProduct(42);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${LOCAL_BASE}/api/products/admin/42/purge?confirm=true`);
+    expect(init.method).toBe('DELETE');
+  });
+});
