@@ -561,8 +561,8 @@ public class ProductService {
     /**
      * 从回收站恢复（V22）。恢复后立刻对访客可见（若 status 仍是「正常」）。
      *
-     * <p>⚠️ V24 之后唯一键变成 {@code (company_code, deleted_at)}：若该编码下已有**新建的**
-     * 未删除产品，恢复会让两行同时满足 {@code deleted_at IS NULL} → 撞唯一键。
+     * <p>⚠️ V24 之后活跃唯一约束在生成列 {@code active_company_code} 上：若该编码下已有
+     * **新建的**未删除产品，恢复会让两行的生成列都等于同一编码 → 撞唯一键。
      * 所以这里必须提前校验并给出可读的业务错误，而不是让数据库抛 500。
      */
     @Transactional
