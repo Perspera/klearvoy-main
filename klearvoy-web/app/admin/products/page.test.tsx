@@ -141,6 +141,17 @@ describe('产品回收站', () => {
     await waitFor(() => expect(purgeProductMock).toHaveBeenCalledWith(9));
   });
 
+  it('回收站取数失败时不把在售行画成可恢复或可清除', async () => {
+    getDeletedProductsMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+
+    await waitFor(() => expect(screen.getByText('获取回收站失败')).toBeDefined());
+    expect(screen.queryByText('KV-LIVE')).toBeNull();
+    expect(screen.queryByRole('button', { name: '恢复' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '彻底清除' })).toBeNull();
+  });
+
   it('回收站为空时有空态，并能回到在售列表', async () => {
     getDeletedProductsMock.mockResolvedValue(pageOf(null));
     await renderList();

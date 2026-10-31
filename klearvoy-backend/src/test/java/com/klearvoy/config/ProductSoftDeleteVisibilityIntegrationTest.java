@@ -69,6 +69,8 @@ class ProductSoftDeleteVisibilityIntegrationTest {
 
     /** 用 companyCode 作为"是否出现在响应里"的探针——它在 JSON 里是唯一的稳定字符串。 */
     private static final String CODE = "ITF-SOFTDEL-1";
+    /** 未删除、但已停用。管理端搜索必须仍能命中它。 */
+    private static final String OFF_CODE = "ITF-SOFTDEL-OFF";
     private static final String SERIES_NAME = "ITF 软删除守卫系列";
 
     @Autowired private TestRestTemplate rest;
@@ -78,15 +80,20 @@ class ProductSoftDeleteVisibilityIntegrationTest {
     @Autowired private UserRepository userRepository;
 
     @Test
-    @DisplayName("软删除后：5 个入口全部不可见，但回收站仍能查到")
+    @DisplayName("软删除后：公开入口、管理端列表/搜索/导出都不可见，但回收站仍能查到")
     void softDeletedProductInvisibleEverywhereButRecycleBin() {
         Long seriesId = ensureSeries();
         Product product = ensureProduct(seriesId);
+        ensureUnpublished(seriesId);
         Long pid = product.getId();
 
         // 前置：删除前公开列表**能**看到它 —— 否则后面那些"看不到"证明不了任何事
         assertTrue(publicListBody().contains(CODE), "前置：未删除时公开列表应包含该产品");
         assertTrue(adminSearchBody().contains(CODE), "前置：未删除时管理端关键字搜索应包含该产品");
+        // 停用记录必须仍能被管理端搜到。若给 IncludingDrafts 误加 status = '正常'，
+        // 上面这条「已删行消失」的断言照样全绿。
+        assertTrue(adminGet("/api/products/admin/list?search=" + OFF_CODE + "&size=200").contains(OFF_CODE),
+                "管理端关键字搜索必须仍包含未删除的停用产品");
         assertTrue(adminExportBody().contains(CODE), "前置：未删除时按关键字导出的 CSV 应包含该产品");
         assertTrue(adminKeywordHits(), "前置：searchByKeywordIncludingDrafts 应命中未删除产品");
         assertTrue(adminFilterHits(seriesId), "前置：searchByFiltersIncludingDrafts 应命中未删除产品");
@@ -193,6 +200,23 @@ class ProductSoftDeleteVisibilityIntegrationTest {
             p.setSeries(seriesRepository.getReferenceById(seriesId));
             p.setSubtype("");
             p.setStatus(Product.STATUS_PUBLISHED);
+            p.setCreator("guard-softdel");
+            p.setVersion(0L);
+            p.setCreatedAt(LocalDateTime.now());
+            p.setUpdatedAt(LocalDateTime.now());
+            return productRepository.save(p);
+        });
+    }
+
+    private void ensureUnpublished(Long seriesId) {
+        productRepository.findByCompanyCode(OFF_CODE).orElseGet(() -> {
+            Product p = new Product();
+            p.setCompanyCode(OFF_CODE);
+            p.setInstallationMethod("screw");
+            p.setMaterial("");
+            p.setSeries(seriesRepository.getReferenceById(seriesId));
+            p.setSubtype("");
+            p.setStatus("停用");
             p.setCreator("guard-softdel");
             p.setVersion(0L);
             p.setCreatedAt(LocalDateTime.now());
