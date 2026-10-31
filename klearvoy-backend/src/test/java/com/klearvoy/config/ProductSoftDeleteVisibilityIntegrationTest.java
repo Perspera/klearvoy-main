@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -43,6 +44,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p><b>为什么必须有第 6 条反向断言</b>：如果实现成"所有查询都过滤 deletedAt"，
  * 回收站会永远为空，而前 5 条**照样全绿**。反向断言是唯一能发现"过度收紧"的线。
+ *
+ * <p>管理端主列表（无筛选）走 {@code findAdminActive}，已经排除软删除。关键字搜索、
+ * 组合筛选、多维筛选和按关键字导出的 CSV 走另一组查询——漏掉 {@code deletedAt IS NULL}
+ * 时，已删产品会从搜索框里回来，主列表却是干净的。所以这几条必须单独钉住，
+ * 并且删除前先断言"搜得到"，否则查询写坏成永远为空时，"搜不到已删行"会假绿。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -80,6 +86,11 @@ class ProductSoftDeleteVisibilityIntegrationTest {
 
         // 前置：删除前公开列表**能**看到它 —— 否则后面那些"看不到"证明不了任何事
         assertTrue(publicListBody().contains(CODE), "前置：未删除时公开列表应包含该产品");
+        assertTrue(adminSearchBody().contains(CODE), "前置：未删除时管理端关键字搜索应包含该产品");
+        assertTrue(adminExportBody().contains(CODE), "前置：未删除时按关键字导出的 CSV 应包含该产品");
+        assertTrue(adminKeywordHits(), "前置：searchByKeywordIncludingDrafts 应命中未删除产品");
+        assertTrue(adminFilterHits(seriesId), "前置：searchByFiltersIncludingDrafts 应命中未删除产品");
+        assertTrue(adminMultiFilterHits(seriesId), "前置：searchByMultiFiltersIncludingDrafts 应命中未删除产品");
 
         product.setDeletedAt(LocalDateTime.now());
         productRepository.save(product);
@@ -98,10 +109,47 @@ class ProductSoftDeleteVisibilityIntegrationTest {
         // ⑤ 管理端主列表（回收站是独立入口，主列表不该混显已删记录）
         assertFalse(adminGet("/api/products/admin/list?size=200").contains(CODE),
                 "软删除后仍出现在管理端主列表");
+        // ⑤b 管理端关键字搜索 / 组合筛选（主列表走 findAdminActive，这两条不走）
+        assertFalse(adminSearchBody().contains(CODE),
+                "软删除后仍出现在管理端关键字搜索");
+        assertFalse(adminGet("/api/products/admin/list?search=" + CODE + "&seriesId=" + seriesId + "&size=200").contains(CODE),
+                "软删除后仍出现在管理端组合筛选");
+        // ⑤c 三条管理口径仓储查询本身（含多维筛选；HTTP 要带一个"新维度"才会走到它，
+        // 而新维度又会把这条无类目/无变体的夹具滤掉，所以直接打仓储）
+        assertFalse(adminKeywordHits(), "searchByKeywordIncludingDrafts 仍返回已软删除的产品");
+        assertFalse(adminFilterHits(seriesId), "searchByFiltersIncludingDrafts 仍返回已软删除的产品");
+        assertFalse(adminMultiFilterHits(seriesId), "searchByMultiFiltersIncludingDrafts 仍返回已软删除的产品");
+        // ⑤d CSV 关键字导出与后台搜索同口径
+        assertFalse(adminExportBody().contains(CODE),
+                "软删除后仍出现在按关键字导出的 CSV");
 
         // ⑥ 反向断言：回收站**必须**能查到 —— 防止"所有查询都过滤"式的过度收紧
         assertTrue(adminGet("/api/products/admin/deleted?size=200").contains(CODE),
                 "回收站查不到已软删除的产品 —— 删除变成不可恢复，或过滤条件写反了");
+    }
+
+    private String adminSearchBody() {
+        return adminGet("/api/products/admin/list?search=" + CODE + "&size=200");
+    }
+
+    private String adminExportBody() {
+        return adminGet("/api/products/export?search=" + CODE);
+    }
+
+    private boolean adminKeywordHits() {
+        return productRepository.searchByKeywordIncludingDrafts(CODE, PageRequest.of(0, 50))
+                .getContent().stream().anyMatch(p -> CODE.equals(p.getCompanyCode()));
+    }
+
+    private boolean adminFilterHits(Long seriesId) {
+        return productRepository.searchByFiltersIncludingDrafts(CODE, null, seriesId, PageRequest.of(0, 50))
+                .getContent().stream().anyMatch(p -> CODE.equals(p.getCompanyCode()));
+    }
+
+    private boolean adminMultiFilterHits(Long seriesId) {
+        return productRepository.searchByMultiFiltersIncludingDrafts(
+                        CODE, null, null, seriesId, null, null, null, null, null, PageRequest.of(0, 50))
+                .getContent().stream().anyMatch(p -> CODE.equals(p.getCompanyCode()));
     }
 
     private String publicListBody() {

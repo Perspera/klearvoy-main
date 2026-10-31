@@ -604,6 +604,40 @@ class ApiClient {
     return this.handleResponse<void>(response);
   }
 
+  /** 管理端回收站：只含已软删除的产品（`GET /api/products/admin/deleted`）。 */
+  async getDeletedProducts(
+    page: number = 0,
+    size: number = 20,
+  ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    const response = await this.request(`${API_BASE_URL}/api/products/admin/deleted?${params.toString()}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<PageResponse<ProductResponse>>(response);
+  }
+
+  /** 从回收站恢复（`POST /api/products/admin/{id}/restore`）。 */
+  async restoreProduct(id: number): Promise<ApiResponse<void>> {
+    const response = await this.request(`${API_BASE_URL}/api/products/admin/${id}/restore`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
+  /**
+   * 彻底清除（`DELETE /api/products/admin/{id}/purge?confirm=true`）。
+   * 后端拒绝不带 confirm 的请求；页面上的确认框是给运营看的，这里把确认传给接口。
+   */
+  async purgeProduct(id: number): Promise<ApiResponse<void>> {
+    const response = await this.request(`${API_BASE_URL}/api/products/admin/${id}/purge?confirm=true`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<void>(response);
+  }
+
   // Contact Form APIs
   async getContacts(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<ContactResponse>>> {
     const response = await this.request(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
