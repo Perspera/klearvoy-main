@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -42,7 +43,12 @@ public class ContactCreateRequest {
     @Size(max = 200, message = "字段过长")
     private String website;
 
-    /** 蜜罐是否命中（非空即命中）。 */
+    /**
+     * 蜜罐是否命中（非空即命中）。
+     * 这是服务端派生判断，不是客户端要传的字段。不标 {@code @JsonIgnore} 时，
+     * Jackson 会把它收成 {@code honeypotTriggered} 写进契约。
+     */
+    @JsonIgnore
     public boolean isHoneypotTriggered() {
         return website != null && !website.isBlank();
     }
