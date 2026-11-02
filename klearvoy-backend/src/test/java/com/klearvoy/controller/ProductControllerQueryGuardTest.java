@@ -65,6 +65,42 @@ class ProductControllerQueryGuardTest {
     }
 
     @Test
+    @DisplayName("GET /api/products（sitemap 产品列表）：size=1000000 落到 500，page=-1 落到 0")
+    void getAllProducts_clampsOversizedPageAndSize() {
+        when(productQueryService.getAllProducts(any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(0), 0));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response = controller.getAllProducts(
+                -1, 1_000_000, "createdAt", "desc",
+                null, null, null, null, null, null, null, null, null, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).getAllProducts(captor.capture(), eq(ProductSearchScope.PUBLIC));
+        assertClamped(captor.getValue());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(0, response.getBody().getData().getNumber());
+        assertEquals(500, response.getBody().getData().getSize());
+    }
+
+    @Test
+    @DisplayName("GET /api/products?seriesId=（系列页）：size=1000000 落到 500，page=-1 落到 0")
+    void getProductsBySeries_clampsOversizedPageAndSize() {
+        when(productQueryService.getProductsBySeriesId(eq(7L), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response = controller.getAllProducts(
+                -1, 1_000_000, "createdAt", "desc",
+                null, null, null, null, 7L, null, null, null, null, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).getProductsBySeriesId(eq(7L), captor.capture(), eq(ProductSearchScope.PUBLIC));
+        assertClamped(captor.getValue());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(0, response.getBody().getData().getNumber());
+        assertEquals(500, response.getBody().getData().getSize());
+    }
+
+    @Test
     @DisplayName("GET /api/products/material/{material}：size=1000000 落到 500，page=-1 落到 0")
     void getProductsByMaterial_clampsOversizedPageAndSize() {
         when(productQueryService.getProductsByMaterial(eq("steel"), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))

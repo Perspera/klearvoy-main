@@ -95,6 +95,40 @@ describe('sitemap 收录（OP-24）', () => {
     expect(urls.some((u) => u.endsWith('/products')), '静态页仍在').toBe(true);
   });
 
+  it('产品超过 QueryGuard 单页上限时继续翻页，第二页的详情也进 sitemap', async () => {
+    const pageSize = 500;
+    const firstPage = Array.from({ length: pageSize }, (_, i) => ({ id: i + 1 }));
+    const secondPage = [{ id: pageSize + 1 }, { id: pageSize + 2 }];
+    const requested: string[] = [];
+    vi.mocked(fetchApi).mockImplementation(async (path: string) => {
+      requested.push(path);
+      if (path.startsWith('/api/products')) {
+        const page = new URL(path, 'http://local').searchParams.get('page');
+        const size = new URL(path, 'http://local').searchParams.get('size');
+        if (size !== String(pageSize)) return httpError();
+        if (page === '0') {
+          return ok({ success: true, data: { content: firstPage, totalElements: pageSize + 2 } });
+        }
+        if (page === '1') {
+          return ok({ success: true, data: { content: secondPage, totalElements: pageSize + 2 } });
+        }
+        return ok({ success: true, data: { content: [], totalElements: pageSize + 2 } });
+      }
+      if (path.startsWith('/api/series')) return ok({ success: true, data: SERIES });
+      if (path.startsWith('/api/public/news')) return ok(NEWS);
+      if (path.startsWith('/api/public/cases')) return ok(CASES);
+      return httpError();
+    });
+
+    const urls = (await sitemap()).map((e) => e.url);
+
+    expect(urls.some((u) => u.endsWith('/products/1'))).toBe(true);
+    expect(urls.some((u) => u.endsWith(`/products/${pageSize + 1}`)), '第二页产品不能被静默丢掉').toBe(true);
+    expect(urls.some((u) => u.endsWith(`/products/${pageSize + 2}`))).toBe(true);
+    expect(requested.some((path) => path.startsWith('/api/products') && path.includes('page=0') && path.includes('size=500'))).toBe(true);
+    expect(requested.some((path) => path.startsWith('/api/products') && path.includes('page=1') && path.includes('size=500'))).toBe(true);
+  });
+
   it('没有 slug 的旧系列按中文名收录（URL 编码后）', async () => {
     mockApi();
     const urls = (await sitemap()).map((e) => e.url);
