@@ -5,6 +5,7 @@ import com.klearvoy.dto.response.TranslationConfigResponse;
 import com.klearvoy.dto.response.TranslationConfigTestResponse;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.TranslationProviderException;
+import com.klearvoy.translation.TranslationBaseUrlPolicy;
 import com.klearvoy.translation.TranslationProperties;
 import com.klearvoy.translation.TranslationProvider;
 import com.klearvoy.translation.TranslationRequest;
@@ -60,6 +61,9 @@ import java.util.Set;
  *   <li>读接口只回**掩码**（{@code sk-abc…wxyz}），永不下发明文；</li>
  *   <li>审计日志只记"key 已更新/已清除"，不记值；</li>
  *   <li>写入前校验单行/无控制字符——否则一个带换行的 key 就能往配置文件里注入任意变量；</li>
+ *   <li>{@code baseUrl} 只允许 https。回环、链路本地、内网、云元数据（含 DNS 解析结果里的任意一条）
+ *       在保存和真正发请求前拒绝，避免把已保存的 key 送到攻击者指定的内网主机。
+ *       启动时不做 DNS，解析故障不能拖垮整站；字面量和危险主机名仍会让启动失败。</li>
  *   <li>{@code provider} **不**允许后台改：{@code mock} 会产出 {@code [MOCK]} 假译文，
  *       必须只能在部署侧显式选择（安全红线，见 {@code TranslationProviderConfig}）。</li>
  * </ul>
@@ -87,6 +91,12 @@ public class TranslationSettingsService {
     private final OperationLogService logService;
     private final String settingsFile;
 
+    /**
+     * 保存 / 自检时用来判断域名是否落到内网。生产用系统解析器；单测注入，避免解析公网。
+     * 包内可见，控制器碰不到。
+     */
+    private TranslationBaseUrlPolicy.HostResolver hostResolver = TranslationBaseUrlPolicy.SYSTEM;
+
     /** 启动时环境变量里的 key（用于判断"当前 key 到底来自文件还是环境变量"）。 */
     private String envApiKeyAtStartup = "";
 
@@ -102,6 +112,11 @@ public class TranslationSettingsService {
         this.translationProvider = translationProvider;
         this.logService = logService;
         this.settingsFile = settingsFile;
+    }
+
+    /** 仅测试：换成不访问网络的解析器。 */
+    void useHostResolver(TranslationBaseUrlPolicy.HostResolver hostResolver) {
+        this.hostResolver = hostResolver == null ? TranslationBaseUrlPolicy.SYSTEM : hostResolver;
     }
 
     // ───────────────────────────── 启动加载 ─────────────────────────────
@@ -122,12 +137,14 @@ public class TranslationSettingsService {
         Path path = Path.of(settingsFile);
         Map<String, String> fromFile = readIfPresent(path);
         if (fromFile.isEmpty()) {
+            assertBaseUrlSafeToBoot(properties.getBaseUrl());
             log.info("机翻配置：{} 不存在或没有可识别项，使用环境变量/默认值"
                             + "（enabled={}, hasApiKey={}, model={}, baseUrl={}）",
                     path, properties.isEnabled(), !envApiKeyAtStartup.isBlank(),
                     properties.getModel(), properties.getBaseUrl());
         } else {
             applyToProperties(fromFile);
+            assertBaseUrlSafeToBoot(properties.getBaseUrl());
             keysFromFile.addAll(fromFile.keySet());
             log.info("机翻配置：已从 {} 载入 {} 项（{}），覆盖同名环境变量"
                             + "（enabled={}, hasApiKey={}, model={}, baseUrl={}）",
@@ -252,6 +269,8 @@ public class TranslationSettingsService {
 
         long startNanos = System.nanoTime();
         try {
+            // 先于出站拒绝：mock 或尚未重建客户端时，也不能把已存 key 探针打到内网。
+            TranslationBaseUrlPolicy.assertAllowed(properties.getBaseUrl(), hostResolver);
             translationProvider.translate(new TranslationRequest(
                     "en", Map.of("name", "Stainless Steel Clamp"), List.of("zh"), "product"));
             long ms = elapsedMs(startNanos);
@@ -259,6 +278,13 @@ public class TranslationSettingsService {
                     .ok(true).latencyMs(ms)
                     .message("调用成功（provider=" + translationProvider.name()
                             + "，model=" + properties.getModel() + "）")
+                    .build();
+        } catch (BusinessException e) {
+            long ms = elapsedMs(startNanos);
+            log.warn("机翻连通性自检拒绝：{}", e.getMessage());
+            return TranslationConfigTestResponse.builder()
+                    .ok(false).latencyMs(ms)
+                    .message(e.getMessage())
                     .build();
         } catch (TranslationProviderException e) {
             long ms = elapsedMs(startNanos);
@@ -420,19 +446,26 @@ public class TranslationSettingsService {
         }
     }
 
-    private static void validateBaseUrl(String value) {
+    private void validateBaseUrl(String value) {
         requireSingleLine("baseUrl", value);
-        if (value.isEmpty()) {
-            throw new BusinessException("baseUrl 不能为空");
-        }
         if (value.length() > MAX_BASE_URL_LENGTH) {
             throw new BusinessException("baseUrl 过长（上限 " + MAX_BASE_URL_LENGTH + " 字符）");
         }
-        if (!value.startsWith("http://") && !value.startsWith("https://")) {
-            throw new BusinessException("baseUrl 必须以 http:// 或 https:// 开头（当前：" + value + "）");
-        }
-        if (!value.matches("https?://[A-Za-z0-9._:/-]+")) {
-            throw new BusinessException("baseUrl 含非法字符（只允许字母、数字与 . _ : / -，且不要带查询串）");
+        TranslationBaseUrlPolicy.assertAllowed(value, hostResolver);
+    }
+
+    /**
+     * 启动期只挡一眼就能判定的目标（明文 http、回环、元数据名字、字面量内网）。
+     * 不做 DNS：解析器故障不能让整站起不来。发请求前会再做完整检查。
+     */
+    private static void assertBaseUrlSafeToBoot(String baseUrl) {
+        try {
+            TranslationBaseUrlPolicy.assertAllowedWithoutDns(normalizeBaseUrl(baseUrl));
+        } catch (BusinessException e) {
+            throw new IllegalStateException(
+                    "机翻 baseUrl 不安全，拒绝启动：" + e.getMessage()
+                            + "。请把 TRANSLATION_BASE_URL 改成公网 https（环境变量或配置文件）。",
+                    e);
         }
     }
 
@@ -454,6 +487,9 @@ public class TranslationSettingsService {
 
     private static String normalizeBaseUrl(String value) {
         String trimmed = value == null ? "" : value.strip();
+        if (trimmed.length() >= 8 && trimmed.regionMatches(true, 0, "https://", 0, 8)) {
+            trimmed = "https://" + trimmed.substring(8);
+        }
         while (trimmed.endsWith("/")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }

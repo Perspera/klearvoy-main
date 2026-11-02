@@ -1,5 +1,6 @@
 package com.klearvoy.translation;
 
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.TranslationProviderException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -8,7 +9,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code RestClient} 走一遍真实 HTTP 栈——既覆盖了"重试/不重试"的行为，又完全不联网。
  *
  * <p>退避基数调到 ~1ms（包级构造），避免"验证重试次数"的用例真的睡几百毫秒。
+ * 桩是明文回环，生产策略会拒绝它，所以行为测试走 {@code forOfflineStub}。
+ * 另有用例走强制策略，断言密钥在连上桩之前就被拦住。
  */
 class OpenAiCompatibleTranslationProviderTest {
 
@@ -60,7 +65,7 @@ class OpenAiCompatibleTranslationProviderTest {
         props.setTimeoutMs(3000);
         props.setMaxRetries(2);
         // 退避基数 ~1ms：让"重试 2 次"的用例不必真等 500+1000ms。
-        provider = new OpenAiCompatibleTranslationProvider(props, 1L);
+        provider = OpenAiCompatibleTranslationProvider.forOfflineStub(props, 1L);
     }
 
     @AfterEach
@@ -143,6 +148,72 @@ class OpenAiCompatibleTranslationProviderTest {
         assertEquals(3, stub.requestCount(), "max-retries=2 → 最多 3 次请求（首次 + 2 次重试）");
     }
 
+    @Test
+    @DisplayName("302 不跟随：Bearer 不会被带到 Location 指向的下一跳")
+    void doesNotFollowRedirect() {
+        stub.enqueue(302, "");
+        stub.enqueue(200, CHAT_OK_BODY);
+        TranslationProperties props = new TranslationProperties();
+        props.setEnabled(true);
+        props.setBaseUrl("http://127.0.0.1:" + stub.port());
+        props.setApiKey("test-key");
+        props.setModel("deepseek-chat");
+        props.setTimeoutMs(3000);
+        props.setMaxRetries(0);
+        OpenAiCompatibleTranslationProvider offline =
+                OpenAiCompatibleTranslationProvider.forOfflineStub(props, 1L);
+
+        assertThrows(TranslationProviderException.class, () -> offline.translate(request()));
+
+        assertEquals(1, stub.requestCount(), "关闭重定向后，302 的 Location 不应再打一次桩");
+    }
+
+    @Test
+    @DisplayName("强制策略：http://127.0.0.1 在发出密钥前拒绝，桩收不到请求")
+    void refusesLoopbackBeforeSendingTheKey() {
+        TranslationProperties props = new TranslationProperties();
+        props.setEnabled(true);
+        props.setBaseUrl("http://127.0.0.1:" + stub.port());
+        props.setApiKey("test-key");
+        props.setModel("deepseek-chat");
+        props.setTimeoutMs(1000);
+        props.setMaxRetries(2);
+        OpenAiCompatibleTranslationProvider strict = new OpenAiCompatibleTranslationProvider(props, 1L);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> strict.translate(request()));
+
+        assertTrue(ex.getMessage().contains("已拒绝"), ex.getMessage());
+        assertEquals(0, stub.requestCount(), "拒绝之后不能把 Authorization 打到回环地址");
+    }
+
+    @Test
+    @DisplayName("强制策略：域名解析到元数据地址时拒绝，且解析失败不重试")
+    void refusesResolvedMetadataWithoutRetrying() {
+        AtomicInteger lookups = new AtomicInteger();
+        TranslationProperties props = new TranslationProperties();
+        props.setEnabled(true);
+        props.setBaseUrl("https://rebind.example/v1");
+        props.setApiKey("test-key");
+        props.setModel("deepseek-chat");
+        props.setTimeoutMs(1000);
+        props.setMaxRetries(2);
+        OpenAiCompatibleTranslationProvider strict = OpenAiCompatibleTranslationProvider.enforcing(
+                props, 0L, host -> {
+                    lookups.incrementAndGet();
+                    try {
+                        return new InetAddress[] {InetAddress.getByName("169.254.169.254")};
+                    } catch (UnknownHostException e) {
+                        throw new AssertionError(e);
+                    }
+                });
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> strict.translate(request()));
+
+        assertTrue(ex.getMessage().contains("169.254.169.254"), ex.getMessage());
+        assertEquals(1, lookups.get(), "策略拒绝不是网络抖动，不能按 max-retries 再解析");
+        assertEquals(0, stub.requestCount());
+    }
+
     /** 本机桩服务：按入队顺序返回响应；耗尽后复用最后一条。 */
     private static final class StubServer {
         private final HttpServer server;
@@ -156,6 +227,10 @@ class OpenAiCompatibleTranslationProviderTest {
                 Canned canned = responses.get(Math.min(n - 1, responses.size() - 1));
                 byte[] body = canned.body().getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
+                if (canned.status() >= 300 && canned.status() < 400) {
+                    exchange.getResponseHeaders().set("Location",
+                            "http://127.0.0.1:" + server.getAddress().getPort() + "/chat/completions");
+                }
                 exchange.sendResponseHeaders(canned.status(), body.length);
                 try (OutputStream os = exchange.getResponseBody()) {
                     os.write(body);
