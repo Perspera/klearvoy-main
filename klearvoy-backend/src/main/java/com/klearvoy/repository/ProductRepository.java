@@ -280,6 +280,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * （① EXISTS 里的 reviewStatus；② 本条末尾的 status），不可互换
      * （互换 = 公开搜索命中 draft / 命中停用品）。
      *
+     * <p><b>材质条件走 {@code product_materials}</b>（与 {@link #findPublishedByMaterial} 相同的
+     * EXISTS，不读 {@code products.material}）。V22 起遗留列只写空串占位，组合查询若仍用
+     * {@code p.material = :material}，关键字和材质同时给出时会把关联表里明明匹配的产品滤成空集；
+     * 单维材质走专用查询、看起来又是好的。
+     *
      * <p>ESCAPE 用法与 {@link #searchByKeyword} 完全一致（{@code '!'}，H2 兼容）。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
@@ -290,7 +295,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE t.product = p"
             + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'"
             + "                       AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED))"
-            + "   AND (:material IS NULL OR p.material = :material)"
+            + "   AND (:material IS NULL OR EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                WHERE pm.product = p AND pm.material.code = :material))"
             + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
             + "   AND p.status = '正常'"
             + "   AND p.deletedAt IS NULL")
@@ -321,7 +327,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "                     WHERE t.product = p"
             + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'))"
-            + "   AND (:material IS NULL OR p.material = :material)"
+            + "   AND (:material IS NULL OR EXISTS (SELECT 1 FROM ProductMaterial pm"
+            + "                WHERE pm.product = p AND pm.material.code = :material))"
             + "   AND (:seriesId IS NULL OR p.series.id = :seriesId)"
             + "   AND p.deletedAt IS NULL")
     Page<Product> searchByFiltersIncludingDrafts(@Param("search") String search,
