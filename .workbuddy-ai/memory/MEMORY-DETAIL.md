@@ -13,8 +13,8 @@
   写反会让窄规则**沦为死规则**（正确样例：`GET /api/products/admin/**` 在 `GET /api/products/**` 之前；
   OP-96 就是文件端写反 → 任何**已审核**的普通账号能读整个文件库）；③ 移动任何一条时**不得越过最前的
   `OPTIONS /**`**（越过后预检被 401，即 OP-83 复发）。
-- ⚠️ **宽规则写反时别指望方法级注解兜底**：`FileController` 五个端点里**只有** `listAllFiles` 没写
-  `@PreAuthorize` → 两道防线同时落空。**新增端点后回头数一遍该控制器里有没有落单的**。
+- ⚠️ **宽规则写反时方法级注解才是第二道**：`FileController` 各端点（含 `listAllFiles`）都写了
+  `@PreAuthorize("hasRole('ADMIN')")`。URL 匹配仍要先窄后宽；**新增端点后回头数一遍该控制器里有没有落单的**。
 - 过滤器顺序类问题**必须真实容器测**（`RANDOM_PORT`+`TestRestTemplate`），**不要 MockMvc**。
 - 请求形状不对必须 4xx（新增 handler 后确认没被兜底抢走）；更新类接口必须带 `version`（V6），
   缺失/不一致 409，测试 builder 补 `setVersion(0L)`。

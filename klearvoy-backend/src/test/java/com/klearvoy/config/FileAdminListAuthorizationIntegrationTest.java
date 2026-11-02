@@ -31,13 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /**
  * OP-96：{@code GET /api/files/admin/list} 的授权接线测试（**真实容器**）。
  *
- * <p><b>为什么必须真实容器、不能用 MockMvc</b>：本缺陷整条链都长在"安全匹配顺序"上——
- * {@code authorizeHttpRequests} 是**先匹配先赢**。{@code /api/files/admin/**} 必须排在
- * {@code GET /api/files/**} 之前：后者若被改回 {@code .authenticated()} 并写到前面，
- * {@code GET /api/files/admin/list} 会先被它匹配走，而 {@code FileController#listAllFiles}
- * 仍是该控制器里**唯一**没写 {@code @PreAuthorize} 的端点——两道防线同时落空，任何
- * **已审核通过**的普通账号都能读到整个文件库。
- * MockMvc 的过滤器装配顺序与真实容器不一致，正是最容易测出假绿的场景。
+ * <p><b>为什么必须真实容器、不能用 MockMvc</b>：{@code authorizeHttpRequests} 是**先匹配先赢**。
+ * {@code /api/files/admin/**} 必须排在 {@code GET /api/files/**} 之前。
+ * {@code FileController#listAllFiles} 与本控制器其余端点同写
+ * {@code @PreAuthorize("hasRole('ADMIN')")}，URL 规则写反时方法注解仍是第二道。
+ * 本测试打真实端点，锁住三条身份的状态码。MockMvc 的过滤器装配顺序与真实容器不一致，
+ * 正是最容易测出假绿的场景。
  *
  * <p>{@code GET /api/files} 与 {@code GET /api/files/{id}} 现同样是 {@code hasRole("ADMIN")}
  * （原先登录即可：不带 businessId 时按类型全表返回，且 {@code filePath} 无条件回传）。
@@ -123,9 +122,8 @@ class FileAdminListAuthorizationIntegrationTest {
         ResponseEntity<Map<String, Object>> resp = get(ADMIN_LIST, userToken);
 
         assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode(),
-                "普通用户不得读管理端文件库。若是 200，说明 `GET /api/files/**` 被改回 .authenticated() "
-                        + "并排到了 `/api/files/admin/**`(.hasRole(ADMIN)) 前面——先匹配先赢会让后者成为死规则；"
-                        + "同时确认 FileController#listAllFiles 仍然没有 @PreAuthorize（两道防线是独立的）");
+                "普通用户不得读管理端文件库。若是 200，说明 URL 上的 ADMIN 规则与 "
+                        + "FileController#listAllFiles 的 @PreAuthorize(\"hasRole('ADMIN')\") 同时没挡住。");
     }
 
     @Test

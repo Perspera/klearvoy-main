@@ -69,12 +69,12 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
                 .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
                 // OP-96：管理端文件库**必须排在下面那条 `GET /api/files/**` 之前**。
-                // `authorizeHttpRequests` 是"先匹配先赢"。两条现在都是 hasRole("ADMIN")，
-                // 但 `FileController#listAllFiles` 仍是该控制器里**唯一**没写 `@PreAuthorize` 的端点。
-                // 若有人把下面这条改回 `.authenticated()` 并写到前面，`GET /api/files/admin/list`
-                // 会先被它匹配走，ADMIN 规则对 GET 再次成为**死规则**——任何已审核通过的普通账号
-                // 又能读到整个文件库（返回体含 filePath）。管理端模式排在宽泛通配之前，
-                // 与上面产品读的写法一致。本行**仍在** OPTIONS 预检那条之后，不会重新触发 OP-83。
+                // `authorizeHttpRequests` 是"先匹配先赢"。两条现在都是 hasRole("ADMIN")。
+                // `FileController#listAllFiles` 另有方法级 `@PreAuthorize("hasRole('ADMIN')")`，
+                // 与本控制器其余端点同口径：URL 规则被改回 `.authenticated()` 并写到前面时，
+                // 这条 GET 会先被宽规则匹配走，方法注解仍拒绝非 ADMIN。管理端模式仍排在宽泛通配之前，
+                // 与上面产品读的写法一致，避免 URL 上的 ADMIN 规则对 GET 变成死规则。
+                // 本行**仍在** OPTIONS 预检那条之后，不会重新触发 OP-83。
                 //
                 // `GET /api/files` 与 `GET /api/files/{id}` 原先只要求登录。FileResponse 对非敏感
                 // 文件回 fileUrl，且无条件回 filePath；不带 businessId 时按 businessType 全表返回、
