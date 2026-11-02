@@ -151,4 +151,150 @@ public class AuthRequestValidationTest {
         assertTrue(violatedFields(req).contains("newPassword"),
                 "100 位新密码是旧上限，必须被拦：" + violatedFields(req));
     }
+
+    @Test
+    @DisplayName("注册：邮箱 256 位（仍是合法格式）→ EMAIL_TOO_LONG")
+    void register_email256Chars_rejected() {
+        RegisterRequest req = validRegister();
+        req.setEmail(emailOfLength(256));
+
+        assertEquals("EMAIL_TOO_LONG", violationMessage(req, "email"),
+                "超长邮箱必须在进库前被长度规则拦住：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("注册：邮箱恰好 255 位 → 通过（与 users.email varchar(255) 对齐）")
+    void register_email255Chars_ok() {
+        RegisterRequest req = validRegister();
+        req.setEmail(emailOfLength(255));
+
+        assertTrue(violatedFields(req).isEmpty(),
+                "255 位邮箱应通过：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("注册：密码 73 位 → PASSWORD_TOO_LONG（字符上限，不代替 72 字节检查）")
+    void register_password73Chars_rejected() {
+        RegisterRequest req = validRegister();
+        req.setPassword("p".repeat(73));
+
+        assertEquals("PASSWORD_TOO_LONG", violationMessage(req, "password"),
+                "73 位密码必须被字符上限拦住：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("注册：密码恰好 72 位 → Bean Validation 通过")
+    void register_password72Chars_ok() {
+        RegisterRequest req = validRegister();
+        req.setPassword("p".repeat(72));
+
+        assertTrue(violatedFields(req).isEmpty(),
+                "72 位密码应通过字符校验：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("注册：25 个汉字（75 字节）仍通过字符校验，留给 72 字节检查")
+    void register_password25Cjk_passesCharacterValidation() {
+        RegisterRequest req = validRegister();
+        req.setPassword("密".repeat(25));
+
+        assertTrue(!violatedFields(req).contains("password"),
+                "25 个汉字只有 25 个字符，@Size(max=72) 不得拦住它：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("注册：姓名 101 位 → NAME_TOO_LONG")
+    void register_name101Chars_rejected() {
+        RegisterRequest req = validRegister();
+        req.setName("名".repeat(101));
+
+        assertEquals("NAME_TOO_LONG", violationMessage(req, "name"));
+    }
+
+    @Test
+    @DisplayName("注册：电话 21 / 公司 256 / 国家、职位、渠道 101 → 各字段长度码")
+    void register_optionalStringsOverColumnLength_rejected() {
+        assertFieldTooLong("phone", "1".repeat(21), "PHONE_TOO_LONG");
+        assertFieldTooLong("company", "c".repeat(256), "COMPANY_TOO_LONG");
+        assertFieldTooLong("country", "国".repeat(101), "COUNTRY_TOO_LONG");
+        assertFieldTooLong("position", "p".repeat(101), "POSITION_TOO_LONG");
+        assertFieldTooLong("source", "s".repeat(101), "SOURCE_TOO_LONG");
+    }
+
+    @Test
+    @DisplayName("注册：可选字段恰好等于列长，或留空 → 通过")
+    void register_optionalStringsAtColumnLength_ok() {
+        RegisterRequest req = validRegister();
+        req.setPhone("1".repeat(20));
+        req.setCompany("c".repeat(255));
+        req.setCountry("国".repeat(100));
+        req.setPosition("p".repeat(100));
+        req.setSource("s".repeat(100));
+
+        assertTrue(violatedFields(req).isEmpty(),
+                "列长边界应通过：" + violatedFields(req));
+
+        RegisterRequest blankOptional = validRegister();
+        blankOptional.setPhone("");
+        blankOptional.setCompany("");
+        blankOptional.setCountry("");
+        blankOptional.setPosition("");
+        blankOptional.setSource("");
+        assertTrue(violatedFields(blankOptional).isEmpty(),
+                "可选字段空串不是超长：" + violatedFields(blankOptional));
+    }
+
+    private void assertFieldTooLong(String field, String value, String code) {
+        RegisterRequest req = validRegister();
+        switch (field) {
+            case "phone" -> req.setPhone(value);
+            case "company" -> req.setCompany(value);
+            case "country" -> req.setCountry(value);
+            case "position" -> req.setPosition(value);
+            case "source" -> req.setSource(value);
+            default -> throw new IllegalArgumentException(field);
+        }
+        assertEquals(code, violationMessage(req, field),
+                field + " 超长必须被拦住：" + violatedFields(req));
+    }
+
+    private static RegisterRequest validRegister() {
+        RegisterRequest req = new RegisterRequest();
+        req.setEmail("buyer@example.com");
+        req.setPassword("p".repeat(12));
+        req.setName("Buyer");
+        return req;
+    }
+
+    /**
+     * 构造指定字符数、且能通过 Hibernate {@code @Email} 的地址。
+     * 本地部分最多 64，单个域名标签最多 63，整段域名最多 255；
+     * 因此合法地址最长可以到 320，仍长过 {@code users.email} 的 255。
+     */
+    private static String emailOfLength(int length) {
+        String local = "a".repeat(64);
+        int domainLen = length - local.length() - 1;
+        if (domainLen < 1 || domainLen > 255) {
+            throw new IllegalArgumentException("cannot build @Email-valid address of length " + length);
+        }
+        return local + "@" + domainOfLength(domainLen);
+    }
+
+    /** 用最多 10 个字符的标签拼出指定长度的域名，避免单标签超过 63。 */
+    private static String domainOfLength(int length) {
+        StringBuilder sb = new StringBuilder();
+        while (sb.length() < length) {
+            int room = length - sb.length();
+            if (!sb.isEmpty()) {
+                sb.append('.');
+                room--;
+            }
+            int take = Math.min(10, room);
+            if (take < 1) {
+                throw new IllegalArgumentException("cannot build domain of length " + length);
+            }
+            sb.append("b".repeat(take));
+        }
+        return sb.toString();
+    }
 }
