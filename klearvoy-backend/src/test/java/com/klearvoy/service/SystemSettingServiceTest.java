@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -53,6 +54,8 @@ import static org.mockito.Mockito.when;
  *   <li>{@code batchUpdate} 对不存在 key 的**静默跳过**（只更新已存在项，不新增、不报错）。</li>
  *   <li>四个没有读取方的种子（JWT 寿命、上传大小、产品图片张数、允许类型）**整批拒绝写回**；
  *       {@code registration_approval} 仍可写。</li>
+ *   <li>类型为 BOOLEAN 的项只接受 {@code true}/{@code false}（忽略大小写、允许两端空白），
+ *       其它值整批拒绝、不落库。拒绝走 {@code BusinessException}，由全局异常处理映射为 HTTP 400。</li>
  * </ol>
  */
 @ExtendWith(MockitoExtension.class)
@@ -332,6 +335,125 @@ class SystemSettingServiceTest {
         assertEquals("new", site.getSettingValue());
         verify(repository, times(2)).save(any(SystemSetting.class));
         verify(logService).logAfterCommit(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), contains("2 项"));
+    }
+
+    @ParameterizedTest(name = "batchUpdate：BOOLEAN 值 [{0}] 拒绝，不落库、不记审计")
+    @ValueSource(strings = {"yes", "1", "on", "no", "off", "0", "", "   ", "maybe", "truee", "falsey"})
+    void batchUpdate_rejectsNonBooleanLiteral(String value) {
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("registration_approval", value);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
+
+        assertTrue(ex.getMessage().contains("registration_approval"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("true") && ex.getMessage().contains("false"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("本次未写入任何项"), ex.getMessage());
+        assertEquals("true", approval.getSettingValue(), "拒绝之后内存里的旧值也不能被改掉");
+        verify(repository, never()).save(any());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：BOOLEAN 值为 null → 拒绝，不落库")
+    void batchUpdate_rejectsNullBoolean() {
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("registration_approval", null);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
+
+        assertTrue(ex.getMessage().contains("registration_approval"), ex.getMessage());
+        assertEquals("true", approval.getSettingValue());
+        verify(repository, never()).save(any());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：非法 BOOLEAN 与合法字符串混在一次请求里 → 整批不写")
+    void batchUpdate_invalidBoolean_writesNothing() {
+        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("site_name", "new");
+        updates.put("registration_approval", "yes");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
+
+        assertTrue(ex.getMessage().contains("本次未写入任何项"), ex.getMessage());
+        assertEquals("old", site.getSettingValue());
+        assertEquals("true", approval.getSettingValue());
+        verify(repository, never()).save(any());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest(name = "batchUpdate：BOOLEAN [{0}] 接受并落成 {1}")
+    @CsvSource({
+            "true, true",
+            "TRUE, true",
+            "False, false",
+            "false, false"
+    })
+    void batchUpdate_acceptsBooleanLiteral(String input, String stored) {
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+        when(repository.findAll()).thenReturn(List.of(approval));
+
+        service().batchUpdate(Map.of("registration_approval", input));
+
+        assertEquals(stored, approval.getSettingValue());
+        verify(repository).save(approval);
+    }
+
+    @Test
+    @DisplayName("batchUpdate：BOOLEAN 两端空白收成小写 true/false")
+    void batchUpdate_booleanTrimsAndLowercases() {
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+        when(repository.findAll()).thenReturn(List.of(approval));
+
+        service().batchUpdate(Map.of("registration_approval", "  FALSE  "));
+
+        assertEquals("false", approval.getSettingValue());
+        verify(repository).save(approval);
+    }
+
+    @Test
+    @DisplayName("batchUpdate：其它 BOOLEAN 项同样只接受 true/false")
+    void batchUpdate_otherBooleanKey_rejectsJunk() {
+        SystemSetting flag = setting("feature_flag", "true", "BOOLEAN", "SITE");
+        when(repository.findBySettingKey("feature_flag")).thenReturn(Optional.of(flag));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service().batchUpdate(Map.of("feature_flag", "1")));
+
+        assertTrue(ex.getMessage().contains("feature_flag"), ex.getMessage());
+        assertEquals("true", flag.getSettingValue());
+        verify(repository, never()).save(any());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：STRING / NUMBER 不受 true/false 限制")
+    void batchUpdate_nonBooleanAcceptsArbitraryString() {
+        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting quota = setting("quota", "1", "NUMBER", "SITE");
+        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findBySettingKey("quota")).thenReturn(Optional.of(quota));
+        when(repository.findAll()).thenReturn(List.of(site, quota));
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("site_name", "yes");
+        updates.put("quota", "12");
+
+        service().batchUpdate(updates);
+
+        assertEquals("yes", site.getSettingValue());
+        assertEquals("12", quota.getSettingValue());
     }
 
     @Test
