@@ -120,4 +120,35 @@ public class AuthRequestValidationTest {
         assertTrue(violatedFields(req).isEmpty(),
                 "12 位新密码应通过：" + violatedFields(req));
     }
+
+    @Test
+    @DisplayName("管理员重置密码：恰好 72 位 → 通过（与 BCrypt 72 字节上限对齐的字符上限）")
+    void adminReset_password72Chars_ok() {
+        AdminResetPasswordRequest req = new AdminResetPasswordRequest();
+        req.setNewPassword("y".repeat(72));
+
+        assertTrue(violatedFields(req).isEmpty(),
+                "72 位新密码应通过：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("管理员重置密码：73 位 → 被字符上限拦住")
+    void adminReset_password73Chars_rejected() {
+        AdminResetPasswordRequest req = new AdminResetPasswordRequest();
+        req.setNewPassword("y".repeat(73));
+
+        assertTrue(violatedFields(req).contains("newPassword"),
+                "73 位新密码必须被拦：" + violatedFields(req));
+        assertEquals("新密码长度需在 12-72 位之间", violationMessage(req, "newPassword"));
+    }
+
+    @Test
+    @DisplayName("管理员重置密码：100 位 → 不再放行（旧上限）")
+    void adminReset_password100Chars_rejected() {
+        AdminResetPasswordRequest req = new AdminResetPasswordRequest();
+        req.setNewPassword("y".repeat(100));
+
+        assertTrue(violatedFields(req).contains("newPassword"),
+                "100 位新密码是旧上限，必须被拦：" + violatedFields(req));
+    }
 }
