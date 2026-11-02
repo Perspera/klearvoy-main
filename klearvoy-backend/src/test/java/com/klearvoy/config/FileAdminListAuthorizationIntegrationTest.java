@@ -1,5 +1,7 @@
 package com.klearvoy.config;
 
+import com.klearvoy.entity.FileRecord;
+import com.klearvoy.repository.FileRepository;
 import com.klearvoy.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static com.klearvoy.config.AuthTestSupport.ADMIN_EMAIL;
@@ -29,16 +32,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * OP-96：{@code GET /api/files/admin/list} 的授权接线测试（**真实容器**）。
  *
  * <p><b>为什么必须真实容器、不能用 MockMvc</b>：本缺陷整条链都长在"安全匹配顺序"上——
- * {@code authorizeHttpRequests} 是**先匹配先赢**，`GET /api/files/**`（{@code .authenticated()}）
- * 只要排在 {@code /api/files/admin/**}（{@code .hasRole("ADMIN")}）之前，后者对 GET 就沦为
- * **死规则**；而 {@code FileController#listAllFiles} 又恰好是该控制器里**唯一**没写
- * {@code @PreAuthorize} 的端点（upload / batch-upload / download-url / delete 四个都有）——
- * 两道防线同时落空，任何**已审核通过**的普通账号都能读到整个文件库。
+ * {@code authorizeHttpRequests} 是**先匹配先赢**。{@code /api/files/admin/**} 必须排在
+ * {@code GET /api/files/**} 之前：后者若被改回 {@code .authenticated()} 并写到前面，
+ * {@code GET /api/files/admin/list} 会先被它匹配走，而 {@code FileController#listAllFiles}
+ * 仍是该控制器里**唯一**没写 {@code @PreAuthorize} 的端点——两道防线同时落空，任何
+ * **已审核通过**的普通账号都能读到整个文件库。
  * MockMvc 的过滤器装配顺序与真实容器不一致，正是最容易测出假绿的场景。
  *
- * <p><b>三个身份都要覆盖</b>：只测"USER → 403"会漏掉"把 ADMIN 一起挡掉"这种过度收紧；
- * 只测"ADMIN → 200"会漏掉原缺陷。再加一条"普通用户的合法入口不受影响"，
- * 确保收紧 {@code /admin/**} 没有误伤 {@code GET /api/files?businessType=...}。
+ * <p>{@code GET /api/files} 与 {@code GET /api/files/{id}} 现同样是 {@code hasRole("ADMIN")}
+ * （原先登录即可：不带 businessId 时按类型全表返回，且 {@code filePath} 无条件回传）。
+ * 三条身份都要覆盖：匿名 401、USER 403、ADMIN 200。{@code /api/files/admin/list} 原有三条保持。
  *
  * <p>属性与 {@code PublicContentIntegrationTest} / {@code TranslationEndpointIntegrationTest}
  * 逐字一致，以复用同一个 Spring 上下文（同库名 {@code klearvoy_cors} 是**有意**的）。
@@ -62,14 +65,20 @@ class FileAdminListAuthorizationIntegrationTest {
 
     private static final String ADMIN_LIST = "/api/files/admin/list";
 
+    private static final String QUERY = "/api/files?businessType=PRODUCT";
+
     @Autowired
     private TestRestTemplate rest;
 
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private FileRepository fileRepository;
+
     private String adminToken;
     private String userToken;
+    private Long fileId;
 
     @BeforeEach
     void seed() {
@@ -77,6 +86,24 @@ class FileAdminListAuthorizationIntegrationTest {
         createUser(userRepository, USER_EMAIL, "USER", true);
         adminToken = token(ADMIN_EMAIL, "ADMIN", 0L, Duration.ofHours(1));
         userToken = token(USER_EMAIL, "USER", 0L, Duration.ofHours(1));
+
+        // 同一 Spring 上下文会被其它测试类复用；按 marker 清掉再种，避免 id 漂移。
+        List<FileRecord> stale = fileRepository.findByBusinessTypeAndBusinessId("PRODUCT", "file-query-authz");
+        if (!stale.isEmpty()) {
+            fileRepository.deleteAll(stale);
+        }
+        FileRecord record = new FileRecord();
+        record.setOriginalName("catalog.pdf");
+        record.setFileName("catalog.pdf");
+        record.setFilePath("files/product/catalog.pdf");
+        record.setFileUrl("https://example.com/catalog.pdf");
+        record.setFileType("application/pdf");
+        record.setBusinessType("PRODUCT");
+        record.setBusinessId("file-query-authz");
+        record.setFileSize(128L);
+        record.setSuffix("pdf");
+        record.setSensitive(false);
+        fileId = fileRepository.save(record).getId();
     }
 
     private ResponseEntity<Map<String, Object>> get(String url, String token) {
@@ -96,8 +123,8 @@ class FileAdminListAuthorizationIntegrationTest {
         ResponseEntity<Map<String, Object>> resp = get(ADMIN_LIST, userToken);
 
         assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode(),
-                "普通用户不得读管理端文件库。若是 200，说明 `GET /api/files/**`(.authenticated()) "
-                        + "又排到了 `/api/files/admin/**`(.hasRole(ADMIN)) 前面——先匹配先赢会让后者成为死规则；"
+                "普通用户不得读管理端文件库。若是 200，说明 `GET /api/files/**` 被改回 .authenticated() "
+                        + "并排到了 `/api/files/admin/**`(.hasRole(ADMIN)) 前面——先匹配先赢会让后者成为死规则；"
                         + "同时确认 FileController#listAllFiles 仍然没有 @PreAuthorize（两道防线是独立的）");
     }
 
@@ -112,9 +139,32 @@ class FileAdminListAuthorizationIntegrationTest {
     }
 
     @Test
-    @DisplayName("普通用户的合法入口不受影响：GET /api/files?businessType=... 仍是 200")
-    void ordinaryFileEndpointStillWorksForUser() {
-        assertEquals(HttpStatus.OK, get("/api/files?businessType=PRODUCT", userToken).getStatusCode(),
-                "收紧 /admin/list 不能把已登录用户「按业务类型查文件」一起挡掉");
+    @DisplayName("匿名 GET /api/files 与 GET /api/files/{id} → 401")
+    void anonymousFileQueryIsUnauthorized() {
+        assertEquals(HttpStatus.UNAUTHORIZED, get(QUERY, null).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, get("/api/files/" + fileId, null).getStatusCode());
+    }
+
+    @Test
+    @DisplayName("普通用户 GET /api/files?businessType=PRODUCT 与 GET /api/files/{id} → 403")
+    void ordinaryUserCannotQueryFiles() {
+        assertEquals(HttpStatus.FORBIDDEN, get(QUERY, userToken).getStatusCode(),
+                "GET /api/files 已改为 hasRole(ADMIN)；已审核普通用户不得再按业务类型拉文件元数据");
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/files/" + fileId, userToken).getStatusCode(),
+                "GET /api/files/{id} 已改为 hasRole(ADMIN)；已审核普通用户不得再按 id 读文件元数据");
+    }
+
+    @Test
+    @DisplayName("ADMIN GET /api/files 与 GET /api/files/{id} → 200（收紧不能把管理员一起挡掉）")
+    void adminCanQueryFiles() {
+        ResponseEntity<Map<String, Object>> list = get(QUERY, adminToken);
+        assertEquals(HttpStatus.OK, list.getStatusCode(), "管理员必须仍能按业务类型查文件");
+        assertNotNull(list.getBody());
+        assertEquals(Boolean.TRUE, list.getBody().get("success"));
+
+        ResponseEntity<Map<String, Object>> one = get("/api/files/" + fileId, adminToken);
+        assertEquals(HttpStatus.OK, one.getStatusCode(), "管理员必须仍能按 id 查文件");
+        assertNotNull(one.getBody());
+        assertEquals(Boolean.TRUE, one.getBody().get("success"));
     }
 }
