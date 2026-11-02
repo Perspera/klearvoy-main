@@ -19,18 +19,30 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmail(String email);
 
     /**
-     * 后台用户列表的关键词过滤（姓名/邮箱/公司，不分大小写）。
+     * 后台用户列表：审核状态与关键词都在这一条查询里，分页之前就滤完。
      *
-     * <p>用户列表改为分页后，筛选必须下沉到 DB：此前前端对"已加载的全量列表"做本地过滤，
-     * 分页后同样的写法只会过滤当前页——搜不到就等同于"没有这个用户"，是**静默的错答案**。
+     * <p>{@code status} 只接受服务层归一后的 {@code all} / {@code pending} / {@code enabled}。
+     * {@code pending} 与 {@link #countPendingApproval()} 同一口径：{@code enabled} 为 false
+     * 或 NULL 都算待审核。NULL 今天被 DDL 挡住，写进来是为了别让两条查询以后各说各话。
+     * 传进别的字符串时三个分支都不成立，结果是空页，而不是退回全表。
+     *
+     * <p>{@code kw} 为空串表示不按关键词收窄。非空时按姓名/邮箱/公司过滤（不分大小写）。
+     * 用户列表改为分页后，筛选必须下沉到 DB：此前前端对已加载的当前页做本地过滤，
+     * 搜不到或「这一页没有待审核的」就等同于没有这个人，是静默的错答案。
      * ESCAPE 配合服务层转义（OP-44）；转义符用 {@code '!'} 而非反斜杠（H2 上不可用，
      * 详见 {@code LikePattern} 类注释）。
      */
     @Query("SELECT u FROM User u "
-            + "WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
-            + "   OR LOWER(u.name) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'"
-            + "   OR LOWER(COALESCE(u.company, '')) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!'")
-    Page<User> searchByKeyword(@Param("kw") String keyword, Pageable pageable);
+            + "WHERE (:status = 'all' "
+            + "    OR (:status = 'pending' AND (u.enabled IS NULL OR u.enabled = false)) "
+            + "    OR (:status = 'enabled' AND u.enabled = true)) "
+            + "AND (:kw = '' "
+            + "    OR LOWER(u.email) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!' "
+            + "    OR LOWER(u.name) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!' "
+            + "    OR LOWER(COALESCE(u.company, '')) LIKE LOWER(CONCAT('%', :kw, '%')) ESCAPE '!')")
+    Page<User> findForAdminList(@Param("status") String status,
+                                @Param("kw") String keyword,
+                                Pageable pageable);
 
     /**
      * 待审核用户数（OP-127）：{@code enabled=false} 即"注册后还没被启用"。

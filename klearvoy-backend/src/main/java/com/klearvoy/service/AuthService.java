@@ -4,6 +4,7 @@ package com.klearvoy.service;
 import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.StableSort;
+import com.klearvoy.common.UserListStatus;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
@@ -307,16 +308,29 @@ public class AuthService {
      * 落在同一秒即并列。而且"概率低"本身就不是可依赖的论证——顺序是否确定只取决于
      * **有没有唯一兜底键**，与并列概率无关。故排序一律走 {@link StableSort}（追加主键 {@code id}）。
      *
-     * <p>{@code search} 非空时按姓名/邮箱/公司过滤，过滤在 DB 层完成（见
-     * {@link UserRepository#searchByKeyword}）。
+     * <p>{@code search} 非空时按姓名/邮箱/公司过滤。{@code status} 为 {@code pending} /
+     * {@code enabled} 时再按审核状态收窄；空白或 {@code all} 不过滤状态。两条都在
+     * DB 层完成（见 {@link UserRepository#findForAdminList}），不能先取一页再在内存里滤
+     * ——那会让「只看待审核」在已启用用户占满当前页时变成空列表。
+     *
+     * <p>认不出的 {@code status} 直接 400。Spring 会忽略未声明的查询参数；一旦声明了却
+     * 把未知值当成没传，客户端用 {@code status=false} 这类写法就会悄悄拿到全表。
      */
     public Page<UserResponse> getAllUsers(int page, int size, String search) {
+        return getAllUsers(page, size, search, null);
+    }
+
+    public Page<UserResponse> getAllUsers(int page, int size, String search, String status) {
+        UserListStatus filter = UserListStatus.fromQuery(status);
+        if (filter == null) {
+            String shown = status == null ? "" : status.trim();
+            throw new BusinessException("无效的用户状态: " + shown + "，只允许 pending、enabled 或 all");
+        }
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
                 StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = search == null ? "" : search.trim();
-        Page<User> users = keyword.isEmpty()
-                ? userRepository.findAll(pageable)
-                : userRepository.searchByKeyword(LikePattern.escape(keyword.toLowerCase()), pageable);
+        String kw = keyword.isEmpty() ? "" : LikePattern.escape(keyword.toLowerCase());
+        Page<User> users = userRepository.findForAdminList(filter.queryValue(), kw, pageable);
         return users.map(this::convertToUserResponse);
     }
 
