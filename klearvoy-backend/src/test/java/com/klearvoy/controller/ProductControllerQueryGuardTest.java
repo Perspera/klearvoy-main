@@ -1,0 +1,94 @@
+package com.klearvoy.controller;
+
+import com.klearvoy.common.ProductSearchScope;
+import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.dto.response.ProductResponse;
+import com.klearvoy.security.QuotaService;
+import com.klearvoy.service.ProductQueryService;
+import com.klearvoy.service.ProductService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 公开搜索与按材质查询必须与主列表同一口径收敛 page/size。
+ *
+ * <p>这两条路径自己构造 {@code PageRequest}，不经过 {@code queryProducts}。漏掉
+ * {@code QueryGuard} 时，{@code size=1000000} 会一次拉全表，{@code page=-1} 会在
+ * {@code PageRequest.of} 抛异常、对外落 500。
+ */
+@ExtendWith(MockitoExtension.class)
+class ProductControllerQueryGuardTest {
+
+    @Mock
+    private ProductService productService;
+
+    @Mock
+    private ProductQueryService productQueryService;
+
+    @Mock
+    private QuotaService quotaService;
+
+    @InjectMocks
+    private ProductController controller;
+
+    @Test
+    @DisplayName("GET /api/products/search：size=1000000 落到 500，page=-1 落到 0")
+    void searchProducts_clampsOversizedPageAndSize() {
+        when(productQueryService.searchProducts(eq("kw"), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response =
+                controller.searchProducts("kw", -1, 1_000_000);
+
+        assertClamped(captureSearch());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(0, response.getBody().getData().getNumber());
+        assertEquals(500, response.getBody().getData().getSize());
+    }
+
+    @Test
+    @DisplayName("GET /api/products/material/{material}：size=1000000 落到 500，page=-1 落到 0")
+    void getProductsByMaterial_clampsOversizedPageAndSize() {
+        when(productQueryService.getProductsByMaterial(eq("steel"), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response =
+                controller.getProductsByMaterial("steel", -1, 1_000_000);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).getProductsByMaterial(eq("steel"), captor.capture(), eq(ProductSearchScope.PUBLIC));
+        assertClamped(captor.getValue());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(0, response.getBody().getData().getNumber());
+        assertEquals(500, response.getBody().getData().getSize());
+    }
+
+    private Pageable captureSearch() {
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).searchProducts(eq("kw"), captor.capture(), eq(ProductSearchScope.PUBLIC));
+        return captor.getValue();
+    }
+
+    private static void assertClamped(Pageable pageable) {
+        assertEquals(0, pageable.getPageNumber(), "page=-1 必须落到 0，不能透传给 PageRequest");
+        assertEquals(500, pageable.getPageSize(), "size=1000000 必须落到 500");
+    }
+}
