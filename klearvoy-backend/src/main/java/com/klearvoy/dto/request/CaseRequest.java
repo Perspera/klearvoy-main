@@ -1,6 +1,7 @@
 package com.klearvoy.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -13,7 +14,7 @@ import java.util.Map;
  *
  * <p>可译内容（标题/描述）不再走扁平字段，改为 {@code translations} map。**zh 标题必填**这条
  * 不变量（原 OP-15 的 {@code @NotBlank} 中文标题）改在 {@code CaseService} 里按语言判定；
- * 行业/图片/状态等非译字段仍在 DTO 上做长度校验。
+ * 行业/图片仍在 DTO 上做长度校验；状态改为取值白名单。
  */
 @Data
 @NoArgsConstructor
@@ -38,7 +39,8 @@ public class CaseRequest {
     @Size(max = 500, message = "图片地址不能超过 500 字")
     private String image;
 
-    @Size(max = 20, message = "状态不能超过 20 字")
+    /** 不传（null）= 创建时由服务层取 PUBLISHED，更新时不动。传了只允许 PUBLISHED / DRAFT。 */
+    @Pattern(regexp = ContentLimits.PUBLISH_STATUS, message = ContentLimits.PUBLISH_STATUS_MESSAGE)
     private String status;
 
     private Integer sortOrder;

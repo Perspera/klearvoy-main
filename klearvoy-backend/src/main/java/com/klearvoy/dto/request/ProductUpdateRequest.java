@@ -1,6 +1,7 @@
 package com.klearvoy.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -71,18 +72,22 @@ public class ProductUpdateRequest {
     @Size(max = 50, message = "子类型长度不能超过50")
     private String subtype;
 
-    @Size(max = 20, message = "状态长度不能超过20")
+    /** 不传（null）= 不动。传了就必须是 正常 / 测试中 / 停产。 */
+    @Pattern(regexp = ContentLimits.PRODUCT_STATUS, message = ContentLimits.PRODUCT_STATUS_MESSAGE)
     private String status;
 
     @Size(max = 50, message = "创建人长度不能超过50")
     private String creator;
 
+    @Size(max = ContentLimits.TEXT, message = "备注长度不能超过" + ContentLimits.TEXT)
     private String remark;
 
-    @Size(max = 500, message = "图片路径长度不能超过500")
+    @Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
     private String imagePath;
 
-    private List<String> imagePaths;
+    /** 每一项与 {@link #imagePath} 一样受 varchar(500) 约束；张数与产品表单 {@code maxFiles} 一致。 */
+    @Size(max = ContentLimits.MAX_IMAGES, message = "图片数量不能超过" + ContentLimits.MAX_IMAGES)
+    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH) String> imagePaths;
 
     /**
      * 乐观锁版本号（OP-49 遗留）：必填，值为读取该产品时响应里的 {@code version}。
