@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { apiClient, type ProductUpdateRequest } from '@/lib/api';
+import { productImages } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
@@ -68,7 +69,10 @@ export default function AdminEditProduct() {
       return {
         product: p,
         initialData,
-        existingImages: p.images && p.images.length > 0 ? p.images : p.imagePath ? [p.imagePath] : [],
+        // 与前台 catalog.productImages() 同一顺序：productImages（封面优先）→ images → imagePath。
+        // 新图只进 product_images，旧列是空的；这里若只看旧列，表单会把 imagePaths 提交成 []，
+        // 保存时整组替换把图删掉。不要把封面写回 imagePath。
+        existingImages: productImages(p),
       };
     },
     [numericId],

@@ -10,6 +10,7 @@ import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.entity.Material;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductCategory;
+import com.klearvoy.entity.ProductImage;
 import com.klearvoy.entity.ProductFinish;
 import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductStyle;
@@ -816,6 +817,68 @@ public class ProductServiceTest {
 
         assertNull(p.getCategory());
         verify(productCategoryRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    @DisplayName("更新产品：imagePaths 带回已有 product_images 地址时，替换后图仍在，且不写回旧列")
+    void updateProduct_existingImagePathsRoundTrip_keepsImagesWithoutLegacyColumns() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        // 旧列里若还有历史值，替换 product_images 时也不能把封面写回去，也不能顺手清掉。
+        p.setImagePath("https://legacy.example/old-cover.png");
+        p.setImagePaths("[\"https://legacy.example/old.png\"]");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setShtModel("Q-139");
+        // 编辑页未改图时提交的就是这些地址，不是 []。请求体不带 imagePath。
+        req.setImagePaths(List.of(
+                "https://cdn.example/struct/cover.png",
+                "https://cdn.example/struct/side.png"));
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("https://legacy.example/old-cover.png", p.getImagePath(), "封面不能写回 products.image_path");
+        assertEquals("[\"https://legacy.example/old.png\"]", p.getImagePaths(), "图集不能写回 products.image_paths");
+        verify(productImageRepository).deleteByProductId(1L);
+        ArgumentCaptor<ProductImage> saved = ArgumentCaptor.forClass(ProductImage.class);
+        verify(productImageRepository, times(2)).save(saved.capture());
+        assertEquals("https://cdn.example/struct/cover.png", saved.getAllValues().get(0).getImagePath());
+        assertEquals(Boolean.TRUE, saved.getAllValues().get(0).getIsCover());
+        assertEquals(0, saved.getAllValues().get(0).getSortOrder());
+        assertEquals("https://cdn.example/struct/side.png", saved.getAllValues().get(1).getImagePath());
+        assertEquals(Boolean.FALSE, saved.getAllValues().get(1).getIsCover());
+        assertEquals(1, saved.getAllValues().get(1).getSortOrder());
+    }
+
+    @Test
+    @DisplayName("更新产品：imagePaths 为空数组 → 清空图片（表单里删光再保存）")
+    void updateProduct_emptyImagePathsClearsImages() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setImagePaths(List.of());
+
+        productService.updateProduct(1L, req);
+
+        verify(productImageRepository).deleteByProductId(1L);
+        verify(productImageRepository, never()).save(any());
+        assertNull(p.getImagePath());
+        assertNull(p.getImagePaths());
     }
 
     @Test

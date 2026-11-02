@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api';
+import { productImages } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
@@ -205,11 +206,15 @@ export default function AdminProducts() {
             <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
             <tbody>
               {products.length === 0 ? <tr><td colSpan={PRODUCT_TABLE_HEADERS.length + (showDeleted ? 0 : 1)} className="text-center py-20" style={sm}>{showDeleted ? '回收站是空的' : '暂无产品数据'}</td></tr> :
-                products.map(p => (
+                products.map(p => {
+                  // 缩略图与预览跟前台同一顺序，不读旧列 imagePath（新产品那里是空的）。
+                  const urls = productImages(p);
+                  const cover = urls[0];
+                  return (
                   <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
                     {!showDeleted && <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>}
                     <td className="py-3 px-4">
-                      {p.imagePath ? <img src={p.imagePath} alt={translationEntry(p.translations, 'zh')?.name || ''} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); const urls = p.images?.length ? p.images : [p.imagePath]; setImagePreview({ urls: urls.filter(Boolean) as string[], index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
+                      {cover ? <img src={cover} alt={translationEntry(p.translations, 'zh')?.name || ''} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); setImagePreview({ urls, index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
                     </td>
                     <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
                     <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{translationEntry(p.translations, 'zh')?.name || ''}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
@@ -227,7 +232,8 @@ export default function AdminProducts() {
                     <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === 'ACTIVE' || p.status === '正常' ? '' : ''}`} style={p.status === 'ACTIVE' || p.status === '正常' ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>{p.status || '正常'}</span></td>
                     <td className="py-3 px-4"><div className="flex items-center gap-1">{showDeleted ? (<><button type="button" onClick={() => handleRestore(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button><button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>彻底清除</button></>) : (<><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]"><Trash size={16} /></button></>)}</div></td>
                   </tr>
-                ))}
+                  );
+                })}
             </tbody>
           </table>
         </div>

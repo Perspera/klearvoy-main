@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ProductResponse, ProductUpdateRequest } from '@/lib/api';
+
+/**
+ * 后台保存把新产品的图清掉。
+ *
+ * 图只进 `product_images`，`products.image_path` / `image_paths` 不再写。
+ * 编辑页若只看 `images` / `imagePath`，已有图是空的，提交就带 `imagePaths: []`，
+ * 后端 `replaceImages` 对非 null 列表整组替换，先删再插，改个名称图也没了。
+ *
+ * 未改图时提交的地址必须与前台 `productImages()` 同一顺序
+ * （结构化图、封面在前 → 遗留 images → 封面单图）。
+ * 表单里删光再保存仍要清空。封面不要写回旧列 `imagePath`。
+ */
+
+const { getAdminProductByIdMock, updateProductMock } = vi.hoisted(() => ({
+  getAdminProductByIdMock: vi.fn(),
+  updateProductMock: vi.fn(),
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh' } }),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => ({ id: '42' }),
+}));
+
+vi.mock('next/image', () => ({
+  default: (props: Record<string, unknown>) => {
+    const { fill, quality, sizes, preload, priority, unoptimized, ...rest } = props;
+    void fill; void quality; void sizes; void preload; void priority; void unoptimized;
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身
+    return <img {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)} />;
+  },
+}));
+
+vi.mock('@/lib/api', () => ({
+  apiClient: {
+    getAdminProductById: getAdminProductByIdMock,
+    updateProduct: updateProductMock,
+    getSeries: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getMaterials: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getInstallationMethods: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductStyles: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getSurfaceFinishes: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    checkCompanyCodeExists: vi.fn().mockResolvedValue({ success: true, data: false }),
+  },
+}));
+
+import AdminEditProduct from './page';
+
+const COVER = '/struct/cover.png';
+const SIDE = '/struct/side.png';
+
+/** 新产品：图只在 productImages，旧列是空的。遗留 images 故意填一条，用来钉住「结构化图优先」。 */
+function productWithStructuredImages(): ProductResponse {
+  return {
+    id: 42,
+    companyCode: 'K-100',
+    installationMethod: 'SCREW',
+    installationMethodName: '螺丝固定',
+    material: 'SS',
+    materialName: '不锈钢',
+    seriesId: 7,
+    seriesSlug: 'handle',
+    subtype: '拉手',
+    status: '正常',
+    version: 3,
+    remark: '',
+    imagePath: null,
+    images: ['/legacy/only.png'],
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    materials: [],
+    finishes: [],
+    variants: [],
+    productImages: [
+      { id: 1, imagePath: COVER, isCover: true, sortOrder: 0 },
+      { id: 2, imagePath: SIDE, isCover: false, sortOrder: 1 },
+    ],
+    translations: {
+      zh: { name: '新品拉手', description: '' },
+      en: { name: 'New handle', description: '' },
+    },
+    seriesTranslations: {},
+  };
+}
+
+beforeEach(() => {
+  getAdminProductByIdMock.mockReset().mockResolvedValue({
+    success: true,
+    data: productWithStructuredImages(),
+  });
+  updateProductMock.mockReset().mockResolvedValue({ success: true, data: null });
+});
+
+afterEach(cleanup);
+
+async function openForm() {
+  render(<AdminEditProduct />);
+  await waitFor(() => expect(screen.getByRole('button', { name: '保存修改' })).toBeDefined());
+  await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 / })).toHaveLength(2));
+}
+
+describe('编辑产品：已有 productImages、用户没改图', () => {
+  it('提交的 imagePaths 是这些地址（封面在前），不写回旧列 imagePath', async () => {
+    await openForm();
+    expect(screen.getByRole('img', { name: '图片 1' }).getAttribute('src')).toBe(COVER);
+    expect(screen.getByRole('img', { name: '图片 2' }).getAttribute('src')).toBe(SIDE);
+
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    const payload = updateProductMock.mock.calls[0]![1] as ProductUpdateRequest;
+    expect(payload.imagePaths).toEqual([COVER, SIDE]);
+    expect(payload.imagePath).toBeUndefined();
+  });
+
+  it('表单里删光再保存，imagePaths 仍是空数组（清空语义保留）', async () => {
+    await openForm();
+    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
+    await waitFor(() => expect(screen.queryByRole('img', { name: /^图片 / })).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    const payload = updateProductMock.mock.calls[0]![1] as ProductUpdateRequest;
+    expect(payload.imagePaths).toEqual([]);
+  });
+});
