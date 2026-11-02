@@ -36,11 +36,15 @@ import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.service.translation.ProductTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
+import com.klearvoy.util.AliOssUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -70,6 +74,15 @@ public class ProductService {
     private final SurfaceFinishRepository surfaceFinishRepository;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
+    /**
+     * 公共桶虚拟主机 {@code {bucket}.{endpoint}}，与 {@link AliOssUtil#upload} 拼进 fileUrl 的是同一形态。
+     * 彻底清除只把这个 host（以及没有 host 的相对键）当成公共桶对象；私有桶不参与——产品图不进私有桶，
+     * 删除走的也是公共桶，认错 host 会把同名对象从公共桶删掉。
+     */
+    @Value("${aliyun.oss.bucket-name}")
+    private String ossBucketName;
+    @Value("${aliyun.oss.endpoint}")
+    private String ossEndpoint;
     /**
      * 只读查询与响应映射（含装配链）已抽到 {@link ProductQueryService}。
      * <p>依赖方向恒为 ProductService → ProductQueryService：装配链是读写共用（写路径落库后也要回响应），
@@ -580,7 +593,8 @@ public class ProductService {
      *
      * <p>复制产品与原产品共用 OSS 对象（只复制路径，不做真拷贝）。某个 key 规范化后仍出现在
      * 其它产品的 {@code product_images} 里就跳过该对象。两边同时 purge 时各自都能看见对方，
-     * 于是都跳过——最坏留下孤儿对象，不会把还在用的图删掉。
+     * 于是都跳过——最坏留下孤儿对象，不会把还在用的图删掉。对不上本桶 host 的 URL 两边都不参与：
+     * 既不拿去删，也不算「还被引用」。
      *
      * <p>子行（翻译/变体/材质/表面处理/图片）靠 V24 起的 {@code ON DELETE CASCADE} 跟随；
      * 为兼容测试环境的 H2（{@code ddl-auto} 不生成 CASCADE），仍显式删除，保证 prod/test 一致。
@@ -620,8 +634,8 @@ public class ProductService {
     }
 
     /**
-     * 其它产品 {@code product_images} 里出现过的对象键（已规范化）。
-     * 路径原样取出后走 {@link #toObjectKey}，与即将删除的 key 同一套规则。
+     * 其它产品 {@code product_images} 里出现过的本桶对象键。
+     * 路径原样取出后走 {@link #toObjectKey}，与即将删除的 key 同一套规则；外链不会变成「仍被引用」。
      */
     private Set<String> objectKeysReferencedByOthers(Long productId) {
         Set<String> referenced = new HashSet<>();
@@ -635,7 +649,7 @@ public class ProductService {
     }
 
     /**
-     * 收集产品所有图片的 OSS 对象键（兼容完整 URL 与相对路径）。
+     * 收集产品图片里属于公共桶的对象键（本桶 URL 与相对路径）。
      *
      * <p><b>V22 起从 {@code product_images} 取，不再读旧列</b>。此前读 {@code image_path} /
      * {@code image_paths}，而应用层已改为只写新表 ⇒ 继续读旧列会**永远收集到空集**，
@@ -660,22 +674,101 @@ public class ProductService {
     }
 
     /**
-     * 把 {@code product_images.image_path} 收成 OSS 对象键。
+     * 把 {@code product_images.image_path} 收成公共桶对象键。没有本桶对象则返回 null。
      *
-     * <p>完整 URL 去掉 scheme 与 host，只留路径；相对路径只 trim。没有路径则返回 null。
-     * 删除与「是否仍被引用」必须走同一函数，否则同一对象的 URL 和相对路径会被当成两个键。
+     * <p>删除与「是否仍被引用」必须走同一函数，否则同一对象的 URL 和相对路径会被当成两个键。
      */
-    private static String toObjectKey(String reference) {
+    private String toObjectKey(String reference) {
+        return toPublicBucketObjectKey(reference, ossBucketName, ossEndpoint);
+    }
+
+    /**
+     * 只承认两类路径是公共桶对象：
+     *
+     * <ul>
+     *   <li>没有 host 的相对键（历史数据，以及复制产品原样抄过来的路径——复制不做 OSS 真拷贝）；</li>
+     *   <li>host 正好是配置的公共桶虚拟主机 {@code {bucket}.{endpoint}} 的 http(s) URL。
+     *       查询串和 fragment 不是对象键（图片处理参数不能把同一个对象拆成两个键）。</li>
+     * </ul>
+     *
+     * <p>以前只要看见 {@code ://} 就剥掉 scheme 和 host。于是外链
+     * {@code https://example.com/images/avatar/} 后面接一条真实 key，会到公共桶删掉同名对象；
+     * 反过来，一条无关 URL 只要路径相同，就会让真图看起来「仍被引用」而删不掉。
+     * host 对不上（别的桶、别的域名、CDN、占位符桶名）就当这条路径不存在。
+     */
+    static String toPublicBucketObjectKey(String reference, String bucketName, String endpoint) {
         if (reference == null || reference.isBlank()) {
             return null;
         }
         String ref = reference.trim();
-        int scheme = ref.indexOf("://");
-        if (scheme >= 0) {
-            int slash = ref.indexOf('/', scheme + 3);
-            ref = slash >= 0 ? ref.substring(slash + 1) : "";
+        if (!hasHost(ref)) {
+            return ref;
         }
-        return ref.isEmpty() ? null : ref;
+        final URI uri;
+        try {
+            uri = new URI(ref);
+        } catch (URISyntaxException ex) {
+            return null;
+        }
+        String scheme = uri.getScheme();
+        if (scheme != null && !scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")) {
+            return null;
+        }
+        String host = uri.getHost();
+        String expected = publicBucketHost(bucketName, endpoint);
+        if (host == null || expected == null || !stripTrailingDot(host).equalsIgnoreCase(expected)) {
+            return null;
+        }
+        String path = uri.getPath();
+        if (path == null || path.isBlank() || "/".equals(path)) {
+            return null;
+        }
+        String key = path.charAt(0) == '/' ? path.substring(1) : path;
+        return key.isEmpty() ? null : key;
+    }
+
+    private static boolean hasHost(String ref) {
+        return ref.startsWith("//") || ref.indexOf("://") >= 0;
+    }
+
+    /**
+     * 配置里的公共桶 host。桶名或 endpoint 是空的、未解析的 {@code ${...}}、或 {@code your-} 占位符时返回 null
+     * ——这时候认不出「本桶」，绝对 URL 一律不当成对象键（相对键仍按原样）。
+     */
+    static String publicBucketHost(String bucketName, String endpoint) {
+        String bucket = bucketName == null ? "" : bucketName.trim();
+        String host = endpointHost(endpoint);
+        if (!AliOssUtil.isUsableValue(bucket) || !AliOssUtil.isUsableValue(host)) {
+            return null;
+        }
+        return bucket + "." + host;
+    }
+
+    private static String endpointHost(String endpoint) {
+        if (endpoint == null) {
+            return "";
+        }
+        String value = endpoint.trim();
+        int scheme = value.indexOf("://");
+        if (scheme >= 0) {
+            value = value.substring(scheme + 3);
+        }
+        int slash = value.indexOf('/');
+        if (slash >= 0) {
+            value = value.substring(0, slash);
+        }
+        int colon = value.lastIndexOf(':');
+        if (colon > 0 && value.substring(colon + 1).chars().allMatch(Character::isDigit)) {
+            value = value.substring(0, colon);
+        }
+        return stripTrailingDot(value);
+    }
+
+    private static String stripTrailingDot(String host) {
+        if (host.endsWith(".")) {
+            return host.substring(0, host.length() - 1);
+        }
+        return host;
     }
 
     /**
