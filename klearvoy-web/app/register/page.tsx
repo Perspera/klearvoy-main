@@ -31,7 +31,8 @@ export default function RegisterPage() {
     if (!fd.email.trim()) e.email = t('auth.emailRequired');
     else if (!isEmail(fd.email)) e.email = t('auth.emailInvalid');
     if (!fd.password) e.password = t('auth.passwordRequired');
-    else if (fd.password.length < 6) e.password = t('auth.passwordTooShort');
+    // 与 RegisterRequest @Size(min = 12) 对齐；7–11 位在表单拦截，避免只看到后端 VALIDATION_ERROR
+    else if (fd.password.length < 12) e.password = t('auth.passwordTooShort');
     if (!fd.confirmPassword) e.confirmPassword = t('auth.confirmPasswordRequired');
     else if (fd.password !== fd.confirmPassword) e.confirmPassword = t('auth.passwordMismatch');
     if (!fd.company.trim()) e.company = t('auth.companyRequired');
