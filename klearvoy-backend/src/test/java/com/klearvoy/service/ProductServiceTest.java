@@ -336,6 +336,10 @@ public class ProductServiceTest {
         translations.put("zh", tr("铰链", "中文正文描述"));
         translations.put("en", tr("Hinge", "English body description"));
         req.setTranslations(translations);
+        // 创建路径要求至少一个变体（否则留下没有 SKU 的 SPU）。
+        ProductVariantRequest variant = new ProductVariantRequest();
+        variant.setSizeText("2.4M");
+        req.setVariants(List.of(variant));
 
         productService.createProduct(req);
 
@@ -673,7 +677,7 @@ public class ProductServiceTest {
         return finish;
     }
 
-    /** 建产品的最小合法请求（zh+en 名称、系列、创建人齐全）。 */
+    /** 建产品的最小合法请求（zh+en 名称、系列、创建人、一个变体齐全）。 */
     private ProductCreateRequest baseCreateRequest(String companyCode) {
         ProductCreateRequest req = new ProductCreateRequest();
         req.setCompanyCode(companyCode);
@@ -685,6 +689,9 @@ public class ProductServiceTest {
         translations.put("zh", tr("铰链", null));
         translations.put("en", tr("Hinge", null));
         req.setTranslations(translations);
+        ProductVariantRequest variant = new ProductVariantRequest();
+        variant.setSizeText("2.4M");
+        req.setVariants(new ArrayList<>(List.of(variant)));
         return req;
     }
 
@@ -890,6 +897,64 @@ public class ProductServiceTest {
         ProductUpdateRequest req = new ProductUpdateRequest();
         req.setVersion(0L);
         req.setVariants(List.of());
+
+        assertThrows(BusinessException.class, () -> productService.updateProduct(1L, req));
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
+    @DisplayName("创建产品：variants 缺失 → 400 语义拒绝，且不落任何产品行")
+    void createProduct_missingVariantsRejectedBeforeSave() {
+        when(productRepository.existsByCompanyCode("ML-NO-VAR")).thenReturn(false);
+
+        ProductCreateRequest req = baseCreateRequest("ML-NO-VAR");
+        req.setVariants(null);
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> productService.createProduct(req));
+        assertTrue(ex.getMessage().contains("变体"), "错误文案必须说明缺少变体，实际：" + ex.getMessage());
+        verify(productRepository, never()).save(any(Product.class));
+        verify(productVariantRepository, never()).save(any(ProductVariant.class));
+    }
+
+    @Test
+    @DisplayName("创建产品：variants 空数组 → 拒绝，不落零变体 SPU")
+    void createProduct_emptyVariantsRejectedBeforeSave() {
+        when(productRepository.existsByCompanyCode("ML-EMPTY-VAR")).thenReturn(false);
+
+        ProductCreateRequest req = baseCreateRequest("ML-EMPTY-VAR");
+        req.setVariants(List.of());
+
+        assertThrows(BusinessException.class, () -> productService.createProduct(req));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("创建产品：variants 只有 null 项 → 过滤后为空，同样拒绝")
+    void createProduct_nullOnlyVariantsRejectedBeforeSave() {
+        when(productRepository.existsByCompanyCode("ML-NULL-VAR")).thenReturn(false);
+
+        ProductCreateRequest req = baseCreateRequest("ML-NULL-VAR");
+        req.setVariants(Arrays.asList((ProductVariantRequest) null));
+
+        assertThrows(BusinessException.class, () -> productService.createProduct(req));
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：variants 只有 null 项 → 先校验后删除，旧变体不会被删空")
+    void updateProduct_nullOnlyVariantListRejectedBeforeDelete() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        // updateProduct 在 replaceVariants 之前还会调 replaceImages，那里要用 save 的返回值；
+        // 不 stub 会先抛 NPE，掩盖本用例真正要断言的 BusinessException。
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setVariants(Arrays.asList((ProductVariantRequest) null));
 
         assertThrows(BusinessException.class, () -> productService.updateProduct(1L, req));
         verify(productVariantRepository, never()).deleteByProductId(anyLong());

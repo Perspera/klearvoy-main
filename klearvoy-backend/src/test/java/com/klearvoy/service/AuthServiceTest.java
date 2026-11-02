@@ -251,21 +251,21 @@ public class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("OP-51：IP 未超限但该账号已被锁定 → 同样拦截，且账号键做了归一化")
+    @DisplayName("OP-51：IP 未超限但该账号仍在递增延迟中 → 同样拦截，且账号键做了归一化")
     void login_accountLockedOut_throwsRateLimit() {
         LoginRequest req = new LoginRequest();
         req.setEmail("  A@Example.com ");
         req.setPassword("pw");
         when(rateLimiter.checkAllowed("ip:unknown")).thenReturn(0L);
-        when(rateLimiter.checkAllowed("account:a@example.com")).thenReturn(120L);
+        when(rateLimiter.checkAccountAllowed("account:a@example.com")).thenReturn(120L);
 
         assertThrows(RateLimitException.class, () -> service().login(req));
-        verify(rateLimiter).checkAllowed("account:a@example.com");
+        verify(rateLimiter).checkAccountAllowed("account:a@example.com");
         verifyNoInteractions(authenticationManager);
     }
 
     @Test
-    @DisplayName("OP-51：凭据错误时 IP 与账号两个维度都要计数")
+    @DisplayName("OP-51：凭据错误时 IP 走硬锁计数、账号走递增延迟计数")
     void login_badCredentials_recordsBothDimensions() {
         LoginRequest req = new LoginRequest();
         req.setEmail("a@example.com");
@@ -277,7 +277,7 @@ public class AuthServiceTest {
         assertThrows(BadCredentialsException.class, () -> service().login(req));
 
         verify(rateLimiter).recordFailure("ip:unknown");
-        verify(rateLimiter).recordFailure("account:a@example.com");
+        verify(rateLimiter).recordAccountFailure("account:a@example.com");
     }
 
     @Test
@@ -295,7 +295,7 @@ public class AuthServiceTest {
         assertFalse(ex.getMessage().toLowerCase(java.util.Locale.ROOT).contains("disabled"),
                 "异常信息不得带出未启用");
         verify(rateLimiter).recordFailure("ip:unknown");
-        verify(rateLimiter).recordFailure("account:a@example.com");
+        verify(rateLimiter).recordAccountFailure("account:a@example.com");
         verify(rateLimiter, never()).clear(anyString());
         verifyNoInteractions(jwtUtils);
     }
@@ -317,7 +317,7 @@ public class AuthServiceTest {
         assertThrows(BadCredentialsException.class, () -> service().login(cjk));
 
         verify(rateLimiter, times(2)).recordFailure("ip:unknown");
-        verify(rateLimiter, times(2)).recordFailure("account:a@example.com");
+        verify(rateLimiter, times(2)).recordAccountFailure("account:a@example.com");
         verifyNoInteractions(authenticationManager);
     }
 
@@ -332,6 +332,7 @@ public class AuthServiceTest {
         assertThrows(RateLimitException.class, () -> service().login(req));
 
         verify(rateLimiter, never()).recordFailure(anyString());
+        verify(rateLimiter, never()).recordAccountFailure(anyString());
         verifyNoInteractions(authenticationManager);
     }
 

@@ -15,8 +15,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -134,5 +140,65 @@ public class ContactServiceTest {
 
         assertEquals(1, page.getTotalElements());
         assertEquals("张三", page.getContent().get(0).getName());
+    }
+
+    // ==================== CSV 导出：分块 + 行数上限 ====================
+
+    @Test
+    @DisplayName("导出：逐块查询、逐行写出，不再 findAll 整表进堆")
+    void exportContacts_streamsRowsInChunks() throws Exception {
+        Contact a = exportedContact(1L, "a@example.com", LocalDateTime.of(2026, 1, 2, 0, 0));
+        Contact b = exportedContact(2L, "b@example.com", LocalDateTime.of(2026, 1, 1, 0, 0));
+        when(contactRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(a, b), PageRequest.of(0, 200), 2));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportContactsCsv(out);
+        String csv = out.toString(StandardCharsets.UTF_8);
+
+        assertTrue(csv.startsWith("姓名,邮箱,电话,公司,主题,留言,状态,提交时间"),
+                "CSV 首行必须是表头，实际：" + csv.substring(0, Math.min(40, csv.length())));
+        assertTrue(csv.contains("a@example.com"));
+        assertTrue(csv.contains("b@example.com"));
+        assertFalse(csv.contains("# 已截断"), "未触顶时不应出现截断提示");
+
+        // 分页必须是小块 + 稳定排序（带 id 兜底），否则长表导出会一次加载全部记录或翻页漏行。
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(contactRepository).findAll(captor.capture());
+        assertEquals(0, captor.getValue().getPageNumber());
+        assertEquals(200, captor.getValue().getPageSize());
+        assertEquals(Sort.by(Sort.Direction.DESC, "createdAt", "id"), captor.getValue().getSort());
+    }
+
+    @Test
+    @DisplayName("导出：达到行数上限时截断，并在 CSV 末尾显式提示（不静默截断）")
+    void exportContacts_truncatesAtLimitWithExplicitNotice() throws Exception {
+        List<Contact> rows = new ArrayList<>();
+        for (int i = 0; i < ContactService.CSV_EXPORT_MAX_ROWS; i++) {
+            rows.add(exportedContact((long) i, "user" + i + "@example.com", LocalDateTime.of(2026, 1, 1, 0, 0)));
+        }
+        long total = ContactService.CSV_EXPORT_MAX_ROWS + 1L;
+        when(contactRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(rows, PageRequest.of(0, 200), total));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportContactsCsv(out);
+        String csv = out.toString(StandardCharsets.UTF_8);
+
+        assertTrue(csv.contains("# 已截断"), "触顶时必须显式提示，不能静默截断");
+        assertTrue(csv.contains("共 " + total + " 行"), "提示里应给出真实总行数，实际：" + csv.substring(csv.length() - 80));
+        // 表头 1 行 + 上限 5000 行 + 截断提示 1 行
+        assertEquals(ContactService.CSV_EXPORT_MAX_ROWS + 2L, csv.lines().count());
+    }
+
+    private Contact exportedContact(Long id, String email, LocalDateTime createdAt) {
+        Contact c = new Contact();
+        c.setId(id);
+        c.setName("张三");
+        c.setEmail(email);
+        c.setMessage("留言,含逗号与\"引号\"");
+        c.setStatus("PENDING");
+        c.setCreatedAt(createdAt);
+        return c;
     }
 }

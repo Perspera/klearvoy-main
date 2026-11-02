@@ -203,15 +203,17 @@ public class AuthService {
         String ipKey = IP_KEY_PREFIX + getClientIp();
         String accountKey = accountKey(request.getEmail());
 
-        // OP-51：IP + 账号双维度计数。只按 IP 计数的缺口是：攻击者用代理池对**同一个账号**
-        // 慢速撞库，每个 IP 都不到阈值。账号维度 5 次失败同样锁 15 分钟——会短暂影响该账号
-        // 本人，属有意取舍（先挡撞库；锁定期短，且管理员可代重置密码）。
-        long lockoutSeconds = rateLimiter.checkAllowed(ipKey);
-        if (lockoutSeconds == 0 && accountKey != null) {
-            lockoutSeconds = rateLimiter.checkAllowed(accountKey);
+        // OP-51：IP + 账号双维度计数，但两个维度的处罚**不同**：
+        //   · IP 维度仍是 5 次失败 → 15 分钟硬锁（IP 由攻击者自己选择，锁它不伤及他人）；
+        //   · 账号维度改为递增延迟（30s 起、封顶 5 分钟），登录成功清零。账号属于受害者——
+        //     若 5 次错密码就锁死该邮箱 15 分钟，任何未登录的第三方都能定向拒绝服务。
+        long ipLockSeconds = rateLimiter.checkAllowed(ipKey);
+        if (ipLockSeconds > 0) {
+            throw new RateLimitException("IP 登录失败次数过多，请稍后重试", ipLockSeconds);
         }
-        if (lockoutSeconds > 0) {
-            throw new RateLimitException("请求过于频繁，请稍后重试", lockoutSeconds);
+        long accountDelaySeconds = accountKey != null ? rateLimiter.checkAccountAllowed(accountKey) : 0;
+        if (accountDelaySeconds > 0) {
+            throw new RateLimitException("该账号登录尝试过于频繁，请稍后重试", accountDelaySeconds);
         }
 
         try {
@@ -259,10 +261,14 @@ public class AuthService {
         }
     }
 
+    /**
+     * 记录一次登录失败：IP 走硬锁，账号走递增延迟（见 {@link LoginRateLimiter#recordAccountFailure}）。
+     * 两者都必须计数——只记 IP 的缺口是代理池慢速撞库，只记账号的缺口是同一 IP 横向喷洒。
+     */
     private void recordLoginFailure(String ipKey, String accountKey) {
         rateLimiter.recordFailure(ipKey);
         if (accountKey != null) {
-            rateLimiter.recordFailure(accountKey);
+            rateLimiter.recordAccountFailure(accountKey);
         }
     }
 

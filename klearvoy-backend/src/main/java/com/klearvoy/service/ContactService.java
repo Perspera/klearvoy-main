@@ -8,12 +8,12 @@ import com.klearvoy.dto.response.ContactResponse;
 import com.klearvoy.entity.Contact;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ContactRepository;
+import com.klearvoy.util.Csv;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,10 +100,73 @@ public class ContactService {
         return contacts.map(ContactResponse::fromEntity);
     }
 
-    public List<ContactResponse> getAllContactsForExport() {
-        return contactRepository.findAll(Sort.by("createdAt").descending()).stream()
-                .map(ContactResponse::fromEntity)
-                .collect(java.util.stream.Collectors.toList());
+    /**
+     * 单次导出的行数上限：与产品导出同一口径（{@code ProductQueryService.CSV_EXPORT_MAX_ROWS}）。
+     * 超出时在 CSV 末尾追加提示，不静默截断。
+     */
+    public static final int CSV_EXPORT_MAX_ROWS = 5000;
+
+    /** 导出分块大小：每块一次查询、逐行写出，常驻内存只与块大小有关，不再整表进堆。 */
+    private static final int CSV_EXPORT_CHUNK = 200;
+
+    /**
+     * 联系表单 CSV 导出。
+     *
+     * <p><b>为什么分块</b>：此前走 {@code findAll(...)} 一次性把整表读进堆再整体转成 DTO，
+     * 留言表长起来后一次导出就是一次全表加载，响应体也没有上限。现在按
+     * {@link StableSort} 的分页逐块取、逐块写出，内存占用与块大小相关。
+     *
+     * <p><b>为什么要行数上限</b>：分块解决的是内存，不是"一次导出多少行"。触顶时**不静默截断**：
+     * 在文件末尾追加一行 {@code #} 开头的提示（下载走浏览器，响应头运营看不到，而 Excel 里的文件
+     * 他们看得到），同时记 WARN 日志供运维观察。
+     */
+    public void exportContactsCsv(java.io.OutputStream outputStream) throws java.io.IOException {
+        java.io.PrintWriter writer = new java.io.PrintWriter(
+                new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
+
+        writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");
+
+        int written = 0;
+        long total = 0;
+        for (int pageIndex = 0; written < CSV_EXPORT_MAX_ROWS; pageIndex++) {
+            Pageable pageable = PageRequest.of(pageIndex, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
+            Page<Contact> page = contactRepository.findAll(pageable);
+            if (pageIndex == 0) {
+                // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
+                total = page.getTotalElements();
+            }
+            List<Contact> chunk = page.getContent();
+            if (chunk.isEmpty()) {
+                break;
+            }
+            for (Contact c : chunk) {
+                if (written >= CSV_EXPORT_MAX_ROWS) {
+                    break;
+                }
+                writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
+                        Csv.escape(c.getName()),
+                        Csv.escape(c.getEmail()),
+                        Csv.escape(c.getPhone() != null ? c.getPhone() : ""),
+                        Csv.escape(c.getCompany() != null ? c.getCompany() : ""),
+                        Csv.escape(c.getSubject() != null ? c.getSubject() : ""),
+                        Csv.escape(c.getMessage()),
+                        Csv.escape(c.getStatus()),
+                        c.getCreatedAt() != null ? c.getCreatedAt().toString() : "");
+                written++;
+            }
+            if (chunk.size() < CSV_EXPORT_CHUNK) {
+                break; // 最后一个不满块：再翻也是空页
+            }
+        }
+
+        if (total > written) {
+            // 不静默截断：提示必须落在文件里。以 '#' 开头且不含半角逗号，不会被误读成一条记录。
+            writer.printf("# 已截断：本文件只含前 %d 行（共 %d 行）。请按状态筛选或分批导出。%n",
+                    CSV_EXPORT_MAX_ROWS, total);
+            log.warn("联系表单 CSV 导出触顶截断：已导出 {} 行，共 {} 行（上限 {}）",
+                    written, total, CSV_EXPORT_MAX_ROWS);
+        }
+        writer.flush();
     }
 
     /** 当前登录用户 id；无认证上下文（定时任务、脚本）时返回 null。 */
