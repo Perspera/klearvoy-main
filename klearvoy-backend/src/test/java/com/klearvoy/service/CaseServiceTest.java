@@ -427,4 +427,76 @@ class CaseServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service.delete(404L));
         verify(repository, never()).deleteById(anyLong());
     }
+
+    @Test
+    @DisplayName("再次删除已软删记录：幂等，不重复写 DELETE 日志")
+    void deleteAlreadyDeletedIsIdempotent() {
+        CaseEntity entity = caseEntity(1L, "PUBLISHED");
+        entity.setDeletedAt(java.time.LocalDateTime.now());
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+
+        service.delete(1L);
+
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    // ==================== 已删除 / 恢复 ====================
+
+    @Test
+    @DisplayName("已删除列表只含软删行，按 deletedAt 倒序，不走主列表查询")
+    void getDeletedListsOnlySoftDeletedNewestFirst() {
+        CaseEntity entity = caseEntity(1L, "PUBLISHED");
+        entity.setDeletedAt(java.time.LocalDateTime.now());
+        when(repository.findAllByDeletedAtIsNotNull(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 10), 1));
+        when(translationRepository.findByCaseIdIn(any())).thenReturn(new ArrayList<>());
+
+        Page<CaseResponse> page = service.getDeleted(0, 10);
+
+        assertEquals(1, page.getTotalElements());
+        assertEquals(1L, page.getContent().get(0).getId());
+        verify(repository).findAllByDeletedAtIsNotNull(argThat((Pageable p) ->
+                p.getSort().getOrderFor("deletedAt") != null
+                        && p.getSort().getOrderFor("deletedAt").isDescending()));
+        verify(repository, never()).findAllByDeletedAtIsNull(any(Pageable.class));
+        verify(repository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("恢复：清空 deletedAt，保留发布状态与译文，记一条 RESTORE")
+    void restoreClearsDeletedAtAndLogs() {
+        CaseEntity entity = caseEntity(1L, "PUBLISHED");
+        entity.setDeletedAt(java.time.LocalDateTime.now());
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+
+        service.restore(1L);
+
+        assertNull(entity.getDeletedAt(), "恢复必须把 deletedAt 置空");
+        assertEquals("PUBLISHED", entity.getStatus(), "恢复不得改发布状态");
+        verify(translationRepository, never()).deleteByCaseId(anyLong());
+        verify(repository, never()).deleteById(anyLong());
+        verify(logService).logAfterCommit(eq("RESTORE"), eq("CASE"), eq(1L), isNull(), anyString());
+    }
+
+    @Test
+    @DisplayName("恢复未删除的记录：幂等，不重复写日志")
+    void restoreWhenActiveIsIdempotent() {
+        CaseEntity entity = caseEntity(1L, "DRAFT");
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+
+        service.restore(1L);
+
+        assertNull(entity.getDeletedAt());
+        assertEquals("DRAFT", entity.getStatus(), "恢复不得改发布状态");
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("恢复不存在的 id → ResourceNotFoundException，且不写日志")
+    void restoreMissingThrows() {
+        when(repository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.restore(404L));
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
 }

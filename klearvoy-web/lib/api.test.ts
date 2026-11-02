@@ -326,6 +326,34 @@ describe('产品回收站客户端', () => {
     expect(init.method).toBe('POST');
   });
 
+  it('新闻已删除列表走 GET /api/admin/news/deleted，恢复走 POST restore', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(page));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient } = await loadApi();
+    await apiClient.getDeletedNews(1, 10);
+    await apiClient.restoreNews(42);
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`${LOCAL_BASE}/api/admin/news/deleted?page=1&size=10`);
+    expect(fetchMock.mock.calls[0]![1].method).toBe('GET');
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(`${LOCAL_BASE}/api/admin/news/42/restore`);
+    expect(fetchMock.mock.calls[1]![1].method).toBe('POST');
+  });
+
+  it('案例已删除列表走 GET /api/admin/cases/deleted，恢复走 POST restore', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(page));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { apiClient } = await loadApi();
+    await apiClient.getDeletedCases(1, 10);
+    await apiClient.restoreCase(42);
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`${LOCAL_BASE}/api/admin/cases/deleted?page=1&size=10`);
+    expect(fetchMock.mock.calls[0]![1].method).toBe('GET');
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(`${LOCAL_BASE}/api/admin/cases/42/restore`);
+    expect(fetchMock.mock.calls[1]![1].method).toBe('POST');
+  });
+
   it('彻底清除带 confirm=true（后端拒绝不带确认的清除）', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ success: true, data: null }));
     vi.stubGlobal('fetch', fetchMock);

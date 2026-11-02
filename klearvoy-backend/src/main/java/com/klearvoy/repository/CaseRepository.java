@@ -21,6 +21,14 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
     Page<CaseEntity> findAllByDeletedAtIsNull(Pageable pageable);
 
     /**
+     * 管理端「已删除」列表：只含已软删除的记录。排序由调用方的 {@code StableSort} 传入。
+     *
+     * <p>不要加 status 或其它过滤——已删除视图要能找到任何状态的已删行。
+     */
+    @Query("SELECT c FROM CaseEntity c WHERE c.deletedAt IS NOT NULL")
+    Page<CaseEntity> findAllByDeletedAtIsNotNull(Pageable pageable);
+
+    /**
      * 公开读分页（B13）：已发布案例，按"展示序"翻页。
      *
      * <p><b>为什么方法名里不写 {@code OrderBy}</b>：排序由调用方经 {@code StableSort} 传入
