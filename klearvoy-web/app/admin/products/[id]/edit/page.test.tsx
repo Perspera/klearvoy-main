@@ -108,6 +108,14 @@ async function openForm() {
   await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 / })).toHaveLength(2));
 }
 
+describe('编辑产品：状态下拉', () => {
+  it('状态下拉只有正常、测试中、停产', async () => {
+    await openForm();
+    const select = document.querySelector('select[name="status"]') as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(['正常', '测试中', '停产']);
+  });
+});
+
 describe('编辑产品：已有 productImages、用户没改图', () => {
   it('提交的 imagePaths 是这些地址（封面在前），不写回旧列 imagePath', async () => {
     await openForm();
