@@ -14,11 +14,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +56,9 @@ class TranslationSettingsServiceTest {
     private TranslationProvider provider;
     private Path settingsFile;
     private TranslationSettingsService service;
+    private final Map<String, InetAddress[]> scriptedDns = new HashMap<>();
+    private final Set<String> unresolvable = new HashSet<>();
+    private int dnsLookups;
 
     @BeforeEach
     void setUp() {
@@ -59,7 +67,32 @@ class TranslationSettingsServiceTest {
         provider = mock(TranslationProvider.class);
         when(provider.name()).thenReturn("openai-compatible");
         settingsFile = tempDir.resolve("config").resolve("translation.env");
+        scriptedDns.clear();
+        unresolvable.clear();
+        dnsLookups = 0;
         service = new TranslationSettingsService(properties, provider, logService, settingsFile.toString());
+        service.useHostResolver(this::resolveHost);
+    }
+
+    /** 默认把任意主机解析到 1.1.1.1，让「保存 DeepSeek 地址」不必访问网络。 */
+    private InetAddress[] resolveHost(String host) throws UnknownHostException {
+        dnsLookups++;
+        if (unresolvable.contains(host)) {
+            throw new UnknownHostException(host);
+        }
+        InetAddress[] scripted = scriptedDns.get(host);
+        if (scripted != null) {
+            return scripted;
+        }
+        return new InetAddress[] {InetAddress.getByName("1.1.1.1")};
+    }
+
+    private static InetAddress addr(String literal) {
+        try {
+            return InetAddress.getByName(literal);
+        } catch (UnknownHostException e) {
+            throw new AssertionError(e);
+        }
     }
 
     // ───────────────────────── 写盘 + 立即生效 ─────────────────────────
@@ -189,13 +222,104 @@ class TranslationSettingsServiceTest {
     }
 
     @Test
-    @DisplayName("baseUrl 不是 http(s) 开头 → 400")
+    @DisplayName("baseUrl 不是 https 开头 → 400，且不改内存、不写文件")
     void baseUrlWithoutSchemeRejected() {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> service.update(new TranslationConfigRequest(
                         true, KEY, null, null, "api.deepseek.com/v1")));
 
-        assertTrue(ex.getMessage().contains("http"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("https"), ex.getMessage());
+        assertFalse(properties.isEnabled(), "被拒绝时不得改动内存");
+        assertFalse(Files.exists(settingsFile), "被拒绝时不得写文件");
+    }
+
+    @Test
+    @DisplayName("明文 http、回环、元数据、内网字面量不能保存")
+    void privateAndHttpBaseUrlsRejectedOnSave() {
+        assertBaseUrlRejected("http://127.0.0.1");
+        assertBaseUrlRejected("http://169.254.169.254/latest/meta-data");
+        assertBaseUrlRejected("https://127.0.0.1/v1");
+        assertBaseUrlRejected("https://169.254.169.254/latest/meta-data");
+        assertBaseUrlRejected("https://10.0.0.8/v1");
+        assertBaseUrlRejected("https://192.168.1.1/v1");
+        assertBaseUrlRejected("https://100.100.100.200/latest/meta-data");
+        assertBaseUrlRejected("https://[::1]/v1");
+        assertBaseUrlRejected("https://metadata.google.internal/computeMetadata/v1");
+        assertEquals(0, dnsLookups, "字面量和危险名字不应触发 DNS");
+    }
+
+    @Test
+    @DisplayName("域名解析到元数据地址时不能保存，文件与内存都保持原样")
+    void hostnameResolvingToMetadataRejectedOnSave() {
+        scriptedDns.put("rebind.example", new InetAddress[] {addr("169.254.169.254")});
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.update(new TranslationConfigRequest(
+                        true, KEY, null, "deepseek-chat", "https://rebind.example/v1")));
+
+        assertTrue(ex.getMessage().contains("169.254.169.254"), ex.getMessage());
+        assertEquals("https://api.deepseek.com/v1", properties.getBaseUrl());
+        assertFalse(properties.isEnabled());
+        assertFalse(Files.exists(settingsFile));
+    }
+
+    @Test
+    @DisplayName("明文 http 在解析之前拒绝，即使这个名字会解析到公网")
+    void plainHttpRejectedBeforeDns() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.update(new TranslationConfigRequest(
+                        true, KEY, null, null, "http://api.deepseek.com/v1")));
+
+        assertTrue(ex.getMessage().contains("https"), ex.getMessage());
+        assertEquals(0, dnsLookups);
+        assertFalse(Files.exists(settingsFile));
+    }
+
+    @Test
+    @DisplayName("HTTPS 大写协议会被规范成 https，末尾斜杠仍去掉")
+    void httpsSchemeCanonicalized() {
+        service.update(new TranslationConfigRequest(true, KEY, null, null, "HTTPS://api.deepseek.com/v1///"));
+
+        assertEquals("https://api.deepseek.com/v1", properties.getBaseUrl());
+    }
+
+    @Test
+    @DisplayName("自检：已启用但 baseUrl 指向回环或元数据 → 不调用 provider")
+    void testConnectionDoesNotCallProviderForPrivateBaseUrl() {
+        properties.setEnabled(true);
+        properties.setApiKey(KEY);
+        properties.setBaseUrl("https://169.254.169.254/latest/meta-data");
+
+        TranslationConfigTestResponse response = service.testConnection();
+
+        assertFalse(response.isOk());
+        assertTrue(response.getMessage().contains("已拒绝"), response.getMessage());
+        verify(provider, never()).translate(any());
+    }
+
+    @Test
+    @DisplayName("自检：域名解析到内网 → 不把已存 key 发出去")
+    void testConnectionDoesNotCallProviderWhenDnsIsPrivate() {
+        properties.setEnabled(true);
+        properties.setApiKey(KEY);
+        properties.setBaseUrl("https://rebind.example/v1");
+        scriptedDns.put("rebind.example", new InetAddress[] {addr("10.2.0.1"), addr("1.1.1.1")});
+
+        TranslationConfigTestResponse response = service.testConnection();
+
+        assertFalse(response.isOk());
+        assertTrue(response.getMessage().contains("10.2.0.1"), response.getMessage());
+        verify(provider, never()).translate(any());
+    }
+
+    private void assertBaseUrlRejected(String baseUrl) {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.update(new TranslationConfigRequest(true, KEY, null, null, baseUrl)),
+                baseUrl);
+        assertTrue(ex.getMessage().contains("已拒绝"), baseUrl + " → " + ex.getMessage());
+        assertEquals("https://api.deepseek.com/v1", properties.getBaseUrl(), baseUrl);
+        assertFalse(properties.isEnabled(), baseUrl);
+        assertFalse(Files.exists(settingsFile), baseUrl);
     }
 
     @Test
@@ -227,6 +351,45 @@ class TranslationSettingsServiceTest {
         assertEquals(KEY, properties.getApiKey());
         assertEquals("file-model", properties.getModel());
         assertEquals("file", service.snapshot().getApiKeySource());
+    }
+
+    @Test
+    @DisplayName("启动加载：文件或环境变量里的回环 / 明文 http / 元数据地址 → 拒绝启动，且不解析 DNS")
+    void loadRejectsObviousUnsafeBaseUrlWithoutDns() throws IOException {
+        service.useHostResolver(host -> {
+            throw new IllegalStateException("启动不应解析 DNS：" + host);
+        });
+        properties.setEnabled(false);
+        properties.setBaseUrl("http://127.0.0.1:11434");
+
+        IllegalStateException fromEnv = assertThrows(IllegalStateException.class, () -> service.load());
+        assertTrue(fromEnv.getMessage().contains("已拒绝"), fromEnv.getMessage());
+
+        properties.setBaseUrl("https://api.deepseek.com/v1");
+        Files.createDirectories(settingsFile.getParent());
+        Files.writeString(settingsFile,
+                "TRANSLATION_ENABLED=false\nTRANSLATION_BASE_URL=https://10.0.0.8\n",
+                StandardCharsets.UTF_8);
+
+        IllegalStateException fromFile = assertThrows(IllegalStateException.class, () -> service.load());
+        assertTrue(fromFile.getMessage().contains("已拒绝"), fromFile.getMessage());
+    }
+
+    @Test
+    @DisplayName("启动加载：公网 https 名字不查 DNS，直接采用")
+    void loadAcceptsPublicHttpsNameWithoutResolving() throws IOException {
+        service.useHostResolver(host -> {
+            throw new IllegalStateException("启动不应解析 DNS：" + host);
+        });
+        properties.setEnabled(false);
+        Files.createDirectories(settingsFile.getParent());
+        Files.writeString(settingsFile,
+                "TRANSLATION_ENABLED=false\nTRANSLATION_BASE_URL=https://api.deepseek.com/v1/\n",
+                StandardCharsets.UTF_8);
+
+        service.load();
+
+        assertEquals("https://api.deepseek.com/v1", properties.getBaseUrl());
     }
 
     @Test

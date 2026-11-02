@@ -57,6 +57,9 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     private final TranslationProperties properties;
     private final long initialBackoffMs;
     private final Duration timeout;
+    private final TranslationBaseUrlPolicy.HostResolver hostResolver;
+    /** 生产为 true。离线桩在 127.0.0.1 上说 HTTP，只能走 {@link #forOfflineStub}。 */
+    private final boolean enforceBaseUrlPolicy;
 
     /**
      * 当前 {@link RestClient} 与其 base URL。
@@ -70,18 +73,46 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     private volatile String restClientBaseUrl;
 
     public OpenAiCompatibleTranslationProvider(TranslationProperties properties) {
-        this(properties, DEFAULT_INITIAL_BACKOFF_MS);
+        this(properties, DEFAULT_INITIAL_BACKOFF_MS, TranslationBaseUrlPolicy.SYSTEM, true);
     }
 
     /**
      * 包级构造：允许测试把退避基数调到 ~0ms，避免"验证重试次数"的测试真的睡 500ms×n。
-     * 生产路径用 {@link #DEFAULT_INITIAL_BACKOFF_MS}。
+     * 仍然强制 baseUrl 策略。生产路径用 {@link #DEFAULT_INITIAL_BACKOFF_MS}。
      */
     OpenAiCompatibleTranslationProvider(TranslationProperties properties, long initialBackoffMs) {
+        this(properties, initialBackoffMs, TranslationBaseUrlPolicy.SYSTEM, true);
+    }
+
+    /**
+     * 离线桩专用：桩跑在 {@code http://127.0.0.1}，生产策略会在发出密钥之前拒绝。
+     * {@link TranslationProviderConfig} 不走这里。
+     */
+    static OpenAiCompatibleTranslationProvider forOfflineStub(
+            TranslationProperties properties, long initialBackoffMs) {
+        return new OpenAiCompatibleTranslationProvider(
+                properties, initialBackoffMs, TranslationBaseUrlPolicy.SYSTEM, false);
+    }
+
+    /** 单测注入解析器，证明出站前会看 DNS 结果，且拒绝时不会重试。 */
+    static OpenAiCompatibleTranslationProvider enforcing(
+            TranslationProperties properties,
+            long initialBackoffMs,
+            TranslationBaseUrlPolicy.HostResolver hostResolver) {
+        return new OpenAiCompatibleTranslationProvider(properties, initialBackoffMs, hostResolver, true);
+    }
+
+    private OpenAiCompatibleTranslationProvider(
+            TranslationProperties properties,
+            long initialBackoffMs,
+            TranslationBaseUrlPolicy.HostResolver hostResolver,
+            boolean enforceBaseUrlPolicy) {
         this.properties = properties;
         this.initialBackoffMs = Math.max(0L, initialBackoffMs);
         // 超时不在后台可改范围内（改它要连带改连接池），构造时定死即可。
         this.timeout = Duration.ofMillis(Math.max(1L, properties.getTimeoutMs()));
+        this.hostResolver = hostResolver == null ? TranslationBaseUrlPolicy.SYSTEM : hostResolver;
+        this.enforceBaseUrlPolicy = enforceBaseUrlPolicy;
     }
 
     /**
@@ -101,7 +132,11 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
         }
         synchronized (this) {
             if (this.restClient == null || !java.util.Objects.equals(currentBaseUrl, this.restClientBaseUrl)) {
-                HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
+                // 默认就是 NEVER；写死，避免以后改成跟随 302 时把 Bearer 带到元数据地址。
+                HttpClient httpClient = HttpClient.newBuilder()
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .connectTimeout(timeout)
+                        .build();
                 JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
                 factory.setReadTimeout(timeout);
                 this.restClient = RestClient.builder()
@@ -144,6 +179,11 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
 
     /** 单次 HTTP 调用 + 解析；可重试失败抛 {@link RetryableFailure}，不可重试失败直接抛异常。 */
     private TranslationResult doCall(String requestBody) {
+        // 每次尝试都重新解析：重试间隙域名若改指内网，不能沿用上一次的放行。
+        // BusinessException 不是 RetryableFailure，不会被重试循环吃掉。
+        if (enforceBaseUrlPolicy) {
+            TranslationBaseUrlPolicy.assertAllowed(properties.getBaseUrl(), hostResolver);
+        }
         String rawResponse;
         try {
             rawResponse = restClient().post()

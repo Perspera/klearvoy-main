@@ -116,6 +116,7 @@ jwt:
 translation:
   enabled: ${TRANSLATION_ENABLED:false}
   provider: ${TRANSLATION_PROVIDER:openai-compatible}
+  # 只允许公网 https。回环、链路本地、内网、云元数据（含 DNS 解析结果）在保存和出站前拒绝。
   base-url: ${TRANSLATION_BASE_URL:https://api.deepseek.com/v1}
   api-key: ${TRANSLATION_API_KEY:}
   model: ${TRANSLATION_MODEL:deepseek-chat}
