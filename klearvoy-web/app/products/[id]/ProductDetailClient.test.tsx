@@ -132,6 +132,15 @@ describe('产品详情页「咨询此系列」（OP-26）', () => {
     }
   });
 
+  it('响应省略 variants 键时不崩，且不渲染变体选择器', () => {
+    // 历史零变体数据 / 「创建零变体」校验上线前的行可能让后端直接省略该键。
+    // 修复前这里是 `product.variants.length`，运行时读到 undefined 会整页崩。
+    render(<ProductDetailClient product={product({ variants: undefined })} relatedProducts={[]} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: '1-Bar Handle' })).toBeDefined();
+    expect(screen.queryByRole('group', { name: 'Available Options' })).toBeNull();
+  });
+
   it('没有系列的产品不渲染该入口（不产生空系列名/空 slug 的链接）', () => {
     render(
       <ProductDetailClient

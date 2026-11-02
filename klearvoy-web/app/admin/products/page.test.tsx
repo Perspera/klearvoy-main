@@ -17,12 +17,14 @@ const {
   deleteProductMock,
   restoreProductMock,
   purgeProductMock,
+  batchDeleteProductsMock,
 } = vi.hoisted(() => ({
   getAdminProductsMock: vi.fn(),
   getDeletedProductsMock: vi.fn(),
   deleteProductMock: vi.fn(),
   restoreProductMock: vi.fn(),
   purgeProductMock: vi.fn(),
+  batchDeleteProductsMock: vi.fn(),
 }));
 
 vi.mock('next/link', () => ({
@@ -53,7 +55,7 @@ vi.mock('@/lib/api', () => {
       deleteProduct: deleteProductMock,
       restoreProduct: restoreProductMock,
       purgeProduct: purgeProductMock,
-      batchDeleteProducts: vi.fn(),
+      batchDeleteProducts: batchDeleteProductsMock,
       copyProduct: vi.fn(),
       getExportUrl: vi.fn(() => '/api/products/export'),
     },
@@ -87,12 +89,20 @@ function pageOf<T extends { id: number }>(row: T | null) {
   };
 }
 
+function pageOfRows<T extends { id: number }>(rows: T[], totalPages: number) {
+  return {
+    success: true,
+    data: { content: rows, totalPages, totalElements: rows.length },
+  };
+}
+
 beforeEach(() => {
   getAdminProductsMock.mockReset().mockResolvedValue(pageOf(ACTIVE));
   getDeletedProductsMock.mockReset().mockResolvedValue(pageOf(DELETED));
   deleteProductMock.mockReset().mockResolvedValue({ success: true, data: null });
   restoreProductMock.mockReset().mockResolvedValue({ success: true, data: null });
   purgeProductMock.mockReset().mockResolvedValue({ success: true, data: null });
+  batchDeleteProductsMock.mockReset().mockResolvedValue({ success: true, data: null });
 });
 
 afterEach(() => {
@@ -191,5 +201,47 @@ describe('产品列表缩略图', () => {
     // 预览图 alt 为空（装饰），无障碍树上不是 img；直接看 DOM 上的 src。
     const preview = document.querySelector('img[alt=""]');
     expect(preview?.getAttribute('src')).toBe('/struct/cover.png');
+  });
+});
+
+/**
+ * 跨页残留的选中项会让「批量删除」动到用户已看不见的行。
+ * 翻页 / 搜索 / 筛选一律清空；确认框要讲清楚选了多少、范围是否跨页。
+ */
+describe('产品批量选择范围', () => {
+  it('翻页会清空上一页的选中，批量条随之消失', async () => {
+    getAdminProductsMock.mockImplementation((page: number) =>
+      Promise.resolve(
+        pageOfRows(
+          page === 0
+            ? [ACTIVE]
+            : [{ ...ACTIVE, id: 8, companyCode: 'KV-PAGE-2' }],
+          2,
+        ),
+      ),
+    );
+
+    await renderList();
+    // 第一个 checkbox 是表头全选，第二个是第一行。
+    const rowCheckbox = document.querySelectorAll('input[type="checkbox"]')[1]!;
+    fireEvent.click(rowCheckbox);
+    expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await waitFor(() => expect(screen.getByText('KV-PAGE-2')).toBeDefined());
+    expect(screen.queryByRole('button', { name: '批量删除' })).toBeNull();
+  });
+
+  it('批量删除先确认，并说明数量与范围', async () => {
+    await renderList();
+    const rowCheckbox = document.querySelectorAll('input[type="checkbox"]')[1]!;
+    fireEvent.click(rowCheckbox);
+
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    expect(batchDeleteProductsMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/已选 1 个产品（均在当前页）/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(batchDeleteProductsMock).toHaveBeenCalledWith([7]));
   });
 });

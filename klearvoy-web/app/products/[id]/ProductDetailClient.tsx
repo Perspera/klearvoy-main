@@ -54,12 +54,14 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const currentImage = allImages[safeIndex] ?? '';
   const showPager = allImages.length > 1;
 
-  // 变体选择器：后端保证每个产品至少 1 个变体（无规格分化时 = 1 个默认变体）。
-  const variants = product.variants;
+  // 变体选择器：正常情况下后端保证每个产品至少 1 个变体（无规格分化时 = 1 个默认变体）。
+  // 但历史零变体数据可能让响应**省略 `variants` 键**（契约与本地类型均为可选，见
+  // lib/contract.ts#ProductItem），故这里必须 `?? []` 兜底——否则详情页会直接崩。
+  const variants = product.variants ?? [];
   const safeVariant = variants.length > 0 && selectedVariant < variants.length ? selectedVariant : 0;
   const currentVariant = variants.length > 0 ? variants[safeVariant] : null;
   /** 变体按钮文案：规格原文 → 安装方式代码 → "标准"。 */
-  const variantLabel = (variant: ProductResponse['variants'][number]) =>
+  const variantLabel = (variant: NonNullable<ProductResponse['variants']>[number]) =>
     (variant.sizeText ?? '').trim() || (variant.installMethodCode ?? '').trim() || t('productDetail.variantDefault');
   const currentVariantDetail = currentVariant
     ? [(currentVariant.sizeText ?? '').trim(), (currentVariant.installMethodCode ?? '').trim()].filter((v) => v !== '').join(' · ')
