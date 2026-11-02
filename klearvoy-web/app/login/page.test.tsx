@@ -66,6 +66,44 @@ describe('LoginPage 表单校验', () => {
     expect(loginApiMock).not.toHaveBeenCalled();
   });
 
+  it('73 字节与 25 个汉字 → passwordTooLong，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.click(passwordInput());
+    await user.paste('a'.repeat(73));
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooLong');
+    expect(loginApiMock).not.toHaveBeenCalled();
+
+    await user.clear(passwordInput());
+    await user.click(passwordInput());
+    await user.paste('密'.repeat(25));
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooLong');
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('恰好 72 字节仍提交登录', async () => {
+    loginApiMock.mockResolvedValue({
+      success: true,
+      data: { accessToken: 'tok', user: { id: 1, email: 'user@example.com', name: 'User', role: 'USER' } },
+    });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.click(passwordInput());
+    await user.paste('a'.repeat(72));
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(loginApiMock).toHaveBeenCalledTimes(1));
+    expect(loginApiMock).toHaveBeenCalledWith({ email: 'user@example.com', password: 'a'.repeat(72) });
+  });
+
   it('密码为空 → passwordRequired', async () => {
     const user = userEvent.setup();
     render(<LoginPage />);

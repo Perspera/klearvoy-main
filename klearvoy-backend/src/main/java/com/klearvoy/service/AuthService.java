@@ -213,6 +213,13 @@ public class AuthService {
         }
 
         try {
+            // 超 72 字节时 BCrypt.matches 抛的是未映射的 IllegalArgumentException：
+            // 登录会落成 500，而且走不到下面的失败计数。这种口令不可能与库存哈希匹配
+            // （编码器拒绝超过 72 字节的新口令），所以在 authenticate() 之前按错误口令处理。
+            // 恰好 72 字节不进这个分支，仍交给认证管理器。登录页的提前提示不能代替这里。
+            if (BcryptPasswordLimit.exceeds(request.getPassword())) {
+                throw new BadCredentialsException("Bad credentials");
+            }
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
             );
