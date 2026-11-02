@@ -64,6 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 /**
@@ -549,6 +550,94 @@ public class ProductServiceTest {
         assertEquals(ReviewStatus.DRAFT, copied.get("ru").getReviewStatus());
         // 副本行指向新产品
         assertEquals(200L, copied.get("zh").getProduct().getId());
+    }
+
+    @Test
+    @DisplayName("复制产品：源编码已达 50 字时截断后再加「-副本」，且副本仍是发布态")
+    void copyProduct_truncatesCompanyCodeToColumnWidth() {
+        String sourceCode = "A".repeat(ProductService.COMPANY_CODE_MAX_LENGTH);
+        Product source = new Product();
+        source.setId(1L);
+        source.setCompanyCode(sourceCode);
+        source.setStatus("停产");
+        source.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(source));
+        when(productRepository.existsByCompanyCode(anyString())).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(200L);
+            return p;
+        });
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductResponse response = productService.copyProduct(1L);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        String savedCode = captor.getValue().getCompanyCode();
+        assertTrue(savedCode.length() <= ProductService.COMPANY_CODE_MAX_LENGTH,
+                "写入前的编码必须落在 varchar(50) 内，实际 " + savedCode.length() + "：" + savedCode);
+        assertEquals("A".repeat(47) + "-副本", savedCode);
+        assertEquals(savedCode, response.getCompanyCode());
+        // 停产源的副本仍回到发布态。这个决定不随编码截断改掉。
+        assertEquals(Product.STATUS_PUBLISHED, captor.getValue().getStatus());
+    }
+
+    @Test
+    @DisplayName("复制产品：截断后的编码已被占用时改用数字后缀，结果仍不超过 50 字")
+    void copyProduct_truncatedCollisionUsesDigitSuffixWithinLimit() {
+        String sourceCode = "B".repeat(ProductService.COMPANY_CODE_MAX_LENGTH);
+        String taken = "B".repeat(47) + "-副本";
+        String expected = "B".repeat(46) + "-副本2";
+        Product source = new Product();
+        source.setId(1L);
+        source.setCompanyCode(sourceCode);
+        source.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(source));
+        when(productRepository.existsByCompanyCode(anyString())).thenAnswer(inv -> taken.equals(inv.getArgument(0)));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(200L);
+            return p;
+        });
+        when(translationRepository.findByProductId(1L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        productService.copyProduct(1L);
+
+        ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(captor.capture());
+        assertEquals(expected, captor.getValue().getCompanyCode());
+        assertEquals(ProductService.COMPANY_CODE_MAX_LENGTH, captor.getValue().getCompanyCode().length());
+        assertEquals(Product.STATUS_PUBLISHED, captor.getValue().getStatus());
+    }
+
+    @Test
+    @DisplayName("复制编码：短编码保持「-副本 / -副本2」；47 字源码的第二份也必须截断进 50 字")
+    void fitCopyCompanyCode_keepsShortCodesAndFitsBoundary() {
+        assertEquals("SRC-1-副本", ProductService.fitCopyCompanyCode("SRC-1", 1));
+        assertEquals("SRC-1-副本2", ProductService.fitCopyCompanyCode("SRC-1", 2));
+
+        String fortySeven = "C".repeat(47);
+        assertEquals(fortySeven + "-副本", ProductService.fitCopyCompanyCode(fortySeven, 1));
+        String second = ProductService.fitCopyCompanyCode(fortySeven, 2);
+        assertEquals(50, second.length());
+        assertEquals("C".repeat(46) + "-副本2", second);
+
+        String fortyEight = "D".repeat(48);
+        assertEquals("D".repeat(47) + "-副本", ProductService.fitCopyCompanyCode(fortyEight, 1));
+    }
+
+    @Test
+    @DisplayName("复制编码：候选被全部占满时说编码已存在，而不是无限查重")
+    void allocateCopyCompanyCode_whenExhaustedSaysCodeExists() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> ProductService.allocateCopyCompanyCode("SRC", code -> true));
+        assertEquals("产品编码已存在", ex.getMessage());
+        assertTrue(ex.getMessage().contains("编码已存在"));
     }
 
     // ==================== T05：新维度写（类目 / 风格 / 材质 / 表面处理 / 变体）====================

@@ -52,11 +52,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductService {
+
+    /**
+     * {@code products.company_code} 是 varchar(50)（{@code @Column(length = 50)} 与建表脚本一致）。
+     * 复制出来的编码必须落在这个宽度里，否则插入会被列宽拒绝。
+     */
+    static final int COMPANY_CODE_MAX_LENGTH = 50;
+
+    /** 第一份副本的后缀。之后是「-副本2」「-副本3」……没有「-副本1」，与原先短编码的序号一致。 */
+    private static final String COPY_MARK = "-副本";
+
+    /** 同一源码连续占号的上限。占满后报编码已存在，而不是一直查下去。 */
+    private static final int MAX_COPY_ATTEMPTS = 9999;
 
     private final ProductRepository productRepository;
     private final ProductTranslationRepository translationRepository;
@@ -400,12 +413,14 @@ public class ProductService {
         Product source = productRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("产品", "id", id));
 
-        // Generate unique copy code
-        String baseCode = source.getCompanyCode() + "-副本";
-        String newCode = baseCode;
-        int suffix = 1;
-        while (productRepository.existsByCompanyCode(newCode)) {
-            newCode = baseCode + (++suffix);
+        // 源码可以已经是 50 字。直接接「-副本」或数字会超出 varchar(50)，
+        // 插入时撞列宽，再被收成泛化的「数据冲突」。按后缀长度截断源码，写入前再核一次宽度。
+        // 并发复制仍可能同时通过 exists 检查、撞上 uk_products_active_company_code，
+        // 那条由 GlobalExceptionHandler 单独说成「产品编码已存在」。
+        String newCode = allocateCopyCompanyCode(
+                source.getCompanyCode(), productRepository::existsByCompanyCode);
+        if (newCode.length() > COMPANY_CODE_MAX_LENGTH) {
+            throw new BusinessException("公司编码长度不能超过50");
         }
 
         Product copy = new Product();
@@ -451,6 +466,42 @@ public class ProductService {
         logService.logAfterCommit("CREATE", "PRODUCT", saved.getId(), name,
                 "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
         return productQueryService.assembleSingle(saved);
+    }
+
+    /**
+     * 为复制件挑一个尚未占用、且不超过 {@link #COMPANY_CODE_MAX_LENGTH} 的公司编码。
+     * 源码过长时从末尾截掉，保留前缀（型号前缀比尾巴更能认出是哪条产品）。
+     */
+    static String allocateCopyCompanyCode(String sourceCode, Predicate<String> taken) {
+        String source = sourceCode == null ? "" : sourceCode;
+        for (int n = 1; n <= MAX_COPY_ATTEMPTS; n++) {
+            String candidate = fitCopyCompanyCode(source, n);
+            if (candidate.length() > COMPANY_CODE_MAX_LENGTH) {
+                throw new BusinessException("公司编码长度不能超过50");
+            }
+            if (!taken.test(candidate)) {
+                return candidate;
+            }
+        }
+        throw new BusinessException("产品编码已存在");
+    }
+
+    /**
+     * 第 {@code n} 份副本（从 1 起）的编码。后缀放得下就原样拼接；放不下就截断源码。
+     * 结果长度始终 ≤ {@link #COMPANY_CODE_MAX_LENGTH}。
+     */
+    static String fitCopyCompanyCode(String sourceCode, int n) {
+        if (n < 1) {
+            throw new IllegalArgumentException("copy sequence must be >= 1");
+        }
+        String suffix = n == 1 ? COPY_MARK : COPY_MARK + n;
+        if (suffix.length() > COMPANY_CODE_MAX_LENGTH) {
+            throw new BusinessException("公司编码长度不能超过50");
+        }
+        String source = sourceCode == null ? "" : sourceCode;
+        int room = COMPANY_CODE_MAX_LENGTH - suffix.length();
+        String head = source.length() <= room ? source : source.substring(0, room);
+        return head + suffix;
     }
 
     private String toJson(List<String> paths) {
