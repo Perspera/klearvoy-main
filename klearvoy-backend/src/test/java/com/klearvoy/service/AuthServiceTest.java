@@ -437,7 +437,7 @@ public class AuthServiceTest {
     @DisplayName("用户列表分页：返回 Page 而非全表 List，且按 createdAt 倒序")
     void getAllUsers_returnsPage() {
         User u = savedUser();
-        when(userRepository.findAll(any(Pageable.class)))
+        when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(java.util.List.of(u), PageRequest.of(0, 10), 1));
 
         Page<UserResponse> result = service().getAllUsers(0, 10, null);
@@ -446,7 +446,7 @@ public class AuthServiceTest {
         assertEquals("buyer@example.com", result.getContent().get(0).getEmail());
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(userRepository).findAll(captor.capture());
+        verify(userRepository).findForAdminList(eq("all"), eq(""), captor.capture());
         assertEquals(0, captor.getValue().getPageNumber());
         assertEquals(10, captor.getValue().getPageSize());
         // 分页必须有确定顺序，否则翻页会重复/漏行。
@@ -461,13 +461,13 @@ public class AuthServiceTest {
     @Test
     @DisplayName("用户列表分页：负数页码与超大 size 经 QueryGuard 收敛，不透传给 PageRequest")
     void getAllUsers_clampsPageAndSize() {
-        when(userRepository.findAll(any(Pageable.class)))
+        when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
 
         service().getAllUsers(-3, 100000, null);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(userRepository).findAll(captor.capture());
+        verify(userRepository).findForAdminList(eq("all"), eq(""), captor.capture());
         assertEquals(0, captor.getValue().getPageNumber());
         assertEquals(500, captor.getValue().getPageSize());
     }
@@ -475,29 +475,61 @@ public class AuthServiceTest {
     @Test
     @DisplayName("用户列表搜索：走 DB 层过滤并转义 LIKE 通配符，不再全表取回后前端过滤")
     void getAllUsers_searchEscapesWildcards() {
-        when(userRepository.searchByKeyword(anyString(), any(Pageable.class)))
+        when(userRepository.findForAdminList(eq("all"), anyString(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
 
         service().getAllUsers(0, 10, "  100%_a  ");
 
         ArgumentCaptor<String> kw = ArgumentCaptor.forClass(String.class);
-        verify(userRepository).searchByKeyword(kw.capture(), any(Pageable.class));
+        verify(userRepository).findForAdminList(eq("all"), kw.capture(), any(Pageable.class));
         // 两端空白去掉、转小写，% 与 _ 按字面量匹配（否则 `%` 会让查询退化成全表扫描）。
         // 转义符是 '!'（不是反斜杠）：Hibernate 把 JPQL 里的反斜杠渲染成两字符字面量，H2 会报错，
         // 故 LikePattern 改用 '!'——详见 LikePattern 类注释。
         assertEquals("100!%!_a", kw.getValue());
-        verify(userRepository, never()).findAll(any(Pageable.class));
     }
 
     @Test
-    @DisplayName("用户列表搜索：空白关键字退回全量分页，不做无谓的 LIKE 查询")
-    void getAllUsers_blankSearchFallsBackToFindAll() {
-        when(userRepository.findAll(any(Pageable.class)))
+    @DisplayName("用户列表搜索：空白关键字不带 LIKE 模式，状态保持 all")
+    void getAllUsers_blankSearchFallsBackToUnfilteredKeyword() {
+        when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
 
         service().getAllUsers(0, 10, "   ");
 
-        verify(userRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
+        verify(userRepository).findForAdminList(eq("all"), eq(""), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("用户列表：status=pending 连同搜索一起下推，不在内存里滤当前页")
+    void getAllUsers_pendingStatus_passesFilterAndEscapedKeyword() {
+        when(userRepository.findForAdminList(eq("pending"), anyString(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(0, 10, " 100% ", " PENDING ");
+
+        verify(userRepository).findForAdminList(eq("pending"), eq("100!%"), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("用户列表：status=enabled 归一成小写后下推")
+    void getAllUsers_enabledStatus_normalized() {
+        when(userRepository.findForAdminList(eq("enabled"), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(0, 10, null, "Enabled");
+
+        verify(userRepository).findForAdminList(eq("enabled"), eq(""), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("用户列表：未知 status 在查库之前拒绝，避免当成没传而返回全表")
+    void getAllUsers_unknownStatus_rejectedBeforeQuery() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service().getAllUsers(0, 10, "buyer", "false"));
+
+        assertTrue(ex.getMessage().contains("无效的用户状态"));
+        assertTrue(ex.getMessage().contains("false"));
+        verifyNoInteractions(userRepository);
     }
 
     // ---------- OP-127：注册 → 审核闭环的非邮件部分 ----------

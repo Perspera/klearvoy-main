@@ -20,8 +20,8 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
-  // OP-127：只看待审核。开关在服务端生效（见下面 useAdminFetch 的取数），
-  // 不是对当前页做前端过滤——那会在分页下变成"这一页里没有待审核的"这种静默错答案。
+  // 只看待审核走服务端 status=pending。若只滤当前页，已启用用户占满这一页时
+  // 会变成「这一页没有待审核的」——那是静默错答案，直接调 API 也能绕过。
   const [pendingOnly, setPendingOnly] = useState(false);
   // 重置密码弹窗（OP-18）：此前用 window.prompt 收新密码——原生弹窗不可样式化、做不了
   // "两次输入一致"的校验，还可能被浏览器当垃圾弹窗拦掉。
@@ -49,9 +49,14 @@ export default function AdminUsers() {
 
   // 取数走 lib/useAdminFetch（OP-12）：页码 / 关键词一变即重新取数，
   // effect 里不再直接 setState，也不需要白条 disable。
-  const { data, loading, error, setError, mutate } = useAdminFetch(
+  const { data, loading, error, setError, mutate, reload: reloadUsers } = useAdminFetch(
     async () => {
-      const res = await apiClient.getUsers(page, 20, debouncedSearch || undefined);
+      const res = await apiClient.getUsers(
+        page,
+        20,
+        debouncedSearch || undefined,
+        pendingOnly ? 'pending' : undefined,
+      );
       if (!res.success || !res.data) throw new Error(res.message || '获取用户列表失败');
       return {
         users: res.data.content ?? [],
@@ -59,15 +64,12 @@ export default function AdminUsers() {
         totalElements: res.data.totalElements ?? 0,
       };
     },
-    [page, debouncedSearch],
+    [page, debouncedSearch, pendingOnly],
     '获取用户列表失败',
   );
   const users = data?.users ?? [];
   const totalPages = data?.totalPages ?? 0;
   const totalElements = data?.totalElements ?? 0;
-  // 「只看待审核」是**当前页**上的视图筛选（服务端暂无 enabled 过滤参数）。
-  // 刻意在界面上说清这一点，而不是假装它能筛全库——见下面表头旁的提示文案。
-  const visibleUsers = pendingOnly ? users.filter(u => !u.enabled) : users;
 
   // 搜索下沉到服务端：分页之后若仍在前端过滤"已加载的这一页"，搜不到就等于
   // "没有这个用户"——那是静默的错答案，而不是空结果。输入停 300ms 再发请求，
@@ -90,11 +92,16 @@ export default function AdminUsers() {
     try {
       const res = await apiClient.updateUserStatus(user.id, !user.enabled);
       if (res.success) {
-        // 乐观更新只影响一行，不必重新取整页（mutate 是 useAdminFetch 提供的就地改写）
-        mutate(prev => ({
-          ...prev,
-          users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),
-        }));
+        // 待审核视图的成员资格变了，就地改一行会把已启用的人留在「只看待审核」里。
+        // 重新向服务端要这一页，总数和翻页才跟库里的过滤一致。
+        if (pendingOnly) {
+          reloadUsers();
+        } else {
+          mutate(prev => ({
+            ...prev,
+            users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),
+          }));
+        }
         // OP-127：审核动作会改变待审核总数，必须同步刷新那个数字 ——
         // 否则"审核完了徽标还显示 3 条"，管理员会以为没生效而再点一次。
         // 后端的幂等保证了重复点击不会产生第二条审计，但界面上的假数字仍然是缺陷。
@@ -206,9 +213,12 @@ export default function AdminUsers() {
               这里就是兑现承诺的唯一接口 —— 数字为 0 时显示绿色，非 0 时高亮。 */}
           {pendingCount > 0 && (
             <button
-              onClick={() => setPendingOnly(v => !v)}
+              onClick={() => {
+                setPendingOnly(v => !v);
+                setPage(0);
+              }}
               className="px-3 py-2 rounded-2xl text-xs font-medium transition-all duration-200 cursor-pointer"
-              title={pendingOnly ? '显示全部用户' : `只看待审核（本页共 ${users.filter(u => !u.enabled).length} 条）`}
+              title={pendingOnly ? '显示全部用户' : `只看待审核（共 ${pendingCount} 位）`}
               style={{
                 background: pendingOnly ? 'rgba(234,88,12,0.18)' : 'rgba(234,88,12,0.10)',
                 color: 'var(--admin-orange, #c2410c)',
@@ -224,11 +234,9 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      {/* 「只看待审核」只筛当前页，这里把这件事说出来。服务端暂无 enabled 过滤参数，
-          假装它能筛全库会让管理员以为"待审核的就这几条"——那正是这条链路最怕的错答案。 */}
       {pendingOnly && (
         <div className="p-3 rounded-2xl text-xs" style={{ background: 'rgba(234,88,12,0.08)', color: 'var(--admin-text-secondary, #52525b)' }}>
-          正在只看待审核（<strong>仅当前页</strong>）。全部待审核还有 {pendingCount} 位——用搜索框按姓名/邮箱定位，或翻页查看。
+          正在只看待审核（服务端按启用状态过滤，不限当前页）。当前结果共 {totalElements} 位，全部待审核 {pendingCount} 位。
         </div>
       )}
 
@@ -259,7 +267,7 @@ export default function AdminUsers() {
               </tr>
             </thead>
             <tbody>
-              {visibleUsers.map(user => (
+              {users.map(user => (
                 <tr key={user.id}
                   className="transition-colors"
                   style={{ borderBottom: '1px solid var(--admin-border)' }}>
@@ -318,7 +326,9 @@ export default function AdminUsers() {
               {users.length === 0 && (
                 <tr>
                   <td colSpan={8} className="text-center py-16" style={adminTextMuted}>
-                    {debouncedSearch ? `没有匹配「${debouncedSearch}」的用户` : '暂无注册用户'}
+                    {debouncedSearch
+                      ? `没有匹配「${debouncedSearch}」的${pendingOnly ? '待审核' : ''}用户`
+                      : pendingOnly ? '没有待审核用户' : '暂无注册用户'}
                   </td>
                 </tr>
               )}

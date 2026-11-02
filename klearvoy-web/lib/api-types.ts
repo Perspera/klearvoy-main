@@ -2805,6 +2805,7 @@ export interface operations {
                 page?: number;
                 size?: number;
                 search?: string;
+                status?: string;
             };
             header?: never;
             path?: never;
