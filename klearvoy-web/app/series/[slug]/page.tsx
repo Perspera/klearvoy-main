@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import SeriesProducts from './SeriesProducts';
+import { JsonLdScript } from '@/components/JsonLd';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { findSeriesByKey, productDisplayName, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import { pickTranslated } from '@/lib/translations';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { loadSeriesProducts } from '@/lib/public-list-pages';
 import { fetchApi } from '@/lib/server-api';
 
 /**
@@ -61,16 +63,16 @@ const getSeriesList = cache(async function getSeriesList(): Promise<SeriesItem[]
   return (await fetchJson<SeriesItem[]>('/api/series')) ?? [];
 });
 
-/** 该系列的产品。按 `seriesId` 精确查（后端自 OP-71 起支持），不拉全量再内存过滤。 */
+/**
+ * 该系列的产品。按 `seriesId` 精确查（后端自 OP-71 起支持）。
+ *
+ * 单页被 QueryGuard 夹在 500。只取第一页时，件数（totalElements）会大于卡片数，
+ * 后面的产品在这一页上不出现。这里按同一上限翻页，卡片和件数用的是同一份列表。
+ */
 const getSeriesProducts = cache(async function getSeriesProducts(seriesId: number) {
-  const data = await fetchJson<{ content?: ProductResponse[]; totalElements?: number }>(
-    `/api/products?seriesId=${seriesId}&page=0&size=500`
+  return loadSeriesProducts<ProductResponse>(seriesId, (path) =>
+    fetchJson<{ content?: ProductResponse[] }>(path),
   );
-  return {
-    products: Array.isArray(data?.content) ? data.content : [],
-    // 用 totalElements 而不是数组长度：真被 size=500 截断时计数仍然是真实的
-    totalElements: typeof data?.totalElements === 'number' ? data.totalElements : undefined,
-  };
 });
 
 /** 按 URL 键找系列；找不到返回 null（由调用方决定 404）。 */
@@ -133,8 +135,8 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
 
   const dict = dictFor(lang);
   const name = seriesDisplayName(series, lang);
-  const { products, totalElements } = await getSeriesProducts(series.id);
-  const count = totalElements ?? products.length;
+  const products = await getSeriesProducts(series.id);
+  const count = products.length;
   const description =
     pickTranslated(series.translations, lang, 'description') ||
     dict.seriesPage.metaDescription.replace('{{series}}', name);
@@ -179,16 +181,8 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
-      {itemListJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
-        />
-      )}
+      <JsonLdScript data={breadcrumbJsonLd} />
+      {itemListJsonLd && <JsonLdScript data={itemListJsonLd} />}
 
       <div className="min-h-dvh bg-white">
         <section className="bg-white">

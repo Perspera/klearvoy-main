@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import ProductDetailClient from './ProductDetailClient';
+import { JsonLdScript } from '@/components/JsonLd';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { productDescription, productDisplayName, productImages, productMaterialLabels, seriesLabelFromProduct } from '@/lib/catalog';
@@ -168,8 +169,8 @@ export default async function ProductDetailPage({
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }} />
+      <JsonLdScript data={breadcrumbJsonLd} />
+      <JsonLdScript data={productJsonLd} />
       <ProductDetailClient product={product} relatedProducts={relatedProducts} />
     </>
   );

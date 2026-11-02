@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import Image from 'next/image';
+import { JsonLdScript } from '@/components/JsonLd';
 import Link from 'next/link';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import {
@@ -155,8 +156,8 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }} />
+      <JsonLdScript data={breadcrumbJsonLd} />
+      <JsonLdScript data={articleJsonLd} />
 
       <div className="min-h-dvh bg-white">
         <section className="bg-white">
