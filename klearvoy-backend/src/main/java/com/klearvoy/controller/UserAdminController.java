@@ -69,7 +69,7 @@ public class UserAdminController {
 
     @PutMapping("/{id}/status")
     public ResponseEntity<ApiResponse<UserResponse>> updateStatus(
-            @PathVariable Long id, @RequestBody UserStatusRequest request,
+            @PathVariable Long id, @Valid @RequestBody UserStatusRequest request,
             Authentication authentication) {
         return ResponseEntity.ok(ApiResponse.success("更新成功",
                 authService.updateUserStatus(id, request.getEnabled(), callerId(authentication))));
