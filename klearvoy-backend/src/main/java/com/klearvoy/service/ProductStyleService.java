@@ -7,6 +7,7 @@ import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.entity.ProductStyleTranslation;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductStyleTranslationRepository;
 import org.springframework.stereotype.Service;
@@ -39,12 +40,15 @@ public class ProductStyleService extends
     private static final DictMeta META = new DictMeta("风格系列", "风格系列", "PRODUCT_STYLE");
 
     private final ProductStyleTranslationRepository translationRepository;
+    private final ProductRepository productRepository;
 
     public ProductStyleService(ProductStyleRepository repository,
                                ProductStyleTranslationRepository translationRepository,
-                               OperationLogService logService) {
+                               OperationLogService logService,
+                               ProductRepository productRepository) {
         super(repository, logService, ProductStyle::new, ProductStyleResponse::fromEntity);
         this.translationRepository = translationRepository;
+        this.productRepository = productRepository;
     }
 
     @Override
@@ -154,5 +158,10 @@ public class ProductStyleService extends
     @Override
     protected void deleteTranslations(Long id) {
         translationRepository.deleteByStyleId(id);
+    }
+
+    @Override
+    protected long countProductReferences(Long id) {
+        return productRepository.countByStyleId(id);
     }
 }

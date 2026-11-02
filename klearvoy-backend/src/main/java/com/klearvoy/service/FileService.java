@@ -51,6 +51,19 @@ public class FileService {
      */
     private static final int HEADER_LENGTH = 16;
 
+    /** 批量上传单次文件数上限：防止一次请求把大量 OSS 写入/临时文件堆在同一窗口里。 */
+    public static final int MAX_BATCH_FILES = 20;
+
+    /**
+     * 按业务类型列表的硬上限（该端点没有分页参数，保持既有响应形状为 List 的同时限制行数）。
+     * 产品图库单业务类型超过 200 张属异常场景，按创建时间倒序取最近的 200 条即可满足后台查看。
+     */
+    private static final int MAX_FILES_PER_BUSINESS_QUERY = 200;
+
+    /** 上传业务类型白名单，与 {@code AliOssUtil.BUSINESS_PATH_MAP} 的键一致。 */
+    private static final Set<String> ALLOWED_BUSINESS_TYPES =
+            Set.of("avatar", "products", "videos", "document");
+
     // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
     // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
     // 现在的顺序：先传 OSS（无事务）→ repository.save 自带的单条短事务落库 → 落库失败
@@ -156,6 +169,15 @@ public class FileService {
      */
     public BatchUploadResponse batchUpload(List<MultipartFile> files, String businessType, String businessId,
                                            Long uploaderId, String uploaderName, boolean sensitive) {
+        if (files == null || files.isEmpty()) {
+            throw new BusinessException("请选择要上传的文件");
+        }
+        // 上限在 controller 也校验一次（避免无效请求先耗配额）；这里保留同一判据，
+        // 让直接调用 service 的内部路径（测试/定时任务）同样受约束。
+        if (files.size() > MAX_BATCH_FILES) {
+            throw new BusinessException("单次批量上传最多 " + MAX_BATCH_FILES + " 个文件");
+        }
+
         List<FileResponse> successFiles = new ArrayList<>();
         List<String> failFiles = new ArrayList<>();
 
@@ -164,7 +186,10 @@ public class FileService {
                 FileResponse response = uploadFile(file, businessType, businessId, uploaderId, uploaderName, sensitive);
                 successFiles.add(response);
             } catch (Exception e) {
-                failFiles.add(file.getOriginalFilename() + ": " + e.getMessage());
+                // 失败原因（OSS SDK / 存储异常原文）只进日志；对外只回固定文案，
+                // 否则异常里的 endpoint / bucket / 对象键会经批量响应泄漏给调用方。
+                log.error("批量上传单个文件失败 file={}: {}", file.getOriginalFilename(), e.getMessage(), e);
+                failFiles.add(file.getOriginalFilename() + ": 上传失败，请稍后重试");
             }
         }
 
@@ -205,7 +230,12 @@ public class FileService {
      * "谁能看"是授权决策，与"取哪些行"是两件事，混进 SQL 会让授权规则散进查询层。
      */
     public List<FileResponse> getFilesByBusinessType(String businessType, boolean includeSensitive) {
-        return fileRepository.findByBusinessType(businessType).stream()
+        // 端点没有分页参数（响应是 List），但查询必须封顶：某个业务类型下的文件数没有上界，
+        // 全量返回会让单次请求读完整张 files 子集并把它们全部序列化。取最近 200 条，
+        // 排序与后台列表同口径（createdAt 倒序 + id 兜底，见 StableSort）。
+        Pageable pageable = PageRequest.of(0, MAX_FILES_PER_BUSINESS_QUERY,
+                StableSort.descending("createdAt"));
+        return fileRepository.findByBusinessType(businessType, pageable).stream()
                 .filter(f -> includeSensitive || !Boolean.TRUE.equals(f.getSensitive()))
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
@@ -220,7 +250,9 @@ public class FileService {
      */
     public List<FileResponse> getFilesByBusinessTypeAndId(String businessType, String businessId,
                                                           boolean includeSensitive) {
-        return fileRepository.findByBusinessTypeAndBusinessId(businessType, businessId).stream()
+        Pageable pageable = PageRequest.of(0, MAX_FILES_PER_BUSINESS_QUERY,
+                StableSort.descending("createdAt"));
+        return fileRepository.findByBusinessTypeAndBusinessId(businessType, businessId, pageable).stream()
                 .filter(f -> includeSensitive || !Boolean.TRUE.equals(f.getSensitive()))
                 .map(FileResponse::fromEntity)
                 .collect(Collectors.toList());
@@ -311,9 +343,12 @@ public class FileService {
         try (InputStream in = file.getInputStream()) {
             header = in.readNBytes(HEADER_LENGTH);
         } catch (IOException e) {
-            // 读不出文件头属环境问题，不应因此拒绝合法上传——记录后放行，避免误杀
-            log.warn("读取文件头失败，跳过魔数校验: {}", e.getMessage());
-            return;
+            // 读不出文件头就**无法完成**魔数校验。此前记录后放行（fail-open）：
+            // 任何能让读取失败的条件（临时目录异常、超大文件 IO 中断）都会自动跳过校验，
+            // 等于把"内容与扩展名不匹配"的防线交给客户端。改为 fail-closed：拒绝并提示重试。
+            // 例外是 txt 等无固定签名的类型——它们在前面已直接 return，本来就不读文件头。
+            log.error("读取文件头失败，拒绝本次上传（无法完成魔数校验）: {}", e.getMessage());
+            throw new BusinessException("无法读取文件内容，请重新上传");
         }
 
         if (!FileMagicValidator.matches(suffix, header)) {
@@ -327,6 +362,9 @@ public class FileService {
     private void validateFileMeta(String originalName, Long fileSize, String businessType) {
         if (originalName == null || originalName.trim().isEmpty()) {
             throw new BusinessException("文件名不能为空");
+        }
+        if (businessType == null || businessType.isBlank()) {
+            throw new BusinessException("业务类型不能为空");
         }
 
         String suffix = getFileSuffix(originalName).toLowerCase();
@@ -349,12 +387,11 @@ public class FileService {
                 maxSize = MAX_DOC_SIZE;
                 break;
             default:
-                Set<String> allTypes = new HashSet<>();
-                allTypes.addAll(ALLOWED_IMAGE_TYPES);
-                allTypes.addAll(ALLOWED_VIDEO_TYPES);
-                allTypes.addAll(ALLOWED_DOC_TYPES);
-                allowedTypes = allTypes;
-                maxSize = MAX_IMAGE_SIZE;
+                // 此前未知 businessType 落到「所有类型都允许 + 按图片 10MB」的兜底白名单：
+                // 客户端传任意字符串就能绕开按业务收紧的类型/大小（例如给 avatar 传 400MB 视频）。
+                // 白名单必须封闭：只接受 AliOssUtil 真正有路径映射的四种业务类型。
+                throw new BusinessException("不支持的业务类型: " + businessType
+                        + "，只允许 " + String.join(", ", ALLOWED_BUSINESS_TYPES));
         }
 
         if (!allowedTypes.contains(suffix)) {

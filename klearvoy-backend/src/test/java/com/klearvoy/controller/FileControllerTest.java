@@ -31,6 +31,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.LocalDateTime;
@@ -174,6 +175,44 @@ public class FileControllerTest {
                 .andExpect(jsonPath("$.data.successCount").value(2));
 
         verify(fileService).batchUpload(anyList(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false));
+    }
+
+    @Test
+    @DisplayName("批量上传超过单次上限 → 400，配额与 FileService 均不被调用")
+    @WithMockUser(roles = "ADMIN")
+    void batchUpload_tooManyFiles_rejectedBeforeQuotaAndService() throws Exception {
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/files/batch-upload");
+        for (int i = 0; i < FileService.MAX_BATCH_FILES + 1; i++) {
+            request.file(new MockMultipartFile("files", "a" + i + ".jpg",
+                    MediaType.IMAGE_JPEG_VALUE, "a".getBytes()));
+        }
+        request.param("businessType", "products")
+                .with(adminPrincipal(7L, "真管理员"))
+                .with(csrf());
+
+        mockMvc.perform(request).andExpect(status().isBadRequest());
+
+        verify(quotaService, never()).checkUploadQuota(anyLong(), anyInt());
+        verify(fileService, never()).batchUpload(anyList(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("批量上传配额按实际文件数计入（不是按请求计 1）")
+    @WithMockUser(roles = "ADMIN")
+    void batchUpload_quotaChargedByFileCount() throws Exception {
+        MockMultipartFile f1 = new MockMultipartFile("files", "a.jpg", MediaType.IMAGE_JPEG_VALUE, "a".getBytes());
+        MockMultipartFile f2 = new MockMultipartFile("files", "b.jpg", MediaType.IMAGE_JPEG_VALUE, "b".getBytes());
+        BatchUploadResponse br = new BatchUploadResponse(2, 0, Arrays.asList(testFileResponse, testFileResponse), Arrays.asList());
+        when(fileService.batchUpload(anyList(), eq("products"), eq("123"), eq(7L), eq("真管理员"), eq(false)))
+                .thenReturn(br);
+
+        mockMvc.perform(multipart("/api/files/batch-upload").file(f1).file(f2)
+                .param("businessType", "products").param("businessId", "123")
+                .with(adminPrincipal(7L, "真管理员")).with(csrf()))
+                .andExpect(status().isOk());
+
+        verify(quotaService).checkUploadQuota(7L, 2);
+        verify(quotaService, never()).checkUploadQuota(anyLong());
     }
 
     @Test

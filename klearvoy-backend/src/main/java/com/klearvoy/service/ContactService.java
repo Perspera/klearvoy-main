@@ -6,6 +6,7 @@ import com.klearvoy.dto.request.ContactCreateRequest;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ContactResponse;
 import com.klearvoy.entity.Contact;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ContactRepository;
 import com.klearvoy.util.Csv;
@@ -17,7 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @Slf4j
@@ -26,6 +29,13 @@ public class ContactService {
 
     private final ContactRepository contactRepository;
     private final OperationLogService logService;
+
+    /**
+     * 写入路径允许的状态值。与前端 admin/contacts 的三态、{@link ContactReplyRequest}
+     * 的 {@code @Pattern} 保持同一口径。**只在写入路径校验**：历史脏值（如早期写入的
+     * {@code REPLIED}）仍要能被列表/详情读出来，不因枚举收窄而变成读不出来。
+     */
+    public static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "PROCESSING", "COMPLETED");
 
     /**
      * 公开提交入口。OP-50：命中蜜罐时**静默丢弃**——返回与成功同形的响应但不落库，
@@ -44,6 +54,13 @@ public class ContactService {
 
         if (request.isHoneypotTriggered()) {
             log.warn("联系表单蜜罐命中，已丢弃本次提交（不落库）: email={}", request.getEmail());
+            // OP-50：响应必须与真实落库完全同形。未持久化实体直接序列化会让 id/createdAt/
+            // updatedAt 全为 null，脚本据此即可识破蜜罐。这里补上等价的占位值：id 用单调
+            // 递增的时间戳（与数据库自增 id 同为正整数且逐次递增，重复提交不会得到相同 id）。
+            LocalDateTime now = LocalDateTime.now();
+            contact.setId(System.currentTimeMillis());
+            contact.setCreatedAt(now);
+            contact.setUpdatedAt(now);
             return ContactResponse.fromEntity(contact);
         }
 
@@ -76,6 +93,11 @@ public class ContactService {
             contact.setRepliedAt(java.time.LocalDateTime.now());
         }
         if (request.getStatus() != null) {
+            // OP-44：此前任意字符串都能落库（"REPLIED"、"停用"等）。服务层再兜一道白名单，
+            // 避免绕过 Controller 的直接调用（定时任务/脚本）写入非法状态。
+            if (!ALLOWED_STATUSES.contains(request.getStatus())) {
+                throw new BusinessException("状态只允许 PENDING/PROCESSING/COMPLETED");
+            }
             contact.setStatus(request.getStatus());
         }
 

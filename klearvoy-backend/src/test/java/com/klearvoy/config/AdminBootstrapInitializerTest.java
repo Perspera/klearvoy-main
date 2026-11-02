@@ -2,6 +2,7 @@ package com.klearvoy.config;
 
 import com.klearvoy.entity.User;
 import com.klearvoy.repository.UserRepository;
+import com.klearvoy.service.OperationLogService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,8 +27,11 @@ public class AdminBootstrapInitializerTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private OperationLogService operationLogService;
+
     private AdminBootstrapInitializer initializer(MockEnvironment env) {
-        return new AdminBootstrapInitializer(userRepository, passwordEncoder, env);
+        return new AdminBootstrapInitializer(userRepository, passwordEncoder, env, operationLogService);
     }
 
     @Test
@@ -71,6 +75,26 @@ public class AdminBootstrapInitializerTest {
         assertEquals("encoded-password", saved.getPassword());
         assertEquals("ADMIN", saved.getRole());
         assertEquals(true, saved.getEnabled());
+        // 默认管理员创建必须留审计痕迹
+        verify(operationLogService).logAfterCommit(
+                eq("CREATE"), eq("USER"), isNull(), eq("系统管理员"),
+                contains("admin@klearvoy.com"));
+    }
+
+    @Test
+    @DisplayName("默认管理员密码超过 BCrypt 72 字节 → 拒绝创建，不调用编码器")
+    void run_passwordTooLong_skips() throws Exception {
+        MockEnvironment env = new MockEnvironment();
+        env.setProperty("ADMIN_EMAIL", "admin@klearvoy.com");
+        // 25 个汉字 = 75 字节 > 72，但字符数远小于 @Size(max=72)
+        env.setProperty("ADMIN_PASSWORD", "密".repeat(25));
+        when(userRepository.existsByEmail("admin@klearvoy.com")).thenReturn(false);
+
+        initializer(env).run();
+
+        verify(passwordEncoder, never()).encode(anyString());
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(operationLogService);
     }
 
     @Test

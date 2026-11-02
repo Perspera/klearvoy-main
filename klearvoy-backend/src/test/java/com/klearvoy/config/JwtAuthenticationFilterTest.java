@@ -176,6 +176,20 @@ public class JwtAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("cookie MaxAge 由 jwt.expiration 推导，不再写死 86400")
+    void cookieMaxAge_derivedFromJwtExpiration() {
+        when(jwtUtils.getJwtExpiration()).thenReturn(3_600_000L); // 1 小时
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+
+        filter.setJwtCookie(resp, "some.jwt.token");
+
+        Cookie cookie = resp.getCookie("klearvoy_token");
+        assertNotNull(cookie);
+        assertEquals(3_600, cookie.getMaxAge(),
+                "token 寿命调短后 Cookie 不能还活 24 小时（否则会产生只能 401 的死 Cookie）");
+    }
+
+    @Test
     @DisplayName("清除 cookie 时 Secure 属性与写入一致")
     void clearCookie_matchesSecureFlag() {
         JwtAuthenticationFilter secureFilter = new JwtAuthenticationFilter(jwtUtils, userDetailsService, true);

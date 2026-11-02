@@ -87,6 +87,10 @@ public class ContactServiceTest {
 
         assertNotNull(resp);
         assertEquals("PENDING", resp.getStatus());
+        // 蜜罐响应必须与真实落库完全同形：id/createdAt/updatedAt 缺失即可被脚本识破。
+        assertNotNull(resp.getId(), "蜜罐响应必须带 id");
+        assertNotNull(resp.getCreatedAt(), "蜜罐响应必须带 createdAt");
+        assertNotNull(resp.getUpdatedAt(), "蜜罐响应必须带 updatedAt");
         verify(contactRepository, never()).save(any(Contact.class));
     }
 
@@ -111,13 +115,39 @@ public class ContactServiceTest {
 
         ContactReplyRequest reply = new ContactReplyRequest();
         reply.setAdminReply("已回复报价");
-        reply.setStatus("REPLIED");
+        reply.setStatus("COMPLETED");
 
         ContactResponse resp = service().updateContactStatus(1L, reply);
 
-        assertEquals("REPLIED", resp.getStatus());
+        assertEquals("COMPLETED", resp.getStatus());
         assertEquals("已回复报价", resp.getAdminReply());
         verify(logService).logAfterCommit(eq("UPDATE"), eq("CONTACT"), eq(1L), eq("张三"), anyString());
+    }
+
+    @Test
+    @DisplayName("OP-44：服务层拒绝白名单外的状态（绕过 Controller 的直接调用也不能写脏值）")
+    void updateContactStatus_rejectsUnknownStatus() {
+        Contact existing = savedContact();
+        when(contactRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        ContactReplyRequest reply = new ContactReplyRequest();
+        reply.setStatus("REPLIED");
+
+        assertThrows(com.klearvoy.exception.BusinessException.class,
+                () -> service().updateContactStatus(1L, reply));
+        verify(contactRepository, never()).save(any(Contact.class));
+    }
+
+    @Test
+    @DisplayName("OP-44 兼容：历史脏状态值仍可正常读出，不被白名单拦截")
+    void getContactById_readsLegacyDirtyStatus() {
+        Contact legacy = savedContact();
+        legacy.setStatus("REPLIED");
+        when(contactRepository.findById(1L)).thenReturn(Optional.of(legacy));
+
+        ContactResponse resp = service().getContactById(1L);
+
+        assertEquals("REPLIED", resp.getStatus());
     }
 
     @Test

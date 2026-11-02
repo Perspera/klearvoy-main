@@ -2,6 +2,8 @@ package com.klearvoy.config;
 
 import com.klearvoy.entity.User;
 import com.klearvoy.repository.UserRepository;
+import com.klearvoy.security.BcryptPasswordLimit;
+import com.klearvoy.service.OperationLogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -28,13 +30,16 @@ public class AdminBootstrapInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final Environment environment;
+    private final OperationLogService operationLogService;
 
     public AdminBootstrapInitializer(UserRepository userRepository,
                                      PasswordEncoder passwordEncoder,
-                                     Environment environment) {
+                                     Environment environment,
+                                     OperationLogService operationLogService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.environment = environment;
+        this.operationLogService = operationLogService;
     }
 
     @Override
@@ -53,6 +58,14 @@ public class AdminBootstrapInitializer implements CommandLineRunner {
             return;
         }
 
+        // BCrypt 只取前 72 个 UTF-8 字节；超长时 encode 会抛 IllegalArgumentException，
+        // 启动阶段直接炸掉会让人误以为是配置错误。这里提前拒绝并给出可操作的提示。
+        if (BcryptPasswordLimit.exceeds(rawPassword)) {
+            log.error("环境变量 {} 超过 BCrypt 上限（{} 字节）：已跳过默认管理员创建，以免编码器抛异常",
+                    ENV_PASSWORD, BcryptPasswordLimit.MAX_UTF8_BYTES);
+            return;
+        }
+
         User admin = new User();
         admin.setEmail(email);
         admin.setPassword(passwordEncoder.encode(rawPassword));
@@ -61,6 +74,9 @@ public class AdminBootstrapInitializer implements CommandLineRunner {
         admin.setEnabled(true);
 
         userRepository.save(admin);
+        // 默认管理员是启动期自动创建的高权限账号，必须留审计痕迹（此前无任何记录）。
+        operationLogService.logAfterCommit("CREATE", "USER", admin.getId(), admin.getName(),
+                "启动初始化创建默认管理员：" + email);
         log.info("已创建默认管理员账号：{}", email);
     }
 

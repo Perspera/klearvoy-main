@@ -20,6 +20,8 @@ public interface FileRepository extends JpaRepository<FileRecord, Long> {
 
     List<FileRecord> findByBusinessTypeAndBusinessId(String businessType, String businessId);
 
+    Page<FileRecord> findByBusinessTypeAndBusinessId(String businessType, String businessId, Pageable pageable);
+
     Optional<FileRecord> findByFilePath(String filePath);
 
     @Query("SELECT f FROM FileRecord f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")

@@ -6,6 +6,7 @@ import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.request.ProductVariantRequest;
+import com.klearvoy.dto.response.BatchDeleteResponse;
 import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.entity.Material;
 import com.klearvoy.entity.Product;
@@ -21,6 +22,7 @@ import com.klearvoy.entity.SurfaceFinish;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.InstallationMethodRepository;
 import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
@@ -113,6 +115,7 @@ public class ProductServiceTest {
                 productImageRepository,
                 productCategoryRepository, productStyleRepository,
                 materialRepository, surfaceFinishRepository,
+                installationMethodRepository,
                 logService, ossCleanupService, productQueryService);
         // 手工 new 不会走 @Value。下面两条必须和本类 purge 用例里的本桶 URL 是同一个 host。
         ReflectionTestUtils.setField(productService, "ossBucketName", PUBLIC_BUCKET);
@@ -162,6 +165,9 @@ public class ProductServiceTest {
 
     @Mock
     private SurfaceFinishRepository surfaceFinishRepository;
+
+    @Mock
+    private InstallationMethodRepository installationMethodRepository;
 
     @Mock
     private DictLookupService dictLookupService;
@@ -237,6 +243,34 @@ public class ProductServiceTest {
 
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
         verify(productRepository, never()).deleteAllById(anyList());
+    }
+
+    @Test
+    @DisplayName("批量删除超过单次 id 上限 → 拒绝且不查库")
+    void batchDeleteProducts_tooManyIds_rejected() {
+        List<Long> ids = new ArrayList<>();
+        for (long i = 1; i <= ProductService.MAX_BATCH_DELETE_IDS + 1; i++) {
+            ids.add(i);
+        }
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> productService.batchDeleteProducts(ids));
+
+        assertTrue(ex.getMessage().contains(String.valueOf(ProductService.MAX_BATCH_DELETE_IDS)));
+        verify(productRepository, never()).findAllById(anyList());
+    }
+
+    @Test
+    @DisplayName("批量删除回传不存在的 id，而不是静默跳过")
+    void batchDeleteProducts_reportsMissingIds() {
+        Product p1 = productWithImages(1L);
+        when(productRepository.findAllById(Arrays.asList(1L, 2L))).thenReturn(List.of(p1));
+
+        BatchDeleteResponse result = productService.batchDeleteProducts(Arrays.asList(1L, 2L));
+
+        assertNotNull(p1.getDeletedAt());
+        assertEquals(1, result.getDeletedCount());
+        assertEquals(List.of(2L), result.getMissingIds());
     }
 
     @Test
@@ -522,7 +556,7 @@ public class ProductServiceTest {
         source.setCompanyCode("SRC-1");
         source.setSeries(stubSeries(5L));
         when(productRepository.findById(1L)).thenReturn(Optional.of(source));
-        when(productRepository.existsByCompanyCode("SRC-1-副本")).thenReturn(false);
+        when(productRepository.findActiveCompanyCodesStartingWith("SRC-1")).thenReturn(new ArrayList<>());
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
             Product p = inv.getArgument(0);
             p.setId(200L);
@@ -566,7 +600,7 @@ public class ProductServiceTest {
         source.setStatus("停产");
         source.setSeries(stubSeries(5L));
         when(productRepository.findById(1L)).thenReturn(Optional.of(source));
-        when(productRepository.existsByCompanyCode(anyString())).thenReturn(false);
+        when(productRepository.findActiveCompanyCodesStartingWith(anyString())).thenReturn(new ArrayList<>());
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
             Product p = inv.getArgument(0);
             p.setId(200L);
@@ -600,7 +634,8 @@ public class ProductServiceTest {
         source.setCompanyCode(sourceCode);
         source.setSeries(stubSeries(5L));
         when(productRepository.findById(1L)).thenReturn(Optional.of(source));
-        when(productRepository.existsByCompanyCode(anyString())).thenAnswer(inv -> taken.equals(inv.getArgument(0)));
+        when(productRepository.findActiveCompanyCodesStartingWith(anyString()))
+                .thenReturn(new ArrayList<>(List.of(taken)));
         when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
             Product p = inv.getArgument(0);
             p.setId(200L);
@@ -611,6 +646,10 @@ public class ProductServiceTest {
         stubDictMaps();
 
         productService.copyProduct(1L);
+
+        // 一次性前缀查询 + 本地挑号：不再在循环里逐次 existsByCompanyCode。
+        verify(productRepository, times(1)).findActiveCompanyCodesStartingWith(anyString());
+        verify(productRepository, never()).existsByCompanyCode(anyString());
 
         ArgumentCaptor<Product> captor = ArgumentCaptor.forClass(Product.class);
         verify(productRepository).save(captor.capture());
@@ -754,6 +793,29 @@ public class ProductServiceTest {
         req.setMaterialCodes(List.of("nonexistent"));
 
         assertThrows(ResourceNotFoundException.class, () -> productService.createProduct(req));
+    }
+
+    @Test
+    @DisplayName("创建产品：变体 installMethodCode 不存在 → 404，且旧变体不被删除")
+    void createProduct_unknownInstallMethodCodeRejected() {
+        when(productRepository.existsByCompanyCode("ML-BAD-IM")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(100L);
+            return p;
+        });
+        when(installationMethodRepository.findByCode("nonexistent")).thenReturn(Optional.empty());
+
+        ProductCreateRequest req = baseCreateRequest("ML-BAD-IM");
+        ProductVariantRequest variant = new ProductVariantRequest();
+        variant.setSizeText("2.4M");
+        variant.setInstallMethodCode("nonexistent");
+        req.setVariants(List.of(variant));
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.createProduct(req));
+        // 校验必须在 deleteByProductId 之前：否则旧变体先被删掉、新变体又没插进来。
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
     }
 
     @Test

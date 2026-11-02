@@ -397,11 +397,11 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("数据完整性冲突 → 400，message 给出可读原因而非 SQL 原文")
+    @DisplayName("数据完整性冲突且无法归类 → 400，message 给出可读原因而非 SQL 原文")
     void dataIntegrityMapsTo400() {
         ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
                 new DataIntegrityViolationException("insert failed",
-                        new RuntimeException("Duplicate entry 'AL' for key 'code'")), request);
+                        new RuntimeException("Duplicate entry 'AL' for key 'name'")), request);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
         ApiResponse<Object> body = resp.getBody();
@@ -425,14 +425,52 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("值里带 company_code、或别的唯一键，仍是泛化的数据冲突")
+    @DisplayName("值里带 company_code、或其它非业务唯一键，仍是泛化的数据冲突")
     void otherUniqueViolationStaysGeneric() {
-        assertGenericConflict("Duplicate entry 'company_code' for key 'uk_materials_code'");
-        assertGenericConflict("Duplicate entry 'uk_products_active_company_code' for key 'uk_materials_code'");
-        assertGenericConflict("Duplicate entry 'AL' for key 'code'");
+        assertGenericConflict("Duplicate entry 'company_code' for key 'name'");
+        assertGenericConflict("Duplicate entry 'uk_products_active_company_code' for key 'uk_series_slug'");
         assertGenericConflict("Data truncation: Data too long for column 'company_code' at row 1");
-        assertGenericConflict(
-                "Cannot delete or update a parent row: a foreign key constraint fails (`db`.`product_translations`, CONSTRAINT `fk_pt_product`)");
+    }
+
+    @Test
+    @DisplayName("users.email 唯一键 → EMAIL_ALREADY_EXISTS（与注册预检查同一机器码）")
+    void emailUniqueViolationSaysEmailExists() {
+        assertSpecificConflict("Duplicate entry 'a@x.com' for key 'users.email'",
+                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
+        assertSpecificConflict("Duplicate entry 'a@x.com' for key 'email'",
+                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
+        assertSpecificConflict("Unique index or primary key violation: \"PUBLIC.UK_USERS_EMAIL_INDEX ON PUBLIC.USERS(EMAIL)\"",
+                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
+    }
+
+    @Test
+    @DisplayName("字典 code 唯一键 → 字典编码已存在（不再与关联数据删不掉混为一谈）")
+    void taxonomyCodeUniqueViolationSaysCodeExists() {
+        assertSpecificConflict("Duplicate entry 'AL' for key 'materials.code'", "字典编码已存在", "字典编码已存在，请换一个");
+        assertSpecificConflict("Duplicate entry 'AL' for key 'code'", "字典编码已存在", "字典编码已存在，请换一个");
+        assertSpecificConflict("Duplicate entry 'C01' for key 'uk_product_categories_code'", "字典编码已存在", "字典编码已存在，请换一个");
+        assertSpecificConflict("Unique index or primary key violation: \"PUBLIC.UK_MATERIALS_CODE_INDEX ON PUBLIC.MATERIALS(CODE)\"",
+                "字典编码已存在", "字典编码已存在，请换一个");
+    }
+
+    @Test
+    @DisplayName("译文 (parent_id, lang) 唯一键 → 该语言译文已存在")
+    void translationUniqueViolationSaysTranslationExists() {
+        assertSpecificConflict("Duplicate entry '1-en' for key 'uk_product_translations_product_lang'",
+                "该语言译文已存在", "该语言译文已存在，请刷新后重试");
+        assertSpecificConflict("Unique index or primary key violation: \"PUBLIC.UK_PRODUCT_TRANSLATIONS_INDEX ON PUBLIC.PRODUCT_TRANSLATIONS(PRODUCT_ID, LANG)\"",
+                "该语言译文已存在", "该语言译文已存在，请刷新后重试");
+    }
+
+    @Test
+    @DisplayName("外键删除冲突 → 数据仍被其他记录引用，无法删除")
+    void foreignKeyDeleteViolationSaysStillReferenced() {
+        assertSpecificConflict(
+                "Cannot delete or update a parent row: a foreign key constraint fails (`db`.`product_materials`, CONSTRAINT `fk_pm_material`)",
+                "数据仍被其他记录引用，无法删除", "数据仍被其他记录引用，无法删除");
+        assertSpecificConflict(
+                "Referential integrity constraint violation: \"FK_PM_MATERIAL: PUBLIC.PRODUCT_MATERIALS FOREIGN KEY(MATERIAL_ID) REFERENCES PUBLIC.MATERIALS(ID)\"",
+                "数据仍被其他记录引用，无法删除", "数据仍被其他记录引用，无法删除");
     }
 
     private void assertCompanyCodeConflict(String sql) {
@@ -447,6 +485,19 @@ class GlobalExceptionHandlerTest {
         assertTrue(body.getMessage().contains("编码已存在"), sql);
         assertFalse(body.getMessage().contains("数据冲突"), sql);
         assertFalse(body.getMessage().contains("Duplicate"), sql);
+    }
+
+    private void assertSpecificConflict(String sql, String expectedMessage, String expectedDescription) {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement", new RuntimeException(sql)),
+                request);
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode(), sql);
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body, sql);
+        assertEquals(expectedMessage, body.getMessage(), sql);
+        assertEquals(expectedDescription, body.getDescription(), sql);
+        assertFalse(String.valueOf(body.getMessage()).contains("Duplicate"), sql);
+        assertFalse(String.valueOf(body.getMessage()).contains("SQL"), sql);
     }
 
     private void assertGenericConflict(String sql) {

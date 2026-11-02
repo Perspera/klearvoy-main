@@ -317,6 +317,29 @@ public class GlobalExceptionHandler {
                     + "|\\((?:active_)?company_code\\b",
             Pattern.CASE_INSENSITIVE);
 
+    /**
+     * users.email 唯一键：MySQL 8 报 {@code for key 'users.email'}，旧版本报 {@code for key 'email'}；
+     * H2（{@code ddl-auto} 生成的索引）报 {@code ... ON PUBLIC.USERS(EMAIL)}。
+     * 判据只看键名 / 列清单，不看冲突值——与公司编码那条同口径。
+     */
+    private static final Pattern USER_EMAIL_UNIQUE_KEY = Pattern.compile(
+            "for key ['`\"](?:[a-z0-9_]+\\.)?email['`\"]"
+                    + "|\\(email\\)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 字典 code 唯一键：类目/风格/表面处理/材质/安装方式（V1 与 V13 的 {@code UNIQUE KEY code}）。 */
+    private static final Pattern TAXONOMY_CODE_UNIQUE_KEY = Pattern.compile(
+            "for key ['`\"](?:[a-z0-9_]+\\.)?"
+                    + "(?:uk_product_categories_code|uk_product_styles_code|uk_surface_finishes_code|code)['`\"]"
+                    + "|\\(code\\)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 译文唯一键（{@code (parent_id, lang)}）。H2 报列清单，MySQL 报 {@code uk_*_translations_*_lang}。 */
+    private static final Pattern TRANSLATION_UNIQUE_KEY = Pattern.compile(
+            "for key ['`\"](?:[a-z0-9_]+\\.)?uk_[a-z0-9_]*translations_[a-z0-9_]*lang['`\"]"
+                    + "|\\([a-z0-9_]+_id\\s*,\\s*lang\\)",
+            Pattern.CASE_INSENSITIVE);
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleDataIntegrity(
             DataIntegrityViolationException ex, HttpServletRequest request) {
@@ -328,6 +351,26 @@ public class GlobalExceptionHandler {
             return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
                     "产品编码已存在", "产品编码已存在", request);
         }
+        if (isUserEmailUniqueViolation(ex)) {
+            // 注册时的 existsByEmail 预检查挡不住并发注册 / 大小写变体撞库；真正撞上唯一键时
+            // 必须回与预检查同一个机器码，否则前端会把「邮箱已注册」显示成笼统的「数据冲突」。
+            return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
+                    ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh(), request);
+        }
+        if (isTaxonomyCodeUniqueViolation(ex)) {
+            return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
+                    "字典编码已存在", "字典编码已存在，请换一个", request);
+        }
+        if (isTranslationUniqueViolation(ex)) {
+            return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
+                    "该语言译文已存在", "该语言译文已存在，请刷新后重试", request);
+        }
+        if (isForeignKeyDeleteViolation(ex)) {
+            // MySQL 1451 / H2 参照完整性：父行仍被子行引用。此前被压成「可能存在关联数据无法删除」，
+            // 现在明确「仍被引用」，让调用方知道该先解除关联，而不是反复重试同一次删除。
+            return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
+                    "数据仍被其他记录引用，无法删除", "数据仍被其他记录引用，无法删除", request);
+        }
         return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, "数据冲突，可能存在关联数据无法删除", request);
     }
 
@@ -335,6 +378,31 @@ public class GlobalExceptionHandler {
         String text = violationText(error).toLowerCase(Locale.ROOT);
         boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
         return uniqueConflict && COMPANY_CODE_UNIQUE_KEY.matcher(text).find();
+    }
+
+    static boolean isUserEmailUniqueViolation(Throwable error) {
+        String text = violationText(error).toLowerCase(Locale.ROOT);
+        boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
+        return uniqueConflict && USER_EMAIL_UNIQUE_KEY.matcher(text).find();
+    }
+
+    static boolean isTaxonomyCodeUniqueViolation(Throwable error) {
+        String text = violationText(error).toLowerCase(Locale.ROOT);
+        boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
+        return uniqueConflict && TAXONOMY_CODE_UNIQUE_KEY.matcher(text).find();
+    }
+
+    static boolean isTranslationUniqueViolation(Throwable error) {
+        String text = violationText(error).toLowerCase(Locale.ROOT);
+        boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
+        return uniqueConflict && TRANSLATION_UNIQUE_KEY.matcher(text).find();
+    }
+
+    static boolean isForeignKeyDeleteViolation(Throwable error) {
+        String text = violationText(error).toLowerCase(Locale.ROOT);
+        return text.contains("foreign key constraint fails")
+                || text.contains("referential integrity constraint violation")
+                || (text.contains("foreign key") && text.contains("cannot delete"));
     }
 
     private static String violationText(Throwable error) {
