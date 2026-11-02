@@ -87,6 +87,18 @@ public class NewsController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getAll(page, size)));
     }
 
+    /**
+     * 管理端「已删除」列表。与 {@code /api/admin/news} 分开：主列表排除已删行，
+     * 这里是唯一列出它们的地方。{@code getById} 仍能按 id 打开单条，供恢复前核对。
+     */
+    @GetMapping("/api/admin/news/deleted")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Page<NewsResponse>>> getDeletedNews(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", newsService.getDeleted(page, size)));
+    }
+
     @GetMapping("/api/admin/news/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<NewsResponse>> getNews(@PathVariable Long id) {
@@ -112,6 +124,14 @@ public class NewsController {
     public ResponseEntity<ApiResponse<Void>> deleteNews(@PathVariable Long id) {
         newsService.delete(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
+    }
+
+    /** 管理端：从「已删除」恢复。只把 {@code deletedAt} 置空，不改发布状态。 */
+    @PostMapping("/api/admin/news/{id}/restore")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> restoreNews(@PathVariable Long id) {
+        newsService.restore(id);
+        return ResponseEntity.ok(ApiResponse.success("新闻已恢复", null));
     }
 
     // ==================== 公开读过滤 ====================

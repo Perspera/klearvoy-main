@@ -34,7 +34,8 @@ import java.util.stream.Collectors;
  * 案例服务（多语言改造后）。
  *
  * <p>标题 / 描述已迁到 {@code case_translations}（一行一语言），本服务负责：批量装载译文组装
- * {@link CaseResponse}、创建 / 更新时维护译文行（upsert / 删行）、删除时显式删译文行。
+ * {@link CaseResponse}、创建 / 更新时维护译文行（upsert / 删行）、
+ * 删除时只写 {@code deletedAt}，恢复时把它置空。
  *
  * <p>公开读（{@code getPublished} / {@code getPublishedById}）在既有的 {@code status='PUBLISHED'}
  * 过滤之上，由控制器再套一层 {@code reviewed} 译文过滤（见
@@ -109,11 +110,23 @@ public class CaseService {
      *
      * <p>必须走 {@link CaseRepository#findAllByDeletedAtIsNull}，不能走
      * {@code JpaRepository#findAll}——后者不带 {@code deletedAt IS NULL}，已删行会回到后台列表。
-     * 案例没有产品那样的回收站列表；已删记录仍能经 {@link #getById} 按 id 读到。
+     * 已删记录走 {@link #getDeleted}；{@link #getById} 仍能按 id 读到，恢复前可以打开。
      */
     public Page<CaseResponse> getAll(int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         Page<CaseEntity> entities = repository.findAllByDeletedAtIsNull(pageable);
+        Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(entities.getContent());
+        return entities.map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())));
+    }
+
+    /**
+     * 管理端「已删除」列表：只含已软删除的记录，按删除时间倒序。
+     *
+     * <p>不按发布状态过滤。草稿和已发布删过都要能在这里找到，再经 {@link #restore} 清掉 {@code deletedAt}。
+     */
+    public Page<CaseResponse> getDeleted(int page, int size) {
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("deletedAt")) /* OP-44 / OP-95 */;
+        Page<CaseEntity> entities = repository.findAllByDeletedAtIsNotNull(pageable);
         Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(entities.getContent());
         return entities.map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())));
     }
@@ -173,9 +186,24 @@ public class CaseService {
         if (entity.getDeletedAt() != null) {
             return; // 幂等：已删除的不重复写日志
         }
-        // 软删除（V22）：不删翻译行，30 天内要能完整恢复。物理清除由清理任务负责。
+        // 软删除：只写 deletedAt，不删译文行。恢复走 restore。不做物理清除。
         entity.setDeletedAt(java.time.LocalDateTime.now());
         logService.logAfterCommit("DELETE", "CASE", id, null, "软删除案例 (ID: " + id + ")");
+    }
+
+    /**
+     * 从「已删除」恢复：只把 {@code deletedAt} 置空。发布状态与译文行都不动，
+     * 所以原先已发布的记录会重新出现在公开列表。
+     */
+    @Transactional
+    public void restore(Long id) {
+        CaseEntity entity = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("案例", "id", id));
+        if (entity.getDeletedAt() == null) {
+            return; // 幂等：未删除的不重复写日志
+        }
+        entity.setDeletedAt(null);
+        logService.logAfterCommit("RESTORE", "CASE", id, null, "恢复案例 (ID: " + id + ")");
     }
 
     // ==================== 翻译装载 / 组装 ====================

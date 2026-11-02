@@ -21,6 +21,14 @@ public interface NewsRepository extends JpaRepository<NewsEntity, Long> {
     Page<NewsEntity> findAllByDeletedAtIsNull(Pageable pageable);
 
     /**
+     * 管理端「已删除」列表：只含已软删除的记录。排序由调用方的 {@code StableSort} 传入。
+     *
+     * <p>不要加 status 或其它过滤——已删除视图要能找到任何状态的已删行。
+     */
+    @Query("SELECT n FROM NewsEntity n WHERE n.deletedAt IS NOT NULL")
+    Page<NewsEntity> findAllByDeletedAtIsNotNull(Pageable pageable);
+
+    /**
      * 公开读分页（B13）：已发布新闻，按"展示序"翻页。
      *
      * <p><b>排序口径</b>由调用方经 {@code StableSort} 传入：{@code sort_order ASC} →
