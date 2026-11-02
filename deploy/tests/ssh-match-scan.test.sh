@@ -22,7 +22,9 @@ has() { if grep -qF -- "$2" <<<"$OUT"; then ok "$1"; else no "$1（输出里没�
 hasnt() { if grep -qF -- "$2" <<<"$OUT"; then no "$1（输出里不该有 [$2]）"; else ok "$1"; fi; }
 hasre() { if grep -qE -- "$2" <<<"$OUT"; then ok "$1"; else no "$1（输出里没有 /$2/）"; fi; }
 
-run() { OUT=$("$SCRIPT" "$@" 2>&1); RC=$?; }
+# git 里是 100644。直接 "$SCRIPT" 在 checkout 上退出 126。
+# 用 bash 调，不靠可执行位，也不要只在 CI 里 chmod。
+run() { OUT=$(bash "$SCRIPT" "$@" 2>&1); RC=$?; }
 
 echo "== T1 默认扫描必须真的读到 drop-in 目录（回归②，端到端） =="
 SSHD_ROOT="$FIX/root" run --list-default-files
