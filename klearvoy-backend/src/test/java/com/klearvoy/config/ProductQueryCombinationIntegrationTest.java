@@ -153,7 +153,9 @@ class ProductQueryCombinationIntegrationTest {
                     Product p = new Product();
                     p.setCompanyCode(code);
                     p.setInstallationMethod("screw");
-                    p.setMaterial(material);
+                    // 与生产写入一致：遗留列恒为空串，材质只在 product_materials。
+                    // 写成材质码会让 searchByFilters 的旧谓词 p.material = :material 假绿。
+                    p.setMaterial("");
                     p.setSeries(seriesRepository.getReferenceById(seriesId));
                     p.setSubtype("");
                     p.setStatus("正常");
