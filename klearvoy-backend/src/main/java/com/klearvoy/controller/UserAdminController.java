@@ -26,13 +26,21 @@ public class UserAdminController {
         this.authService = authService;
     }
 
-    /** 用户列表分页（OP-49 遗留）：与其余后台列表同形，返回 Spring {@code Page}。 */
+    /**
+     * 用户列表分页（OP-49 遗留）：与其余后台列表同形，返回 Spring {@code Page}。
+     *
+     * @param status 审核状态。{@code pending} = 待审核（{@code enabled} 为 false 或 NULL），
+     *               {@code enabled} = 已启用，{@code all} 或省略 = 不过滤。
+     *               别的值 400，不能忽略后把全表交回去。
+     */
     @GetMapping
     public ResponseEntity<ApiResponse<Page<UserResponse>>> listUsers(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(required = false) String search) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", authService.getAllUsers(page, size, search)));
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功",
+                authService.getAllUsers(page, size, search, status)));
     }
 
     /**
