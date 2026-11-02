@@ -56,7 +56,8 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
     'materialName',
     'images',
     // ── T03/T04：产品聚合维度（前台筛选条、卡片、详情页参数表/图集都读它们）──
-    // `shtModel`：品牌型号；`category`/`style`：可空 ManyToOne（值可为 null）；
+    // `shtModel`：供应商型号，schema 仍在（管理端返回）；公开 JSON 由 stripInternal 去掉。
+    // `category`/`style`：可空 ManyToOne（值可为 null）；
     // `materials`/`finishes`：SPU 级多对多；`variants`：SKU 层；`productImages`：结构化图。
     'shtModel',
     'category',
