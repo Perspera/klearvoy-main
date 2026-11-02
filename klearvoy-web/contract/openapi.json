@@ -6141,15 +6141,20 @@
         "type": "object",
         "properties": {
           "company": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
           },
           "country": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
           },
           "email": {
             "type": "string",
             "format": "email",
-            "minLength": 1
+            "maxLength": 255,
+            "minLength": 0
           },
           "name": {
             "type": "string",
@@ -6158,17 +6163,23 @@
           },
           "password": {
             "type": "string",
-            "maxLength": 2147483647,
+            "maxLength": 72,
             "minLength": 12
           },
           "phone": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 0
           },
           "position": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
           },
           "source": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 0
           }
         },
         "required": [
