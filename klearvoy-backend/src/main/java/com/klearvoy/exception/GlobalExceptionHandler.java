@@ -30,7 +30,9 @@ import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Slf4j
 @RestControllerAdvice
@@ -305,11 +307,51 @@ public class GlobalExceptionHandler {
 
     // ==================== Data Integrity ====================
 
+    /**
+     * 公司编码唯一约束的几种写法：生产库是 {@code uk_products_active_company_code}，
+     * 旧库 / H2（{@code ddl-auto}）可能仍报 {@code company_code} 列上的唯一索引。
+     * 只认键名或索引列清单，不认冲突值本身——值里碰巧含有 company_code 不能算。
+     */
+    private static final Pattern COMPANY_CODE_UNIQUE_KEY = Pattern.compile(
+            "for key ['`\"](?:[a-z0-9_]+\\.)?(?:uk_products_active_company_code|company_code)['`\"]"
+                    + "|\\((?:active_)?company_code\\b",
+            Pattern.CASE_INSENSITIVE);
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Object>> handleDataIntegrity(
             DataIntegrityViolationException ex, HttpServletRequest request) {
         log.warn("Data integrity violation [{} {}]: {}", request.getMethod(), request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        if (isCompanyCodeUniqueViolation(ex)) {
+            // existsByCompanyCode 与插入之间仍可能撞上活跃编码唯一键（并发复制最常见）。
+            // 这条不是「关联数据删不掉」，跟泛化的数据冲突拆开，文案与创建时的预检查一致。
+            // description 也写同一句：前端翻译表没有这条自由文本时，展示的是 description。
+            return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
+                    "产品编码已存在", "产品编码已存在", request);
+        }
         return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST, "数据冲突，可能存在关联数据无法删除", request);
+    }
+
+    static boolean isCompanyCodeUniqueViolation(Throwable error) {
+        String text = violationText(error).toLowerCase(Locale.ROOT);
+        boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
+        return uniqueConflict && COMPANY_CODE_UNIQUE_KEY.matcher(text).find();
+    }
+
+    private static String violationText(Throwable error) {
+        StringBuilder text = new StringBuilder();
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth++ < 8) {
+            String message = current.getMessage();
+            if (message != null && !message.isBlank()) {
+                if (text.length() > 0) {
+                    text.append('\n');
+                }
+                text.append(message);
+            }
+            current = current.getCause();
+        }
+        return text.toString();
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
