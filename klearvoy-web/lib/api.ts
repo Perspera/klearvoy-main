@@ -1071,6 +1071,16 @@ class ApiClient {
     const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}`, { method: 'DELETE', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
+  /** 管理端「已删除」列表（`GET /api/admin/cases/deleted`）。 */
+  async getDeletedCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse<PageResponse<CaseItem>>(r);
+  }
+  /** 从「已删除」恢复（`POST /api/admin/cases/{id}/restore`）。只清 deletedAt。 */
+  async restoreCase(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/${id}/restore`, { method: 'POST', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
 
   async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
@@ -1086,6 +1096,16 @@ class ApiClient {
   }
   async deleteNews(id: number): Promise<ApiResponse<void>> {
     const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}`, { method: 'DELETE', headers: this.getHeaders() });
+    return this.handleResponse(r);
+  }
+  /** 管理端「已删除」列表（`GET /api/admin/news/deleted`）。 */
+  async getDeletedNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+    return this.handleResponse<PageResponse<NewsItem>>(r);
+  }
+  /** 从「已删除」恢复（`POST /api/admin/news/{id}/restore`）。只清 deletedAt。 */
+  async restoreNews(id: number): Promise<ApiResponse<void>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/${id}/restore`, { method: 'POST', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
 
