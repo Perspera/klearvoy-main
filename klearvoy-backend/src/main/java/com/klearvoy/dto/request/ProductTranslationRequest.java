@@ -29,6 +29,10 @@ public class ProductTranslationRequest {
     @Size(max = 200, message = "产品名称长度不能超过200")
     private String name;
 
-    /** 产品描述（该语言）。可空；传 null/空串即清空描述。 */
+    /**
+     * 产品描述（该语言）。可空；传 null/空串即清空描述。
+     * 列是 TEXT，上限取 utf8mb4 能稳定放下的字符数，超长在这里 400，而不是写库时 500。
+     */
+    @Size(max = ContentLimits.TEXT, message = "产品描述长度不能超过" + ContentLimits.TEXT)
     private String description;
 }

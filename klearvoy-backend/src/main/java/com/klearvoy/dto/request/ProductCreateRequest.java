@@ -3,6 +3,7 @@ package com.klearvoy.dto.request;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -84,20 +85,27 @@ public class ProductCreateRequest {
      * 产品状态：正常 / 测试中 / 停产。**不传 = 服务层取 {@code Product.STATUS_PUBLISHED}（发布态）**
      * ——默认值刻意不在这里写字面量，好让"新建记录取什么状态"与"公开面谁可见"共用同一个定义点，
      * 否则改了口径就会建一条进来立刻从公开列表消失的产品。
+     * 名单外的值（例如「停用」）同样会从公开列表消失，但以前能以 200 落库；这里直接 400。
      */
-    @Size(max = 20, message = "状态长度不能超过20")
+    @Pattern(regexp = ContentLimits.PRODUCT_STATUS, message = ContentLimits.PRODUCT_STATUS_MESSAGE)
     private String status;
 
     @NotBlank(message = "创建人不能为空")
     @Size(max = 50, message = "创建人长度不能超过50")
     private String creator;
 
+    @Size(max = ContentLimits.TEXT, message = "备注长度不能超过" + ContentLimits.TEXT)
     private String remark;
 
-    @Size(max = 500, message = "图片路径长度不能超过500")
+    @Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
     private String imagePath;
 
-    private List<String> imagePaths;
+    /**
+     * 图片列表。每一项与 {@link #imagePath} 一样受 varchar(500) 约束；
+     * 张数与产品表单 {@code maxFiles} 一致。空列表表示不带图（创建）或清空（更新由对应 DTO 表达）。
+     */
+    @Size(max = ContentLimits.MAX_IMAGES, message = "图片数量不能超过" + ContentLimits.MAX_IMAGES)
+    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH) String> imagePaths;
 
     public List<String> getImagePaths() {
         // 兼容旧前端只传 imagePath
