@@ -11,6 +11,7 @@ import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
 import AuthBrandPanel from '@/components/auth/AuthBrandPanel';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { Envelope, Lock } from '@/components/icons';
+import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
 const LoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -28,6 +29,9 @@ const LoginPage: React.FC = () => {
     if (!values.email) ne.email = t('auth.emailRequired');
     else if (!isEmail(values.email)) ne.email = t('auth.emailInvalid'); // OP-54⑤：与 register 校验对齐
     if (!values.password) ne.password = t('auth.passwordRequired');
+    // 约 25 个汉字就超过 BCrypt 的 72 字节。这里只提前提示；绕过页面直接打接口时，
+    // 服务端仍会在 authenticate() 之前按错误口令拒绝，不能靠这段校验代替。
+    else if (passwordExceedsBcryptLimit(values.password)) ne.password = t('auth.passwordTooLong');
     if (hasErrors(ne)) { setErrors(ne); return; }
     setIsSubmitting(true);
     setErrors({});
