@@ -12,8 +12,10 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -96,6 +98,33 @@ class JwtUtilsTest {
         String refreshed = jwt.generateTokenWithRole(user(), "USER", 0L, carried);
         assertEquals(carried.getTime(), jwt.extractSessionStartedAt(refreshed).getTime(),
                 "第一次续期要把回落得到的 iat 写进 sia，之后不能再被新 iat 冲掉");
+    }
+
+    @Test
+    @DisplayName("jwt.secret 为空 → 启动阶段即失败（不再拖到首个登录请求）")
+    void emptySecret_failsAtStartup() {
+        JwtUtils withoutSecret = new JwtUtils();
+        ReflectionTestUtils.setField(withoutSecret, "jwtSecret", "");
+        assertThrows(IllegalStateException.class, withoutSecret::validateSecret);
+
+        ReflectionTestUtils.setField(withoutSecret, "jwtSecret", (Object) null);
+        assertThrows(IllegalStateException.class, withoutSecret::validateSecret);
+    }
+
+    @Test
+    @DisplayName("jwt.secret 不足 32 字节 → 启动阶段即失败（HS256 需要 256 bit）")
+    void shortSecret_failsAtStartup() {
+        JwtUtils shortSecret = new JwtUtils();
+        ReflectionTestUtils.setField(shortSecret, "jwtSecret", "too-short-secret");
+        assertThrows(IllegalStateException.class, shortSecret::validateSecret);
+    }
+
+    @Test
+    @DisplayName("jwt.secret 恰好 32 字节 → 校验通过")
+    void validSecret_passes() {
+        JwtUtils valid = new JwtUtils();
+        ReflectionTestUtils.setField(valid, "jwtSecret", "12345678901234567890123456789012");
+        assertDoesNotThrow(valid::validateSecret);
     }
 
     private static User user() {

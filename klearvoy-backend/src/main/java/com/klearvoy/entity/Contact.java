@@ -28,6 +28,19 @@ public class Contact {
     private Long id;
 
     /**
+     * 乐观锁版本号（V25）。V6 当初把 contacts 归为"单字段状态流转"而未加版本列，
+     * 但状态流转仍是"读-改-写"：两个管理员同时处理同一条留言时，后提交者会覆盖前者的
+     * 回复/状态且都显示成功。加版本列后并发写由 Hibernate 在 flush 时报
+     * {@code ObjectOptimisticLockingFailureException}，由 GlobalExceptionHandler 映射 409。
+     *
+     * <p>⚠️ 存量行由迁移脚本显式置 0（{@code @Version} 为包装类型，NULL 会被 Hibernate
+     * 当成"未持久化"）。
+     */
+    @Version
+    @Column(nullable = false)
+    private Long version;
+
+    /**
      * 回复人用户 ID（V22）。此前只有 {@code admin_reply} 一个 text 列，回答不了
      * "谁在什么时候回的"——换人接手时没有交接依据，也无法追责。
      *

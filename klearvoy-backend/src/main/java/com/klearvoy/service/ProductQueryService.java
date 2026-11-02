@@ -624,6 +624,19 @@ public class ProductQueryService {
     }
 
     /**
+     * 响应头/BOM 写入回调。
+     *
+     * <p>为什么不在控制器里直接写：{@code setContentType} 本身不提交响应，但写 BOM 的字节会，
+     * 之后任何查询异常都无法再变成 JSON 错误（{@code sendError} 抛
+     * "response already committed"），客户端只会拿到一份截断 CSV。把"写头"推迟到**首块查询
+     * 成功之后**，失败路径就仍在响应未提交状态。
+     */
+    @FunctionalInterface
+    public interface CsvResponsePreparer {
+        void prepare(java.io.OutputStream outputStream) throws java.io.IOException;
+    }
+
+    /**
      * CSV 导出取数。事务边界仍由 {@code ProductService#exportProductsCsv} 上的
      * {@code @Transactional(readOnly = true)} 开（抽取前的原始位置），本方法不开事务。
      *
@@ -639,19 +652,30 @@ public class ProductQueryService {
      * 所以提示必须落在文件里；同时记 WARN 日志供运维观察。要全量就用搜索/分类分次导出。
      */
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
+        exportProductsCsv(outputStream, search, category, out -> { });
+    }
+
+    public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
+                                  CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        String escapedSearch = (search != null && !search.isEmpty()) ? LikePattern.escape(search) : null;
+        boolean byMaterial = escapedSearch == null && category != null && !category.isEmpty() && !category.equals("all");
+
+        // 先执行首块查询：查询失败时调用方还没写过任何字节，响应未提交 → 仍可正常返回 4xx/5xx。
+        Page<Product> firstPage = fetchExportChunk(escapedSearch, byMaterial, category, 0);
+        responsePreparer.prepare(outputStream);
+
         java.io.PrintWriter writer = new java.io.PrintWriter(
                 new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
 
         // CSV header
         writer.println(CSV_HEADER);
 
-        String escapedSearch = (search != null && !search.isEmpty()) ? LikePattern.escape(search) : null;
-        boolean byMaterial = escapedSearch == null && category != null && !category.isEmpty() && !category.equals("all");
-
         int written = 0;
         long total = 0;
         for (int pageIndex = 0; written < CSV_EXPORT_MAX_ROWS; pageIndex++) {
-            Page<Product> page = fetchExportChunk(escapedSearch, byMaterial, category, pageIndex);
+            Page<Product> page = pageIndex == 0
+                    ? firstPage
+                    : fetchExportChunk(escapedSearch, byMaterial, category, pageIndex);
             if (pageIndex == 0) {
                 // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
                 total = page.getTotalElements();

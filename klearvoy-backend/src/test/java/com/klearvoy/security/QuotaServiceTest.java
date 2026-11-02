@@ -63,6 +63,29 @@ class QuotaServiceTest {
     }
 
     @Test
+    @DisplayName("批量上传按实际文件数计入配额：3 次 20 文件即用尽 60 的上限")
+    void uploadQuota_batchCountsByFileCount() {
+        QuotaService service = service();
+
+        for (int i = 0; i < 3; i++) {
+            service.checkUploadQuota(1L, 20);
+        }
+
+        assertThrows(RateLimitException.class, () -> service.checkUploadQuota(1L, 1));
+    }
+
+    @Test
+    @DisplayName("余额不足时整次拒绝且不计数：不会把被拒的批量请求拆成半个额度")
+    void uploadQuota_insufficientRemainderRejectsWholeBatch() {
+        QuotaService service = service();
+
+        service.checkUploadQuota(1L, 50);
+        assertThrows(RateLimitException.class, () -> service.checkUploadQuota(1L, 20));
+        // 被拒的那次不计数，剩余 10 个额度仍应可用
+        assertDoesNotThrow(() -> service.checkUploadQuota(1L, 10));
+    }
+
+    @Test
     @DisplayName("配额按用户隔离：一个人用尽不影响另一个人")
     void quotasArePerUser() {
         QuotaService service = service();

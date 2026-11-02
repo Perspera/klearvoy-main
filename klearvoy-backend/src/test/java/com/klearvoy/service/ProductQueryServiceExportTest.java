@@ -31,6 +31,7 @@ import java.util.List;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -193,6 +194,22 @@ class ProductQueryServiceExportTest {
         // totalElements，没有额外的 count 查询（那会是一次多余的往返）。
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.times(2))
                 .findAdminActive(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("首块查询失败：不写字节、不写响应头——异常仍能回传，不产出截断 CSV")
+    void queryFailureLeavesResponseUntouched() {
+        when(productRepository.findAdminActive(any(Pageable.class)))
+                .thenThrow(new RuntimeException("db down"));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        boolean[] prepared = {false};
+
+        assertThrows(RuntimeException.class,
+                () -> service().exportProductsCsv(out, null, null, os -> prepared[0] = true));
+
+        assertEquals(0, out.size(), "查询失败时不得写出任何字节（否则响应已提交）");
+        assertFalse(prepared[0], "查询失败时不得写响应头/BOM");
     }
 
     @Test

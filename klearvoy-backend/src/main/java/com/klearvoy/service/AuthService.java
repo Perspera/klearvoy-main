@@ -36,6 +36,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Locale;
+
 @Slf4j
 @Service
 public class AuthService {
@@ -102,7 +104,11 @@ public class AuthService {
      * 等无法识别的取值都落库为待审核（{@code enabled=false}）。
      */
     public UserResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        // 大小写 / 两端空白不同的同一邮箱在 MySQL 的 _ci 排序规则下会撞 users.email 唯一键，
+        // 但预检查若按原样比较就看不出来，最终落到泛化的「数据冲突」。落库前统一归一化，
+        // 让「查重」和「实际写入」用同一个值，也让后续按邮箱登录的口感一致。
+        String email = normalizeEmail(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException("EMAIL_ALREADY_EXISTS");
         }
 
@@ -111,7 +117,7 @@ public class AuthService {
         rejectIfPasswordExceedsBcryptLimit(request.getPassword(), "password");
 
         User user = new User();
-        user.setEmail(request.getEmail());
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setName(request.getName());
         user.setPhone(request.getPhone());
@@ -273,14 +279,27 @@ public class AuthService {
     }
 
     /**
+     * 邮箱归一化：去掉两端空白并转小写（{@link Locale#ROOT}，避免土耳其语 I 之类的区域差异）。
+     * 注册的「查重」与「落库」必须用同一个归一化值，否则大小写变体会绕过预检查、
+     * 直到撞上唯一键才变成泛化的数据冲突。
+     */
+    private String normalizeEmail(String email) {
+        if (email == null) {
+            return null;
+        }
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /**
      * 账号维度限流键：邮箱归一化（去空白 + 小写）后加前缀，避免 {@code A@x.com} 与 {@code a@x.com}
      * 被当成两个账号绕开计数。邮箱为空时返回 {@code null}（只按 IP 计数，认证本身会失败）。
      */
     private String accountKey(String email) {
-        if (email == null || email.isBlank()) {
+        String normalized = normalizeEmail(email);
+        if (normalized == null || normalized.isBlank()) {
             return null;
         }
-        return ACCOUNT_KEY_PREFIX + email.trim().toLowerCase(java.util.Locale.ROOT);
+        return ACCOUNT_KEY_PREFIX + normalized;
     }
 
     private String getClientIp() {

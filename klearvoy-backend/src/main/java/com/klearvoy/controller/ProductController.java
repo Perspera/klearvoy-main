@@ -8,6 +8,7 @@ import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.dto.response.BatchDeleteResponse;
 import com.klearvoy.dto.response.DictTranslationResponse;
 import com.klearvoy.dto.response.ProductCategoryResponse;
 import com.klearvoy.exception.BusinessException;
@@ -195,10 +196,11 @@ public class ProductController {
 
     @DeleteMapping("/batch")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> batchDeleteProducts(@RequestBody Map<String, List<Long>> body) {
+    public ResponseEntity<ApiResponse<BatchDeleteResponse>> batchDeleteProducts(
+            @RequestBody Map<String, List<Long>> body) {
         List<Long> ids = body.get("ids");
-        productService.batchDeleteProducts(ids);
-        return ResponseEntity.ok(ApiResponse.success("批量删除成功", null));
+        BatchDeleteResponse result = productService.batchDeleteProducts(ids);
+        return ResponseEntity.ok(ApiResponse.success("批量删除成功", result));
     }
 
     @GetMapping("/export")
@@ -215,13 +217,15 @@ public class ProductController {
         // 客户端收到的是一个被截断的 CSV。放在第一行是唯一正确的位置。
         quotaService.checkExportQuota(currentUserId(authentication));
 
-        response.setContentType("text/csv; charset=UTF-8");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                "attachment; filename=products.csv");
-        // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
-        Csv.writeUtf8Bom(response.getOutputStream());
-
-        productService.exportProductsCsv(response.getOutputStream(), search, category);
+        // 响应头与 BOM 由服务层在**首块查询成功之后**回调写入：查库失败时响应尚未提交，
+        // 异常仍能转成 4xx/5xx（否则客户端只会拿到一份截断 CSV）。
+        productService.exportProductsCsv(response.getOutputStream(), search, category, out -> {
+            response.setContentType("text/csv; charset=UTF-8");
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=products.csv");
+            // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
+            Csv.writeUtf8Bom(out);
+        });
     }
 
     // ==================== 管理端读取（返回完整内部字段） ====================

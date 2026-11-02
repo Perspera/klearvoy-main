@@ -3,6 +3,7 @@ package com.klearvoy.util;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,28 @@ public class JwtUtils {
 
     @Value("${jwt.absolute-expiration:" + DEFAULT_ABSOLUTE_EXPIRATION_MS + "}")
     private Long absoluteExpiration;
+
+    /** HS256 的最短密钥长度（256 bit）。低于它就签不出/验不了安全强度的 JWT。 */
+    private static final int MIN_SECRET_BYTES = 32;
+
+    /**
+     * 启动即校验密钥。此前 {@code jwt.secret} 默认空串，问题被推迟到第一个登录请求：
+     * {@code Keys.hmacShaKeyFor} 对空串抛 {@code WeakKeyException}，表现为 500。
+     * 现在让应用在启动阶段就失败，配置问题在部署时暴露，而不是等用户登录。
+     */
+    @PostConstruct
+    void validateSecret() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException(
+                    "jwt.secret 未配置：请设置环境变量 JWT_SECRET（至少 32 字节），否则应用无法签发/校验登录令牌");
+        }
+        int bytes = jwtSecret.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "jwt.secret 长度不足：按 UTF-8 计为 " + bytes + " 字节，HS256 至少需要 "
+                            + MIN_SECRET_BYTES + " 字节");
+        }
+    }
 
     public Long getJwtExpiration() {
         return jwtExpiration;

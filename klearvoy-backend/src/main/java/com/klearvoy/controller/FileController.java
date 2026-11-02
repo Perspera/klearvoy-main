@@ -5,6 +5,7 @@ import com.klearvoy.dto.response.BatchUploadResponse;
 import com.klearvoy.dto.response.DownloadUrlResponse;
 import com.klearvoy.dto.response.FileResponse;
 import com.klearvoy.entity.User;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.FileService;
 import lombok.RequiredArgsConstructor;
@@ -52,7 +53,8 @@ public class FileController {
     }
 
     /**
-     * 批量上传。配额口径见 {@link #uploadFile}：按**一次请求**计数，不按文件个数。
+     * 批量上传。配额口径见 {@link #uploadFile}：按**实际文件数**计数（单次最多
+     * {@link FileService#MAX_BATCH_FILES} 个），避免批量端点成为绕过上传配额的后门。
      */
     @PostMapping("/batch-upload")
     @PreAuthorize("hasRole('ADMIN')")
@@ -62,7 +64,13 @@ public class FileController {
             @RequestParam(value = "businessId", required = false) String businessId,
             @RequestParam(value = "sensitive", defaultValue = "false") boolean sensitive) {
         Uploader uploader = currentUploader();
-        quotaService.checkUploadQuota(uploader.id());
+        // 先校验文件数（无效请求不消耗配额），再按**实际文件数**计入配额——
+        // 按一次请求计数会让批量端点变成绕过上传配额的通道。
+        if (files == null || files.isEmpty() || files.size() > FileService.MAX_BATCH_FILES) {
+            throw new BusinessException(
+                    "单次批量上传需上传 1-" + FileService.MAX_BATCH_FILES + " 个文件");
+        }
+        quotaService.checkUploadQuota(uploader.id(), files.size());
         BatchUploadResponse response = fileService.batchUpload(
                 files, businessType, businessId, uploader.id(), uploader.name(), sensitive);
         return ResponseEntity.ok(ApiResponse.success("批量上传完成", response));
