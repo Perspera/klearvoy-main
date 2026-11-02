@@ -49,23 +49,32 @@ export default function AdminCases() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // 页码变化即重新取数，并由 hook 丢弃过期响应（旧写法连点翻页时会被慢响应覆盖）。
+  // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
+  const loadFailure = showDeleted ? '获取已删除案例失败' : '获取列表失败';
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
-      const r = await apiClient.getCases(page, 20);
-      if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
+      const r = showDeleted
+        ? await apiClient.getDeletedCases(page, 20)
+        : await apiClient.getCases(page, 20);
+      if (!r.success || !r.data) throw new Error(r.message || loadFailure);
       return {
+        mode: showDeleted,
         items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
       };
     },
-    [page],
-    '获取列表失败',
+    [page, showDeleted],
+    loadFailure,
   );
-  const cases = data?.items ?? [];
-  const totalPages = data?.totalPages ?? 0;
+  const aligned = data?.mode === showDeleted ? data : null;
+  const cases = aligned?.items ?? [];
+  const totalPages = aligned?.totalPages ?? 0;
+  const pending = loading || (data != null && data.mode !== showDeleted && !error);
 
   const msg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
@@ -117,9 +126,23 @@ export default function AdminCases() {
     }
   };
 
+  const openDeleted = () => { setShowDeleted(true); setPage(0); setShowDeleteConfirm(null); setShowForm(false); };
+  const closeDeleted = () => { setShowDeleted(false); setPage(0); setShowDeleteConfirm(null); };
+
   const handleDelete = async (id: number) => {
-    if (!confirm('确定删除?')) return;
-    try { await apiClient.deleteCase(id); reload(); msg('删除成功'); } catch { setError('删除失败'); }
+    try {
+      await apiClient.deleteCase(id);
+      setShowDeleteConfirm(null);
+      reload();
+      msg('已移入已删除');
+    } catch { setError('删除失败'); }
+  };
+  const handleRestore = async (id: number) => {
+    try {
+      await apiClient.restoreCase(id);
+      reload();
+      msg('已恢复');
+    } catch { setError('恢复失败'); }
   };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
@@ -129,16 +152,25 @@ export default function AdminCases() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div><h1 className="text-2xl font-bold" style={adminText}>案例管理</h1><p className="text-sm mt-0.5" style={adminTextMuted}>管理成功案例和项目展示</p></div>
-        <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>新建案例</button>
+        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '案例管理'}</h1><p className="text-sm mt-0.5" style={adminTextMuted}>{showDeleted ? '已删除的案例可以恢复。' : '管理成功案例和项目展示'}</p></div>
+        <div className="flex items-center gap-3">
+          {showDeleted ? (
+            <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
+          ) : (
+            <>
+              <button type="button" onClick={openDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>已删除</button>
+              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>新建案例</button>
+            </>
+          )}
+        </div>
       </div>
 
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
       {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card overflow-hidden">
-        {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
-         cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无案例，点击“新建案例”创建</p> :
+        {pending ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
+         cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{showDeleted ? '已删除是空的' : '暂无案例，点击“新建案例”创建'}</p> :
         <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
           {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
         </tr></thead>
@@ -151,13 +183,29 @@ export default function AdminCases() {
             <td className="py-2.5 px-3 text-xs" style={ss}>{c.sortOrder}</td>
             <td className="py-2.5 px-3 text-xs" style={sm}>{new Date(c.createdAt).toLocaleDateString('zh-CN')}</td>
             <td className="py-2.5 px-3"><div className="flex gap-1">
-              <button onClick={() => openEdit(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button>
-              <button onClick={() => handleDelete(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
+              {showDeleted ? (
+                <button type="button" onClick={() => handleRestore(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
+              ) : (
+                <>
+                  <button onClick={() => openEdit(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button>
+                  <button type="button" onClick={() => setShowDeleteConfirm(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
+                </>
+              )}
             </div></td>
           </tr>
         ))}</tbody></table></div>}
         {totalPages > 1 && <div className="flex justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}><span className="text-xs" style={sm}>第 {page + 1}/{totalPages} 页</span><div className="flex gap-1"><button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button><button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button></div></div>}
       </div>
+
+      {showDeleteConfirm !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowDeleteConfirm(null)}>
+          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold mb-2" style={s}>确认删除</h3>
+            <p className="text-sm mb-6" style={ss}>确定要删除这条案例吗？删除后移入已删除，可以恢复。</p>
+            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button></div>
+          </div>
+        </div>
+      )}
 
       {/* Form Modal */}
       {showForm && editing && (
