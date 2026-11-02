@@ -232,16 +232,13 @@ public class FileControllerTest {
     }
 
     @Test
-    @DisplayName("按业务类型查文件——普通用户：includeSensitive=false 传给服务层")
+    @DisplayName("按业务类型查文件——USER 被 403")
     @WithMockUser
-    void testGetFilesByBusinessType() throws Exception {
-        when(fileService.getFilesByBusinessType("products", false)).thenReturn(Arrays.asList(testFileResponse));
+    void testGetFilesByBusinessType_userRejected() throws Exception {
         mockMvc.perform(get("/api/files").param("businessType", "products"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data[0].id").value(1));
+                .andExpect(status().isForbidden());
 
-        verify(fileService).getFilesByBusinessType("products", false);
+        verify(fileService, never()).getFilesByBusinessType(anyString(), anyBoolean());
     }
 
     @Test
@@ -257,27 +254,23 @@ public class FileControllerTest {
     }
 
     @Test
-    @DisplayName("按业务类型+ID查文件——普通用户：businessId 分支同样传 false（绕过路径）")
+    @DisplayName("按业务类型+ID查文件——USER 被 403")
     @WithMockUser
-    void testGetFilesByBusinessTypeAndId() throws Exception {
-        when(fileService.getFilesByBusinessTypeAndId("products", "123", false)).thenReturn(Arrays.asList(testFileResponse));
+    void testGetFilesByBusinessTypeAndId_userRejected() throws Exception {
         mockMvc.perform(get("/api/files").param("businessType", "products").param("businessId", "123"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].businessId").value("123"));
+                .andExpect(status().isForbidden());
 
-        verify(fileService).getFilesByBusinessTypeAndId("products", "123", false);
+        verify(fileService, never()).getFilesByBusinessTypeAndId(anyString(), anyString(), anyBoolean());
     }
 
     @Test
-    @DisplayName("按ID获取文件——普通用户：includeSensitive=false")
+    @DisplayName("按ID获取文件——USER 被 403")
     @WithMockUser
-    void testGetFileById() throws Exception {
-        when(fileService.getFileById(1L, false)).thenReturn(testFileResponse);
+    void testGetFileById_userRejected() throws Exception {
         mockMvc.perform(get("/api/files/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(1));
+                .andExpect(status().isForbidden());
 
-        verify(fileService).getFileById(1L, false);
+        verify(fileService, never()).getFileById(anyLong(), anyBoolean());
     }
 
     @Test
