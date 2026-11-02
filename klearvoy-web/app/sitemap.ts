@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import { caseDetailPath } from '@/lib/cases';
 import { seriesKeyFromGroup } from '@/lib/catalog';
 import { newsDetailPath } from '@/lib/news';
+import { collectPublicPages } from '@/lib/public-list-pages';
 import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
@@ -34,8 +35,8 @@ export const revalidate = 3600;
  */
 
 // OP-55：sitemap 改为异步——此前只有 7 个静态页，全部 /products/[id] 详情页可索引
-// 却不在 sitemap 里。产品列表 size=500（与 /products SSR 同一上限）；后端不可达时
-// 优雅降级为静态页列表，绝不让 sitemap 路由 500。
+// 却不在 sitemap 里。产品、新闻、案例都按 QueryGuard 的单页上限翻页取全；
+// 后端不可达时优雅降级为静态页列表，绝不让 sitemap 路由 500。
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
   const lastModified = new Date();
@@ -99,24 +100,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // （后端重启窗口里爬虫仍能拿到静态页列表）。
   const dynamicPages: MetadataRoute.Sitemap = [];
 
-  try {
-    const res = await fetchApi('/api/products?page=0&size=500');
-    if (res.ok) {
+  // ⚠️ 公开列表返回 Spring `Page`。只取第一页会**静默丢掉**其余 URL。
+  // `size` 固定为 QueryGuard 单页上限：再大也会被后端夹成 500，不能靠一次拉全。
+  async function fetchAllPages<T>(path: string): Promise<T[]> {
+    return collectPublicPages(async (page, size) => {
+      const res = await fetchApi(`${path}?page=${page}&size=${size}`);
+      if (!res.ok) return null;
       const data: unknown = await res.json();
-      const content = (data as { data?: { content?: { id?: number }[] } })?.data?.content;
-      if (Array.isArray(content)) {
-        dynamicPages.push(
-          ...content
-            .filter((p): p is { id: number } => typeof p?.id === 'number')
-            .map((p) => ({
-              url: `${baseUrl}/products/${p.id}`,
-              lastModified,
-              changeFrequency: 'weekly' as const,
-              priority: 0.7,
-            }))
-        );
-      }
-    }
+      const content = (data as { data?: { content?: T[] } })?.data?.content;
+      return Array.isArray(content) ? content : null;
+    });
+  }
+
+  // 单页上限是后端 QueryGuard.MAX_SIZE（500）。只取 page=0 会在产品超过 500 时
+  // 静默丢掉后面的详情 URL，而 sitemap 少收几条不会报错。
+  try {
+    const list = await fetchAllPages<{ id?: number }>('/api/products');
+    dynamicPages.push(
+      ...list
+        .filter((p): p is { id: number } => typeof p?.id === 'number')
+        .map((p) => ({
+          url: `${baseUrl}/products/${p.id}`,
+          lastModified,
+          changeFrequency: 'weekly' as const,
+          priority: 0.7,
+        }))
+    );
   } catch {
     // 后端不可达（构建/启动早期、后端重启窗口）：sitemap 仍输出静态页
   }
@@ -154,27 +163,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   //
   // 用 `newsDetailPath` / `caseDetailPath` 而不是就地拼字符串：路径口径只能有一处，
   // 拼错了 sitemap 会交出一批 404 的 URL，而这件事**不会有任何报错**。
-  //
-  // ⚠️ **B13 起这两个端点返回 Spring `Page`（此前是裸数组）**：只取第一页会**静默丢掉**
-  // 其余详情页的 URL —— sitemap 少收几条不会报错，只会让那些页面从搜索引擎消失。
-  // 所以这里必须显式翻页，并把 `size` 拉满（后端 `QueryGuard.MAX_SIZE = 500`）。
-  // 上限 `MAX_PAGES` 是防空转：后端若返回异常的 `totalPages`，没有它就会死循环。
-  const MAX_PAGES = 40;
-  async function fetchAllPages<T>(path: string, size = 500): Promise<T[]> {
-    const out: T[] = [];
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const res = await fetchApi(`${path}?page=${page}&size=${size}`);
-      if (!res.ok) break;
-      const data: unknown = await res.json();
-      const content = (data as { data?: { content?: T[] } })?.data?.content;
-      if (!Array.isArray(content) || content.length === 0) break;
-      out.push(...content);
-      // 不满一页 = 已经是最后一页，不必再多打一次请求。
-      if (content.length < size) break;
-    }
-    return out;
-  }
-
   for (const [path, buildPath, priority] of [
     ['/api/public/news', newsDetailPath, 0.6],
     ['/api/public/cases', caseDetailPath, 0.7],
