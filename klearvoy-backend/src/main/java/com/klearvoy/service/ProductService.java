@@ -152,6 +152,18 @@ public class ProductService {
         }
     }
 
+    /**
+     * 创建路径的变体不变量：{@code variants} 缺失、空数组、或只含 null 项都视为「没有变体」，直接拒绝。
+     *
+     * <p>与更新路径的"null = 不动"不同——创建时没有旧变体可保留，缺失就是真的零变体。复制产品的
+     * 历史例外（源产品本来没有变体行）不走这里，仍由 {@code copyProduct} 的显式判断决定是否复制。
+     */
+    private static void validateVariantsForCreate(List<ProductVariantRequest> items) {
+        if (items == null || items.stream().noneMatch(Objects::nonNull)) {
+            throw new BusinessException("创建产品时至少需要一个变体（规格），variants 不能为空");
+        }
+    }
+
     // ==================== 新维度写（类目 / 风格 / 材质 / 表面处理 / 变体） ====================
     //
     // 读接口在 T03 就把这五个维度聚合进 ProductResponse 了，但写接口一直只落 products 主表的
@@ -304,26 +316,27 @@ public class ProductService {
      *
      * <p>空列表**拒绝**而不是清空：实体层不变量是"每个产品至少 1 个变体"，放行会留下一个
      * 没有 SKU 的 SPU，前台详情页的选择器就没有可选项了。
+     *
+     * <p><b>null 项必须先过滤、再校验、最后才删旧行</b>：客户端传 {@code [null]} 时若只判断
+     * {@code items.isEmpty()}，会先删掉全部旧变体、再插 0 条——旧数据没了、新数据也没进来。
+     * 因此本方法把「过滤后是否还有有效项」的判断放在 {@code deleteByProductId} **之前**。
      */
     private void replaceVariants(Product product, List<ProductVariantRequest> items) {
         if (items == null) {
             return;
         }
-        if (items.isEmpty()) {
+        List<ProductVariantRequest> validItems = items.stream().filter(Objects::nonNull).toList();
+        if (validItems.isEmpty()) {
             throw new BusinessException("产品至少需要保留一个变体（规格）");
         }
         productVariantRepository.deleteByProductId(product.getId());
-        boolean hasExplicitDefault = items.stream()
-                .filter(Objects::nonNull)
+        boolean hasExplicitDefault = validItems.stream()
                 .anyMatch(item -> Boolean.TRUE.equals(item.getIsDefault()));
         // 唯一键 (product_id, size_text)：size_text 相同的条目只留第一条；size_text 为空的
         // 不受唯一键约束（MySQL 唯一键里 NULL 互不相同），故不去重。
         Set<String> seen = new LinkedHashSet<>();
         int added = 0;
-        for (ProductVariantRequest item : items) {
-            if (item == null) {
-                continue;
-            }
+        for (ProductVariantRequest item : validItems) {
             String sizeText = blankToNull(item.getSizeText());
             if (sizeText != null && !seen.add(sizeText)) {
                 continue;
@@ -369,6 +382,9 @@ public class ProductService {
             throw new BusinessException("产品编码已存在");
         }
         validateForCreate(request.getTranslations());
+        // 创建路径的变体是**必需维度**：缺失或（过滤 null 后）为空都会留下一个没有 SKU 的 SPU。
+        // 校验必须在 save 之前，不能依赖 replaceVariants 里的空列表判断——它把 null 当作「不动」。
+        validateVariantsForCreate(request.getVariants());
 
         Series series = seriesRepository.findById(request.getSeriesId())
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));

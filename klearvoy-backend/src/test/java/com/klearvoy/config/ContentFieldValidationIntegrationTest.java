@@ -249,6 +249,9 @@ class ContentFieldValidationIntegrationTest {
         body.put("seriesId", 999999);
         body.put("creator", "tester");
         body.put("translations", translations(zhName, null));
+        // 创建路径要求至少 1 个变体（见 ProductService#validateVariantsForCreate）；
+        // 这些用例要验证的是其它字段的上限，故补一个合法变体，让请求能走到"系列不存在"的 404。
+        body.put("variants", List.of(Map.of("sizeText", "1200mm")));
         return body;
     }
 

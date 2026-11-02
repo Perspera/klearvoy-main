@@ -4,6 +4,8 @@ import com.klearvoy.dto.request.ContactCreateRequest;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ContactResponse;
+import com.klearvoy.entity.User;
+import com.klearvoy.security.QuotaService;
 import com.klearvoy.service.ContactService;
 import com.klearvoy.util.Csv;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,11 +16,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.io.PrintWriter;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/contacts")
@@ -26,6 +27,7 @@ import java.util.List;
 public class ContactController {
 
     private final ContactService contactService;
+    private final QuotaService quotaService;
 
     @PostMapping
     public ResponseEntity<ApiResponse<ContactResponse>> createContact(@Valid @RequestBody ContactCreateRequest request) {
@@ -78,27 +80,30 @@ public class ContactController {
 
     @GetMapping("/export")
     @PreAuthorize("hasRole('ADMIN')")
-    public void exportContacts(HttpServletResponse response) throws IOException {
-        response.setContentType("text/csv;charset=UTF-8");
+    public void exportContacts(HttpServletResponse response, Authentication authentication) throws IOException {
+        // R-05 配额。**必须放在任何 response 写入之前**：本方法直接操作 HttpServletResponse，
+        // setContentType / 写 BOM 之后响应即已提交，此时再抛 429 只会得到
+        // "Cannot call sendError() after the response has been committed"，客户端收到截断的 CSV。
+        quotaService.checkExportQuota(currentUserId(authentication));
+
+        response.setContentType("text/csv; charset=UTF-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                 "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");
         // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
         Csv.writeUtf8Bom(response.getOutputStream());
 
-        PrintWriter writer = response.getWriter();
-        writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");
-        List<ContactResponse> list = contactService.getAllContactsForExport();
-        for (ContactResponse c : list) {
-            writer.printf("%s,%s,%s,%s,%s,%s,%s,%s%n",
-                    Csv.escape(c.getName()),
-                    Csv.escape(c.getEmail()),
-                    Csv.escape(c.getPhone() != null ? c.getPhone() : ""),
-                    Csv.escape(c.getCompany() != null ? c.getCompany() : ""),
-                    Csv.escape(c.getSubject() != null ? c.getSubject() : ""),
-                    Csv.escape(c.getMessage()),
-                    Csv.escape(c.getStatus()),
-                    c.getCreatedAt() != null ? c.getCreatedAt().toString() : "");
-        }
-        writer.flush();
+        // 分块查询 + 行数上限在服务内完成；触顶时 CSV 末尾会带一行显式截断提示。
+        contactService.exportContactsCsv(response.getOutputStream());
+    }
+
+    /**
+     * 取当前登录用户 id（配额键）。只认 {@link com.klearvoy.entity.User} 主体——{@code @WithMockUser}
+     * 给的是字符串 principal，强转会 {@code ClassCastException}。取不到时配额层放行（成本控制，
+     * 不是授权；授权已由 {@code @PreAuthorize} 判过）。
+     */
+    private static Long currentUserId(Authentication authentication) {
+        return authentication != null && authentication.getPrincipal() instanceof User user
+                ? user.getId()
+                : null;
     }
 }

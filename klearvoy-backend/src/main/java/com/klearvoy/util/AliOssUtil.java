@@ -298,7 +298,11 @@ public class AliOssUtil {
             return new UploadResult(objectName, mockUrl);
         }
 
-        getClient().putObject(resolveBucket(sensitive), objectName, file.getInputStream());
+        // 流必须由这里关闭：OSS SDK 的 putObject 只读取、不负责关闭调用方传入的 InputStream。
+        // 不关会让每次上传漏一个文件句柄（批量上传时可在 ulimit 内把进程拖垮）。
+        try (java.io.InputStream inputStream = file.getInputStream()) {
+            getClient().putObject(resolveBucket(sensitive), objectName, inputStream);
+        }
         String fileUrl = sensitive ? null : "https://" + bucketName + "." + endpoint + "/" + objectName;
         return new UploadResult(objectName, fileUrl);
     }

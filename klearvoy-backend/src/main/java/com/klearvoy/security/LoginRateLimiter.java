@@ -9,8 +9,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
- * Simple in-memory IP-based login rate limiter.
- * 5 failures in 5 minutes → 15 minute lockout.
+ * Simple in-memory login rate limiter.
+ *
+ * <p><b>两个维度，两套语义</b>（别再混用）：
+ * <ul>
+ *   <li><b>IP 维度</b>（{@link #checkAllowed}/{@link #recordFailure}）：5 次失败 / 5 分钟 →
+ *       15 分钟硬锁定。IP 是攻击者自己选的，锁 IP 不会伤到别人，所以可以硬锁。</li>
+ *   <li><b>账号维度</b>（{@link #checkAccountAllowed}/{@link #recordAccountFailure}）：连续失败
+ *       达到阈值后改为**递增延迟**（30s 起、指数增长、上限 5 分钟），登录成功即清零。
+ *       账号是**受害者的**——如果 5 次错密码就把某个已知邮箱锁死 15 分钟，任何未登录的第三方
+ *       都能靠这一点定向拒绝服务。递增延迟仍然大幅抬高撞库成本，但不会把账号长时间钉死。</li>
+ * </ul>
  *
  * <p><b>并发口径</b>：计数与锁定判定必须是一个不可分割的读-改-写。原先写成
  * {@code computeIfAbsent} 之后直接 {@code record.count++}，那只是「拿到记录」这一步
@@ -30,6 +39,13 @@ public class LoginRateLimiter {
     private static final long WINDOW_MS = TimeUnit.MINUTES.toMillis(5);
     private static final long LOCKOUT_MS = TimeUnit.MINUTES.toMillis(15);
     private static final long CLEANUP_INTERVAL_MS = 10 * 60 * 1000L;
+
+    /** 账号维度达到该连续失败次数后开始递增延迟（不再硬封停）。 */
+    private static final int ACCOUNT_DELAY_THRESHOLD = 5;
+    /** 账号维度首次延迟：第 5 次失败后要求等待 30 秒再试。 */
+    private static final long ACCOUNT_INITIAL_DELAY_MS = TimeUnit.SECONDS.toMillis(30);
+    /** 账号维度延迟上限：递增有顶，避免退化成「永久锁死某个账号」。 */
+    private static final long ACCOUNT_MAX_DELAY_MS = TimeUnit.MINUTES.toMillis(5);
 
     /** 一个已封停或已过窗的空记录，用于 compute 里表达「删除」。 */
     private static final AttemptRecord ABSENT = new AttemptRecord(0L, 0L, 0);
@@ -104,7 +120,66 @@ public class LoginRateLimiter {
     }
 
     /**
-     * Clear the record for a successful login.
+     * 账号维度：检查是否仍需等待（递增延迟）。
+     *
+     * <p>与 {@link #checkAllowed(String)} 的硬锁不同，这里只返回「距离下一次允许尝试还有几秒」。
+     * 达到阈值后的第 N 次失败产生的延迟会指数增长并封顶（{@link #ACCOUNT_MAX_DELAY_MS}），
+     * 因此第三方无法靠连续输错密码把某个已知邮箱锁死 15 分钟。
+     *
+     * @return 剩余等待秒数；0 表示可以尝试（或没有记录）
+     */
+    public long checkAccountAllowed(String account) {
+        long now = now();
+        long[] remaining = {0L};
+        attempts.computeIfPresent(account, (key, record) -> {
+            if (record.isLockedAt(now)) {
+                remaining[0] = record.remainingSeconds(now);
+                return record;
+            }
+            if (record.windowExpiredAt(now)) {
+                return null;
+            }
+            return record;
+        });
+        return remaining[0];
+    }
+
+    /**
+     * 账号维度：记录一次失败，并按连续失败次数计算下一次允许尝试前的延迟。
+     *
+     * <p>第 1～4 次只计数；第 5 次起 30 秒、之后每次翻倍，封顶 5 分钟。登录成功必须调用
+     * {@link #clear(String)} 清零——否则用户被自己的历史失败拖累。
+     */
+    public void recordAccountFailure(String account) {
+        long now = now();
+        attempts.compute(account, (key, record) -> {
+            AttemptRecord base = (record == null) ? ABSENT : record;
+            if (base.firstAttempt() == 0 || base.windowExpiredAt(now)) {
+                base = ABSENT;
+            }
+            AttemptRecord updated = base.incrementedAt(now);
+            long delayMs = accountDelayMs(updated.count());
+            if (delayMs > 0) {
+                updated = updated.lockedAt(now + delayMs);
+            }
+            return updated;
+        });
+    }
+
+    /** 第 {@code count} 次连续失败对应的账号延迟。阈值以下为 0。 */
+    private static long accountDelayMs(int count) {
+        if (count < ACCOUNT_DELAY_THRESHOLD) {
+            return 0L;
+        }
+        // 指数增长只在 10 步内取幂，之后直接封顶，避免 long 移位溢出。
+        int steps = Math.min(count - ACCOUNT_DELAY_THRESHOLD, 10);
+        long delay = ACCOUNT_INITIAL_DELAY_MS * (1L << steps);
+        return Math.min(delay, ACCOUNT_MAX_DELAY_MS);
+    }
+
+    /**
+     * Clear the record for a successful login. IP 与账号两个维度都走这里：成功一次即清零，
+     * 账号的递增延迟随之解除。
      */
     public void clear(String ip) {
         attempts.remove(ip);
