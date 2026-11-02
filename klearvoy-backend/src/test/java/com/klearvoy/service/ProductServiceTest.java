@@ -49,6 +49,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -112,7 +113,15 @@ public class ProductServiceTest {
                 productCategoryRepository, productStyleRepository,
                 materialRepository, surfaceFinishRepository,
                 logService, ossCleanupService, productQueryService);
+        // 手工 new 不会走 @Value。下面两条必须和本类 purge 用例里的本桶 URL 是同一个 host。
+        ReflectionTestUtils.setField(productService, "ossBucketName", PUBLIC_BUCKET);
+        ReflectionTestUtils.setField(productService, "ossEndpoint", PUBLIC_ENDPOINT);
     }
+
+    /** 与 {@code AliOssUtil#upload} 拼出来的公共读 URL 同一形态。 */
+    private static final String PUBLIC_BUCKET = "klearvoy";
+    private static final String PUBLIC_ENDPOINT = "oss-cn-guangzhou.aliyuncs.com";
+    private static final String PUBLIC_ORIGIN = "https://" + PUBLIC_BUCKET + "." + PUBLIC_ENDPOINT + "/";
 
     @Mock
     private SeriesRepository seriesRepository;
@@ -923,23 +932,27 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("彻底清除：没有其它产品引用时，按规范化后的对象键删除 OSS，同一键只删一次")
+    @DisplayName("彻底清除：没有其它产品引用时，按本桶对象键删除 OSS，同一键只删一次；外链不参与")
     void purgeProduct_deletesNormalizedKeysWhenUnreferenced() {
         Product product = deletedProduct(1L);
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
         when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
-                image("https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg"),
+                image(PUBLIC_ORIGIN + "images/products/a.jpg"),
                 image("images/products/b.jpg"),
+                image("  " + PUBLIC_ORIGIN + "images/products/a.jpg?x-oss-process=image/resize,w_100  "),
                 image("  https://cdn.example/images/products/a.jpg  "),
+                image("https://example.com/images/avatar/images/products/a.jpg"),
                 image("   "),
                 image("https://host.example")));
         when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of());
 
         productService.purgeProduct(1L);
 
-        // 本产品自己的行不能算「仍被引用」：URL 与相对路径收成同一个键后照样删除，且只登记一次。
+        // 本产品自己的行不能算「仍被引用」：本桶 URL 与相对路径收成同一个键后照样删除，且只登记一次。
+        // 外链即使路径相同，也不另删一条、更不拿 avatar 下面那段去公共桶删对象。
         verify(ossCleanupService, times(1)).afterCommitDelete("images/products/a.jpg");
         verify(ossCleanupService).afterCommitDelete("images/products/b.jpg");
+        verify(ossCleanupService, never()).afterCommitDelete("images/avatar/images/products/a.jpg");
         verify(ossCleanupService, times(2)).afterCommitDelete(anyString());
         verify(productImageRepository).deleteByProductId(1L);
         verify(productRepository).deleteById(1L);
@@ -956,16 +969,17 @@ public class ProductServiceTest {
     }
 
     @Test
-    @DisplayName("彻底清除：其它产品的路径规范化后是同一 key → 跳过该对象；只是后缀相同的不跳过")
+    @DisplayName("彻底清除：其它产品的本桶路径是同一 key → 跳过；外链同路径不算引用")
     void purgeProduct_skipsSharedObjectKeyAfterNormalization() {
         Product product = deletedProduct(1L);
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
         when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
                 image("images/products/shared.jpg"),
                 image("images/products/only.jpg")));
-        // 完整 URL 与相对路径是同一个对象。多出来的目录只是后缀碰巧相同，不是同一键。
+        // 本桶 URL 与相对路径是同一个对象。外链即使路径逐字相同，也不能挡住删除。
         when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of(
-                "https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/shared.jpg",
+                PUBLIC_ORIGIN + "images/products/shared.jpg",
+                "https://example.com/images/products/only.jpg",
                 "https://other.example/extra/images/products/only.jpg"));
 
         productService.purgeProduct(1L);
@@ -991,6 +1005,46 @@ public class ProductServiceTest {
         verify(productImageRepository, never()).findImagePathsByProductIdNot(anyLong());
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
         verify(productRepository).deleteById(1L);
+    }
+
+    @Test
+    @DisplayName("彻底清除：图片全是外链时不查其它产品、也不碰 OSS")
+    void purgeProduct_foreignUrlsOnly_doesNotScanOthersOrOss() {
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
+                image("https://example.com/images/avatar/images/products/a.jpg"),
+                image("https://cdn.example/images/products/b.jpg"),
+                image("https://other-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg")));
+
+        productService.purgeProduct(1L);
+
+        verify(productImageRepository, never()).findImagePathsByProductIdNot(anyLong());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
+        verify(productImageRepository).deleteByProductId(1L);
+        verify(productRepository).deleteById(1L);
+    }
+
+    @Test
+    @DisplayName("彻底清除：配的是另一个桶时，旧域名上的 URL 既不删也不挡相对键")
+    void purgeProduct_urlOnUnconfiguredHostIgnored() {
+        ReflectionTestUtils.setField(productService, "ossBucketName", "test-bucket");
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
+                image("https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg"),
+                image("https://test-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/ours.jpg"),
+                image("images/products/rel.jpg")));
+        when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of(
+                "https://example.com/images/products/ours.jpg",
+                "https://test-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/rel.jpg?x=1"));
+
+        productService.purgeProduct(1L);
+
+        verify(ossCleanupService).afterCommitDelete("images/products/ours.jpg");
+        verify(ossCleanupService, never()).afterCommitDelete("images/products/a.jpg");
+        verify(ossCleanupService, never()).afterCommitDelete("images/products/rel.jpg");
+        verify(ossCleanupService, times(1)).afterCommitDelete(anyString());
     }
 
     private static Product deletedProduct(Long id) {
