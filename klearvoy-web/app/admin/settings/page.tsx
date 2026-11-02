@@ -3,12 +3,28 @@
 import { useMemo, useState } from 'react';
 import { apiClient, type SettingItem } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
 
 const GROUP_LABELS: Record<string, string> = {
   SITE: '网站信息',
   UPLOAD: '上传设置',
   SECURITY: '安全设置',
+};
+
+/**
+ * 这四项在设置表里有种子，但运行时没有读取方。文案与后端
+ * {@code SystemSettingService.INEFFECTIVE_NOTES} 对齐；改它们会被 batchUpdate 拒绝。
+ * registration_approval 不在此列。
+ */
+const READ_ONLY_NOTES: Record<string, string> = {
+  jwt_expiration_hours:
+    '只读，运行时不读取。令牌寿命来自 application.yml 的 jwt.expiration（JwtUtils 读取，默认 86400000 毫秒，即 24 小时）；绝对会话上限是 jwt.absolute-expiration（默认 7 天）。这里显示的是设置表里的记录，改它不会改变令牌寿命。',
+  upload_max_size_mb:
+    '只读，运行时不读取。容器上限来自 application.yml 的 spring.servlet.multipart.max-file-size 与 max-request-size（默认 500MB）；业务上限写死在 FileService（图片 10MB、视频 500MB、文档 50MB）。这里显示的是设置表里的记录，改它不会改变上传大小。',
+  product_max_images:
+    '只读，运行时不读取。产品图片张数由产品表单 FileUpload 的 maxFiles 决定（当前写死为 10）。这里显示的是设置表里的记录，改它不会改变可上传张数。',
+  upload_allowed_types:
+    '只读，运行时不读取，也不会接入 FileService 白名单。允许的扩展名按业务类型写死在 FileService：图片 jpg、jpeg、png、gif、webp；视频 mp4、avi、mov、wmv、flv；文档 pdf、doc、docx、xls、xlsx、ppt、pptx、txt。这里显示的是设置表里的记录。',
 };
 
 const GROUP_ORDER = ['SITE', 'UPLOAD', 'SECURITY'];
@@ -57,7 +73,9 @@ export default function AdminSettings() {
       const groups = settings?.groups || {};
       for (const items of Object.values(groups)) {
         for (const item of items) {
-          // `editing[item.key]` 可能缺键（同 :106 的 `?? item.value` 口径）。缺键＝没有本地编辑，
+          // 四项死开关即使被改过本地草稿也不提交：后端会整批拒绝，连同 registration_approval。
+          if (READ_ONLY_NOTES[item.key]) continue;
+          // `editing[item.key]` 可能缺键（同字段渲染处的 `?? item.value` 口径）。缺键＝没有本地编辑，
           // 跳过即可——旧写法会把 `undefined` 塞进 changed 再发给后端。
           const next = editing[item.key];
           if (next !== undefined && next !== item.value) {
@@ -82,8 +100,9 @@ export default function AdminSettings() {
         setSuccessMsg('设置已保存');
         setTimeout(() => setSuccessMsg(''), 2000);
       }
-    } catch {
-      setError('保存失败');
+    } catch (e) {
+      const message = e instanceof Error ? e.message.trim() : '';
+      setError(message || '保存失败');
     } finally {
       setSaving(false);
     }
@@ -108,12 +127,34 @@ export default function AdminSettings() {
   const renderField = (item: SettingItem) => {
     const value = editing[item.key] ?? item.value;
     const hasChanged = value !== item.value;
+    const inputId = `setting-${item.key}`;
+    const readOnlyNote = READ_ONLY_NOTES[item.key];
+
+    if (readOnlyNote) {
+      const isNumber = item.type === 'NUMBER';
+      return (
+        <input
+          id={inputId}
+          type={isNumber ? 'number' : 'text'}
+          value={value}
+          readOnly
+          disabled
+          aria-readonly="true"
+          aria-describedby={`${inputId}-note`}
+          className={`w-full px-4 py-2.5 rounded-2xl text-sm ${isNumber ? 'max-w-xs' : 'max-w-xl'}`}
+          style={{ ...adminInputStyle, color: 'var(--admin-text-muted)' }}
+        />
+      );
+    }
 
     switch (item.type) {
       case 'BOOLEAN':
         return (
           <div className="flex items-center gap-3" key={item.key}>
             <button
+              id={inputId}
+              type="button"
+              aria-pressed={value === 'true'}
               onClick={() => updateField(item.key, value === 'true' ? 'false' : 'true')}
               className="relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer flex-shrink-0"
               style={{
@@ -135,6 +176,7 @@ export default function AdminSettings() {
       case 'NUMBER':
         return (
           <input
+            id={inputId}
             type="number"
             value={value}
             onChange={e => updateField(item.key, e.target.value)}
@@ -150,6 +192,7 @@ export default function AdminSettings() {
       default: // STRING
         return (
           <input
+            id={inputId}
             type="text"
             value={value}
             onChange={e => updateField(item.key, e.target.value)}
@@ -168,7 +211,7 @@ export default function AdminSettings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={adminText}>系统设置</h1>
-        <p className="text-sm mt-0.5" style={adminTextMuted}>管理网站配置、上传限制和安全策略</p>
+        <p className="text-sm mt-0.5" style={adminTextMuted}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
       </div>
 
       {successMsg && (
@@ -213,22 +256,34 @@ export default function AdminSettings() {
             <p className="text-sm" style={adminTextMuted}>该分组暂无设置项</p>
           ) : (
             <div className="space-y-5">
-              {currentItems.map(item => (
+              {currentItems.map(item => {
+                const readOnlyNote = READ_ONLY_NOTES[item.key];
+                const inputId = `setting-${item.key}`;
+                return (
                 <div key={item.key}>
-                  <label className="block text-sm font-medium mb-1.5" style={adminText}>
-                    {item.label}
-                    {editing[item.key] !== item.value && (
+                  <div className="flex items-center mb-1.5">
+                    <label htmlFor={inputId} className="text-sm font-medium" style={adminText}>
+                      {item.label}
+                    </label>
+                    {readOnlyNote ? (
+                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>
+                        只读
+                      </span>
+                    ) : editing[item.key] !== item.value && (
                       <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#d97706' }}>
                         已修改
                       </span>
                     )}
-                  </label>
-                  {item.description && (
+                  </div>
+                  {readOnlyNote ? (
+                    <p id={`${inputId}-note`} className="text-xs mb-2" style={adminTextMuted}>{readOnlyNote}</p>
+                  ) : item.description && (
                     <p className="text-xs mb-2" style={adminTextMuted}>{item.description}</p>
                   )}
                   {renderField(item)}
                 </div>
-              ))}
+                );
+              })}
 
               {/* Last updated info */}
               {currentItems[0]?.updatedAt && (

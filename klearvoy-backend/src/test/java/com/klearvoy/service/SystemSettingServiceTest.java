@@ -2,10 +2,13 @@ package com.klearvoy.service;
 
 import com.klearvoy.dto.response.SettingsResponse;
 import com.klearvoy.entity.SystemSetting;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.repository.SystemSettingRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -13,13 +16,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -45,6 +51,8 @@ import static org.mockito.Mockito.when;
  *   <li>{@code getAll} 的分组**顺序保真**（容器是 {@code LinkedHashMap}，改成 {@code HashMap} 会静默变序）；</li>
  *   <li>{@code getValue} 的**默认值回落**；</li>
  *   <li>{@code batchUpdate} 对不存在 key 的**静默跳过**（只更新已存在项，不新增、不报错）。</li>
+ *   <li>四个没有读取方的种子（JWT 寿命、上传大小、产品图片张数、允许类型）**整批拒绝写回**；
+ *       {@code registration_approval} 仍可写。</li>
  * </ol>
  */
 @ExtendWith(MockitoExtension.class)
@@ -249,5 +257,138 @@ class SystemSettingServiceTest {
         verify(repository, never()).save(any());
         verify(logService, times(1)).logAfterCommit(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), anyString());
         assertTrue(resp.getGroups().isEmpty());
+    }
+
+    @ParameterizedTest(name = "batchUpdate 拒绝写回 {0}：点名真实来源，且不读库、不落库、不记审计")
+    @ValueSource(strings = {
+            "jwt_expiration_hours",
+            "upload_max_size_mb",
+            "product_max_images",
+            "upload_allowed_types"
+    })
+    void batchUpdate_rejectsIneffectiveKey(String key) {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service().batchUpdate(Map.of(key, "changed")));
+
+        assertTrue(ex.getMessage().contains("拒绝写回不生效的设置（本次未写入任何项）"));
+        assertTrue(ex.getMessage().contains(key));
+        assertTrue(ex.getMessage().contains(sourceMarker(key)),
+                "拒绝文案必须写明真实来源，而不是只说「不允许」：" + ex.getMessage());
+        verify(repository, never()).findBySettingKey(anyString());
+        verify(repository, never()).save(any());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：不生效项即使提交与种子相同的值也拒绝（拒绝发生在读库之前）")
+    void batchUpdate_rejectsIneffectiveKeyEvenWhenValueUnchanged() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service().batchUpdate(Map.of("jwt_expiration_hours", "24")));
+
+        assertTrue(ex.getMessage().contains("jwt.expiration"));
+        verify(repository, never()).findBySettingKey(anyString());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：不生效项与可编辑项混在一次请求里 → 整批不写（含 registration_approval）")
+    void batchUpdate_mixedWithIneffectiveKey_writesNothing() {
+        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("site_name", "new");
+        updates.put("registration_approval", "false");
+        updates.put("upload_allowed_types", "exe");
+        updates.put("jwt_expiration_hours", "1");
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
+
+        assertTrue(ex.getMessage().contains("本次未写入任何项"));
+        assertTrue(ex.getMessage().contains("jwt.expiration"));
+        assertTrue(ex.getMessage().contains("不会接入 FileService 白名单"));
+        assertEquals("old", site.getSettingValue());
+        assertEquals("true", approval.getSettingValue());
+        verify(repository, never()).save(any());
+        verify(repository, never()).findBySettingKey(anyString());
+        verify(logService, never()).logAfterCommit(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("batchUpdate：registration_approval 仍可改，并与普通项一起落库")
+    void batchUpdate_registrationApprovalRemainsWritable() {
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
+        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findAll()).thenReturn(List.of(approval, site));
+
+        Map<String, String> updates = new LinkedHashMap<>();
+        updates.put("registration_approval", "false");
+        updates.put("site_name", "new");
+
+        service().batchUpdate(updates);
+
+        assertEquals("false", approval.getSettingValue());
+        assertEquals("new", site.getSettingValue());
+        verify(repository, times(2)).save(any(SystemSetting.class));
+        verify(logService).logAfterCommit(eq("UPDATE"), eq("SETTING"), isNull(), isNull(), contains("2 项"));
+    }
+
+    @Test
+    @DisplayName("getAll：四个不生效项的描述换成真实来源，盖过库里的旧文案；registration_approval 原样")
+    void getAll_ineffectiveKeysExplainRealSource() {
+        SystemSetting jwt = setting("jwt_expiration_hours", "48", "NUMBER", "SECURITY");
+        jwt.setDescription("登录令牌的有效时长");
+        SystemSetting size = setting("upload_max_size_mb", "500", "NUMBER", "UPLOAD");
+        size.setDescription("单个文件最大上传大小");
+        SystemSetting images = setting("product_max_images", "10", "NUMBER", "UPLOAD");
+        images.setDescription("每个产品最多上传的图片数量");
+        SystemSetting types = setting("upload_allowed_types", "svg", "STRING", "UPLOAD");
+        types.setDescription("逗号分隔的扩展名列表");
+        SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
+        approval.setDescription("新用户注册后是否需要管理员审核启用");
+        when(repository.findAll()).thenReturn(List.of(jwt, size, images, types, approval));
+
+        Map<String, SettingsResponse.SettingItem> byKey = new HashMap<>();
+        service().getAll(null).getGroups().values()
+                .forEach(items -> items.forEach(item -> byKey.put(item.getKey(), item)));
+
+        assertEquals("48", byKey.get("jwt_expiration_hours").getValue(), "表里的记录仍要展示，但不能再冒充运行时值");
+        assertTrue(byKey.get("jwt_expiration_hours").getDescription().contains("jwt.expiration"));
+        assertFalse(byKey.get("jwt_expiration_hours").getDescription().contains("登录令牌的有效时长"));
+        assertTrue(byKey.get("upload_max_size_mb").getDescription().contains("max-file-size"));
+        assertTrue(byKey.get("upload_max_size_mb").getDescription().contains("FileService"));
+        assertTrue(byKey.get("product_max_images").getDescription().contains("maxFiles"));
+        assertTrue(byKey.get("upload_allowed_types").getDescription().contains("不会接入 FileService 白名单"));
+        assertFalse(byKey.get("upload_allowed_types").getDescription().contains("逗号分隔的扩展名列表"));
+        assertEquals("新用户注册后是否需要管理员审核启用", byKey.get("registration_approval").getDescription());
+    }
+
+    @Test
+    @DisplayName("initDefaultSettings：四个不生效项的种子描述就是真实来源，而不是「改这里就会生效」")
+    void initDefaultSettings_ineffectiveKeysCarrySourceNotes() {
+        when(repository.count()).thenReturn(0L);
+
+        service().initDefaultSettings();
+
+        verify(repository).saveAll(saveAllCaptor.capture());
+        Map<String, String> descriptions = new HashMap<>();
+        saveAllCaptor.getValue().forEach(s -> descriptions.put(s.getSettingKey(), s.getDescription()));
+
+        assertTrue(descriptions.get("jwt_expiration_hours").contains("jwt.expiration"));
+        assertTrue(descriptions.get("upload_max_size_mb").contains("max-file-size"));
+        assertTrue(descriptions.get("product_max_images").contains("maxFiles"));
+        assertTrue(descriptions.get("upload_allowed_types").contains("不会接入 FileService 白名单"));
+        assertEquals("新用户注册后是否需要管理员审核启用", descriptions.get("registration_approval"));
+    }
+
+    private static String sourceMarker(String key) {
+        return switch (key) {
+            case "jwt_expiration_hours" -> "jwt.expiration";
+            case "upload_max_size_mb" -> "max-file-size";
+            case "product_max_images" -> "maxFiles";
+            case "upload_allowed_types" -> "不会接入 FileService 白名单";
+            default -> throw new IllegalArgumentException(key);
+        };
     }
 }

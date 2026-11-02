@@ -2,6 +2,7 @@ package com.klearvoy.service;
 
 import com.klearvoy.dto.response.SettingsResponse;
 import com.klearvoy.entity.SystemSetting;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.repository.SystemSettingRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,46 @@ import java.util.stream.Collectors;
 
 @Service
 public class SystemSettingService {
+
+    /**
+     * 设置表里有种子、后台也能改，但运行时没有读取方。写回只会让人以为改了生效。
+     *
+     * <p>真实来源：
+     * <ul>
+     *   <li>{@code jwt_expiration_hours} → {@code application.yml} 的 {@code jwt.expiration}
+     *       （{@code JwtUtils} 读取）；绝对会话上限是 {@code jwt.absolute-expiration}。</li>
+     *   <li>{@code upload_max_size_mb} → {@code spring.servlet.multipart.max-file-size} /
+     *       {@code max-request-size}，以及 {@code FileService} 按类型写死的上限。</li>
+     *   <li>{@code product_max_images} → 产品表单 {@code FileUpload} 的 {@code maxFiles}。</li>
+     *   <li>{@code upload_allowed_types} → {@code FileService} 按业务类型写死的扩展名白名单。
+     *       <b>不要</b>把本项接进那个白名单。</li>
+     * </ul>
+     * {@code registration_approval} 不在此列：{@code AuthService} 会读它。
+     */
+    static final Map<String, String> INEFFECTIVE_NOTES = ineffectiveNotes();
+
+    private static Map<String, String> ineffectiveNotes() {
+        Map<String, String> notes = new LinkedHashMap<>();
+        notes.put("jwt_expiration_hours",
+                "只读，运行时不读取。令牌寿命来自 application.yml 的 jwt.expiration"
+                        + "（JwtUtils 读取，默认 86400000 毫秒，即 24 小时）；"
+                        + "绝对会话上限是 jwt.absolute-expiration（默认 7 天）。"
+                        + "这里显示的是设置表里的记录，改它不会改变令牌寿命。");
+        notes.put("upload_max_size_mb",
+                "只读，运行时不读取。容器上限来自 application.yml 的"
+                        + " spring.servlet.multipart.max-file-size 与 max-request-size（默认 500MB）；"
+                        + "业务上限写死在 FileService（图片 10MB、视频 500MB、文档 50MB）。"
+                        + "这里显示的是设置表里的记录，改它不会改变上传大小。");
+        notes.put("product_max_images",
+                "只读，运行时不读取。产品图片张数由产品表单 FileUpload 的 maxFiles 决定（当前写死为 10）。"
+                        + "这里显示的是设置表里的记录，改它不会改变可上传张数。");
+        notes.put("upload_allowed_types",
+                "只读，运行时不读取，也不会接入 FileService 白名单。允许的扩展名按业务类型写死在 FileService："
+                        + "图片 jpg、jpeg、png、gif、webp；视频 mp4、avi、mov、wmv、flv；"
+                        + "文档 pdf、doc、docx、xls、xlsx、ppt、pptx、txt。"
+                        + "这里显示的是设置表里的记录。");
+        return Collections.unmodifiableMap(notes);
+    }
 
     private final SystemSettingRepository repository;
     private final OperationLogService logService;
@@ -34,14 +75,18 @@ public class SystemSettingService {
         defaults.add(createSetting("contact_phone", "+86 19878599413", "STRING", "SITE", "联系电话", "WhatsApp 号码和联系电话"));
         defaults.add(createSetting("contact_address", "广东省佛山市", "STRING", "SITE", "公司地址", "显示在联系页面"));
 
-        // UPLOAD group
-        defaults.add(createSetting("upload_max_size_mb", "500", "NUMBER", "UPLOAD", "最大上传大小(MB)", "单个文件最大上传大小"));
-        defaults.add(createSetting("product_max_images", "10", "NUMBER", "UPLOAD", "产品最大图片数", "每个产品最多上传的图片数量"));
-        defaults.add(createSetting("upload_allowed_types", "jpg,jpeg,png,gif,webp,svg,pdf,doc,docx,xls,xlsx", "STRING", "UPLOAD", "允许的文件类型", "逗号分隔的扩展名列表"));
+        // UPLOAD group。这三项没有读取方，描述写明真实来源；batchUpdate 会拒绝写回。
+        defaults.add(createSetting("upload_max_size_mb", "500", "NUMBER", "UPLOAD", "最大上传大小(MB)",
+                INEFFECTIVE_NOTES.get("upload_max_size_mb")));
+        defaults.add(createSetting("product_max_images", "10", "NUMBER", "UPLOAD", "产品最大图片数",
+                INEFFECTIVE_NOTES.get("product_max_images")));
+        defaults.add(createSetting("upload_allowed_types", "jpg,jpeg,png,gif,webp,svg,pdf,doc,docx,xls,xlsx", "STRING", "UPLOAD", "允许的文件类型",
+                INEFFECTIVE_NOTES.get("upload_allowed_types")));
 
-        // SECURITY group
+        // SECURITY group。registration_approval 由 AuthService 读取，保持可编辑。
         defaults.add(createSetting("registration_approval", "true", "BOOLEAN", "SECURITY", "注册需审核", "新用户注册后是否需要管理员审核启用"));
-        defaults.add(createSetting("jwt_expiration_hours", "24", "NUMBER", "SECURITY", "JWT 过期时间(小时)", "登录令牌的有效时长"));
+        defaults.add(createSetting("jwt_expiration_hours", "24", "NUMBER", "SECURITY", "JWT 过期时间(小时)",
+                INEFFECTIVE_NOTES.get("jwt_expiration_hours")));
 
         repository.saveAll(defaults);
     }
@@ -75,8 +120,15 @@ public class SystemSettingService {
                 .orElse(defaultValue);
     }
 
+    /**
+     * 批量更新已存在的设置。不存在的 key 仍静默跳过。
+     *
+     * <p>payload 里只要出现 {@link #INEFFECTIVE_NOTES} 中的 key，整批拒绝、一行都不写。
+     * 不做成「跳过这几项、其余照写」：那样调用方会把 200 当成「改过的都生效了」。
+     */
     @Transactional
     public SettingsResponse batchUpdate(Map<String, String> updates) {
+        rejectIneffectiveWrites(updates);
         for (Map.Entry<String, String> entry : updates.entrySet()) {
             repository.findBySettingKey(entry.getKey()).ifPresent(setting -> {
                 setting.setSettingValue(entry.getValue());
@@ -85,6 +137,21 @@ public class SystemSettingService {
         }
         logService.logAfterCommit("UPDATE", "SETTING", null, null, "更新系统设置 (" + updates.size() + " 项)");
         return getAll(null);
+    }
+
+    private void rejectIneffectiveWrites(Map<String, String> updates) {
+        List<String> blocked = updates.keySet().stream()
+                .filter(INEFFECTIVE_NOTES::containsKey)
+                .sorted()
+                .toList();
+        if (blocked.isEmpty()) {
+            return;
+        }
+        String notes = blocked.stream()
+                .map(INEFFECTIVE_NOTES::get)
+                .collect(Collectors.joining(" "));
+        throw new BusinessException(
+                "拒绝写回不生效的设置（本次未写入任何项）：" + String.join("、", blocked) + "。" + notes);
     }
 
     private SystemSetting createSetting(String key, String value, String type, String group, String label, String description) {
@@ -105,7 +172,9 @@ public class SystemSettingService {
         item.setType(entity.getSettingType());
         item.setGroup(entity.getSettingGroup());
         item.setLabel(entity.getLabel());
-        item.setDescription(entity.getDescription());
+        // 旧库里的描述仍是「改这里就会生效」。读出时换成真实来源，不依赖再次跑种子。
+        String sourceNote = INEFFECTIVE_NOTES.get(entity.getSettingKey());
+        item.setDescription(sourceNote != null ? sourceNote : entity.getDescription());
         item.setUpdatedAt(entity.getUpdatedAt());
         return item;
     }
