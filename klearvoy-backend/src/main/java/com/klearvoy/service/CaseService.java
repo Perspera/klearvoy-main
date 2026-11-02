@@ -104,9 +104,16 @@ public class CaseService {
         return CaseResponse.fromEntity(entity, translationsOf(entity));
     }
 
+    /**
+     * 管理端列表：草稿与已发布都在，但**排除已软删除**（与产品管理端主列表同一口径）。
+     *
+     * <p>必须走 {@link CaseRepository#findAllByDeletedAtIsNull}，不能走
+     * {@code JpaRepository#findAll}——后者不带 {@code deletedAt IS NULL}，已删行会回到后台列表。
+     * 案例没有产品那样的回收站列表；已删记录仍能经 {@link #getById} 按 id 读到。
+     */
     public Page<CaseResponse> getAll(int page, int size) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<CaseEntity> entities = repository.findAll(pageable);
+        Page<CaseEntity> entities = repository.findAllByDeletedAtIsNull(pageable);
         Map<Long, Map<String, CaseTranslationResponse>> translations = loadTranslations(entities.getContent());
         return entities.map(c -> CaseResponse.fromEntity(c, translations.getOrDefault(c.getId(), Collections.emptyMap())));
     }

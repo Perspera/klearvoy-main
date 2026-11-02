@@ -178,18 +178,21 @@ class CaseServiceTest {
     }
 
     @Test
-    @DisplayName("后台列表按 createdAt 倒序分页")
-    void getAllSortsByCreatedAtDescending() {
-        when(repository.findAll(any(Pageable.class)))
+    @DisplayName("后台列表按 createdAt 倒序分页，且排除已软删除（不走 findAll）")
+    void getAllSortsByCreatedAtDescendingAndSkipsSoftDeleted() {
+        when(repository.findAllByDeletedAtIsNull(any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(caseEntity(1L, "DRAFT")), PageRequest.of(0, 10), 1));
         when(translationRepository.findByCaseIdIn(any())).thenReturn(new ArrayList<>());
 
         Page<CaseResponse> page = service.getAll(0, 10);
 
         assertEquals(1, page.getTotalElements());
-        verify(repository).findAll(argThat((Pageable p) ->
+        // 管理端主列表必须走已写好的 deletedAt IS NULL 查询。JpaRepository#findAll
+        // 不带这个条件，软删行会回到后台案例列表。
+        verify(repository).findAllByDeletedAtIsNull(argThat((Pageable p) ->
                 p.getSort().getOrderFor("createdAt") != null
                         && p.getSort().getOrderFor("createdAt").isDescending()));
+        verify(repository, never()).findAll(any(Pageable.class));
     }
 
     @Test
