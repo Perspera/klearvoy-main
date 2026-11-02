@@ -164,6 +164,10 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     reason: 'AdminBootstrapInitializer 的 `ENV_PASSWORD` 常量值是**环境变量名**，不是口令本身',
   },
   {
+    value: 'TRANSLATION_API_KEY',
+    reason: 'TranslationSettingsService 的 `KEY_API_KEY` 常量值是**环境变量名**，不是 API key 本身',
+  },
+  {
     value: 'test-secret-key-at-least-32-bytes-long-for-hs256!!',
     reason: 'AuthTestSupport 的 HS256 测试密钥（仅集成测试签名用，非生产）',
   },

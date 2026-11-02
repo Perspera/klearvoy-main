@@ -66,10 +66,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 安装 Node 20
+      # jsdom 30 依赖 undici 8，undici 8 要求 Node >= 22.19（用到 worker_threads.markAsUncloneable）。
+      # Node 20 上 Vitest 会在用例全过后抛 unhandled TypeError，整步变红。
+      - name: 安装 Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: klearvoy-web/package-lock.json
 
