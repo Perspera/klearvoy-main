@@ -209,6 +209,26 @@ export function fetchProducts(): Promise<CatalogProduct[]> {
 }
 
 /**
+ * 显式失效入口：清掉本模块的**成功**缓存，下一次调用会重新向后台取数。
+ *
+ * 为什么需要它：模块级 promise 缓存成功后永不过期（设计上就为了"同一次页面加载只发一次
+ * 请求"），但**同一标签页里后台改完字典/产品后，前台缓存不会自己知道** —— 首页系列磁贴、
+ * 页脚产品列会继续显示旧数据，且没有任何报错。需要"改完立刻在另一个视图看到"的调用方
+ * （例如后台保存后在同一浏览器里预览前台），在写操作成功后调一次本函数即可。
+ *
+ * ⚠️ **关于「按 lang 分 key」**：本模块的两个请求（`/api/series`、`/api/products`）都**不带
+ * 语言参数**——`getJson` 只发 `Content-Type`，不读 cookie/Accept-Language；响应里一次性带回
+ * **所有语言的翻译**（`translations` 映射），本地化是在调用方按 `lang` 选键。因此同一次请求
+ * 的产物对所有语言都相同，按 `lang` 分 key 只会把同一个请求按语言重复发 N 遍（10 语言站点
+ * 就是 10 倍流量），并不会更正确。语言相关的分歧发生在**渲染层**（`pickTranslated`），不在
+ * 这一层；若将来后台改成按语言裁字段，再在这里按 lang 分桶。
+ */
+export function invalidateCatalogCache(): void {
+  seriesPromise = null;
+  productsPromise = null;
+}
+
+/**
  * 系列磁贴的聚合结果（`groupBySeries` 现算出来的，**不是**后端 DTO）。
  *
  * `translations` 直接从产品响应上的 `seriesTranslations` 取，**不重抄成 `name`/`nameEn`**：

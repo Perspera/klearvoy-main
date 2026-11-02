@@ -79,6 +79,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+  // `uploadedImageUrls` 的同步镜像。提交时要拿"上传刚完成、但 state 还没重渲染"的那批地址，
+  // 只能读 ref（`handleUploadReady` 每次追加都同步写它）。
+  const uploadedImageUrlsRef = useRef<string[]>(existingImages);
   // 6 个下拉字典（系列 / 材质 / 安装方式 / 类目 / 风格 / 表面处理）连同"加载中/加载失败"
   // 一起由 hook 持有：它们本是同一件事的 6 个实例，摊在这里只会让加字典要改三处。
   const {
@@ -93,8 +96,18 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     defaultSeriesId,
   } = useProductFormOptions();
 
+  /**
+   * 字典是否**成功**加载完成。只有这时"某个 code 不在选项里"才等价于"该 code 已失效"；
+   * 加载中 / 加载失败时选项列表是空的，把空列表当判据会把所有历史值误判成失效。
+   */
+  const optionsReady = !loadingOptions && optionsError === '';
+
   const initRef = useRef(false);
-  useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); initRef.current = true; } }, []);
+  useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); uploadedImageUrlsRef.current = existingImages; initRef.current = true; } }, []);
+
+  // `uploadedImageUrls` 的其他改动（删除 / 拖拽排序 / 设为主图）都只走 state，这里把镜像跟上。
+  // `handleUploadReady` 例外：它**同步**写 ref（提交时要在 await 之后立刻读到，不能等渲染）。
+  useEffect(() => { uploadedImageUrlsRef.current = uploadedImageUrls; }, [uploadedImageUrls]);
 
   // 新建产品需要一个非 0 的系列 id（后端系列必填），系列列表回来后补上第一条。
   // 编辑态/用户已选时不动 —— `prev.seriesId` 非 0 就说明已经有值了。
@@ -170,7 +183,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
   const handleUploadReady = (newFiles: UploadedFile[]) => {
     const newUrls = newFiles.map((f) => f.fileUrl || f.url).filter((u): u is string => Boolean(u));
-    setUploadedImageUrls(prev => [...prev, ...newUrls]);
+    // 同步写镜像：`handleSubmit` 在 `await uploadFiles()` 之后立刻读它（那时 state 可能还没重渲染）。
+    uploadedImageUrlsRef.current = [...uploadedImageUrlsRef.current, ...newUrls];
+    setUploadedImageUrls(uploadedImageUrlsRef.current);
     setUploadedFiles(prev => [...prev, ...newFiles]);
   };
 
@@ -220,6 +235,18 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     Object.assign(errs, validateTranslations(formData.translations));
     // T05：变体非空行的规格必填 + 整表最多一个默认变体（错误键 `variants.<i>.sizeText`）。
     Object.assign(errs, validateVariants(formData.variants ?? []));
+    // 后端 create/update 会校验变体 `installMethodCode` 必须是安装方式字典里的 code，
+    // 未知值直接 400。历史脏值（字典项被删/改 code）不能原样再提交，也不能让受控 select
+    // 因为"没有对应 option"而显示空白（看起来像没选）。这里在字典**成功加载**后拦下并指出行号；
+    // 加载失败时不拦——否则一次字典故障会让所有历史变体都变错误，连改个名字都保存不了
+    // （页面顶部的加载失败横幅已经说明"不要把已选好的值改掉"）。
+    if (optionsReady) {
+      (formData.variants ?? []).forEach((row, index) => {
+        const code = (row.installMethodCode ?? '').trim();
+        if (code === '' || installOptions.some(o => o.code === code)) return;
+        errs[`variants.${index}.installMethodCode`] = `安装方式「${code}」已失效，请重新选择`;
+      });
+    }
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -230,8 +257,11 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       // T05：新维度先归一（丢空变体行、去重 code、重排 sortOrder）再交给页面拼 payload。
       // 归一放在组件里而不是各页面：两个页面共用本组件，放这里就不会"改一边忘一边"。
       const cleaned: ProductFormData = { ...formData, ...normalizeDimensions(formData) };
-      let finalUrls = [...uploadedImageUrls];
-      if (fileUploadRef.current) { const pending = await fileUploadRef.current.uploadFiles(); if (pending.length > 0) { const pendingUrls = pending.map((f) => f.fileUrl || f.url).filter((u): u is string => Boolean(u)); finalUrls = [...finalUrls, ...pendingUrls]; setUploadedImageUrls(finalUrls); setUploadedFiles(prev => [...prev, ...pending]); } }
+      // 先把待上传文件传完。`FileUpload` 每成功一个就回调 `handleUploadReady`，那里已把地址
+      // **同步**追加进 `uploadedImageUrlsRef`；所以这里只读镜像，**不能再按 `pending` 追加一遍**
+      // ——旧写法会重复追加同一文件（回调一次 + 这里一次），保存后产品图出现重复项。
+      if (fileUploadRef.current) await fileUploadRef.current.uploadFiles();
+      const finalUrls = [...uploadedImageUrlsRef.current];
       await onSubmit(cleaned, finalUrls);
     } catch (err) { setErrors(prev => ({ ...prev, general: err instanceof Error ? err.message : '操作失败' })); }
   };
@@ -438,8 +468,17 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         <select value={row.installMethodCode ?? ''} onChange={e => updateVariantRow(index, { installMethodCode: e.target.value })}
                           className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.installMethodCode`)} disabled={isSubmitting}>
                           <option value="" style={{ background: '#111118', color: '#f1f1f3' }}>沿用产品安装方式</option>
+                          {/* 脏值兜底：受控 select 的 value 不在 option 列表里时会显示空白，
+                              看起来像"没选"，但 state 里其实还带着旧 code（提交会 400）。
+                              保留这一项并标注来源，用户能看到"这里有个值但已失效"而不是被静默抹掉。 */}
+                          {row.installMethodCode && !installOptions.some(o => o.code === row.installMethodCode) && (
+                            <option value={row.installMethodCode} style={{ background: '#111118', color: '#f1f1f3' }}>
+                              {row.installMethodCode}{optionsReady ? '（已失效，请重新选择）' : '（选项未加载）'}
+                            </option>
+                          )}
                           {installOptions.map(o => <option key={o.code} value={o.code} style={{ background: '#111118', color: '#f1f1f3' }}>{o.name} ({o.code})</option>)}
                         </select>
+                        {errors[`variants.${index}.installMethodCode`] && <p className="mt-1 text-xs" style={{ color: '#fca5a5' }}>{errors[`variants.${index}.installMethodCode`]}</p>}
                       </div>
                     </div>
                     <div className="flex items-center gap-4 mt-3">

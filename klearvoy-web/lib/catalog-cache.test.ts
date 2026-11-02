@@ -62,6 +62,20 @@ describe('catalog 模块级缓存', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('显式失效入口能清掉成功缓存：调用方主动要求取新数据时不必等整页刷新', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okEnvelope(SERIES));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchSeries, invalidateCatalogCache } = await loadCatalog();
+    await fetchSeries();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 没有失效入口时，缓存成功后在整个标签页生命周期内都不会再发请求
+    invalidateCatalogCache();
+    await fetchSeries();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('产品列表同理：失败后重试，成功即缓存', async () => {
     const fetchMock = vi
       .fn()

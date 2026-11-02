@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -44,7 +45,7 @@ const SECTOR_LABELS: Record<string, string> = {
 const REQUIRED_LANGS = ['zh'] as const;
 
 export default function AdminCases() {
-  const [successMsg, setSuccessMsg] = useState('');
+  const { message: successMsg, show: msg } = useFlashMessage();
   const [editing, setEditing] = useState<CaseFormState | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
@@ -76,7 +77,6 @@ export default function AdminCases() {
   const totalPages = aligned?.totalPages ?? 0;
   const pending = loading || (data != null && data.mode !== showDeleted && !error);
 
-  const msg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
   const openNew = () => {
     setFormErrors({});
@@ -133,7 +133,10 @@ export default function AdminCases() {
     try {
       await apiClient.deleteCase(id);
       setShowDeleteConfirm(null);
-      reload();
+      // C7：删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
+      // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
+      if (cases.length <= 1 && page > 0) setPage(page - 1);
+      else reload();
       msg('已移入已删除');
     } catch { setError('删除失败'); }
   };

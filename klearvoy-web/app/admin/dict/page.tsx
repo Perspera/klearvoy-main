@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -182,8 +183,8 @@ const emptyForm = (): DictFormState => ({
 });
 
 export default function AdminDict() {
+  const { message: successMsg, show: showMsg } = useFlashMessage();
   const [activeTab, setActiveTab] = useState<TabKey>('series');
-  const [successMsg, setSuccessMsg] = useState('');
   const [editing, setEditing] = useState<DictRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -244,7 +245,6 @@ export default function AdminDict() {
   );
   const items = data ?? [];
 
-  const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
   const resetForm = () => { setForm(emptyForm()); setFormErrors({}); setAdding(false); setEditing(null); };
 
   /**

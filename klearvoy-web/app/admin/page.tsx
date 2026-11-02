@@ -28,6 +28,17 @@ const EMPTY_STATS: DashboardStats = {
   products: { total: 0, monthly: 0 }, series: 0, contacts: { total: 0, monthly: 0 }, users: { total: 0, monthly: 0 },
 };
 
+/**
+ * 趋势图 / 「本月新增」的取数上限。
+ *
+ * 本轮不新增后端聚合端点，明细只能在客户端拉回来现算，因此必须有个上限；超过上限的部分
+ * **不会进入统计**。这里把数字提成常量，**同时**用于请求与界面标注（见趋势卡片副标题），
+ * 免得改了取数忘了改文案、界面继续声称一个不成立的 N。
+ */
+const TREND_PRODUCTS_LIMIT = 500;
+const TREND_CONTACTS_LIMIT = 200;
+const TREND_USERS_LIMIT = 500;
+
 const statDefs = [
   { key: 'products' as const, label: '产品总数', color: '#2563eb', bg: 'rgba(37,99,235,0.06)' },
   { key: 'contacts' as const, label: '联系表单', color: '#059669', bg: 'rgba(5,150,105,0.06)' },
@@ -117,7 +128,8 @@ export default function AdminDashboard() {
     async () => {
       try {
         const [productsRes, seriesRes, contactsRes, usersRes] = await Promise.all([
-          apiClient.getAdminProducts(0, 1), apiClient.getSeries(), apiClient.getContacts(0, 200), apiClient.getUsers(0, 500),
+          apiClient.getAdminProducts(0, 1), apiClient.getSeries(),
+          apiClient.getContacts(0, TREND_CONTACTS_LIMIT), apiClient.getUsers(0, TREND_USERS_LIMIT),
         ]);
         const now = new Date();
         const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -131,7 +143,7 @@ export default function AdminDashboard() {
           const pd = productsRes.data;
           pt = pd.totalElements ?? 0;
           if (pt > 0) {
-            const ar = await apiClient.getAdminProducts(0, Math.min(pt, 500));
+            const ar = await apiClient.getAdminProducts(0, Math.min(pt, TREND_PRODUCTS_LIMIT));
             if (ar.success && ar.data) {
               allProducts = ar.data.content ?? [];
               pm = allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= firstDayOfMonth).length;
@@ -253,7 +265,12 @@ export default function AdminDashboard() {
       {/* Trend Chart */}
       {trend.length > 0 && (
         <div className="admin-card p-6">
-          <h2 className="text-sm font-semibold tracking-tight mb-4" style={{ color: 'var(--admin-text)' }}>近 6 个月趋势</h2>
+          <h2 className="text-sm font-semibold tracking-tight mb-1" style={{ color: 'var(--admin-text)' }}>近 6 个月趋势</h2>
+          {/* C9：趋势与「本月新增」都只基于本次拉回的明细（上限见 TREND_*_LIMIT），
+              数据超过上限时它们会偏小。这里明说口径，避免把"抽样统计"读成"全量"。 */}
+          <p className="text-[11px] mb-4" style={{ color: 'var(--admin-text-muted)' }}>
+            基于最多最近 {TREND_PRODUCTS_LIMIT} 条产品 / {TREND_CONTACTS_LIMIT} 条联系记录 / {TREND_USERS_LIMIT} 位用户的明细统计（超出部分不计入；「本月新增」同此口径）
+          </p>
           <div className="flex items-end gap-1 h-32" style={{ borderBottom: '1px solid var(--admin-border)' }}>
             {trend.map((t, i) => (
               <div key={i} className="flex-1 flex items-end justify-center gap-[2px] h-full pb-0.5">

@@ -99,6 +99,25 @@ type ApiResponse<T> = Contract<Omit<Schemas['ApiResponseProductResponse'], 'data
   data?: T;
 };
 
+/**
+ * 批量删除产品的返回数据（后端 `BatchDeleteResponse`）。
+ *
+ * 后端实际端点是 `DELETE /api/products/batch`（**不是** `batch-delete`），成功时
+ * `data = { deletedCount, missingIds }`。`deletedCount` 是**真正删掉的条数**，
+ * `missingIds` 是请求里"本来就不存在 / 已被别人删掉"的 id——它们是两个不同的数，
+ * 页面不能再用"选中的条数"当删除数。
+ *
+ * ⚠️ `contract/openapi.json` 里 `batchDeleteProducts` 仍标着 `ApiResponseVoid`：
+ * 快照是后端这次契约变更**之前**的产物（后端改动尚未提交）。等后端提交后跑
+ * `npm run contract:pull` + `npm run contract:gen`，可把本类型换成
+ * `Schemas['BatchDeleteResponse']`。现在先本地声明，避免把生成文件改成与快照不一致的状态
+ * （`lib/api-contract.test.ts` 会拦）。
+ */
+export interface BatchDeleteResult {
+  deletedCount: number;
+  missingIds: number[];
+}
+
 /** 契约里 `email`/`password` 已是必填（`@NotBlank` + `@Email`），直接用。 */
 type LoginRequest = Schemas['LoginRequest'];
 
@@ -673,9 +692,11 @@ class ApiClient {
   }
 
   async submitContact(formData: ContactCreateRequest): Promise<ApiResponse<ContactResponse>> {
+    // B6：走统一请求头封装（本地认证模式补 Bearer），不再自己拼 `Content-Type`。
+    // 漏掉 Authorization 时：本地开发模式直接 401；生产模式靠 cookie 侥幸能过，于是问题只在开发期出现。
     const response = await this.request(`${API_BASE_URL}/api/contacts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: this.getJsonHeaders(),
       body: JSON.stringify(formData),
     });
     return this.handleResponse<ContactResponse>(response);
@@ -706,6 +727,12 @@ class ApiClient {
       };
 
       xhr.onload = () => {
+        // B5：与 handleResponse 对齐 —— 服务端续期时用 `X-New-Token` 下发新令牌，
+        // 这里同样**只在本地认证模式**回写 localStorage（生产模式靠 Set-Cookie，不该碰 storage）。
+        const newToken = xhr.getResponseHeader('X-New-Token');
+        if (newToken && isLocalAuthMode()) {
+          localStorage.setItem('authToken', newToken);
+        }
         try {
           const response = JSON.parse(xhr.responseText);
           if (xhr.status >= 200 && xhr.status < 300) {
@@ -722,8 +749,13 @@ class ApiClient {
 
       xhr.open('POST', `${API_BASE_URL}/api/files/upload`);
       xhr.withCredentials = true;
-      const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      // B5：与 `getHeaders()` / `handleResponse` 同一套认证策略 —— 只有本地（跨端口开发）模式
+      // 才从 localStorage 取 Bearer。生产模式用户名下可能残留一个过期 token，无条件带上会让
+      // 一个本该由 cookie 正常认证的请求变成 401。
+      if (isLocalAuthMode()) {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
       xhr.send(formData);
     });
 
@@ -734,6 +766,15 @@ class ApiClient {
     return fileData;
   }
 
+  /**
+   * 按业务类型查文件（**注意：后端最多返回最近 200 条**）。
+   *
+   * 后端对 `GET /api/files?businessType=...` 的结果做了封顶：超过 200 条的部分会被
+   * **静默截断**，响应仍是数组、没有"还有更多"的标志。本函数当前**无调用方**；
+   * 将来接入 UI 时，拿到 200 条（或接近 200 条）就必须提示「仅显示最近 200 条」，
+   * 否则用户会以为看到的就是全部。需要完整列表请走分页端点（`getAllFiles` →
+   * `/api/files/admin/list`，不受此封顶限制）。
+   */
   async getFilesByBusinessType(businessType: string, businessId?: string): Promise<ApiResponse<FileResponse[]>> {
     let url = `${API_BASE_URL}/api/files?businessType=${encodeURIComponent(businessType)}`;
     if (businessId) {
@@ -879,13 +920,13 @@ class ApiClient {
     return this.handleResponse<boolean>(response);
   }
 
-  async batchDeleteProducts(ids: number[]): Promise<ApiResponse<void>> {
+  async batchDeleteProducts(ids: number[]): Promise<ApiResponse<BatchDeleteResult>> {
     const response = await this.request(`${API_BASE_URL}/api/products/batch`, {
       method: 'DELETE',
       headers: this.getJsonHeaders(),
       body: JSON.stringify({ ids }),
     });
-    return this.handleResponse<void>(response);
+    return this.handleResponse<BatchDeleteResult>(response);
   }
 
   getExportUrl(search?: string, category?: string): string {
