@@ -6672,7 +6672,10 @@
           "enabled": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "enabled"
+        ]
       }
     },
     "securitySchemes": {

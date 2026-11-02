@@ -9,8 +9,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 
@@ -71,6 +73,14 @@ class UserAdminAuthorizationIntegrationTest {
                 new ParameterizedTypeReference<>() {});
     }
 
+    /** 原样送 JSON，才能表达「省略字段」和 {@code "enabled": null}（{@code Map.of} 放不进 null）。 */
+    private ResponseEntity<Map<String, Object>> putJson(String url, String token, String json) {
+        HttpHeaders headers = bearer(token);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(json, headers),
+                new ParameterizedTypeReference<>() {});
+    }
+
     private static String roleUrl(Long id) {
         return "/api/admin/users/" + id + "/role";
     }
@@ -116,6 +126,74 @@ class UserAdminAuthorizationIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode());
         assertTrue(userRepository.findById(admin.getId()).orElseThrow().getEnabled(),
                 "禁用自己会让下一次请求就 401（过滤器每请求查 enabled），同样必须拒绝");
+    }
+
+    // ---------- 启停必须显式给出 enabled：省略 / null 不得当成禁用 ----------
+
+    @Test
+    @DisplayName("启停：请求体省略 enabled → 400，已启用用户保持启用")
+    void missingEnabledIsRejected() {
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        User target = createUser(userRepository, "status-omit@example.com", "USER", true);
+
+        ResponseEntity<Map<String, Object>> resp =
+                putJson(statusUrl(target.getId()), adminToken(), "{}");
+
+        assertRejectedWithoutChanging(resp, target.getId(), true);
+    }
+
+    @Test
+    @DisplayName("启停：enabled 为 null → 400，已启用用户保持启用")
+    void nullEnabledIsRejected() {
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        User target = createUser(userRepository, "status-null@example.com", "USER", true);
+
+        ResponseEntity<Map<String, Object>> resp =
+                putJson(statusUrl(target.getId()), adminToken(), "{\"enabled\":null}");
+
+        assertRejectedWithoutChanging(resp, target.getId(), true);
+    }
+
+    @Test
+    @DisplayName("启停：显式 true 仍能启用待审核用户")
+    void explicitEnableStillWorks() {
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        User pending = createUser(userRepository, "status-enable@example.com", "USER", false);
+
+        ResponseEntity<Map<String, Object>> resp =
+                put(statusUrl(pending.getId()), adminToken(), Map.of("enabled", true));
+
+        assertEquals(HttpStatus.OK, resp.getStatusCode(), String.valueOf(resp.getBody()));
+        assertTrue(userRepository.findById(pending.getId()).orElseThrow().getEnabled());
+    }
+
+    @Test
+    @DisplayName("启停：显式 false 仍能禁用其他用户")
+    void explicitDisableStillWorks() {
+        createUser(userRepository, ADMIN_EMAIL, "ADMIN", true);
+        User buyer = createUser(userRepository, "status-disable@example.com", "USER", true);
+
+        ResponseEntity<Map<String, Object>> resp =
+                put(statusUrl(buyer.getId()), adminToken(), Map.of("enabled", false));
+
+        assertEquals(HttpStatus.OK, resp.getStatusCode(), String.valueOf(resp.getBody()));
+        assertEquals(Boolean.FALSE, userRepository.findById(buyer.getId()).orElseThrow().getEnabled());
+    }
+
+    private void assertRejectedWithoutChanging(ResponseEntity<Map<String, Object>> resp,
+                                                Long userId, boolean stillEnabled) {
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode(), String.valueOf(resp.getBody()));
+        assertEquals("VALIDATION_ERROR", resp.getBody().get("message"), String.valueOf(resp.getBody()));
+        assertEquals("启用状态不能为空", fieldError(resp, "enabled"), String.valueOf(resp.getBody()));
+        assertEquals(stillEnabled, userRepository.findById(userId).orElseThrow().getEnabled(),
+                "缺省或 null 的 enabled 不得被当成 false 写库");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String fieldError(ResponseEntity<Map<String, Object>> resp, String field) {
+        Object data = resp.getBody() == null ? null : resp.getBody().get("data");
+        assertTrue(data instanceof Map, "校验失败应带回字段错误，实际 " + resp.getBody());
+        return String.valueOf(((Map<String, Object>) data).get(field));
     }
 
     // ---------- 不变量二：不能摘掉最后一个可用管理员 ----------

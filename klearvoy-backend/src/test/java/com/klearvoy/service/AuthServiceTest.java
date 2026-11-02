@@ -15,6 +15,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -90,6 +92,20 @@ public class AuthServiceTest {
         req.setPassword("secret123");
         req.setName("采购商");
         return req;
+    }
+
+    /** 用给定的 registration_approval 原始值走一遍注册，返回落库用户的 enabled。 */
+    private boolean enabledSavedForApproval(String raw) {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn(raw);
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        return Boolean.TRUE.equals(captor.getValue().getEnabled());
     }
 
     private User savedUser() {
@@ -175,6 +191,20 @@ public class AuthServiceTest {
         verify(userRepository).save(captor.capture());
         assertEquals(false, captor.getValue().getEnabled(),
                 "空值必须 fail-closed（按默认值\"需审核\"处理）；照 Boolean.parseBoolean(\"\") 会得到 false，静默放行");
+    }
+
+    @ParameterizedTest(name = "A-08：开关={0} 不是明确 false → 仍需审核（enabled=false）")
+    @ValueSource(strings = {"yes", "1", "on", "no", "off", "0", "maybe", "truee", "YES", "falsey"})
+    void register_unrecognizedApprovalValue_staysPending(String raw) {
+        assertEquals(false, enabledSavedForApproval(raw),
+                "\"" + raw + "\" 不是明确的 false，必须保持审核；Boolean.parseBoolean 会把它当成 false 并直接放行");
+    }
+
+    @ParameterizedTest(name = "A-08：开关={0} 去空白、忽略大小写后是 false → 直接启用")
+    @ValueSource(strings = {"FALSE", "False", " false "})
+    void register_explicitFalse_enablesImmediately(String raw) {
+        assertEquals(true, enabledSavedForApproval(raw),
+                "\"" + raw + "\" 必须关闭审核；只有明确 false 才放行");
     }
 
     @Test
