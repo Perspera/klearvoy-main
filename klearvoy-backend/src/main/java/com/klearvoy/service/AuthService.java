@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -245,11 +246,23 @@ public class AuthService {
             String tokenInBody = cookieSecure ? null : jwt;
             return new LoginResult(jwt, new LoginResponse(tokenInBody, userResponse), userResponse);
         } catch (BadCredentialsException e) {
-            rateLimiter.recordFailure(ipKey);
-            if (accountKey != null) {
-                rateLimiter.recordFailure(accountKey);
-            }
+            recordLoginFailure(ipKey, accountKey);
             throw e;
+        } catch (DisabledException e) {
+            // 未启用 / 待审核：DaoAuthenticationProvider 在比对口令之前就抛 DisabledException
+            // （DefaultPreAuthenticationChecks）。正确口令和错误口令都会走到这里。若原样冒泡，
+            // GlobalExceptionHandler 会回 403 ACCOUNT_DISABLED（「账户审核中」），而且失败计数
+            // 不会执行。登录接口不暴露启用状态：与错误口令同一 401，并同样计入 IP 与账号锁定。
+            // 已签发 token 被拒仍走 JwtAuthenticationFilter 的 ACCOUNT_DISABLED，不经过这里。
+            recordLoginFailure(ipKey, accountKey);
+            throw new BadCredentialsException("Bad credentials");
+        }
+    }
+
+    private void recordLoginFailure(String ipKey, String accountKey) {
+        rateLimiter.recordFailure(ipKey);
+        if (accountKey != null) {
+            rateLimiter.recordFailure(accountKey);
         }
     }
 
