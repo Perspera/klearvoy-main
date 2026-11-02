@@ -11,6 +11,7 @@ import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
 import AuthBrandPanel from '@/components/auth/AuthBrandPanel';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { Check } from '@/components/icons';
+import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
 interface FormData { name: string; email: string; password: string; confirmPassword: string; phone: string; company: string; country: string; position: string; source: string; }
 const countries = ['China','Japan','South Korea','India','Vietnam','Thailand','Malaysia','Indonesia','Philippines','Singapore','Saudi Arabia','UAE','Turkey','United States','Canada','Mexico','Brazil','Colombia','Chile','United Kingdom','Germany','France','Italy','Spain','Netherlands','Poland','Russia','Australia','New Zealand','South Africa','Nigeria','Egypt'];
@@ -31,8 +32,10 @@ export default function RegisterPage() {
     if (!fd.email.trim()) e.email = t('auth.emailRequired');
     else if (!isEmail(fd.email)) e.email = t('auth.emailInvalid');
     if (!fd.password) e.password = t('auth.passwordRequired');
-    // 与 RegisterRequest @Size(min = 12) 对齐；7–11 位在表单拦截，避免只看到后端 VALIDATION_ERROR
+    // 最短 12 位与 RegisterRequest @Size(min = 12) 对齐。上限按 UTF-8 字节：
+    // 约 25 个汉字就超过 BCrypt 的 72 字节，只数字符会放过去。
     else if (fd.password.length < 12) e.password = t('auth.passwordTooShort');
+    else if (passwordExceedsBcryptLimit(fd.password)) e.password = t('auth.passwordTooLong');
     if (!fd.confirmPassword) e.confirmPassword = t('auth.confirmPasswordRequired');
     else if (fd.password !== fd.confirmPassword) e.confirmPassword = t('auth.passwordMismatch');
     if (!fd.company.trim()) e.company = t('auth.companyRequired');
@@ -94,7 +97,7 @@ export default function RegisterPage() {
             </div>
             <AuthField id="email" label={t('auth.email')} req err={errs.email}><input type="email" id="email" name="email" value={fd.email} onChange={ch} autoComplete="email" aria-invalid={!!errs.email} aria-describedby={errs.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} disabled={sub} /></AuthField>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <AuthField id="password" label={t('auth.password')} req err={errs.password}><div className="relative"><input type={showPw?'text':'password'} id="password" name="password" value={fd.password} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.password} aria-describedby={errs.password ? 'password-error' : undefined} className={ic('password')} placeholder={t('auth.passwordPlaceholder')} disabled={sub} /><button type="button" onClick={()=>setShowPw(!showPw)} aria-label={showPw ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={showPw} className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-500 hover:text-zinc-700 cursor-pointer">{showPw?t('auth.hidePassword'):t('auth.showPassword')}</button></div></AuthField>
+              <AuthField id="password" label={t('auth.password')} req err={errs.password}><div className="relative"><input type={showPw?'text':'password'} id="password" name="password" value={fd.password} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.password} aria-describedby={errs.password ? 'password-error password-hint' : 'password-hint'} className={ic('password')} placeholder={t('auth.passwordPlaceholder')} disabled={sub} /><button type="button" onClick={()=>setShowPw(!showPw)} aria-label={showPw ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={showPw} className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-500 hover:text-zinc-700 cursor-pointer">{showPw?t('auth.hidePassword'):t('auth.showPassword')}</button></div><p id="password-hint" className="mt-1.5 text-xs text-zinc-500">{t('auth.passwordHint')}</p></AuthField>
               <AuthField id="confirmPassword" label={t('auth.confirmPassword')} req err={errs.confirmPassword}><input type="password" id="confirmPassword" name="confirmPassword" value={fd.confirmPassword} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.confirmPassword} aria-describedby={errs.confirmPassword ? 'confirmPassword-error' : undefined} className={ic('confirmPassword')} placeholder={t('auth.confirmPasswordPlaceholder')} disabled={sub} /></AuthField>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

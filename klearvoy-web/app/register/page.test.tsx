@@ -13,7 +13,8 @@ import RegisterPage from './page';
  * - 密码长度 / 两次一致性 / 邮箱格式三条规则；
  * - 校验不过时**绝不发起请求**，通过时提交的 name/email/company 已 trim()。
  *
- * 密码长度与后端 `RegisterRequest` 的 `@Size(min = 12)` 对齐：11 位拦截，12 位才提交。
+ * 密码长度与后端对齐：11 位拦截，12 位才提交；UTF-8 超过 72 字节拦截
+ * （25 个汉字约 75 字节，字符数仍合法）。
  */
 
 const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
@@ -105,6 +106,57 @@ describe('RegisterPage 表单校验', () => {
 
     expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
     expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('页面提示口令上限', () => {
+    render(<RegisterPage />);
+    expect(screen.getByText('auth.passwordHint')).toBeTruthy();
+  });
+
+  it('73 字节与 25 个汉字 → passwordTooLong，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.click(passwordInput());
+    await user.paste('a'.repeat(73));
+    await user.click(confirmInput());
+    await user.paste('a'.repeat(73));
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooLong');
+    expect(registerApiMock).not.toHaveBeenCalled();
+
+    await user.clear(passwordInput());
+    await user.clear(confirmInput());
+    await user.click(passwordInput());
+    await user.paste('密'.repeat(25));
+    await user.click(confirmInput());
+    await user.paste('密'.repeat(25));
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooLong');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('恰好 72 字节（ASCII 与 24 个汉字）通过校验并提交', async () => {
+    registerApiMock.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.click(passwordInput());
+    await user.paste('a'.repeat(72));
+    await user.click(confirmInput());
+    await user.paste('a'.repeat(72));
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(registerApiMock).toHaveBeenCalledTimes(1));
+    expect(registerApiMock).toHaveBeenCalledWith(expect.objectContaining({ password: 'a'.repeat(72) }));
   });
 
   it('恰好 12 位通过校验 → 调 apiClient.register，name/email/company 已 trim()', async () => {

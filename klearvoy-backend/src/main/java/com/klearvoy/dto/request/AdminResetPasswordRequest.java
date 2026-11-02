@@ -13,6 +13,6 @@ import lombok.NoArgsConstructor;
 public class AdminResetPasswordRequest {
 
     @NotBlank(message = "新密码不能为空")
-    @Size(min = 12, max = 100, message = "新密码长度需在 12-100 位之间")
+    @Size(min = 12, max = 72, message = "新密码长度需在 12-72 位之间")
     private String newPassword;
 }

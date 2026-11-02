@@ -10,8 +10,10 @@ import com.klearvoy.dto.response.LoginResponse;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.PasswordTooLongException;
 import com.klearvoy.exception.RateLimitException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.security.BcryptPasswordLimit;
 import com.klearvoy.repository.UserRepository;
 import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
@@ -102,6 +104,8 @@ public class AuthService {
         }
 
         boolean needsApproval = isRegistrationApprovalRequired();
+        // Bean Validation 只看字符数；超 72 字节要在 encode 之前拒绝，否则 BCrypt 抛异常变成 500。
+        rejectIfPasswordExceedsBcryptLimit(request.getPassword(), "password");
 
         User user = new User();
         user.setEmail(request.getEmail());
@@ -394,6 +398,8 @@ public class AuthService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
         assertCanResetPassword(callerId, user);
+        // 授权通过之后、encode 之前：超长口令不得改写哈希，也不得把 BCrypt 的异常变成 500。
+        rejectIfPasswordExceedsBcryptLimit(newPassword, "newPassword");
         user.setPassword(passwordEncoder.encode(newPassword));
         // OP-33：版本 +1 撤销该用户全部已签发 token（否则重置密码后旧会话仍有效 24h）
         user.setTokenVersion((user.getTokenVersion() == null ? 0L : user.getTokenVersion()) + 1);
@@ -509,6 +515,16 @@ public class AuthService {
         }
         throw new AccessDeniedException(
                 "不能重置同级管理员的密码：会立即把对方所有设备踢下线。请让本人自行修改");
+    }
+
+    /**
+     * UTF-8 字节数超过 72 时拒绝。必须在 {@code passwordEncoder.encode} 之前调用：
+     * 编码器对超长口令抛的是未映射的 {@code IllegalArgumentException}。
+     */
+    private void rejectIfPasswordExceedsBcryptLimit(String rawPassword, String field) {
+        if (BcryptPasswordLimit.exceeds(rawPassword)) {
+            throw new PasswordTooLongException(field);
+        }
     }
 
     private UserResponse convertToUserResponse(User user) {
