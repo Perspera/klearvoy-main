@@ -34,8 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code BCryptPasswordEncoder.encode} 对更长的新口令抛 {@code IllegalArgumentException}；
  * 若在编码前不拦，注册 / 管理员重置会落成 500，而字符数上限挡不住中文（约 25 字即超限）。
  *
- * <p>这里走真实容器和真实编码器：72 字节必须能落库，73 字节以及「字符数合法、字节超限」
- * 必须是 400 校验错误，且库中哈希不变。
+ * <p>这里走真实容器和真实编码器：72 字节必须能落库并且能登录，73 字节以及「字符数合法、字节超限」
+ * 在注册 / 重置上必须是 400 校验错误，且库中哈希不变。登录时超限口令按错误口令返回 401，
+ * 并计入限流，不能落成 500。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -122,6 +123,56 @@ class PasswordByteLimitIntegrationTest {
         assertNotEquals(before, after.getPassword());
         assertTrue(passwordEncoder.matches(accepted, after.getPassword()));
         assertEquals(1L, after.getTokenVersion());
+    }
+
+    @Test
+    @DisplayName("登录：恰好 72 字节可以登录；超过 72 字节是 401 且计入失败，不是 500")
+    void loginAccepts72BytesAndCountsLongerPasswordsAsBadCredentials() {
+        String ascii = "a".repeat(72);
+        User asciiUser = enabledUser("pw72-login-ascii@example.com", ascii);
+        ResponseEntity<Map<String, Object>> okAscii = login(asciiUser.getEmail(), ascii, "10.2.0.1");
+        assertEquals(HttpStatus.OK, okAscii.getStatusCode(), bodyOf(okAscii));
+        assertEquals(Boolean.TRUE, okAscii.getBody().get("success"));
+
+        String cjk = CJK.repeat(24);
+        User cjkUser = enabledUser("pw72-login-cjk@example.com", cjk);
+        ResponseEntity<Map<String, Object>> okCjk = login(cjkUser.getEmail(), cjk, "10.2.0.2");
+        assertEquals(HttpStatus.OK, okCjk.getStatusCode(), bodyOf(okCjk));
+
+        assertBadCredentials(login(asciiUser.getEmail(), "a".repeat(73), "10.2.0.3"));
+        assertBadCredentials(login(asciiUser.getEmail(), CJK.repeat(25), "10.2.0.4"));
+
+        // 同一账号连续 5 次超限口令必须记满失败：第 6 次是限流，而不是又一次 500 或无限 401。
+        User locked = enabledUser("pw72-login-lock@example.com", "lock-me-please");
+        String lockIp = "10.2.0.9";
+        for (int i = 0; i < 5; i++) {
+            assertBadCredentials(login(locked.getEmail(), "a".repeat(73), lockIp));
+        }
+        ResponseEntity<Map<String, Object>> limited = login(locked.getEmail(), "a".repeat(73), lockIp);
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, limited.getStatusCode(), bodyOf(limited));
+        assertEquals("RATE_LIMITED", limited.getBody().get("message"));
+    }
+
+    private User enabledUser(String email, String rawPassword) {
+        User user = createUser(userRepository, email, "USER", true);
+        user.setPassword(passwordEncoder.encode(rawPassword));
+        return userRepository.save(user);
+    }
+
+    private ResponseEntity<Map<String, Object>> login(String email, String password, String ip) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Real-IP", ip);
+        return rest.exchange("/api/auth/login", HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", email, "password", password), headers),
+                new ParameterizedTypeReference<>() {});
+    }
+
+    private void assertBadCredentials(ResponseEntity<Map<String, Object>> resp) {
+        assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode(), bodyOf(resp));
+        assertEquals("INVALID_CREDENTIALS", resp.getBody().get("message"),
+                "超限口令必须与错误口令同一响应，不能是 500：" + bodyOf(resp));
+        assertFalse(String.valueOf(resp.getBody()).contains("INTERNAL_ERROR"));
     }
 
     private ResponseEntity<Map<String, Object>> register(String email, String password, String ip) {
