@@ -97,8 +97,9 @@ public class AuthService {
      * 默认 true）从建表起就**没有任何读取点**——后台设置页能改、改完不生效，是典型的**死开关**。
      * 更糟的是它是**对外公开承诺**：注册页向用户明示"注册后需管理员审核"，开关失效时承诺与行为脱节。
      *
-     * <p>接线后语义：{@code registration_approval=true} → 落库为待审核（{@code enabled=false}，
-     * 与旧行为一致）；{@code false} → 直接启用（{@code enabled=true}，即注册即可登录）。
+     * <p>接线后语义：只有值明确为 {@code false}（忽略大小写、去掉两端空白）才直接启用
+     * （{@code enabled=true}，注册即可登录）。{@code true}、空值，以及 {@code yes}/{@code 1}/{@code on}
+     * 等无法识别的取值都落库为待审核（{@code enabled=false}）。
      */
     public UserResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
@@ -138,23 +139,22 @@ public class AuthService {
     /**
      * 读取"注册需审核"开关（A-08）。
      *
-     * <p>取值口径：仅当值**明确等于** {@code "true"}（{@code Boolean.parseBoolean}，忽略大小写、
-     * 去两端空白）才开启审核；{@code "false"} 与任何无法识别的取值都视为**不开启**。
+     * <p>取值口径：只有去掉两端空白后、忽略大小写等于 {@code false} 才关闭审核。
+     * {@code true}、空值，以及 {@code yes}/{@code 1}/{@code on} 等无法识别的取值都保持开启。
+     * 不能用 {@link Boolean#parseBoolean(String)}：它把除 {@code true} 以外的一切都当成 false，
+     * 脏数据会让新用户直接 {@code enabled=true}。
      *
-     * <p>但有一个例外必须单独处理：**空值按默认值（严）处理**。{@code getValue} 只在
-     * **行不存在**时回落默认值，行存在但值为空串时会原样透出——若直接交给
-     * {@code Boolean.parseBoolean("")} 会得到 {@code false}，等于把管理员手工改空的配置
-     * 静默解释成"无需审核、直接放行"。宁可多审一次，也不要静默降级。
+     * <p>空值按默认值（严）处理。{@code getValue} 只在行不存在时回落默认值，行存在但值为空串时
+     * 会原样透出。宁可多审一次，也不要静默放行。
      */
     private boolean isRegistrationApprovalRequired() {
         String raw = systemSettingService.getValue(
                 REGISTRATION_APPROVAL_KEY, REGISTRATION_APPROVAL_DEFAULT);
         if (raw == null || raw.isBlank()) {
             // 行缺失（getValue 已回落默认值）不会走到这里；能走到说明行存在但值为空/空白。
-            // 不放行：宁可让管理员审核，也不要静默把待审核用户变成可直接登录。
             return Boolean.parseBoolean(REGISTRATION_APPROVAL_DEFAULT);
         }
-        return Boolean.parseBoolean(raw.trim());
+        return !"false".equalsIgnoreCase(raw.trim());
     }
 
     /**
