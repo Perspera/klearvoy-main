@@ -29,6 +29,7 @@ public class JwtUtils {
     @Value("${jwt.secret}")
     private String jwtSecret;
 
+    /** 单枚 token 寿命（毫秒）。只认 {@code jwt.expiration}，不读 system_settings.jwt_expiration_hours。 */
     @Value("${jwt.expiration}")
     private Long jwtExpiration;
 

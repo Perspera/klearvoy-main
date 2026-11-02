@@ -36,6 +36,8 @@ public class FileService {
     private final AliOssUtil aliOssUtil;
     private final OssCleanupService ossCleanupService;
 
+    // 扩展名与大小只认下面这组常量。system_settings 的 upload_allowed_types / upload_max_size_mb
+    // 没有读取方，batchUpdate 会拒绝写回；不要改成从 SystemSettingService 加载。
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
     private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of("mp4", "avi", "mov", "wmv", "flv");
     private static final Set<String> ALLOWED_DOC_TYPES = Set.of("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt");
