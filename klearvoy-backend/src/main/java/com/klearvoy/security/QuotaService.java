@@ -65,9 +65,19 @@ public class QuotaService {
         check("export", EXPORT_PER_MINUTE, userId);
     }
 
-    /** 上传配额：60 次/分钟/人。批量上传按**一次请求**计数（不按文件个数），见 {@code FileService#batchUpload}。 */
+    /**
+     * 上传配额：60 次/分钟/人。
+     *
+     * <p>单文件上传记 1；批量上传按**实际文件数**计入（{@code fileCount}），
+     * 否则一次批量请求只消耗 1 个额度，批量端点就成了绕过配额的后门。
+     */
     public void checkUploadQuota(Long userId) {
-        check("upload", UPLOAD_PER_MINUTE, userId);
+        checkUploadQuota(userId, 1);
+    }
+
+    /** 批量上传配额：按本批文件个数计入。 */
+    public void checkUploadQuota(Long userId, int fileCount) {
+        check("upload", UPLOAD_PER_MINUTE, userId, fileCount);
     }
 
     /**
@@ -80,6 +90,13 @@ public class QuotaService {
      * @param userId          调用者 id
      */
     private void check(String quota, int limitPerMinute, Long userId) {
+        check(quota, limitPerMinute, userId, 1);
+    }
+
+    /**
+     * @param cost 本次请求实际消耗的额度（批量上传 = 文件个数）。余额不足时整次拒绝。
+     */
+    private void check(String quota, int limitPerMinute, Long userId, int cost) {
         if (userId == null) {
             // 无身份不记账。三个端点都被 hasRole('ADMIN') 挡着，能走到这里的调用方必有身份——
             // 取不到只可能发生在直接调控制器方法的单元测试里（那里没有 SecurityContext）。
@@ -89,7 +106,7 @@ public class QuotaService {
         }
 
         String key = "quota:" + quota + "|" + userId;
-        long retryAfterSeconds = rateLimiter.allow(key, limitPerMinute, WINDOW_MS);
+        long retryAfterSeconds = rateLimiter.allow(key, limitPerMinute, WINDOW_MS, cost);
         if (retryAfterSeconds > 0) {
             // 具体是哪个配额、多久后恢复，只有日志能看到：响应体受错误码契约约束，只能回
             // RATE_LIMITED + 一句通用的「请求过于频繁」。message 在这里的唯一用途就是进日志

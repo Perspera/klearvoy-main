@@ -59,6 +59,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     boolean existsByCompanyCode(@Param("companyCode") String companyCode);
 
     /**
+     * 取所有以 {@code prefix} 开头的**未删除**产品编码，供复制产品时一次性本地挑号。
+     *
+     * <p>过滤条件必须与 {@link #existsByCompanyCode} 一致（{@code deletedAt IS NULL}）：
+     * 软删除记录不占编码，若把它们也算作已占用，复制件会白白跳过可用编码。
+     *
+     * <p>调用方负责用 {@code LikePattern.escape} 转义用户来源的前缀；{@code ESCAPE '!'} 与
+     * 仓库其它 LIKE 查询同一口径（见 {@code LikePattern}）。
+     */
+    @Query("SELECT p.companyCode FROM Product p"
+            + " WHERE p.deletedAt IS NULL AND p.companyCode LIKE CONCAT(:prefix, '%') ESCAPE '!'")
+    List<String> findActiveCompanyCodesStartingWith(@Param("prefix") String prefix);
+
+    /**
      * **公开列表全量**（R-02）：只含发布态记录（{@code status = '正常'}）。
      *
      * <p><b>为什么是记录级谓词而不是字段级遮蔽</b>：`/api/products` 曾在 DTO 层把 {@code status}
@@ -226,6 +239,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p WHERE p.series.id = :seriesId AND p.deletedAt IS NULL")
     List<Product> findBySeriesId(@Param("seriesId") Long seriesId);
+
+    /**
+     * 类目 / 风格系列的引用计数（删除字典前的守卫）。
+     *
+     * <p>为什么需要：这两列的外键是 {@code ON DELETE SET NULL}（V14），删字典不报错，
+     * 只会静默清空产品的归类。**含软删除行**：物理删字典仍会改动已删产品的历史行。
+     */
+    long countByCategoryId(Long categoryId);
+
+    long countByStyleId(Long styleId);
 
     /**
      * **管理端口径**（不筛 status）：seriesId 维度单查。公开面请用 {@link #findPublishedBySeriesId}。

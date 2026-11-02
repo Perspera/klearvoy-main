@@ -28,11 +28,23 @@ public class IpRateLimiter {
     private final ConcurrentMap<String, Window> windows = new ConcurrentHashMap<>();
 
     /**
-     * 尝试放行一次请求。
+     * 尝试放行一次请求（单次记 1）。
      *
      * @return 0 表示放行并已计数；大于 0 表示已被限流，返回建议等待秒数（本次不计数）
      */
     public long allow(String key, int limit, long windowMs) {
+        return allow(key, limit, windowMs, 1);
+    }
+
+    /**
+     * 尝试放行一次请求，并按 {@code cost} 记多次。
+     *
+     * <p>{@code cost} 用于「一次请求内含 N 个实际动作」的端点（批量上传 N 个文件）：
+     * 若仍只记 1，批量端点就会成为绕过配额的后门（一次请求 = 任意多个 OSS 写入）。
+     * 余额不足时**整次拒绝且不计数**（与单次行为一致），避免把一次被拒的请求拆成半个额度。
+     */
+    public long allow(String key, int limit, long windowMs, int cost) {
+        int effectiveCost = Math.max(1, cost);
         long now = System.currentTimeMillis();
         Window window = windows.computeIfAbsent(key, k -> {
             Window w = new Window();
@@ -45,11 +57,11 @@ public class IpRateLimiter {
                 window.startedAt = now;
                 window.count = 0;
             }
-            if (window.count >= limit) {
+            if (window.count + effectiveCost > limit) {
                 long remaining = windowMs - (now - window.startedAt);
                 return Math.max(1, remaining / 1000);
             }
-            window.count++;
+            window.count += effectiveCost;
             return 0;
         }
     }

@@ -239,6 +239,25 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("注册邮箱先 trim + 小写归一化：查重与落库用同一个值，大小写变体不再绕过预检查")
+    void register_normalizesEmailBeforeDedupAndSave() {
+        RegisterRequest req = registerRequest();
+        req.setEmail("  Buyer@Example.COM ");
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+
+        service().register(req);
+
+        verify(userRepository).existsByEmail("buyer@example.com");
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertEquals("buyer@example.com", captor.getValue().getEmail(),
+                "落库邮箱必须与查重用的是同一个归一化值，否则大小写变体会撞唯一键落到泛化 400");
+    }
+
+    @Test
     @DisplayName("登录被限流 → 抛 RateLimitException 且不调用认证管理器")
     void login_lockedOut_throwsRateLimit() {
         LoginRequest req = new LoginRequest();

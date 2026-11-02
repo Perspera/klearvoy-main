@@ -97,6 +97,19 @@ public abstract class AbstractTaxonomyDictService<E extends TaxonomyDictEntity, 
     /** 删除该实体的全部译文行（先于删主表行，避开外键）。 */
     protected abstract void deleteTranslations(Long id);
 
+    /**
+     * 主表行被产品引用的数量。默认 0（无产品外键的字典不用覆写）。
+     *
+     * <p><b>为什么需要这一道</b>：{@code products.category_id} / {@code products.style_id} 的外键是
+     * {@code ON DELETE SET NULL}（V14），删除字典**不会报错**，只会把 N 个产品的归类静默清空；
+     * 而 V24 只把 {@code series_id} 改成了 RESTRICT。故必须在删除前显式计数并拒绝，把"静默丢关联"
+     * 变成可解释的 400。此处按**全部**产品计数（含软删除行）：物理删除主表行时外键仍会改动
+     * 已删产品的历史行，历史归类不应被这样抹掉。
+     */
+    protected long countProductReferences(Long id) {
+        return 0;
+    }
+
     // ==================== 读 ====================
 
     public List<RESP> getAll() {
@@ -175,6 +188,10 @@ public abstract class AbstractTaxonomyDictService<E extends TaxonomyDictEntity, 
     public void delete(Long id) {
         if (!repository.existsById(id)) {
             throw new ResourceNotFoundException(meta().label(), "id", id);
+        }
+        long inUse = countProductReferences(id);
+        if (inUse > 0) {
+            throw new BusinessException(meta().label() + "仍被 " + inUse + " 个产品使用，无法删除");
         }
         deleteTranslations(id);
         repository.deleteById(id);

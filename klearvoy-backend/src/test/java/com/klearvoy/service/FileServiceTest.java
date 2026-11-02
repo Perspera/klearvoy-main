@@ -25,6 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -367,14 +368,72 @@ public class FileServiceTest {
 
         assertEquals(1, response.getSuccessCount());
         assertEquals(1, response.getFailCount());
+        assertTrue(response.getFailFiles().get(0).contains("上传失败，请稍后重试"),
+                "对外只回固定文案：" + response.getFailFiles().get(0));
+        assertFalse(response.getFailFiles().get(0).contains("upload fail"),
+                "原始异常文本只能进日志，不能经批量响应回传");
         verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    @Test
+    @DisplayName("未知 businessType 直接拒绝：不再落到「所有类型都允许」的兜底白名单")
+    void testUploadFile_unknownBusinessTypeRejected() throws Exception {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(testFile, "unknown", null, null, null, false));
+
+        assertTrue(ex.getMessage().contains("不支持的业务类型"));
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("批量上传超过单次文件数上限 → 整批拒绝，不触碰 OSS")
+    void testBatchUpload_tooManyFilesRejected() throws Exception {
+        List<MultipartFile> files = Collections.nCopies(FileService.MAX_BATCH_FILES + 1, testFile);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.batchUpload(files, "products", null, 1L, "Admin", false));
+
+        assertTrue(ex.getMessage().contains(String.valueOf(FileService.MAX_BATCH_FILES)));
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("读取文件头 IOException → 拒绝上传（魔数校验 fail-closed，而不是记录后放行）")
+    void testUploadFile_magicNumberReadFailureRejected() throws Exception {
+        MultipartFile unreadable = mock(MultipartFile.class);
+        when(unreadable.isEmpty()).thenReturn(false);
+        when(unreadable.getOriginalFilename()).thenReturn("photo.jpg");
+        when(unreadable.getSize()).thenReturn(1024L);
+        when(unreadable.getInputStream()).thenThrow(new IOException("disk read failed"));
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(unreadable, "products", null, null, null, false));
+
+        assertTrue(ex.getMessage().contains("无法读取文件内容"));
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("按业务类型查文件有行数上限：查询带 size=200 的分页（不再是全量）")
+    void testGetFilesByBusinessType_queryIsCapped() {
+        when(fileRepository.findByBusinessType(eq("products"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(testFileEntity)));
+
+        fileService.getFilesByBusinessType("products", false);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(fileRepository).findByBusinessType(eq("products"), captor.capture());
+        assertEquals(200, captor.getValue().getPageSize(),
+                "端点无分页参数，但查询必须封顶，避免单次请求读完整张 files 子集");
+        assertEquals(0, captor.getValue().getPageNumber());
     }
 
     @Test
     @DisplayName("测试获取文件列表成功")
     void testGetFilesByBusinessType_Success() {
         List<FileRecord> files = Arrays.asList(testFileEntity);
-        when(fileRepository.findByBusinessType("products")).thenReturn(files);
+        when(fileRepository.findByBusinessType(eq("products"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(files));
 
         List<FileResponse> response = fileService.getFilesByBusinessType("products", false);
 
@@ -392,7 +451,8 @@ public class FileServiceTest {
         fileWithBusinessId.setBusinessType("products");
 
         List<FileRecord> files = Arrays.asList(fileWithBusinessId);
-        when(fileRepository.findByBusinessTypeAndBusinessId("products", "123")).thenReturn(files);
+        when(fileRepository.findByBusinessTypeAndBusinessId(eq("products"), eq("123"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(files));
 
         List<FileResponse> response = fileService.getFilesByBusinessTypeAndId("products", "123", false);
 
@@ -465,8 +525,8 @@ public class FileServiceTest {
     @Test
     @DisplayName("非管理员查列表：敏感文件被过滤掉，非敏感文件保留（不是整个列表被清空）")
     void testGetFilesByBusinessType_nonAdminHidesSensitive() {
-        when(fileRepository.findByBusinessType("document"))
-                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+        when(fileRepository.findByBusinessType(eq("document"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Arrays.asList(sensitiveDoc(1L), plainDoc(2L))));
 
         List<FileResponse> response = fileService.getFilesByBusinessType("document", false);
 
@@ -479,8 +539,8 @@ public class FileServiceTest {
     @Test
     @DisplayName("管理员查列表：敏感文件一并返回（收紧权限不能把管理员一起挡掉）")
     void testGetFilesByBusinessType_adminSeesSensitive() {
-        when(fileRepository.findByBusinessType("document"))
-                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+        when(fileRepository.findByBusinessType(eq("document"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Arrays.asList(sensitiveDoc(1L), plainDoc(2L))));
 
         List<FileResponse> response = fileService.getFilesByBusinessType("document", true);
 
@@ -490,8 +550,8 @@ public class FileServiceTest {
     @Test
     @DisplayName("非管理员按 businessId 查：敏感文件同样被过滤（这是只改另一个方法会漏掉的绕过路径）")
     void testGetFilesByBusinessTypeAndId_nonAdminHidesSensitive() {
-        when(fileRepository.findByBusinessTypeAndBusinessId("document", "doc-1"))
-                .thenReturn(Arrays.asList(sensitiveDoc(1L), plainDoc(2L)));
+        when(fileRepository.findByBusinessTypeAndBusinessId(eq("document"), eq("doc-1"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Arrays.asList(sensitiveDoc(1L), plainDoc(2L))));
 
         List<FileResponse> response =
                 fileService.getFilesByBusinessTypeAndId("document", "doc-1", false);

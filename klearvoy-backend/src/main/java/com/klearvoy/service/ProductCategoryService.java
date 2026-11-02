@@ -9,6 +9,7 @@ import com.klearvoy.entity.ProductCategoryTranslation;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
+import com.klearvoy.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -36,12 +37,15 @@ public class ProductCategoryService extends
     private static final DictMeta META = new DictMeta("产品类目", "类目", "PRODUCT_CATEGORY");
 
     private final ProductCategoryTranslationRepository translationRepository;
+    private final ProductRepository productRepository;
 
     public ProductCategoryService(ProductCategoryRepository repository,
                                   ProductCategoryTranslationRepository translationRepository,
-                                  OperationLogService logService) {
+                                  OperationLogService logService,
+                                  ProductRepository productRepository) {
         super(repository, logService, ProductCategory::new, ProductCategoryResponse::fromEntity);
         this.translationRepository = translationRepository;
+        this.productRepository = productRepository;
     }
 
     @Override
@@ -145,5 +149,10 @@ public class ProductCategoryService extends
     protected void deleteTranslations(Long id) {
         // 显式删除翻译行：DDL 有 ON DELETE CASCADE，但测试用的 ddl-auto 不生成 CASCADE。
         translationRepository.deleteByCategoryId(id);
+    }
+
+    @Override
+    protected long countProductReferences(Long id) {
+        return productRepository.countByCategoryId(id);
     }
 }

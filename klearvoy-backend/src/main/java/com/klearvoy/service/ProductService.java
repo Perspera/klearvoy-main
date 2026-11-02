@@ -1,10 +1,12 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.VersionGuard;
 import com.klearvoy.dto.request.ProductCreateRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.request.ProductVariantRequest;
+import com.klearvoy.dto.response.BatchDeleteResponse;
 import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.dto.response.ProductTranslationResponse;
 import com.klearvoy.entity.Product;
@@ -23,6 +25,7 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.repository.InstallationMethodRepository;
 import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductFinishRepository;
@@ -71,6 +74,15 @@ public class ProductService {
     /** 同一源码连续占号的上限。占满后报编码已存在，而不是一直查下去。 */
     private static final int MAX_COPY_ATTEMPTS = 9999;
 
+    /** 后缀最长形态（{@code -副本9999}）的字符数，用于确定前缀查询的最短公共前缀。 */
+    private static final int COPY_SUFFIX_MAX_LENGTH = (COPY_MARK + MAX_COPY_ATTEMPTS).length();
+
+    /** 候选编码的最小公共前缀长度：所有候选都以前 43 字（50 - 最长后缀）开头。 */
+    private static final int COPY_PREFIX_LENGTH = COMPANY_CODE_MAX_LENGTH - COPY_SUFFIX_MAX_LENGTH;
+
+    /** 批量删除单次 id 上限：防止一次请求把任意多的产品塞进同一事务。 */
+    public static final int MAX_BATCH_DELETE_IDS = 100;
+
     private final ProductRepository productRepository;
     private final ProductTranslationRepository translationRepository;
     private final ProductTranslationStore store;
@@ -85,6 +97,7 @@ public class ProductService {
     private final ProductStyleRepository productStyleRepository;
     private final MaterialRepository materialRepository;
     private final SurfaceFinishRepository surfaceFinishRepository;
+    private final InstallationMethodRepository installationMethodRepository;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
     /**
@@ -322,12 +335,25 @@ public class ProductService {
      * 因此本方法把「过滤后是否还有有效项」的判断放在 {@code deleteByProductId} **之前**。
      */
     private void replaceVariants(Product product, List<ProductVariantRequest> items) {
+        replaceVariants(product, items, true);
+    }
+
+    /**
+     * @param validateInstallMethod 是否校验 {@code installMethodCode} 在字典里存在。
+     *        用户写入路径必须校验；复制产品时传 {@code false}——历史变体可能引用已下线的字典项，
+     *        复制件应原样保留，不能因此失败。
+     */
+    private void replaceVariants(Product product, List<ProductVariantRequest> items,
+                                 boolean validateInstallMethod) {
         if (items == null) {
             return;
         }
         List<ProductVariantRequest> validItems = items.stream().filter(Objects::nonNull).toList();
         if (validItems.isEmpty()) {
             throw new BusinessException("产品至少需要保留一个变体（规格）");
+        }
+        if (validateInstallMethod) {
+            validateInstallMethodCodes(validItems);
         }
         productVariantRepository.deleteByProductId(product.getId());
         boolean hasExplicitDefault = validItems.stream()
@@ -356,6 +382,16 @@ public class ProductService {
             row.setNeedsReview(false);
             productVariantRepository.save(row);
             added++;
+        }
+    }
+
+    /** 变体里的安装方式代码必须是已存在的字典项（与材质/表面处理同一口径）。 */
+    private void validateInstallMethodCodes(List<ProductVariantRequest> items) {
+        for (ProductVariantRequest item : items) {
+            String code = blankToNull(item.getInstallMethodCode());
+            if (code != null && installationMethodRepository.findByCode(code).isEmpty()) {
+                throw new ResourceNotFoundException("安装方式", "code", code);
+            }
         }
     }
 
@@ -433,8 +469,14 @@ public class ProductService {
         // 插入时撞列宽，再被收成泛化的「数据冲突」。按后缀长度截断源码，写入前再核一次宽度。
         // 并发复制仍可能同时通过 exists 检查、撞上 uk_products_active_company_code，
         // 那条由 GlobalExceptionHandler 单独说成「产品编码已存在」。
-        String newCode = allocateCopyCompanyCode(
-                source.getCompanyCode(), productRepository::existsByCompanyCode);
+        // 一次性取出同前缀的活跃编码，在本地挑号：此前循环里逐个 existsByCompanyCode，
+        // 最坏 9999 次 SQL；现在无论占号多少都只查一次。前缀取候选的公共前缀
+        // （源码截到 43 字），LIKE 通配符按字面量转义。
+        String sourceCode = source.getCompanyCode();
+        Set<String> takenCodes = new HashSet<>(
+                productRepository.findActiveCompanyCodesStartingWith(
+                        LikePattern.escape(copyCodePrefix(sourceCode))));
+        String newCode = allocateCopyCompanyCode(sourceCode, takenCodes::contains);
         if (newCode.length() > COMPANY_CODE_MAX_LENGTH) {
             throw new BusinessException("公司编码长度不能超过50");
         }
@@ -473,7 +515,7 @@ public class ProductService {
                 .findByProductIdOrderBySortOrderAsc(source.getId())
                 .stream().map(ProductService::toVariantRequest).toList();
         if (!variantSnapshot.isEmpty()) {
-            replaceVariants(saved, variantSnapshot);
+            replaceVariants(saved, variantSnapshot, false);
         }
 
         Map<String, ProductTranslationResponse> translations = productQueryService.translationsOf(saved);
@@ -482,6 +524,16 @@ public class ProductService {
         logService.logAfterCommit("CREATE", "PRODUCT", saved.getId(), name,
                 "复制产品：" + sourceName + " → " + name + " (" + saved.getCompanyCode() + ")");
         return productQueryService.assembleSingle(saved);
+    }
+
+    /**
+     * 复制候选编码的公共前缀：所有候选（{@code 源码截断到 room + 后缀}）都以前
+     * {@link #COPY_PREFIX_LENGTH} 字（或更短的源码本身）开头。用最长的公共前缀查一次，
+     * 一次拿回所有可能冲突的编码。
+     */
+    static String copyCodePrefix(String sourceCode) {
+        String source = sourceCode == null ? "" : sourceCode;
+        return source.length() <= COPY_PREFIX_LENGTH ? source : source.substring(0, COPY_PREFIX_LENGTH);
     }
 
     /**
@@ -610,22 +662,34 @@ public class ProductService {
     }
 
     @Transactional
-    public void batchDeleteProducts(List<Long> ids) {
+    public BatchDeleteResponse batchDeleteProducts(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             throw new BusinessException("请选择要删除的产品");
         }
-        List<Product> products = productRepository.findAllById(ids);
+        if (ids.size() > MAX_BATCH_DELETE_IDS) {
+            throw new BusinessException("单次批量删除最多 " + MAX_BATCH_DELETE_IDS + " 个产品");
+        }
+        List<Long> requested = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (requested.isEmpty()) {
+            throw new BusinessException("请选择要删除的产品");
+        }
+        List<Product> products = productRepository.findAllById(requested);
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         int affected = 0;
+        Set<Long> foundIds = new HashSet<>();
         for (Product product : products) {
+            foundIds.add(product.getId());
             if (product.getDeletedAt() == null) {
                 product.setDeletedAt(now);
                 affected++;
             }
         }
-        // 不存在的 id 静默跳过（与 deleteAllById 的历史行为一致：删不存在的记录不报错）
+        // 不存在的 id 不再静默跳过：回传给调用方，避免「点了 10 个只删了 6 个却显示成功」。
+        List<Long> missingIds = requested.stream().filter(id -> !foundIds.contains(id)).toList();
         logService.logAfterCommit("DELETE", "PRODUCT", null, null,
-                "批量软删除产品 (" + affected + "/" + ids.size() + " 个)");
+                "批量软删除产品 (" + affected + "/" + requested.size() + " 个，缺失 "
+                        + missingIds.size() + " 个)");
+        return new BatchDeleteResponse(affected, missingIds);
     }
 
     /**
@@ -845,5 +909,15 @@ public class ProductService {
     @Transactional(readOnly = true)
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
         productQueryService.exportProductsCsv(outputStream, search, category);
+    }
+
+    /**
+     * 带响应头回调的导出：首块查询成功后才调用 {@code responsePreparer} 写响应头/BOM，
+     * 避免查询异常时响应已提交、错误无法回传（见 {@link ProductQueryService.CsvResponsePreparer}）。
+     */
+    @Transactional(readOnly = true)
+    public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
+                                  ProductQueryService.CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        productQueryService.exportProductsCsv(outputStream, search, category, responsePreparer);
     }
 }

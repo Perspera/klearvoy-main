@@ -156,7 +156,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         cookie.setHttpOnly(true);
         cookie.setSecure(cookieSecure);
         cookie.setPath("/");
-        cookie.setMaxAge(86400); // 24 hours
+        // MaxAge 由 jwt.expiration 推导，不再写死 86400：否则把 token 寿命调成 1 小时或 7 天时，
+        // 浏览器侧 Cookie 的存活时间会和 token 脱钩（Cookie 还在、请求却已被 401 拒绝）。
+        // 除以 1000 取秒；null/非正（仅测试里未注入配置时）回落到 24 小时。
+        long expirationMs = jwtUtils.getJwtExpiration() == null ? 0L : jwtUtils.getJwtExpiration();
+        long maxAgeSeconds = expirationMs > 0 ? expirationMs / 1000 : 86400L;
+        cookie.setMaxAge((int) Math.min(Integer.MAX_VALUE, Math.max(1L, maxAgeSeconds)));
         cookie.setAttribute("SameSite", "Lax");
         response.addCookie(cookie);
     }
