@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -25,7 +26,11 @@ public class ProductCreateRequest {
      * <p>创建时要求 {@code translations.zh.name} 与 {@code translations.en.name} **均非空**
      * ——延续旧 {@code nameCn}/{@code nameEn} 的 {@code @NotBlank} 不变量，在服务层校验
      * （用 Jakarta 注解表达不了"某几个键必填、其余可空"）。
+     *
+     * <p>{@code @Valid} 级联到 map 的值，让 {@link ProductTranslationRequest} 的名称长度上限
+     * 在控制器 {@code @Valid} 下生效（否则超长名称会写进 varchar(200)）。
      */
+    @Valid
     private Map<String, ProductTranslationRequest> translations;
 
     @NotBlank(message = "安装方式不能为空")
@@ -66,7 +71,10 @@ public class ProductCreateRequest {
     /**
      * 变体（SKU）列表。整组写入（先删后插）；**空数组非法**（每个产品至少 1 个变体）。
      * 不传（null）= 不建任何变体。
+     *
+     * <p>{@code @Valid} 级联到列表元素，让 {@link ProductVariantRequest} 上的长度上限生效。
      */
+    @Valid
     private List<ProductVariantRequest> variants;
 
     @Size(max = 50, message = "子类型长度不能超过50")

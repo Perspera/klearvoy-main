@@ -1,6 +1,8 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,9 +27,13 @@ import java.util.Map;
 @AllArgsConstructor
 public class SeriesCreateRequest {
 
-    /** URL 标识（必填）。服务端归一化为小写字母/数字/连字符；归一化后为空则 400。 */
+    /**
+     * URL 标识（必填）。服务端再做 trim + 小写；格式与长度在这里挡，
+     * 超长或含中文/下划线的值返回 400，而不是写进 varchar(100)。
+     */
     @NotBlank(message = "系列 URL 标识不能为空")
-    @Size(max = 100, message = "系列 URL 标识长度不能超过100")
+    @Size(max = SlugFormat.MAX_LENGTH, message = "系列 URL 标识长度不能超过100")
+    @Pattern(regexp = SlugFormat.REGEXP, message = SlugFormat.MESSAGE)
     private String slug;
 
     /**
@@ -35,6 +41,10 @@ public class SeriesCreateRequest {
      *
      * <p>创建时要求 {@code translations.zh.name} **非空**（延续旧 {@code name} 的 {@code @NotBlank}
      * 不变量，在服务层校验）；英文可选——旧 {@code name_en} 本就是可选，英文缺失时前台回退 zh。
+     *
+     * <p>{@code @Valid} 级联到 map 的值，让 {@link SeriesTranslationRequest} 的长度上限
+     * 在控制器 {@code @Valid} 下生效（否则超长名称会写进 varchar(100)）。
      */
+    @Valid
     private Map<String, SeriesTranslationRequest> translations;
 }

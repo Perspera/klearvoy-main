@@ -81,7 +81,7 @@ public class SeriesController {
     @PreAuthorize("hasRole('ADMIN')")
     @CacheEvict(value = CacheNames.SERIES, allEntries = true)
     public ResponseEntity<ApiResponse<SeriesResponse>> update(@PathVariable Long id,
-                                                              @RequestBody SeriesUpdateRequest request) {
+                                                              @Valid @RequestBody SeriesUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", service.update(id, request)));
     }
 
