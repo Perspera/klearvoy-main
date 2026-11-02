@@ -259,6 +259,10 @@ class TranslationSlugValidationIntegrationTest {
         translations.put("zh", Map.of("name", zhName));
         translations.put("en", Map.of("name", "Handle"));
         body.put("translations", translations);
+        // 创建路径要求至少 1 个变体（见 ProductService#validateVariantsForCreate）；
+        // 这些用例要验证的是译文/变体编码的注解校验，故补一个合法变体，
+        // 让"上限内"的请求能走到"系列不存在"的 404。
+        body.put("variants", List.of(Map.of("sizeText", "1200mm")));
         return body;
     }
 

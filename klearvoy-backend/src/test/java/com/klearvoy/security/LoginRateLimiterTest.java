@@ -281,4 +281,56 @@ public class LoginRateLimiterTest {
         // 8 次失败 > 阈值 5 → 必然锁定
         assertTrue(limiter.checkAllowed(ip) > 0, "8 次并发失败应已触发锁定");
     }
+
+    // ==================== 账号维度：递增延迟，不硬锁 ====================
+
+    @Test
+    @DisplayName("账号维度：前 4 次不延迟，第 5 次起 30 秒递增，绝不做 15 分钟硬锁")
+    void accountFailure_escalatesDelay_notHardLockout() {
+        TestClock clock = new TestClock();
+        LoginRateLimiter limiter = newLimiter(clock);
+        String account = "account:a@example.com";
+
+        for (int i = 0; i < MAX_ATTEMPTS - 1; i++) {
+            limiter.recordAccountFailure(account);
+            assertEquals(0, limiter.checkAccountAllowed(account), "阈值前不应延迟");
+        }
+
+        limiter.recordAccountFailure(account);
+        long delay = limiter.checkAccountAllowed(account);
+        assertEquals(TimeUnit.SECONDS.toSeconds(30), delay, "第 5 次失败后应等待 30 秒");
+        assertTrue(delay < LOCKOUT_MS / 1000,
+                "账号维度不能退化成 15 分钟硬锁——否则任何第三方都能靠连错密码定向锁死已知邮箱");
+
+        clock.advance(TimeUnit.SECONDS.toMillis(delay) + 1000);
+        assertEquals(0, limiter.checkAccountAllowed(account), "延迟到期后应允许多一次尝试");
+
+        limiter.recordAccountFailure(account);
+        assertEquals(TimeUnit.MINUTES.toSeconds(1), limiter.checkAccountAllowed(account),
+                "第 6 次失败延迟翻倍为 60 秒（递增而非固定封停）");
+    }
+
+    @Test
+    @DisplayName("账号维度：登录成功 clear 清零延迟，重新从 0 计数")
+    void accountFailure_clearOnSuccessResetsDelay() {
+        TestClock clock = new TestClock();
+        LoginRateLimiter limiter = newLimiter(clock);
+        String account = "account:b@example.com";
+
+        for (int i = 0; i < MAX_ATTEMPTS; i++) {
+            limiter.recordAccountFailure(account);
+        }
+        assertTrue(limiter.checkAccountAllowed(account) > 0, "前置条件：处于递增延迟中");
+
+        limiter.clear(account);
+        assertEquals(0, limiter.checkAccountAllowed(account), "登录成功必须清零账号延迟");
+
+        for (int i = 0; i < MAX_ATTEMPTS - 1; i++) {
+            limiter.recordAccountFailure(account);
+            assertEquals(0, limiter.checkAccountAllowed(account), "清零后重新计数，阈值前不延迟");
+        }
+        limiter.recordAccountFailure(account);
+        assertEquals(TimeUnit.SECONDS.toSeconds(30), limiter.checkAccountAllowed(account),
+                "清零后仍需重新累计到阈值才产生延迟");
+    }
 }
