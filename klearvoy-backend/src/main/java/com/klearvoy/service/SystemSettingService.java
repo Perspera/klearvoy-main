@@ -125,18 +125,79 @@ public class SystemSettingService {
      *
      * <p>payload 里只要出现 {@link #INEFFECTIVE_NOTES} 中的 key，整批拒绝、一行都不写。
      * 不做成「跳过这几项、其余照写」：那样调用方会把 200 当成「改过的都生效了」。
+     *
+     * <p>类型为 BOOLEAN 的项只接受 {@code true}/{@code false}（忽略大小写，允许两端空白），
+     * 落库收成小写。其它值同样整批拒绝（{@link BusinessException}，全局处理映射为 HTTP 400）。
      */
     @Transactional
     public SettingsResponse batchUpdate(Map<String, String> updates) {
         rejectIneffectiveWrites(updates);
+        Map<String, SystemSetting> existing = new LinkedHashMap<>();
+        for (String key : updates.keySet()) {
+            repository.findBySettingKey(key).ifPresent(setting -> existing.put(key, setting));
+        }
+        rejectInvalidBooleanWrites(updates, existing);
         for (Map.Entry<String, String> entry : updates.entrySet()) {
-            repository.findBySettingKey(entry.getKey()).ifPresent(setting -> {
-                setting.setSettingValue(entry.getValue());
-                repository.save(setting);
-            });
+            SystemSetting setting = existing.get(entry.getKey());
+            if (setting == null) {
+                continue;
+            }
+            setting.setSettingValue(valueToStore(setting, entry.getValue()));
+            repository.save(setting);
         }
         logService.logAfterCommit("UPDATE", "SETTING", null, null, "更新系统设置 (" + updates.size() + " 项)");
         return getAll(null);
+    }
+
+    /**
+     * BOOLEAN 只收明确的 true/false。非法值在任何 {@code save} 之前抛出，所以同一次请求里的
+     * 其它项也不会落库。
+     */
+    private void rejectInvalidBooleanWrites(Map<String, String> updates, Map<String, SystemSetting> existing) {
+        List<String> invalid = new ArrayList<>();
+        for (Map.Entry<String, String> entry : updates.entrySet()) {
+            SystemSetting setting = existing.get(entry.getKey());
+            if (setting == null || !isBooleanType(setting.getSettingType())) {
+                continue;
+            }
+            if (canonicalBoolean(entry.getValue()) == null) {
+                invalid.add(entry.getKey());
+            }
+        }
+        if (invalid.isEmpty()) {
+            return;
+        }
+        Collections.sort(invalid);
+        throw new BusinessException(
+                "BOOLEAN 设置只能是 true 或 false（本次未写入任何项）：" + String.join("、", invalid));
+    }
+
+    private static String valueToStore(SystemSetting setting, String raw) {
+        if (!isBooleanType(setting.getSettingType())) {
+            return raw;
+        }
+        return canonicalBoolean(raw);
+    }
+
+    private static boolean isBooleanType(String type) {
+        return type != null && "BOOLEAN".equalsIgnoreCase(type);
+    }
+
+    /**
+     * @return 小写 {@code true}/{@code false}；不是明确布尔值时返回 {@code null}（含 null、空白、yes/1/on）
+     */
+    private static String canonicalBoolean(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if ("true".equalsIgnoreCase(trimmed)) {
+            return "true";
+        }
+        if ("false".equalsIgnoreCase(trimmed)) {
+            return "false";
+        }
+        return null;
     }
 
     private void rejectIneffectiveWrites(Map<String, String> updates) {
