@@ -84,8 +84,8 @@ public class FileController {
      * 按业务类型查文件（可带 businessId）。仅管理员。
      *
      * <p>URL 规则见 SecurityConfig 的 {@code GET /api/files/**} → {@code hasRole("ADMIN")}。
-     * 方法上再写一层 {@code @PreAuthorize}：{@code listAllFiles} 仍是本控制器里唯一没写注解的
-     * 端点，查询这两条不能再只靠匹配顺序。字段本轮不裁剪；敏感过滤仍由
+     * 方法上再写一层 {@code @PreAuthorize}，与 {@link #listAllFiles} 及本控制器其余端点同口径：
+     * 匹配顺序写反时方法注解仍拒绝非 ADMIN。字段本轮不裁剪；敏感过滤仍由
      * {@link #canReadSensitiveFiles()} 传给服务层。
      */
     @GetMapping
@@ -121,13 +121,18 @@ public class FileController {
     }
 
     /**
-     * 管理端 - 所有文件列表（分页+搜索）
+     * 管理端 - 所有文件列表（分页+搜索）。仅管理员。
      *
-     * <p>本端点**不做**敏感过滤：它由 SecurityConfig 的 {@code /api/files/admin/**}
-     * （{@code hasRole("ADMIN")}）兜住，是 ADMIN 专用面；后台文件库要靠 {@code sensitive}
+     * <p>URL 规则见 SecurityConfig 的 {@code /api/files/admin/**} → {@code hasRole("ADMIN")}，
+     * 且必须排在 {@code GET /api/files/**} 之前。方法上与本控制器其余端点同写
+     * {@code @PreAuthorize("hasRole('ADMIN')")}：若有人把后者改回 {@code .authenticated()}
+     * 并排到管理端规则前面，先匹配先赢会让 URL 上的 ADMIN 规则对这条 GET 失效，方法注解仍是第二道。
+     *
+     * <p>本端点**不做**敏感过滤：它是 ADMIN 专用面；后台文件库要靠 {@code sensitive}
      * 标记渲染徽章、靠 {@code GET /{id}/download-url} 出"获取链接"按钮。
      */
     @GetMapping("/admin/list")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<FileResponse>>> listAllFiles(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
