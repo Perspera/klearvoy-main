@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -34,6 +35,9 @@ public class DictUpdateRequest {
      *
      * <p>**部分更新语义**：不出现（null）= 一行都不动；出现则"非空 upsert、空名删行"，
      * 与产品译文同一口径。写了 {@code translations.zh} 会同步覆盖遗留列 {@code name}。
+     *
+     * <p>{@code @Valid} 级联到 map 的值。更新方法本身也必须标 {@code @Valid}，否则这里不会跑。
      */
+    @Valid
     private Map<String, DictTranslationRequest> translations;
 }

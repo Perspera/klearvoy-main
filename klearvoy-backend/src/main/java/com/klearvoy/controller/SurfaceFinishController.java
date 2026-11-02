@@ -61,7 +61,7 @@ public class SurfaceFinishController {
     @PreAuthorize("hasRole('ADMIN')")
     @CacheEvict(value = CacheNames.SURFACE_FINISHES, allEntries = true)
     public ResponseEntity<ApiResponse<SurfaceFinishResponse>> update(@PathVariable Long id,
-                                                                     @RequestBody TaxonomyDictRequest request) {
+                                                                     @Valid @RequestBody TaxonomyDictRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", service.update(id, request)));
     }
 
