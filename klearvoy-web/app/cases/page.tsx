@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import CasesClient, { type CaseProject } from './CasesClient';
+import { JsonLdScript } from '@/components/JsonLd';
 import CasesSkeleton from './CasesSkeleton';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { caseDetailPath, caseTitle, sectorKeys } from '@/lib/cases';
@@ -155,7 +156,7 @@ async function CasesContent({ query }: { query: CaseQuery }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }} />
+      <JsonLdScript data={collectionJsonLd} />
       <CasesClient
         cases={data.cases}
         totalElements={data.totalElements}
