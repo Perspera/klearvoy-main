@@ -28,31 +28,16 @@ import static com.klearvoy.config.AuthTestSupport.bearer;
 import static com.klearvoy.config.AuthTestSupport.createUser;
 import static com.klearvoy.config.AuthTestSupport.token;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 敏感文件可见性：{@code GET /api/files} 与 {@code GET /api/files/{id}} 对**非 ADMIN** 必须
- * 看不到 {@code sensitive=true} 的文件（OP-96 的兄弟端点收口）。
+ * {@code GET /api/files} 与 {@code GET /api/files/{id}} 在真实容器里只对 ADMIN 开放。
  *
- * <p><b>为什么必须真实容器、不能用 MockMvc</b>：本缺陷的判据横跨三层——
- * ① URL 授权（{@code SecurityConfig} 的 {@code GET /api/files/**} → {@code .authenticated()}）；
- * ② 控制器从 {@code SecurityContextHolder} 推导角色并传给服务层；
- * ③ 服务层按标记过滤 / 抛 404。
- * MockMvc 在本仓库的既有用法是 {@code @AutoConfigureMockMvc(addFilters = false)}（过滤器不装配），
- * 那样 ① 与 ② 里"真实安全上下文里角色长什么样"这一环就测不到——正是最容易测出假绿的地方。
- *
- * <p><b>三条断言线，缺一条都会漏</b>：
- * <ul>
- *   <li>只测"USER 看不到敏感"会漏掉"把整个列表清空"（过度收紧）——所以同时断言非敏感那条**在**；</li>
- *   <li>只测列表会漏掉 {@code businessId} 分支——控制器在 {@code businessId} 非空时走的是
- *       {@code getFilesByBusinessTypeAndId}，那是"只改另一个方法就绕过"的路径，必须单独锁；</li>
- *   <li>只测 USER 会漏掉"把 ADMIN 一起挡掉"——所以 ADMIN 侧三条都要正向覆盖。</li>
- * </ul>
- *
- * <p><b>为什么 404 而不是 403</b>：403 等于确认"这个 id 存在且是敏感文档"，把列表那里刚堵上的
- * 枚举面挪到"逐 id 试探"上；404 让"不存在"与"存在但你看不到"不可区分。
+ * <p>URL 规则是 {@code SecurityConfig} 的 {@code GET /api/files/**} → {@code hasRole("ADMIN")}。
+ * 普通用户在进控制器之前就被拒绝，敏感与非敏感都是 403，不再是「滤掉敏感后仍 200」或
+ * 「敏感 id 返回 404」。ADMIN 仍须能读到敏感与非敏感两条（收紧不能把管理员一起挡掉）；
+ * 匿名仍是 401。服务层过滤未删，由 {@code FileServiceTest} 覆盖。
  *
  * <p>属性与 {@code FileAdminListAuthorizationIntegrationTest} 逐字一致，以复用同一个 Spring 上下文
  * （同库名 {@code klearvoy_cors} 是**有意**的——属性集不同会各建上下文，两边 {@code create-drop}
@@ -156,16 +141,11 @@ class FileSensitiveVisibilityIntegrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("① 普通用户查列表：敏感那条被过滤，非敏感那条保留")
-    void userListHidesSensitiveKeepsPlain() {
-        ResponseEntity<Map<String, Object>> resp = get("/api/files?businessType=" + DOC_TYPE, userToken);
-
-        assertEquals(HttpStatus.OK, resp.getStatusCode(), "列表端点仍应是普通用户的合法入口（不得整体收紧为 ADMIN）");
-        Set<Long> ids = idsOf(resp);
-        assertFalse(ids.contains(sensitiveId),
-                "普通用户不得看到敏感文件。若是 200 且含敏感 id，说明过滤没生效或控制器没把角色传下去");
-        assertTrue(ids.contains(plainId),
-                "非敏感文件必须仍在——否则是「把整个列表清空」的过度收紧：" + ids);
+    @DisplayName("① 普通用户查列表 → 403（查询已收紧为 ADMIN，敏感与非敏感都不可读）")
+    void userListIsForbidden() {
+        assertEquals(HttpStatus.FORBIDDEN,
+                get("/api/files?businessType=" + DOC_TYPE, userToken).getStatusCode(),
+                "普通用户不得再按业务类型拉文件元数据");
     }
 
     @Test
@@ -184,17 +164,10 @@ class FileSensitiveVisibilityIntegrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("② 普通用户按 businessId 查：敏感那条同样被过滤（绕过路径必须单独锁住）")
-    void userListByBusinessIdHidesSensitive() {
-        ResponseEntity<Map<String, Object>> resp =
-                get("/api/files?businessType=" + DOC_TYPE + "&businessId=" + MARKER, userToken);
-
-        assertEquals(HttpStatus.OK, resp.getStatusCode());
-        Set<Long> ids = idsOf(resp);
-        assertFalse(ids.contains(sensitiveId),
-                "businessId 分支必须与列表分支同一口径；这里若能看到敏感 id，说明过滤只加在了另一个方法上");
-        assertTrue(ids.contains(plainId), "非敏感那条仍应返回：" + ids);
-        assertEquals(1, ids.size(), "本 marker 下只应有非敏感那一条：" + ids);
+    @DisplayName("② 普通用户按 businessId 查 → 403（带 businessId 也不能绕过）")
+    void userListByBusinessIdIsForbidden() {
+        assertEquals(HttpStatus.FORBIDDEN,
+                get("/api/files?businessType=" + DOC_TYPE + "&businessId=" + MARKER, userToken).getStatusCode());
     }
 
     @Test
@@ -212,12 +185,10 @@ class FileSensitiveVisibilityIntegrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("③ 普通用户按 id 查敏感文件 → 404")
-    void userGetSensitiveByIdIsNotFound() {
-        ResponseEntity<Map<String, Object>> resp = get("/api/files/" + sensitiveId, userToken);
-
-        assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode(),
-                "必须 404 而非 403：403 会确认「该 id 存在且是敏感文档」，等于把枚举面挪到逐 id 试探上");
+    @DisplayName("③ 普通用户按 id 查敏感文件 → 403")
+    void userGetSensitiveByIdIsForbidden() {
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/files/" + sensitiveId, userToken).getStatusCode(),
+                "查询端点已是 ADMIN；普通用户按 id 读敏感文件必须 403");
     }
 
     @Test
@@ -235,13 +206,10 @@ class FileSensitiveVisibilityIntegrationTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("④ 普通用户按 id 查非敏感文件 → 200（防过度收紧）")
-    void userGetPlainByIdIsOk() {
-        ResponseEntity<Map<String, Object>> resp = get("/api/files/" + plainId, userToken);
-
-        assertEquals(HttpStatus.OK, resp.getStatusCode(), "非敏感文件对已登录用户必须仍可读");
-        assertNotNull(resp.getBody());
-        assertEquals(Boolean.TRUE, resp.getBody().get("success"));
+    @DisplayName("④ 普通用户按 id 查非敏感文件 → 403（非敏感也不再对普通用户开放）")
+    void userGetPlainByIdIsForbidden() {
+        assertEquals(HttpStatus.FORBIDDEN, get("/api/files/" + plainId, userToken).getStatusCode(),
+                "非敏感文件的元数据（含 fileUrl / filePath）也不再给已审核普通用户");
     }
 
     @Test
