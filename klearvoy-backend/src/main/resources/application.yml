@@ -50,6 +50,8 @@ spring:
   servlet:
     multipart:
       enabled: true
+      # 容器层上传上限。不读取 system_settings.upload_max_size_mb；
+      # 图片 / 视频 / 文档的业务上限写死在 FileService。
       max-file-size: 500MB
       max-request-size: 500MB
   # 数据库结构迁移（Flyway）：V1 为现库基线；已有库首次启动自动 baseline（跳过重复执行 V1），
@@ -96,6 +98,7 @@ jwt:
   #   生产必须注入 JWT_SECRET（deploy/env.prod.example 的必填项之一）。
   secret: ${JWT_SECRET:}
   # 单枚 token 的寿命（毫秒）。剩余不足一半时 JwtAuthenticationFilter 滑动续期。
+  # 不读取 system_settings.jwt_expiration_hours（该项只读，写回会被拒绝）。
   expiration: 86400000
   # 绝对会话寿命（毫秒），从首次签发的 sia 起算；存量 token 没有 sia 时回落 iat。
   # 滑动续期不能越过它：超过后不再签发新 token，请求按未登录处理（清 cookie，TOKEN_EXPIRED）。
