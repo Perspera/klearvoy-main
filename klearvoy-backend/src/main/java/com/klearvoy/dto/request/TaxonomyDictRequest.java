@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -32,7 +33,11 @@ public class TaxonomyDictRequest {
     /** 展示顺序；为 null 表示不改（创建时默认 0）。 */
     private Integer sortOrder;
 
-    /** 多语言名称（+ 风格系列的营销属性）。 */
+    /**
+     * 多语言名称（+ 风格系列的营销属性）。
+     * {@code @Valid} 级联到值对象，否则 {@link TaxonomyTranslationRequest} 的长度上限不执行。
+     */
+    @Valid
     private Map<String, TaxonomyTranslationRequest> translations;
 
     /** 乐观锁版本号：更新时必填；创建时留空。 */

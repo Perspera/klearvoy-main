@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -34,6 +35,9 @@ public class DictCreateRequest {
      * 产品页还显示旧名"的静默漂移。
      *
      * <p>不传 = 只建中文名那一行也**不建**（与旧行为一致）；要 10 语言，前端必须显式提交。
+     *
+     * <p>{@code @Valid} 级联到 map 的值，让 {@link DictTranslationRequest} 的名称长度上限生效。
      */
+    @Valid
     private Map<String, DictTranslationRequest> translations;
 }

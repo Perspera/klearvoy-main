@@ -61,7 +61,7 @@ public class ProductCategoryController {
     @PreAuthorize("hasRole('ADMIN')")
     @CacheEvict(value = CacheNames.PRODUCT_CATEGORIES, allEntries = true)
     public ResponseEntity<ApiResponse<ProductCategoryResponse>> update(@PathVariable Long id,
-                                                                       @RequestBody TaxonomyDictRequest request) {
+                                                                       @Valid @RequestBody TaxonomyDictRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", service.update(id, request)));
     }
 
