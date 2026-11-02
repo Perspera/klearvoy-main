@@ -9,6 +9,7 @@ import com.klearvoy.entity.NewsEntity;
 import com.klearvoy.entity.NewsTranslation;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductTranslation;
+import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
 import com.klearvoy.repository.CaseRepository;
@@ -17,6 +18,7 @@ import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
+import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
 import com.klearvoy.repository.UserRepository;
@@ -31,6 +33,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -93,6 +96,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PublicContentIntegrationTest {
 
     private static final String PRODUCT_CODE = "IT-PUBLIC-001";
+    /**
+     * 供应商型号（内部对账字段）。只出现在 {@code sht_model}，不出现在编码或译文里，
+     * 用来同时证明两件事：公开响应不带回这个值，公开搜索也不能靠它命中。
+     */
+    private static final String SHT_ONLY_TOKEN = "ZzShtOnlyToken";
+    private static final String PUBLIC_VARIANT_SIZE = "120MM";
     private static final String SERIES_SLUG = "it-test-series";
     /** 系列译文种子：zh/en 标 reviewed（公开接口经 seriesTranslations 反规范化下发）。 */
     private static final String SERIES_NAME_CN = "IT 测试系列";
@@ -137,6 +146,7 @@ class PublicContentIntegrationTest {
     @Autowired private TestRestTemplate rest;
     @Autowired private ProductRepository productRepository;
     @Autowired private ProductTranslationRepository translationRepository;
+    @Autowired private ProductVariantRepository productVariantRepository;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesTranslationRepository seriesTranslationRepository;
     @Autowired private NewsRepository newsRepository;
@@ -179,8 +189,7 @@ class PublicContentIntegrationTest {
         ensureSeriesTranslation(series.getId(), "en", SERIES_NAME_EN, ReviewStatus.REVIEWED);
         ensureSeriesTranslation(series.getId(), "ru", SERIES_NAME_RU_DRAFT, ReviewStatus.DRAFT);
 
-        productId = productRepository.findByCompanyCode(PRODUCT_CODE)
-                .map(Product::getId)
+        Product seeded = productRepository.findByCompanyCode(PRODUCT_CODE)
                 .orElseGet(() -> {
                     Product p = new Product();
                     p.setCompanyCode(PRODUCT_CODE);
@@ -194,8 +203,15 @@ class PublicContentIntegrationTest {
                     p.setVersion(0L);
                     p.setCreatedAt(LocalDateTime.now());
                     p.setUpdatedAt(LocalDateTime.now());
-                    return productRepository.save(p).getId();
+                    return productRepository.save(p);
                 });
+        // 上下文会被复用：已存在的行也要补上供应商型号，否则“公开响应不含该值”会在 null 上假绿。
+        if (!SHT_ONLY_TOKEN.equals(seeded.getShtModel())) {
+            seeded.setShtModel(SHT_ONLY_TOKEN);
+            seeded = productRepository.save(seeded);
+        }
+        productId = seeded.getId();
+        ensurePublicVariant(productId);
         // 名称/描述迁到翻译表：zh/en 标 reviewed（对外可见），另加一条 ru 草稿（机翻待校对，对外不可见）。
         ensureTranslation(productId, "zh", PRODUCT_NAME_CN, PRODUCT_DESCRIPTION_CN, ReviewStatus.REVIEWED);
         ensureTranslation(productId, "en", PRODUCT_NAME_EN, PRODUCT_DESCRIPTION_EN, ReviewStatus.REVIEWED);
@@ -417,6 +433,30 @@ class PublicContentIntegrationTest {
     }
 
     /**
+     * 公开多维筛选（带 {@code sizeMin} 才会走 {@code searchByMultiFilters}，而不是关键字专用查询）。
+     * 尺寸下限低于种子变体的 120mm，故尺寸条件本身放行，命中与否只取决于关键字支路。
+     */
+    private List<Long> publicMultiSearchIds(String keyword) {
+        JsonNode content = getJson("/api/products?search=" + keyword + "&sizeMin=100&size=200")
+                .path("data").path("content");
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode node : content) {
+            ids.add(node.path("id").asLong());
+        }
+        return ids;
+    }
+
+    private List<Long> adminMultiSearchIds(String keyword) {
+        JsonNode content = adminJson("/api/products/admin/list?search=" + keyword + "&sizeMin=100&size=200")
+                .path("data").path("content");
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode node : content) {
+            ids.add(node.path("id").asLong());
+        }
+        return ids;
+    }
+
+    /**
      * 管理端列表端点（{@code GET /api/products/admin/list?search=}）的结果集 id（需 ADMIN 真凭证）。
      *
      * <p>判定同样看结果**集**（哪些产品被返回），不是响应体译文——管理端本就返回完整字段。
@@ -461,6 +501,65 @@ class PublicContentIntegrationTest {
         return c;
     }
 
+    /**
+     * 公开变体不得带复核标记和乐观锁版本；规格原文仍在，避免“变体被整段抹掉”假绿。
+     */
+    private static void assertPublicVariantShape(JsonNode product, String path) {
+        JsonNode variants = product.path("variants");
+        assertTrue(variants.isArray() && variants.size() > 0,
+                path + " 应带回变体，否则复核字段的断言会在空数组上假绿：" + product);
+        JsonNode variant = variants.get(0);
+        assertFalse(variant.has("needsReview"),
+                path + " 的变体不该带 needsReview：" + variant);
+        assertFalse(variant.has("version"),
+                path + " 的变体不该带 version：" + variant);
+        assertEquals(PUBLIC_VARIANT_SIZE, variant.path("sizeText").asText(),
+                path + " 的对外规格必须保留：" + variant);
+    }
+
+    private JsonNode findSeeded(JsonNode body) {
+        JsonNode data = body.path("data");
+        if (data.has("content")) {
+            for (JsonNode node : data.path("content")) {
+                if (PRODUCT_CODE.equals(node.path("companyCode").asText())) {
+                    return node;
+                }
+            }
+            throw new AssertionError("结果里应能看到 " + PRODUCT_CODE + "，实际：" + data);
+        }
+        return data;
+    }
+
+    private JsonNode adminJson(String path) {
+        HttpEntity<?> entity = new HttpEntity<>(bearer(adminToken));
+        ResponseEntity<String> resp = rest.exchange(path, HttpMethod.GET, entity, String.class);
+        assertEquals(200, resp.getStatusCode().value(), "GET " + path + " 应返回 200");
+        try {
+            return JSON.readTree(resp.getBody());
+        } catch (Exception e) {
+            throw new AssertionError("响应不是合法 JSON：" + resp.getBody(), e);
+        }
+    }
+
+    private void ensurePublicVariant(Long pid) {
+        ProductVariant variant = productVariantRepository.findByProductIdOrderBySortOrderAsc(pid).stream()
+                .filter(v -> PUBLIC_VARIANT_SIZE.equals(v.getSizeText()))
+                .findFirst()
+                .orElseGet(() -> {
+                    ProductVariant created = new ProductVariant();
+                    created.setProduct(productRepository.getReferenceById(pid));
+                    created.setSizeText(PUBLIC_VARIANT_SIZE);
+                    created.setSortOrder(0);
+                    created.setVersion(0L);
+                    created.setCreatedAt(LocalDateTime.now());
+                    return created;
+                });
+        variant.setLengthMm(new BigDecimal("120"));
+        variant.setIsDefault(true);
+        variant.setNeedsReview(true);
+        productVariantRepository.save(variant);
+    }
+
     private JsonNode getJson(String path) {
         ResponseEntity<String> resp = rest.getForEntity(path, String.class);
         assertEquals(200, resp.getStatusCode().value(), "GET " + path + " 应返回 200");
@@ -503,10 +602,11 @@ class PublicContentIntegrationTest {
         // 公开读必须隐藏内部字段：置 null + @JsonInclude(NON_NULL) → 键直接不出现。
         // 用 JSON 树判"键存在与否"，而不是字符串包含——`"status"` 这种子串在别的字段值里
         // 也可能出现，字符串判据会给出假绿/假红。
-        for (String internal : new String[]{"status", "creator", "remark", "version"}) {
+        for (String internal : new String[]{"status", "creator", "remark", "version", "shtModel"}) {
             assertFalse(seeded.has(internal),
                     "公开产品响应不该带内部字段 `" + internal + "`，实际响应：" + seeded);
         }
+        assertPublicVariantShape(seeded, "/api/products");
         // 反证：对外字段确实在（否则"什么都不返回"也能通过上面那条）。
         assertTrue(seeded.has("companyCode") && seeded.has("seriesSlug"),
                 "对外字段（companyCode / seriesSlug）必须保留：" + seeded);
@@ -517,11 +617,54 @@ class PublicContentIntegrationTest {
     void publicProductDetailStatusCodes() {
         JsonNode ok = getJson("/api/products/" + productId);
         assertFalse(ok.path("data").has("status"), "详情接口同样必须脱敏：" + ok.path("data"));
+        assertFalse(ok.path("data").has("shtModel"), "详情接口不得带回供应商型号：" + ok.path("data"));
+        assertPublicVariantShape(ok.path("data"), "/api/products/{id}");
 
         ResponseEntity<String> missing = rest.getForEntity("/api/products/99999999", String.class);
         assertEquals(404, missing.getStatusCode().value(),
                 "不存在的产品必须 404。返回 200 会让前端拿到空壳页面，"
                         + "而且爬虫会把软 404 当成可索引页面。");
+    }
+
+    @Test
+    @DisplayName("公开按编码 / 搜索命中：不含供应商型号与变体复核字段；管理端详情仍返回")
+    void publicCodeAndSearchOmitSupplierModelWhileAdminKeepsIt() {
+        for (String path : new String[]{
+                "/api/products/code/" + PRODUCT_CODE,
+                "/api/products/search?keyword=" + PRODUCT_CODE}) {
+            JsonNode product = findSeeded(getJson(path));
+            assertFalse(product.has("shtModel"), path + " 不得带回供应商型号：" + product);
+            assertPublicVariantShape(product, path);
+        }
+
+        JsonNode admin = adminJson("/api/products/admin/" + productId).path("data");
+        assertEquals(SHT_ONLY_TOKEN, admin.path("shtModel").asText(),
+                "管理端详情必须仍能看到供应商型号：" + admin);
+        JsonNode variant = admin.path("variants").get(0);
+        assertNotNull(variant, "管理端详情应带变体：" + admin);
+        assertTrue(variant.path("needsReview").asBoolean(),
+                "管理端变体必须仍返回 needsReview：" + variant);
+        assertTrue(variant.has("version"), "管理端变体必须仍返回 version：" + variant);
+    }
+
+    @Test
+    @DisplayName("公开关键字搜索不按供应商型号命中；管理端关键字与多维筛选仍可按它搜到")
+    void publicSearchDoesNotMatchSupplierModel() {
+        assertFalse(searchIds(SHT_ONLY_TOKEN).contains(productId),
+                "GET /api/products/search 不得按 shtModel 命中");
+        assertFalse(publicListSearchIds(SHT_ONLY_TOKEN).contains(productId),
+                "GET /api/products?search= 不得按 shtModel 命中");
+        assertFalse(publicMultiSearchIds(SHT_ONLY_TOKEN).contains(productId),
+                "公开多维筛选不得按 shtModel 命中");
+
+        assertTrue(adminSearchIds(SHT_ONLY_TOKEN).contains(productId),
+                "管理端列表搜索必须仍能按供应商型号命中");
+        assertTrue(adminMultiSearchIds(SHT_ONLY_TOKEN).contains(productId),
+                "管理端多维筛选必须仍能按供应商型号命中");
+
+        // 反证：同一产品按公司编码 + 尺寸仍能被公开多维筛选命中，否则上面的“搜不到”可能是筛选整个坏了。
+        assertTrue(publicMultiSearchIds(PRODUCT_CODE).contains(productId),
+                "公开多维筛选按公司编码仍应命中该产品");
     }
 
     @Test

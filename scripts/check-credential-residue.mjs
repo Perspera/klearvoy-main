@@ -196,8 +196,16 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     reason: 'ProductVisibilityIntegrationTest 的查询关键词夹具（不是 JWT）',
   },
   {
+    value: 'ZzShtOnlyToken',
+    reason: 'PublicContentIntegrationTest 的供应商型号夹具（只用于证明公开搜索不按 shtModel 命中，不是 JWT）',
+  },
+  {
     value: 'smoke-token',
     reason: 'admin-smoke.mjs 在非 LIVE 模式下注入的假 localStorage token（不访问真实 API）',
+  },
+  {
+    value: 'correct-password',
+    reason: 'DisabledAccountLoginIntegrationTest 的集成测试登录口令夹具（不是生产口令）',
   },
 ];
 const CREDENTIAL_VALUE_SET = new Set(CREDENTIAL_VALUE_ALLOWLIST.map((v) => v.value));
