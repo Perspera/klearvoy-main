@@ -76,7 +76,7 @@ const DELETED = {
   translations: { zh: { name: '已删拉手' } },
 };
 
-function pageOf(row: typeof ACTIVE | null) {
+function pageOf<T extends { id: number }>(row: T | null) {
   return {
     success: true,
     data: {
@@ -160,5 +160,36 @@ describe('产品回收站', () => {
     await waitFor(() => expect(screen.getByText('回收站是空的')).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
     await waitFor(() => expect(screen.getByText('KV-LIVE')).toBeDefined());
+  });
+});
+
+/**
+ * 列表缩略图以前只看 imagePath。新产品的图在 productImages，旧列是空的，
+ * 格子里就只剩占位图标。缩略图和预览跟前台同一顺序：结构化图（封面在前）优先。
+ */
+describe('产品列表缩略图', () => {
+  it('旧列为空时用 productImages 的封面，预览按同一顺序带上其余图', async () => {
+    getAdminProductsMock.mockResolvedValue(pageOf({
+      id: 42,
+      companyCode: 'K-100',
+      status: '正常',
+      translations: { zh: { name: '新品拉手' } },
+      imagePath: null,
+      images: ['/legacy/only.png'],
+      productImages: [
+        { imagePath: '/struct/cover.png', isCover: true },
+        { imagePath: '/struct/side.png', isCover: false },
+      ],
+    }));
+    render(<AdminProducts />);
+
+    const thumb = await waitFor(() => screen.getByRole('img', { name: '新品拉手' }));
+    expect(thumb.getAttribute('src')).toBe('/struct/cover.png');
+
+    fireEvent.click(thumb);
+    expect(screen.getByText('1 / 2')).toBeDefined();
+    // 预览图 alt 为空（装饰），无障碍树上不是 img；直接看 DOM 上的 src。
+    const preview = document.querySelector('img[alt=""]');
+    expect(preview?.getAttribute('src')).toBe('/struct/cover.png');
   });
 });
