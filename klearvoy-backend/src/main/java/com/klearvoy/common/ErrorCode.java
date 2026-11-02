@@ -32,6 +32,12 @@ public enum ErrorCode {
     PASSWORD_TOO_LONG    ("密码按 UTF-8 计不能超过 72 字节", "Password must be at most 72 bytes in UTF-8"),
     NAME_REQUIRED        ("姓名不能为空",             "Name is required"),
     NAME_TOO_LONG        ("姓名长度不能超过100位",     "Name must be at most 100 characters"),
+    EMAIL_TOO_LONG       ("邮箱长度不能超过255位",     "Email must be at most 255 characters"),
+    PHONE_TOO_LONG       ("电话长度不能超过20位",       "Phone must be at most 20 characters"),
+    COMPANY_TOO_LONG     ("公司名称不能超过255位",     "Company must be at most 255 characters"),
+    COUNTRY_TOO_LONG     ("国家或地区不能超过100位",   "Country must be at most 100 characters"),
+    POSITION_TOO_LONG    ("职位不能超过100位",         "Position must be at most 100 characters"),
+    SOURCE_TOO_LONG      ("了解渠道不能超过100位",     "Source must be at most 100 characters"),
 
     // ── Translation（机翻子系统）──
     /**
