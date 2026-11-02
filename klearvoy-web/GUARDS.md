@@ -34,6 +34,7 @@
 | 图标/清单 | `lib/manifest-icons.test.ts` | `manifest.ts` 的图标尺寸与实际文件一致 |
 | 图片 | `lib/image-optimization.test.ts` | 远程图 `unoptimized` 的收敛开关只在 `lib/image-optimization.ts` 一处 |
 | 路由/详情页 | `lib/detail-pages.test.ts` | 详情页的软 404、metadata、JSON-LD 结构 |
+| JSON-LD 转义 | `lib/jsonld.test.tsx` | `<script type="application/ld+json">` 只从 `components/JsonLd.tsx` 发出，正文经 `lib/jsonld.ts` 把 `<` 写成 `\u003c` |
 | 系列页 | `lib/series-page.test.ts` | `/series/[slug]` 的取数与回退口径 |
 | 分页/列表 | `lib/list-query.test.ts` | 页码 1 起、URL 参数解析与后端 0 起 index 的转换唯一来源 |
 | 契约同步 | `lib/api-contract.test.ts` | 「重新生成 `api-types.ts` == 入仓文件」；改 DTO 必须 `contract:pull` + `contract:gen` |
