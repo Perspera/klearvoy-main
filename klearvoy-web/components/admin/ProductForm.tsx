@@ -351,7 +351,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>状态</label>
             <select name="status" value={formData.status} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} disabled={isSubmitting}>
               <option value="正常" style={{ background: '#111118', color: '#f1f1f3' }}>正常</option>
-              <option value="停用" style={{ background: '#111118', color: '#f1f1f3' }}>停用</option>
+              <option value="测试中" style={{ background: '#111118', color: '#f1f1f3' }}>测试中</option>
+              <option value="停产" style={{ background: '#111118', color: '#f1f1f3' }}>停产</option>
             </select>
           </div>
         </div>

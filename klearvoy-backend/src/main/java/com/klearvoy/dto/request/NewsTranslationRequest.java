@@ -34,6 +34,10 @@ public class NewsTranslationRequest {
     @Size(max = 500, message = "摘要长度不能超过500")
     private String summary;
 
-    /** 正文（该语言）。可空；无长度上限（对应 TEXT 列）。 */
+    /**
+     * 正文（该语言）。可空。列是 TEXT，上限取 utf8mb4 能稳定放下的字符数，
+     * 超长在这里 400，而不是写库时 500。
+     */
+    @Size(max = ContentLimits.TEXT, message = "正文长度不能超过" + ContentLimits.TEXT)
     private String content;
 }

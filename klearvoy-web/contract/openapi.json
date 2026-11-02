@@ -4532,8 +4532,7 @@
           },
           "status": {
             "type": "string",
-            "maxLength": 20,
-            "minLength": 0
+            "pattern": "PUBLISHED|DRAFT"
           },
           "translations": {
             "type": "object",
@@ -4999,8 +4998,7 @@
           },
           "status": {
             "type": "string",
-            "maxLength": 20,
-            "minLength": 0
+            "pattern": "PUBLISHED|DRAFT"
           },
           "translations": {
             "type": "object",
@@ -5074,7 +5072,9 @@
         "type": "object",
         "properties": {
           "content": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 16383,
+            "minLength": 0
           },
           "summary": {
             "type": "string",
@@ -5566,8 +5566,12 @@
           "imagePaths": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 0
+            },
+            "maxItems": 10,
+            "minItems": 0
           },
           "installationMethod": {
             "type": "string",
@@ -5586,7 +5590,9 @@
             }
           },
           "remark": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 16383,
+            "minLength": 0
           },
           "seriesId": {
             "type": "integer",
@@ -5599,8 +5605,7 @@
           },
           "status": {
             "type": "string",
-            "maxLength": 20,
-            "minLength": 0
+            "pattern": "正常|测试中|停产"
           },
           "styleId": {
             "type": "integer",
@@ -5926,7 +5931,9 @@
         "type": "object",
         "properties": {
           "description": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 16383,
+            "minLength": 0
           },
           "name": {
             "type": "string",
@@ -5978,8 +5985,12 @@
           "imagePaths": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 0
+            },
+            "maxItems": 10,
+            "minItems": 0
           },
           "installationMethod": {
             "type": "string",
@@ -5998,7 +6009,9 @@
             }
           },
           "remark": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 16383,
+            "minLength": 0
           },
           "seriesId": {
             "type": "integer",
@@ -6011,8 +6024,7 @@
           },
           "status": {
             "type": "string",
-            "maxLength": 20,
-            "minLength": 0
+            "pattern": "正常|测试中|停产"
           },
           "styleId": {
             "type": "integer",
