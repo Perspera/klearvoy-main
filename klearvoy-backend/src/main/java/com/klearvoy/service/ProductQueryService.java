@@ -515,7 +515,7 @@ public class ProductQueryService {
     /**
      * 关键字搜索。**可见范围由 {@code scope} 决定**：
      * <ul>
-     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文；</li>
+     *   <li>{@link ProductSearchScope#PUBLIC} → 只命中 reviewed 译文，且不按 {@code shtModel} 命中；</li>
      *   <li>{@link ProductSearchScope#ADMIN} → 含 draft 译文、含停用，但排除已软删除
      *       （与后台列表、CSV 导出同口径；已删记录只在回收站）。</li>
      * </ul>

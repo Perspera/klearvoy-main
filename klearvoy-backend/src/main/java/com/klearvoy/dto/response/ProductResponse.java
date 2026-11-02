@@ -25,6 +25,8 @@ import java.util.Map;
  *   <li>{@code installationMethodName}/{@code materialName} **不标**——取不到字典时回退成代码本身；</li>
  *   <li>{@code status}/{@code creator}/{@code version} **不标**——库里 NOT NULL，公开接口"消失"是
  *       {@code stripInternal} 置 null + {@code @JsonInclude(NON_NULL)} 的序列化行为。</li>
+ *   <li>{@code shtModel} **标可空**——列本身允许 NULL；公开接口再由 {@code stripInternal} 置 null，
+ *       配合字段级 {@code NON_NULL} 让键消失。管理端有值时仍序列化。</li>
  * </ul>
  *
  * <p><b>T03 新增聚合字段</b>（详情页变体选择器 + 结构化属性）：{@code category}/{@code style}
@@ -44,9 +46,11 @@ public class ProductResponse {
     private Long id;
     private String companyCode;
     /**
-     * 尚宏堂型号（内部检索字段，可空）。与 {@code companyCode}（克莱恩路型号）构成双型号映射。
+     * 尚宏堂型号（内部对账字段，可空）。与 {@code companyCode}（克莱恩路型号）构成双型号映射。
+     * 公开读由 {@code stripInternal} 置 null，本注解让键不出现；管理端有值时仍返回。
      */
     @Schema(nullable = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String shtModel;
     /**
      * 多语言名称 + 描述：键为语言码（{@code SupportedLangs} 的 10 个），值为该语言的条目。

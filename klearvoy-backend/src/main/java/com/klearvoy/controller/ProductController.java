@@ -18,6 +18,7 @@ import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.dto.response.ProductStyleResponse;
 import com.klearvoy.dto.response.ProductStyleTranslationResponse;
 import com.klearvoy.dto.response.ProductTranslationResponse;
+import com.klearvoy.dto.response.ProductVariantResponse;
 import com.klearvoy.dto.response.SeriesTranslationResponse;
 import com.klearvoy.dto.response.SurfaceFinishTranslationResponse;
 import com.klearvoy.entity.User;
@@ -47,7 +48,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark，置 null 且
+ * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark/version、供应商型号
+ * {@code shtModel}，以及变体的 {@code needsReview}/{@code version}，置 null 且
  * NON_NULL 序列化 → 不出现在 JSON）；管理端使用 /api/products/admin/** 读取完整字段。
  *
  * <p><b>T03 多维筛选</b>：{@code GET /api/products}（与 {@code /admin/list}）支持 类目 / 风格系列 /
@@ -400,7 +402,8 @@ public class ProductController {
     }
 
     /**
-     * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version）+ 只保留已校对译文。
+     * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version、供应商型号
+     * {@code shtModel}、变体 {@code needsReview}/{@code version}）+ 只保留已校对译文。
      * 管理端不调用本方法——内部字段与草稿翻译都要可见可编辑。
      */
     private void hideInternalForPublic(Page<ProductResponse> page) {
@@ -430,6 +433,23 @@ public class ProductController {
         response.setCreator(null);
         response.setRemark(null);
         response.setVersion(null);
+        // 供应商型号是内部对账字段，公开读与 status 同一口径抹掉。
+        response.setShtModel(null);
+        stripVariantInternals(response);
+    }
+
+    /** 变体上的复核标记和乐观锁版本只给管理端；公开读置 null 后不出现在 JSON。 */
+    private void stripVariantInternals(ProductResponse response) {
+        if (response.getVariants() == null) {
+            return;
+        }
+        for (ProductVariantResponse variant : response.getVariants()) {
+            if (variant == null) {
+                continue;
+            }
+            variant.setNeedsReview(null);
+            variant.setVersion(null);
+        }
     }
 
     /**
