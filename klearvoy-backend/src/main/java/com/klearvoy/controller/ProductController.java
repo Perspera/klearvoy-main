@@ -149,7 +149,8 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                stableSort("createdAt", "desc"));
         Page<ProductResponse> response = productQueryService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
@@ -168,7 +169,8 @@ public class ProductController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, stableSort("createdAt", "desc"));
+        Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
+                stableSort("createdAt", "desc"));
         Page<ProductResponse> response = productQueryService.getProductsByMaterial(material, pageable,
                 ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
