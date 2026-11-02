@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -16,7 +17,10 @@ public class ProductUpdateRequest {
     /**
      * 多语言名称 + 描述（部分更新语义，见 {@link ProductTranslationRequest}）：
      * 键未出现 = 不动；名非空 = upsert；名为空 = 删行；{@code zh}/{@code en} 不可删/清空 → 400。
+     *
+     * <p>{@code @Valid} 级联到 map 的值，让名称长度上限在控制器 {@code @Valid} 下生效。
      */
+    @Valid
     private Map<String, ProductTranslationRequest> translations;
 
     @Size(max = 50, message = "安装方式长度不能超过50")
@@ -58,7 +62,10 @@ public class ProductUpdateRequest {
     /**
      * 变体（SKU）列表。语义同 {@link #materialCodes}（整组替换），但**空数组非法**：
      * 实体层不变量是"每个产品至少 1 个变体"，想清空请连带删产品，不要留一个没有 SKU 的 SPU。
+     *
+     * <p>{@code @Valid} 级联到列表元素，让 {@link ProductVariantRequest} 上的长度上限生效。
      */
+    @Valid
     private List<ProductVariantRequest> variants;
 
     @Size(max = 50, message = "子类型长度不能超过50")

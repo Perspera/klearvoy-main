@@ -61,7 +61,8 @@ public class InstallationMethodController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @CacheEvict(value = CacheNames.INSTALLATION_METHODS, allEntries = true)
-    public ResponseEntity<ApiResponse<DictResponse>> update(@PathVariable Long id, @RequestBody DictUpdateRequest request) {
+    public ResponseEntity<ApiResponse<DictResponse>> update(@PathVariable Long id,
+                                                            @Valid @RequestBody DictUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success("更新成功", service.update(id, request)));
     }
 
