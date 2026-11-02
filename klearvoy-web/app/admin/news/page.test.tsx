@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+/**
+ * 新闻管理页的「已删除」视图。
+ *
+ * 软删除可以恢复。这里钉住：确认文案说明移入已删除后可以恢复；
+ * 已删除视图走已删除接口并能恢复；取数失败时不把在售行画成可恢复。
+ */
+
+const { getNewsMock, getDeletedNewsMock, deleteNewsMock, restoreNewsMock } = vi.hoisted(() => ({
+  getNewsMock: vi.fn(),
+  getDeletedNewsMock: vi.fn(),
+  deleteNewsMock: vi.fn(),
+  restoreNewsMock: vi.fn(),
+}));
+
+vi.mock('@/lib/api', () => {
+  class ApiError extends Error {
+    status: number;
+    constructor(message: string, status = 0) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return {
+    ApiError,
+    apiClient: {
+      getNews: getNewsMock,
+      getDeletedNews: getDeletedNewsMock,
+      deleteNews: deleteNewsMock,
+      restoreNews: restoreNewsMock,
+      createNews: vi.fn(),
+      updateNews: vi.fn(),
+    },
+  };
+});
+
+import AdminNews from './page';
+
+const ACTIVE = {
+  id: 7,
+  category: 'product',
+  image: '',
+  status: 'PUBLISHED',
+  featured: false,
+  sortOrder: 1,
+  publishedAt: '2026-01-02T00:00:00',
+  createdAt: '2026-01-02T00:00:00',
+  translations: { zh: { title: '在售新闻' } },
+};
+
+const DELETED = {
+  id: 9,
+  category: 'company',
+  image: '',
+  status: 'PUBLISHED',
+  featured: false,
+  sortOrder: 2,
+  publishedAt: '2026-01-01T00:00:00',
+  createdAt: '2026-01-01T00:00:00',
+  translations: { zh: { title: '已删新闻' } },
+};
+
+function pageOf<T>(row: T | null) {
+  return {
+    success: true,
+    data: {
+      content: row ? [row] : [],
+      totalPages: row ? 1 : 0,
+      totalElements: row ? 1 : 0,
+    },
+  };
+}
+
+beforeEach(() => {
+  getNewsMock.mockReset().mockResolvedValue(pageOf(ACTIVE));
+  getDeletedNewsMock.mockReset().mockResolvedValue(pageOf(DELETED));
+  deleteNewsMock.mockReset().mockResolvedValue({ success: true, data: null });
+  restoreNewsMock.mockReset().mockResolvedValue({ success: true, data: null });
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+async function renderList() {
+  render(<AdminNews />);
+  await waitFor(() => expect(screen.getByText('在售新闻')).toBeDefined());
+}
+
+describe('新闻已删除', () => {
+  it('删除确认说明移入已删除后可以恢复', async () => {
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+
+    expect(screen.getByText('确定要删除这条新闻吗？删除后移入已删除，可以恢复。')).toBeDefined();
+    expect(screen.queryByText('确定删除?')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(deleteNewsMock).toHaveBeenCalledWith(7));
+  });
+
+  it('已删除视图列出已删新闻，恢复调用 restore', async () => {
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+
+    await waitFor(() => expect(screen.getByText('已删新闻')).toBeDefined());
+    expect(getDeletedNewsMock).toHaveBeenCalledWith(0, 20);
+    expect(screen.queryByText('在售新闻')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '恢复' }));
+    await waitFor(() => expect(restoreNewsMock).toHaveBeenCalledWith(9));
+  });
+
+  it('已删除取数失败时不把在售行画成可恢复', async () => {
+    getDeletedNewsMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+
+    await waitFor(() => expect(screen.getByText('获取已删除新闻失败')).toBeDefined());
+    expect(screen.queryByText('在售新闻')).toBeNull();
+    expect(screen.queryByRole('button', { name: '恢复' })).toBeNull();
+  });
+
+  it('已删除为空时有空态，并能回到主列表', async () => {
+    getDeletedNewsMock.mockResolvedValue(pageOf(null));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+
+    await waitFor(() => expect(screen.getByText('已删除是空的')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
+    await waitFor(() => expect(screen.getByText('在售新闻')).toBeDefined());
+  });
+});

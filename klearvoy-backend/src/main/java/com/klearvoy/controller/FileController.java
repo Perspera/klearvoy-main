@@ -81,14 +81,15 @@ public class FileController {
     }
 
     /**
-     * 按业务类型查文件（可带 businessId）。
+     * 按业务类型查文件（可带 businessId）。仅管理员。
      *
-     * <p>本端点保持 {@code .authenticated()}（见 SecurityConfig 的 {@code GET /api/files/**}）——
-     * 它是"已登录用户按业务类型查文件"的既有合法入口，把整条端点收紧成 ADMIN 会把普通用户
-     * 一并挡掉（回归测试 {@code FileAdminListAuthorizationIntegrationTest} 明确锁住了这一点）。
-     * 需要收紧的是**可见字段**：非 ADMIN 看不到敏感文件，见 {@link #canReadSensitiveFiles()}。
+     * <p>URL 规则见 SecurityConfig 的 {@code GET /api/files/**} → {@code hasRole("ADMIN")}。
+     * 方法上再写一层 {@code @PreAuthorize}：{@code listAllFiles} 仍是本控制器里唯一没写注解的
+     * 端点，查询这两条不能再只靠匹配顺序。字段本轮不裁剪；敏感过滤仍由
+     * {@link #canReadSensitiveFiles()} 传给服务层。
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<FileResponse>>> getFilesByBusinessType(
             @RequestParam("businessType") String businessType,
             @RequestParam(value = "businessId", required = false) String businessId) {
@@ -103,10 +104,10 @@ public class FileController {
     }
 
     /**
-     * 按 id 查文件。授权口径与列表端点一致——同一资源不该有两套可见性规则
-     * （否则会出现"列表里看不见、按 id 却 403"这种把存在性暴露出去的不一致面）。
+     * 按 id 查文件。授权与列表端点相同：{@code hasRole("ADMIN")}。
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<FileResponse>> getFileById(@PathVariable Long id) {
         FileResponse response = fileService.getFileById(id, canReadSensitiveFiles());
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));

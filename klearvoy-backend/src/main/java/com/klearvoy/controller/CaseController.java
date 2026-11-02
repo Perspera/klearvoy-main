@@ -88,6 +88,18 @@ public class CaseController {
         return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getAll(page, size)));
     }
 
+    /**
+     * 管理端「已删除」列表。与 {@code /api/admin/cases} 分开：主列表排除已删行，
+     * 这里是唯一列出它们的地方。{@code getById} 仍能按 id 打开单条，供恢复前核对。
+     */
+    @GetMapping("/api/admin/cases/deleted")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Page<CaseResponse>>> getDeletedCases(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getDeleted(page, size)));
+    }
+
     @GetMapping("/api/admin/cases/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CaseResponse>> getCase(@PathVariable Long id) {
@@ -113,6 +125,14 @@ public class CaseController {
     public ResponseEntity<ApiResponse<Void>> deleteCase(@PathVariable Long id) {
         caseService.delete(id);
         return ResponseEntity.ok(ApiResponse.success("删除成功", null));
+    }
+
+    /** 管理端：从「已删除」恢复。只把 {@code deletedAt} 置空，不改发布状态。 */
+    @PostMapping("/api/admin/cases/{id}/restore")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> restoreCase(@PathVariable Long id) {
+        caseService.restore(id);
+        return ResponseEntity.ok(ApiResponse.success("案例已恢复", null));
     }
 
     // ==================== 公开读过滤 ====================
