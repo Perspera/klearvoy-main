@@ -42,6 +42,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -893,6 +894,118 @@ public class ProductServiceTest {
         verify(productMaterialRepository, never()).deleteByProductId(anyLong());
         verify(productFinishRepository, never()).deleteByProductId(anyLong());
         verify(productImageRepository, never()).deleteByProductId(anyLong());
+    }
+
+    // ==================== 彻底清除：共享 OSS 对象 ====================
+
+    @Test
+    @DisplayName("彻底清除：未进回收站 → 拒绝，且不删行、不碰 OSS")
+    void purgeProduct_notDeleted_rejected() {
+        Product product = productWithImages(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        assertThrows(BusinessException.class, () -> productService.purgeProduct(1L));
+
+        verify(productRepository, never()).deleteById(anyLong());
+        verify(productImageRepository, never()).deleteByProductId(anyLong());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
+    }
+
+    @Test
+    @DisplayName("彻底清除：产品不存在 → 抛异常且不碰 OSS")
+    void purgeProduct_notFound_doesNotCleanOss() {
+        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.purgeProduct(999L));
+
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
+        verify(productRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("彻底清除：没有其它产品引用时，按规范化后的对象键删除 OSS，同一键只删一次")
+    void purgeProduct_deletesNormalizedKeysWhenUnreferenced() {
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
+                image("https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg"),
+                image("images/products/b.jpg"),
+                image("  https://cdn.example/images/products/a.jpg  "),
+                image("   "),
+                image("https://host.example")));
+        when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of());
+
+        productService.purgeProduct(1L);
+
+        // 本产品自己的行不能算「仍被引用」：URL 与相对路径收成同一个键后照样删除，且只登记一次。
+        verify(ossCleanupService, times(1)).afterCommitDelete("images/products/a.jpg");
+        verify(ossCleanupService).afterCommitDelete("images/products/b.jpg");
+        verify(ossCleanupService, times(2)).afterCommitDelete(anyString());
+        verify(productImageRepository).deleteByProductId(1L);
+        verify(productRepository).deleteById(1L);
+        verify(translationRepository).deleteByProductId(1L);
+        verify(productVariantRepository).deleteByProductId(1L);
+        verify(productMaterialRepository).deleteByProductId(1L);
+        verify(productFinishRepository).deleteByProductId(1L);
+
+        InOrder order = inOrder(productImageRepository, ossCleanupService);
+        order.verify(productImageRepository).findByProductIdOrderByIsCoverDescSortOrderAsc(1L);
+        order.verify(productImageRepository).findImagePathsByProductIdNot(1L);
+        order.verify(productImageRepository).deleteByProductId(1L);
+        order.verify(ossCleanupService).afterCommitDelete("images/products/a.jpg");
+    }
+
+    @Test
+    @DisplayName("彻底清除：其它产品的路径规范化后是同一 key → 跳过该对象；只是后缀相同的不跳过")
+    void purgeProduct_skipsSharedObjectKeyAfterNormalization() {
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
+                image("images/products/shared.jpg"),
+                image("images/products/only.jpg")));
+        // 完整 URL 与相对路径是同一个对象。多出来的目录只是后缀碰巧相同，不是同一键。
+        when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of(
+                "https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/shared.jpg",
+                "https://other.example/extra/images/products/only.jpg"));
+
+        productService.purgeProduct(1L);
+
+        verify(ossCleanupService, never()).afterCommitDelete("images/products/shared.jpg");
+        verify(ossCleanupService).afterCommitDelete("images/products/only.jpg");
+        verify(ossCleanupService, never()).afterCommitDelete("extra/images/products/only.jpg");
+        // 跳过 OSS 不等于留下行：这个产品自己的图片行和产品行仍要清掉。
+        verify(productImageRepository).deleteByProductId(1L);
+        verify(productRepository).deleteById(1L);
+    }
+
+    @Test
+    @DisplayName("彻底清除：没有可删的对象键时不查其它产品、也不碰 OSS")
+    void purgeProduct_noImageKeys_doesNotScanOthersOrOss() {
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L))
+                .thenReturn(List.of());
+
+        productService.purgeProduct(1L);
+
+        verify(productImageRepository, never()).findImagePathsByProductIdNot(anyLong());
+        verify(ossCleanupService, never()).afterCommitDelete(anyString());
+        verify(productRepository).deleteById(1L);
+    }
+
+    private static Product deletedProduct(Long id) {
+        Product product = new Product();
+        product.setId(id);
+        product.setCompanyCode("PURGE-" + id);
+        product.setDeletedAt(java.time.LocalDateTime.now());
+        return product;
+    }
+
+    private static ProductImage image(String path) {
+        ProductImage image = new ProductImage();
+        image.setImagePath(path);
+        image.setIsCover(false);
+        return image;
     }
 
     // ==================== B5：组合查询（search + material + seriesId AND）====================
