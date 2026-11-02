@@ -28,6 +28,8 @@ public enum ErrorCode {
     EMAIL_INVALID        ("邮箱格式不正确",           "Invalid email format"),
     PASSWORD_REQUIRED    ("密码不能为空",             "Password is required"),
     PASSWORD_TOO_SHORT   ("密码至少需要12位",          "Password must be at least 12 characters"),
+    /** 口令 UTF-8 字节数超过 BCrypt 的 72 字节上限。字符数仍可能落在 12–72 之间。 */
+    PASSWORD_TOO_LONG    ("密码按 UTF-8 计不能超过 72 字节", "Password must be at most 72 bytes in UTF-8"),
     NAME_REQUIRED        ("姓名不能为空",             "Name is required"),
     NAME_TOO_LONG        ("姓名长度不能超过100位",     "Name must be at most 100 characters"),
 

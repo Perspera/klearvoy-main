@@ -237,6 +237,25 @@ public class GlobalExceptionHandler {
             errors.put(field, error.getDefaultMessage());
         }
         log.warn("Validation failed [{} {}]: {}", request.getMethod(), request.getRequestURI(), errors);
+        return validationError(errors, request);
+    }
+
+    /**
+     * 口令 UTF-8 超过 72 字节。这不是 Bean Validation 能表达的规则（字符数仍可能合法），
+     * 但响应必须与 {@link #handleValidation} 同一形状：400 + {@code VALIDATION_ERROR} + 字段错误。
+     * 不在这里接 {@code IllegalArgumentException}——那会把别的编程错误也收成 400。
+     */
+    @ExceptionHandler(PasswordTooLongException.class)
+    public ResponseEntity<ApiResponse<Map<String, String>>> handlePasswordTooLong(
+            PasswordTooLongException ex, HttpServletRequest request) {
+        Map<String, String> errors = Map.of(ex.getField(), ex.getMessage());
+        log.warn("Password exceeds 72-byte bcrypt limit on '{}' [{} {}]",
+                ex.getField(), request.getMethod(), request.getRequestURI());
+        return validationError(errors, request);
+    }
+
+    private ResponseEntity<ApiResponse<Map<String, String>>> validationError(
+            Map<String, String> errors, HttpServletRequest request) {
         ApiResponse<Map<String, String>> resp = new ApiResponse<>();
         resp.setSuccess(false);
         resp.setMessage(ErrorCode.VALIDATION_ERROR.getCode());

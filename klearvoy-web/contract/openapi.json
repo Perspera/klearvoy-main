@@ -3603,7 +3603,7 @@
         "properties": {
           "newPassword": {
             "type": "string",
-            "maxLength": 100,
+            "maxLength": 72,
             "minLength": 12
           }
         },

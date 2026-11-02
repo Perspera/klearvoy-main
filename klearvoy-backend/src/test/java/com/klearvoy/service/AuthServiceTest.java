@@ -637,6 +637,66 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("注册：UTF-8 超过 72 字节 → 在 encode 之前拒绝，不落库")
+    void register_passwordOver72Utf8Bytes_rejectedBeforeEncode() {
+        // 25 个汉字 = 75 字节，字符数仍落在 @Size(min=12) 内，Bean Validation 挡不住。
+        RegisterRequest req = registerRequest();
+        req.setPassword("密".repeat(25));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> service().register(req));
+
+        assertEquals("PASSWORD_TOO_LONG", ex.getMessage());
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("注册：恰好 72 字节 → 仍交给编码器")
+    void register_passwordExactly72Utf8Bytes_encoded() {
+        RegisterRequest req = registerRequest();
+        req.setPassword("a".repeat(72));
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("a".repeat(72))).thenReturn("encoded-72");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+
+        service().register(req);
+
+        verify(passwordEncoder).encode("a".repeat(72));
+    }
+
+    @Test
+    @DisplayName("管理员重置：UTF-8 超过 72 字节 → 哈希与版本号都不动")
+    void adminResetPassword_passwordOver72Utf8Bytes_leavesHashUntouched() {
+        User buyer = savedUser();
+        String before = buyer.getPassword();
+        Long versionBefore = buyer.getTokenVersion();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(buyer));
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> service().adminResetPassword(1L, "密".repeat(25), 2L));
+
+        assertEquals("PASSWORD_TOO_LONG", ex.getMessage());
+        assertEquals(before, buyer.getPassword(), "超长口令不得改写库中哈希");
+        assertEquals(versionBefore, buyer.getTokenVersion(), "拒绝时不得自增 token 版本");
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("管理员重置：恰好 72 字节 → 照常加密")
+    void adminResetPassword_passwordExactly72Utf8Bytes_encoded() {
+        User buyer = savedUser();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(buyer));
+        when(passwordEncoder.encode("a".repeat(72))).thenReturn("encoded-72");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().adminResetPassword(1L, "a".repeat(72), 2L);
+
+        verify(passwordEncoder).encode("a".repeat(72));
+    }
+
+    @Test
     @DisplayName("R-04 不变量三：重置下级（USER）的密码照常放行")
     void adminResetPassword_subordinate_allowed() {
         User buyer = savedUser(); // role=USER

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiClient, type UserResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { PASSWORD_MAX_CHARS, PASSWORD_MIN_CHARS, passwordExceedsBcryptLimit } from '@/lib/password-policy';
 import {
   adminErrorStyle,
   adminInputStyle,
@@ -140,7 +141,8 @@ export default function AdminUsers() {
   /**
    * 管理员代重置密码（采购商忘记密码 / 账号被锁时的人工兜底）。
    *
-   * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 12, max = 100)` 对齐：
+   * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 12, max = 72)` 对齐，
+   * 并再按 UTF-8 字节拒绝超过 72 字节的口令（汉字大约 25 个就超限，字符数挡不住）。
    * 前端只做"早失败"，真正的边界仍由后端把关（两边都写，是为了别让用户提交后才看到 400）。
    * 后端成功后会把该用户的 `tokenVersion + 1` —— 重置密码必须同时撤销已签发的会话，
    * 否则被重置的人拿着旧 token 还能继续用 24 小时。
@@ -148,8 +150,12 @@ export default function AdminUsers() {
   const submitResetPassword = async () => {
     if (!resetTarget) return;
     const trimmed = newPassword.trim();
-    if (trimmed.length < 12 || trimmed.length > 100) {
-      setResetError('新密码长度需在 12-100 位之间');
+    if (trimmed.length < PASSWORD_MIN_CHARS || trimmed.length > PASSWORD_MAX_CHARS) {
+      setResetError('新密码长度需在 12-72 位之间');
+      return;
+    }
+    if (passwordExceedsBcryptLimit(trimmed)) {
+      setResetError('密码按 UTF-8 计不能超过 72 字节');
       return;
     }
     if (trimmed !== confirmPassword.trim()) {
@@ -359,12 +365,12 @@ export default function AdminUsers() {
         }>
         <p className="mb-4 text-sm" style={adminTextSecondary}>
           为 <span className="font-medium" style={adminText}>{resetTarget?.name}</span>
-          （{resetTarget?.email}）设置新密码。重置后该用户的登录状态会立即失效。
+          （{resetTarget?.email}）设置新密码。12-72 位，且按 UTF-8 计不超过 72 字节。重置后该用户的登录状态会立即失效。
         </p>
         <div className="space-y-4">
           <div>
             <label htmlFor="reset-new-password" className="mb-1.5 block text-xs" style={adminTextMuted}>
-              新密码（12-100 位）
+              新密码（12-72 位）
             </label>
             <input
               id="reset-new-password"
