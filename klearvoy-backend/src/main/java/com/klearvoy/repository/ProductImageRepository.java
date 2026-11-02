@@ -2,6 +2,8 @@ package com.klearvoy.repository;
 
 import com.klearvoy.entity.ProductImage;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -24,4 +26,13 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, Long
 
     /** 删除某产品的全部图片（改产品时重建；测试用的 create-drop 不生成 CASCADE，须显式删）。 */
     void deleteByProductId(Long productId);
+
+    /**
+     * 其它产品仍保存的图片路径，含已软删除、尚未彻底清除的产品。
+     *
+     * <p>不按 {@code deleted_at} 过滤：回收站里的产品 30 天内还要能恢复，它的图不能先被删掉。
+     * 调用方用与删除 OSS 相同的规则把路径收成对象键后再比较——这里原样返回，避免两套规范化。
+     */
+    @Query("SELECT i.imagePath FROM ProductImage i WHERE i.product.id <> :productId")
+    List<String> findImagePathsByProductIdNot(@Param("productId") Long productId);
 }

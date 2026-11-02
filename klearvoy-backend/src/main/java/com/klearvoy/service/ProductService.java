@@ -37,16 +37,19 @@ import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.service.translation.ProductTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ProductService {
@@ -413,9 +416,8 @@ public class ProductService {
         // 新维度的关联行也要跟着复制，否则"复制产品"会静默丢掉类目/风格以外的材质·表面处理·变体。
         replaceMaterials(saved, productMaterialRepository.findByProductIdOrderBySortOrderAsc(source.getId())
                 .stream().map(row -> row.getMaterial().getCode()).toList());
-        // ⚠️ 复制件与原产品**共享同一批 OSS 对象**（只复制路径，不复制文件）。
-        // 这是既有行为（旧列时代也是这样）。代价：purge 任一产品会删掉共享图片，
-        // 另一个产品的图随之失效。若要彻底解决，需在复制时把对象真拷贝一份（成本高，暂不做）。
+        // 复制件与原产品共享同一批 OSS 对象（只复制路径，不复制文件）。不做 OSS 真拷贝。
+        // purge 时若其它产品的 product_images 规范化后仍引用同一 key，会跳过删除，见 purgeProduct。
         replaceImages(saved, productImageRepository
                 .findByProductIdOrderByIsCoverDescSortOrderAsc(source.getId())
                 .stream().map(ProductImage::getImagePath).toList(), null);
@@ -570,9 +572,15 @@ public class ProductService {
 
     /**
      * **立即物理清除**（回收站里的「彻底删除」）。唯一会真正丢数据 + 删 OSS 对象的入口。
+     * {@link ProductPurgeService} 的定时清理也走这里，不另写一套删除。
      *
-     * <p>顺序不能反：**先**把 OSS key 收集好，**再**删 DB 行——行删掉之后就取不到
-     * {@code product_images.image_path} 了，那些对象会永久残留。
+     * <p>顺序不能反：**先**把 OSS key 收集好、并读完其它产品仍在用的路径，**再**删 DB 行——
+     * 行删掉之后就取不到 {@code product_images.image_path} 了。其它产品是否仍引用，
+     * 用与删除相同的 {@link #toObjectKey} 比较（含已软删除、尚未清除的产品：它们 30 天内还要恢复）。
+     *
+     * <p>复制产品与原产品共用 OSS 对象（只复制路径，不做真拷贝）。某个 key 规范化后仍出现在
+     * 其它产品的 {@code product_images} 里就跳过该对象。两边同时 purge 时各自都能看见对方，
+     * 于是都跳过——最坏留下孤儿对象，不会把还在用的图删掉。
      *
      * <p>子行（翻译/变体/材质/表面处理/图片）靠 V24 起的 {@code ON DELETE CASCADE} 跟随；
      * 为兼容测试环境的 H2（{@code ddl-auto} 不生成 CASCADE），仍显式删除，保证 prod/test 一致。
@@ -585,6 +593,8 @@ public class ProductService {
             throw new BusinessException("只能彻底清除回收站中的产品，请先删除");
         }
         List<String> keys = collectImageObjectKeys(id);
+        // 删行之前读。不依赖批量删除是否已 flush；本产品自己的行由查询排除，不算「仍被引用」。
+        Set<String> referencedByOthers = keys.isEmpty() ? Set.of() : objectKeysReferencedByOthers(id);
 
         translationRepository.deleteByProductId(id);
         productVariantRepository.deleteByProductId(id);
@@ -593,11 +603,35 @@ public class ProductService {
         productImageRepository.deleteByProductId(id);
         productRepository.deleteById(id);
 
-        for (String key : keys) {
+        List<String> skipped = new ArrayList<>();
+        for (String key : new LinkedHashSet<>(keys)) {
+            if (referencedByOthers.contains(key)) {
+                skipped.add(key);
+                continue;
+            }
             ossCleanupService.afterCommitDelete(key);
+        }
+        if (!skipped.isEmpty()) {
+            log.info("彻底清除产品 id={} 时，{} 个 OSS 对象仍被其它产品的 product_images 引用，已跳过删除：{}",
+                    id, skipped.size(), skipped);
         }
         logService.logAfterCommit("PURGE", "PRODUCT", id, product.getCompanyCode(),
                 "彻底清除产品：" + product.getCompanyCode() + " (ID: " + id + ")");
+    }
+
+    /**
+     * 其它产品 {@code product_images} 里出现过的对象键（已规范化）。
+     * 路径原样取出后走 {@link #toObjectKey}，与即将删除的 key 同一套规则。
+     */
+    private Set<String> objectKeysReferencedByOthers(Long productId) {
+        Set<String> referenced = new HashSet<>();
+        for (String path : productImageRepository.findImagePathsByProductIdNot(productId)) {
+            String key = toObjectKey(path);
+            if (key != null) {
+                referenced.add(key);
+            }
+        }
+        return referenced;
     }
 
     /**
@@ -619,8 +653,21 @@ public class ProductService {
     }
 
     private void addObjectKey(List<String> keys, String reference) {
+        String key = toObjectKey(reference);
+        if (key != null) {
+            keys.add(key);
+        }
+    }
+
+    /**
+     * 把 {@code product_images.image_path} 收成 OSS 对象键。
+     *
+     * <p>完整 URL 去掉 scheme 与 host，只留路径；相对路径只 trim。没有路径则返回 null。
+     * 删除与「是否仍被引用」必须走同一函数，否则同一对象的 URL 和相对路径会被当成两个键。
+     */
+    private static String toObjectKey(String reference) {
         if (reference == null || reference.isBlank()) {
-            return;
+            return null;
         }
         String ref = reference.trim();
         int scheme = ref.indexOf("://");
@@ -628,9 +675,7 @@ public class ProductService {
             int slash = ref.indexOf('/', scheme + 3);
             ref = slash >= 0 ? ref.substring(slash + 1) : "";
         }
-        if (!ref.isEmpty()) {
-            keys.add(ref);
-        }
+        return ref.isEmpty() ? null : ref;
     }
 
     /**
