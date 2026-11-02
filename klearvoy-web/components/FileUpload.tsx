@@ -62,6 +62,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // 已创建但尚未回收的 Blob URL 台账。卸载清理**必须**直接遍历它：
+  // 旧写法在 cleanup 里调 `setFiles(prev => { ...revoke... })`，而卸载后 React 会丢弃这次更新、
+  // 连 updater 都不会执行 —— 预览图 URL 整批泄漏。台账由 `createPreview` 写入、`handleRemove`
+  // 与卸载清理同步删除，state 只负责渲染，不再兼任"资源登记表"。
+  const previewsRef = useRef<string[]>([]);
 
   useImperativeHandle(ref, () => ({
     uploadFiles: async () => {
@@ -79,38 +84,35 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     }
   }));
 
-  // 组件卸载时清理所有 Blob URL，防止内存泄漏
+  // 组件卸载时清理所有 Blob URL，防止内存泄漏。
+  // 从 ref 台账里读（而不是从 state）：卸载后 state 的 updater 不会执行，见 previewsRef 注释。
   useEffect(() => {
+    const previews = previewsRef;
     return () => {
-      setFiles(prev => {
-        prev.forEach(f => {
-          if (f.preview) URL.revokeObjectURL(f.preview);
-        });
-        return prev;
-      });
+      for (const url of previews.current) URL.revokeObjectURL(url);
+      previews.current = [];
     };
   }, []);
 
   const validateFile = (file: File): string | null => {
-    const acceptedTypes = accept.split(',').map(t => t.trim());
-    const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
+    const acceptedTypes = accept.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+    const fileExtension = '.' + (file.name.split('.').pop()?.toLowerCase() ?? '');
     const fileMimeType = file.type.toLowerCase();
 
-    let isValidType = false;
-    for (const type of acceptedTypes) {
-      if (type === 'image/*' && fileMimeType.startsWith('image/')) {
-        isValidType = true;
-        break;
+    // ⚠️ **前端校验不是安全边界**：MIME/扩展名都由客户端自己报，改个文件名就能绕过。
+    // 真正的类型判定必须由后端按文件内容（magic bytes）判定；这里只做"别让用户白传"的早失败。
+    // 匹配口径收紧为**精确白名单**：
+    // - `image/*` / `video/*` → 仅前缀匹配（`accept` 里允许的通配形式）；
+    // - 以 `.` 开头 → 精确扩展名（不再用 `includes` 做子串匹配，那会把 `.pdf` 放行成 `x.pdf.exe` 之外的各种畸形名）；
+    // - 其余 → 精确 MIME（例如 `application/pdf`）。
+    const isValidType = acceptedTypes.some((type) => {
+      if (type.endsWith('/*')) {
+        const prefix = type.slice(0, type.indexOf('/') + 1);
+        return fileMimeType.startsWith(prefix);
       }
-      if (type === 'video/*' && fileMimeType.startsWith('video/')) {
-        isValidType = true;
-        break;
-      }
-      if (type === fileExtension || fileMimeType.includes(fileExtension.replace('.', ''))) {
-        isValidType = true;
-        break;
-      }
-    }
+      if (type.startsWith('.')) return type === fileExtension;
+      return type === fileMimeType;
+    });
 
     if (!isValidType) {
       return `${t('upload.invalidType')}: ${fileExtension}`;
@@ -125,7 +127,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
   const createPreview = (file: File): string => {
     if (file.type.startsWith('image/')) {
-      return URL.createObjectURL(file);
+      const url = URL.createObjectURL(file);
+      previewsRef.current.push(url);
+      return url;
     }
     return '';
   };
@@ -201,11 +205,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
           : f
       ));
 
-      const successfulFiles: UploadedFile[] = files
-        .filter(f => f.status === 'success')
-        .map(f => ({ url: f.url, id: f.id }));
-      successfulFiles.push({ id: result.id, url, fileUrl: url, originalName: result.originalName });
-      onUploadSuccess?.(successfulFiles);
+      // ⚠️ 回调只报**本次上传成功的这一个文件**（append 语义由调用方负责）。
+      // 旧写法用闭包里的 `files` 过滤已成功项再追加，有两个问题：① 闭包是旧的（上传前快照），
+      // 连续上传时列表对不上；② 每次回调都重发整份累积列表，调用方再 append 一次就会重复。
+      const uploaded: UploadedFile = { id: result.id, url, fileUrl: url, originalName: result.originalName };
+      onUploadSuccess?.([uploaded]);
 
       return { id: result.id, url, fileUrl: url, originalName: result.originalName };
 
@@ -250,21 +254,30 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   };
 
   const handleRemove = async (uid: string, fileId?: number) => {
+    const target = files.find(f => f.uid === uid);
     if (fileId) {
       try {
         await apiClient.deleteFile(fileId);
       } catch (error) {
+        // A2：服务端删除失败时**不能**把条目从 UI 移走 —— 服务端还留着这个文件，
+        // 而界面上它已经"消失"：用户以为删掉了，产品却仍引用着它（且再也点不到删除入口）。
+        // 保留条目、标成错误态，并把原因交给调用方展示。
         console.error('Failed to delete file from server:', error);
+        const reason = error instanceof Error && error.message ? error.message : '';
+        const message = `删除文件失败${reason ? `：${reason}` : '，请稍后重试'}`;
+        setFiles(prev => prev.map(f => f.uid === uid ? { ...f, status: 'error' as const, error: message } : f));
+        onUploadError?.(message);
+        return;
       }
     }
 
-    setFiles(prev => {
-      const removed = prev.find(f => f.uid === uid);
-      if (removed?.preview) {
-        URL.revokeObjectURL(removed.preview);
-      }
-      return prev.filter(f => f.uid !== uid);
-    });
+    // 同步维护 Blob URL 台账：先从 ref 里摘掉并回收，再更新 state。
+    if (target?.preview) {
+      const index = previewsRef.current.indexOf(target.preview);
+      if (index >= 0) previewsRef.current.splice(index, 1);
+      URL.revokeObjectURL(target.preview);
+    }
+    setFiles(prev => prev.filter(f => f.uid !== uid));
   };
 
   const handleRetry = (fileItem: FileItem) => {

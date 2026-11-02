@@ -3,6 +3,7 @@
 import { useState, useRef, type ReactNode } from 'react';
 import { apiClient, type FileResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 import { InlineError, ListLoading } from '@/components/admin/ListState';
@@ -31,7 +32,8 @@ const TYPE_ICONS: Record<string, string> = {
 };
 
 export default function AdminFiles() {
-  const [successMsg, setSuccessMsg] = useState('');
+  // 默认 2s；上传/取链接这类需要用户读的长文案按 4s 传（见 setSuccessMsg 的替换点）。
+  const { message: successMsg, show: showMsg } = useFlashMessage();
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -59,8 +61,7 @@ export default function AdminFiles() {
     if (!confirm(`确定删除 ${f.originalName}？`)) return;
     try {
       await apiClient.deleteFile(f.id);
-      setSuccessMsg('文件已删除');
-      setTimeout(() => setSuccessMsg(''), 2000);
+      showMsg('文件已删除');
       fetchFiles();
     } catch { setError('删除失败'); }
   };
@@ -83,8 +84,7 @@ export default function AdminFiles() {
         window.open(r.data.url, '_blank', 'noopener,noreferrer');
         if (r.data.presigned) {
           const mins = Math.round((r.data.expiresInSeconds ?? 0) / 60);
-          setSuccessMsg(`已生成限时下载链接（${mins} 分钟内有效）`);
-          setTimeout(() => setSuccessMsg(''), 4000);
+          showMsg(`已生成限时下载链接（${mins} 分钟内有效）`, 4000);
         }
       } else {
         setError('获取下载链接失败');
@@ -113,8 +113,7 @@ export default function AdminFiles() {
     setUploading(true); setError('');
     try {
       await apiClient.uploadFile(pendingFile, 'document', undefined, undefined, markSensitive);
-      setSuccessMsg(markSensitive ? '敏感文档已上传（存私有区，仅可生成限时链接）' : '文档已上传');
-      setTimeout(() => setSuccessMsg(''), 4000);
+      showMsg(markSensitive ? '敏感文档已上传（存私有区，仅可生成限时链接）' : '文档已上传', 4000);
       setPendingFile(null);
       setMarkSensitive(false);
       if (uploadRef.current) uploadRef.current.value = '';

@@ -110,7 +110,21 @@ export default function AdminProducts() {
     return n;
   });
 
-  const handleBatchDelete = async () => { setBatchDeleting(true); setShowBatchConfirm(false); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); const n = selectedIds.size; setSelectedIds(new Set()); setPage(0); reload(); showMsg(`已将 ${n} 个产品移入回收站`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
+  const handleBatchDelete = async () => {
+    setBatchDeleting(true); setShowBatchConfirm(false);
+    try {
+      const res = await apiClient.batchDeleteProducts(Array.from(selectedIds));
+      // 后端返回 `{ deletedCount, missingIds }`（`ProductController.BatchDeleteResponse`）。
+      // `deletedCount` 才是真正删掉的条数；旧写法拿 `selectedIds.size` 当删除数，遇到
+      // 并发删除 / 重复提交（id 已不在库里）会报出偏大的数字。`missingIds` 不能静默：
+      // 有缺失就明确说出"几个没找到"，否则用户以为整批都成功了。
+      // `data` 缺省时（旧版本后端 / 响应被代理改写）退回选中数，避免把"没拿到结果"显示成 0。
+      const deleted = res.data?.deletedCount ?? selectedIds.size;
+      const missing = res.data?.missingIds?.length ?? 0;
+      setSelectedIds(new Set()); setPage(0); reload();
+      showMsg(missing > 0 ? `${deleted} 个已删除，${missing} 个未找到` : `已将 ${deleted} 个产品移入回收站`);
+    } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); }
+  };
 
   const openDeleted = () => { setShowDeleted(true); setPage(0); setSelectedIds(new Set()); setShowDeleteConfirm(null); setShowPurgeConfirm(null); };
   const closeDeleted = () => { setShowDeleted(false); setPage(0); setSelectedIds(new Set()); setShowPurgeConfirm(null); };
@@ -183,7 +197,9 @@ export default function AdminProducts() {
           <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
         <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setSelectedIds(new Set()); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
-          <option value="all">全部分类</option>
+          {/* 这个下拉的选项来自 `materials`（见上方取数），筛的也是材质 code——文案必须跟着说材质。
+              「全部分类」会让人以为按产品类目筛（类目是列表里另一列），选完发现结果对不上。 */}
+          <option value="all">全部材质</option>
           {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
         </select>
         {/* 排序入口。sortBy/sortDir 一直都在取数里，但 ee17650 那次「简化逻辑」重构把唯一的 UI

@@ -9,7 +9,11 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (token: string | null, user: UserResponse) => void;
-  logout: () => void;
+  /**
+   * 退出登录。**返回 Promise**：内部要先 `await` 后端登出（撤销会话），再清本地凭据。
+   * 调用方在跳转前必须 await —— 否则跳转可能抢在清理之前发生（见 admin/layout.tsx）。
+   */
+  logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
   isLoading: boolean;
 }
