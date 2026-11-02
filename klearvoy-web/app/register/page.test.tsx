@@ -12,6 +12,8 @@ import RegisterPage from './page';
  * - 五个必填字段各自的错误 key；
  * - 密码长度 / 两次一致性 / 邮箱格式三条规则；
  * - 校验不过时**绝不发起请求**，通过时提交的 name/email/company 已 trim()。
+ *
+ * 密码长度与后端 `RegisterRequest` 的 `@Size(min = 12)` 对齐：11 位拦截，12 位才提交。
  */
 
 const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
@@ -60,15 +62,15 @@ describe('RegisterPage 表单校验', () => {
     expect(registerApiMock).not.toHaveBeenCalled();
   });
 
-  it('密码短于 6 位 → passwordTooShort', async () => {
+  it('密码 11 位 → passwordTooShort，且不发起请求', async () => {
     const user = userEvent.setup();
     render(<RegisterPage />);
 
     await user.type(nameInput(), 'John');
     await user.type(companyInput(), 'Acme');
     await user.type(emailInput(), 'john@acme.com');
-    await user.type(passwordInput(), '12345');
-    await user.type(confirmInput(), '12345');
+    await user.type(passwordInput(), '12345678901');
+    await user.type(confirmInput(), '12345678901');
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.passwordTooShort');
@@ -82,8 +84,8 @@ describe('RegisterPage 表单校验', () => {
     await user.type(nameInput(), 'John');
     await user.type(companyInput(), 'Acme');
     await user.type(emailInput(), 'john@acme.com');
-    await user.type(passwordInput(), '123456');
-    await user.type(confirmInput(), '654321');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '210987654321');
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.passwordMismatch');
@@ -97,15 +99,15 @@ describe('RegisterPage 表单校验', () => {
     await user.type(nameInput(), 'John');
     await user.type(companyInput(), 'Acme');
     await user.type(emailInput(), 'bad');
-    await user.type(passwordInput(), 'secret');
-    await user.type(confirmInput(), 'secret');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
     expect(registerApiMock).not.toHaveBeenCalled();
   });
 
-  it('通过校验 → 调 apiClient.register，name/email/company 已 trim()', async () => {
+  it('恰好 12 位通过校验 → 调 apiClient.register，name/email/company 已 trim()', async () => {
     registerApiMock.mockResolvedValue({ success: true });
     const user = userEvent.setup();
     render(<RegisterPage />);
@@ -113,13 +115,18 @@ describe('RegisterPage 表单校验', () => {
     await user.type(nameInput(), ' John ');
     await user.type(companyInput(), ' Acme ');
     await user.type(emailInput(), ' john@acme.com ');
-    await user.type(passwordInput(), 'secret');
-    await user.type(confirmInput(), 'secret');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
     await user.click(submitBtn());
 
     await waitFor(() => expect(registerApiMock).toHaveBeenCalledTimes(1));
     expect(registerApiMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'John', email: 'john@acme.com', company: 'Acme' }),
+      expect.objectContaining({
+        name: 'John',
+        email: 'john@acme.com',
+        company: 'Acme',
+        password: '123456789012',
+      }),
     );
   });
 });
