@@ -2256,7 +2256,7 @@ export interface components {
             role?: string;
         };
         UserStatusRequest: {
-            enabled?: boolean;
+            enabled: boolean;
         };
     };
     responses: never;
