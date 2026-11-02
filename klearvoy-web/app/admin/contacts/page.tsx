@@ -5,12 +5,25 @@ import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { XMark } from '@/components/icons';
 
-/** 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。 */
-async function loadContacts(): Promise<ContactResponse[]> {
-  const r = await apiClient.getContacts(0, 100);
+const PAGE_SIZE = 20;
+
+/** 当前页的联系记录形状（取数走 lib/useAdminFetch：effect 里不再直接 setState）。 */
+interface ContactsPage {
+  contacts: ContactResponse[];
+  totalPages: number;
+  totalElements: number;
+}
+
+/** 分页取数：此前固定 `getContacts(0, 100)`，第 101 条起在后台静默不可见。 */
+async function loadContacts(page: number): Promise<ContactsPage> {
+  const r = await apiClient.getContacts(page, PAGE_SIZE);
   if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
-  const d = r.data as { content?: ContactResponse[] } | ContactResponse[];
-  return Array.isArray(d) ? d : d.content && Array.isArray(d.content) ? d.content : [];
+  const d = r.data as { content?: ContactResponse[]; totalPages?: number; totalElements?: number };
+  return {
+    contacts: d.content && Array.isArray(d.content) ? d.content : [],
+    totalPages: d.totalPages ?? 0,
+    totalElements: d.totalElements ?? 0,
+  };
 }
 
 /**
@@ -30,17 +43,35 @@ export default function AdminContacts() {
   const [showModal, setShowModal] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [page, setPage] = useState(0);
 
   const { data, loading, error, setError, reload: fetchContacts } = useAdminFetch(
-    loadContacts,
-    [],
+    () => loadContacts(page),
+    [page],
     '获取列表失败',
   );
-  const contacts = data ?? [];
+  const contacts = data?.contacts ?? [];
+  const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
 
   const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  const openDetail = async (c: ContactResponse) => { setSelected(c); setReplyText(c.adminReply || ''); setShowModal(true); if (c.status === 'PENDING') { try { await apiClient.updateContact(c.id, { status: 'PROCESSING' }); fetchContacts(); } catch { console.error('Failed to auto-update contact status:', c.id); } } };
+  const openDetail = async (c: ContactResponse) => {
+    setSelected(c);
+    setReplyText(c.adminReply || '');
+    setShowModal(true);
+    if (c.status !== 'PENDING') return;
+    try {
+      const res = await apiClient.updateContact(c.id, { status: 'PROCESSING' });
+      // 以服务端返回的最新对象为准。否则弹窗仍持有 PENDING 快照：用户不改状态下拉
+      // 直接点保存，会把刚自动置为 PROCESSING 的记录又退回 PENDING。
+      const updated = res.success ? res.data : undefined;
+      if (updated) {
+        setSelected(prev => (prev && prev.id === c.id ? updated : prev));
+      }
+      fetchContacts();
+    } catch { console.error('Failed to auto-update contact status:', c.id); }
+  };
   const handleUpdate = async (status: string) => {
     if (!selected) return;
     try { await apiClient.updateContact(selected.id, { status, adminReply: replyText }); fetchContacts(); setShowModal(false); showMsg('更新成功'); } catch { setError('更新失败'); }
@@ -64,7 +95,7 @@ export default function AdminContacts() {
       <div className="admin-card p-6">
         <div className="flex gap-2 mb-6 justify-between items-center flex-wrap">
         <div className="flex gap-2">
-          {[{ k: 'all', l: '全部' }, { k: 'PENDING', l: '待处理' }, { k: 'COMPLETED', l: '已完成' }].map(t => <button key={t.k} onClick={() => setFilterStatus(t.k)} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l} ({t.k === 'all' ? contacts.length : contacts.filter(c => c.status === t.k).length})</button>)}
+          {[{ k: 'all', l: '全部' }, { k: 'PENDING', l: '待处理' }, { k: 'PROCESSING', l: '处理中' }, { k: 'COMPLETED', l: '已完成' }].map(t => <button key={t.k} onClick={() => setFilterStatus(t.k)} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l} ({t.k === 'all' ? totalElements : contacts.filter(c => c.status === t.k).length})</button>)}
         </div>
         <button onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL || ''}/api/contacts/export`, '_blank')} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
         </div>
@@ -80,6 +111,15 @@ export default function AdminContacts() {
               </tr>
             );})}</tbody>
           </table></div>}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
+            <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页 · 共 {totalElements} 条</span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
+              <button type="button" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal */}

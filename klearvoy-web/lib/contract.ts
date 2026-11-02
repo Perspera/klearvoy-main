@@ -159,8 +159,11 @@ export type ProductImageItem = Contract<Schemas['ProductImageResponse'], 'imageP
  * 声明成必填 `number` 就是**假声明**，故只保留"键可能在"，取值一律 `?? null` 兜底。
  *
  * ⚠️ **T03 聚合字段**：`category`/`style`（可空 ManyToOne）、`materials`/`finishes`（SPU 级多对多）、
- * `variants`（SKU 层）、`productImages`（复活的 `product_images` 结构化图）。它们恒为数组/对象，
- * 故列为必填并在本地重包。
+ * `variants`（SKU 层）、`productImages`（复活的 `product_images` 结构化图）。其中 `materials`/
+ * `finishes`/`productImages` 恒为数组，故列为必填并在本地重包。
+ * **`variants` 例外**：历史零变体数据（以及后端「创建零变体」校验上线前写入的行）可能让响应
+ * 直接省略该键；类型必须如实说"可选"，取值一律 `product.variants ?? []`——把它写成必填是假声明，
+ * 运行时一旦缺失就是详情页崩溃。
  *
  * ⚠️ `category`/`style` 是**可空** ManyToOne（无类目/风格系列时后端序列化成 null）。契约里写成
  * `{"type":"null","$ref":…}`，但 `openapi-typescript` 遇到"`type` 与 `$ref` 并存"会**丢掉 null**、
@@ -195,7 +198,11 @@ export type ProductItem = Omit<
   style?: ProductStyleItem;
   materials: ProductMaterialItem[];
   finishes: ProductFinishItem[];
-  variants: ProductVariantItem[];
+  /**
+   * SKU 变体。**契约里可选、运行时也可能缺失**（见上方 T03 注释），故不补必填。
+   * 所有消费方必须写成 `product.variants ?? []`。
+   */
+  variants?: ProductVariantItem[];
   productImages: ProductImageItem[];
 };
 

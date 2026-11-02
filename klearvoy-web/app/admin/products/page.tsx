@@ -30,6 +30,7 @@ export default function AdminProducts() {
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [showBatchConfirm, setShowBatchConfirm] = useState(false);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
   // 排序：状态存的是白名单**键**（`newest` / `code`），字段名由 lib/products-query 解析。
   // 那份枚举是「只能按最新/编码排、名称在翻译表里排不了」这条口径的唯一登记处，
@@ -71,6 +72,10 @@ export default function AdminProducts() {
   const products = aligned?.products ?? [];
   const totalPages = aligned?.totalPages ?? 0;
   const totalElements = aligned?.totalElements ?? 0;
+  // 已选集合里不属于**当前页**的数量：跨页残留会让批量删除的范围超出用户眼前所见。
+  // 下面的翻页 / 搜索 / 筛选 / 视图切换都会清空 selectedIds；这里仍如实统计，
+  // 用于批量确认框把「选了多少、范围是否跨页」讲清楚。
+  const offPageCount = Array.from(selectedIds).filter(id => !products.some(p => p.id === id)).length;
 
   // 材质下拉的选项：失败就静默留空（与旧行为一致，不因为下拉取不到而打断列表）。
   // setState 在 .then 回调里（不是 effect 同步体），因此无需 disable。
@@ -94,8 +99,9 @@ export default function AdminProducts() {
 
   const showMsg = (msg: string) => { setSuccessMsg(msg); setTimeout(() => setSuccessMsg(''), 2000); };
 
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setPage(0); };
-  const handlePageChange = (next: number) => setPage(next);
+  // 翻页 / 搜索 / 筛选会换掉整页内容：先清空跨页选中，避免批量删除动到用户已看不见的行。
+  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setSelectedIds(new Set()); setPage(0); };
+  const handlePageChange = (next: number) => { setSelectedIds(new Set()); setPage(next); };
 
   const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? new Set(products.map(p => p.id!)) : new Set());
   const handleSelectOne = (id: number, checked: boolean) => setSelectedIds(prev => {
@@ -104,7 +110,7 @@ export default function AdminProducts() {
     return n;
   });
 
-  const handleBatchDelete = async () => { setBatchDeleting(true); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); const n = selectedIds.size; setSelectedIds(new Set()); setPage(0); reload(); showMsg(`已将 ${n} 个产品移入回收站`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
+  const handleBatchDelete = async () => { setBatchDeleting(true); setShowBatchConfirm(false); try { await apiClient.batchDeleteProducts(Array.from(selectedIds)); const n = selectedIds.size; setSelectedIds(new Set()); setPage(0); reload(); showMsg(`已将 ${n} 个产品移入回收站`); } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); } };
 
   const openDeleted = () => { setShowDeleted(true); setPage(0); setSelectedIds(new Set()); setShowDeleteConfirm(null); setShowPurgeConfirm(null); };
   const closeDeleted = () => { setShowDeleted(false); setPage(0); setSelectedIds(new Set()); setShowPurgeConfirm(null); };
@@ -176,7 +182,7 @@ export default function AdminProducts() {
           <MagnifyingGlass size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2" style={sm} />
           <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
         </div>
-        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setSelectedIds(new Set()); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           <option value="all">全部分类</option>
           {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
         </select>
@@ -185,18 +191,18 @@ export default function AdminProducts() {
             任何差别，因为列表压根没有排序按钮。选项直接来自 PRODUCT_SORT_OPTIONS（见文件头的
             import）：历史 UI 上那个「名称」键（nameCn）已经没有对应字段了（产品名在
             translations 里），恢复它只会被后端静默回退成 createdAt。 */}
-        <select value={sortValue} onChange={e => { setSortValue(e.target.value); setPage(0); }} aria-label="排序" className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
+        <select value={sortValue} onChange={e => { setSortValue(e.target.value); setSelectedIds(new Set()); setPage(0); }} aria-label="排序" className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
           {PRODUCT_SORT_OPTIONS.map(option => (
             <option key={option.value} value={option.value}>{SORT_LABELS[option.value] ?? option.value}</option>
           ))}
         </select>
         <button type="submit" className="px-5 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>搜索</button>
-        {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); setPage(0); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}
+        {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); setSelectedIds(new Set()); setPage(0); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}
       </form>}
 
       {/* Batch bar */}
       {!showDeleted && selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={handleBatchDelete} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
+        <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={() => setShowBatchConfirm(true)} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
       )}
 
       {/* Table */}
@@ -248,6 +254,19 @@ export default function AdminProducts() {
           </div>
         )}
       </div>
+
+      {/* Batch delete modal：把「选了多少、范围是否跨页」说清楚，避免误删看不见的行 */}
+      {showBatchConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowBatchConfirm(false)}>
+          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold mb-2" style={s}>确认批量删除</h3>
+            <p className="text-sm mb-6" style={ss}>
+              已选 {selectedIds.size} 个产品{offPageCount > 0 ? `，其中 ${offPageCount} 个不在当前页（跨页选择）` : '（均在当前页）'}。删除后进入回收站，可以恢复。
+            </p>
+            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowBatchConfirm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={handleBatchDelete} disabled={batchDeleting} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: '#ef4444', color: '#fff' }}>{batchDeleting ? '删除中...' : '确认删除'}</button></div>
+          </div>
+        </div>
+      )}
 
       {/* Delete modal */}
       {showDeleteConfirm !== null && (
