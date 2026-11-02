@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { apiClient, type UserResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import { PASSWORD_MAX_CHARS, PASSWORD_MIN_CHARS, passwordExceedsBcryptLimit } from '@/lib/password-policy';
 import {
   adminErrorStyle,
@@ -16,7 +17,7 @@ import AdminDialog from '@/components/admin/AdminDialog';
 import { MagnifyingGlass } from '@/components/icons';
 
 export default function AdminUsers() {
-  const [successMsg, setSuccessMsg] = useState('');
+  const { message: successMsg, show: showSuccess } = useFlashMessage();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -36,14 +37,21 @@ export default function AdminUsers() {
   // 而这条链路的终点是用户登不进来，且注册页对他们明示承诺过要审核。
   // 刻意与列表取数分开：改审核状态后列表会 mutate 重取，这个计数也得跟着刷新，
   // 但不能因为"翻页/搜索"就重新拉一次（那是两件不同的事）。
-  const { data: pendingData, reload: reloadPending } = useAdminFetch(
+  const {
+    data: pendingData,
+    error: pendingError,
+    reload: reloadPending,
+  } = useAdminFetch(
     async () => {
       const res = await apiClient.getPendingUserCount();
-      if (!res.success || res.data === undefined) return { count: 0 };
+      // C8：失败必须**抛**，不能静默折成 0 —— 那会让徽标无声消失，管理员以为"没人待审核"。
+      // 抛错后 useAdminFetch 只在成功时覆盖 data（见 lib/useAdminFetch.ts），所以已取到的
+      // 旧计数会保留下来；下面的 `pendingError` 负责把"这次没取到"说出来。
+      if (!res.success || res.data === undefined) throw new Error(res.message || '获取待审核数量失败');
       return { count: res.data };
     },
     [],
-    '',
+    '获取待审核数量失败',
   );
   const pendingCount = pendingData?.count ?? 0;
 
@@ -82,11 +90,6 @@ export default function AdminUsers() {
     }, 300);
     return () => clearTimeout(t);
   }, [search]);
-
-  const showSuccess = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(''), 2000);
-  };
 
   const toggleStatus = async (user: UserResponse) => {
     try {
@@ -211,6 +214,21 @@ export default function AdminUsers() {
         <div className="flex items-center gap-2">
           {/* OP-127：待审核徽标。注册页对用户明示承诺"1 个工作日内审核"，
               这里就是兑现承诺的唯一接口 —— 数字为 0 时显示绿色，非 0 时高亮。 */}
+          {/* C8：计数取数失败时不能把整个入口藏掉（旧行为会静默变 0、徽标无声消失）。
+              失败态给一个可重试的红色提示；已取到的旧计数仍由下面那个徽标照常显示。 */}
+          {pendingError && (
+            <button
+              onClick={reloadPending}
+              className="px-3 py-2 rounded-2xl text-xs font-medium cursor-pointer"
+              title={pendingError}
+              style={{
+                background: 'rgba(239,68,68,0.10)',
+                color: '#ef4444',
+                border: '1px solid rgba(239,68,68,0.35)',
+              }}>
+              待审核数获取失败 · 重试
+            </button>
+          )}
           {pendingCount > 0 && (
             <button
               onClick={() => {

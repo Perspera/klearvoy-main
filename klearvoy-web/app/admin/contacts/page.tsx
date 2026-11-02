@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import { XMark } from '@/components/icons';
 
 const PAGE_SIZE = 20;
@@ -38,7 +39,7 @@ async function loadContacts(page: number): Promise<ContactsPage> {
 const STATUS_FALLBACK = 'PENDING';
 
 export default function AdminContacts() {
-  const [successMsg, setSuccessMsg] = useState('');
+  const { message: successMsg, show: showMsg } = useFlashMessage();
   const [selected, setSelected] = useState<ContactResponse | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -54,7 +55,6 @@ export default function AdminContacts() {
   const totalPages = data?.totalPages ?? 0;
   const totalElements = data?.totalElements ?? 0;
 
-  const showMsg = (m: string) => { setSuccessMsg(m); setTimeout(() => setSuccessMsg(''), 2000); };
 
   const openDetail = async (c: ContactResponse) => {
     setSelected(c);

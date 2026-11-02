@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { apiClient, type SettingItem } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
 
 const GROUP_LABELS: Record<string, string> = {
@@ -30,7 +31,7 @@ const READ_ONLY_NOTES: Record<string, string> = {
 const GROUP_ORDER = ['SITE', 'UPLOAD', 'SECURITY'];
 
 export default function AdminSettings() {
-  const [successMsg, setSuccessMsg] = useState('');
+  const { message: successMsg, show: showSuccess } = useFlashMessage();
   const [activeGroup, setActiveGroup] = useState('SITE');
   const [saving, setSaving] = useState(false);
 
@@ -84,8 +85,7 @@ export default function AdminSettings() {
         }
       }
       if (Object.keys(changed).length === 0) {
-        setSuccessMsg('没有需要保存的更改');
-        setTimeout(() => setSuccessMsg(''), 2000);
+        showSuccess('没有需要保存的更改');
         setSaving(false);
         return;
       }
@@ -97,8 +97,7 @@ export default function AdminSettings() {
         // 然后清空草稿——编辑态随即回到新基线。
         mutate(() => updated);
         setDraft(null);
-        setSuccessMsg('设置已保存');
-        setTimeout(() => setSuccessMsg(''), 2000);
+        showSuccess('设置已保存');
       }
     } catch (e) {
       const message = e instanceof Error ? e.message.trim() : '';

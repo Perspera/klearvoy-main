@@ -244,4 +244,24 @@ describe('产品批量选择范围', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(batchDeleteProductsMock).toHaveBeenCalledWith([7]));
   });
+
+  it('批量删除按后端的 deletedCount / missingIds 提示，不把选中数当删除数', async () => {
+    getAdminProductsMock.mockResolvedValue(pageOfRows([
+      ACTIVE,
+      { id: 8, companyCode: 'KV-SECOND', status: '正常', translations: { zh: { name: '第二把拉手' } } },
+    ], 1));
+    // 后端返回：真正删掉 1 个，另 1 个 id 已不存在。旧版会拿 selectedIds.size（2）当删除数。
+    batchDeleteProductsMock.mockResolvedValue({
+      success: true,
+      data: { deletedCount: 1, missingIds: [8] },
+    });
+
+    await renderList();
+    fireEvent.click(document.querySelectorAll('input[type="checkbox"]')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    await waitFor(() => expect(screen.getByText('1 个已删除，1 个未找到')).toBeDefined());
+    expect(screen.queryByText('已将 2 个产品移入回收站')).toBeNull();
+  });
 });

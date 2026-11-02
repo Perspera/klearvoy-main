@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import ProductsClient from './ProductsClient';
 import ProductsSkeleton from './ProductsSkeleton';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
@@ -220,8 +221,9 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
       //
       // ⚠️ 后端**不按总页数收敛**页号：`QueryGuard.page()` 只做 `Math.max(page, 0)`（仅夹负数），
       // Spring Data 对越界页返回**空 content**、`number` 回显**请求值**。故 `?page=99` 会渲染成
-      // "Page 99 of M" + 空列表。取向**写死**：`page > totalPages` 时**不重定向、不 404**，
-      // 交由空态呈现（重定向会牵动 canonical / 爬虫，本批不做）。
+      // "Page 99 of M" + 空列表。**越界纠正放在 `ProductsContent`**（拿到 totalPages 之后、
+      // 在取数 try/catch 之外，redirect 的抛出不至于被 catch 吞掉）：有效页数 > 0 且越界时
+      // 重定向到末页（见 `correctedPageHref`）。
       page: typeof json.data.number === 'number' ? json.data.number + 1 : query.page,
     };
   } catch (err) {
@@ -229,6 +231,25 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
     console.error('Failed to fetch products:', message);
     return { ...empty, error: message };
   }
+}
+
+/**
+ * 越过末页的纠偏 URL：保留原查询串，只改 `page`（第 1 页省略参数，与 `ProductsClient` 的
+ * 分页链接同口径）。`page` 非法时走这条路径，其余筛选条件不能因为纠偏而丢。
+ */
+function correctedPageHref(
+  params: Record<string, string | string[] | undefined>,
+  page: number
+): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'page' || value === undefined) continue;
+    if (Array.isArray(value)) value.forEach((v) => qs.append(key, v));
+    else qs.append(key, value);
+  }
+  if (page > 1) qs.set('page', String(page));
+  const search = qs.toString();
+  return search === '' ? '/products' : `/products?${search}`;
 }
 
 /**
@@ -241,8 +262,19 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
  * 骨架挪进页面内之后：列表照样有骨架，而详情页头上没有边界、`notFound()` 能正常给出 404。
  * （详情页自己的 `app/products/[id]/loading.tsx` 同理已删除，否则那道边界又会罩住它。）
  */
-async function ProductsContent({ query }: { query: ProductQuery }) {
+async function ProductsContent({ query, rawParams }: {
+  query: ProductQuery;
+  rawParams: Record<string, string | string[] | undefined>;
+}) {
   const data = await getProductPageData(query);
+
+  // C10：`?page=99` 之后后端返回空 content、页号原样回显，页面会渲染「第 99 / M 页 + 空列表」。
+  // 拿到 totalPages 后把越界请求纠正到末页（重定向），让 URL 与内容重新一致。
+  // 守卫 `totalPages > 0`：完全无数据时 totalPages 为 0，不能往第 0 页跳。
+  // 注意：这里在取数的 try/catch **之外**——`redirect()` 靠抛异常实现，放进去会被 catch 吞成错误态。
+  if (data.error === undefined && data.totalPages > 0 && data.page > data.totalPages) {
+    redirect(correctedPageHref(rawParams, data.totalPages));
+  }
 
   return (
     <ProductsClient
@@ -284,7 +316,7 @@ export default async function ProductsPage({
 
   return (
     <Suspense fallback={<ProductsSkeleton />}>
-      <ProductsContent query={query} />
+      <ProductsContent query={query} rawParams={params} />
     </Suspense>
   );
 }

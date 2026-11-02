@@ -105,6 +105,11 @@ const ContactClient: React.FC = () => {
                   {infoIcon(MapPin)}
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 mb-1">{t('contact.factoryAddress')}</h3>
+                    {/* ⚠️ `dangerouslySetInnerHTML` 保留，但**只允许**受控的静态文案：
+                        源是 `i18n/locales/*.ts` 里的 `contact.address`（各语言手写、随发布走代码评审），
+                        其中只用到 `<br />` 换行；**不来自后台字典 / 系统设置 / 任何用户输入**，
+                        也没有读取 `settings` 的分支。若要改成后台可配，必须同时换成纯文本渲染
+                        （或先做 HTML 白名单），不能直接把这个入口接到可写数据上。 */}
                     <p className="text-sm text-zinc-500 leading-relaxed" dangerouslySetInnerHTML={{ __html: t('contact.address') }} />
                     <a href="https://maps.google.com/?q=Block+B+No.168+Yihe+Industrial+Zone+Lishui+Town+Nanhai+Foshan" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 transition-colors mt-2">{t('contact.viewOnMap')} &rarr;</a>
                   </div>
