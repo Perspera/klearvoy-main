@@ -8,10 +8,10 @@ interface LazyLoadProps {
   once?: boolean;
 }
 
-const LazyLoad: React.FC<LazyLoadProps> = ({ 
-  children, 
-  threshold = 0.1, 
-  once = true 
+const LazyLoad: React.FC<LazyLoadProps> = ({
+  children,
+  threshold = 0.1,
+  once = true
 }) => {
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
