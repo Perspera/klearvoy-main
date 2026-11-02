@@ -411,6 +411,53 @@ class GlobalExceptionHandlerTest {
                 "SQL 原文只应进日志，不能回给客户端");
     }
 
+    @Test
+    @DisplayName("公司编码唯一约束 → 产品编码已存在，而不是泛化的数据冲突")
+    void companyCodeUniqueViolationSaysCodeExists() {
+        assertCompanyCodeConflict(
+                "Duplicate entry 'LM-LONG-副本' for key 'uk_products_active_company_code'");
+        assertCompanyCodeConflict(
+                "Duplicate entry 'LM-LONG-副本' for key 'products.uk_products_active_company_code'");
+        assertCompanyCodeConflict(
+                "Duplicate entry 'OLD' for key 'company_code'");
+        assertCompanyCodeConflict(
+                "Unique index or primary key violation: \"PUBLIC.PRODUCTS(COMPANY_CODE NULLS FIRST) VALUES ( 'ABC' )\"");
+    }
+
+    @Test
+    @DisplayName("值里带 company_code、或别的唯一键，仍是泛化的数据冲突")
+    void otherUniqueViolationStaysGeneric() {
+        assertGenericConflict("Duplicate entry 'company_code' for key 'uk_materials_code'");
+        assertGenericConflict("Duplicate entry 'uk_products_active_company_code' for key 'uk_materials_code'");
+        assertGenericConflict("Duplicate entry 'AL' for key 'code'");
+        assertGenericConflict("Data truncation: Data too long for column 'company_code' at row 1");
+        assertGenericConflict(
+                "Cannot delete or update a parent row: a foreign key constraint fails (`db`.`product_translations`, CONSTRAINT `fk_pt_product`)");
+    }
+
+    private void assertCompanyCodeConflict(String sql) {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement", new RuntimeException(sql)),
+                request);
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("产品编码已存在", body.getMessage(), sql);
+        assertEquals("产品编码已存在", body.getDescription(), sql);
+        assertTrue(body.getMessage().contains("编码已存在"), sql);
+        assertFalse(body.getMessage().contains("数据冲突"), sql);
+        assertFalse(body.getMessage().contains("Duplicate"), sql);
+    }
+
+    private void assertGenericConflict(String sql) {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement", new RuntimeException(sql)),
+                request);
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals("数据冲突，可能存在关联数据无法删除", body.getMessage(), sql);
+    }
+
     // ==================== 限流 ====================
 
     @Test
