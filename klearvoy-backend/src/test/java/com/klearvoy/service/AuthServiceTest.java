@@ -250,6 +250,67 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("登录：UTF-8 超过 72 字节 → 在 authenticate 之前按错误口令记失败，不调用认证管理器")
+    void login_passwordOver72Utf8Bytes_recordsFailureWithoutAuthenticate() {
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+
+        LoginRequest ascii = new LoginRequest();
+        ascii.setEmail("a@example.com");
+        ascii.setPassword("a".repeat(73));
+        assertThrows(BadCredentialsException.class, () -> service().login(ascii));
+
+        LoginRequest cjk = new LoginRequest();
+        cjk.setEmail("  A@Example.com ");
+        // 25 个汉字 = 75 字节，字符数仍不到 72，Bean Validation 挡不住。
+        cjk.setPassword("密".repeat(25));
+        assertThrows(BadCredentialsException.class, () -> service().login(cjk));
+
+        verify(rateLimiter, times(2)).recordFailure("ip:unknown");
+        verify(rateLimiter, times(2)).recordFailure("account:a@example.com");
+        verifyNoInteractions(authenticationManager);
+    }
+
+    @Test
+    @DisplayName("登录：已锁定时超长口令仍是限流，不再记一次失败")
+    void login_lockedOut_overlongPasswordDoesNotRecordAnotherFailure() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("a@example.com");
+        req.setPassword("a".repeat(73));
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(60L);
+
+        assertThrows(RateLimitException.class, () -> service().login(req));
+
+        verify(rateLimiter, never()).recordFailure(anyString());
+        verifyNoInteractions(authenticationManager);
+    }
+
+    @Test
+    @DisplayName("登录：恰好 72 字节的正确口令仍走认证并成功")
+    void login_passwordExactly72Utf8Bytes_stillAuthenticates() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("a@example.com");
+        req.setPassword("a".repeat(72));
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+
+        User user = savedUser();
+        user.setEnabled(true);
+        Authentication auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(jwtUtils.generateTokenWithRole(eq(user), eq("USER"), eq(0L))).thenReturn("jwt-token");
+
+        LoginResponse resp = service().login(req);
+
+        assertEquals("jwt-token", resp.getAccessToken());
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertEquals("a".repeat(72), captor.getValue().getCredentials(),
+                "恰好 72 字节必须原样交给认证，不能被当成超限口令丢掉");
+        verify(rateLimiter).clear("ip:unknown");
+        verify(rateLimiter).clear("account:a@example.com");
+    }
+
+    @Test
     @DisplayName("登录成功：签发 token、清理两个维度的限流并记录日志")
     void login_success_issuesToken() {
         LoginRequest req = new LoginRequest();
