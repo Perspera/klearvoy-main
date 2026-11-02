@@ -203,6 +203,10 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     value: 'smoke-token',
     reason: 'admin-smoke.mjs 在非 LIVE 模式下注入的假 localStorage token（不访问真实 API）',
   },
+  {
+    value: 'correct-password',
+    reason: 'DisabledAccountLoginIntegrationTest 的集成测试登录口令夹具（不是生产口令）',
+  },
 ];
 const CREDENTIAL_VALUE_SET = new Set(CREDENTIAL_VALUE_ALLOWLIST.map((v) => v.value));
 
