@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost",
+      "url": "http://127.0.0.1:8080",
       "description": "Generated server url"
     }
   ],
@@ -124,37 +124,6 @@
         ]
       }
     },
-    "/api/admin/cases/{id}/restore": {
-      "post": {
-        "operationId": "restoreCase",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "case-controller"
-        ]
-      }
-    },
     "/api/admin/cases/{id}": {
       "delete": {
         "operationId": "deleteCase",
@@ -243,6 +212,37 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseCaseResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "case-controller"
+        ]
+      }
+    },
+    "/api/admin/cases/{id}/restore": {
+      "post": {
+        "operationId": "restoreCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
                 }
               }
             },
@@ -424,37 +424,6 @@
         ]
       }
     },
-    "/api/admin/news/{id}/restore": {
-      "post": {
-        "operationId": "restoreNews",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "news-controller"
-        ]
-      }
-    },
     "/api/admin/news/{id}": {
       "delete": {
         "operationId": "deleteNews",
@@ -554,6 +523,37 @@
         ]
       }
     },
+    "/api/admin/news/{id}/restore": {
+      "post": {
+        "operationId": "restoreNews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseVoid"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "news-controller"
+        ]
+      }
+    },
     "/api/admin/settings": {
       "get": {
         "operationId": "getSettings",
@@ -609,6 +609,73 @@
         },
         "tags": [
           "system-setting-controller"
+        ]
+      }
+    },
+    "/api/admin/translations/config": {
+      "get": {
+        "operationId": "getConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTranslationConfigResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
+        ]
+      },
+      "put": {
+        "operationId": "updateConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranslationConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTranslationConfigResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
+        ]
+      }
+    },
+    "/api/admin/translations/config/test": {
+      "post": {
+        "operationId": "testConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseTranslationConfigTestResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "translation-admin-controller"
         ]
       }
     },
@@ -3526,74 +3593,6 @@
           "surface-finish-controller"
         ]
       }
-    },
-    "/api/admin/translations/config": {
-      "get": {
-        "operationId": "getConfig",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseTranslationConfigResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "translation-admin-controller"
-        ]
-      },
-      "put": {
-        "operationId": "updateConfig",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TranslationConfigRequest"
-              }
-            }
-          },
-          "required": false
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseTranslationConfigResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "translation-admin-controller"
-        ]
-      }
-    },
-    "/api/admin/translations/config/test": {
-      "post": {
-        "operationId": "testConfig",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponseTranslationConfigTestResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "translation-admin-controller"
-        ]
-      }
     }
   },
   "components": {
@@ -4368,6 +4367,52 @@
           }
         }
       },
+      "ApiResponseTranslationConfigResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TranslationConfigResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiResponseTranslationConfigTestResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TranslationConfigTestResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseTranslationGenerationResponse": {
         "type": "object",
         "properties": {
@@ -4585,9 +4630,6 @@
             "format": "email",
             "maxLength": 200,
             "minLength": 0
-          },
-          "honeypotTriggered": {
-            "type": "boolean"
           },
           "message": {
             "type": "string",
@@ -6390,6 +6432,82 @@
           }
         }
       },
+      "TranslationConfigRequest": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "clearApiKey": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          }
+        }
+      },
+      "TranslationConfigResponse": {
+        "type": "object",
+        "properties": {
+          "activeProvider": {
+            "type": "string"
+          },
+          "apiKeyMasked": {
+            "type": "string"
+          },
+          "apiKeySource": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasApiKey": {
+            "type": "boolean"
+          },
+          "mockProvider": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "settingsFile": {
+            "type": "string"
+          },
+          "settingsFileExists": {
+            "type": "boolean"
+          },
+          "settingsFileWritable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TranslationConfigTestResponse": {
+        "type": "object",
+        "properties": {
+          "latencyMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
       "TranslationGenerationResponse": {
         "type": "object",
         "properties": {
@@ -6522,128 +6640,6 @@
         "properties": {
           "enabled": {
             "type": "boolean"
-          }
-        }
-      },
-      "TranslationConfigResponse": {
-        "type": "object",
-        "properties": {
-          "activeProvider": {
-            "type": "string"
-          },
-          "apiKeyMasked": {
-            "type": "string"
-          },
-          "apiKeySource": {
-            "type": "string"
-          },
-          "baseUrl": {
-            "type": "string"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "hasApiKey": {
-            "type": "boolean"
-          },
-          "mockProvider": {
-            "type": "boolean"
-          },
-          "model": {
-            "type": "string"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "settingsFile": {
-            "type": "string"
-          },
-          "settingsFileExists": {
-            "type": "boolean"
-          },
-          "settingsFileWritable": {
-            "type": "boolean"
-          }
-        }
-      },
-      "TranslationConfigRequest": {
-        "type": "object",
-        "properties": {
-          "apiKey": {
-            "type": "string"
-          },
-          "baseUrl": {
-            "type": "string"
-          },
-          "clearApiKey": {
-            "type": "boolean"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "model": {
-            "type": "string"
-          }
-        }
-      },
-      "TranslationConfigTestResponse": {
-        "type": "object",
-        "properties": {
-          "latencyMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "message": {
-            "type": "string"
-          },
-          "ok": {
-            "type": "boolean"
-          }
-        }
-      },
-      "ApiResponseTranslationConfigResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/TranslationConfigResponse"
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
-          }
-        }
-      },
-      "ApiResponseTranslationConfigTestResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/TranslationConfigTestResponse"
-          },
-          "description": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          },
-          "timestamp": {
-            "type": "string"
           }
         }
       }

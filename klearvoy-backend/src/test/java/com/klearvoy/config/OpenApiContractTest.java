@@ -16,13 +16,24 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.type.classreading.CachingMetadataReaderFactory;
 
 /**
  * OpenAPI 契约（OP-59）的**上下文级**回归测试。
@@ -35,6 +46,9 @@ import java.util.TreeSet;
  *   <li><b>契约能反映字段级改动</b>：OP-49 新增的 {@code version} 字段必须出现在
  *       {@code ProductUpdateRequest} 的 schema 里——这正是"前端类型靠手工同步"要消灭的漂移，
  *       如果它没进契约，这条链路就是假的安全感。</li>
+ *   <li><b>schema 属性名与实例字段双向一致</b>：派生 getter（例如
+ *       {@code ContactCreateRequest#isHoneypotTriggered()}）会被 Jackson 当成属性写进契约，
+ *       路径集合却完全不变。属性名必须等于实例字段名；{@code @JsonIgnore} 与 {@code static} 跳过。</li>
  * </ol>
  *
  * <p>数据源与 {@link PublicRateLimitIntegrationTest} 用同一组属性，以便复用同一个
@@ -298,6 +312,189 @@ class OpenApiContractTest {
                 "后端已暴露、但契约快照漏登记的路径（重拉 openapi.json）：" + missingInSnapshot);
         assertTrue(extraInSnapshot.isEmpty(),
                 "契约快照残留、后端已不存在的路径（快照过期）：" + extraInSnapshot);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    @DisplayName("schema 属性名与实例字段双向一致：多出的是派生 getter，少掉的是字段没进契约")
+    void contractSchemaPropertiesMatchInstanceFieldsBidirectional() throws Exception {
+        // 路径比对守不住这件事：isHoneypotTriggered() 不是字段，但 Jackson 会把它收成
+        // honeypotTriggered 写进 ContactCreateRequest。端点一个没变，前端类型却多出一个
+        // 客户端不该传、服务端也不该当入参的布尔值。
+        // 两侧都比：live 是 springdoc 此刻的产出，快照是 contract:gen 的唯一输入。
+        // 只改注解却忘了重拉快照时，live 已经绿、快照仍红。
+        String liveDoc = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<String> mismatches = new ArrayList<>();
+        mismatches.addAll(schemaFieldMismatches("live", liveDoc));
+        mismatches.addAll(schemaFieldMismatches("snapshot", readCommittedSnapshot()));
+        assertTrue(mismatches.isEmpty(),
+                "schema 属性名应与实例字段双向一致（已跳过 @JsonIgnore 与 static）。"
+                        + "契约多出=派生 getter 被当成了字段；字段未进契约=schema 漏了属性：\n"
+                        + String.join("\n", mismatches));
+    }
+
+    /**
+     * 一个 schema 的属性名集合必须等于对应 dto 的实例字段名。
+     * {@code static} 与标了 {@link JsonIgnore} 的字段（含其 getter）不参与——它们本来就不会进契约。
+     * Spring Data 的 {@code Page*} / {@code PageableObject} / {@code SortObject} 属性来自框架接口的
+     * getter，不是本仓库的 dto 字段，不在这次比对里；对不上号、又不是这三类的 schema 直接算失败，
+     * 避免新类型被静默跳过。
+     */
+    private List<String> schemaFieldMismatches(String source, String docJson) throws Exception {
+        Map<String, Class<?>> classes = dtoClassesBySimpleName();
+        Map<String, Set<String>> schemas = schemaPropertyNames(docJson);
+        List<String> mismatches = new ArrayList<>();
+        Set<String> compared = new TreeSet<>();
+        for (String schemaName : new TreeSet<>(schemas.keySet())) {
+            Class<?> type = resolveDtoClass(schemaName, classes);
+            if (type == null) {
+                if (!isSpringDataSchema(schemaName)) {
+                    mismatches.add(source + " 无法对应到 dto 类的 schema：" + schemaName);
+                }
+                continue;
+            }
+            compared.add(schemaName);
+            Set<String> fields = instanceFieldNames(type);
+            Set<String> props = schemas.get(schemaName);
+            Set<String> extra = new TreeSet<>(props);
+            extra.removeAll(fields);
+            Set<String> missing = new TreeSet<>(fields);
+            missing.removeAll(props);
+            if (!extra.isEmpty() || !missing.isEmpty()) {
+                mismatches.add(source + " " + schemaName + "（" + type.getName() + "）"
+                        + (extra.isEmpty() ? "" : " 契约多出=" + extra)
+                        + (missing.isEmpty() ? "" : " 字段未进契约=" + missing));
+            }
+        }
+        if (!compared.contains("ContactCreateRequest")) {
+            mismatches.add(source + " ContactCreateRequest 没有参与属性比对（扫描或命名对不上）");
+        }
+        if (compared.size() < classes.size()) {
+            mismatches.add(source + " 比对到的 schema 少于 dto 类数量："
+                    + compared.size() + " < " + classes.size());
+        }
+        return mismatches;
+    }
+
+    /** schema 名 → 属性名。没有 properties 的当成空集，这样“类有字段、契约一个属性都没写”也会红。 */
+    private static Map<String, Set<String>> schemaPropertyNames(String docJson) throws Exception {
+        JsonNode schemas = new ObjectMapper().readTree(docJson).path("components").path("schemas");
+        Map<String, Set<String>> out = new LinkedHashMap<>();
+        if (!schemas.isObject()) {
+            return out;
+        }
+        var it = schemas.fields();
+        while (it.hasNext()) {
+            var entry = it.next();
+            Set<String> names = new TreeSet<>();
+            JsonNode props = entry.getValue().path("properties");
+            if (props.isObject()) {
+                props.fieldNames().forEachRemaining(names::add);
+            }
+            out.put(entry.getKey(), names);
+        }
+        return out;
+    }
+
+    /**
+     * 简单名精确命中优先；否则取最长前缀（{@code ApiResponseProductResponse} → {@code ApiResponse}）。
+     * 前缀后面必须是大写，避免 {@code User} 误吞 {@code UserResponse} 这类尚未发生、但写短了就会发生的匹配。
+     */
+    private static Class<?> resolveDtoClass(String schemaName, Map<String, Class<?>> classes) {
+        Class<?> exact = classes.get(schemaName);
+        if (exact != null) {
+            return exact;
+        }
+        Class<?> best = null;
+        int bestLen = -1;
+        for (Map.Entry<String, Class<?>> entry : classes.entrySet()) {
+            String simple = entry.getKey();
+            if (schemaName.length() > simple.length()
+                    && schemaName.startsWith(simple)
+                    && Character.isUpperCase(schemaName.charAt(simple.length()))
+                    && simple.length() > bestLen) {
+                best = entry.getValue();
+                bestLen = simple.length();
+            }
+        }
+        return best;
+    }
+
+    /** springdoc 为 Spring Data 分页类型生成的 schema，属性不是本仓库 dto 的实例字段。 */
+    private static boolean isSpringDataSchema(String name) {
+        return "PageableObject".equals(name)
+                || "SortObject".equals(name)
+                || (name.startsWith("Page") && name.endsWith("Response"));
+    }
+
+    private static Set<String> instanceFieldNames(Class<?> type) {
+        Set<String> names = new TreeSet<>();
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || isJsonIgnored(current, field)) {
+                    continue;
+                }
+                names.add(field.getName());
+            }
+        }
+        return names;
+    }
+
+    /** 字段自身，或它的无参 get/is 访问器上标了 {@link JsonIgnore}，就不要求契约里出现这个名字。 */
+    private static boolean isJsonIgnored(Class<?> owner, Field field) {
+        if (field.getAnnotation(JsonIgnore.class) != null) {
+            return true;
+        }
+        String name = field.getName();
+        String suffix = name.isEmpty()
+                ? name
+                : Character.toUpperCase(name.charAt(0)) + name.substring(1);
+        for (String methodName : List.of("get" + suffix, "is" + suffix)) {
+            Method method = findNoArgMethod(owner, methodName);
+            if (method != null && method.getAnnotation(JsonIgnore.class) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Method findNoArgMethod(Class<?> type, String name) {
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.getName().equals(name) && method.getParameterCount() == 0) {
+                    return method;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** {@code com.klearvoy.dto} 下的具体类，按简单名索引（含 {@code SettingsResponse.SettingItem}）。 */
+    private static Map<String, Class<?>> dtoClassesBySimpleName() throws Exception {
+        PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        CachingMetadataReaderFactory factory = new CachingMetadataReaderFactory(resolver);
+        Map<String, Class<?>> classes = new LinkedHashMap<>();
+        for (Resource resource : resolver.getResources("classpath*:com/klearvoy/dto/**/*.class")) {
+            String className = factory.getMetadataReader(resource).getClassMetadata().getClassName();
+            if (className.endsWith(".package-info")) {
+                continue;
+            }
+            Class<?> type = Class.forName(className, false, OpenApiContractTest.class.getClassLoader());
+            if (type.isAnonymousClass() || type.isSynthetic() || type.getSimpleName().isEmpty()) {
+                continue;
+            }
+            Class<?> previous = classes.putIfAbsent(type.getSimpleName(), type);
+            if (previous != null && previous != type) {
+                throw new IllegalStateException("dto 简单名冲突，无法按 schema 名对应："
+                        + type.getName() + " vs " + previous.getName());
+            }
+        }
+        if (classes.isEmpty()) {
+            throw new IllegalStateException("没有扫到 com.klearvoy.dto 下的类");
+        }
+        return classes;
     }
 
     /** 从 OpenAPI 文档里取所有 `/api/` 开头的路径 key（排除 `/error` 等框架路径）。 */
