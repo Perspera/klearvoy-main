@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import SeriesProducts from './SeriesProducts';
+import { JsonLdScript } from '@/components/JsonLd';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { findSeriesByKey, productDisplayName, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
@@ -179,16 +180,8 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
-      {itemListJsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
-        />
-      )}
+      <JsonLdScript data={breadcrumbJsonLd} />
+      {itemListJsonLd && <JsonLdScript data={itemListJsonLd} />}
 
       <div className="min-h-dvh bg-white">
         <section className="bg-white">

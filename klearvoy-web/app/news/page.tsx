@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import NewsClient, { type NewsArticle } from './NewsClient';
+import { JsonLdScript } from '@/components/JsonLd';
 import NewsSkeleton from './NewsSkeleton';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
@@ -168,7 +169,7 @@ async function NewsContent({ query }: { query: NewsQuery }) {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }} />
+      <JsonLdScript data={collectionJsonLd} />
       <NewsClient
         articles={data.articles}
         totalElements={data.totalElements}

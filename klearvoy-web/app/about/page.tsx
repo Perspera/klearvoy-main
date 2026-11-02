@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import AboutClient from './AboutClient';
+import { JsonLdScript } from '@/components/JsonLd';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../shared-metadata';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
@@ -62,10 +63,7 @@ export default async function AboutPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
-      />
+      <JsonLdScript data={breadcrumbJsonLd} />
       <AboutClient />
     </>
   );

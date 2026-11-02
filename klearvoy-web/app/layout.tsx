@@ -7,6 +7,7 @@ import { Providers } from '../components/Providers';
 import { loadLocale } from '../i18n/loadLocale';
 import ClientLayout from '../components/ClientLayout';
 import GoogleAnalytics from '../components/GoogleAnalytics';
+import { JsonLdScript } from '../components/JsonLd';
 import { resolveLang, isRtl } from '../lib/lang';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
@@ -175,68 +176,62 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         */}
         {/* JSON-LD 结构化数据 */}
 
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'Organization',
-              '@id': `${SITE_URL}/#organization`,
-              name: 'Klearvoy',
-              url: SITE_URL,
-              logo: `${SITE_URL}/assets/images/hero/office-logo.png`,
-              description:
-                'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
-              foundingDate: '2010',
-              contactPoint: {
-                '@type': 'ContactPoint',
-                telephone: '+86-198-7859-9413',
-                contactType: 'sales',
-                email: 'info@klearvoy.com',
-                availableLanguage: ['English', 'Chinese'],
-              },
-              address: {
-                '@type': 'PostalAddress',
-                streetAddress: 'Block B, No.168, Yihe Industrial Zone, Lishui Town',
-                addressLocality: 'Foshan',
-                addressRegion: 'Guangdong',
-                addressCountry: 'CN',
-              },
-              sameAs: [
-                'https://www.linkedin.com/company/klearvoy',
-                'https://twitter.com/klearvoy',
-              ],
-              numberOfEmployees: {
-                '@type': 'QuantitativeValue',
-                minValue: 100,
-                maxValue: 500,
-              },
-            }),
+        <JsonLdScript
+          data={{
+            '@context': 'https://schema.org',
+            '@type': 'Organization',
+            '@id': `${SITE_URL}/#organization`,
+            name: 'Klearvoy',
+            url: SITE_URL,
+            logo: `${SITE_URL}/assets/images/hero/office-logo.png`,
+            description:
+              'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
+            foundingDate: '2010',
+            contactPoint: {
+              '@type': 'ContactPoint',
+              telephone: '+86-198-7859-9413',
+              contactType: 'sales',
+              email: 'info@klearvoy.com',
+              availableLanguage: ['English', 'Chinese'],
+            },
+            address: {
+              '@type': 'PostalAddress',
+              streetAddress: 'Block B, No.168, Yihe Industrial Zone, Lishui Town',
+              addressLocality: 'Foshan',
+              addressRegion: 'Guangdong',
+              addressCountry: 'CN',
+            },
+            sameAs: [
+              'https://www.linkedin.com/company/klearvoy',
+              'https://twitter.com/klearvoy',
+            ],
+            numberOfEmployees: {
+              '@type': 'QuantitativeValue',
+              minValue: 100,
+              maxValue: 500,
+            },
           }}
         />
 
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'WebSite',
-              '@id': `${SITE_URL}/#website`,
-              url: SITE_URL,
-              name: 'Klearvoy Hardware Furniture',
-              description:
-                'Professional hardware furniture solutions for commercial and residential spaces.',
-              publisher: { '@id': `${SITE_URL}/#organization` },
-              // OP-55：此前只写 ['en','zh']，与实际支持的 10 语言不符
-              inLanguage: [
-                'en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk',
-              ],
-              // 这里原本声明了一个 target 为 `${SITE_URL}/products?search={search_term_string}` 的
-              // SearchAction，但 /products 并不读 search 参数（只认 series / category，见
-              // app/products/page.tsx），站内也没有搜索接口——等于对外声明了一个不存在的能力。
-              // README 里同样写着不存在的"搜索 + 排序"，已一并更正。等 /products 真正支持
-              // search 参数（需要后端分页与该页状态机一起改）再恢复这段 potentialAction。
-            }),
+        <JsonLdScript
+          data={{
+            '@context': 'https://schema.org',
+            '@type': 'WebSite',
+            '@id': `${SITE_URL}/#website`,
+            url: SITE_URL,
+            name: 'Klearvoy Hardware Furniture',
+            description:
+              'Professional hardware furniture solutions for commercial and residential spaces.',
+            publisher: { '@id': `${SITE_URL}/#organization` },
+            // OP-55：此前只写 ['en','zh']，与实际支持的 10 语言不符
+            inLanguage: [
+              'en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk',
+            ],
+            // 这里原本声明了一个 target 为 `${SITE_URL}/products?search={search_term_string}` 的
+            // SearchAction，但 /products 并不读 search 参数（只认 series / category，见
+            // app/products/page.tsx），站内也没有搜索接口——等于对外声明了一个不存在的能力。
+            // README 里同样写着不存在的"搜索 + 排序"，已一并更正。等 /products 真正支持
+            // search 参数（需要后端分页与该页状态机一起改）再恢复这段 potentialAction。
           }}
         />
 
