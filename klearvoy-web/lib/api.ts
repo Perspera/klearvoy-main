@@ -987,9 +987,14 @@ class ApiClient {
 
   // ====== 用户管理 ======
 
-  async getUsers(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<UserResponse>>> {
+  /**
+   * @param status 审核状态。`pending` 只看待审核，`enabled` 只看已启用，省略为全部。
+   *               过滤在服务端完成；不要再对当前页的 `enabled` 做本地筛选。
+   */
+  async getUsers(page: number = 0, size: number = 20, search?: string, status?: 'pending' | 'enabled' | 'all'): Promise<ApiResponse<PageResponse<UserResponse>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (search) params.set('search', search);
+    if (status) params.set('status', status);
     const r = await this.request(`${API_BASE_URL}/api/admin/users?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
   }
