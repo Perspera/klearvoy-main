@@ -231,6 +231,23 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("口令超过 72 字节 → 与 Bean Validation 相同的 400 字段错误")
+    void passwordTooLongMapsToValidationError() {
+        request = new MockHttpServletRequest("POST", "/api/auth/register");
+
+        ResponseEntity<ApiResponse<Map<String, String>>> resp = handler.handlePasswordTooLong(
+                new PasswordTooLongException("password"), request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        ApiResponse<Map<String, String>> body = resp.getBody();
+        assertNotNull(body);
+        assertEquals(ErrorCode.VALIDATION_ERROR.getCode(), body.getMessage());
+        assertEquals(ErrorCode.VALIDATION_ERROR.getZh(), body.getDescription());
+        assertEquals("/api/auth/register", body.getPath());
+        assertEquals("PASSWORD_TOO_LONG", body.getData().get("password"));
+    }
+
+    @Test
     @DisplayName("ConstraintViolationException → 400 VALIDATION_ERROR（路径/查询参数校验）")
     void constraintViolationMapsTo400() {
         ResponseEntity<ApiResponse<Object>> resp = handler.handleConstraintViolation(
