@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.ProductVariant;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -17,7 +18,9 @@ import java.math.BigDecimal;
  * <p><b>可空性只看 DDL</b>（{@code product_variants}）：{@code variantCode}/{@code sizeText}/
  * {@code lengthMm}/{@code widthMm}/{@code heightMm}/{@code thicknessMm}/{@code installMethodCode}
  * 都是 {@code DEFAULT NULL}（标注可空）；{@code id}/{@code isDefault}/{@code needsReview}/
- * {@code sortOrder}/{@code version} 是 NOT NULL（不标）。
+ * {@code sortOrder}/{@code version} 是 NOT NULL（不标可空）。
+ * {@code needsReview}/{@code version} 另加 {@code NON_NULL}：公开读 {@code stripInternal}
+ * 把它们置 null 后键消失，管理端非空值仍序列化。
  */
 @Data
 @NoArgsConstructor
@@ -57,13 +60,15 @@ public class ProductVariantResponse {
     /** 是否默认变体。NOT NULL。 */
     private Boolean isDefault;
 
-    /** 规格解析不确定/需人工复核。NOT NULL。 */
+    /** 规格解析不确定/需人工复核。库内 NOT NULL；公开读会被抹掉。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean needsReview;
 
     /** 展示顺序。NOT NULL。 */
     private Integer sortOrder;
 
-    /** 乐观锁版本号。NOT NULL。 */
+    /** 乐观锁版本号。库内 NOT NULL；公开读会被抹掉。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /** 由实体映射。 */

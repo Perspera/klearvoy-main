@@ -139,7 +139,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     Page<Product> findPublishedByMaterial(@Param("material") String material, Pageable pageable);
 
     /**
-     * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码 + 尚宏堂型号。
+     * 关键字搜索（**公开口径**）：命中**所有语言**的**已校对**名称 + 公司编码。
+     * <b>不</b>按尚宏堂型号 {@code shtModel} 命中——那是内部对账字段，不能当公开检索键。
      *
      * <p>名称已迁到 {@code product_translations}（一个产品每语言一行），故用 EXISTS 子查询
      * 命中任意语言的 {@code name}——访客用任意语言都能搜到产品（主理人拍板：搜索命中所有语言）。
@@ -151,8 +152,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * draft 当成了"存在性探针"（B11 回归：EXISTS 缺 reviewStatus 条件）。写法与
      * {@code SeriesRepository#findBySlugOrTranslationName} 保持一致（全限定枚举字面量）。
      *
-     * <p>{@code companyCode} 与 {@code shtModel} 那两支**不带**该条件：编码/型号不在翻译表里，
-     * 没有校对状态可言。
+     * <p>{@code companyCode} 那一支**不带**该条件：编码不在翻译表里，没有校对状态可言。
+     * 公开查询不再包含 {@code shtModel}（内部对账字段）。
      *
      * <p><b>被谁调用</b>：{@code ProductService#searchProducts(..., ProductSearchScope.PUBLIC)}——
      * 公开搜索端点 {@code GET /api/products?search=} 与 {@code GET /api/products/search}。
@@ -164,12 +165,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      *
      * <p><b>发布态（R-02）</b>：公开搜索也加 {@code AND p.status = '正常'}——「已下架的产品搜不到」
      * 必须与「列表里没有」同口径，否则搜索变成绕过发布态的旁路（把停用品名字一搜就出来，
-     * 字段虽然被置 null，记录本身仍曝光）。{@code OR} 那三支**整体加括号**再 AND：不加括号
-     * 会让 {@code status} 只约束最后一支，另两支照旧命中停用品——这是本条最容易写错的地方。
+     * 字段虽然被置 null，记录本身仍曝光）。{@code OR} 的两支（编码 / 已校对译文）**整体加括号**再 AND：不加括号
+     * 会让 {@code status} 只约束最后一支，编码支照旧命中停用品——这是本条最容易写错的地方。
      *
-     * <p><b>与 {@link #searchByKeywordIncludingDrafts} 的差异现在有且只有两处</b>：
-     * ① EXISTS 里的 {@code reviewStatus = REVIEWED}；② 本条的 {@code status = '正常'}。
-     * 除这两处外必须逐字相同（日后改一条忘另一条，正是要避免的漂移）。
+     * <p><b>与 {@link #searchByKeywordIncludingDrafts} 的差异现在有且只有三处</b>：
+     * ① EXISTS 里的 {@code reviewStatus = REVIEWED}；② 本条的 {@code status = '正常'}；
+     * ③ 本条<b>没有</b> {@code p.shtModel LIKE}（公开搜索不按供应商型号命中，管理端保留）。
+     * 除这三处外必须逐字相同（日后改一条忘另一条，正是要避免的漂移）。
      *
      * <p>ESCAPE 配合服务层转义（OP-44）：%/_ 按字面量匹配，防 `%%%` 全表扫描放大。
      * 转义符用 {@code '!'} 而非反斜杠——后者在 H2 上不可用（详见 {@code LikePattern} 类注释）。
@@ -177,7 +179,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"
             + " WHERE (p.companyCode LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
-            + " OR p.shtModel LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
             + " OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "            WHERE t.product = p"
             + "              AND t.name LIKE CONCAT('%', :keyword, '%') ESCAPE '!'"
@@ -189,11 +190,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     /**
      * 关键字搜索（**管理/运营口径**）：命中**所有语言**的名称 + 公司编码 + 尚宏堂型号，**含 draft 译文**。
      *
-     * <p>与 {@link #searchByKeyword} 的差异**必须仅有这两处**：① 本条没有 EXISTS 里的
+     * <p>与 {@link #searchByKeyword} 的差异**必须仅有这三处**：① 本条没有 EXISTS 里的
      * {@code AND t.reviewStatus = ...REVIEWED}（含 draft）；② 本条没有 {@code AND p.status = '正常'}
-     * （含停用/测试中记录——运营要把它们改回正常，就得先搜得到）。除此之外逐字相同。
+     * （含停用/测试中记录——运营要把它们改回正常，就得先搜得到）；③ 本条<b>保留</b>
+     * {@code p.shtModel LIKE}（管理端/导出仍可按供应商型号检索）。除此之外逐字相同。
      *
-     * <p>软删除<b>不是</b>这两处差异之一：两条都带 {@code AND p.deletedAt IS NULL}。
+     * <p>软删除<b>不是</b>这三处差异之一：两条都带 {@code AND p.deletedAt IS NULL}。
      * 已删记录只从回收站进入，不从后台搜索或 CSV 导出回来。OR 的三支必须整体加括号，
      * 否则 {@code deletedAt} 只约束最后一支，按编码或型号搜索仍会命中已删行。
      *
@@ -357,9 +359,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 的置 null，那是第二层）。与 reviewed 条件不是一回事：reviewed 管"这条译文能不能用"，
      * status 管"这条产品能不能出现"。
      *
-     * <p>管理/运营口径见 {@link #searchByMultiFiltersIncludingDrafts}：两条**逐字相同，
-     * 差异仅有这两处**——① 本条 EXISTS 里的 {@code AND t.reviewStatus = ...REVIEWED}；
-     * ② 本条末尾的 {@code AND p.status = '正常'}。不可互换。
+     * <p>管理/运营口径见 {@link #searchByMultiFiltersIncludingDrafts}：两条的差异<b>仅有这三处</b>
+     * ——① 本条 EXISTS 里的 {@code AND t.reviewStatus = ...REVIEWED}；
+     * ② 本条末尾的 {@code AND p.status = '正常'}；③ 本条<b>没有</b> {@code p.shtModel LIKE}
+     * （公开搜索不按供应商型号命中）。不可互换。
      *
      * <p>{@code materialCodes} / {@code finishCodes} / {@code installCodes} 传 {@code null}
      * 表示不按该维度过滤（传空集合语义由调用方保证为"不过滤"，即传 null）；{@code sizeMin} /
@@ -375,7 +378,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p"
             + " WHERE (:search IS NULL"
             + "          OR p.companyCode LIKE CONCAT('%', :search, '%') ESCAPE '!'"
-            + "          OR p.shtModel LIKE CONCAT('%', :search, '%') ESCAPE '!'"
             + "          OR EXISTS (SELECT 1 FROM ProductTranslation t"
             + "                     WHERE t.product = p"
             + "                       AND t.name LIKE CONCAT('%', :search, '%') ESCAPE '!'"
@@ -415,11 +417,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                        Pageable pageable);
 
     /**
-     * **多维筛选（管理/运营口径）**：与 {@link #searchByMultiFilters} **逐字相同，差异仅有这两处**
+     * **多维筛选（管理/运营口径）**：与 {@link #searchByMultiFilters} 的差异<b>仅有这三处</b>
      * ——① 本条 EXISTS 里**没有** {@code AND t.reviewStatus = ...REVIEWED}；
      * ② 本条**没有**末尾的 {@code AND p.status = '正常'}（含停用 / 测试中的记录：运营要把它们
-     * 改回正常，就得先在后台列表里看得见）。差异**必须仅有这两处**，否则"拆分"就悄悄引入了
-     * 第三个变量（日后改一条忘另一条）。{@code AND p.deletedAt IS NULL} 两条都有。
+     * 改回正常，就得先在后台列表里看得见）；③ 本条<b>保留</b> {@code p.shtModel LIKE}
+     * （管理端仍可按供应商型号筛选）。除此之外逐字相同。
+     * {@code AND p.deletedAt IS NULL} 两条都有。
      *
      * <p><b>为什么不能与 {@link #searchByMultiFilters} 互换</b>：互换 = 公开多维筛选命中 draft →
      * 访客能用只存在于草稿里的词搜出产品（B11 回归）；同时访客会看到停用 / 测试中的产品（R-02

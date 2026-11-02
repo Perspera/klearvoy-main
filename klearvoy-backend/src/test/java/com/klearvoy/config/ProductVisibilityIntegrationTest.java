@@ -152,8 +152,8 @@ class ProductVisibilityIntegrationTest {
     @DisplayName("公开组合搜索（search + category）：OR 三支外层的括号与 status 同时生效（searchByFilters）")
     void publicCombinationSearchExcludesUnpublished() {
         // 这一条专门钉 searchByKeyword / searchByFilters 里最易写错的地方：status 谓词必须 AND 在
-        // "companyCode OR shtModel OR EXISTS(译文)" **整组**之外。少写一层括号时 status 只约束最后一支，
-        // 另两支照旧命中停用品——单看"发布态能搜到"是发现不了的。
+        // "companyCode OR EXISTS(译文)" **整组**之外（公开关键字不再含 shtModel）。少写一层括号时
+        // status 只约束最后一支，另一支照旧命中停用品——单看"发布态能搜到"是发现不了的。
         List<Long> ids = publicIds("/api/products?search=" + TOKEN + "&category=" + MATERIAL + "&size=200");
         assertTrue(ids.contains(published), "发布态产品必须命中组合搜索，实际 ids=" + ids);
         assertNotContains(ids, testing, "测试中");

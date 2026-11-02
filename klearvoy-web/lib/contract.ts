@@ -110,10 +110,15 @@ export type ProductFinishItem = Omit<
   translations: Record<string, SurfaceFinishTranslationEntry>;
 };
 
-/** SKU 变体（`ProductResponse.variants[]`，维度 = 规格 × 安装方式）。 */
+/**
+ * SKU 变体（`ProductResponse.variants[]`，维度 = 规格 × 安装方式）。
+ *
+ * `needsReview` / `version` 不补必填：公开读由 `stripInternal` 抹掉（键不出现），
+ * 管理端响应仍会带上。补成必填会让前台类型假装这两个内部字段一定在。
+ */
 export type ProductVariantItem = Contract<
   Schemas['ProductVariantResponse'],
-  'id' | 'isDefault' | 'needsReview' | 'sortOrder' | 'version'
+  'id' | 'isDefault' | 'sortOrder'
 >;
 
 /**
