@@ -26,6 +26,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -247,6 +248,26 @@ public class AuthServiceTest {
 
         verify(rateLimiter).recordFailure("ip:unknown");
         verify(rateLimiter).recordFailure("account:a@example.com");
+    }
+
+    @Test
+    @DisplayName("未启用账号：DisabledException 与错误口令一样计入锁定，并改抛 BadCredentialsException")
+    void login_disabledAccount_countsAsBadCredentials() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("  A@Example.com ");
+        req.setPassword("the-real-password");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new DisabledException("User is disabled"));
+
+        BadCredentialsException ex = assertThrows(BadCredentialsException.class, () -> service().login(req));
+
+        assertFalse(ex.getMessage().toLowerCase(java.util.Locale.ROOT).contains("disabled"),
+                "异常信息不得带出未启用");
+        verify(rateLimiter).recordFailure("ip:unknown");
+        verify(rateLimiter).recordFailure("account:a@example.com");
+        verify(rateLimiter, never()).clear(anyString());
+        verifyNoInteractions(jwtUtils);
     }
 
     @Test
