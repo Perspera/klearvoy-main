@@ -254,6 +254,26 @@
         ]
       }
     },
+    "/api/admin/health/readiness": {
+      "get": {
+        "operationId": "adminReadiness",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMapStringObject"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "public-health-controller"
+        ]
+      }
+    },
     "/api/admin/logs": {
       "get": {
         "operationId": "getLogs",
