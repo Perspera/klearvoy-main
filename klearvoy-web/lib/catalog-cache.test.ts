@@ -37,6 +37,7 @@ const SERIES = [
 describe('catalog 模块级缓存', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('首次失败不进缓存：再次调用会重新发请求', async () => {
@@ -72,6 +73,21 @@ describe('catalog 模块级缓存', () => {
 
     // 没有失效入口时，缓存成功后在整个标签页生命周期内都不会再发请求
     invalidateCatalogCache();
+    await fetchSeries();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('成功缓存超过 TTL 后自动失效：不必等显式 invalidate', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue(okEnvelope(SERIES));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchSeries } = await loadCatalog();
+    await fetchSeries();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 60s TTL：过期后再调用必须能拿到新数据（旧实现在整个标签页生命周期内复用同一份）。
+    vi.advanceTimersByTime(61_000);
     await fetchSeries();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

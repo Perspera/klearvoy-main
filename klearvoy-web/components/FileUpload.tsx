@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, useEffect } from 'react';
+import React, { useState, useRef, useCallback, forwardRef, useImperativeHandle, useEffect, useId } from 'react';
 import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
@@ -45,7 +45,22 @@ export interface UploadedFile {
 }
 
 export interface FileUploadRef {
-  uploadFiles: () => Promise<UploadedFile[]>;
+  /**
+   * 上传全部「待上传」文件。
+   * 有文件失败时**不抛错**，而是把失败清单一起返回——调用方（ProductForm）据此阻断提交，
+   * 避免"图片没传上去，产品却提示保存成功"。
+   */
+  uploadFiles: () => Promise<UploadFilesResult>;
+}
+
+export interface UploadFailure {
+  fileName: string;
+  message: string;
+}
+
+export interface UploadFilesResult {
+  uploaded: UploadedFile[];
+  failed: UploadFailure[];
 }
 
 const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
@@ -67,22 +82,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   // 连 updater 都不会执行 —— 预览图 URL 整批泄漏。台账由 `createPreview` 写入、`handleRemove`
   // 与卸载清理同步删除，state 只负责渲染，不再兼任"资源登记表"。
   const previewsRef = useRef<string[]>([]);
-
-  useImperativeHandle(ref, () => ({
-    uploadFiles: async () => {
-      const pendingFiles = files.filter(f => f.status === 'pending' && f.file);
-      const results: UploadedFile[] = [];
-
-      for (const fileItem of pendingFiles) {
-        const result = await uploadFile(fileItem);
-        if (result) {
-          results.push(result);
-        }
-      }
-
-      return results;
-    }
-  }));
+  // 文件列表的同步镜像。`handleFiles` 需要「当前已有几张」来判断 maxFiles，
+  // 而闭包读到的 `files` 是本次渲染的快照：连续两次选择/拖入时第二次会拿到旧值、
+  // 越过上限。这里改为读 ref，并在 setFiles 后同步写入。
+  const filesRef = useRef<FileItem[]>([]);
+  const inputId = useId();
 
   // 组件卸载时清理所有 Blob URL，防止内存泄漏。
   // 从 ref 台账里读（而不是从 state）：卸载后 state 的 updater 不会执行，见 previewsRef 注释。
@@ -94,7 +98,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     };
   }, []);
 
-  const validateFile = (file: File): string | null => {
+  const validateFile = useCallback((file: File): string | null => {
     const acceptedTypes = accept.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
     const fileExtension = '.' + (file.name.split('.').pop()?.toLowerCase() ?? '');
     const fileMimeType = file.type.toLowerCase();
@@ -123,58 +127,18 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     }
 
     return null;
-  };
+  }, [accept, maxSize, t]);
 
-  const createPreview = (file: File): string => {
+  const createPreview = useCallback((file: File): string => {
     if (file.type.startsWith('image/')) {
       const url = URL.createObjectURL(file);
       previewsRef.current.push(url);
       return url;
     }
     return '';
-  };
+  }, []);
 
-  const handleFiles = useCallback(async (selectedFiles: FileList | null) => {
-    if (!selectedFiles) return;
-
-    const newFiles: FileItem[] = [];
-
-    // 用 `for...of` 遍历（`FileList` 可迭代，`lib` 里有 `dom.iterable`）：按下标取会得到
-    // `File | undefined`，而这里每一条都必须存在——循环形态本身就消掉了那个不存在的情形。
-    for (const file of Array.from(selectedFiles)) {
-      if (files.length + newFiles.length >= maxFiles) {
-        onUploadError?.(`${t('upload.maxFiles')} ${maxFiles} ${t('upload.files')}`);
-        break;
-      }
-
-      const error = validateFile(file);
-      if (error) {
-        onUploadError?.(error);
-        continue;
-      }
-
-      const fileItem: FileItem = {
-        uid: nextUid(),
-        file,
-        preview: createPreview(file),
-        progress: 0,
-        status: 'pending',
-        fileName: file.name,
-      };
-
-      newFiles.push(fileItem);
-    }
-
-    setFiles(prev => [...prev, ...newFiles]);
-
-    if (autoUpload) {
-      for (const fileItem of newFiles) {
-        await uploadFile(fileItem);
-      }
-    }
-  }, [files.length, maxFiles, autoUpload, onUploadError]);
-
-  const uploadFile = async (fileItem: FileItem) => {
+  const uploadFile = useCallback(async (fileItem: FileItem) => {
     if (!fileItem.file) return null;
 
     setFiles(prev => prev.map(f =>
@@ -224,7 +188,81 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       onUploadError?.(errorMessage);
       return null;
     }
-  };
+  }, [businessType, businessId, onUploadSuccess, onUploadError, t]);
+
+  useImperativeHandle(ref, () => ({
+    uploadFiles: async () => {
+      // 先取一份快照：`filesRef` 会在每次上传的 setState 重渲染后被 effect 覆盖，
+      // 循环里再读它就分不清"刚传成功的"和"本来就失败的"。
+      const snapshot = filesRef.current;
+      const pendingFiles = snapshot.filter(f => f.status === 'pending' && f.file);
+      const uploaded: UploadedFile[] = [];
+      const failed: UploadFailure[] = [];
+
+      // 本次没打算传、但同样不能放行的条目：此前重试仍失败的，以及仍在传的。
+      // 漏掉它们，保存请求就会带着"缺图"的地址跑掉，而界面已跳到成功页。
+      for (const fileItem of snapshot) {
+        if (fileItem.status === 'error') {
+          failed.push({ fileName: fileItem.fileName ?? '', message: fileItem.error || '上传失败' });
+        } else if (fileItem.status === 'uploading') {
+          failed.push({ fileName: fileItem.fileName ?? '', message: '上传尚未完成' });
+        }
+      }
+
+      for (const fileItem of pendingFiles) {
+        const result = await uploadFile(fileItem);
+        if (result) {
+          uploaded.push(result);
+        } else {
+          failed.push({ fileName: fileItem.fileName ?? '', message: '上传失败' });
+        }
+      }
+
+      return { uploaded, failed };
+    }
+  }), [uploadFile]);
+
+  const handleFiles = useCallback(async (selectedFiles: FileList | null) => {
+    if (!selectedFiles) return;
+
+    const newFiles: FileItem[] = [];
+
+    // 用 `for...of` 遍历（`FileList` 可迭代，`lib` 里有 `dom.iterable`）：按下标取会得到
+    // `File | undefined`，而这里每一条都必须存在——循环形态本身就消掉了那个不存在的情形。
+    for (const file of Array.from(selectedFiles)) {
+      if (filesRef.current.length + newFiles.length >= maxFiles) {
+        onUploadError?.(`${t('upload.maxFiles')} ${maxFiles} ${t('upload.files')}`);
+        break;
+      }
+
+      const error = validateFile(file);
+      if (error) {
+        onUploadError?.(error);
+        continue;
+      }
+
+      const fileItem: FileItem = {
+        uid: nextUid(),
+        file,
+        preview: createPreview(file),
+        progress: 0,
+        status: 'pending',
+        fileName: file.name,
+      };
+
+      newFiles.push(fileItem);
+    }
+
+    // 同步写镜像（不等 useEffect）：同一帧内再触发一次选择时，下一次判断能立刻看到本次新增。
+    filesRef.current = [...filesRef.current, ...newFiles];
+    setFiles(prev => [...prev, ...newFiles]);
+
+    if (autoUpload) {
+      for (const fileItem of newFiles) {
+        await uploadFile(fileItem);
+      }
+    }
+  }, [maxFiles, autoUpload, onUploadError, t, validateFile, createPreview, uploadFile]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -242,9 +280,8 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
     handleFiles(e.dataTransfer.files);
   };
 
-  const handleClick = () => {
-    fileInputRef.current?.click();
-  };
+  // 渲染用的 state 是唯一事实来源，镜像在每次渲染后跟上（handleFiles 里的同步写入负责消除同帧竞态）。
+  useEffect(() => { filesRef.current = files; }, [files]);
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     handleFiles(e.target.files);
@@ -286,8 +323,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
 
   return (
     <div className="w-full">
-      <div
-        className="border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all"
+      <label
+        htmlFor={inputId}
+        className="block border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all focus-within:ring-2 focus-within:ring-[var(--admin-cyan)]"
         style={{
           borderColor: isDragging ? 'rgba(6,214,240,0.5)' : 'var(--admin-border)',
           background: isDragging ? 'rgba(6,214,240,0.05)' : 'transparent',
@@ -295,15 +333,18 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        onClick={handleClick}
       >
+        {/* `sr-only` 而不是 `hidden`：`display:none` 的 input 无法聚焦，键盘用户就永远打不开选择框。
+            视觉隐藏 + 原生可聚焦，配合 label 的 `focus-within` 才有可见焦点环。 */}
         <input
+          id={inputId}
           ref={fileInputRef}
           type="file"
           accept={accept}
           multiple
+          aria-label={t('upload.clickToUpload')}
           onChange={handleFileInputChange}
-          className="hidden"
+          className="sr-only"
         />
 
         <div className="flex flex-col items-center gap-3">
@@ -323,11 +364,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
             </p>
           </div>
         </div>
-      </div>
+      </label>
 
       {files.length > 0 && (
         <div className="mt-4 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {files.map((file, _index) => (
+          {files.map((file) => (
             <div
               key={file.uid}
               className="relative group rounded-2xl overflow-hidden transition-shadow"
@@ -404,10 +445,11 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 )}
               </div>
 
-              <div className="absolute top-2 end-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute top-2 end-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                 {file.status === 'error' && (
                   <button
                     onClick={() => handleRetry(file)}
+                    aria-label={`${t('upload.retry')} ${file.fileName ?? ''}`}
                     className="p-1 text-white rounded-full transition-colors"
                     style={{ background: 'rgba(6,214,240,0.8)' }}
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
@@ -419,6 +461,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 )}
                 <button
                   onClick={() => handleRemove(file.uid, file.id)}
+                  aria-label={`${t('upload.delete')} ${file.fileName ?? ''}`}
                   className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
                   title={t('upload.delete')}
                 >

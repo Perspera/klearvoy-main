@@ -654,8 +654,22 @@ class ApiClient {
   }
 
   // Contact Form APIs
-  async getContacts(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<ContactResponse>>> {
-    const response = await this.request(`${API_BASE_URL}/api/contacts?page=${page}&size=${size}`, {
+  /**
+   * 联系记录分页。
+   *
+   * `status` 走后端**已有的子资源** `GET /api/contacts/status/{status}`：`/api/contacts`
+   * 本身不接受 `status` 查询参数，在前端对当前页做过滤会把"本页没有"显示成"全局没有"。
+   * 传 `undefined` 仍是全量列表。
+   */
+  async getContacts(
+    page: number = 0,
+    size: number = 20,
+    status?: string,
+  ): Promise<ApiResponse<PageResponse<ContactResponse>>> {
+    const base = status
+      ? `${API_BASE_URL}/api/contacts/status/${encodeURIComponent(status)}`
+      : `${API_BASE_URL}/api/contacts`;
+    const response = await this.request(`${base}?page=${page}&size=${size}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -930,6 +944,40 @@ class ApiClient {
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
     return `${API_BASE_URL}/api/products/export?${params.toString()}`;
+  }
+
+  /**
+   * 带鉴权把导出文件取成 blob。
+   *
+   * `window.open(url)` 不会带 Bearer 头，而导出端点是 ADMIN：本地鉴权模式下会直接
+   * 401 并开出一个空白标签页（没有任何可见提示）。统一走这里：
+   * Bearer 由 `getHeaders()` 补，Cookie 由 `request()` 的 `credentials: 'include'` 补。
+   */
+  private async downloadFile(url: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+    const response = await this.request(url, { method: 'GET', headers: this.getHeaders() });
+    if (!response.ok) {
+      // 错误体是统一的 ApiResponse JSON；解析失败也要给出可见文案（不能静默）。
+      const body = await response.json().catch(() => null) as { message?: string; code?: string } | null;
+      throw new ApiError(body?.message || '导出失败', response.status, body?.code);
+    }
+    // 文件名优先取后端 `Content-Disposition`（含 RFC 5987 的 filename*），否则用约定名。
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const matched = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+      ?? /filename=["']?([^"';]+)["']?/i.exec(disposition);
+    let filename = fallbackName;
+    if (matched?.[1]) {
+      const raw = matched[1].trim();
+      try { filename = decodeURIComponent(raw); } catch { filename = raw; }
+    }
+    return { blob: await response.blob(), filename };
+  }
+
+  downloadProductsCsv(search?: string, category?: string): Promise<{ blob: Blob; filename: string }> {
+    return this.downloadFile(this.getExportUrl(search, category), 'products.csv');
+  }
+
+  downloadContactsCsv(): Promise<{ blob: Blob; filename: string }> {
+    return this.downloadFile(`${API_BASE_URL}/api/contacts/export`, 'contacts.csv');
   }
 
   // ====== 字典管理 ======

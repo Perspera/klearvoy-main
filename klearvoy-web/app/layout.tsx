@@ -15,7 +15,10 @@ import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 // 死代码），全站实际渲染 Segoe UI/系统字体（OP-30）。next/font 自托管：无第三方请求、
 // 无布局抖动，构建期内联 font-display 与本地回退度量。
 const inter = Inter({
-  subsets: ['latin'],
+  // 站点实际支持 10 种语言（i18n/locales）。拉丁基本集之外，pl 需要 latin-ext，
+  // ru / uk / sr 需要 cyrillic；不加载这两组，这些语言的正文会整段掉到系统字体。
+  // zh / ar / he 的字符不在 Inter 的覆盖范围内，继续走系统回退字体（加子集也覆盖不到）。
+  subsets: ['latin', 'latin-ext', 'cyrillic'],
   variable: '--font-inter',
   display: 'swap',
 });
