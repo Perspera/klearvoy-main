@@ -24,16 +24,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 未映射路径必须是 **404**，不能落 500（OP-91）——**在真实 servlet 容器里**验证。
+ * 未映射路径必须落 **4xx**，不能落 500（OP-91）——**在真实 servlet 容器里**验证。
+ *
+ * <p><b>口径变化（默认拒绝加固后）</b>：{@code SecurityConfig} 的兜底已由
+ * {@code anyRequest().authenticated()} 收口为 {@code denyAll()}。因此「已登录用户访问未映射路径」
+ * 不再走到 DispatcherServlet 的映射解析，而是直接在安全过滤器里被
+ * {@link com.klearvoy.config.RestAuthErrorHandler} 判成 <b>403</b>（匿名仍是 401）。
+ * 本测试的核心不变量因此收敛为「**4xx，绝不 5xx**」：地址打错不该进 5xx 错误率与告警输入。
  *
  * <p><b>为什么必须用真实容器而不是 MockMvc</b>：这条链涉及"过滤器先于 DispatcherServlet 的映射解析"
- * 这个装配顺序——不带 token 时 {@code anyRequest().authenticated()} 在映射解析**之前**就把请求拦成 401，
- * 带 token 时才真正走到映射解析、抛 {@code NoResourceFoundException}。MockMvc 默认不跑真实过滤器链，
- * 会测出一个**假的绿**（本仓在 OP-83 上吃过这个亏，见 {@code CorsPreflightIntegrationTest}）。
+ * 这个装配顺序。MockMvc 默认不跑真实过滤器链，会测出一个**假的绿**（本仓在 OP-83 上吃过这个亏，
+ * 见 {@code CorsPreflightIntegrationTest}）。
  *
  * <p><b>症状为什么隐蔽</b>：只有**已登录用户**看得见——匿名访客拿到的是 401，一切正常；
- * 已登录用户（或带 token 自测的开发者）拿到的是 500「服务器内部错误」。地址打错本应是 4xx，
- * 却进了 5xx 错误率与告警的输入，任何人都能凭构造 URL 灌噪声、把真实的 500 淹掉。
+ * 已登录用户（或带 token 自测的开发者）拿到的是 500「服务器内部错误」。
  *
  * <p>数据源属性与 {@link CorsPreflightIntegrationTest} / {@link RequestShapeIntegrationTest} 一致，
  * 以复用同一个 Spring 上下文缓存；凭证与 token 的构造复用 {@link AuthTestSupport}
@@ -77,27 +81,27 @@ class NoResourceFoundIntegrationTest {
     }
 
     @Test
-    @DisplayName("已登录用户访问未映射路径 → 404（此前落兜底 Exception → 500，OP-91）")
-    void unmappedPathWithToken_is404() {
+    @DisplayName("已登录用户访问未映射路径 → 403（默认拒绝，仍是 4xx 而非 500）")
+    void unmappedPathWithToken_is4xxNot5xx() {
         ResponseEntity<Map<String, Object>> resp = get(UNMAPPED, adminToken());
 
-        assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode(),
-                "地址打错是客户端问题，必须 4xx。落 500 的代价是双重的——"
-                        + "已登录用户被'服务器内部错误'误导，而 5xx 又是告警输入，"
-                        + "任何人都能凭构造 URL 灌噪声、淹掉真实的 500。");
+        assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode(),
+                "收口 denyAll 后未映射路径由安全过滤器直接判 403。核心不变量是 4xx："
+                        + "落 500 会让已登录用户被'服务器内部错误'误导，"
+                        + "而 5xx 又是告警输入，任何人都能凭构造 URL 灌噪声、淹掉真实的 500。");
     }
 
     @Test
-    @DisplayName("响应体形状：404 也要是结构化 ApiResponse（success=false / NOT_FOUND / 资源不存在）")
+    @DisplayName("响应体形状：403 也要是结构化 ApiResponse（success=false / ACCESS_DENIED / 权限不足）")
     void unmappedPathBody_isStructuredApiResponse() {
         ResponseEntity<Map<String, Object>> resp = get(UNMAPPED, adminToken());
 
-        assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode());
         Map<String, Object> body = resp.getBody();
         assertNotNull(body);
         assertEquals(Boolean.FALSE, body.get("success"));
-        assertEquals("NOT_FOUND", body.get("message"), "message 是机器码，前端按它做 i18n");
-        assertEquals("资源不存在", body.get("description"), "description 应是 NOT_FOUND 的中文文案");
+        assertEquals("ACCESS_DENIED", body.get("message"), "message 是机器码，前端按它做 i18n");
+        assertEquals("权限不足", body.get("description"), "description 应是 ACCESS_DENIED 的中文文案");
         assertEquals(UNMAPPED, body.get("path"));
         assertNotNull(body.get("timestamp"));
     }
@@ -108,7 +112,7 @@ class NoResourceFoundIntegrationTest {
         ResponseEntity<Map<String, Object>> resp = get(UNMAPPED, null);
 
         assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode(),
-                "把未映射路径改成 404 绝不能顺带把它放行——鉴权仍应排在映射解析之前。"
+                "未映射路径不得对匿名放行——鉴权仍应排在映射解析之前。"
                         + "与 OP-83 的反向断言同口径。");
         Map<String, Object> body = resp.getBody();
         assertNotNull(body);

@@ -2,6 +2,7 @@
 package com.klearvoy.config;
 
 import com.klearvoy.service.CustomUserDetailsService;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -48,103 +49,114 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // 授权规则**先匹配先赢**：越具体的规则越靠前，末尾 `denyAll()` 兜底。
+            // 公开集合（permitAll）就是下面显式登记的那些；新增端点不登记即不可达。
+            // 回归测试：DefaultDenyAuthorizationIntegrationTest（未登记路径对 USER/ADMIN 都拒绝）、
+            // PublicEndpointAuthorizationSnapshotTest（公开面 24 条 / 受保护面 79 条逐条快照）。
             .authorizeHttpRequests(auth -> auth
-                // CORS 预检规则**保持排在最前**（防空转的兜底，别往下挪）。
-                // 上面的 `.cors()` 已经会在授权之前短路放行预检，所以这条不是唯一防线了；
-                // 但 `authorizeHttpRequests` 是"先匹配先赢"，预检按规范**不带** Authorization，
-                // 只要有人把这条挪到某条"要求认证/角色"的规则之后、又恰好关掉 `.cors()`，
-                // 预检就会被判 401。实测过这个组合：`/api/files/admin/**`（不限方法）曾排在本行之前，
-                // 导致本地跨端口开发（:3000/:3211 → :8080）时后台"文件库"整页取不到数据（OP-83）。
-                // 回归测试：CorsPreflightIntegrationTest（真实容器，覆盖 10 条路径 + 被拒响应带 CORS 头）。
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()  // 允许所有OPTIONS预检请求
-                .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")  // 管理端读取（含内部字段）
-                // 编码存在性探针只给后台创建/编辑做查重（ProductForm 失焦）。
-                // 口径是「任一未删除编码」，含停产/测试中，所以不能对匿名开放。
-                // **必须排在下面 `GET /api/products/**` permitAll 之前**（先匹配先赢）。
-                // 方法上另有 @PreAuthorize：两条都在时，漏掉其中一条仍是 ADMIN；
-                // 两条都漏，匿名 true/false 就能探出未发布编码是否占用。
-                // 回归：ProductCompanyCodeExistsAuthorizationIntegrationTest。
+                // ==================== 容器 ERROR 派发（内部再派发，非客户端路由） ====================
+                // 容器在 `response.sendError(...)` / 异常逃出 DispatcherServlet 时会做 error dispatch
+                // 转到 `/error`（`BasicErrorController`）。安全过滤器同样作用于 ERROR 派发，
+                // 若不显式放行，末尾 `denyAll()` 会把它改写成 403「权限不足」，把真实的 4xx/5xx
+                // 掩盖掉（与 OP-92 同一类缺陷，旧版表现为 401）。这里**只按 dispatcherType 匹配**，
+                // 不按路径放行：直连 `GET /error`（REQUEST 派发）仍命中 `denyAll()`（匿名 401、
+                // 已登录 403），不会因此变成匿名可达端点。
+                // 回归测试：ErrorDispatchIntegrationTest。
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+
+                // CORS 预检必须排在最前（先匹配先赢）。`.cors()` 已在授权前短路预检，
+                // 这条是第二道：有人关掉 `.cors()` 时预检也不会被判 401（OP-83）。
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                // ==================== 公开写入口（设计公开，仅此四条） ====================
+                .requestMatchers(HttpMethod.POST,
+                        "/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
+                // 联系表单只放行**精确路径**；其余 `/api/contacts/**`（含 PUT/DELETE/导出）
+                // 在下方显式 ADMIN。顺序不能反：先匹配先赢，`/**` 在前会把公开提交也挡掉。
+                .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()
+
+                // ==================== 公开读（设计公开） ====================
+                .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()
+                // 单段 `*`（不是 `**`）：将来若加 `/{id}/子资源`，默认拒绝、必须显式登记。
+                .requestMatchers(HttpMethod.GET, "/api/public/cases", "/api/public/cases/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/public/news", "/api/public/news/*").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                        "/api/public/health", "/api/public/health/readiness").permitAll()
+                // 字典公开读用**精确路径**，不覆盖 `/admin/list`；管理端读在下方单独登记。
+                .requestMatchers(HttpMethod.GET, "/api/series").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/product-categories").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/product-styles").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/surface-finishes").permitAll()
+
+                // ==================== 产品：敏感读优先，公开读随后 ====================
+                // 这三条**必须**排在下面 `GET /api/products/*` 之前——否则 `/export`、
+                // `/check-code`、`/admin/**` 会先被公开的单段通配命中（先匹配先赢）。
+                // `/export` 原先把 URL 层落在 `GET /api/products/**` permitAll，仅靠方法注解拦截；
+                // 现在补上 URL 层 ADMIN（匿名直接 401，不再依赖注解是否被误删）。
+                .requestMatchers(HttpMethod.GET, "/api/products/export").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/products/check-code/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()  // 允许公开查看产品
-                .requestMatchers(HttpMethod.POST, "/api/contacts").permitAll()  // 允许公开提交联系表单
-                // OP-96：管理端文件库**必须排在下面那条 `GET /api/files/**` 之前**。
-                // `authorizeHttpRequests` 是"先匹配先赢"。两条现在都是 hasRole("ADMIN")。
-                // `FileController#listAllFiles` 另有方法级 `@PreAuthorize("hasRole('ADMIN')")`，
-                // 与本控制器其余端点同口径：URL 规则被改回 `.authenticated()` 并写到前面时，
-                // 这条 GET 会先被宽规则匹配走，方法注解仍拒绝非 ADMIN。管理端模式仍排在宽泛通配之前，
-                // 与上面产品读的写法一致，避免 URL 上的 ADMIN 规则对 GET 变成死规则。
-                // 本行**仍在** OPTIONS 预检那条之后，不会重新触发 OP-83。
-                //
-                // `GET /api/files` 与 `GET /api/files/{id}` 原先只要求登录。FileResponse 对非敏感
-                // 文件回 fileUrl，且无条件回 filePath；不带 businessId 时按 businessType 全表返回、
-                // 无分页。已审核采购商因此能拉整库元数据。现与管理端同一口径：hasRole("ADMIN")。
-                // 回归：FileAdminListAuthorizationIntegrationTest
-                // （admin/list 三条保持；两条查询：匿名 401 / USER 403 / ADMIN 200）。
-                .requestMatchers("/api/files/admin/**").hasRole("ADMIN")  // 文件管理需ADMIN
-                .requestMatchers(HttpMethod.GET, "/api/files/**").hasRole("ADMIN")  // 文件查询需ADMIN
-                .requestMatchers(HttpMethod.GET, "/api/public/settings").permitAll()  // 允许公开读取网站设置
-                // OP-09：上面的匹配是**精确路径**，不会自动覆盖子路径，所以单条端点必须单独列出。
-                // 少写这一条的症状很隐蔽：匿名访客 401，而本地带 token 自测（或已登录的浏览器）
-                // 一切正常——只在无痕窗口/线上才暴露。回归测试：PublicContentIntegrationTest。
-                // 用单段通配 `*` 而不是 `**`：只放行 `/api/public/news/{id}` 这一层，
-                // 将来若在该路径下加子资源（如 `/{id}/attachments`），会**默认拒绝**并要求显式登记。
-                .requestMatchers(HttpMethod.GET, "/api/public/cases", "/api/public/cases/*").permitAll()  // 允许公开读取案例（列表 + 单条）
-                .requestMatchers(HttpMethod.GET, "/api/public/news", "/api/public/news/*").permitAll()  // 允许公开读取新闻（列表 + 单条）
-                .requestMatchers(HttpMethod.GET, "/api/public/health", "/api/public/health/readiness").permitAll()  // 健康检查（liveness + readiness，Nginx/探活/发布流程）
-                .requestMatchers(HttpMethod.GET, "/api/series").permitAll()  // 允许公开查看系列
-                // G1：series 管理端读（含 draft 译文）。**必须显式登记**——上面 `GET /api/series`
-                // 是**精确路径**，不覆盖子路径；漏登记会让 `/api/series/admin/list` 落到末尾的
-                // `anyRequest().authenticated()`，于是**任何已登录用户都能读到含草稿的译文**
-                // （= 把未校对的机翻内容提前泄露给普通用户）。放在 `anyRequest()` 之前（先匹配先赢）。
+                .requestMatchers(HttpMethod.GET, "/api/products/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/products/search").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/code/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products/material/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/products").permitAll()
+                // `/{id}` 详情：单段通配，只匹配一层；上面的 ADMIN 规则已先行命中保留路径。
+                .requestMatchers(HttpMethod.GET, "/api/products/*").permitAll()
+
+                // ==================== 文件：全方法 ADMIN ====================
+                // 原规则只限定 GET；upload / batch-upload / delete 仅靠方法注解。
+                // 改为全方法后，URL 层与 `@PreAuthorize` 两层独立生效。
+                .requestMatchers("/api/files", "/api/files/**").hasRole("ADMIN")
+
+                // ==================== 联系表单：POST 已放行，其余全方法 ADMIN ====================
+                // 读列表/详情/按状态、PUT 处理、DELETE、CSV 导出全部落在这一条。
+                .requestMatchers("/api/contacts", "/api/contacts/**").hasRole("ADMIN")
+
+                // ==================== 字典管理端读（含 draft 译文） ====================
                 .requestMatchers(HttpMethod.GET, "/api/series/admin/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/materials").permitAll()  // 允许公开查看材质
-                .requestMatchers(HttpMethod.GET, "/api/installation-methods").permitAll()  // 允许公开查看安装方式
-                // T03：字典管理端读（含 draft 译文）必须显式登记为 ADMIN——上面那两条是**精确路径**，
-                // 不覆盖子路径；漏登记会让 `/admin/list` 落到末尾的 anyRequest().authenticated()，
-                // 于是任何已登录用户都能读到含草稿的译文（= 把未校对的机翻提前泄露给普通用户）。
-                // 与 series 的 G1 处理同口径（先匹配先赢，放在宽泛规则之前）。
                 .requestMatchers(HttpMethod.GET, "/api/materials/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/installation-methods/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/product-categories/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/product-styles/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/surface-finishes/admin/**").hasRole("ADMIN")
-                // T03：产品类目 / 风格系列 / 表面处理 三个新字典。
-                // 公开读只回 reviewed 译文；管理端读（/admin/list，含 draft）必须显式登记为 ADMIN——
-                // 上面的 `GET /api/product-categories` 等是**精确路径**，不覆盖子路径，漏登记会让
-                // `/admin/list` 落到末尾的 anyRequest().authenticated()（任何已登录用户都能读到草稿）。
-                // 放在 anyRequest() 之前（先匹配先赢）。
-                .requestMatchers(HttpMethod.GET, "/api/product-categories").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/product-categories/admin/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/product-styles").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/product-styles/admin/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, "/api/surface-finishes").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/surface-finishes/admin/**").hasRole("ADMIN")
-                // OP-59：API 契约面要求 ADMIN，且**不给 permitAll**。契约面会完整列出全部端点
-                // 与内部字段结构（含 /api/products/admin/** 这类管理端接口），permitAll 等于把
-                // 接口清单对全网公开；要求 ADMIN 让"将来有人在 prod 误开 springdoc"只影响
-                // 已登录管理员。prod 另有整体关闭（application-prod.yml），两层独立生效。
+
+                // ==================== 字典写：按方法显式 ADMIN ====================
+                // 原来三条写方法都落到 `authenticated()`，仅靠方法注解。这里按方法登记。
+                .requestMatchers(HttpMethod.POST,
+                        "/api/series", "/api/materials", "/api/installation-methods",
+                        "/api/product-categories", "/api/product-styles", "/api/surface-finishes")
+                    .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT,
+                        "/api/series/**", "/api/materials/**", "/api/installation-methods/**",
+                        "/api/product-categories/**", "/api/product-styles/**", "/api/surface-finishes/**")
+                    .hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE,
+                        "/api/series/**", "/api/materials/**", "/api/installation-methods/**",
+                        "/api/product-categories/**", "/api/product-styles/**", "/api/surface-finishes/**")
+                    .hasRole("ADMIN")
+
+                // ==================== 产品写：按方法显式 ADMIN ====================
+                // 覆盖 create / copy / update / delete / batch delete / restore / purge。
+                .requestMatchers(HttpMethod.POST, "/api/products", "/api/products/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/api/products/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/products/**").hasRole("ADMIN")
+
+                // ==================== 契约面 / 管理面 ====================
+                // OP-59：契约面完整列出内部结构，不给 permitAll；prod 另有整体关闭。
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("ADMIN")
-                // 机翻 / 校对管理端点（T05）：**必须显式登记为 ADMIN**。
-                // 若漏了这条，它会落到末尾的 `anyRequest().authenticated()`——任何"已登录但非 ADMIN"
-                // 的用户（含普通 USER）都能触发机翻（烧钱）、并能把机翻草稿标成 reviewed
-                // （= 静默伪造已校对内容，绕过人工校对）。这是本批最大的安全陷阱。
-                // 放在 `anyRequest()` **之前**（authorizeHttpRequests 是"先匹配先赢"）。
-                .requestMatchers("/api/admin/translations/**").hasRole("ADMIN")
-                // A-08（架构评审）：**管理面路径级兜底**。
-                // 此前只有上面那一条 `/api/admin/translations/**`，其余 `/api/admin/{logs,users}` 与
-                // 将来的管理端点**全部落到末尾的 `anyRequest().authenticated()`** → 权限纯靠
-                // `@PreAuthorize` 逐点声明。已逐一核对**当前无现存漏洞**（`OperationLogController`
-                // 与 `UserAdminController` 都写了**类级** `@PreAuthorize`），但这是**结构性脆弱**：
-                // 新增一个忘写注解的 `/api/admin/*` 控制器 = 任何"已登录但非 ADMIN"的普通采购商
-                // 即可访问，且**不会有任何测试或门禁变红**。
-                // 兜底把该风险从"靠人记得"降为"不可能"——漏注解也仍是 ADMIN-only（默认拒绝）。
-                // 位置：必须在 `anyRequest()` **之前**（先匹配先赢）；放在 translations 那条之后
-                // 不影响后者（更具体的规则先命中，两者结论一致，无遮蔽）。
-                // 回归测试：AdminAreaAuthorizationIntegrationTest（USER 403 / ADMIN 200 +
-                // 一条**故意不带注解的探针控制器**证明兜底真实生效）。
+                // A-08：管理面路径级兜底。漏注解也是 ADMIN-only（默认拒绝），不再靠人记得。
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .anyRequest().authenticated()
+
+                // ==================== 本人信息 ====================
+                // /me 只回当前认证主体，不接 id 入参，登录即可、无需角色。
+                .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+
+                // ==================== 默认拒绝 ====================
+                // 从 `authenticated()` 收口为 `denyAll()`：**任何未登记路径（含已登录 USER/ADMIN）
+                // 一律 403**。新增端点必须显式登记，否则不可达——不存在"忘登记就自动放行"。
+                .anyRequest().denyAll()
             )
             .authenticationProvider(authenticationProvider())
             .exceptionHandling(ex -> ex
