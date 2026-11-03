@@ -218,7 +218,7 @@ export default function AdminFiles() {
             return (
             <tr key={f.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
               <td className="py-2 px-3">
-                {isImage && f.fileUrl ? <img src={f.fileUrl} className="w-10 h-10 rounded-2xl object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
+                {isImage && f.fileUrl ? <img src={f.fileUrl} alt={f.originalName} className="w-10 h-10 rounded-2xl object-cover" loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
               </td>
               <td className="py-2 px-3 text-sm font-medium max-w-[200px] truncate" style={s} title={f.originalName}>
                 {f.originalName}

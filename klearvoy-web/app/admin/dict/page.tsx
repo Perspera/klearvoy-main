@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { invalidateCatalogCache } from '@/lib/catalog';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
@@ -310,6 +311,9 @@ export default function AdminDict() {
     try {
       await run();
       fetch();
+      // 系列字典参与首页/页脚的产品分组：写成功后公开缓存必须立刻失效，
+      // 否则同一标签页要等 TTL 过期（或整页刷新）才看得到改动。
+      invalidateCatalogCache();
       showMsg(MUTATION_LABEL[kind].ok);
       return true;
     } catch (err) {

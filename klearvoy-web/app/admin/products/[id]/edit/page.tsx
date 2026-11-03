@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { apiClient, type ProductUpdateRequest } from '@/lib/api';
-import { productImages } from '@/lib/catalog';
+import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
@@ -119,6 +119,7 @@ export default function AdminEditProduct() {
       };
       const response = await apiClient.updateProduct(numericId, payload);
       if (response.success) {
+        invalidateCatalogCache();
         router.push('/admin/products?updated=1');
       }
     } catch (err) {

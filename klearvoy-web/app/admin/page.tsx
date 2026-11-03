@@ -19,6 +19,8 @@ type TrendData = { month: string; products: number; contacts: number; users: num
 /** 仪表盘一次取数产出的全部数据（4 个接口 + 派生出的趋势/最近列表）。 */
 interface DashboardData {
   stats: DashboardStats;
+  /** 每个统计项本轮是否真的取到数：失败时卡片显示 `—`，而不是把"没取到"画成 0。 */
+  available: { products: boolean; series: boolean; contacts: boolean; users: boolean };
   trend: TrendData;
   recentProducts: RecentItem[];
   recentContacts: RecentItem[];
@@ -46,9 +48,11 @@ const statDefs = [
   { key: 'series' as const, label: '产品系列', color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
 ];
 
-const StatCard = memo(function StatCard({ def, val, idx }: { def: typeof statDefs[0]; val: { total: number; monthly: number | null }; idx: number }) {
+const StatCard = memo(function StatCard({ def, val, idx, available }: { def: typeof statDefs[0]; val: { total: number; monthly: number | null }; idx: number; available: boolean }) {
   const total = def.key === 'series' ? val.total : val.total;
   const monthly = val.monthly;
+  // 取数失败时显示破折号：0 是一个"看起来可信"的错误答案，会把"接口挂了"读成"数据是空的"。
+  const display = available ? total : '—';
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -58,12 +62,12 @@ const StatCard = memo(function StatCard({ def, val, idx }: { def: typeof statDef
       <div className="flex items-center justify-between mb-4">
         <span className="text-xs font-medium tracking-wide uppercase" style={{ color: 'var(--admin-text-muted)' }}>{def.label}</span>
         <div className="w-9 h-9 rounded-2xl flex items-center justify-center" style={{ background: def.bg, color: def.color }}>
-          <span className="text-sm font-bold">{total}</span>
+          <span className="text-sm font-bold">{display}</span>
         </div>
       </div>
-      <p className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--admin-text)' }}>{total}</p>
+      <p className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--admin-text)' }}>{display}</p>
       <div className="flex items-center gap-1.5 mt-2 h-5">
-        {monthly != null && monthly > 0 && (
+        {available && monthly != null && monthly > 0 && (
           <span className="text-xs font-medium" style={{ color: 'var(--admin-green)' }}>+{monthly}</span>
         )}
         <span className="text-xs" style={{ color: 'var(--admin-text-muted)' }}>本月</span>
@@ -194,6 +198,12 @@ export default function AdminDashboard() {
 
         return {
           stats: { products: { total: pt, monthly: pm }, series: sc, contacts: { total: ct, monthly: cm }, users: { total: ut, monthly: um } },
+          available: {
+            products: productsRes.success && !!productsRes.data,
+            series: seriesRes.success && !!seriesRes.data,
+            contacts: contactsRes.success && !!contactsRes.data,
+            users: usersRes.success && !!usersRes.data,
+          },
           trend,
           recentProducts,
           recentContacts,
@@ -208,6 +218,7 @@ export default function AdminDashboard() {
     '加载仪表盘数据失败，请刷新重试',
   );
   const stats = data?.stats ?? EMPTY_STATS;
+  const available = data?.available ?? { products: false, series: false, contacts: false, users: false };
   const trend = data?.trend ?? [];
   const recentProducts = data?.recentProducts ?? [];
   const recentContacts = data?.recentContacts ?? [];
@@ -259,7 +270,7 @@ export default function AdminDashboard() {
         改其中一个数组时必须同步改另一个。
       */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]!} idx={i} />)}
+        {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]!} idx={i} available={available[def.key]} />)}
       </div>
 
       {/* Trend Chart */}

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import AdminDialog from '@/components/admin/AdminDialog';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -52,6 +53,9 @@ export default function AdminCases() {
   const [page, setPage] = useState(0);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  // 打开弹窗时的快照：点遮罩 / 按 Esc 关闭前据此判断"是否改过"。
+  const formSnapshotRef = useRef('');
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // 页码变化即重新取数，并由 hook 丢弃过期响应（旧写法连点翻页时会被慢响应覆盖）。
@@ -79,29 +83,42 @@ export default function AdminCases() {
 
 
   const openNew = () => {
-    setFormErrors({});
-    setEditing({
+    const next: CaseFormState = {
       sector: 'office', image: '', status: 'PUBLISHED', sortOrder: 0,
       translations: toForm(null), sourceTranslations: undefined,
-    });
+    };
+    setFormErrors({});
+    setEditing(next);
+    formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
   };
   const openEdit = (c: CaseItem) => {
-    setFormErrors({});
-    setEditing({
+    const next: CaseFormState = {
       id: c.id, sector: c.sector, image: c.image ?? '', status: c.status,
       sortOrder: c.sortOrder, version: c.version,
       translations: toForm(c), sourceTranslations: c.translations,
-    });
+    };
+    setFormErrors({});
+    setEditing(next);
+    formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
   };
 
+  /** 关闭表单：改过内容就先确认，避免点遮罩/Esc 把半填的译文静默丢掉。 */
+  const closeForm = () => {
+    if (saving) return;
+    if (editing && JSON.stringify(editing) !== formSnapshotRef.current
+      && !confirm('有未保存的修改，确定关闭吗？')) return;
+    setShowForm(false);
+  };
+
   const handleSave = async () => {
-    if (!editing) return;
+    if (!editing || saving) return;
     const errs = validateCase(editing.translations);
     if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
+    setSaving(true);
     try {
       const payload = {
         sector: editing.sector,
@@ -112,17 +129,18 @@ export default function AdminCases() {
         ...toPayload(editing.translations),
         ...(editing.id ? { version: editing.version } : {}),
       };
-      if (editing.id) {
-        await apiClient.updateCase(editing.id, payload);
-        msg('更新成功');
-      } else {
-        await apiClient.createCase(payload);
-        msg('创建成功');
-      }
+      const res = editing.id
+        ? await apiClient.updateCase(editing.id, payload)
+        : await apiClient.createCase(payload);
+      // 200 + success:false 也算失败：旧写法会照常关弹窗并提示"更新成功"。
+      if (!res.success) { setError(res.message || '保存失败'); return; }
+      msg(editing.id ? '更新成功' : '创建成功');
       setShowForm(false); reload();
     } catch (err) {
       // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
       setError(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -130,7 +148,7 @@ export default function AdminCases() {
   const closeDeleted = () => { setShowDeleted(false); setPage(0); setShowDeleteConfirm(null); };
 
   const handleDelete = async (id: number) => {
-    try {
+      try {
       await apiClient.deleteCase(id);
       setShowDeleteConfirm(null);
       // C7：删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
@@ -179,7 +197,7 @@ export default function AdminCases() {
         </tr></thead>
         <tbody>{cases.map(c => (
           <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-            <td className="py-2.5 px-3">{c.image ? <img src={c.image} className="w-10 h-10 rounded-2xl object-cover" /> : <div className="w-10 h-10 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />}</td>
+            <td className="py-2.5 px-3">{c.image ? <img src={c.image} alt="" className="w-10 h-10 rounded-2xl object-cover" /> : <div className="w-10 h-10 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />}</td>
             <td className="py-2.5 px-3 text-sm font-medium" style={s}>{translationEntry(c.translations, 'zh')?.title || ''}</td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{SECTOR_LABELS[c.sector] || c.sector}</span></td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={c.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: '#059669' } : { background: 'rgba(156,163,175,0.15)', color: '#6b7280' }}>{c.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
@@ -200,21 +218,29 @@ export default function AdminCases() {
         {totalPages > 1 && <div className="flex justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}><span className="text-xs" style={sm}>第 {page + 1}/{totalPages} 页</span><div className="flex gap-1"><button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button><button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button></div></div>}
       </div>
 
-      {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowDeleteConfirm(null)}>
-          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2" style={s}>确认删除</h3>
-            <p className="text-sm mb-6" style={ss}>确定要删除这条案例吗？删除后移入已删除，可以恢复。</p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button></div>
-          </div>
-        </div>
-      )}
+      <AdminDialog
+        open={showDeleteConfirm !== null}
+        title="确认删除"
+        onClose={() => setShowDeleteConfirm(null)}
+        footer={<>
+          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
+          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button>
+        </>}>
+        <p className="text-sm" style={ss}>确定要删除这条案例吗？删除后移入已删除，可以恢复。</p>
+      </AdminDialog>
 
       {/* Form Modal */}
       {showForm && editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowForm(false)}>
-          <div className="admin-card p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-4" style={s}>{editing.id ? '编辑案例' : '新建案例'}</h3>
+        <AdminDialog
+          open
+          title={editing.id ? '编辑案例' : '新建案例'}
+          onClose={closeForm}
+          busy={saving}
+          panelClassName="max-w-4xl"
+          footer={<>
+            <button type="button" onClick={closeForm} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: '#18181b' }}>{saving ? '保存中...' : '保存'}</button>
+          </>}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><label className={fieldLabel} style={sm}>行业</label><select value={editing.sector} onChange={e => setEditing({ ...editing, sector: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(SECTOR_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
               <div><label className={fieldLabel} style={sm}>封面图URL</label><input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
@@ -233,10 +259,7 @@ export default function AdminCases() {
                 requiredLangs={REQUIRED_LANGS}
               />
             </div>
-
-            <div className="flex justify-end gap-3 mt-6"><button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={handleSave} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer" style={{ background: '#18181b' }}>保存</button></div>
-          </div>
-        </div>
+        </AdminDialog>
       )}
     </div>
   );

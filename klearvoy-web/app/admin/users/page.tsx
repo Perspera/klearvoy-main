@@ -31,6 +31,8 @@ export default function AdminUsers() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
+  const [statusUpdating, setStatusUpdating] = useState<number | null>(null);
+  const [roleUpdating, setRoleUpdating] = useState<number | null>(null);
 
   // OP-127：待审核总数。这是整条"注册 → 审核"链路上**唯一会主动提示管理员**的数字：
   // 没有它，待审核用户只存在于那张需要主动翻页的列表里，注册量一多就会被忘掉——
@@ -92,6 +94,9 @@ export default function AdminUsers() {
   }, [search]);
 
   const toggleStatus = async (user: UserResponse) => {
+    // 同一行/不同行的连续操作会互相覆盖结果，逐行上锁并禁用该行的操作按钮。
+    if (statusUpdating !== null) return;
+    setStatusUpdating(user.id);
     try {
       const res = await apiClient.updateUserStatus(user.id, !user.enabled);
       if (res.success) {
@@ -113,13 +118,20 @@ export default function AdminUsers() {
         //    向服务端重问一次真实计数。
         reloadPending();
         showSuccess(`已${user.enabled ? '禁用' : '启用'}用户 ${user.name}`);
+      } else {
+        // 200 + success:false 也要说出来，否则点击后界面毫无反应，管理员会以为没点中。
+        setError(res.message || '操作失败');
       }
     } catch {
       setError('操作失败');
+    } finally {
+      setStatusUpdating(null);
     }
   };
 
   const changeRole = async (user: UserResponse, role: string) => {
+    if (roleUpdating !== null) return;
+    setRoleUpdating(user.id);
     try {
       const res = await apiClient.updateUserRole(user.id, role);
       if (res.success) {
@@ -128,9 +140,13 @@ export default function AdminUsers() {
           users: prev.users.map(u => u.id === user.id ? { ...u, role } : u),
         }));
         showSuccess(`已将 ${user.name} 的角色更改为 ${role}`);
+      } else {
+        setError(res.message || '操作失败');
       }
     } catch {
       setError('操作失败');
+    } finally {
+      setRoleUpdating(null);
     }
   };
 
@@ -188,19 +204,6 @@ export default function AdminUsers() {
       setResetting(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-8 w-48 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
-        <div className="admin-card p-6">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-2xl mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -275,6 +278,16 @@ export default function AdminUsers() {
       )}
 
       <div className="admin-card overflow-hidden">
+        {/* 加载态只遮列表区：整页换成骨架屏会把头部与搜索框一起卸载 ——
+            输入框丢焦点、用户打了半截的搜索词也会随组件消失。 */}
+        {loading ? (
+          <div className="p-6 space-y-3" aria-busy="true">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-12 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
+            ))}
+          </div>
+        ) : (
+        <>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -297,6 +310,7 @@ export default function AdminUsers() {
                     <select
                       value={user.role || 'USER'}
                       onChange={e => changeRole(user, e.target.value)}
+                      disabled={roleUpdating === user.id}
                       className="px-2 py-1 rounded-2xl text-xs font-medium cursor-pointer"
                       style={{
                         background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
@@ -312,7 +326,8 @@ export default function AdminUsers() {
                   <td className="py-3 px-4">
                     <button
                       onClick={() => toggleStatus(user)}
-                      className="px-2.5 py-1 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer"
+                      disabled={statusUpdating === user.id}
+                      className="px-2.5 py-1 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-default"
                       style={user.enabled
                         ? { background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.2)' }
                         : { background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }
@@ -333,7 +348,8 @@ export default function AdminUsers() {
                       </button>
                       <button
                         onClick={() => toggleStatus(user)}
-                        className="text-xs font-medium transition-colors cursor-pointer"
+                        disabled={statusUpdating === user.id}
+                        className="text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
                         style={{ color: user.enabled ? '#f87171' : '#10b981' }}>
                         {user.enabled ? '禁用' : '启用'}
                       </button>
@@ -361,6 +377,8 @@ export default function AdminUsers() {
               <button onClick={() => setPage(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
 

@@ -4,10 +4,11 @@ import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api';
-import { productImages } from '@/lib/catalog';
+import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFlashMessage } from '@/lib/useFlashMessage';
 import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE = 10;
@@ -23,7 +24,7 @@ export default function AdminProducts() {
   const [searchInput, setSearchInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [page, setPage] = useState(0);
-  const [successMsg, setSuccessMsg] = useState('');
+  const { message: successMsg, show: showMsg } = useFlashMessage();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showPurgeConfirm, setShowPurgeConfirm] = useState<number | null>(null);
@@ -85,19 +86,13 @@ export default function AdminProducts() {
       .catch(() => {});
   }, []);
 
-  // 从新建/编辑页重定向回来的一次性提示（?created=1 / ?updated=1）：
-  // 首帧就算出来（派生，不占 effect），到点由定时器清掉——清空发生在定时器回调里。
-  const [urlFlash, setUrlFlash] = useState(() =>
-    searchParams.get('created') === '1' ? '产品创建成功'
-      : searchParams.get('updated') === '1' ? '产品更新成功' : '',
-  );
+  // 从新建/编辑页重定向回来的一次性提示（?created=1 / ?updated=1）。
+  // 统一走 useFlashMessage：它持有定时器并在卸载时清理，不再与另一套裸 setTimeout 并存。
   useEffect(() => {
-    if (!urlFlash) return;
-    const t = setTimeout(() => setUrlFlash(''), 2000);
-    return () => clearTimeout(t);
-  }, [urlFlash]);
-
-  const showMsg = (msg: string) => { setSuccessMsg(msg); setTimeout(() => setSuccessMsg(''), 2000); };
+    const flag = searchParams.get('created') === '1' ? '产品创建成功'
+      : searchParams.get('updated') === '1' ? '产品更新成功' : '';
+    if (flag) showMsg(flag);
+  }, [searchParams, showMsg]);
 
   // 翻页 / 搜索 / 筛选会换掉整页内容：先清空跨页选中，避免批量删除动到用户已看不见的行。
   const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setSelectedIds(new Set()); setPage(0); };
@@ -122,6 +117,7 @@ export default function AdminProducts() {
       const deleted = res.data?.deletedCount ?? selectedIds.size;
       const missing = res.data?.missingIds?.length ?? 0;
       setSelectedIds(new Set()); setPage(0); reload();
+      invalidateCatalogCache();
       showMsg(missing > 0 ? `${deleted} 个已删除，${missing} 个未找到` : `已将 ${deleted} 个产品移入回收站`);
     } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); }
   };
@@ -138,6 +134,7 @@ export default function AdminProducts() {
       setShowDeleteConfirm(null);
       retreatIfLastRow();
       reload();
+      invalidateCatalogCache();
       showMsg('产品已移入回收站');
     } catch { setError('删除产品失败'); }
   };
@@ -146,6 +143,7 @@ export default function AdminProducts() {
       await apiClient.restoreProduct(id);
       retreatIfLastRow();
       reload();
+      invalidateCatalogCache();
       showMsg('产品已恢复');
     } catch { setError('恢复产品失败'); }
   };
@@ -155,10 +153,39 @@ export default function AdminProducts() {
       setShowPurgeConfirm(null);
       retreatIfLastRow();
       reload();
+      invalidateCatalogCache();
       showMsg('产品已彻底清除');
     } catch { setError('彻底清除失败'); }
   };
-  const handleCopy = async (id: number) => { try { const res = await apiClient.copyProduct(id); if (res.success && res.data) { showMsg('产品复制成功'); router.push(`/admin/products/${res.data.id}/edit`); } } catch { setError('复制失败'); } };
+  const handleCopy = async (id: number) => {
+    try {
+      const res = await apiClient.copyProduct(id);
+      // 200 + success:false 不能被当成成功：之前只在 `success && data` 时才提示，
+      // 失败分支什么都不做，用户点了复制没有任何反馈。
+      if (!res.success || !res.data) { setError(res.message || '复制失败'); return; }
+      showMsg('产品复制成功');
+      // 复制产生了一条新的公开产品，缓存必须立刻失效，否则首页要等 TTL 过期才看得到。
+      invalidateCatalogCache();
+      router.push(`/admin/products/${res.data.id}/edit`);
+    } catch { setError('复制失败'); }
+  };
+
+  /** 导出走 blob 下载：`window.open` 带不上 Bearer 头，ADMIN 端点会 401 且没有任何提示。 */
+  const handleExport = async () => {
+    try {
+      const { blob, filename } = await apiClient.downloadProductsCsv(searchTerm, selectedCategory);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导出失败');
+    }
+  };
 
   const pages = () => { const p: (number | string)[] = []; const s = Math.max(0, page - 2), e = Math.min(totalPages - 1, page + 2); if (s > 0) { p.push(0); if (s > 1) p.push('...'); } for (let i = s; i <= e; i++) p.push(i); if (e < totalPages - 1) { if (e < totalPages - 2) p.push('...'); p.push(totalPages - 1); } return p; };
 
@@ -171,7 +198,7 @@ export default function AdminProducts() {
 
   return (
     <div className="space-y-6">
-      {(successMsg || urlFlash) && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg || urlFlash}</div>}
+      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
       {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       {/* Header */}
@@ -183,7 +210,7 @@ export default function AdminProducts() {
           ) : (
             <>
               <button type="button" onClick={openDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>回收站</button>
-              <button onClick={() => window.open(apiClient.getExportUrl(searchTerm, selectedCategory), '_blank')} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
+              <button onClick={handleExport} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
               <Link href="/admin/products/new" className="px-5 py-2.5 text-sm font-medium rounded-2xl text-white transition-all active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>添加产品</Link>
             </>
           )}

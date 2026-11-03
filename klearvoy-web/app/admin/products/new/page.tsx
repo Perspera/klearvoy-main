@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
+import { invalidateCatalogCache } from '@/lib/catalog';
 import { useAuth } from '@/lib/auth';
 import { toPayload } from '@/lib/product-form-mapping';
 import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
@@ -60,6 +61,7 @@ export default function AdminAddProduct() {
       };
       const response = await apiClient.createProduct(payload);
       if (response.success) {
+        invalidateCatalogCache();
         router.push('/admin/products?created=1');
       }
     } finally {
