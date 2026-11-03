@@ -133,7 +133,7 @@ nonce（Next.js 的 `headers()` 可注入），单独做一半只会再造一次
 | 路径 | 上游 | 判据 |
 |---|---|---|
 | `/healthz` | `/api/public/health` | liveness：进程活着即 200 |
-| `/readyz` | `/api/public/health/readiness` | readiness：额外探 DB 连通与 OSS 配置；**DB 不可用返回 503** |
+| `/readyz` | `/api/public/health/readiness` | readiness：探 DB 连通，只回聚合 `status`；**DB 不可用返回 503**。依赖明细（db/oss）改走 ADMIN 端点 `/api/admin/health/readiness`（不在 Nginx 公开面，需鉴权） |
 
 两个都是 `location =` 精确匹配。**不要改成前缀匹配**：`location /` 会把任何路径都代理到
 Next.js，`/healthz` 会拿到 404 —— 那时探针就变成"永远失败"或（如果监控只判 `status < 500`）
