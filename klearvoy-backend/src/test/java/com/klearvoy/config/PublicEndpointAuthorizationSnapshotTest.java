@@ -21,8 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 公开面快照（**真实容器**，匿名请求）。
  *
- * <p><b>目的</b>：把审计报告第四节的「103 个端点」固化成两份常量清单——
- * 24 个设计公开端点（{@link #PUBLIC}）与 79 个需要身份/角色的端点（{@link #PROTECTED}）。
+ * <p><b>目的</b>：把审计报告第四节的「104 个端点」固化成两份常量清单——
+ * 24 个设计公开端点（{@link #PUBLIC}）与 80 个需要身份/角色的端点（{@link #PROTECTED}）。
  * 任何一次「顺手把某条规则放宽」都会让对应端点的匿名响应从 401/403 变成 200/400，
  * 或者反之，从而让本测试变红。
  *
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  *   <li>公开清单逐条断言**不是** 401/403（可能 200/400/404/415，都算"安全过滤器放行"）；</li>
  *   <li>受保护清单逐条断言**是** 401/403（未登录必须被拦截，包括 39 条仅方法注解的端点）；</li>
- *   <li>两份清单的并集 = 审计的全部 103 个端点，且互不重叠（断言规模与不相交）。</li>
+ *   <li>两份清单的并集 = 审计的全部 104 个端点，且互不重叠（断言规模与不相交）。</li>
  * </ul>
  *
  * <p>新增端点时本测试**不会自动覆盖**：这正是它存在的意义——迫使作者同时更新清单，
@@ -92,10 +92,12 @@ class PublicEndpointAuthorizationSnapshotTest {
             new Endpoint(HttpMethod.GET, "/api/surface-finishes")
     );
 
-    /** 受保护的 79 个端点：匿名必须被 401/403 拦截。 */
+    /** 受保护的 80 个端点：匿名必须被 401/403 拦截。 */
     private static final List<Endpoint> PROTECTED = List.of(
             // 本人信息
             new Endpoint(HttpMethod.GET, "/api/auth/me"),
+            // 健康检查运维明细（1）：公开面只留聚合状态，明细收敛到 ADMIN
+            new Endpoint(HttpMethod.GET, "/api/admin/health/readiness"),
             // 案例管理端（7）
             new Endpoint(HttpMethod.GET, "/api/admin/cases"),
             new Endpoint(HttpMethod.GET, "/api/admin/cases/deleted"),
@@ -208,7 +210,7 @@ class PublicEndpointAuthorizationSnapshotTest {
     }
 
     @Test
-    @DisplayName("受保护面：79 个端点匿名一律 401/403")
+    @DisplayName("受保护面：80 个端点匿名一律 401/403")
     void protectedEndpointsAreNeverAnonymousReachable() {
         for (Endpoint endpoint : PROTECTED) {
             int status = anonymousStatus(endpoint);
@@ -219,10 +221,10 @@ class PublicEndpointAuthorizationSnapshotTest {
     }
 
     @Test
-    @DisplayName("清单完整性：公开 24 + 受保护 79 = 审计 103，且互不重叠")
+    @DisplayName("清单完整性：公开 24 + 受保护 80 = 审计 104，且互不重叠")
     void inventoryMatchesAuditedEndpointSet() {
         int total = PUBLIC.size() + PROTECTED.size();
-        assertTrue(total == 103, "端点清单规模应等于审计的 103 个，当前 " + total
+        assertTrue(total == 104, "端点清单规模应等于审计的 104 个，当前 " + total
                 + "。新增/删除端点时请同步更新两份清单。");
 
         Set<String> seen = new HashSet<>();

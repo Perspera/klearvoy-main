@@ -133,6 +133,8 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
         synchronized (this) {
             if (this.restClient == null || !java.util.Objects.equals(currentBaseUrl, this.restClientBaseUrl)) {
                 // 默认就是 NEVER；写死，避免以后改成跟随 302 时把 Bearer 带到元数据地址。
+                // 注意：这里是"三道防线"的第 3 道，不能替代 TranslationBaseUrlPolicy 的 DNS 校验
+                // （后者与本次建连的解析之间存在 TOCTOU，详见 doCall 里的残余风险说明）。
                 HttpClient httpClient = HttpClient.newBuilder()
                         .followRedirects(HttpClient.Redirect.NEVER)
                         .connectTimeout(timeout)
@@ -181,6 +183,15 @@ public class OpenAiCompatibleTranslationProvider implements TranslationProvider 
     private TranslationResult doCall(String requestBody) {
         // 每次尝试都重新解析：重试间隙域名若改指内网，不能沿用上一次的放行。
         // BusinessException 不是 RetryableFailure，不会被重试循环吃掉。
+        //
+        // 残余风险（已接受）：这里的 DNS 校验与下面 restClient() 建连时的解析是两次独立查询，
+        // 存在 DNS 重绑定 TOCTOU（校验解析到公网、建连解析到内网）。三道防线把窗口压到极短：
+        // 1) TranslationBaseUrlPolicy 仅允许 https，且对全量 A/AAAA 记录拒绝内网/链路本地/元数据地址；
+        // 2) 同一策略在每次尝试前重跑（重试不沿用旧放行）；
+        // 3) restClient() 固定 Redirect.NEVER，302/307 不能把 Bearer 带走。
+        // 残余可利用条件：攻击者需赢下两次解析之间的竞态，且内网目标必须持有一张对其域名有效的
+        // 证书（否则 TLS 握手失败）。评估为低风险并接受；未采用"受控解析器固定 IP + 自定义 SNI"
+        // 方案（需替换 JDK HttpClient 的 DNS 层，成本与维护面大于收益）。
         if (enforceBaseUrlPolicy) {
             TranslationBaseUrlPolicy.assertAllowed(properties.getBaseUrl(), hostResolver);
         }
