@@ -26,6 +26,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -34,6 +35,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -250,15 +252,28 @@ class ProductVisibilityIntegrationTest {
 
     // ==================== 已下线端点 ====================
 
+    @Autowired
+    private RequestMappingHandlerMapping requestMappingHandlerMapping;
+
     @Test
-    @DisplayName("GET /api/products/status/{status} 已下线：返回 404（公开面不得按状态枚举）")
+    @DisplayName("GET /api/products/status/{status} 已下线：路由表无此映射，匿名只能被 401/403 拦截")
     void statusEndpointIsGone() {
-        // 这条端点是"公开面按 status 枚举"的入口：留着它就等于把 停产/测试中 的集合直接对外开放，
-        // 与管理端已有的 ?status= 过滤重复。锁 404 而不是"返回空"，否则换个实现（返回空页）也算过。
+        // 收口 anyRequest().denyAll() 后，未映射路径对匿名/已登录者都只返回 401/403，
+        // 无法再用「404」证明端点已下线；因此改为直接校验路由表：该前缀不得存在任何映射。
+        // 这样即使有人把端点重新加回来（并且被安全配置挡住），本测试也会红。
+        String mapped = requestMappingHandlerMapping.getHandlerMethods().keySet().stream()
+                .flatMap(info -> info.getPatternValues().stream())
+                .filter(pattern -> pattern.startsWith("/api/products/status"))
+                .findFirst()
+                .orElse(null);
+        assertNull(mapped, "该端点已随 R-02 下线，路由表仍存在映射：" + mapped);
+
+        // 公开面也不得能按 status 枚举：匿名必须被安全过滤器挡住。
         ResponseEntity<String> resp = rest.getForEntity(
                 "/api/products/status/" + Product.STATUS_PUBLISHED + "?size=10", String.class);
-        assertEquals(404, resp.getStatusCode().value(),
-                "该端点已随 R-02 下线，期望 404，实际 " + resp.getStatusCode().value()
+        int status = resp.getStatusCode().value();
+        assertTrue(status == 401 || status == 403,
+                "该端点已随 R-02 下线，匿名不得访问，实际 " + status
                         + "，body=" + resp.getBody());
     }
 

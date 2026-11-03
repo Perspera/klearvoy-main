@@ -82,18 +82,19 @@ public class ContactController {
     @PreAuthorize("hasRole('ADMIN')")
     public void exportContacts(HttpServletResponse response, Authentication authentication) throws IOException {
         // R-05 配额。**必须放在任何 response 写入之前**：本方法直接操作 HttpServletResponse，
-        // setContentType / 写 BOM 之后响应即已提交，此时再抛 429 只会得到
-        // "Cannot call sendError() after the response has been committed"，客户端收到截断的 CSV。
+        // setContentType / 写 BOM 之前必须先把配额检查做完（否则响应已提交，429 变截断 CSV）。
         quotaService.checkExportQuota(currentUserId(authentication));
 
-        response.setContentType("text/csv; charset=UTF-8");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");
-        // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
-        Csv.writeUtf8Bom(response.getOutputStream());
-
+        // 响应头与 BOM 由服务层在**首块查询成功之后**回调写入：查库失败时响应尚未提交，
+        // 异常仍能转成 4xx/5xx（否则客户端只会拿到一份 HTTP 200 的截断 CSV）。
         // 分块查询 + 行数上限在服务内完成；触顶时 CSV 末尾会带一行显式截断提示。
-        contactService.exportContactsCsv(response.getOutputStream());
+        contactService.exportContactsCsv(response.getOutputStream(), out -> {
+            response.setContentType("text/csv; charset=UTF-8");
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");
+            // OP-46：BOM 收敛到 Csv.writeUtf8Bom（原两处各手写三个字节）
+            Csv.writeUtf8Bom(out);
+        });
     }
 
     /**

@@ -221,6 +221,22 @@ public class ContactServiceTest {
         assertEquals(ContactService.CSV_EXPORT_MAX_ROWS + 2L, csv.lines().count());
     }
 
+    @Test
+    @DisplayName("首块查询失败：不写字节、不写响应头——异常仍能回传，不产出 HTTP 200 截断 CSV")
+    void exportContacts_queryFailureLeavesResponseUntouched() {
+        when(contactRepository.findAll(any(Pageable.class)))
+                .thenThrow(new RuntimeException("db down"));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        boolean[] prepared = {false};
+
+        assertThrows(RuntimeException.class,
+                () -> service().exportContactsCsv(out, os -> prepared[0] = true));
+
+        assertEquals(0, out.size(), "查询失败时不得写出任何字节（否则响应已提交）");
+        assertFalse(prepared[0], "查询失败时不得写响应头/BOM");
+    }
+
     private Contact exportedContact(Long id, String email, LocalDateTime createdAt) {
         Contact c = new Contact();
         c.setId(id);
