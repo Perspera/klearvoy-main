@@ -132,6 +132,19 @@ public class ContactService {
     private static final int CSV_EXPORT_CHUNK = 200;
 
     /**
+     * 响应头/BOM 写入回调（与 {@code ProductQueryService.CsvResponsePreparer} 同模式）。
+     *
+     * <p>为什么不在控制器里直接写：{@code setContentType} 本身不提交响应，但写 BOM 的字节会，
+     * 之后任何查询异常都无法再变成 JSON 错误（{@code sendError} 抛
+     * "response already committed"），客户端只会拿到一份 HTTP 200 的截断 CSV。
+     * 把"写头"推迟到**首块查询成功之后**，失败路径就仍在响应未提交状态。
+     */
+    @FunctionalInterface
+    public interface CsvResponsePreparer {
+        void prepare(java.io.OutputStream outputStream) throws java.io.IOException;
+    }
+
+    /**
      * 联系表单 CSV 导出。
      *
      * <p><b>为什么分块</b>：此前走 {@code findAll(...)} 一次性把整表读进堆再整体转成 DTO，
@@ -143,20 +156,27 @@ public class ContactService {
      * 他们看得到），同时记 WARN 日志供运维观察。
      */
     public void exportContactsCsv(java.io.OutputStream outputStream) throws java.io.IOException {
+        exportContactsCsv(outputStream, out -> { });
+    }
+
+    public void exportContactsCsv(java.io.OutputStream outputStream,
+                                  CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        // 先执行首块查询：查询失败时调用方还没写过任何字节，响应未提交 → 异常仍能变成 4xx/5xx。
+        Pageable firstPageable = PageRequest.of(0, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
+        Page<Contact> firstPage = contactRepository.findAll(firstPageable);
+        // 首块成功之后才允许写响应头/BOM；这里的回调会提交响应。
+        responsePreparer.prepare(outputStream);
+
         java.io.PrintWriter writer = new java.io.PrintWriter(
                 new java.io.OutputStreamWriter(outputStream, java.nio.charset.StandardCharsets.UTF_8));
 
         writer.println("姓名,邮箱,电话,公司,主题,留言,状态,提交时间");
 
+        // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
+        long total = firstPage.getTotalElements();
         int written = 0;
-        long total = 0;
+        Page<Contact> page = firstPage;
         for (int pageIndex = 0; written < CSV_EXPORT_MAX_ROWS; pageIndex++) {
-            Pageable pageable = PageRequest.of(pageIndex, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
-            Page<Contact> page = contactRepository.findAll(pageable);
-            if (pageIndex == 0) {
-                // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
-                total = page.getTotalElements();
-            }
             List<Contact> chunk = page.getContent();
             if (chunk.isEmpty()) {
                 break;
@@ -179,6 +199,8 @@ public class ContactService {
             if (chunk.size() < CSV_EXPORT_CHUNK) {
                 break; // 最后一个不满块：再翻也是空页
             }
+            page = contactRepository.findAll(
+                    PageRequest.of(pageIndex + 1, CSV_EXPORT_CHUNK, StableSort.descending("createdAt")));
         }
 
         if (total > written) {
