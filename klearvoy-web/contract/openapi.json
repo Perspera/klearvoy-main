@@ -2731,7 +2731,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseBatchDeleteResponse"
                 }
               }
             },
@@ -3618,6 +3618,29 @@
           "newPassword"
         ]
       },
+      "ApiResponseBatchDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BatchDeleteResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseBatchUploadResponse": {
         "type": "object",
         "properties": {
@@ -4485,6 +4508,22 @@
           },
           "timestamp": {
             "type": "string"
+          }
+        }
+      },
+      "BatchDeleteResponse": {
+        "type": "object",
+        "properties": {
+          "deletedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },
@@ -6214,7 +6253,8 @@
           "slug": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "\\s*[A-Za-z0-9-]+\\s*"
           },
           "translations": {
             "type": "object",
@@ -6287,7 +6327,8 @@
           "slug": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "\\s*[A-Za-z0-9-]+\\s*"
           },
           "translations": {
             "type": "object",
