@@ -31,9 +31,11 @@ interface AdminDialogProps {
   footer?: ReactNode;
   /** 提交中：禁止 Escape 与点遮罩关闭，避免把进行中的请求留在半途。 */
   busy?: boolean;
+  /** 面板宽度类。默认 `max-w-md`；宽表单（案例 / 新闻的多语言译文面板）传 `max-w-4xl`。 */
+  panelClassName?: string;
 }
 
-export default function AdminDialog({ open, title, onClose, children, footer, busy = false }: AdminDialogProps) {
+export default function AdminDialog({ open, title, onClose, children, footer, busy = false, panelClassName = 'max-w-md' }: AdminDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -73,7 +75,7 @@ export default function AdminDialog({ open, title, onClose, children, footer, bu
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="admin-card max-h-[90vh] w-full max-w-md overflow-y-auto p-6"
+        className={`admin-card max-h-[90vh] w-full ${panelClassName} overflow-y-auto p-6`}
         onClick={(event) => event.stopPropagation()}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 id={titleId} className="text-lg font-semibold" style={adminText}>

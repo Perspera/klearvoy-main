@@ -79,6 +79,19 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+  // 取消时的脏值判断：首帧快照（编辑态 = initialData / existingImages；新建态 = 空表单）。
+  // 用快照而不是逐字段 flag，是因为表单同时被 10 处不同 handler 修改（输入 / 变体 / 译文 / 图片），
+  // 逐处打标迟早漏一处，而漏掉的那处恰好就是用户改了却静默丢失的地方。
+  const initialSnapshotRef = useRef<string>('');
+  if (!initialSnapshotRef.current) {
+    initialSnapshotRef.current = JSON.stringify({ form: formData, images: uploadedImageUrls });
+  }
+  const isDirty = () =>
+    JSON.stringify({ form: formData, images: uploadedImageUrls }) !== initialSnapshotRef.current;
+  const handleCancel = () => {
+    if (isDirty() && !confirm('有未保存的修改，确定放弃并返回吗？')) return;
+    window.history.back();
+  };
   // `uploadedImageUrls` 的同步镜像。提交时要拿"上传刚完成、但 state 还没重渲染"的那批地址，
   // 只能读 ref（`handleUploadReady` 每次追加都同步写它）。
   const uploadedImageUrlsRef = useRef<string[]>(existingImages);
@@ -176,9 +189,32 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     });
   };
 
+  /**
+   * 产品编码唯一性即时校验。
+   *
+   * 序号 `codeCheckSeq` 用来丢弃过期响应：用户快速改两次编码时，先发的请求可能后到，
+   * 把「已存在」的红字留在**当前**编码上。每次请求自增序号，回来时不是最新就直接忽略。
+   * 请求本身失败（网络 / 5xx）不能静默：用户会误以为"编码可用"，保存时才被后端打回。
+   */
+  const codeCheckSeq = useRef(0);
   const handleCompanyCodeBlur = async () => {
-    const code = formData.companyCode.trim(); if (!code || (initialData && code === initialData.companyCode)) return;
-    try { const res = await apiClient.checkCompanyCodeExists(code); if (res.success && res.data) setErrors(prev => ({ ...prev, companyCode: '该产品编码已存在' })); else setErrors(prev => { const n = { ...prev }; delete n.companyCode; return n; }); } catch {}
+    const code = formData.companyCode.trim();
+    if (!code || (initialData && code === initialData.companyCode)) return;
+    const seq = ++codeCheckSeq.current;
+    try {
+      const res = await apiClient.checkCompanyCodeExists(code);
+      if (seq !== codeCheckSeq.current) return;
+      if (res.success && res.data) {
+        setErrors(prev => ({ ...prev, companyCode: '该产品编码已存在' }));
+      } else if (!res.success) {
+        setErrors(prev => ({ ...prev, companyCode: '暂无法校验编码是否重复（保存时服务端仍会检查）' }));
+      } else {
+        setErrors(prev => { const n = { ...prev }; delete n.companyCode; return n; });
+      }
+    } catch {
+      if (seq !== codeCheckSeq.current) return;
+      setErrors(prev => ({ ...prev, companyCode: '暂无法校验编码是否重复（保存时服务端仍会检查）' }));
+    }
   };
 
   const handleUploadReady = (newFiles: UploadedFile[]) => {
@@ -196,7 +232,17 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     if (targetUrl === undefined) return;
     if (!existingImages.includes(targetUrl)) {
       const file = uploadedFiles.find((f) => (f.fileUrl || f.url) === targetUrl);
-      if (file?.id) { try { await apiClient.deleteFile(file.id); } catch { console.error('Failed to delete file:', file.id); } }
+      if (file?.id) {
+        try {
+          await apiClient.deleteFile(file.id);
+        } catch (err) {
+          // 与 FileUpload 同一口径：服务端删除失败时**保留**这张图并说明原因。
+          // 否则界面已经"删掉"，服务端文件仍被产品引用，用户却再也点不到删除入口。
+          const reason = err instanceof Error && err.message ? `：${err.message}` : '，请稍后重试';
+          setErrors(prev => ({ ...prev, image: `删除图片失败${reason}` }));
+          return;
+        }
+      }
     }
     setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
     setUploadedFiles(prev => prev.filter((f) => (f.fileUrl || f.url) !== targetUrl));
@@ -260,7 +306,17 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       // 先把待上传文件传完。`FileUpload` 每成功一个就回调 `handleUploadReady`，那里已把地址
       // **同步**追加进 `uploadedImageUrlsRef`；所以这里只读镜像，**不能再按 `pending` 追加一遍**
       // ——旧写法会重复追加同一文件（回调一次 + 这里一次），保存后产品图出现重复项。
-      if (fileUploadRef.current) await fileUploadRef.current.uploadFiles();
+      if (fileUploadRef.current) {
+        const { failed } = await fileUploadRef.current.uploadFiles();
+        // 有失败/遗留的失败条目就**阻断提交**：否则页面会跳走并提示"保存成功"，
+        // 而产品实际缺图（用户只能回列表再找回来重传）。
+        if (failed.length > 0) {
+          const first = failed[0];
+          throw new Error(
+            `还有 ${failed.length} 个文件上传失败${first?.fileName ? `（${first.fileName}）` : ''}，请重试或删除该文件后再保存`
+          );
+        }
+      }
       const finalUrls = [...uploadedImageUrlsRef.current];
       await onSubmit(cleaned, finalUrls);
     } catch (err) { setErrors(prev => ({ ...prev, general: err instanceof Error ? err.message : '操作失败' })); }
@@ -309,9 +365,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         换成 start-1/2 后 RTL 会变成 right:50% 再向左平移自身宽度，
                         结果偏掉半个元素宽——方向类全量清扫时别把它一起改了。 */}
                     {i === 0 && <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-blue-500 text-white z-10">主图</div>}
-                    <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
-                      {i > 0 && <button type="button" onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: '#2563eb', color: '#fff' }}>主图</button>}
-                      <button type="button" onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>删除</button>
+                    <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 rounded-2xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
+                      {i > 0 && <button type="button" aria-label="设为主图" title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: '#2563eb', color: '#fff' }}>主图</button>}
+                      <button type="button" aria-label="删除" title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>删除</button>
                     </div>
                   </div>
                 ))}
@@ -511,7 +567,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           <textarea name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300 resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} placeholder="请输入备注信息" disabled={isSubmitting} />
         </div>
         <div className="flex justify-end gap-4 pt-4">
-          <button type="button" onClick={() => window.history.back()} className="px-6 py-3 rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
+          <button type="button" onClick={handleCancel} className="px-6 py-3 rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
           <button type="submit" disabled={isSubmitting} className="px-6 py-3 rounded-2xl font-medium transition-all duration-300 cursor-pointer" style={isSubmitting ? { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)', cursor: 'not-allowed' } : { background: '#18181b', color: '#fff' }}>{isSubmitting ? '提交中...' : submitLabel}</button>
         </div>
       </form>

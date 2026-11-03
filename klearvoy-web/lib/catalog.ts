@@ -154,11 +154,29 @@ async function getJson<T>(path: string): Promise<T | null> {
   }
 }
 
+/**
+ * 成功缓存的有效期。与 `getJson` 的 `cache: 'no-store'` 不冲突：
+ * `no-store` 只告诉浏览器/框架"这次 fetch 别走 HTTP 缓存"，本模块的 Promise 缓存是
+ * **进程内层**，TTL 负责决定"还要不要复用这份内存结果"，两者各管一段。
+ * 若没有 TTL，`no-store` 反而让"缓存"只剩这层内存，过期就彻底无人回收。
+ */
+const CATALOG_CACHE_TTL_MS = 60_000;
+
 let seriesPromise: Promise<SeriesItem[]> | null = null;
+/**
+ * **成功缓存的写入时刻**。模块级 promise 没有键、也没有过期时间，
+ * 这让后台改完数据后同一标签页的前台永远看不到新内容（除非手动刷新）。
+ * 60s 是"首页不必每次挂载都打一次接口"与"改完最多等一分钟"之间的折中；
+ * 需要立刻看到结果的写路径另外调 `invalidateCatalogCache()`。
+ */
+let seriesCachedAt = 0;
 
 /** 公开系列字典（GET /api/series，后端 SecurityConfig 已 permitAll）。失败返回 []。 */
 export function fetchSeries(): Promise<SeriesItem[]> {
-  if (!seriesPromise) {
+  const now = Date.now();
+  // 过期就丢弃旧 promise 重新取；失败分支（`seriesPromise = null`）会在下次调用时立刻重试。
+  if (!seriesPromise || now - seriesCachedAt >= CATALOG_CACHE_TTL_MS) {
+    seriesCachedAt = now;
     seriesPromise = getJson<SeriesItem[]>('/api/series').then((list) => {
       // ⚠️ **失败不进缓存**：`getJson` 把所有失败（超时 / 5xx / 解析失败 / success!==true）
       // 统一折成 `null` 且从不 reject，所以"失败"在这里的表现就是 `list` 不是数组。
@@ -181,6 +199,7 @@ export function fetchSeries(): Promise<SeriesItem[]> {
 const PRODUCTS_PAGE_SIZE = 200;
 
 let productsPromise: Promise<CatalogProduct[]> | null = null;
+let productsCachedAt = 0;
 
 /**
  * 公开产品列表（仅用于给系列配图 / 计数）。失败返回 []。
@@ -191,7 +210,9 @@ let productsPromise: Promise<CatalogProduct[]> | null = null;
  * 现在它是模块常量 `PRODUCTS_PAGE_SIZE`。
  */
 export function fetchProducts(): Promise<CatalogProduct[]> {
-  if (!productsPromise) {
+  const now = Date.now();
+  if (!productsPromise || now - productsCachedAt >= CATALOG_CACHE_TTL_MS) {
+    productsCachedAt = now;
     // 联合类型里的 `CatalogProduct[]` 是**运行时容错**（裸数组也收下），不是"契约有两种形状"：
     // `/api/products` 契约上是分页响应，所以 `content` 这个名字一旦漂移，`ProductPageContent`
     // 会立刻报错——而不是像手写类型那样静默返回 []（首页产品网格整片消失且没有报错）。

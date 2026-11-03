@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import AdminDialog from '@/components/admin/AdminDialog';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -53,6 +54,9 @@ export default function AdminNews() {
   const [page, setPage] = useState(0);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  // 打开弹窗时的快照：点遮罩 / 按 Esc 关闭前据此判断"是否改过"。
+  const formSnapshotRef = useRef('');
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
@@ -79,29 +83,42 @@ export default function AdminNews() {
 
 
   const openNew = () => {
-    setFormErrors({});
-    setEditing({
+    const next: NewsFormState = {
       category: 'product', image: '', status: 'PUBLISHED', featured: false, sortOrder: 0,
       translations: toForm(null), sourceTranslations: undefined,
-    });
+    };
+    setFormErrors({});
+    setEditing(next);
+    formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
   };
   const openEdit = (n: NewsItem) => {
-    setFormErrors({});
-    setEditing({
+    const next: NewsFormState = {
       id: n.id, category: n.category, image: n.image ?? '', status: n.status,
       featured: n.featured, sortOrder: n.sortOrder, version: n.version,
       translations: toForm(n), sourceTranslations: n.translations,
-    });
+    };
+    setFormErrors({});
+    setEditing(next);
+    formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
   };
 
+  /** 关闭表单：改过内容就先确认，避免点遮罩/Esc 把半填的译文静默丢掉。 */
+  const closeForm = () => {
+    if (saving) return;
+    if (editing && JSON.stringify(editing) !== formSnapshotRef.current
+      && !confirm('有未保存的修改，确定关闭吗？')) return;
+    setShowForm(false);
+  };
+
   const handleSave = async () => {
-    if (!editing) return;
+    if (!editing || saving) return;
     const errs = validateNews(editing.translations);
     if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
+    setSaving(true);
     try {
       const payload = {
         category: editing.category,
@@ -113,17 +130,18 @@ export default function AdminNews() {
         ...toPayload(editing.translations),
         ...(editing.id ? { version: editing.version } : {}),
       };
-      if (editing.id) {
-        await apiClient.updateNews(editing.id, payload);
-        msg('更新成功');
-      } else {
-        await apiClient.createNews(payload);
-        msg('创建成功');
-      }
+      const res = editing.id
+        ? await apiClient.updateNews(editing.id, payload)
+        : await apiClient.createNews(payload);
+      // 200 + success:false 也算失败：旧写法会照常关弹窗并提示"更新成功"。
+      if (!res.success) { setError(res.message || '保存失败'); return; }
+      msg(editing.id ? '更新成功' : '创建成功');
       setShowForm(false); reload();
     } catch (err) {
       // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
       setError(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -131,7 +149,7 @@ export default function AdminNews() {
   const closeDeleted = () => { setShowDeleted(false); setPage(0); setShowDeleteConfirm(null); };
 
   const handleDelete = async (id: number) => {
-    try {
+      try {
       await apiClient.deleteNews(id);
       setShowDeleteConfirm(null);
       // C7：删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
@@ -201,21 +219,29 @@ export default function AdminNews() {
         {totalPages > 1 && <div className="flex justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}><span className="text-xs" style={sm}>第 {page + 1}/{totalPages} 页</span><div className="flex gap-1"><button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button><button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button></div></div>}
       </div>
 
-      {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowDeleteConfirm(null)}>
-          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2" style={s}>确认删除</h3>
-            <p className="text-sm mb-6" style={{ color: 'var(--admin-text-secondary)' }}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button></div>
-          </div>
-        </div>
-      )}
+      <AdminDialog
+        open={showDeleteConfirm !== null}
+        title="确认删除"
+        onClose={() => setShowDeleteConfirm(null)}
+        footer={<>
+          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
+          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button>
+        </>}>
+        <p className="text-sm" style={{ color: 'var(--admin-text-secondary)' }}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
+      </AdminDialog>
 
       {/* Form Modal */}
       {showForm && editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowForm(false)}>
-          <div className="admin-card p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-4" style={s}>{editing.id ? '编辑新闻' : '新建新闻'}</h3>
+        <AdminDialog
+          open
+          title={editing.id ? '编辑新闻' : '新建新闻'}
+          onClose={closeForm}
+          busy={saving}
+          panelClassName="max-w-4xl"
+          footer={<>
+            <button type="button" onClick={closeForm} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: '#18181b' }}>{saving ? '保存中...' : '保存'}</button>
+          </>}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><label className={fieldLabel} style={sm}>分类</label><select value={editing.category} onChange={e => setEditing({ ...editing, category: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
               <div><label className={fieldLabel} style={sm}>封面图URL</label><input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
@@ -237,10 +263,7 @@ export default function AdminNews() {
                 requiredLangs={REQUIRED_LANGS}
               />
             </div>
-
-            <div className="flex justify-end gap-3 mt-6"><button onClick={() => setShowForm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={handleSave} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer" style={{ background: '#18181b' }}>保存</button></div>
-          </div>
-        </div>
+        </AdminDialog>
       )}
     </div>
   );
