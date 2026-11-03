@@ -154,6 +154,11 @@ public class ContactService {
      * <p><b>为什么要行数上限</b>：分块解决的是内存，不是"一次导出多少行"。触顶时**不静默截断**：
      * 在文件末尾追加一行 {@code #} 开头的提示（下载走浏览器，响应头运营看不到，而 Excel 里的文件
      * 他们看得到），同时记 WARN 日志供运维观察。
+     *
+     * <p><b>翻页阶段失败</b>：首块成功即已写出响应头/BOM，响应已提交，无法再把异常变成 4xx/5xx。
+     * 因此分块循环里的查询失败会被就地捕获：记 ERROR 日志，并在文件末尾补一行
+     * {@code # 导出中断：已输出 N 行，第 N 行之后的数据缺失}，绝不静默产出"看起来完整"的截断文件。
+     * 首块失败不在此列——那时还没写任何字节，异常照旧向上抛。
      */
     public void exportContactsCsv(java.io.OutputStream outputStream) throws java.io.IOException {
         exportContactsCsv(outputStream, out -> { });
@@ -199,8 +204,19 @@ public class ContactService {
             if (chunk.size() < CSV_EXPORT_CHUNK) {
                 break; // 最后一个不满块：再翻也是空页
             }
-            page = contactRepository.findAll(
-                    PageRequest.of(pageIndex + 1, CSV_EXPORT_CHUNK, StableSort.descending("createdAt")));
+            try {
+                page = contactRepository.findAll(
+                        PageRequest.of(pageIndex + 1, CSV_EXPORT_CHUNK, StableSort.descending("createdAt")));
+            } catch (RuntimeException ex) {
+                // 走到这里说明表头和已写数据都已刷进响应流（响应已提交），改不了状态码了。
+                // 只能把"文件不完整"留在文件里：下载方常常直接把 CSV 交给 Excel，
+                // 静默截断比报错更危险。'#' 开头、不含半角逗号，不会被当成数据行，也不触发公式注入。
+                log.error("联系表单 CSV 导出中断：已写出 {} 行，第 {} 页（第 {} 行之后）查询失败",
+                        written, pageIndex + 2, written, ex);
+                writer.printf("# 导出中断：已输出 %d 行，第 %d 行之后的数据缺失%n", written, written);
+                writer.flush();
+                return;
+            }
         }
 
         if (total > written) {

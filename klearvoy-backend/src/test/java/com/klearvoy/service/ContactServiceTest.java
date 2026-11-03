@@ -9,6 +9,8 @@ import com.klearvoy.repository.ContactRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -32,7 +34,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** 联系表单核心路径：提交、处理、删除与按状态查询。 */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 public class ContactServiceTest {
 
     @Mock
@@ -235,6 +237,36 @@ public class ContactServiceTest {
 
         assertEquals(0, out.size(), "查询失败时不得写出任何字节（否则响应已提交）");
         assertFalse(prepared[0], "查询失败时不得写响应头/BOM");
+    }
+
+    @Test
+    @DisplayName("翻页阶段查询失败：保留已写数据，末尾追加「导出中断」标记，记录异常且不向上抛出")
+    void exportContacts_failureAfterFirstChunkAppendsInterruptionMarker(CapturedOutput output) {
+        int chunkSize = 200; // ContactService.CSV_EXPORT_CHUNK
+        List<Contact> firstChunk = new ArrayList<>();
+        for (int i = 0; i < chunkSize; i++) {
+            firstChunk.add(exportedContact((long) i, "user" + i + "@example.com",
+                    LocalDateTime.of(2026, 1, 1, 0, 0)));
+        }
+        when(contactRepository.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(firstChunk, PageRequest.of(0, chunkSize), 500))
+                .thenThrow(new RuntimeException("db down on page 2"));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        // 响应已提交，不能再靠抛异常变成 5xx；此处必须"吞掉"异常，只留文件内标记与 ERROR 日志。
+        assertDoesNotThrow(() -> service().exportContactsCsv(out));
+
+        String csv = out.toString(StandardCharsets.UTF_8);
+        assertTrue(csv.contains("# 导出中断：已输出 " + chunkSize + " 行，第 " + chunkSize + " 行之后的数据缺失"),
+                "中断标记里的行数必须与实际写出行数一致，实际末尾：" + csv.substring(Math.max(0, csv.length() - 100)));
+        // 表头 1 行 + 已写 200 行 + 中断标记 1 行
+        assertEquals(chunkSize + 2L, csv.lines().count(), "不得多写或少写任何一行");
+        assertFalse(csv.contains("# 已截断"), "中断不是触顶，不能混用截断提示");
+
+        assertTrue(output.getOut().contains("db down on page 2"),
+                "原始异常必须记入 ERROR 日志，便于运维定位；实际日志：" + output.getOut());
+        assertTrue(output.getOut().contains("导出中断"),
+                "日志里要能一眼看出是导出中断，而不是普通查询失败");
     }
 
     private Contact exportedContact(Long id, String email, LocalDateTime createdAt) {

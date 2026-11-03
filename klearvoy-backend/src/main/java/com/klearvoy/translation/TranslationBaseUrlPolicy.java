@@ -28,6 +28,13 @@ import java.util.regex.Pattern;
  * {@link #assertAllowedWithoutDns}：字面量和危险主机名仍然拒绝，但解析失败不能把整站拖垮；
  * 重绑定的名字留到发请求前再查。JDK {@code HttpClient} 会再解析一次，两次查找之间仍有一个
  * 极短窗口；客户端明确关闭重定向，公网主机不能把 Bearer 302 到元数据地址。
+ *
+ * <p><b>已知残余风险（已接受，未修）</b>：{@link #assertAllowed} 的 DNS 校验与 {@code HttpClient}
+ * 真正建连时的解析是**两次独立查询**，存在 DNS 重绑定 TOCTOU。现有三道防线只把窗口压短：
+ * 仅允许 https、全量解析并拒绝内网/链路本地/元数据地址、禁用重定向。残余可利用条件很窄：
+ * 攻击者需同时（a）赢下两次解析之间的竞态，（b）让内网目标持有一张对攻击者域名有效的证书，
+ * 否则 TLS 握手直接失败。评估为低风险并接受；未采用"受控解析器固定 IP + 自定义 SNI"方案
+ * （需替换 JDK HttpClient 的 DNS 层，成本与维护面大于收益）。
  */
 public final class TranslationBaseUrlPolicy {
 
