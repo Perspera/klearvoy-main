@@ -1233,6 +1233,14 @@ export interface components {
         AdminResetPasswordRequest: {
             newPassword: string;
         };
+        ApiResponseBatchDeleteResponse: {
+            data?: components["schemas"]["BatchDeleteResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseBatchUploadResponse: {
             data?: components["schemas"]["BatchUploadResponse"];
             description?: string;
@@ -1531,6 +1539,11 @@ export interface components {
             path?: string;
             success?: boolean;
             timestamp?: string;
+        };
+        BatchDeleteResponse: {
+            /** Format: int32 */
+            deletedCount?: number;
+            missingIds?: number[];
         };
         BatchUploadResponse: {
             /** Format: int32 */
@@ -4016,7 +4029,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ApiResponseVoid"];
+                    "*/*": components["schemas"]["ApiResponseBatchDeleteResponse"];
                 };
             };
         };

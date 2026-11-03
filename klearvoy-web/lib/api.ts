@@ -102,21 +102,17 @@ type ApiResponse<T> = Contract<Omit<Schemas['ApiResponseProductResponse'], 'data
 /**
  * 批量删除产品的返回数据（后端 `BatchDeleteResponse`）。
  *
- * 后端实际端点是 `DELETE /api/products/batch`（**不是** `batch-delete`），成功时
- * `data = { deletedCount, missingIds }`。`deletedCount` 是**真正删掉的条数**，
- * `missingIds` 是请求里"本来就不存在 / 已被别人删掉"的 id——它们是两个不同的数，
- * 页面不能再用"选中的条数"当删除数。
+ * 直接复用契约生成类型（`npm run contract:pull` / `contract:gen` 后已包含
+ * `BatchDeleteResponse`），不再手写镜像——手写的那份会与契约漂移，而漂移是静默的。
  *
- * ⚠️ `contract/openapi.json` 里 `batchDeleteProducts` 仍标着 `ApiResponseVoid`：
- * 快照是后端这次契约变更**之前**的产物（后端改动尚未提交）。等后端提交后跑
- * `npm run contract:pull` + `npm run contract:gen`，可把本类型换成
- * `Schemas['BatchDeleteResponse']`。现在先本地声明，避免把生成文件改成与快照不一致的状态
- * （`lib/api-contract.test.ts` 会拦）。
+ * 后端实际端点是 `DELETE /api/products/batch`（**不是** `batch-delete`）。`deletedCount`
+ * 是**真正删掉的条数**，`missingIds` 是请求里"本来就不存在 / 已被别人删掉"的 id，
+ * 两者是不同的数，页面不能再用"选中的条数"当删除数。
+ *
+ * 契约没给这两个字段标 `required`（后端 DTO 上没有 `@NotNull`），所以生成类型里是可选；
+ * 调用方按"缺省 = 没拿到结果"处理（`deletedCount ?? 选中数`），不要假设一定有值。
  */
-export interface BatchDeleteResult {
-  deletedCount: number;
-  missingIds: number[];
-}
+export type BatchDeleteResult = Schemas['BatchDeleteResponse'];
 
 /** 契约里 `email`/`password` 已是必填（`@NotBlank` + `@Email`），直接用。 */
 type LoginRequest = Schemas['LoginRequest'];
