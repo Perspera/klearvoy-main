@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SERVER_FETCH_TIMEOUT_MS, serverApiBase, serverApiUrl } from './server-api';
+import { SERVER_FETCH_TIMEOUT_MS, fetchApi, serverApiBase, serverApiUrl } from './server-api';
 
 /**
  * 服务端取数地址解析（本轮回归）。
@@ -81,5 +81,49 @@ describe('超时常量', () => {
   it('是一个合理的正整数（页面取数不能无限期挂着）', () => {
     expect(SERVER_FETCH_TIMEOUT_MS).toBeGreaterThan(0);
     expect(Number.isInteger(SERVER_FETCH_TIMEOUT_MS)).toBe(true);
+  });
+});
+
+describe('fetchApi 缓存', () => {
+  type FetchInit = { cache?: string; next?: { revalidate?: number }; headers?: Record<string, string> };
+
+  function stubFetch() {
+    const fetchMock = vi.fn<(input: string, init?: FetchInit) => Promise<Response>>();
+    fetchMock.mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubEnv('INTERNAL_API_BASE', 'http://10.0.0.5:8080');
+    return fetchMock;
+  }
+
+  function requestInit(fetchMock: ReturnType<typeof stubFetch>): FetchInit {
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(init).toBeDefined();
+    if (!init) throw new Error('fetch 缺少 init');
+    return init;
+  }
+
+  it('默认 cache 是 no-store（后台改内容前台立即生效）', async () => {
+    const fetchMock = stubFetch();
+    await fetchApi('/api/products?page=0&size=1');
+    const init = requestInit(fetchMock);
+    expect(init.cache).toBe('no-store');
+    expect(init.next).toBeUndefined();
+    expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
+  });
+
+  it('传入 next.revalidate 时不再默认 no-store，否则 Next 会把两个值都丢掉', async () => {
+    const fetchMock = stubFetch();
+    await fetchApi('/api/series', { next: { revalidate: 3600 } });
+    const init = requestInit(fetchMock);
+    expect(init.cache).toBeUndefined();
+    expect(init.next).toEqual({ revalidate: 3600 });
+  });
+
+  it('显式传入的 cache 原样交给 fetch', async () => {
+    const fetchMock = stubFetch();
+    await fetchApi('/api/series', { cache: 'force-cache' });
+    const init = requestInit(fetchMock);
+    expect(init.cache).toBe('force-cache');
   });
 });
