@@ -219,11 +219,12 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
       totalPages: typeof json.data.totalPages === 'number' ? json.data.totalPages : 1,
       // 后端 `number` 是 0 起 index（Spring Data 页号）；前端 URL 与展示统一 1 起 → 这里 +1。
       //
-      // ⚠️ 后端**不按总页数收敛**页号：`QueryGuard.page()` 只做 `Math.max(page, 0)`（仅夹负数），
-      // Spring Data 对越界页返回**空 content**、`number` 回显**请求值**。故 `?page=99` 会渲染成
-      // "Page 99 of M" + 空列表。**越界纠正放在 `ProductsContent`**（拿到 totalPages 之后、
-      // 在取数 try/catch 之外，redirect 的抛出不至于被 catch 吞掉）：有效页数 > 0 且越界时
-      // 重定向到末页（见 `correctedPageHref`）。
+      // ⚠️ 后端**不按总页数收敛**页号：`QueryGuard.page()` 夹负数，也夹绝对上限
+      // （`MAX_PAGE`，极大 page 不再原样透传），但**不**按本次查询的 totalPages 收。
+      // Spring Data 对仍越界的页返回**空 content**、`number` 回显**夹紧后的页号**。
+      // 故 `?page=99`（低于上限）会渲染成 "Page 99 of M" + 空列表。**越界纠正放在
+      // `ProductsContent`**（拿到 totalPages 之后、在取数 try/catch 之外，redirect 的抛出
+      // 不至于被 catch 吞掉）：有效页数 > 0 且越界时重定向到末页（见 `correctedPageHref`）。
       page: typeof json.data.number === 'number' ? json.data.number + 1 : query.page,
     };
   } catch (err) {
