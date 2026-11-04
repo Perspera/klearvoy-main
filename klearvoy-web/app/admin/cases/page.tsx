@@ -15,7 +15,7 @@ import {
   validate as validateCase,
   type CaseForm,
 } from '@/lib/case-form-mapping';
-import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminText, adminTextSecondary } from '@/lib/admin-theme';
 import type { CaseItem } from '@/lib/contract';
 
 /**
@@ -173,34 +173,34 @@ export default function AdminCases() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '案例管理'}</h1><p className="text-sm mt-0.5" style={adminTextMuted}>{showDeleted ? '已删除的案例可以恢复。' : '管理成功案例和项目展示'}</p></div>
+        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '案例管理'}</h1><p className="text-sm mt-0.5" style={adminTextSecondary}>{showDeleted ? '已删除的案例可以恢复。' : '管理成功案例和项目展示'}</p></div>
         <div className="flex items-center gap-3">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
           ) : (
             <>
               <button type="button" onClick={openDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>已删除</button>
-              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>新建案例</button>
+              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>新建案例</button>
             </>
           )}
         </div>
       </div>
 
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card overflow-hidden">
         {pending ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
          cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{showDeleted ? '已删除是空的' : '暂无案例，点击“新建案例”创建'}</p> :
         <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-          {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+          {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
         </tr></thead>
         <tbody>{cases.map(c => (
           <tr key={c.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
             <td className="py-2.5 px-3">{c.image ? <img src={c.image} alt="" className="w-10 h-10 rounded-2xl object-cover" /> : <div className="w-10 h-10 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />}</td>
             <td className="py-2.5 px-3 text-sm font-medium" style={s}>{translationEntry(c.translations, 'zh')?.title || ''}</td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{SECTOR_LABELS[c.sector] || c.sector}</span></td>
-            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={c.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: '#059669' } : { background: 'rgba(156,163,175,0.15)', color: '#6b7280' }}>{c.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
+            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={c.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: 'var(--success)' } : { background: 'var(--border-soft)', color: 'var(--slate)' }}>{c.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
             <td className="py-2.5 px-3 text-xs" style={ss}>{c.sortOrder}</td>
             <td className="py-2.5 px-3 text-xs" style={sm}>{new Date(c.createdAt).toLocaleDateString('zh-CN')}</td>
             <td className="py-2.5 px-3"><div className="flex gap-1">
@@ -209,7 +209,7 @@ export default function AdminCases() {
               ) : (
                 <>
                   <button onClick={() => openEdit(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button>
-                  <button type="button" onClick={() => setShowDeleteConfirm(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
+                  <button type="button" onClick={() => setShowDeleteConfirm(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button>
                 </>
               )}
             </div></td>
@@ -224,7 +224,7 @@ export default function AdminCases() {
         onClose={() => setShowDeleteConfirm(null)}
         footer={<>
           <button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button>
+          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button>
         </>}>
         <p className="text-sm" style={ss}>确定要删除这条案例吗？删除后移入已删除，可以恢复。</p>
       </AdminDialog>
@@ -239,7 +239,7 @@ export default function AdminCases() {
           panelClassName="max-w-4xl"
           footer={<>
             <button type="button" onClick={closeForm} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: '#18181b' }}>{saving ? '保存中...' : '保存'}</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: 'var(--ink)' }}>{saving ? '保存中...' : '保存'}</button>
           </>}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><label className={fieldLabel} style={sm}>行业</label><select value={editing.sector} onChange={e => setEditing({ ...editing, sector: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(SECTOR_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>

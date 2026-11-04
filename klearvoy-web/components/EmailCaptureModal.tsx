@@ -21,7 +21,7 @@ interface EmailCaptureModalProps {
  * 设计语言（2026-09-16 重写）：此前这是全站最后一个"旧设计系统孤岛"——
  * 渐变头（`bg-gradient-to-r from-primary to-gray-800`）、`green-100/green-500` 成功色、
  * 一律 `rounded-full` 的按钮、以及冷灰 `gray-*` 输入框。而全站早已是
- * 「zinc 单色 + 黄铜刻线」：暗色块用 zinc-900、成功态用 emerald-600、控件用 rounded-2xl。
+ * 「zinc 单色 + 青瓷刻线」：暗色块用 zinc-900、成功态用 success token、控件用 rounded-2xl。
  * 现在按 ContactClient 成功态的同一套口径重写，两个"提交后成功"的界面不再各说一套。
  *
  * 无障碍：焦点陷阱 + 焦点归还走共享原语 `useFocusTrap`（OP-73 起三个弹窗共用一份，
@@ -138,8 +138,8 @@ export default function EmailCaptureModal({
       aria-label={resourceName}
     >
       <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-        {/* Header —— 暗色实底 + 顶部黄铜刻线，取代此前的青紫渐变头。
-            黄铜条与全站 eyebrow 体系同源（HomeClient hero 的 3px 刻线即此处同款）。 */}
+        {/* Header —— 暗色实底 + 顶部青瓷刻线，取代此前的青紫渐变头。
+            刻线与全站 eyebrow 体系同源（HomeClient hero 的 3px 刻线即此处同款）。 */}
         <div className="relative bg-zinc-900 p-6 text-center text-white">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-accent" />
           <div className="w-14 h-14 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-3">

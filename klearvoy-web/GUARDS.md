@@ -16,7 +16,7 @@
 | 守卫 | 守什么 | 最容易踩的红线 | 例外怎么登记 |
 |---|---|---|---|
 | `lib/rtl.test.ts` | 方向类一律用**逻辑属性**：`ml/mr`→`ms/me`、`pl/pr`→`ps/pe`、`left/right`→`start/end`、`text-left/right`→`text-start/end`、`border-l/r`→`border-s/e`；内联样式同理（`borderRight`→`borderInlineEnd`） | 顺手写 `ml-2`、`text-left`、`rounded-l-lg`；RTL 下会镜像错位，LTR 完全看不出来 | 文件内 `ALLOWED_CLASSES`，**必须写为什么该保持物理** |
-| `lib/design.test.ts` | 全站只有一条灰阶（zinc）、两档圆角（`full` / `2xl`）、图标字重只在 `components/icons` 决定、标题字重 600、黄铜底不出白字、非后台删 `outline` 必须给焦点环、后台一律不许删 `outline` | 写 `text-gray-300`（偏蓝的冷灰）、`rounded-lg`、调用点自传 `weight` | 文件内登记 + 理由 |
+| `lib/design.test.ts` | 全站只有一条灰阶（zinc）、两档圆角（`full` / `2xl`）、图标字重只在 `components/icons` 决定、标题字重 600、青瓷填充不出 zinc-900、非后台删 `outline` 必须给焦点环、后台一律不许删 `outline` | 写 `text-gray-300`（偏蓝的冷灰）、`rounded-lg`、调用点自传 `weight` | 文件内登记 + 理由 |
 | `lib/a11y.test.ts` | `<button>` 里不许出现块级元素与标题元素；整卡入口必须是覆盖式元素（空内容 + `aria-label`） | 把卡片内容包进 `<button>`；渲染像素一样、点击一样，只有读屏和 HTML 校验器能发现 | **无例外**（规则本身没有「这里可以」的情形） |
 | `lib/icon.test.ts` | 全站图标只能来自 `components/icons/`（内部包 Phosphor），禁止手写 `<svg>` | 复制一段 `<svg viewBox="0 0 24 24">` | **无例外**（判据是 24×24 特征；旗帜/进度环天然不匹配，不需要白名单） |
 | `lib/seo.test.ts` | canonical 口径、`html lang`、JSON-LD 语言列表、**「SEO 只做 en」是双向守卫** | 加 `/[lang]/` 路由却忘了 hreflang（守卫会强制要求同时补） | 口径已拍板，改之前先看 `docs/handbook/前端模块详解.md` §SEO |

@@ -327,8 +327,8 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         htmlFor={inputId}
         className="block border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-all focus-within:ring-2 focus-within:ring-[var(--admin-cyan)]"
         style={{
-          borderColor: isDragging ? 'rgba(6,214,240,0.5)' : 'var(--admin-border)',
-          background: isDragging ? 'rgba(6,214,240,0.05)' : 'transparent',
+          borderColor: isDragging ? 'var(--accent)' : 'var(--admin-border)',
+          background: isDragging ? 'var(--accent-soft)' : 'transparent',
         }}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -350,7 +350,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
         <div className="flex flex-col items-center gap-3">
           <div
             className="w-12 h-12 rounded-full flex items-center justify-center"
-            style={{ background: isDragging ? 'rgba(6,214,240,0.15)' : 'var(--admin-bg-hover)' }}
+            style={{ background: isDragging ? 'var(--accent-soft)' : 'var(--admin-bg-hover)' }}
           >
             <CloudUpload size={24} style={{ color: isDragging ? 'var(--admin-cyan)' : 'var(--admin-text-muted)' }} />
           </div>
@@ -439,7 +439,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   <p className="text-xs mt-1" style={{ color: 'var(--admin-emerald)' }}>{t('upload.uploadSuccess')}</p>
                 )}
                 {file.status === 'error' && (
-                  <p className="text-xs mt-1" style={{ color: '#fca5a5' }} title={file.error}>
+                  <p className="text-xs mt-1" style={{ color: 'var(--danger)' }} title={file.error}>
                     {file.error || t('upload.uploadFailed')}
                   </p>
                 )}
@@ -451,9 +451,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                     onClick={() => handleRetry(file)}
                     aria-label={`${t('upload.retry')} ${file.fileName ?? ''}`}
                     className="p-1 text-white rounded-full transition-colors"
-                    style={{ background: 'rgba(6,214,240,0.8)' }}
+                    style={{ background: 'var(--accent)' }}
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--accent)'; }}
                     title={t('upload.retry')}
                   >
                     <Refresh size={16} />
@@ -475,9 +475,9 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="absolute bottom-2 start-2 end-2 py-1 text-white text-xs text-center rounded-2xl transition-colors"
-                  style={{ background: 'rgba(6,214,240,0.8)' }}
+                  style={{ background: 'var(--accent)' }}
                   onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--admin-cyan)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(6,214,240,0.8)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--accent)'; }}
                 >
                   {t('upload.viewFile')}
                 </a>

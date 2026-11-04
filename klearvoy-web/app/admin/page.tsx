@@ -42,10 +42,10 @@ const TREND_CONTACTS_LIMIT = 200;
 const TREND_USERS_LIMIT = 500;
 
 const statDefs = [
-  { key: 'products' as const, label: '产品总数', color: '#2563eb', bg: 'rgba(37,99,235,0.06)' },
-  { key: 'contacts' as const, label: '联系表单', color: '#059669', bg: 'rgba(5,150,105,0.06)' },
-  { key: 'users' as const, label: '注册用户', color: '#d97706', bg: 'rgba(217,119,6,0.06)' },
-  { key: 'series' as const, label: '产品系列', color: '#7c3aed', bg: 'rgba(124,58,237,0.06)' },
+  { key: 'products' as const, label: '产品总数', color: 'var(--accent-deep)', bg: 'var(--accent-soft)' },
+  { key: 'contacts' as const, label: '联系表单', color: 'var(--success)', bg: 'var(--success-soft)' },
+  { key: 'users' as const, label: '注册用户', color: 'var(--warning)', bg: 'var(--warning-soft)' },
+  { key: 'series' as const, label: '产品系列', color: 'var(--admin-purple)', bg: 'var(--admin-purple-bg)' },
 ];
 
 const StatCard = memo(function StatCard({ def, val, idx, available }: { def: typeof statDefs[0]; val: { total: number; monthly: number | null }; idx: number; available: boolean }) {
@@ -243,7 +243,7 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       {error && (
         <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
-          style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
+          style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>
           {error}
           <button onClick={reload} className="ms-auto text-xs underline cursor-pointer">重试</button>
         </div>
@@ -285,9 +285,9 @@ export default function AdminDashboard() {
           <div className="flex items-end gap-1 h-32" style={{ borderBottom: '1px solid var(--admin-border)' }}>
             {trend.map((t, i) => (
               <div key={i} className="flex-1 flex items-end justify-center gap-[2px] h-full pb-0.5">
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.products / trendMax) * 100}%`, background: '#2563eb', minHeight: t.products > 0 ? 2 : 0 }} title={`产品: ${t.products}`} />
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.contacts / trendMax) * 100}%`, background: '#059669', minHeight: t.contacts > 0 ? 2 : 0 }} title={`联系: ${t.contacts}`} />
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.users / trendMax) * 100}%`, background: '#d97706', minHeight: t.users > 0 ? 2 : 0 }} title={`用户: ${t.users}`} />
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.products / trendMax) * 100}%`, background: 'var(--accent)', minHeight: t.products > 0 ? 2 : 0 }} title={`产品: ${t.products}`} />
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.contacts / trendMax) * 100}%`, background: 'var(--success)', minHeight: t.contacts > 0 ? 2 : 0 }} title={`联系: ${t.contacts}`} />
+                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.users / trendMax) * 100}%`, background: 'var(--warning)', minHeight: t.users > 0 ? 2 : 0 }} title={`用户: ${t.users}`} />
               </div>
             ))}
           </div>
@@ -295,9 +295,9 @@ export default function AdminDashboard() {
             {trend.map((t, i) => <div key={i} className="flex-1 text-center"><span className="text-[10px]" style={{ color: 'var(--admin-text-muted)' }}>{t.month}</span></div>)}
           </div>
           <div className="flex items-center justify-center gap-6 mt-4">
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#2563eb' }} /> 产品</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#059669' }} /> 联系</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: '#d97706' }} /> 用户</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--accent)' }} /> 产品</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--success)' }} /> 联系</span>
+            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--warning)' }} /> 用户</span>
           </div>
         </div>
       )}
@@ -305,10 +305,10 @@ export default function AdminDashboard() {
       {/* Content Grid — 3:2 ratio on desktop */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3 space-y-4">
-          <RecentList title="最近产品" href="/admin/products" items={recentProducts} color="#2563eb" empty="暂无产品数据" />
+          <RecentList title="最近产品" href="/admin/products" items={recentProducts} color="var(--accent-deep)" empty="暂无产品数据" />
         </div>
         <div className="lg:col-span-2 space-y-4">
-          <RecentList title="最近联系" href="/admin/contacts" items={recentContacts} color="#059669" empty="暂无联系数据" />
+          <RecentList title="最近联系" href="/admin/contacts" items={recentContacts} color="var(--success)" empty="暂无联系数据" />
         </div>
       </div>
     </div>

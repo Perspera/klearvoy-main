@@ -4,6 +4,8 @@
  * InlineError：错误条 + 重试/关闭按钮（可选）。
  */
 
+import { adminErrorStyle } from '@/lib/admin-theme';
+
 export function ListLoading({ rows = 5 }: { rows?: number }) {
   return (
     <div className="p-4 space-y-3">
@@ -30,7 +32,7 @@ export function InlineError({
   return (
     <div
       className="p-3 rounded-2xl text-sm flex items-center gap-2"
-      style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}
+      style={adminErrorStyle}
     >
       <span className="flex-1">{message}</span>
       {onRetry && (

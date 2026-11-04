@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PROJECT_ROOT, SCAN_DIRS, collectSourceFiles, scan, stripComments } from './sourceScan';
-import { BADGE_STYLE } from './design';
+import { BADGE_STYLE, CELADON_INK } from './design';
 
 /**
  * 设计口径守卫（E 组设计统一批，2026-09-16）。
  *
  * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
  * 只有一种图标字重（在 components/icons 内统一决定，调用点不得自传 weight）、只有一种标题字重（600）、
- * 以及黄铜底上不出现白字（对比度不达标）、删了 outline 必须给焦点环
+ * 以及青瓷填充上不出现 zinc-900（对比度不达标）、删了 outline 必须给焦点环
  * （非后台）/ 后台一律不许删 outline（焦点环由一条作用域规则统一提供）。
  *
  * **为什么值得一个测试**：这批统一改了 200 多处类名，而"改完"和"守住"是两件事。
@@ -58,8 +58,8 @@ const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
  * 青紫渐变残留（早期脚手架期的"第三套配色"，OP-40）。
  *
  * 这套 `linear-gradient(135deg, #06d6f0, #a855f7)` 是 2026-06 引入后台深色主题时带进来的，
- * 与全站主色冲突：`#18181b` 才是全站主 CTA 的颜色（`globals.css` 的 `.btn-primary` 就是它，
- * 后台另有 13 处主 CTA 用它），而白字落在这套渐变上**对比度不达标**——
+ * 与全站主色冲突：主 CTA 是 Ink（`.btn-primary` 的 `var(--ink)`），
+ * 而白字落在这套渐变上**对比度不达标**——
  * 青端 **1.77:1**、渐变中点 3.28:1、紫端 **3.96:1**（AA 文本需 4.5:1，青端连非文本 3:1 都够不着），
  * 换成 `#18181b` 是 **17.72:1**。`error.tsx` 那处已于 2026-09-14 换掉，后台四处 + 一个死导出本轮清掉。
  *
@@ -68,13 +68,17 @@ const DEAD_TOKENS = /\b(?:accent-dark|font-heading)\b/g;
  */
 const GRADIENT_RESIDUE = /#(?:06d6f0|a855f7)\b/gi;
 /**
- * 黄铜底 + 白字。
+ * 青瓷填充 + 深色字。
  *
- * 白字落在 `--accent` (#C4A484) 上是 **2.34:1**，远低于 WCAG AA 的 4.5:1
- * （非文本图标要求 3:1）。换成 zinc-900 是 7.58:1。
- * 按行匹配：同一行里同时出现 `bg-accent` 与 `text-white` 即报（含 hover 变体）。
+ * `--accent` 已从黄铜换成 `#4F7F72`。白字落在上面约 **4.55:1**（过 AA）；
+ * zinc-900（`#18181B`）落在上面只有 **3.89:1**，文本 AA 过不了。
+ * 主操作不要用这层填充，走 Ink（`.btn-primary` / `bg-ink`）。
+ * 按行匹配：同一行里同时出现 `bg-accent` 与 `text-zinc-900` 即报（含 hover）。
  */
-const BRASS_WITH_WHITE_TEXT = /[^\n]*(?:bg-accent[^\n]*text-white|text-white[^\n]*bg-accent)[^\n]*/g;
+const ACCENT_FILL_DARK_TEXT = /[^\n]*(?:bg-accent[^\n]*text-zinc-900|text-zinc-900[^\n]*bg-accent)[^\n]*/g;
+
+/** 品牌主色不得退回黄铜，也不得再写一套蓝色主色字面量。 */
+const RETIRED_BRAND_HEX = /#(?:C4A484|2563eb|fca5a5|f87171|111118|ef4444)\b/gi;
 
 /**
  * `focus:outline-none` 必须配焦点环。
@@ -175,7 +179,7 @@ const ZINC_400_ON_DARK_BG: Record<string, { count: number; why: string }> = {
   },
   'components/layout/Navbar.tsx': {
     count: 2,
-    why: 'solid 态底色是 bg-primary/95（--primary: #171717）；另一处在移动菜单里',
+    why: 'solid 态底色是 bg-primary/95（--primary 即 Ink）；另一处在移动菜单里',
   },
 };
 
@@ -473,12 +477,47 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
-  it('黄铜底上不出现白字（对比度 2.34:1 不达标）', () => {    const offenders = scan(BRASS_WITH_WHITE_TEXT);
+  it('青瓷填充上不用 zinc-900（对比度 3.89:1 不达标）', () => {
+    const offenders = scan(ACCENT_FILL_DARK_TEXT);
     expect(
       offenders,
-      `白字在 --accent (#C4A484) 上只有 2.34:1，低于 AA 文本 4.5:1 / 非文本 3:1。` +
-        `黄铜底改用 text-zinc-900（7.58:1，hover 到 --accent-hover 仍有 5.41:1）：\n` +
+      `zinc-900 在 --accent (#4F7F72) 上只有 3.89:1。白字约 4.55:1，主操作请改用 bg-ink text-white：\n` +
         offenders.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('globals.css 的青砚 token 与 lib/design.ts 是同一组 hex', () => {
+    const css = readFileSync(join(PROJECT_ROOT, 'app/globals.css'), 'utf8');
+    const declared: Record<string, string> = {
+      '--ink': CELADON_INK.ink,
+      '--ink-soft': CELADON_INK.inkSoft,
+      '--slate': CELADON_INK.slate,
+      '--muted': CELADON_INK.muted,
+      '--border': CELADON_INK.border,
+      '--surface': CELADON_INK.surface,
+      '--surface-raised': CELADON_INK.surfaceRaised,
+      '--accent': CELADON_INK.accent,
+      '--accent-hover': CELADON_INK.accentHover,
+      '--accent-deep': CELADON_INK.accentDeep,
+      '--danger': CELADON_INK.danger,
+      '--success': CELADON_INK.success,
+      '--warning': CELADON_INK.warning,
+    };
+    const missing = Object.entries(declared)
+      .filter(([name, hex]) => !new RegExp(`${name}:\\s*${hex}`, 'i').test(css))
+      .map(([name, hex]) => `${name} 应为 ${hex}`);
+    expect(missing, missing.join('\n')).toEqual([]);
+    expect(css).toMatch(/\.btn-primary\s*\{[^}]*background:\s*var\(--ink\)/);
+    expect(css).not.toMatch(/--accent:\s*#C4A484/i);
+    expect(css).not.toMatch(/--admin-blue:\s*#2563eb/i);
+  });
+
+  it('不残留黄铜、admin-blue 与浅粉错误字面量', () => {
+    const offenders = scan(RETIRED_BRAND_HEX);
+    expect(
+      offenders,
+      `这些 hex 已退出产品代码：黄铜、蓝色主色、浅粉错误、深色 option。` +
+        `改用 globals.css 的 token 或 lib/admin-theme.ts：\n${offenders.join('\n')}`,
     ).toEqual([]);
   });
 
@@ -494,7 +533,7 @@ describe('设计口径守卫', () => {
     expect(
       offenders,
       '这是早期脚手架期的第三套配色，与全站主色冲突且白字对比度不达标（青端 1.77:1 / 紫端 3.96:1，' +
-        'AA 需 4.5:1；全站主色 #18181b 是 17.72:1）。主 CTA 请用 #18181b（或 --admin-blue，5.17:1）：\n' +
+        'AA 需 4.5:1；主 CTA 请用 Ink #12161A，白字约 18:1）：\n' +
         offenders.join('\n'),
     ).toEqual([]);
   });
@@ -537,10 +576,15 @@ describe('设计口径守卫', () => {
     expect(tokens(GRADIENT_RESIDUE, 'color: #06D6F0')).toEqual(['#06D6F0']);
     expect(tokens(GRADIENT_RESIDUE, 'color: var(--admin-cyan) var(--admin-purple) #7c3aed')).toEqual([]);
 
-    // 黄铜配白字：同行才算
-    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-zinc-900"')).toEqual([]);
-    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="bg-accent text-white"').length).toBe(1);
-    expect(tokens(BRASS_WITH_WHITE_TEXT, 'className="hover:bg-accent hover:text-white"').length).toBe(1);
+    // 青瓷填充：深色字要报，白字（样卡 btn-accent）不报
+    expect(tokens(ACCENT_FILL_DARK_TEXT, 'className="bg-accent text-white"')).toEqual([]);
+    expect(tokens(ACCENT_FILL_DARK_TEXT, 'className="bg-accent text-zinc-900"').length).toBe(1);
+    expect(tokens(ACCENT_FILL_DARK_TEXT, 'className="hover:bg-accent hover:text-zinc-900"').length).toBe(1);
+    expect(tokens(RETIRED_BRAND_HEX, 'color: #C4A484; background: #2563eb')).toEqual([
+      '#C4A484',
+      '#2563eb',
+    ]);
+    expect(tokens(RETIRED_BRAND_HEX, 'color: var(--accent)')).toEqual([]);
 
     // 焦点环：删了 outline 有 ring 才放过；只 hover 出现环不算焦点指示
     const hasRing = (cls: string) => FOCUS_RING.test(cls);

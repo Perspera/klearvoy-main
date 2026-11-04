@@ -11,7 +11,7 @@ import {
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { translationEntry, type TranslatableField, type Translations } from '@/lib/translations';
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
-import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminInputStyle, adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 import { Globe } from '@/components/icons';
 
 /**
@@ -303,13 +303,13 @@ export default function AdminTranslations() {
   };
 
   const secondaryBtn = { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' };
-  const primaryBtn = { background: '#18181b', color: '#fff' };
+  const primaryBtn = { background: 'var(--ink)', color: '#fff' };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={adminText}>翻译管理</h1>
-        <p className="text-sm mt-0.5" style={adminTextMuted}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
+        <p className="text-sm mt-0.5" style={adminTextSecondary}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
       </div>
 
       {/* provider 状态条 + 机翻配置（后台直接改 key，不用 SSH / 不用重启） */}
