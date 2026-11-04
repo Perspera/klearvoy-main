@@ -250,8 +250,13 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               体积偏大是可选项（要再压只能降码率/分辨率），不是缺陷。
               字幕轨已于 2026-09-28 补上（OP-62，见下方 <track>）；逐句稿仍是占位文本，
               待真实字幕稿替换 `scripts/captions-source.mjs` 后重新生成即可，代码侧不需再改。 */}
-          <div className="rounded-2xl overflow-hidden bg-black mb-4">
-            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)} onClick={handlePlayPause}>
+          <div className="relative rounded-2xl overflow-hidden bg-black mb-4">
+            {/* 画面热区是按钮，不把 onClick 挂在 <video> 上。
+                <video> 不在 Tab 序列里，也没有按钮角色：鼠标能点播放，键盘和读屏不行。
+                按钮只盖住画面（inset），控制条在这个盒子外面，焦点顺序不被挡住。
+                焦点环用 inset + white/70：父级 overflow-hidden 会裁掉外扩的环，
+                深底上 70% 白与控制条播放按钮、.btn-ghost-dark 同一口径（非文本对比度 > 3:1）。 */}
+            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)}>
               {/*
                 OP-62 字幕轨（WCAG 1.2.2）。
                 ⚠️ `key` 必须同时含**视频索引**与**语言**：React 对 `<track>` 不保证在属性变化时
@@ -279,6 +284,12 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               })()}
               {t('home.factoryVideo.browserFallback')}
             </video>
+            <button
+              type="button"
+              onClick={handlePlayPause}
+              aria-label={isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')}
+              className="absolute inset-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+            />
           </div>
 
           {/* Progress bar — matches video width */}
