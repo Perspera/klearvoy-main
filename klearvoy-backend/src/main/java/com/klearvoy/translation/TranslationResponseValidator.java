@@ -25,6 +25,8 @@ import java.util.Map;
  *   <tr><td>字段类型不对（非字符串）</td><td>failed = "字段类型非法"</td></tr>
  *   <tr><td>必填字段空/空白（name/title）</td><td>failed = "译文为空"</td></tr>
  *   <tr><td>超长（product/news/case name|title&gt;200、series name&gt;100）</td><td>failed = "超出长度上限"</td></tr>
+ *   <tr><td>可选字段超长（series.description&gt;500；其余实体可选字段是 TEXT，无上限）</td>
+ *       <td>failed = "&lt;语言&gt; 的字段 &lt;字段&gt; 超出长度上限（上限 N 字符）"</td></tr>
  *   <tr><td>描述类字段为空</td><td><b>合法</b>（允许空描述）</td></tr>
  *   <tr><td>整次调用失败 / 0 个有效语言</td><td>抛 {@link TranslationProviderException} → 502，不落库</td></tr>
  * </table>
@@ -104,10 +106,22 @@ public class TranslationResponseValidator {
         }
         out.put(required, requiredText);
 
-        // ③ 描述类字段：为空是**合法**状态（允许空描述），缺失即置 null。
+        // ③ 可选字段：为空是**合法**状态（允许空描述），缺失即置 null；
+        //    但非空时必须过长度上限——列是 varchar 的字段（series.description 500）会在这里被拦下，
+        //    否则超长值要到落库时才撞列约束，表现为半写入 + 泛化的 400。
         for (String optional : type.optionalFields()) {
             Object value = fields.get(optional);
-            out.put(optional, value == null ? null : (String) value);
+            if (value == null) {
+                out.put(optional, null);
+                continue;
+            }
+            String text = (String) value;
+            int max = type.maxLength(optional);
+            if (text.length() > max) {
+                // 失败原因带语言、字段与上限：运营据此就能定位是哪一门语言的哪个字段要缩短。
+                return lang + " 的字段 " + optional + " 超出长度上限（上限 " + max + " 字符）";
+            }
+            out.put(optional, text);
         }
 
         valid.put(lang, out);
