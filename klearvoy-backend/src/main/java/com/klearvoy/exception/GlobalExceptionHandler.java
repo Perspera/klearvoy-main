@@ -2,6 +2,7 @@ package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.dto.response.RegistrationAck;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -319,12 +320,13 @@ public class GlobalExceptionHandler {
 
     /**
      * users.email 唯一键：MySQL 8 报 {@code for key 'users.email'}，旧版本报 {@code for key 'email'}；
-     * H2（{@code ddl-auto} 生成的索引）报 {@code ... ON PUBLIC.USERS(EMAIL)}。
+     * H2（{@code ddl-auto} 生成的索引）报 {@code ... ON PUBLIC.USERS(EMAIL)}，
+     * 有时还带 {@code NULLS FIRST}：{@code (EMAIL NULLS FIRST)}。
      * 判据只看键名 / 列清单，不看冲突值——与公司编码那条同口径。
      */
     private static final Pattern USER_EMAIL_UNIQUE_KEY = Pattern.compile(
             "for key ['`\"](?:[a-z0-9_]+\\.)?email['`\"]"
-                    + "|\\(email\\)",
+                    + "|\\(email(?:\\s+nulls\\s+first)?\\)",
             Pattern.CASE_INSENSITIVE);
 
     /** 字典 code 唯一键：类目/风格/表面处理/材质/安装方式（V1 与 V13 的 {@code UNIQUE KEY code}）。 */
@@ -352,10 +354,19 @@ public class GlobalExceptionHandler {
                     "产品编码已存在", "产品编码已存在", request);
         }
         if (isUserEmailUniqueViolation(ex)) {
-            // 注册时的 existsByEmail 预检查挡不住并发注册 / 大小写变体撞库；真正撞上唯一键时
-            // 必须回与预检查同一个机器码，否则前端会把「邮箱已注册」显示成笼统的「数据冲突」。
+            // 注册预检查挡不住并发插入。若这里仍回 EMAIL_ALREADY_EXISTS，
+            // 公开注册接口就能被用来枚举邮箱。服务层通常已经接住并回了受理体；
+            // 漏网时也要同一状态码和同一文案，不能改走 400。
+            if (isAuthRegister(request)) {
+                log.warn("注册邮箱唯一键冲突，按统一成功响应返回，避免邮箱枚举 [{} {}]",
+                        request.getMethod(), request.getRequestURI());
+                return ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.<Object>success(RegistrationAck.MESSAGE, RegistrationAck.user()));
+            }
+            log.warn("users.email 唯一键冲突（非注册接口）[{} {}]",
+                    request.getMethod(), request.getRequestURI());
             return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
-                    ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh(), request);
+                    "数据冲突，可能存在关联数据无法删除", request);
         }
         if (isTaxonomyCodeUniqueViolation(ex)) {
             return build(ErrorCode.BAD_REQUEST, HttpStatus.BAD_REQUEST,
@@ -380,7 +391,17 @@ public class GlobalExceptionHandler {
         return uniqueConflict && COMPANY_CODE_UNIQUE_KEY.matcher(text).find();
     }
 
-    static boolean isUserEmailUniqueViolation(Throwable error) {
+    private static boolean isAuthRegister(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return uri != null
+                && "POST".equalsIgnoreCase(request.getMethod())
+                && uri.endsWith("/api/auth/register");
+    }
+
+    public static boolean isUserEmailUniqueViolation(Throwable error) {
         String text = violationText(error).toLowerCase(Locale.ROOT);
         boolean uniqueConflict = text.contains("duplicate") || text.contains("unique");
         return uniqueConflict && USER_EMAIL_UNIQUE_KEY.matcher(text).find();

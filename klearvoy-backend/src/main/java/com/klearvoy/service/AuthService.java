@@ -8,9 +8,11 @@ import com.klearvoy.common.UserListStatus;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
+import com.klearvoy.dto.response.RegistrationAck;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.exception.GlobalExceptionHandler;
 import com.klearvoy.exception.PasswordTooLongException;
 import com.klearvoy.exception.RateLimitException;
 import com.klearvoy.exception.ResourceNotFoundException;
@@ -20,6 +22,7 @@ import com.klearvoy.security.LoginRateLimiter;
 import com.klearvoy.util.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -104,23 +107,32 @@ public class AuthService {
      * <p>接线后语义：只有值明确为 {@code false}（忽略大小写、去掉两端空白）才直接启用
      * （{@code enabled=true}，注册即可登录）。{@code true}、空值，以及 {@code yes}/{@code 1}/{@code on}
      * 等无法识别的取值都落库为待审核（{@code enabled=false}）。
+     *
+     * <p>对外不区分「这个邮箱是否已经有人注册」。已存在时仍返回 {@link RegistrationAck}，
+     * 不插入第二行、不改已有口令或资料、不签发登录态，并记一条「撞邮箱伪成功」。
+     * 两个新请求并发撞上唯一键时同样如此：把 {@code EMAIL_ALREADY_EXISTS} 漏出去，
+     * 调用方就能批量探测哪些邮箱在库里。口令长度和一次 BCrypt 编码在查重之前做完，
+     * 避免已存在的分支少掉整段哈希、在耗时上就能被认出来。
      */
     public UserResponse register(RegisterRequest request) {
         // 大小写 / 两端空白不同的同一邮箱在 MySQL 的 _ci 排序规则下会撞 users.email 唯一键，
         // 但预检查若按原样比较就看不出来，最终落到泛化的「数据冲突」。落库前统一归一化，
         // 让「查重」和「实际写入」用同一个值，也让后续按邮箱登录的口感一致。
         String email = normalizeEmail(request.getEmail());
-        if (userRepository.existsByEmail(email)) {
-            throw new BusinessException("EMAIL_ALREADY_EXISTS");
-        }
-
-        boolean needsApproval = isRegistrationApprovalRequired();
-        // Bean Validation 只看字符数；超 72 字节要在 encode 之前拒绝，否则 BCrypt 抛异常变成 500。
+        // 超长口令在查重之前拒绝。放在 exists 后面的话，已存在邮箱会先返回受理体，
+        // 新邮箱才是 PASSWORD_TOO_LONG，超长口令本身就变成了枚举探针。
         rejectIfPasswordExceedsBcryptLimit(request.getPassword(), "password");
+        // 已存在也编码一次再丢掉。提前返回会让撞库比新建少掉整段 BCrypt。
+        String encodedPassword = passwordEncoder.encode(request.getPassword());
+        boolean needsApproval = isRegistrationApprovalRequired();
+        if (userRepository.existsByEmail(email)) {
+            noteDuplicateRegistration(email, request.getName(), needsApproval);
+            return RegistrationAck.user();
+        }
 
         User user = new User();
         user.setEmail(email);
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setPassword(encodedPassword);
         user.setName(request.getName());
         user.setPhone(request.getPhone());
         user.setCompany(request.getCompany());
@@ -132,7 +144,18 @@ public class AuthService {
         // enabled=!needsApproval —— 需审核则落库为未启用，等待管理员在用户列表里启用。
         user.setEnabled(!needsApproval);
 
-        User savedUser = userRepository.save(user);
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            // existsByEmail 挡不住两个新邮箱同时插入。唯一键冲突若仍抛 EMAIL_ALREADY_EXISTS，
+            // 并发这一下就又能看出邮箱已存在。其它完整性错误照旧抛出，不当成注册成功。
+            if (!GlobalExceptionHandler.isUserEmailUniqueViolation(ex)) {
+                throw ex;
+            }
+            noteDuplicateRegistration(email, request.getName(), needsApproval);
+            return RegistrationAck.user();
+        }
         // OP-127：审计里**记下当时那个开关是什么**。
         // 否则事后看日志只知道"某人注册了"，看不出他为什么直接可登录 / 为什么在等审核——
         // 而这个开关是可被管理员随时改的，且改的是**行为**而不是某一条记录。
@@ -141,7 +164,20 @@ public class AuthService {
                 "新用户注册：" + savedUser.getEmail()
                         + "；注册审核开关=" + needsApproval
                         + "（" + (needsApproval ? "落库为待审核，需管理员在用户列表启用" : "已直接启用，注册即可登录") + "）");
-        return convertToUserResponse(savedUser);
+        // 不回 savedUser：主键、创建时间、真实 enabled 都能把「新建」和「邮箱已存在」分开。
+        return RegistrationAck.user();
+    }
+
+    /**
+     * 邮箱已在库里（预检查或唯一键冲突）。只记审计，不写用户表、不签发 token。
+     * 口令哈希已经算过并丢弃，这里不得把它或明文口令写进日志。
+     */
+    private void noteDuplicateRegistration(String email, String submittedName, boolean needsApproval) {
+        log.warn("注册撞邮箱伪成功：email={}，未创建用户、未覆盖口令或资料、未签发登录态", email);
+        logService.logAfterCommit("REGISTER", "USER", null, submittedName,
+                "撞邮箱伪成功：" + email
+                        + "；未创建重复用户，未覆盖已有密码或资料，未签发登录态"
+                        + "；注册审核开关=" + needsApproval);
     }
 
     /**
