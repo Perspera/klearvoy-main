@@ -16,6 +16,11 @@ public enum ErrorCode {
     ACCESS_DENIED        ("权限不足",                "Access denied"),
 
     // ── Business ──
+    /**
+     * 历史机器码，留给 {@code BusinessException} 映射和前端错误表对齐。
+     * 公开 {@code POST /api/auth/register} 不再返回它：用这个码区分「邮箱已注册」
+     * 就能未登录批量探测账号。新的注册路径不要再抛。
+     */
     EMAIL_ALREADY_EXISTS ("该邮箱已被注册",           "This email is already registered"),
     /** 乐观锁冲突（OP-49 遗留）：提交的表单版本落后于库中记录。 */
     CONFLICT             ("内容已被他人修改，请刷新后重试", "Content was modified by someone else, please refresh and retry"),

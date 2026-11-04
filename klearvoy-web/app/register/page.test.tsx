@@ -181,4 +181,23 @@ describe('RegisterPage 表单校验', () => {
       }),
     );
   });
+
+  it('接口成功 → 展示待审核说明，不把邮箱已注册当成失败', async () => {
+    registerApiMock.mockResolvedValue({ success: true, message: '注册成功' });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByText('auth.approvalTitle')).toBeTruthy());
+    expect(screen.getByText('auth.approvalMessage')).toBeTruthy();
+    expect(screen.getByText('auth.approvalNotice')).toBeTruthy();
+    expect(screen.queryByText('auth.errors.EMAIL_ALREADY_EXISTS')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'auth.registerButton' })).toBeNull();
+  });
 });
