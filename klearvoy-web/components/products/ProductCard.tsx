@@ -4,16 +4,22 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
+import { productDescription, productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import { Photo } from '@/components/icons';
+
+export { productCardGridClassName } from './product-card-grid';
 
 /**
  * 前台产品卡片（产品中心网格与详情页"相关产品"共用）。
  *
  * 为什么抽出来：列表页与详情页此前各写了一份卡片，两边的取名、取图、缺图兜底、尺寸声明
  * 都不同——详情页的"相关产品"一直漏掉多图字段（只用 imagePath），且取名没有回退。
- * 共用一份实现后，改一处两边同时生效。
+ * 共用一份实现后，改一处两边同时生效。系列落地页也走这一份。
+ *
+ * 版式是样卡 v4 的竖卡：图在上（4:3），型号 / 标题 / 简介在下。
+ * 图文不再左右并排——横卡进多列会被挤扁。「查看详情」始终画在卡片上，
+ * 不放进只在悬停时出现的层。
  *
  * 可点击范围为什么是"整卡"：
  * 此前卡片里只有标题一个链接，而视觉上的"查看详情"是一个 aria-hidden 的 <span>——
@@ -51,7 +57,7 @@ interface ProductCardProps {
   fallbackDescription?: string;
   /** 点"定制"时回调；不传则只渲染"查看详情"入口。 */
   onCustomize?: (product: ProductResponse) => void;
-  /** 图片尺寸声明，两处版式的实际渲染盒不同。 */
+  /** 图片尺寸声明。竖卡的图是整卡宽，默认按 1 / 2 / 3 列估算。 */
   imageSizes?: string;
 }
 
@@ -60,7 +66,7 @@ export default function ProductCard({
   lang,
   fallbackDescription,
   onCustomize,
-  imageSizes = '(min-width: 1024px) 224px, 40vw',
+  imageSizes = '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw',
 }: ProductCardProps) {
   const { t } = useTranslation();
 
@@ -82,107 +88,114 @@ export default function ProductCard({
       ? materialLabels.join(' · ')
       : (product.materialName || '').trim() || legacyMaterialCode;
   const finishLabel = finishLabels.join(' · ');
+  const sku = (product.companyCode || '').trim();
 
-  // 只显示真的有值的元信息，不做占位——空 chip 比没有 chip 更差。
-  const meta = [materialLabel, finishLabel, (product.subtype || '').trim()].filter((v) => v !== '');
-  const description =
-    (fallbackDescription || '').trim() || meta.join(' · ') || t('products.defaultDescription');
+  const subtype = (product.subtype || '').trim();
+  // 简介只用调用方文案或已审译文。没有译文时不把材质/工艺再抄进段落——那一行已经在卡片底部。
+  const description = (fallbackDescription || '').trim() || productDescription(product, lang);
 
   return (
-    <article className="group relative flex flex-col gap-5 rounded-2xl border border-zinc-100 bg-white p-4 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] sm:flex-row">
-      <div className="relative h-52 w-full shrink-0 overflow-hidden rounded-2xl bg-zinc-50 sm:h-52 sm:w-52 lg:w-56">
+    <article className="group relative flex h-full min-w-0 flex-col rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-within:border-[var(--border)] focus-within:shadow-[var(--shadow-md)]">
+      {/* 圆角只裁在图上，不裁整张 article：整卡链接的焦点环画在盒子外侧，overflow-hidden 会把它剪掉。 */}
+      <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl bg-[var(--surface)]">
         {images.length > 0 ? (
-          <>
-            <Image
-              // `images[0]!`：上面的 `images.length > 0` 已保证存在（非空断言在此是事实）。
-              src={images[0]!}
-              alt={name}
-              fill
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
-              sizes={imageSizes}
-              quality={85}
-              loading="lazy"
-              /* 远程图（OSS）是否跳过优化，由 lib/image-optimization 的单一开关决定（OP-67）：
-                 Next 抓远程图的 7s 超时硬编码、不可配，需等预发受控 A/B 再定，故默认仍跳过。 */
-              unoptimized={unoptimizeImage(images[0])}
-            />
-            {images.length > 1 && (
-              <span
-                aria-hidden="true"
-                className="absolute bottom-2 end-2 rounded-full bg-black/60 px-2 py-0.5 text-xs tabular-nums text-white"
-              >
-                +{images.length - 1}
-              </span>
-            )}
-          </>
+          <Image
+            // `images[0]!`：上面的 `images.length > 0` 已保证存在（非空断言在此是事实）。
+            src={images[0]!}
+            alt={name}
+            fill
+            className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+            sizes={imageSizes}
+            quality={85}
+            loading="lazy"
+            /* 远程图（OSS）是否跳过优化，由 lib/image-optimization 的单一开关决定（OP-67）：
+               Next 抓远程图的 7s 超时硬编码、不可配，需等预发受控 A/B 再定，故默认仍跳过。 */
+            unoptimized={unoptimizeImage(images[0])}
+          />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <Photo size={40} className="text-zinc-300" />
           </div>
         )}
+        {seriesLabel !== '' && (
+          <span className="absolute start-3 top-3 max-w-[75%] truncate rounded-full bg-ink/80 px-2.5 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.06em] text-white">
+            {seriesLabel}
+          </span>
+        )}
+        {images.length > 1 && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-2 end-2 rounded-full bg-black/60 px-2 py-0.5 text-xs tabular-nums text-white"
+          >
+            +{images.length - 1}
+          </span>
+        )}
       </div>
 
       {/* 文本列去掉 justify-center：栅格里同一行的卡片等高，`justify-center` 会让
-          "描述长短不同"直接变成"CTA 高低不齐"。改成默认顶部对齐 + CTA 上 `mt-auto`
-          （与详情页 ProductDetailClient 的操作区同一口径）后，一行卡片的 CTA 对齐在同一条线上。
+          "描述长短不同"直接变成"CTA 高低不齐"。改成默认顶部对齐 + 操作簇上 `mt-auto`
+          后，一行卡片的「查看详情」对齐在同一条线上。
           注：flex 里 auto margin 会先吸走全部剩余空间，`justify-*` 随之失效——两者同时写
           只会让人以为是 `justify-center` 在生效，故删掉。 */}
-      <div className="flex min-w-0 flex-1 flex-col py-1">
-        {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。
-            悬停时给一点颜色变化，保持"可点"的视觉引导。 */}
-        <h3 className="mb-2 line-clamp-2 text-lg font-semibold text-zinc-900 transition-colors group-hover:text-zinc-700">
+      <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
+        {sku !== '' && (
+          <p className="mb-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+            {sku}
+          </p>
+        )}
+        {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。 */}
+        <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">
           {name}
         </h3>
 
-        {meta.length > 0 && (
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {seriesLabel !== '' && (
-              <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
-                {seriesLabel}
-              </span>
-            )}
-            {/* 材质链到"按材质筛选"（B12/OP-70；URL 参数是 `?material=<后端材质码>`）。下划线是唯一的
-                可点信号——元信息行里塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把
-                卡片的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
-                `relative z-10` 必须在 stretched link 之上，否则整卡链接会盖住它（同"定制"按钮）。
-                可访问名带上 `products.material` 前缀：单独念一个"steel"没有上下文，而前缀
-                不遮住可见文本（WCAG 2.5.3 要求可访问名包含可见标签）。 */}
-            {materialLabel !== '' &&
-              (materialCode !== '' ? (
-                <Link
-                  href={productsFilterPath({ material: materialCode })}
-                  aria-label={`${t('products.material')}: ${materialLabel}`}
-                  className="relative z-10 text-xs text-zinc-500 underline underline-offset-4 transition-colors hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2"
-                >
-                  {materialLabel}
-                </Link>
-              ) : (
-                <span className="text-xs text-zinc-500">{materialLabel}</span>
-              ))}
-            {/* 表面处理/颜色：纯文本（不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地，
-                焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"）。 */}
-            {finishLabel !== '' && <span className="text-xs text-zinc-500">{finishLabel}</span>}
-          </div>
+        {description !== '' && (
+          <p className="line-clamp-2 text-[13px] leading-relaxed text-[var(--muted)]">{description}</p>
         )}
 
-        <p className="mb-4 line-clamp-2 text-sm leading-relaxed text-zinc-600">{description}</p>
-
-        <div className="mt-auto flex items-center gap-2">
-          {/* 视觉上是"查看详情"按钮，真实交互由覆盖整卡的 stretched link 提供（见下方）。
-              保持 aria-hidden：链接的可访问名来自其 aria-label，避免读屏重复念一遍。 */}
-          <span
-            aria-hidden="true"
-            className="min-h-11 flex-1 rounded-2xl border border-zinc-200 py-2.5 text-center text-sm font-medium text-zinc-700 transition-colors group-hover:border-zinc-900 group-hover:bg-zinc-900 group-hover:text-white"
-          >
-            {t('products.viewDetails')}
-          </span>
+        <div className="mt-auto flex flex-col gap-3 pt-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--slate)]">
+              {/* 材质链到"按材质筛选"（B12/OP-70；URL 参数是 `?material=<后端材质码>`）。下划线是唯一的
+                  可点信号——元信息行里塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把
+                  卡片的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
+                  `relative z-10` 必须在 stretched link 之上，否则整卡链接会盖住它（同"定制"按钮）。
+                  可访问名带上 `products.material` 前缀：单独念一个"steel"没有上下文，而前缀
+                  不遮住可见文本（WCAG 2.5.3 要求可访问名包含可见标签）。 */}
+              {materialLabel !== '' &&
+                (materialCode !== '' ? (
+                  <Link
+                    href={productsFilterPath({ material: materialCode })}
+                    aria-label={`${t('products.material')}: ${materialLabel}`}
+                    className="relative z-10 text-xs text-[var(--slate)] underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2"
+                  >
+                    {materialLabel}
+                  </Link>
+                ) : (
+                  <span>{materialLabel}</span>
+                ))}
+              {/* 表面处理/颜色：纯文本（不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地，
+                  焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"）。 */}
+              {finishLabel !== '' && <span>{finishLabel}</span>}
+              {subtype !== '' && <span>{subtype}</span>}
+            </div>
+            {/* 视觉上是「查看详情」，真实交互由覆盖整卡的 stretched link 提供（见下方）。
+                始终渲染、不用 opacity-0 / group-hover：触屏没有悬停，关键操作不能藏起来。
+                保持 aria-hidden：链接的可访问名来自其 aria-label，避免读屏重复念一遍。 */}
+            <span
+              aria-hidden="true"
+              className="inline-flex min-h-11 shrink-0 items-center font-display text-xs font-semibold text-accent-deep"
+            >
+              {t('products.viewDetails')}
+            </span>
+          </div>
           {onCustomize && (
             <button
               type="button"
               onClick={() => onCustomize(product)}
               aria-label={`${t('products.customize')} — ${name}`}
-              /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。 */
-              className="btn-primary relative z-10"
+              /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。
+                 w-full：竖卡列宽窄，和「查看详情」并排会挤；独占一行且始终可见。 */
+              className="btn-primary relative z-10 w-full"
             >
               {t('products.customize')}
             </button>

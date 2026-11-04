@@ -9,7 +9,7 @@ import type { ProductResponse } from '@/lib/api';
 import { productCategoryLabel, productDescription, productDisplayName, productImages, productSpecs, productStyleLabel, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { unoptimizeImage } from '@/lib/image-optimization';
-import ProductCard from '@/components/products/ProductCard';
+import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
 import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
 
 /**
@@ -312,15 +312,10 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{t('products.relatedProducts')}</h2>
               <p className="mt-2 text-sm text-zinc-600">{t('productDetail.relatedHint')}</p>
             </div>
-            {/* 3 列：与列表页的 2 列 zig-zag 刻意区分——这里是详情页的次要推荐位 */}
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {/* 与列表页同一套竖卡网格，避免相关推荐再退回横卡多列。 */}
+            <div className={productCardGridClassName}>
               {relatedProducts.map((rp) => (
-                <ProductCard
-                  key={rp.id}
-                  product={rp}
-                  lang={lang}
-                  imageSizes="(min-width: 1280px) 224px, (min-width: 640px) 40vw, 40vw"
-                />
+                <ProductCard key={rp.id} product={rp} lang={lang} />
               ))}
             </div>
           </div>
