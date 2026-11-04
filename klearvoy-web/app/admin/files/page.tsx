@@ -7,6 +7,7 @@ import { useFlashMessage } from '@/lib/useFlashMessage';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 
 import { InlineError, ListLoading } from '@/components/admin/ListState';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 import { Download, GridView, ListView, MagnifyingGlass, Trash } from '@/components/icons';
 
 const FILE_TYPE_GROUPS: Record<string, string> = {
@@ -194,7 +195,7 @@ export default function AdminFiles() {
                     ) : (
                       <span className="text-3xl">{TYPE_ICONS[tg] || '📁'}</span>
                     )}
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
+                    <div className="absolute inset-0 hidden items-center justify-center gap-2 bg-black/0 opacity-0 transition-colors group-hover:bg-black/20 group-hover:opacity-100 md:flex">
                       {renderDownloadAction(f, 'w-8 h-8 bg-white rounded-full flex items-center justify-center text-[var(--admin-text-muted)] transition-colors cursor-pointer', downloadIcon)}
                       <button onClick={() => handleDelete(f)} className="w-8 h-8 bg-white rounded-full flex items-center justify-center text-red-500 hover:bg-red-50 transition-colors cursor-pointer" title="删除"><Trash size={16} /></button>
                     </div>
@@ -202,14 +203,18 @@ export default function AdminFiles() {
                   <div className="p-2.5">
                     <p className="text-xs font-medium truncate mb-1" style={s} title={f.originalName}>{f.originalName}</p>
                     <p className="text-[10px]" style={sm}>{formatSize(f.fileSize)}</p>
+                    <div className="mt-2 flex gap-2 md:hidden">
+                      {renderDownloadAction(f, adminCardActionClass, f.sensitive ? '获取链接' : '下载')}
+                      <button type="button" onClick={() => handleDelete(f)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
         ) : (
-          /* List view */
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
+          /* List view：窄屏改卡片，操作不靠悬停。 */
+          <><AdminWide><div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
             {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
           </tr></thead>
           <tbody>{files.map(f => {
@@ -234,7 +239,34 @@ export default function AdminFiles() {
                 <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button>
               </div></td>
             </tr>
-          );})}</tbody></table></div>
+          );})}</tbody></table></div></AdminWide>
+          <AdminNarrow>
+            {files.map(f => {
+              const tg = getTypeGroup(f.fileType);
+              const isImage = tg === 'image';
+              return (
+                <AdminRecordCard
+                  key={f.id}
+                  media={isImage && f.fileUrl
+                    ? <img src={f.fileUrl} alt={f.originalName} className="h-12 w-12 shrink-0 rounded-2xl object-cover" loading="lazy" />
+                    : <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-lg" style={{ background: 'var(--admin-bg-hover)' }}>{TYPE_ICONS[tg] || '📁'}</div>}
+                  title={f.originalName}
+                  subtitle={f.sensitive ? '敏感 · 仅限时链接' : undefined}
+                  badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{f.suffix?.toUpperCase() || '-'}</span>}
+                  fields={[
+                    { label: '大小', value: formatSize(f.fileSize) },
+                    { label: '业务类型', value: f.businessType || '-' },
+                    { label: '上传者', value: f.uploaderName || '-' },
+                    { label: '时间', value: new Date(f.createdAt).toLocaleDateString('zh-CN') },
+                  ]}
+                  actions={<>
+                    {renderDownloadAction(f, adminCardActionClass, f.sensitive ? '获取链接' : '下载')}
+                    <button type="button" onClick={() => handleDelete(f)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+                  </>}
+                />
+              );
+            })}
+          </AdminNarrow></>
         )}
 
         {/* Pagination */}
