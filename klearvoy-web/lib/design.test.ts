@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PROJECT_ROOT, SCAN_DIRS, collectSourceFiles, scan, stripComments } from './sourceScan';
-import { BADGE_STYLE, CELADON_INK } from './design';
+import { BADGE_STYLE, CELADON_INK, RADIUS, SPACING, TYPE_SCALE } from './design';
 
 /**
  * 设计口径守卫（E 组设计统一批，2026-09-16）。
@@ -483,6 +483,45 @@ describe('设计口径守卫', () => {
       offenders,
       `zinc-900 在 --accent (#4F7F72) 上只有 3.89:1。白字约 4.55:1，主操作请改用 bg-ink text-white：\n` +
         offenders.join('\n'),
+    ).toEqual([]);
+  });
+
+  it('间距、字号、圆角与 globals.css 是同一组数', () => {
+    const css = readFileSync(join(PROJECT_ROOT, 'app/globals.css'), 'utf8');
+    const missing = [
+      ...Object.entries(SPACING).map(([key, value]) => [`--space-${key}`, value] as const),
+      ...Object.entries(TYPE_SCALE).map(([key, value]) => [`--type-${key}`, value] as const),
+      ...Object.entries(RADIUS).map(([key, value]) => [`--kv-radius-${key}`, value] as const),
+    ]
+      .filter(([name, value]) => !css.includes(`${name}: ${value};`))
+      .map(([name, value]) => `${name} 应为 ${value}`);
+    expect(missing, missing.join('\n')).toEqual([]);
+    expect(css).toContain('--space-shell: var(--space-6);');
+    expect(css).toContain('--space-section: var(--space-24);');
+    expect(css).toContain('border-radius: var(--kv-radius-lg)');
+    expect(css).not.toMatch(/border-radius:\s*20px/);
+    // Tailwind 的 rounded-* 占用 --radius-sm/md/lg，不能在 :root 上覆盖。
+    expect(css).not.toMatch(/^\s*--radius-(?:sm|md|lg|pill):/m);
+  });
+
+  it('壳与关键列表走间距 / 字号阶梯，首页不再用 py-32', () => {
+    const read = (rel: string) => readFileSync(join(PROJECT_ROOT, rel), 'utf8');
+    const home = read('app/HomeClient.tsx');
+    const latest = read('components/home/LatestNews.tsx');
+    expect(home).not.toMatch(/\bpy-32\b/);
+    expect(latest).not.toMatch(/\bpy-32\b/);
+    expect(home).toContain('py-section');
+    expect(home).toContain('text-h1');
+    expect(latest).toContain('text-h2');
+    expect(read('app/admin/layout.tsx')).toContain('p-shell');
+    expect(read('app/products/ProductsClient.tsx')).toContain('text-h1');
+    expect(read('app/products/ProductsClient.tsx')).toContain('py-section-list');
+    expect(read('app/cases/CasesClient.tsx')).toContain('text-h2');
+    expect(read('app/news/NewsClient.tsx')).toContain('py-hero');
+    const adminTitles = scan(/\btext-2xl\b/g, { dirs: ['app/admin'] });
+    expect(
+      adminTitles,
+      `后台页题用 text-h3（22px），不要退回 text-2xl：\n${adminTitles.join('\n')}`,
     ).toEqual([]);
   });
 

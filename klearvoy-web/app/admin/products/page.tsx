@@ -242,7 +242,7 @@ export default function AdminProducts() {
 
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-2xl font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-sm mt-0.5" style={ss}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
+        <div><h1 className="text-h3 font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-body-sm mt-1" style={ss}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>

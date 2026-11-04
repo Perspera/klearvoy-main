@@ -52,12 +52,12 @@ const Footer: React.FC = () => {
   return (
     <footer className="bg-zinc-900 text-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
+        <div className="py-block grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
           <div className="lg:col-span-1">
             <Link href="/" className="text-2xl font-bold tracking-widest mb-6 inline-block">
               KLEARVOY
             </Link>
-            <p className="text-zinc-400 leading-relaxed mb-6">
+            <p className="text-body-sm text-zinc-400 mb-6">
               {t('footer.description')}
             </p>
             {/* 青瓷填充上白字约 4.55:1；zinc-900 落在 #4F7F72 上只有 3.89:1。 */}
@@ -75,13 +75,13 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.quickLinks')}</h2>
+            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.quickLinks')}</h2>
             <ul className="space-y-3">
               {quickLinks.map((link) => (
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-sm"
+                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-body-sm"
                   >
                     {link.name}
                   </Link>
@@ -91,13 +91,13 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('nav.products')}</h2>
+            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('nav.products')}</h2>
             <ul className="space-y-3">
               {productLinks.map((link) => (
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-sm"
+                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-body-sm"
                   >
                     {link.name}
                   </Link>
@@ -107,8 +107,8 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-sm font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.contactInfo').toUpperCase()}</h2>
-            <ul className="space-y-4 text-sm text-zinc-400">
+            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.contactInfo').toUpperCase()}</h2>
+            <ul className="space-y-4 text-body-sm text-zinc-400">
               <li className="flex items-start gap-3">
                 <MapPin size={20} className="text-accent-soft mt-0.5 flex-shrink-0" />
                 <span>Block B, No.168, Yihe Industrial Zone, Lishui Town, Nanhai District, Foshan</span>
@@ -126,16 +126,16 @@ const Footer: React.FC = () => {
         </div>
 
         <div className="border-t border-zinc-800 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-zinc-500">{t('footer.copyright')}</p>
+          <p className="text-caption text-zinc-500">{t('footer.copyright')}</p>
           <div className="flex items-center gap-6">
-            <Link href="/download" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/download" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.downloads')}
             </Link>
-            <Link href="/contact" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/contact" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.contact')}
             </Link>
             {/* OP-39：privacyPolicy 此前是无链接的死 <span>——隐私政策页 /privacy 现已存在 */}
-            <Link href="/privacy" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/privacy" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.privacyPolicy')}
             </Link>
           </div>

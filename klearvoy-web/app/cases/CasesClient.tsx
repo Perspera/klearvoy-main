@@ -78,9 +78,9 @@ export default function CasesClient({
           <Image src="/assets/images/team/global-sales-team.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
-          <h1 className="mb-4 text-4xl font-semibold tracking-tight text-white md:text-5xl">{t('cases.title')}</h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 md:text-base">{t('cases.heroSubtitle')}</p>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <h1 className="mb-4 text-h1 text-white">{t('cases.title')}</h1>
+          <p className="max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('cases.heroSubtitle')}</p>
         </div>
       </section>
 
@@ -125,16 +125,16 @@ export default function CasesClient({
       )}
 
       {/* Cases */}
-      <section className="bg-white py-20">
+      <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
+              <p className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
               {hasCases && (
                 <p className="text-xs tabular-nums text-zinc-500">{t('cases.caseCount', { count: formatCount(totalElements, lang) })}</p>
               )}
             </div>
-            <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('cases.heading')}</h2>
+            <h2 className="text-h2 md:text-h2-lg text-zinc-900">{t('cases.heading')}</h2>
           </div>
 
           {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载。 */}
@@ -232,7 +232,7 @@ export default function CasesClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-24">
+      <section className="bg-zinc-50 py-section">
         <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('cases.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('cases.ctaDescription')}</p>

@@ -43,15 +43,15 @@ export default async function LatestNews() {
   const dict = dictFor(lang);
 
   return (
-    <section className="py-32 bg-white">
+    <section className="py-section bg-white">
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="mb-16 flex flex-wrap items-end justify-between gap-6">
+        <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="flex items-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">
+            <p className="flex items-center gap-3 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">
               <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
               {dict.nav.news}
             </p>
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">
+            <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-4">
               {dict.latestNews.title}
             </h2>
             <p className="text-zinc-500 leading-relaxed">{dict.latestNews.subtitle}</p>
