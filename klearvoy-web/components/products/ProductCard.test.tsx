@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,13 +11,15 @@ import type { ProductResponse } from '@/lib/api';
 /**
  * 产品卡片的版式约束 + 焦点流。
  *
- * 版式那两条都是"在无数据/单卡情况下看不出来、只有在栅格里并排才暴露"的问题：
+ * 版式那几条都是"在无数据/单卡情况下看不出来、只有在栅格里并排才暴露"的问题：
  * <ol>
+ *   <li>**竖卡**（样卡 v4）：图在上（4:3）、型号 / 标题 / 简介在下。
+ *       `sm:flex-row` 会在多列里把横卡挤扁。</li>
  *   <li>**CTA 底部对齐**（E6）：栅格里同一行的卡片等高，描述长短不同时，
  *       若文本列用 `justify-center`，CTA 就会跟着内容高低不齐。改成 `mt-auto` 后
  *       一行卡片的 CTA 落在同一条线上。</li>
- *   <li>**系列徽章档位**（E4/E5）：徽章走 `rounded-full` + 中性 zinc，
- *       不再是六彩 pastel。</li>
+ *   <li>**系列徽章**：压在图上的单色胶囊，不再是六彩 pastel。</li>
+ *   <li>**查看详情始终可见**：窄屏没有悬停，关键操作不能只在 `group-hover` 时出现。</li>
  * </ol>
  *
  * 焦点流那组（D3，OP-56 遗留）锁的是 stretched-link 这套结构**唯一不会自己暴露的失败模式**：
@@ -85,26 +89,86 @@ const product = (over: Partial<ProductResponse> = {}): ProductResponse => ({
 describe('ProductCard', () => {
   afterEach(() => cleanup());
 
-  it('CTA 行底部对齐：mt-auto 挂在 CTA 行上，文本列不再 justify-center', () => {
+  it('竖卡：图在上（4:3），sm 起不再横排', () => {
+    const { container } = render(<ProductCard product={product()} lang="en" />);
+    const article = container.querySelector('article') as HTMLElement;
+
+    expect(article.className).toContain('flex-col');
+    expect(article.className).not.toMatch(/\bsm:flex-row\b/);
+
+    const thumb = screen.getByRole('img').parentElement as HTMLElement;
+    expect(thumb.className).toContain('aspect-[4/3]');
+    expect(thumb.className).toContain('w-full');
+    expect(thumb.className).not.toMatch(/\bsm:w-/);
+
+    const heading = screen.getByRole('heading', { level: 3 });
+    // 图在标题之前（竖卡），而不是并排的左图右文。
+    expect(thumb.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('有已审描述时简介用描述，底下的材质行不再把同一句再抄一遍', () => {
+    render(
+      <ProductCard
+        product={product({
+          translations: {
+            en: {
+              name: 'Soft-close Hinge',
+              description: 'Clip-on hinge with damping.',
+              reviewStatus: 'reviewed',
+            },
+          },
+        })}
+        lang="en"
+      />,
+    );
+
+    const blurb = screen.getByText('Clip-on hinge with damping.');
+    expect(blurb.tagName).toBe('P');
+    const material = screen.getByRole('link', { name: /products\.material/ });
+    expect(blurb.compareDocumentPosition(material) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('型号在标题上方，用青瓷而不是黄铜', () => {
     render(<ProductCard product={product()} lang="en" />);
 
-    const ctaRow = screen.getByText('products.viewDetails').parentElement as HTMLElement;
-    expect(ctaRow.className).toContain('mt-auto');
+    const sku = screen.getByText('KV');
+    expect(sku.className).toContain('text-accent');
+    expect(sku.className).toContain('uppercase');
+    expect(sku.className).not.toMatch(/amber|yellow|brass|#C4A484/i);
+    expect(sku.compareDocumentPosition(screen.getByRole('heading', { level: 3 })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
-    const textColumn = ctaRow.parentElement as HTMLElement;
+  it('查看详情始终在版式里，不靠悬停才出现', () => {
+    render(<ProductCard product={product()} lang="en" />);
+
+    const visual = screen.getByText('products.viewDetails');
+    expect(visual.getAttribute('aria-hidden')).toBe('true');
+    expect(visual.className).toContain('text-accent-deep');
+    expect(visual.className).not.toMatch(/opacity-0|group-hover:opacity|sr-only|\bhidden\b/);
+  });
+
+  it('CTA 簇底部对齐：mt-auto 挂在操作区上，文本列不再 justify-center', () => {
+    render(<ProductCard product={product()} lang="en" />);
+
+    const visual = screen.getByText('products.viewDetails');
+    const cluster = visual.closest('[class*="mt-auto"]') as HTMLElement;
+    expect(cluster).toBeTruthy();
+
+    const textColumn = cluster.parentElement as HTMLElement;
     expect(textColumn.className).toContain('flex-col');
     // justify-center 与 mt-auto 同时存在时，auto margin 会先吸走全部剩余空间、
     // 让 justify-* 失效——留着只会让人误以为是它在生效。
     expect(textColumn.className).not.toContain('justify-center');
   });
 
-  it('系列徽章走单色 zinc + rounded-full，不再是 pastel', () => {
+  it('系列徽章压在图上，单色胶囊，不再是 pastel', () => {
     render(<ProductCard product={product()} lang="en" />);
 
     const badge = screen.getByText('KV-700');
     expect(badge.className).toContain('rounded-full');
-    expect(badge.className).toContain('bg-zinc-100');
+    expect(badge.className).toMatch(/bg-ink/);
     expect(badge.className).not.toMatch(/blue|amber|emerald|violet|rose|cyan/);
+    expect(badge.closest('[class*="aspect-"]')).not.toBeNull();
   });
 
   it('"定制"按钮压在整卡链接之上（z-10），否则会被 stretched link 盖住点不到', () => {
@@ -115,6 +179,9 @@ describe('ProductCard', () => {
     expect(btn.className).toContain('z-10');
     // 主 CTA 档位：焦点环与 44px 命中区由 .btn-primary 提供
     expect(btn.className).toContain('btn-primary');
+    // 竖卡列宽窄，定制按钮独占一行且始终可见，不能挤在「查看详情」旁边、也不能只在悬停时出现。
+    expect(btn.className).toContain('w-full');
+    expect(btn.className).not.toMatch(/opacity-0|group-hover:opacity/);
   });
 
   it('缺图时不渲染破图，走兜底图标', () => {
@@ -305,5 +372,32 @@ describe('ProductCard', () => {
       expect(label).toBe('products.material: steel');
       expect(label).toContain(link.textContent as string);
     });
+  });
+});
+
+describe('竖卡网格：列表、相关推荐、系列页与骨架同构', () => {
+  // jsdom 测试里 import.meta.url 不是 file:，不能走 sourceScan 的 PROJECT_ROOT。
+  // vitest 的 cwd 是 klearvoy-web（见 package.json 的 test 脚本与 CI working-directory）。
+  const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
+  const gridExport = "export const productCardGridClassName = 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3'";
+
+  it('网格类是手机 1 列、窄屏 2 列、桌面 3 列，且不带 use client', () => {
+    const gridModule = read('components/products/product-card-grid.ts');
+    expect(gridModule).toContain(gridExport);
+    expect(gridModule).not.toMatch(/['"]use client['"]/);
+    expect(read('components/products/ProductCard.tsx')).toContain('productCardGridClassName');
+  });
+
+  it('四处都引用同一网格类，卡片源码不再 sm:flex-row', () => {
+    for (const rel of [
+      'app/products/ProductsClient.tsx',
+      'app/products/[id]/ProductDetailClient.tsx',
+      'app/series/[slug]/SeriesProducts.tsx',
+      'app/products/ProductsSkeleton.tsx',
+    ]) {
+      expect(read(rel), rel).toContain('productCardGridClassName');
+    }
+    expect(read('components/products/ProductCard.tsx')).not.toMatch(/\bsm:flex-row\b/);
+    expect(read('app/products/ProductsSkeleton.tsx')).not.toMatch(/\bsm:flex-row\b/);
   });
 });
