@@ -115,9 +115,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query("SELECT p FROM Product p WHERE p.deletedAt IS NOT NULL ORDER BY p.deletedAt DESC, p.id DESC")
     Page<Product> findDeleted(Pageable pageable);
 
-    /** 清理任务用：取软删除已超过 cutoff 的记录（物理清除 + 清 OSS）。 */
-    @Query("SELECT p FROM Product p WHERE p.deletedAt IS NOT NULL AND p.deletedAt < :cutoff")
-    List<Product> findDeletedBefore(@Param("cutoff") java.time.LocalDateTime cutoff);
+    /**
+     * 清理任务用：按 **id 游标** 取一批待物理清除的软删除记录（升序）。
+     *
+     * <p>⚠️ 不能改成 {@code PageRequest} 的 offset 翻页：任务每处理完一批就会删掉这些行，
+     * offset 会随删除前移，后面的页会被整段跳过。游标 {@code id > afterId} 与删除互不影响。
+     */
+    @Query("SELECT p.id FROM Product p"
+            + " WHERE p.deletedAt IS NOT NULL AND p.deletedAt < :cutoff AND p.id > :afterId"
+            + " ORDER BY p.id ASC")
+    List<Long> findDeletedIdsBefore(@Param("cutoff") java.time.LocalDateTime cutoff,
+                                    @Param("afterId") Long afterId,
+                                    Pageable pageable);
 
     /**
      * **管理端口径**（不筛 status，排除已软删除）：材质维度单查。公开面请用 {@link #findPublishedByMaterial}。
@@ -236,6 +245,17 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "   AND p.deletedAt IS NULL")
     Page<Product> searchByKeywordIncludingDrafts(@Param("keyword") String keyword, Pageable pageable);
 
+    /**
+     * ⚠️ <b>生产代码禁止使用</b>：按系列查产品一律走同文件的分页重载
+     * {@link #findBySeriesId(Long, Pageable)}（配合 {@code StableSort} 全序）。
+     *
+     * <p><b>为什么还留着它</b>：这是「按系列查产品必须分页」这条约束的编译期锚点——
+     * {@code ProductServiceTest} 用 {@code verify(...).never()).findBySeriesId(seriesId)}
+     * 钉住"不许退回拉全量"。没有这个方法，那条断言就写不出来，而拉全量在系列产品超过
+     * 500 条时会让详情页"相关产品"**静默变少**（OP-71 的真实回归形态，不报错、只是少了）。
+     *
+     * <p>也就是说：它是给守卫测试用的，任何业务调用一旦出现在这里都说明分页约束被绕开了。
+     */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p WHERE p.series.id = :seriesId AND p.deletedAt IS NULL")
     List<Product> findBySeriesId(@Param("seriesId") Long seriesId);

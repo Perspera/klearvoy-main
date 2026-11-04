@@ -60,6 +60,15 @@ spring:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 1
+  # 定时任务线程池：默认只有 1 个线程，03:30 产品清理、04:00 审计归档与每 10 分钟的
+  # 限流桶清理会互相排队——长清理会把短清理顺延到"过期数据多留一会儿"。
+  # 取 2 就够了：两个长任务（清理 / 归档）本来就按 cron 错开，多开的线程只会空转。
+  # 重入性：Spring 保证同一个 @Scheduled 方法不会与自身并发执行（任务级串行重调度），
+  # 跨实例重入由 release.sh 的单实例断言拦截，故不需要额外的分布式锁。
+  task:
+    scheduling:
+      pool:
+        size: 2
 
 logging:
   file:

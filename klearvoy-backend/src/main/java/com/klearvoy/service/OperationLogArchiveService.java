@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.repository.OperationLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -36,6 +37,7 @@ public class OperationLogArchiveService {
     private static final int MAX_BATCHES_PER_RUN = 20;
 
     private final OperationLogArchiveBatchService batchService;
+    private final OperationLogRepository repository;
 
     /**
      * 每月 1 日 04:00 归档一次。
@@ -66,7 +68,20 @@ public class OperationLogArchiveService {
                             + "剩余数据留待下次调度", archived, batches, cutoff, e);
             return;
         }
-        if (archived > 0) {
+        if (batches >= MAX_BATCHES_PER_RUN) {
+            // 触顶不等于跑完：余量要留到下个月，必须让人看见"没清干净"和大概还剩多少。
+            long remaining = -1;
+            try {
+                remaining = repository.countByCreatedAtBefore(cutoff);
+            } catch (Exception e) {
+                // 只是统计，查不到不影响本轮已完成的归档结果。
+                log.warn("查询剩余过期审计日志条数失败（cutoff={}）", cutoff, e);
+            }
+            log.warn("审计日志归档已达单轮上限：本轮归档 {} 行 / {} 批（上限 {} 批 × {} 行），"
+                            + "剩余 {} 行未处理，留待下次调度（cutoff={}）",
+                    archived, batches, MAX_BATCHES_PER_RUN, BATCH_SIZE,
+                    remaining >= 0 ? remaining + " 行" : "未知条数", cutoff);
+        } else if (archived > 0) {
             log.info("审计日志归档完成：{} 行（{} 批，保留 {} 个月，cutoff={}）",
                     archived, batches, RETENTION_MONTHS, cutoff);
         }
