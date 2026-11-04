@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PROJECT_ROOT, collectSourceFiles, scan } from './sourceScan';
 
@@ -62,5 +62,17 @@ describe('系列落地页接线（OP-24）', () => {
       false
     );
     HREF_TO_QUERY_SERIES.lastIndex = 0;
+  });
+
+  it('产品列表走页码而不是拼全量或写死第一页', () => {
+    const page = readFileSync(SERIES_PAGE, 'utf8');
+    expect(page).toContain('buildSeriesProductsApiPath');
+    expect(page).toContain('seriesPageOverflowTarget');
+    expect(page).toContain('totalElements');
+    expect(page).not.toContain('loadSeriesProducts');
+    expect(page).not.toMatch(/page=0&size=/);
+    const grid = readFileSync(join(SERIES_DIR, '[slug]', 'SeriesProducts.tsx'), 'utf8');
+    expect(grid).toContain('seriesPageHref');
+    expect(grid).toContain('Pagination');
   });
 });
