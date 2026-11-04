@@ -35,8 +35,8 @@ import java.util.Map;
  * 恒为数组/对象（无数据时空数组/空对象），故均不标可空。
  *
  * <p><b>{@code images} vs {@code productImages}</b>：{@code images} 是遗留 {@code image_paths}
- * JSON 的字符串镜像（回滚窗口内保留，与旧列同生共死）；{@code productImages} 是 T03 新增的
- * 结构化图片（带封面/顺序/溯源行号）。二者并存，待旧列在后续迁移删除后一并收敛。
+ * JSON 的字符串镜像（列仍在，与实体字段同生；删列草稿未进 {@code db/migration/}，不要现在 DROP）；
+ * {@code productImages} 是 T03 新增的结构化图片（带封面/顺序/溯源行号）。二者并存。
  */
 @Data
 @NoArgsConstructor
@@ -107,7 +107,7 @@ public class ProductResponse {
     private Long version;
     @Schema(nullable = true)
     private String imagePath;
-    /** 遗留 {@code image_paths} JSON 的字符串镜像（回滚窗口内保留）。恒为数组。 */
+    /** 遗留 {@code image_paths} JSON 的字符串镜像（列仍在，删列草稿未入库）。恒为数组。 */
     private List<String> images;
     private LocalDateTime createdAt;
     @Schema(nullable = true)
@@ -155,7 +155,7 @@ public class ProductResponse {
         response.setInstallationMethodName(installMethodNameMap.getOrDefault(
                 product.getInstallationMethod(), product.getInstallationMethod()));
         // 单值 material / materialName 已改为**从 materials 派生**（取 sort_order 最小的那个），
-        // 不再读 products.material 遗留列（V22 起该列恒为空串，V25 删除）。
+        // 不再读 products.material 遗留列（V22 起该列恒为空串；列仍在，删列草稿未入库）。
         // 保留这两个字段是为了不改 API 契约：前端仍在读单值，而复合材质本来就有 materials 数组。
         // 语义变化：旧值可能是"历史上某次写入的第一个 code"（会陈旧），新值恒等于关联表首项。
         String primaryMaterialCode = materials == null || materials.isEmpty()

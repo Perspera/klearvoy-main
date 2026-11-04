@@ -11,6 +11,10 @@
 # 当前 25 个，新增 `V{n}__*.sql` 无需到本文件登记）。
 # 文件头曾经写「只到 V1~V11」、后又写「V1~V24，V25 未纳入」，那是脚本维护时点留下的范围
 # 描述，不是天花板——扫描逻辑本身没有「已知最大版本」这一说。
+# 当前 25 个里的 V25 是 V25__add_contact_version.sql（只给 contacts 加 version）。
+# 删 products.material / image_path / image_paths 的草稿不在本目录
+# （deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql），
+# 扫描不会把它算进来；不要把它复制进 db/migration/（版本号已与联系人脚本撞车）。
 #
 # 手顺 `docs/handbook/Flyway现网核验与ddl-auto切换手顺.md` §四 已经写明维护口径：
 # **「以后每次新增 `V{n}__*.sql` 都重跑一遍 R2（空库建全 + `validate`）—— 漂移只会在

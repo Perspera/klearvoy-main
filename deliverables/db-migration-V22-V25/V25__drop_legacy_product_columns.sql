@@ -1,5 +1,14 @@
 -- V25__drop_legacy_product_columns.sql
--- 目的：删除 V14 起被新结构取代的三个遗留列（material / image_path / image_paths），
+--
+-- ⚠️ 不要执行本文件，不要把它复制进 db/migration/。
+-- 文件名里的 V25 是起草时的版本号，已经和已入库的
+-- klearvoy-backend/src/main/resources/db/migration/V25__add_contact_version.sql 撞号。
+-- 那份已入库脚本只给 contacts 加 version，不会删下面这些列。
+-- Product 实体仍保留 material / imagePath / imagePaths，列也还在。
+-- 下面的 ALTER 是未获准的草稿，不是当前要跑的迁移。下一个空号至少是 V26，
+-- 而且必须与「实体删字段」同批另开，不在本次。
+--
+-- 目的（草稿，未执行）：删除 V14 起被新结构取代的三个遗留列（material / image_path / image_paths），
 --   并把 users.password 重命名为 password_hash（它存的是 BCrypt 哈希，原名有误导性）。
 -- 影响：**不可逆**。DROP COLUMN 后 MySQL DDL 隐式提交，只能靠 mysqldump 全库覆盖恢复。
 --   旧 jar 在本迁移之后**无法启动**（ddl-auto=validate 会因实体字段找不到列而失败）。
@@ -48,8 +57,8 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 1) products 三个遗留列
 -- ─────────────────────────────────────────────────────────────────────────────
--- material：单值兼容列，只存排序第一的材质 code（ProductService#replaceMaterials 的 legacyCode）。
---   删除后材质唯一事实源 = product_materials。
+-- material：单值兼容列。当前应用只写空串占位，不再写材质码
+--   （ProductService#replaceMaterials）。删除后材质唯一事实源 = product_materials。
 --   注：该列上的 idx_products_material 随列一并删除，无需单独 DROP INDEX。
 ALTER TABLE `products` DROP COLUMN `material`;
 

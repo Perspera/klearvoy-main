@@ -854,7 +854,7 @@ sequenceDiagram
   - `components/admin/ProductForm.tsx`（变体/材质/表面处理/类目录入）
   - `app/admin/dict/page.tsx`（类目/**风格系列**/表面处理字典管理 + 材质·安装方式多语言）
   - `app/admin/products/*`（列表/新增/编辑适配新字段）
-  - 后端：`db/migration/V17__drop_legacy_product_columns.sql`（**核验后**删旧列，可选/延后）
+  - 后端：删旧列的草稿在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`（**未进入** `db/migration/`。仓库里的 `V17` 是变体回填，已入库的 `V25` 只给 contacts 加 version。`Product` 仍保留 `material` / `imagePath` / `imagePaths`。不要按这个文件名去执行或复制进迁移目录）
   - 测试：`src/test/.../ProductImportMigrationTest.java`；`lib/product-form-mapping.test.ts`（新增/修改）
 - **Dependencies**：T03、T04
 - **验收**：后台可维护变体与字典；`mvn -B test` + `npm test` 全绿；幂等/契约守卫测试通过。
