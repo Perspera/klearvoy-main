@@ -1,6 +1,7 @@
 package com.klearvoy.controller;
 
 import com.klearvoy.common.ProductSearchScope;
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.ProductResponse;
 import com.klearvoy.security.QuotaService;
@@ -138,6 +139,24 @@ class ProductControllerQueryGuardTest {
         assertEquals(99, response.getBody().getData().getNumber());
         assertEquals(0, response.getBody().getData().getContent().size());
         assertEquals(7, response.getBody().getData().getTotalElements());
+    }
+
+    @Test
+    @DisplayName("GET /api/products/search：page=Integer.MAX_VALUE 落到 MAX_PAGE，offset 不溢出")
+    void searchProducts_clampsHugePage() {
+        when(productQueryService.searchProducts(eq("kw"), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 0));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response =
+                controller.searchProducts("kw", Integer.MAX_VALUE, Integer.MAX_VALUE);
+
+        Pageable pageable = captureSearch();
+        assertEquals(QueryGuard.MAX_PAGE, pageable.getPageNumber());
+        assertEquals(QueryGuard.MAX_SIZE, pageable.getPageSize());
+        assertEquals(QueryGuard.MAX_OFFSET, pageable.getOffset());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(QueryGuard.MAX_PAGE, response.getBody().getData().getNumber());
+        assertEquals(QueryGuard.MAX_SIZE, response.getBody().getData().getSize());
     }
 
     @Test

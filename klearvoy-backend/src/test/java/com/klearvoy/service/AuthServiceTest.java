@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
@@ -542,6 +543,21 @@ public class AuthServiceTest {
         verify(userRepository).findForAdminList(eq("all"), eq(""), captor.capture());
         assertEquals(0, captor.getValue().getPageNumber());
         assertEquals(500, captor.getValue().getPageSize());
+    }
+
+    @Test
+    @DisplayName("用户列表分页：极大页号与极大 size 夹到上限，offset 不超过 MAX_OFFSET")
+    void getAllUsers_clampsHugePage() {
+        when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(java.util.List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(Integer.MAX_VALUE, Integer.MAX_VALUE, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findForAdminList(eq("all"), eq(""), captor.capture());
+        assertEquals(QueryGuard.MAX_PAGE, captor.getValue().getPageNumber());
+        assertEquals(QueryGuard.MAX_SIZE, captor.getValue().getPageSize());
+        assertEquals((long) QueryGuard.MAX_OFFSET, captor.getValue().getOffset());
     }
 
     @Test
