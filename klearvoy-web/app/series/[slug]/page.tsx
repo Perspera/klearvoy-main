@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import SeriesProducts from './SeriesProducts';
 import { JsonLdScript } from '@/components/JsonLd';
@@ -11,7 +11,12 @@ import { findSeriesByKey, productDisplayName, seriesDisplayName, seriesKeyFromGr
 import { pickTranslated } from '@/lib/translations';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
-import { loadSeriesProducts } from '@/lib/public-list-pages';
+import {
+  buildSeriesProductsApiPath,
+  parsePageParam,
+  seriesPageHref,
+  seriesPageOverflowTarget,
+} from '@/lib/series-products';
 import { fetchApi } from '@/lib/server-api';
 
 /**
@@ -63,17 +68,39 @@ const getSeriesList = cache(async function getSeriesList(): Promise<SeriesItem[]
   return (await fetchJson<SeriesItem[]>('/api/series')) ?? [];
 });
 
+interface SeriesProductPage {
+  products: ProductResponse[];
+  /** 该系列的产品总数（不是当前页条数）。 */
+  totalElements: number;
+  totalPages: number;
+  /** 当前页码（**1 起**；后端回显的 0 起 index 已在此 +1）。 */
+  page: number;
+}
+
 /**
- * 该系列的产品。按 `seriesId` 精确查（后端自 OP-71 起支持）。
+ * 该系列的一页产品。按 `seriesId` 精确查（后端自 OP-71 起支持）。
  *
- * 单页被 QueryGuard 夹在 500。只取第一页时，件数（totalElements）会大于卡片数，
- * 后面的产品在这一页上不出现。这里按同一上限翻页，卡片和件数用的是同一份列表。
+ * 与 `/products` 同一口径：URL `?page=` 是 1 起，请求里的 `page`/`size` 由
+ * `buildSeriesProductsApiPath` 产生（size 固定，不接受调用方随便填的大数）。
+ * 后端 `QueryGuard` 再夹一次。这里读 `totalElements` / `totalPages`，不再把各页拼成全量——
+ * 拼全量时一旦某一页短于请求的 size 就会停，总数和卡片对不上，页码也没有地方放。
  */
-const getSeriesProducts = cache(async function getSeriesProducts(seriesId: number) {
-  return loadSeriesProducts<ProductResponse>(seriesId, (path) =>
-    fetchJson<{ content?: ProductResponse[] }>(path),
-  );
-});
+async function getSeriesProductPage(seriesId: number, page: number): Promise<SeriesProductPage> {
+  const data = await fetchJson<{
+    content?: ProductResponse[];
+    totalElements?: number;
+    totalPages?: number;
+    number?: number;
+  }>(buildSeriesProductsApiPath(seriesId, page));
+
+  const content = Array.isArray(data?.content) ? data.content : [];
+  return {
+    products: content,
+    totalElements: typeof data?.totalElements === 'number' ? data.totalElements : content.length,
+    totalPages: typeof data?.totalPages === 'number' ? data.totalPages : content.length > 0 ? 1 : 0,
+    page: typeof data?.number === 'number' ? data.number + 1 : page,
+  };
+}
 
 /** 按 URL 键找系列；找不到返回 null（由调用方决定 404）。 */
 async function resolveSeries(slug: string): Promise<SeriesItem | null> {
@@ -126,8 +153,16 @@ export async function generateMetadata({
   };
 }
 
-export default async function SeriesPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
+export default async function SeriesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  // Next 16：searchParams 是 Promise，必须 await。页码是 URL 上的唯一列表状态。
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const [{ slug }, rawParams] = await Promise.all([params, searchParams]);
+  const requestedPage = parsePageParam(rawParams.page);
   // 语言与系列字典互不依赖，并行取；产品要等拿到 seriesId 之后才能查。
   const [series, lang] = await Promise.all([resolveSeries(slug), currentLang()]);
 
@@ -135,8 +170,16 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
 
   const dict = dictFor(lang);
   const name = seriesDisplayName(series, lang);
-  const products = await getSeriesProducts(series.id);
-  const count = products.length;
+  const key = canonicalKey(series);
+  const data = await getSeriesProductPage(series.id, requestedPage);
+  // 越界页（`?page=99`）后端回空 content、页号原样回显。纠正到末页，避免「第 99 页 + 空列表」。
+  // totalPages 为 0 时不跳：这个系列本来就没有产品。redirect 不能放进 fetchJson 的 try 里。
+  const overflow = seriesPageOverflowTarget(data.page, data.totalPages);
+  if (overflow !== null) {
+    redirect(seriesPageHref(key, overflow));
+  }
+  const products = data.products;
+  const count = data.totalElements;
   const description =
     pickTranslated(series.translations, lang, 'description') ||
     dict.seriesPage.metaDescription.replace('{{series}}', name);
@@ -153,13 +196,13 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
         '@type': 'ListItem',
         position: 3,
         name,
-        item: `${SITE_URL}/series/${encodeURIComponent(canonicalKey(series))}`,
+        item: `${SITE_URL}/series/${encodeURIComponent(key)}`,
       },
     ],
   };
 
-  // ItemList 只在真的取到产品时输出（与 /cases 同一口径）：空列表上声明 ItemList
-  // 等于告诉搜索引擎"这里有一个列表"，而页面上只有空态。
+  // ItemList 只列**当前页**可见的产品（与 /news、/cases 同一口径）：分页之后声明
+  // 全系列条数、页面上却只有这一页，两边对不上。空列表不出 ItemList。
   const itemListJsonLd =
     products.length > 0
       ? {
@@ -226,7 +269,13 @@ export default async function SeriesPage({ params }: { params: Promise<{ slug: s
 
             {products.length > 0 ? (
               <div className="pb-16">
-                <SeriesProducts products={products} lang={lang} />
+                <SeriesProducts
+                  products={products}
+                  lang={lang}
+                  page={data.page}
+                  totalPages={data.totalPages}
+                  seriesKey={key}
+                />
               </div>
             ) : (
               <div className="pb-16 text-center">
