@@ -5,6 +5,7 @@ import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import AdminDialog from '@/components/admin/AdminDialog';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 
 const PAGE_SIZE = 20;
 
@@ -184,13 +185,15 @@ export default function AdminContacts() {
 
       <div className="admin-card p-6">
         <div className="flex gap-2 mb-6 justify-between items-center flex-wrap">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {CONTACT_TABS.map(t => <button key={t.k} onClick={() => { setFilterStatus(t.k); setPage(0); }} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l}{statusCount(t.k) === undefined ? '' : ` (${statusCount(t.k)})`}</button>)}
         </div>
         <button onClick={handleExport} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
         </div>
 
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'}</p> :
+          <>
+          <AdminWide>
           <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{h}</th>)}</tr></thead>
             <tbody>{filtered.map(c => { const sc = stColor(c.status); return (
               <tr key={c.id} className={`transition-colors ${c.status === 'PENDING' ? 'bg-[rgba(234,179,8,0.04)] hover:bg-[rgba(234,179,8,0.08)]' : 'hover:bg-[var(--admin-bg-hover)]'}`} style={{ borderBottom: '1px solid var(--admin-border)' }}>
@@ -200,7 +203,31 @@ export default function AdminContacts() {
                 <td className="py-2.5 px-3"><div className="flex items-center gap-1"><button onClick={() => openDetail(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">查看</button><button onClick={() => setDeleteTarget(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button></div></td>
               </tr>
             );})}</tbody>
-          </table></div>}
+          </table></div>
+          </AdminWide>
+          <AdminNarrow>
+            {filtered.map(c => {
+              const sc = stColor(c.status);
+              return (
+                <AdminRecordCard
+                  key={c.id}
+                  title={c.name}
+                  subtitle={c.email}
+                  badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={sc}>{stLabel(c.status)}</span>}
+                  fields={[
+                    { label: '公司', value: c.company || '-' },
+                    { label: '主题', value: c.subject || '-' },
+                    { label: '时间', value: c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-' },
+                  ]}
+                  actions={<>
+                    <button type="button" onClick={() => openDetail(c)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>查看</button>
+                    <button type="button" onClick={() => setDeleteTarget(c.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+                  </>}
+                />
+              );
+            })}
+          </AdminNarrow>
+          </>}
         {totalPages > 1 && (
           <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
             <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页 · 共 {totalElements} 条</span>

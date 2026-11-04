@@ -158,15 +158,15 @@ npm run lint -- --fix
 | 路径 | 页面 | 功能 |
 |------|------|------|
 | `/admin` | 仪表盘 | 统计卡片 + 柱状图 + 最近活动列表 |
-| `/admin/products` | 产品管理 | 分页表格 + 搜索/筛选 + 批量删除 + CSV 导出 |
+| `/admin/products` | 产品管理 | 桌面分页表格，窄屏卡片列表 + 搜索/筛选 + 批量删除 + CSV 导出 |
 | `/admin/products/new` | 新建产品 | 完整表单（公司编码/中英文名/系列/材质/安装方式/多图上传） |
 | `/admin/products/[id]/edit` | 编辑产品 | 同新建表单，预回填数据 |
-| `/admin/cases` | 案例管理 | 发布状态切换 + CRUD |
-| `/admin/news` | 新闻管理 | 发布状态切换 + CRUD |
-| `/admin/contacts` | 联系表单 | 查看留言 + 回复 + 状态管理 + CSV 导出 |
-| `/admin/dict` | 字典管理 | 系列 / 材质 / 安装方式三合一管理页 |
-| `/admin/files` | 文件管理 | 所有上传文件列表、搜索、删除 |
-| `/admin/users` | 用户管理 | 启用/禁用账号、切换 USER/ADMIN 角色 |
+| `/admin/cases` | 案例管理 | 发布状态切换 + CRUD；窄屏卡片列表 |
+| `/admin/news` | 新闻管理 | 发布状态切换 + CRUD；窄屏卡片列表 |
+| `/admin/contacts` | 联系表单 | 查看留言 + 回复 + 状态管理 + CSV 导出；窄屏卡片列表 |
+| `/admin/dict` | 字典管理 | 系列 / 材质 / 安装方式三合一管理页；窄屏卡片列表 |
+| `/admin/files` | 文件管理 | 上传文件网格 / 列表；窄屏下列表改为卡片，网格操作不靠悬停 |
+| `/admin/users` | 用户管理 | 启用/禁用账号、切换 USER/ADMIN 角色；窄屏卡片列表 |
 | `/admin/settings` | 系统设置 | 网站信息分组配置（key-value） |
 
 ---
@@ -295,7 +295,7 @@ klearvoy-web/
 │   │       └── loading.tsx                    # 详情页加载骨架屏
 │   │
 │   └── admin/
-│       ├── layout.tsx                         # 后台布局：Sidebar + 内容区 + AdminRoute
+│       ├── layout.tsx                         # 后台布局：分组侧栏 + 顶栏常显账号/退出 + AdminRoute
 │       ├── page.tsx                           # /admin 仪表盘
 │       ├── error.tsx                          # 后台错误边界
 │       ├── products/page.tsx                  # /admin/products 产品列表
@@ -325,7 +325,8 @@ klearvoy-web/
 │   │   └── Footer.tsx                         # 页脚（版权、联系信息、导航链接）
 │   │
 │   └── admin/
-│       ├── Sidebar.tsx                        # 后台侧边栏（渐变底 + 图标导航）
+│       ├── Sidebar.tsx                        # 后台侧栏（内容 / 系统分组 + 图标导航）
+│       ├── AdminRecordList.tsx                # 后台列表：≥md 表格，<md 卡片
 │       └── ProductForm.tsx                    # 产品新建/编辑通用表单
 │
 ├── i18n/
