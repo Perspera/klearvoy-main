@@ -23,6 +23,32 @@ type SeriesKeySource = {
 export const revalidate = 3600;
 
 /**
+ * sitemap 取数的缓存，与上面的路由段配置同一小时。
+ *
+ * 必须随每次 `fetchApi` 传下去：它的默认 `cache: 'no-store'` 与 `next.revalidate`
+ * 冲突时，Next 会把两个值都丢掉，这段 `revalidate` 就不会生效。
+ */
+const SITEMAP_FETCH = { next: { revalidate } } as const;
+
+/**
+ * 接口时间 → sitemap `lastModified`。候选按顺序取第一个能解析的字符串。
+ *
+ * 缺字段、空白、非法值一律不写。退回 `new Date()` 会把「不知道何时改过」说成
+ * 「刚刚改过」，搜索引擎会按这个信号来抓，写错比不写更糟。
+ */
+function apiLastModified(...candidates: Array<string | null | undefined>): Date | undefined {
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    const date = new Date(trimmed);
+    if (Number.isNaN(date.getTime())) continue;
+    return date;
+  }
+  return undefined;
+}
+
+/**
  * 语言口径（OP-23）：**sitemap 里只出现一套 URL，且不含 `alternates.languages`（hreflang）**。
  *
  * 原因：站点不存在 `/en`、`/zh` 这类语言路由——语言是客户端 cookie 切换的，同一个 URL
@@ -37,57 +63,52 @@ export const revalidate = 3600;
 // OP-55：sitemap 改为异步——此前只有 7 个静态页，全部 /products/[id] 详情页可索引
 // 却不在 sitemap 里。产品、新闻、案例都按 QueryGuard 的单页上限翻页取全；
 // 后端不可达时优雅降级为静态页列表，绝不让 sitemap 路由 500。
+//
+// lastModified 只写接口给的时间：产品 / 案例先 `updatedAt`、没有再用 `createdAt`；
+// 新闻先 `updatedAt`，再 `publishedAt`，再 `createdAt`。静态页，以及没有时间字段的
+// 系列页，不写 lastModified——统一打 `new Date()` 等于告诉爬虫「全站刚刚都改过」。
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
-  const lastModified = new Date();
 
-  // 静态页面
+  // 静态页面没有可引用的更新时间，不写 lastModified。
   const staticPages: MetadataRoute.Sitemap = [
     {
       url: baseUrl,
-      lastModified,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
     {
       url: `${baseUrl}/about`,
-      lastModified,
       changeFrequency: 'monthly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/products`,
-      lastModified,
       changeFrequency: 'daily',
       priority: 0.9,
     },
     {
       url: `${baseUrl}/cases`,
-      lastModified,
       changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
       url: `${baseUrl}/news`,
-      lastModified,
       changeFrequency: 'weekly',
       priority: 0.7,
     },
     {
       url: `${baseUrl}/contact`,
-      lastModified,
       changeFrequency: 'monthly',
       priority: 0.9,
     },
     {
       url: `${baseUrl}/download`,
-      lastModified,
       changeFrequency: 'monthly',
       priority: 0.6,
     },
     {
       url: `${baseUrl}/privacy`,
-      lastModified,
       changeFrequency: 'yearly',
       priority: 0.3,
     },
@@ -104,7 +125,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // `size` 固定为 QueryGuard 单页上限：再大也会被后端夹成 500，不能靠一次拉全。
   async function fetchAllPages<T>(path: string): Promise<T[]> {
     return collectPublicPages(async (page, size) => {
-      const res = await fetchApi(`${path}?page=${page}&size=${size}`);
+      const res = await fetchApi(`${path}?page=${page}&size=${size}`, SITEMAP_FETCH);
       if (!res.ok) return null;
       const data: unknown = await res.json();
       const content = (data as { data?: { content?: T[] } })?.data?.content;
@@ -115,16 +136,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 单页上限是后端 QueryGuard.MAX_SIZE（500）。只取 page=0 会在产品超过 500 时
   // 静默丢掉后面的详情 URL，而 sitemap 少收几条不会报错。
   try {
-    const list = await fetchAllPages<{ id?: number }>('/api/products');
+    const list = await fetchAllPages<{
+      id?: number;
+      updatedAt?: string | null;
+      createdAt?: string | null;
+    }>('/api/products');
     dynamicPages.push(
       ...list
-        .filter((p): p is { id: number } => typeof p?.id === 'number')
-        .map((p) => ({
-          url: `${baseUrl}/products/${p.id}`,
-          lastModified,
-          changeFrequency: 'weekly' as const,
-          priority: 0.7,
-        }))
+        .filter((p): p is { id: number; updatedAt?: string | null; createdAt?: string | null } => typeof p?.id === 'number')
+        .map((p) => {
+          const lastModified = apiLastModified(p.updatedAt, p.createdAt);
+          return {
+            url: `${baseUrl}/products/${p.id}`,
+            ...(lastModified ? { lastModified } : {}),
+            changeFrequency: 'weekly' as const,
+            priority: 0.7,
+          };
+        })
     );
   } catch {
     // 后端不可达（构建/启动早期、后端重启窗口）：sitemap 仍输出静态页
@@ -134,7 +162,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 旧数据没有 slug 时回退中文名 —— 那种 URL 是带百分号编码的中文，能收录但不美观；
   // 后台补齐 slug 后这里会自动变成干净路径，不需要改代码。
   try {
-    const res = await fetchApi('/api/series');
+    const res = await fetchApi('/api/series', SITEMAP_FETCH);
     if (res.ok) {
       const data: unknown = await res.json();
       const list = (data as { data?: SeriesKeySource[] })?.data;
@@ -144,9 +172,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             // 键优先 slug（各语言一致），旧数据没有 slug 时回退中文名（`seriesKeyFromGroup` 口径）。
             .map((s) => seriesKeyFromGroup(s))
             .filter((key) => key !== '')
+            // 系列字典没有时间字段。不写 lastModified，避免所有系列页被打成同一次「现在」。
             .map((key) => ({
               url: `${baseUrl}/series/${encodeURIComponent(key)}`,
-              lastModified,
               changeFrequency: 'weekly' as const,
               priority: 0.7,
             }))
@@ -168,16 +196,30 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ['/api/public/cases', caseDetailPath, 0.7],
   ] as const) {
     try {
-      const list = await fetchAllPages<{ id?: number }>(path);
+      const list = await fetchAllPages<{
+        id?: number;
+        updatedAt?: string | null;
+        publishedAt?: string | null;
+        createdAt?: string | null;
+      }>(path);
       dynamicPages.push(
         ...list
-          .filter((row): row is { id: number } => typeof row?.id === 'number' && row.id > 0)
-          .map((row) => ({
-            url: `${baseUrl}${buildPath(row.id)}`,
-            lastModified,
-            changeFrequency: 'weekly' as const,
-            priority,
-          }))
+          .filter((row): row is {
+            id: number;
+            updatedAt?: string | null;
+            publishedAt?: string | null;
+            createdAt?: string | null;
+          } => typeof row?.id === 'number' && row.id > 0)
+          .map((row) => {
+            // 新闻有 publishedAt；案例没有该字段，会落到 createdAt。都先看 updatedAt。
+            const lastModified = apiLastModified(row.updatedAt, row.publishedAt, row.createdAt);
+            return {
+              url: `${baseUrl}${buildPath(row.id)}`,
+              ...(lastModified ? { lastModified } : {}),
+              changeFrequency: 'weekly' as const,
+              priority,
+            };
+          })
       );
     } catch {
       // 各自独立降级：新闻取不到时案例照常输出，且绝不让 sitemap 路由 500

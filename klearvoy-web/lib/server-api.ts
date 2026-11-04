@@ -63,24 +63,51 @@ export function serverApiUrl(path: string): string {
 
 export interface ServerFetchInit extends Omit<RequestInit, 'headers' | 'cache'> {
   headers?: Record<string, string>;
-  /** 默认 `no-store`（后台改内容前台立即生效）；确实需要缓存时必须显式传入。 */
+  /** 默认 `no-store`（后台改内容前台立即生效）；确实需要别的缓存策略时必须显式传入。 */
   cache?: RequestCache;
+  /**
+   * Next.js 数据缓存。传入正数 `revalidate`（秒）或 `false`（长期缓存）时，
+   * **不再**默认补 `cache: 'no-store'`。
+   *
+   * 两者一起出现时 Next 会把它们都丢掉，fetch 退回不缓存，路由段上的
+   * `export const revalidate` 也随之失效。sitemap 这种允许滞后一小时的读走这里。
+   */
+  next?: {
+    revalidate?: number | false;
+    tags?: string[];
+  };
 }
 
 /**
- * 服务端 fetch：统一补上绝对地址、`Content-Type`、`no-store` 与超时。
- * 超时被转换成一条能读懂的错误，交给调用方的 catch（各页会落到"错误态 + 重试"）。
+ * 正数 `revalidate` 或 `false`（长期缓存）才会启用数据缓存。
+ * `0` 与缺省仍是「不要缓存」，继续走默认 `no-store`。
+ */
+function hasTimedRevalidate(next: { revalidate?: number | false } | undefined): boolean {
+  const revalidate = next?.revalidate;
+  return revalidate === false || (typeof revalidate === 'number' && revalidate > 0);
+}
+
+/**
+ * 服务端 fetch：统一补上绝对地址、`Content-Type` 与超时。
+ * 默认 `cache: 'no-store'`；调用方传入会启用数据缓存的 `next.revalidate` 时不再补，
+ * 否则 no-store 会盖掉重新验证。超时被转换成一条能读懂的错误，交给调用方的 catch
+ * （各页会落到"错误态 + 重试"）。
  */
 export async function fetchApi(path: string, init: ServerFetchInit = {}): Promise<Response> {
-  const { headers, signal, ...rest } = init;
+  const { headers, signal, cache, next, ...rest } = init;
   const timeoutSignal = signal ?? AbortSignal.timeout(SERVER_FETCH_TIMEOUT_MS);
+  const resolvedCache = cache ?? (hasTimedRevalidate(next) ? undefined : 'no-store');
+  // `next` 不在 DOM 的 `RequestInit` 上（Next 运行时才认）。先收成变量再传给 fetch，
+  // 避免对象字面量的多余属性检查把这个字段删掉。
+  const requestInit: RequestInit & { next?: NonNullable<ServerFetchInit['next']> } = {
+    ...rest,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    signal: timeoutSignal,
+  };
+  if (next) requestInit.next = next;
+  if (resolvedCache) requestInit.cache = resolvedCache;
   try {
-    return await fetch(serverApiUrl(path), {
-      ...rest,
-      cache: init.cache ?? 'no-store',
-      headers: { 'Content-Type': 'application/json', ...headers },
-      signal: timeoutSignal,
-    });
+    return await fetch(serverApiUrl(path), requestInit);
   } catch (err) {
     // 只把"我们自己加的"超时翻译成人话；调用方自带 signal 的取消原样抛出。
     if (!signal && err instanceof Error && err.name === 'TimeoutError') {

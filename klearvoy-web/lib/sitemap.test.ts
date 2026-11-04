@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/server-api', () => ({ fetchApi: vi.fn() }));
 
 import { fetchApi } from '@/lib/server-api';
-import sitemap from '@/app/sitemap';
+import sitemap, { revalidate } from '@/app/sitemap';
 
 function ok(payload: unknown): Response {
   return { ok: true, json: async () => payload } as unknown as Response;
@@ -43,7 +43,19 @@ const SERIES = [
   { id: 3, slug: '', translations: { zh: { name: '隐藏式拉手', reviewStatus: 'reviewed' } } },
 ];
 
-const PRODUCTS = { success: true, data: { content: [{ id: 7 }, { id: 8 }], totalElements: 2 } };
+const PRODUCTS = {
+  success: true,
+  data: {
+    content: [
+      // 两条 updatedAt 不同，且 createdAt 相同：lastModified 必须取 updatedAt，不能取共同的 createdAt，更不能取「现在」。
+      { id: 7, updatedAt: '2020-01-15T00:00:00.000Z', createdAt: '2019-01-01T00:00:00.000Z' },
+      { id: 8, updatedAt: '2021-06-20T12:30:00.000Z', createdAt: '2019-01-01T00:00:00.000Z' },
+      // 时间字段无法解析时不能退回 new Date()。
+      { id: 9, updatedAt: 'not-a-date' },
+    ],
+    totalElements: 3,
+  },
+};
 
 /**
  * 新闻与案例的公开列表（OP-09）。
@@ -55,8 +67,32 @@ const PRODUCTS = { success: true, data: { content: [{ id: 7 }, { id: 8 }], total
  * 案例里故意放一个 `id: 0` —— 主键从 1 起，0 是"形状对但无意义"的那种脏数据，
  * 收录它只会产出一条 404 的 URL。
  */
-const NEWS = { success: true, data: { content: [{ id: 11 }, { id: 12 }], totalElements: 2, totalPages: 1 } };
-const CASES = { success: true, data: { content: [{ id: 3 }, { id: 0 }], totalElements: 2, totalPages: 1 } };
+const NEWS = {
+  success: true,
+  data: {
+    content: [
+      // 同时有 updatedAt 与 publishedAt 时，lastModified 用更新时间。
+      { id: 11, updatedAt: '2022-02-02T00:00:00.000Z', publishedAt: '2022-01-01T00:00:00.000Z' },
+      // 没有 updatedAt 时用 publishedAt，而不是更早的 createdAt。
+      { id: 12, publishedAt: '2023-03-03T00:00:00.000Z', createdAt: '2023-01-01T00:00:00.000Z' },
+    ],
+    totalElements: 2,
+    totalPages: 1,
+  },
+};
+const CASES = {
+  success: true,
+  data: {
+    content: [
+      { id: 3, updatedAt: '2024-04-04T00:00:00.000Z', createdAt: '2024-01-01T00:00:00.000Z' },
+      // 没有 updatedAt 时用 createdAt。id 0 仍是脏数据，不能因为带了时间就被收录。
+      { id: 4, createdAt: '2024-05-05T00:00:00.000Z' },
+      { id: 0, updatedAt: '2024-08-02T00:00:00.000Z' },
+    ],
+    totalElements: 3,
+    totalPages: 1,
+  },
+};
 
 function mockApi({
   seriesFails = false,
@@ -209,5 +245,71 @@ describe('sitemap 收录：新闻与案例详情页（OP-09）', () => {
     expect(urls.some((u) => u.includes('/cases/'))).toBe(false);
     expect(urls.some((u) => u.endsWith('/products/7'))).toBe(true);
     expect(urls.some((u) => u.endsWith('/series/one-bar'))).toBe(true);
+  });
+});
+
+const STATIC_PATHS = ['/', '/about', '/products', '/cases', '/news', '/contact', '/download', '/privacy'];
+
+describe('sitemap lastModified 与取数缓存', () => {
+  beforeEach(() => {
+    vi.mocked(fetchApi).mockReset();
+  });
+
+  it('两条产品 lastModified 互不相同，且不会都等于同一次 Date.now()', async () => {
+    const before = Date.now();
+    mockApi();
+    const entries = await sitemap();
+    const after = Date.now();
+
+    const product7 = entries.find((entry) => entry.url.endsWith('/products/7'));
+    const product8 = entries.find((entry) => entry.url.endsWith('/products/8'));
+    expect(product7?.lastModified).toEqual(new Date('2020-01-15T00:00:00.000Z'));
+    expect(product8?.lastModified).toEqual(new Date('2021-06-20T12:30:00.000Z'));
+
+    const t7 = new Date(product7?.lastModified ?? 0).getTime();
+    const t8 = new Date(product8?.lastModified ?? 0).getTime();
+    expect(t7).not.toBe(t8);
+    // 旧实现在函数开头 `const lastModified = new Date()`，两条会一起落在这次调用的时间窗里。
+    // 拿一个事先记下的 Date.now() 做 === 会因为毫秒差漏掉这条回归。
+    expect(t7 >= before && t7 <= after && t8 >= before && t8 <= after).toBe(false);
+  });
+
+  it('新闻与案例用接口时间；无法解析的条目、系列页和静态页不打此刻', async () => {
+    const before = Date.now();
+    mockApi();
+    const entries = await sitemap();
+    const after = Date.now();
+    const at = (suffix: string) => entries.find((entry) => entry.url.endsWith(suffix));
+
+    expect(at('/news/11')?.lastModified).toEqual(new Date('2022-02-02T00:00:00.000Z'));
+    expect(at('/news/12')?.lastModified).toEqual(new Date('2023-03-03T00:00:00.000Z'));
+    expect(at('/cases/3')?.lastModified).toEqual(new Date('2024-04-04T00:00:00.000Z'));
+    expect(at('/cases/4')?.lastModified).toEqual(new Date('2024-05-05T00:00:00.000Z'));
+    expect(at('/products/9')?.lastModified).toBeUndefined();
+    expect(at('/series/one-bar')?.lastModified).toBeUndefined();
+
+    for (const path of STATIC_PATHS) {
+      const entry = entries.find((item) => new URL(item.url).pathname === path);
+      expect(entry, path).toBeDefined();
+      expect(entry?.lastModified, path).toBeUndefined();
+    }
+
+    for (const entry of entries) {
+      if (!entry.lastModified) continue;
+      const timestamp = new Date(entry.lastModified).getTime();
+      expect(timestamp >= before && timestamp <= after, entry.url).toBe(false);
+    }
+  });
+
+  it('取数带上与路由段相同的小时级 revalidate，且不传 cache: no-store', async () => {
+    expect(revalidate).toBe(3600);
+    mockApi();
+    await sitemap();
+
+    const calls = vi.mocked(fetchApi).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, init] of calls) {
+      expect(init).toEqual({ next: { revalidate } });
+    }
   });
 });
