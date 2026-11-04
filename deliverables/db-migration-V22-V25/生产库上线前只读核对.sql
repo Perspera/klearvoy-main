@@ -1,4 +1,7 @@
--- 生产库上线前只读核对（V22/V23 第 1 次发布用；V24/V25 的前置也一并列出）
+-- 生产库上线前只读核对（V22/V23 第 1 次发布用；V24 的前置也一并列出）
+-- 第 4 节是删产品遗留列草稿的只读核对，不是「去跑 V25」。
+-- 已入库的 V25__add_contact_version.sql 只给 contacts 加 version，不会删这些列。
+-- 不要 source 同目录的 V25__drop_legacy_product_columns.sql。
 -- 用途：在**生产库**执行，确认「存量数据不会让迁移失败 / 不会让产品消失」。
 -- 跑法：mysql -uroot -p --default-character-set=utf8mb4 <生产库名> < 本文件
 -- ⚠️ 只读：全部 SELECT，不含任何写操作。
@@ -61,7 +64,7 @@ SELECT COUNT(*) AS series_orphans FROM products p
    AND NOT EXISTS (SELECT 1 FROM series s WHERE s.id = p.series_id);
 
 -- ═════════════════════════════════════════════════════════════════════════════
--- 4. V25 前置：图片回填（应为 0；dev 无旧图片数据，务必在 prod 实测）
+-- 4. 删列草稿的图片核对（只读，应为 0；不是去执行删列。dev 无旧图片数据，务必在 prod 再看一眼）
 -- ═════════════════════════════════════════════════════════════════════════════
 -- 4a. 旧列有路径、图库无行（应为 0）
 SELECT COUNT(*) AS C_legacy_img_without_row FROM products p
@@ -75,7 +78,7 @@ SELECT COUNT(*) AS D_json_path_missing FROM products p
    AND NOT EXISTS (SELECT 1 FROM product_images pi
                     WHERE pi.product_id = p.id AND pi.image_path = jt.path);
 
--- 4c. users.password 是否仍为原名（V25 才会改名）
+-- 4c. users.password 是否仍为原名（删列草稿才会改名；已入库的 V25 不改这列。现在应仍是 password）
 SELECT COLUMN_NAME FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
    AND COLUMN_NAME IN ('password','password_hash');
@@ -86,5 +89,5 @@ SELECT COLUMN_NAME FROM information_schema.COLUMNS
 --   第 1 节：status 只含 正常/测试中/停产；bad_variant_dims=0；bad_file_size=0；setting_type 合法
 --   第 2 节：A=0、B=0（否则先回填，别上 V23）
 --   第 3 节：series_orphans=0
---   第 4 节：C=0、D=0；users.password 仍是 password（第 3 次发布才改）
+--   第 4 节：C=0、D=0；users.password 仍是 password（删列未排期，不要据此去 DROP）
 -- ═════════════════════════════════════════════════════════════════════════════

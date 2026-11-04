@@ -41,7 +41,10 @@ jobs:
   # 跑 `scripts/verify-migrations.sh`：空库建全仓库里的全部 `V*__*.sql`（当前 25 个；
   # 脚本按目录扫描、不维护版本清单，新增迁移无需在此登记）+ `ddl-auto=validate`。
   # 例如 V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id，
-  # V24 删冗余索引并改两处外键，V25 给 contacts 加 version。
+  # V24 删冗余索引并改两处外键，V25 给 contacts 加 version（不删列、不新增表）。
+  # 删 products.material / image_path / image_paths 的草稿不在这 25 个里
+  # （仍在 deliverables/db-migration-V22-V25/，文件名虽以 V25 开头，但与已入库的
+  # contacts.version 脚本撞号）。不要把那份草稿移入 db/migration/ 或拿去执行。
   #
   # 这是「每次新增 `V{n}__*.sql` 都重跑 R2」那条维护口径的自动化落点（手顺 §四）。
   # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。

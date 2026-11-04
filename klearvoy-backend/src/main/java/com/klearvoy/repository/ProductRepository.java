@@ -134,7 +134,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * <p><b>V22 起改走 {@code product_materials}（多对多）</b>：此前查 {@code products.material}
      * 单值旧列，而该列只存「排序第一」的材质码（{@code ProductService#replaceMaterials} 的
      * legacyCode）。复合材质产品（如 铝合金+不锈钢）用第二种材质筛选时**查不到**，与
-     * {@link #searchByMultiFilters} 走新表的口径分裂。V25 会删掉旧列，这里必须提前切过来。
+     * {@link #searchByMultiFilters} 走新表的口径分裂。旧列还在（已入库的 V25 不会删它，
+     * 删列草稿未进 migration），这里必须继续走新表，不能改回读旧列。
      */
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p"

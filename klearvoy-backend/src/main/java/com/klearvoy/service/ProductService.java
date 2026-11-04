@@ -221,7 +221,9 @@ public class ProductService {
      * 整组替换产品的材质关系。{@code codes == null} = 不动。
      *
      * <p>材质的唯一事实源是 {@code product_materials}。遗留列 {@code products.material} 仍是
-     * {@code varchar(50) NOT NULL}（V25 才删），这里只写空串占位，不再写入材质码——写了会重新造出
+     * {@code varchar(50) NOT NULL}：已入库的 {@code V25__add_contact_version} 只给 contacts 加
+     * version，不会删它；删列草稿在 {@code deliverables/db-migration-V22-V25/}，未进 migration，
+     * 不要现在 DROP。这里只写空串占位，不再写入材质码——写了会重新造出
      * 「旧列 vs 关联表」两个数据源。查询侧（含关键字 + 材质的 {@code searchByFilters}）全部走关联表。
      *
      * <p><b>为什么无材质时写空串而不是 {@code null}</b>：该列 NOT NULL（{@code V1__baseline.sql} 建、
@@ -248,8 +250,9 @@ public class ProductService {
             row.setSortOrder(order++);
             productMaterialRepository.save(row);
         }
-        // 遗留列 `products.material` 是 varchar(50) NOT NULL，V25 才会删它。
-        // 删列之前必须继续写（否则插入直接撞 NOT NULL），但**只写空串、不再写第一个 code**：
+        // 遗留列 `products.material` 仍是 varchar(50) NOT NULL。删列草稿未入库
+        // （已入库的 V25 是 contacts.version，不会删本列），这里必须继续写，
+        // 但**只写空串、不再写第一个 code**：
         // 写了就会重新造出"旧列 vs 关联表"两个数据源，正是 V22 要消灭的口径分裂。
         // 查询侧（findByMaterial / findPublishedByMaterial / searchByFilters / 多维筛选）已全部改走关联表。
         product.setMaterial("");
@@ -428,7 +431,7 @@ public class ProductService {
         Product product = new Product();
         product.setCompanyCode(request.getCompanyCode());
         product.setInstallationMethod(request.getInstallationMethod());
-        // 遗留列 NOT NULL（V25 删列前必须写），但不再存任何材质码——唯一事实源是 product_materials。
+        // 遗留列 NOT NULL，删列草稿未进 migration，这里必须继续写；不再存任何材质码——唯一事实源是 product_materials。
         // replaceMaterials 会在下面按 request.getMaterialCodes() 建关联行。
         product.setMaterial("");
         product.setSeries(series);
@@ -440,7 +443,7 @@ public class ProductService {
         product.setCreator(request.getCreator());
         product.setRemark(request.getRemark());
         // 图片不再写 products.image_path / image_paths（V22）：唯一事实源是 product_images，
-        // 由下面的 replaceImages 在拿到产品 id 之后落库。旧列 V25 删除。
+        // 由下面的 replaceImages 在拿到产品 id 之后落库。两列仍在；删列草稿未入库，不要现在 DROP。
 
         // 新维度先落（需要产品 id 才能建关联行），再回写主表上的类目/风格/型号。
         Product savedProduct = productRepository.save(product);
@@ -625,7 +628,7 @@ public class ProductService {
             product.setRemark(request.getRemark());
         }
         // 图片不再写 products.image_path / image_paths（V22）：改由下面的 replaceImages
-        // 落到 product_images（唯一事实源）。旧列 V25 删除。
+        // 落到 product_images（唯一事实源）。两列仍在；删列草稿未入库，不要现在 DROP。
         // ⚠️ 部分更新语义保留：两个字段都为 null 时不动图片（replaceImages 内部判断）。
 
         Product updatedProduct = productRepository.save(product);
