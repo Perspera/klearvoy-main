@@ -101,6 +101,46 @@ class ProductControllerQueryGuardTest {
     }
 
     @Test
+    @DisplayName("GET /api/products?seriesId=：正常页码与页大小原样生效，总数不缩成当前页")
+    void getProductsBySeries_keepsNormalPageAndSize() {
+        when(productQueryService.getProductsBySeriesId(eq(7L), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 25));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response = controller.getAllProducts(
+                1, 20, "createdAt", "desc",
+                null, null, null, null, 7L, null, null, null, null, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).getProductsBySeriesId(eq(7L), captor.capture(), eq(ProductSearchScope.PUBLIC));
+        assertEquals(1, captor.getValue().getPageNumber());
+        assertEquals(20, captor.getValue().getPageSize());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(1, response.getBody().getData().getNumber());
+        assertEquals(20, response.getBody().getData().getSize());
+        assertEquals(25, response.getBody().getData().getTotalElements());
+    }
+
+    @Test
+    @DisplayName("GET /api/products?seriesId=：越界页不抛 500，页号原样回显，总数仍是全量")
+    void getProductsBySeries_outOfRangePageStaysEmpty() {
+        when(productQueryService.getProductsBySeriesId(eq(7L), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(), inv.getArgument(1), 7));
+
+        ResponseEntity<ApiResponse<Page<ProductResponse>>> response = controller.getAllProducts(
+                99, 20, "createdAt", "desc",
+                null, null, null, null, 7L, null, null, null, null, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(productQueryService).getProductsBySeriesId(eq(7L), captor.capture(), eq(ProductSearchScope.PUBLIC));
+        assertEquals(99, captor.getValue().getPageNumber(), "越界页号不按总页数夹紧，也不该让 PageRequest 抛异常");
+        assertEquals(20, captor.getValue().getPageSize());
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(99, response.getBody().getData().getNumber());
+        assertEquals(0, response.getBody().getData().getContent().size());
+        assertEquals(7, response.getBody().getData().getTotalElements());
+    }
+
+    @Test
     @DisplayName("GET /api/products/material/{material}：size=1000000 落到 500，page=-1 落到 0")
     void getProductsByMaterial_clampsOversizedPageAndSize() {
         when(productQueryService.getProductsByMaterial(eq("steel"), any(Pageable.class), eq(ProductSearchScope.PUBLIC)))

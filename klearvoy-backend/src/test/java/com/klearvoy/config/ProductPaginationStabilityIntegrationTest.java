@@ -89,9 +89,12 @@ class ProductPaginationStabilityIntegrationTest {
     /** 本类种下的 7 条产品 id（每次 @BeforeEach 重新认领）。 */
     private final List<Long> seededIds = new ArrayList<>();
 
+    /** 本类专属系列。系列页走 {@code ?seriesId=}，不能和材质筛选共用结果集。 */
+    private long seriesId;
+
     @BeforeEach
     void seed() {
-        Long seriesId = ensureSeries(SERIES_SLUG);
+        seriesId = ensureSeries(SERIES_SLUG);
         seededIds.clear();
         for (int i = 1; i <= PRODUCT_COUNT; i++) {
             seededIds.add(ensureProduct(String.format("IT-PG-%02d", i), seriesId));
@@ -180,10 +183,19 @@ class ProductPaginationStabilityIntegrationTest {
 
     /** 公开列表按专属材质码翻页，返回 {@code data} 节点（含 content / totalElements）。 */
     private JsonNode queryPage(int page, int size) {
-        String url = "/api/products?category=" + MATERIAL + "&page=" + page + "&size=" + size
-                + "&sortBy=createdAt&sortDir=desc";
+        return getData("/api/products?category=" + MATERIAL + "&page=" + page + "&size=" + size
+                + "&sortBy=createdAt&sortDir=desc");
+    }
+
+    /** 系列页走的那条：{@code GET /api/products?seriesId=}。 */
+    private JsonNode querySeriesPage(int page, int size) {
+        return getData("/api/products?seriesId=" + seriesId + "&page=" + page + "&size=" + size
+                + "&sortBy=createdAt&sortDir=desc");
+    }
+
+    private JsonNode getData(String url) {
         ResponseEntity<String> resp = rest.getForEntity(url, String.class);
-        assertEquals(200, resp.getStatusCode().value(), "GET " + url + " 应返回 200");
+        assertEquals(200, resp.getStatusCode().value(), "GET " + url + " 应返回 200，body=" + resp.getBody());
         try {
             return JSON.readTree(resp.getBody()).path("data");
         } catch (Exception e) {
@@ -234,5 +246,54 @@ class ProductPaginationStabilityIntegrationTest {
         expected.sort(Comparator.reverseOrder());
         assertEquals(expected, union,
                 "并列 createdAt 下顺序必须为 id 降序——这是兜底键 id 生效的直接证据，实际 " + union);
+    }
+
+    @Test
+    @DisplayName("系列页 ?seriesId=：size=3 翻 3 页，总数是 7，并集不重不漏")
+    void seriesPagingReportsTotalAndDoesNotDropRows() {
+        JsonNode page0 = querySeriesPage(0, PAGE_SIZE);
+        JsonNode page1 = querySeriesPage(1, PAGE_SIZE);
+        JsonNode page2 = querySeriesPage(2, PAGE_SIZE);
+
+        assertEquals(PRODUCT_COUNT, page0.path("totalElements").asLong());
+        assertEquals(3, page0.path("totalPages").asInt(), "7 条、每页 3 条，应是 3 页");
+        assertEquals(0, page0.path("number").asInt());
+        assertEquals(PAGE_SIZE, page0.path("size").asInt());
+        assertEquals(PAGE_SIZE, idsOf(page0).size());
+        assertEquals(PAGE_SIZE, idsOf(page1).size());
+        assertEquals(1, idsOf(page2).size());
+
+        List<Long> union = new ArrayList<>();
+        union.addAll(idsOf(page0));
+        union.addAll(idsOf(page1));
+        union.addAll(idsOf(page2));
+        assertEquals(PRODUCT_COUNT, new HashSet<>(union).size(),
+                "系列分页并集应恰为 " + PRODUCT_COUNT + " 条且无重复，实际 " + union);
+        List<Long> expected = new ArrayList<>(seededIds);
+        expected.sort(Comparator.reverseOrder());
+        assertEquals(expected, union, "系列单查的并列排序也必须是 id 降序，实际 " + union);
+    }
+
+    @Test
+    @DisplayName("系列页 ?seriesId=：越界页 200 + 空 content，页号回显，总数仍是 7")
+    void seriesOutOfRangePageIsEmptyAndKeepsTotal() {
+        JsonNode data = querySeriesPage(99, PAGE_SIZE);
+
+        assertEquals(0, data.path("content").size());
+        assertEquals(99, data.path("number").asInt());
+        assertEquals(PRODUCT_COUNT, data.path("totalElements").asLong());
+        assertEquals(3, data.path("totalPages").asInt());
+    }
+
+    @Test
+    @DisplayName("系列页 ?seriesId=：size=1000000 落到 500，page=-1 落到 0，仍返回全部 7 条")
+    void seriesOversizedSizeAndNegativePageAreClamped() {
+        JsonNode data = querySeriesPage(-1, 1_000_000);
+
+        assertEquals(0, data.path("number").asInt(), "page=-1 必须落到 0");
+        assertEquals(500, data.path("size").asInt(), "size=1000000 必须落到 QueryGuard.MAX_SIZE");
+        assertEquals(PRODUCT_COUNT, data.path("totalElements").asLong());
+        assertEquals(PRODUCT_COUNT, data.path("content").size(),
+                "夹紧后的页能装下这 7 条，不该再被截成默认的 10 条");
     }
 }
