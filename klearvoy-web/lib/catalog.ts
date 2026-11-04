@@ -2,18 +2,19 @@
  * 前台目录数据读取层（系列 / 产品）。
  *
  * 设计约束：
- * - 首页产品区块与静态回退都在客户端渲染，后端抖动时**绝不能白屏或空网格**：
- *   因此这里所有函数都不抛异常，失败一律返回空数组，由调用方回退到静态展示。
+ * - 首页磁贴由服务端取数后交给客户端渲染；取数失败返回空数组，页面用静态磁贴补满，
+ *   后端抖动时**绝不能白屏或空网格**。这里所有函数都不抛异常。
  * - 模块级 promise 缓存：同一次页面加载内多个消费方只发一次请求。**失败不进缓存**（见 `fetchSeries`）。
  * - 超时保护：后端挂起时不长期占用连接，超时即返回空数组走回退分支。
  *
  * **本模块两端的基地址不同**：浏览器走相对路径 `/api`（同域 Nginx 反代），服务端必须是绝对地址
  * —— 服务端 `fetch()` 不接受相对 URL（空 base 下抛 "Failed to parse URL"，`lib/server-api.ts`
- * 头注释记录了那次四个路由全挂的事故）。今天的两个消费方都是 `'use client'` 组件，所以实际
- * 走的是相对路径那条；但**按环境取**而不是靠调用位置侥幸，理由见 `resolveBase()`。
+ * 头注释记录了那次四个路由全挂的事故）。首页磁贴在服务端取，页脚在浏览器里只读系列字典。
+ * **按环境取**而不是靠调用位置侥幸，理由见 `resolveBase()`。
  */
 
 import type { Contract, ProductItem, Schemas, SeriesTranslationEntry } from './contract';
+import { collectPublicPages } from './public-list-pages';
 import { SERVER_FETCH_TIMEOUT_MS, serverApiBase } from './server-api';
 import { hasReadableName, pickTranslated, type TranslationEntry, type Translations } from './translations';
 
@@ -24,8 +25,8 @@ const REQUEST_TIMEOUT_MS = 6000;
 /**
  * 取数基地址（按运行环境取，而不是假定调用位置）。
  *
- * ⚠️ 为什么不是写死 `NEXT_PUBLIC_API_URL || ''`：把 `fetchSeriesGroups()` 挪进服务端组件是
- * 最自然的优化（让系列磁贴进首屏 HTML），而那一刻若基地址还是空串，`fetch('/api/series')`
+ * ⚠️ 为什么不是写死 `NEXT_PUBLIC_API_URL || ''`：首页磁贴在服务端组件里取数。
+ * 若基地址还是空串，`fetch('/api/series')`
  * 会抛 `TypeError: Failed to parse URL` —— 被 `getJson` 的 `catch` 吞成空数组，**改动看起来
  * 只是移动一个 await**。服务端分支直接复用 `lib/server-api.ts#serverApiBase` 的三级解析
  * （`INTERNAL_API_BASE` → `NEXT_PUBLIC_API_URL` → `127.0.0.1:8080`），不在这里再写一份。
@@ -195,19 +196,21 @@ export function fetchSeries(): Promise<SeriesItem[]> {
   return seriesPromise;
 }
 
-/** 首页/页脚给系列配图用的产品条数（原先是个"只在第一次生效"的形参，见下）。 */
+/** 单页产品条数（原先是个"只在第一次生效"的形参，见下）。首页磁贴不走这一页，见 `fetchAllCatalogProducts`。 */
 const PRODUCTS_PAGE_SIZE = 200;
 
 let productsPromise: Promise<CatalogProduct[]> | null = null;
 let productsCachedAt = 0;
+let allProductsPromise: Promise<CatalogProduct[]> | null = null;
+let allProductsCachedAt = 0;
 
 /**
  * 公开产品列表（仅用于给系列配图 / 计数）。失败返回 []。
  *
  * ⚠️ 原签名是 `fetchProducts(limit = 200)`，但 `limit` **只拼进首次请求的 URL**：
  * 模块级 promise 无键，第二次传别的 `limit` 会被静默忽略——一个看起来可配、实际只有
- * 第一次生效的形参，比没有这个参数更误导（唯一调用者 `fetchSeriesGroups` 本来也不传）。
- * 现在它是模块常量 `PRODUCTS_PAGE_SIZE`。
+ * 第一次生效的形参，比没有这个参数更误导。现在它是模块常量 `PRODUCTS_PAGE_SIZE`。
+ * 首页磁贴要翻完每一页，走 `fetchAllCatalogProducts`，不复用这一页 200 条。
  */
 export function fetchProducts(): Promise<CatalogProduct[]> {
   const now = Date.now();
@@ -230,6 +233,38 @@ export function fetchProducts(): Promise<CatalogProduct[]> {
 }
 
 /**
+ * 首页磁贴用的公开产品列表。按后端单页上限翻页，直到短页。
+ *
+ * 只取 `page=0&size=200` 会在目录超过 200 条时悄悄丢掉后面的类目（2026 导入是 209 条）。
+ * 失败不进缓存：第一页失败得到 []；后面某一页失败则留下已经拿到的，下次调用再试。
+ */
+export function fetchAllCatalogProducts(): Promise<CatalogProduct[]> {
+  const now = Date.now();
+  if (!allProductsPromise || now - allProductsCachedAt >= CATALOG_CACHE_TTL_MS) {
+    allProductsCachedAt = now;
+    allProductsPromise = loadAllCatalogProducts().then((result) => {
+      if (!result.cacheable) allProductsPromise = null;
+      return result.products;
+    });
+  }
+  return allProductsPromise;
+}
+
+async function loadAllCatalogProducts(): Promise<{ products: CatalogProduct[]; cacheable: boolean }> {
+  let cacheable = true;
+  const products = await collectPublicPages(async (page, size) => {
+    const data = await getJson<ProductPageContent | CatalogProduct[]>(
+      `/api/products?page=${page}&size=${size}`
+    );
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.content)) return data.content;
+    cacheable = false;
+    return null;
+  });
+  return { products, cacheable };
+}
+
+/**
  * 显式失效入口：清掉本模块的**成功**缓存，下一次调用会重新向后台取数。
  *
  * 为什么需要它：模块级 promise 缓存成功后永不过期（设计上就为了"同一次页面加载只发一次
@@ -247,6 +282,7 @@ export function fetchProducts(): Promise<CatalogProduct[]> {
 export function invalidateCatalogCache(): void {
   seriesPromise = null;
   productsPromise = null;
+  allProductsPromise = null;
 }
 
 /**
@@ -333,8 +369,9 @@ export function groupBySeries(products: CatalogProduct[]): SeriesGroup[] {
   for (const product of products) {
     const key = seriesKeyFromProduct(product);
     if (!key) continue;
-    const image =
-      (product.images && product.images.length > 0 ? product.images[0] : product.imagePath) || undefined;
+    // 封面与详情/卡片同一口径：`productImages()`（结构化图优先，再回退旧列）。
+    // 只读 `images`/`imagePath` 时，图只在 `product_images` 里的产品没有代表图。
+    const image = productImages(product)[0];
     const existing = map.get(key);
     if (existing) {
       existing.count += 1;
@@ -356,31 +393,123 @@ export function groupBySeries(products: CatalogProduct[]): SeriesGroup[] {
 }
 
 /**
- * 首页/页脚要展示的系列磁贴数据源。
- * 以 /api/series 的字典顺序为准（结果稳定），并用 /api/products 补上产品数与代表图；
- * 只保留**至少有一个产品**的系列，避免出现点进去是空列表的磁贴。
- * 系列字典不可用时退回按产品聚合的顺序，两者都拿不到时返回空数组（调用方走静态回退）。
+ * 首页磁贴（服务端取数后传给 `ProductShowcase`）。
+ *
+ * **选择：多数产品没有结构系列时按导入类目聚合。**
+ * V16 把 2026 导入的 209 条产品 `series_id` 一律置 NULL——源表没有结构系列，
+ * 不新建「其他」系列（`docs/design/import-report-2026.md` §9.1）。这些产品序列化后
+ * 没有 slug、也没有系列名，`groupBySeries` 会整批跳过，磁贴只能退回静态图。
+ * 导入实际写上的维度是类目（`product_categories`，对应表 A 列的 8 个 code）。
+ * 没有结构系列的产品占多数时，按类目 `sortOrder` 聚合，链接走已经生效的
+ * `/products?category=<code>`，封面取 `productImages()` 的第一张（结构化图优先）。
+ * 多数产品仍挂着结构系列时（旧库 / 以后补上 series_id）维持按系列，链到 `/series/<slug>`。
+ * 两类都聚不出来时返回 []，页面用静态磁贴补满。
  */
-export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
-  const [series, products] = await Promise.all([fetchSeries(), fetchProducts()]);
-  const grouped = groupBySeries(products);
-  if (series.length === 0) return grouped;
+export type HomeShowcaseGroup = {
+  kind: 'category' | 'series';
+  /** 类目 code，或系列 URL 键（slug，旧数据回退中文名）。 */
+  key: string;
+  href: string;
+  translations: Translations;
+  count: number;
+  /** 代表图。没有图时缺省，调用方换静态图。传给客户端组件前会收成 `null`。 */
+  image?: string | null;
+};
 
-  const byKey = new Map(grouped.map((g) => [seriesKeyFromGroup(g), g]));
-  const ordered: SeriesGroup[] = [];
-  for (const item of series) {
-    const key = seriesKeyFromGroup(item);
-    const group = byKey.get(key);
-    if (group) {
-      // 字典里的译文/slug 更新时以字典为准（产品响应可能是缓存过的旧值）
-      ordered.push({
-        ...group,
-        slug: text(item.slug) || group.slug,
-        translations: hasReadableName(item.translations) ? item.translations ?? {} : group.translations,
+export function homeShowcaseGroups(products: CatalogProduct[]): HomeShowcaseGroup[] {
+  if (products.length === 0) return [];
+  let withSeries = 0;
+  for (const product of products) {
+    if (seriesKeyFromProduct(product) !== '') withSeries += 1;
+  }
+  // 严格多数：没有结构系列的多于有结构系列的。正好一半时仍按系列，避免旧数据被类目抢走。
+  if (withSeries * 2 < products.length) {
+    const byCategory = groupByCategory(products);
+    if (byCategory.length > 0) return byCategory;
+  }
+  return groupBySeries(products).map(seriesTile);
+}
+
+function seriesTile(group: SeriesGroup): HomeShowcaseGroup {
+  const key = seriesKeyFromGroup(group);
+  return {
+    kind: 'series',
+    key,
+    href: `/series/${encodeURIComponent(key)}`,
+    translations: group.translations,
+    count: group.count,
+    image: group.image,
+  };
+}
+
+function groupByCategory(products: CatalogProduct[]): HomeShowcaseGroup[] {
+  const map = new Map<string, HomeShowcaseGroup & { sortOrder: number }>();
+  for (const product of products) {
+    const code = text(product.category?.code);
+    if (code === '') continue;
+    const image = productImages(product)[0];
+    const sortOrder = product.category?.sortOrder ?? Number.MAX_SAFE_INTEGER;
+    const existing = map.get(code);
+    if (existing) {
+      existing.count += 1;
+      if (!existing.image && image) existing.image = image;
+      if (sortOrder < existing.sortOrder) existing.sortOrder = sortOrder;
+      if (!hasReadableName(existing.translations) && hasReadableName(product.category?.translations)) {
+        existing.translations = product.category?.translations ?? {};
+      }
+    } else {
+      map.set(code, {
+        kind: 'category',
+        key: code,
+        href: productsFilterPath({ category: code }),
+        translations: product.category?.translations ?? {},
+        count: 1,
+        image,
+        sortOrder,
       });
     }
   }
-  return ordered.length > 0 ? ordered : grouped;
+  return Array.from(map.values())
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.key.localeCompare(b.key))
+    .map((group) => ({
+      kind: group.kind,
+      key: group.key,
+      href: group.href,
+      translations: group.translations,
+      count: group.count,
+      image: group.image,
+    }));
+}
+
+/**
+ * 系列回退时按 `/api/series` 的字典顺序排，译文以字典为准。
+ * 类目磁贴不走这里——页脚单独读系列字典，首页不必为了类目再打一次 `/api/series`。
+ */
+function orderSeriesTiles(series: SeriesItem[], tiles: HomeShowcaseGroup[]): HomeShowcaseGroup[] {
+  if (series.length === 0) return tiles;
+  const byKey = new Map(tiles.map((tile) => [tile.key, tile]));
+  const ordered: HomeShowcaseGroup[] = [];
+  for (const item of series) {
+    const key = seriesKeyFromGroup(item);
+    const tile = byKey.get(key);
+    if (!tile) continue;
+    ordered.push({
+      ...tile,
+      key,
+      href: `/series/${encodeURIComponent(key)}`,
+      translations: hasReadableName(item.translations) ? item.translations : tile.translations,
+    });
+  }
+  return ordered.length > 0 ? ordered : tiles;
+}
+
+/** 首页磁贴。失败或没有可展示的组时返回 []，调用方用静态磁贴。 */
+export async function fetchHomeTiles(): Promise<HomeShowcaseGroup[]> {
+  const products = await fetchAllCatalogProducts();
+  const tiles = homeShowcaseGroups(products);
+  const ordered = tiles.length === 0 || tiles[0]?.kind !== 'series' ? tiles : orderSeriesTiles(await fetchSeries(), tiles);
+  // 客户端组件的 props 不能带 `undefined`。
+  return ordered.map((tile) => ({ ...tile, image: tile.image ?? null }));
 }
 
 /**

@@ -126,4 +126,83 @@ describe('catalog 模块级缓存', () => {
     // 旧实现在这里拿到的是 '/api/series' —— 服务端 fetch 会抛 Failed to parse URL
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\//), expect.anything());
   });
+
+  const handleProduct = {
+    seriesSlug: '',
+    seriesTranslations: {},
+    images: ['/legacy/nope.png'],
+    imagePath: '/legacy/cover.png',
+    productImages: [{ imagePath: '/struct/handle.png', isCover: true }],
+    category: {
+      code: 'HANDLE',
+      sortOrder: 1,
+      translations: { zh: { name: '拉手', reviewStatus: 'reviewed' } },
+    },
+  };
+
+  it('首页磁贴：多数产品无系列时只拉产品，封面来自 productImages，服务端用绝对地址', async () => {
+    vi.stubGlobal('window', undefined);
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.includes('/api/series')) throw new Error(`类目磁贴不应请求系列字典：${path}`);
+      expect(path.startsWith('http://')).toBe(true);
+      expect(path).toContain('/api/products?');
+      expect(path).toContain('page=0');
+      expect(path).toContain('size=500');
+      return okEnvelope({
+        content: [handleProduct, { ...handleProduct, productImages: [], images: [], imagePath: null }],
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchHomeTiles } = await loadCatalog();
+    const tiles = await fetchHomeTiles();
+    expect(tiles[0]).toMatchObject({
+      kind: 'category',
+      key: 'HANDLE',
+      href: '/products?category=HANDLE',
+      count: 2,
+      image: '/struct/handle.png',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('首页磁贴翻过满页，不在 size=200 处截断', async () => {
+    vi.stubGlobal('window', undefined);
+    const functional = {
+      ...handleProduct,
+      images: [],
+      imagePath: null,
+      productImages: [{ imagePath: '/struct/functional.png', isCover: true }],
+      category: {
+        code: 'FUNCTIONAL',
+        sortOrder: 2,
+        translations: { zh: { name: '功能五金', reviewStatus: 'reviewed' } },
+      },
+    };
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = String(url);
+      if (path.includes('page=1')) return okEnvelope({ content: [functional] });
+      if (path.includes('page=0')) return okEnvelope({ content: Array.from({ length: 500 }, () => handleProduct) });
+      throw new Error(path);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchHomeTiles } = await loadCatalog();
+    const tiles = await fetchHomeTiles();
+    expect(tiles.map((tile) => tile.key)).toEqual(['HANDLE', 'FUNCTIONAL']);
+    expect(tiles[0]?.count).toBe(500);
+    expect(tiles[1]?.image).toBe('/struct/functional.png');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('首页磁贴第一页失败不进缓存', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(failedResponse()).mockResolvedValueOnce(okEnvelope({ content: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchHomeTiles } = await loadCatalog();
+    expect(await fetchHomeTiles()).toEqual([]);
+    expect(await fetchHomeTiles()).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
