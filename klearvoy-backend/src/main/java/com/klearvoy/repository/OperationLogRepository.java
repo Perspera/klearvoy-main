@@ -41,6 +41,14 @@ public interface OperationLogRepository extends JpaRepository<OperationLog, Long
     List<Long> findExpiredIds(@Param("cutoff") java.time.LocalDateTime cutoff,
                               @Param("limit") int limit);
 
+    /**
+     * 还剩多少条过期记录（只读）。
+     *
+     * <p>只用于「本轮已达上限」时给运维一个"还要几轮"的量级，不参与归档决策；
+     * 与 {@link #findExpiredIds} 之间可能有新数据插入，数值只是近似。
+     */
+    long countByCreatedAtBefore(java.time.LocalDateTime cutoff);
+
     /** 把指定 id 的记录复制到归档表。列顺序与 operation_logs 的 DDL 顺序一致。 */
     @Modifying
     @Query(value = "INSERT INTO operation_logs_archive "
