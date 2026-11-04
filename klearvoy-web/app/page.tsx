@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import HomeClient from './HomeClient';
 import LatestNews from '@/components/home/LatestNews';
+import { fetchHomeTiles } from '@/lib/catalog';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
 /**
@@ -50,9 +51,9 @@ export const metadata: Metadata = {
   // metadata 是逐字段合并，这里省略即继承，避免写出 "/" 与 SITE_URL 的尾斜杠差异。
 };
 
-export default function HomePage() {
-  // 「最新动态」区块（OP-25）作为插槽传给客户端组件：它本身是服务端组件（要在首屏 HTML
-  // 里就有内容），而首页正文是客户端组件。服务端取数失败或没有已发布新闻时它返回 null，
-  // 于是这里什么都不渲染 —— 首页不会出现空的区块占位。
-  return <HomeClient latestNews={<LatestNews />} />;
+export default async function HomePage() {
+  // 「最新动态」与产品磁贴都在服务端取数，再交给客户端正文。取数失败时新闻区块不渲染，
+  // 磁贴退回静态图（`fetchHomeTiles` 返回 []），首页不会空一块。
+  const productGroups = await fetchHomeTiles();
+  return <HomeClient latestNews={<LatestNews />} productGroups={productGroups} />;
 }

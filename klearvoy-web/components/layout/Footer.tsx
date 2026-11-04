@@ -3,29 +3,26 @@
 import React from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
-import { fetchSeriesGroups, seriesDisplayName, seriesKeyFromGroup, type SeriesGroup } from '@/lib/catalog';
+import { fetchSeries, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import { Envelope, LinkedinLogo, MapPin, Phone, WhatsappLogo } from '@/components/icons';
 
 const Footer: React.FC = () => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const [series, setSeries] = React.useState<SeriesGroup[]>([]);
+  const [series, setSeries] = React.useState<SeriesItem[]>([]);
 
   /**
-   * 产品列显示**真实系列**。
+   * 产品列只展示系列字典的名称和链接（`GET /api/series`）。
    *
-   * 此前这里写死了 6 个营销分类（`/products?category=wardrobe|board|…`），而 `?category=`
-   * 的真实语义是**材质代码**（ProductsClient 拿它与 `product.material` 比对）——
-   * 参数被静默忽略，点进去看到的是未筛选的完整列表，6 个链接全部形同虚设。
-   *
-   * 现在用系列磁贴同一份数据（`fetchSeriesGroups()`，与首页共用同一次请求、模块级 memo）：
-   * 链接键优先 slug（各语言同一个 URL），名称按当前语言取。
-   * 下拉不到数据时回退成一条"全部产品"，不再显示假筛选链接。
+   * 不在这里拉产品列表：页脚不需要封面和产品数，全量 `/api/products` 只为了知道
+   * "这个系列有没有产品"太重。2026 导入的产品 `series_id` 又多数为空，按产品数过滤
+   * 会把字典里的系列全部藏掉。链接键优先 slug，名称按当前语言取。
+   * 下拉不到数据时回退成一条"全部产品"。
    */
   React.useEffect(() => {
     let cancelled = false;
-    fetchSeriesGroups().then((groups) => {
-      if (!cancelled) setSeries(groups);
+    fetchSeries().then((items) => {
+      if (!cancelled) setSeries(items);
     });
     return () => {
       cancelled = true;
@@ -41,13 +38,13 @@ const Footer: React.FC = () => {
     { name: t('nav.download'), href: '/download' },
   ];
 
-  const productLinks =
-    series.length > 0
-      ? series.slice(0, 6).map((group) => ({
-          name: seriesDisplayName(group, lang),
-          href: `/series/${encodeURIComponent(seriesKeyFromGroup(group))}`,
-        }))
-      : [{ name: t('nav.products'), href: '/products' }];
+  const seriesLinks = series.flatMap((item) => {
+    const key = seriesKeyFromGroup(item);
+    const name = seriesDisplayName(item, lang);
+    if (key === '' || name === '') return [];
+    return [{ name, href: `/series/${encodeURIComponent(key)}` }];
+  }).slice(0, 6);
+  const productLinks = seriesLinks.length > 0 ? seriesLinks : [{ name: t('nav.products'), href: '/products' }];
 
   return (
     <footer className="bg-zinc-900 text-white">
