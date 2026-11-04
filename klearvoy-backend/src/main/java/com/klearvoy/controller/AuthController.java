@@ -6,6 +6,7 @@ import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.LoginResponse;
+import com.klearvoy.dto.response.RegistrationAck;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.service.AuthService;
@@ -32,7 +33,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<UserResponse>> register(@Valid @RequestBody RegisterRequest request) {
         UserResponse user = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("注册成功", user));
+                .body(ApiResponse.success(RegistrationAck.MESSAGE, user));
     }
 
     /**

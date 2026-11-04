@@ -4,6 +4,7 @@ import com.klearvoy.common.QueryGuard;
 import com.klearvoy.dto.request.LoginRequest;
 import com.klearvoy.dto.request.RegisterRequest;
 import com.klearvoy.dto.response.LoginResponse;
+import com.klearvoy.dto.response.RegistrationAck;
 import com.klearvoy.dto.response.UserResponse;
 import com.klearvoy.entity.User;
 import com.klearvoy.exception.BusinessException;
@@ -33,6 +34,7 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
@@ -41,6 +43,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 
 /** 认证服务核心路径：注册（含重复邮箱）、登录（含锁定拦截）。 */
@@ -131,11 +134,11 @@ public class AuthServiceTest {
 
         UserResponse resp = service().register(registerRequest());
 
-        assertNotNull(resp);
-        assertEquals("buyer@example.com", resp.getEmail());
-        assertEquals("USER", resp.getRole());
+        assertEquals(RegistrationAck.user(), resp,
+                "公开响应必须是不含主键和资料的遮罩，不能把新建用户原样交出去");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
+        assertEquals("buyer@example.com", captor.getValue().getEmail());
         assertEquals(false, captor.getValue().getEnabled());
     }
 
@@ -154,8 +157,10 @@ public class AuthServiceTest {
         when(userRepository.save(any(User.class))).thenReturn(savedUser());
         when(systemSettingService.getValue("registration_approval", "true")).thenReturn("false");
 
-        service().register(registerRequest());
+        UserResponse resp = service().register(registerRequest());
 
+        assertEquals(RegistrationAck.user(), resp,
+                "审核关闭时响应仍是待审核遮罩；带回 enabled=true 就能和「邮箱已存在」区分开");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
         assertEquals(true, captor.getValue().getEnabled(),
@@ -230,14 +235,75 @@ public class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("邮箱已注册 → 抛 EMAIL_ALREADY_EXISTS 且不重复落库")
-    void register_emailExists_throwsAndSkipsSave() {
+    @DisplayName("邮箱已注册 → 与新建同一受理体，不落库、不覆盖口令，并记撞邮箱伪成功")
+    void register_emailExists_returnsSameAckAndSkipsSave() {
         when(userRepository.existsByEmail("buyer@example.com")).thenReturn(true);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded-discarded");
 
-        BusinessException ex = assertThrows(BusinessException.class, () -> service().register(registerRequest()));
+        UserResponse resp = service().register(registerRequest());
 
-        assertEquals("EMAIL_ALREADY_EXISTS", ex.getMessage());
+        assertEquals(RegistrationAck.user(), resp);
+        verify(passwordEncoder).encode("secret123");
         verify(userRepository, never()).save(any(User.class));
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(logService).logAfterCommit(eq("REGISTER"), eq("USER"), isNull(), eq("采购商"), detail.capture());
+        assertTrue(detail.getValue().contains("撞邮箱伪成功"), detail.getValue());
+        assertTrue(detail.getValue().contains("buyer@example.com"), detail.getValue());
+        assertFalse(detail.getValue().contains("secret123"), "明文口令不得进审计");
+        assertFalse(detail.getValue().contains("encoded-discarded"), "丢弃的口令哈希不得进审计");
+    }
+
+    @Test
+    @DisplayName("并发撞上 users.email 唯一键 → 同样返回受理体，不把 EMAIL_ALREADY_EXISTS 抛出去")
+    void register_uniqueEmailViolation_returnsSameAck() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+        when(userRepository.save(any(User.class))).thenThrow(new DataIntegrityViolationException(
+                "could not execute statement",
+                new RuntimeException("Duplicate entry 'buyer@example.com' for key 'users.email'")));
+
+        UserResponse resp = service().register(registerRequest());
+
+        assertEquals(RegistrationAck.user(), resp);
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(logService, times(1)).logAfterCommit(
+                eq("REGISTER"), eq("USER"), nullable(Long.class), nullable(String.class), detail.capture());
+        assertTrue(detail.getValue().contains("撞邮箱伪成功"), detail.getValue());
+        assertFalse(detail.getValue().contains("新用户注册"), detail.getValue());
+    }
+
+    @Test
+    @DisplayName("注册落库遇到与邮箱无关的完整性错误 → 原样抛出，不当成伪成功")
+    void register_otherIntegrityViolation_isNotMasked() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+        DataIntegrityViolationException boom = new DataIntegrityViolationException(
+                "could not execute statement",
+                new RuntimeException("Data truncation: Data too long for column 'name' at row 1"));
+        when(userRepository.save(any(User.class))).thenThrow(boom);
+
+        DataIntegrityViolationException ex = assertThrows(DataIntegrityViolationException.class,
+                () -> service().register(registerRequest()));
+
+        assertSame(boom, ex);
+        verify(logService, never()).logAfterCommit(
+                nullable(String.class), nullable(String.class), nullable(Long.class),
+                nullable(String.class), nullable(String.class));
+    }
+
+    @Test
+    @DisplayName("邮箱已存在但口令超 72 字节 → 仍是 PASSWORD_TOO_LONG，不暴露邮箱是否已注册")
+    void register_existingEmail_overlongPassword_rejectedLikeNewEmail() {
+        RegisterRequest req = registerRequest();
+        req.setPassword("密".repeat(25));
+
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> service().register(req));
+
+        assertEquals("PASSWORD_TOO_LONG", ex.getMessage());
+        verify(passwordEncoder, never()).encode(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test

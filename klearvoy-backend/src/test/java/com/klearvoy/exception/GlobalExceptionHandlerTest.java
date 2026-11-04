@@ -2,6 +2,7 @@ package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
 import com.klearvoy.dto.response.ApiResponse;
+import com.klearvoy.dto.response.RegistrationAck;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -433,14 +434,28 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("users.email 唯一键 → EMAIL_ALREADY_EXISTS（与注册预检查同一机器码）")
-    void emailUniqueViolationSaysEmailExists() {
-        assertSpecificConflict("Duplicate entry 'a@x.com' for key 'users.email'",
-                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
-        assertSpecificConflict("Duplicate entry 'a@x.com' for key 'email'",
-                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
-        assertSpecificConflict("Unique index or primary key violation: \"PUBLIC.UK_USERS_EMAIL_INDEX ON PUBLIC.USERS(EMAIL)\"",
-                ErrorCode.EMAIL_ALREADY_EXISTS.getCode(), ErrorCode.EMAIL_ALREADY_EXISTS.getZh());
+    @DisplayName("users.email 唯一键打在注册接口上 → 201 受理体，不回 EMAIL_ALREADY_EXISTS")
+    void emailUniqueViolationOnRegisterLooksLikeSuccess() {
+        request = new MockHttpServletRequest("POST", "/api/auth/register");
+        assertRegisterAck("Duplicate entry 'a@x.com' for key 'users.email'");
+        assertRegisterAck("Duplicate entry 'a@x.com' for key 'email'");
+        assertRegisterAck("Unique index or primary key violation: \"PUBLIC.UK_USERS_EMAIL_INDEX ON PUBLIC.USERS(EMAIL)\"");
+        assertRegisterAck("Unique index or primary key violation: \"PUBLIC.UK6DOTKOTT2KJSP8VW4D0M25FB7_INDEX_4 "
+                + "ON PUBLIC.USERS(EMAIL NULLS FIRST) VALUES ( /* 2 */ 'enum-race@example.com' )\"");
+    }
+
+    @Test
+    @DisplayName("users.email 唯一键打在别的接口上 → 泛化数据冲突，仍不点名邮箱已存在")
+    void emailUniqueViolationElsewhereStaysGeneric() {
+        assertGenericConflict("Duplicate entry 'a@x.com' for key 'users.email'");
+        ApiResponse<Object> body = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement",
+                        new RuntimeException("Duplicate entry 'a@x.com' for key 'email'")),
+                request).getBody();
+        assertNotNull(body);
+        assertFalse(String.valueOf(body.getMessage()).contains("EMAIL_ALREADY_EXISTS"));
+        assertFalse(String.valueOf(body.getMessage()).contains("已被注册"));
+        assertFalse(String.valueOf(body.getDescription()).contains("已被注册"));
     }
 
     @Test
@@ -485,6 +500,22 @@ class GlobalExceptionHandlerTest {
         assertTrue(body.getMessage().contains("编码已存在"), sql);
         assertFalse(body.getMessage().contains("数据冲突"), sql);
         assertFalse(body.getMessage().contains("Duplicate"), sql);
+    }
+
+    private void assertRegisterAck(String sql) {
+        ResponseEntity<ApiResponse<Object>> resp = handler.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement", new RuntimeException(sql)),
+                request);
+        assertEquals(HttpStatus.CREATED, resp.getStatusCode(), sql);
+        ApiResponse<Object> body = resp.getBody();
+        assertNotNull(body, sql);
+        assertTrue(body.isSuccess(), sql);
+        assertEquals(RegistrationAck.MESSAGE, body.getMessage(), sql);
+        assertNull(body.getDescription(), sql);
+        assertNull(body.getPath(), sql);
+        assertEquals(RegistrationAck.user(), body.getData(), sql);
+        assertFalse(String.valueOf(body.getMessage()).contains("EMAIL_ALREADY_EXISTS"), sql);
+        assertFalse(String.valueOf(body.getMessage()).contains("已被注册"), sql);
     }
 
     private void assertSpecificConflict(String sql, String expectedMessage, String expectedDescription) {
