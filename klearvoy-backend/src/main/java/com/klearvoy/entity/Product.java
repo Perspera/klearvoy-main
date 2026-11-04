@@ -64,6 +64,11 @@ public class Product {
     @Column(name = "installation_method", nullable = false, length = 50)
     private String installationMethod;
 
+    /**
+     * 遗留单值材质码。列仍在（{@code varchar(50) NOT NULL}），写入只放空串占位。
+     * 已入库的 {@code V25__add_contact_version} 只给 {@code contacts} 加 version，不会删本列。
+     * 删列草稿在 {@code deliverables/db-migration-V22-V25/}，未进 {@code db/migration/}，不要现在 DROP。
+     */
     @Column(nullable = false, length = 50)
     private String material;
 
@@ -128,9 +133,15 @@ public class Product {
     @Column(columnDefinition = "TEXT")
     private String remark;
 
+    /**
+     * 遗留封面路径。列仍在；图片事实源是 {@code product_images}。
+     * 删 {@code image_path} / {@code image_paths} 的草稿未进 {@code db/migration/}
+     * （文件名里的 V25 已与 {@code V25__add_contact_version} 撞号），不要现在 DROP。
+     */
     @Column(name = "image_path", length = 500)
     private String imagePath;
 
+    /** 遗留图集 JSON。与 {@link #imagePath} 一样仍在库里，删列草稿未入库。 */
     @Column(name = "image_paths", columnDefinition = "JSON")
     private String imagePaths;
 

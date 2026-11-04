@@ -22,8 +22,8 @@
 > 修法是在 `V14` 里补 `CREATE TABLE IF NOT EXISTS` 实现自愈，见 §五。
 > 仓库默认值已随之由 `update` 切为 `validate`（见 §七）。
 >
-> ✅ **仓库脚本（2026-10-31，对照 main）**：2026-10-05 的进度块是**当天的现网读数**，不是仓库天花板。
-> `db/migration/` 现为 **V1 ~ V24**（24 个脚本）。`V22` 加软删除列、联系人回复字段、审计归档表 `operation_logs_archive`（无 `@Entity`）；`V23` 统一时间精度 / `featured` 类型 / `utf8mb4_0900_ai_ci` / `products.creator_id`。`V22`/`V23` 脚本头声明**不含 `DROP`/`DELETE`**。`V24` 删冗余索引并改两处外键（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行、不新增表；发版需 `--allow-destructive`）。全量空库仍是 **28 张业务表** + 1 记账 = `SHOW TABLES` **29** 行。**V25 未纳入**，草稿仍在 `deliverables/db-migration-V22-V25/`。`migration-verify` 在 `.github/workflows/migration-verify.yml`，不在 `ci.yml`；push 到 main 每次跑，pull_request 仅当命中迁移目录、`verify-migrations.sh` 或该工作流时跑。判定表与 `verify-migrations.sh` 的登记值按 **V24 / 28 张业务表**。
+> ✅ **仓库脚本（2026-11-04，对照 main）**：2026-10-05 的进度块是**当天的现网读数**，不是仓库天花板。
+> `db/migration/` 现为 **V1 ~ V25**（25 个脚本）。`V22` 加软删除列、联系人回复字段、审计归档表 `operation_logs_archive`（无 `@Entity`）；`V23` 统一时间精度 / `featured` 类型 / `utf8mb4_0900_ai_ci` / `products.creator_id`。`V22`/`V23` 脚本头声明**不含 `DROP`/`DELETE`**（头注释里「V25（删列）」是起草时的句子；Flyway 校验和含注释，不改已入库脚本）。`V24` 删冗余索引并改两处外键（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行、不新增表；发版需 `--allow-destructive`）。**已入库的 `V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表。** 全量空库仍是 **28 张业务表** + 1 记账 = `SHOW TABLES` **29** 行。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`，**未进 `db/migration/`，不要执行、不要复制进去**（文件名里的 V25 已与联系人脚本撞号）。`Product` 三个字段仍在。`migration-verify` 在 `.github/workflows/migration-verify.yml`，不在 `ci.yml`；push 到 main 每次跑，pull_request 仅当命中迁移目录、`verify-migrations.sh` 或该工作流时跑。判定表与 `verify-migrations.sh` 的登记值按 **V25 / 28 张业务表**（V25 不新增表，`EXPECTED_BUSINESS_TABLES` 仍是 28；`MIN_MIGRATIONS` 是下限 24，不是版本上限）。
 >
 > ✅ **进度（2026-10-05，核验首次真机执行）**：**§2.1 现网核验首次真机执行完成** —— 实现在网停在 **`MAX(version)=12`**、
 > 记账 12 条全 `success=1`、业务表 **16 张**（详见 §三 补记）。⚠️ **核验的结论不是"可以切了"，而是
@@ -33,7 +33,7 @@
 >
 > ⚠️ **进度（2026-09-22）**：迁移脚本此后又新增 **`V7 ~ V21`**（`V7` 建 4 张翻译表，`V8 ~ V11` 是
 > "把存量双语字段搬进翻译表、再删掉原列"的**破坏性迁移**，见 §八；`V13 ~ V21` 建 8 张产品字典/译文表、加 3 张关系表、灌种子与 2026 产品数据、回填/修图修数据）。因此 §一 / §三 / §五 / §八 里
-> "12 张表"的说法**已过期 —— 当时据此改成 27 张业务表、21 个迁移脚本；当前仓库以文首 2026-10-31 那条为准（V1~V24 / 28 张业务表）**。§四 的 R1~R4 是 2026-09-18 当时的
+> "12 张表"的说法**已过期 —— 当时据此改成 27 张业务表、21 个迁移脚本；当前仓库以文首 2026-11-04 那条为准（V1~V25 / 28 张业务表；已入库 V25 不删列）**。§四 的 R1~R4 是 2026-09-18 当时的
 > 记录（**保留原文不改**），本次全量重跑另记为 **R5**。
 >
 > **关联文档**：[Flyway 迁移脚本模板与规范](./Flyway迁移脚本模板与规范.md) · [DBX连接线上数据库手顺](./DBX连接线上数据库手顺.md) · [部署手顺](./部署手顺.md) · [优化点跟踪表](./优化点.md)
@@ -344,7 +344,7 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 
 > ✅ **2026-09-23 已固化为一条命令：`bash scripts/verify-migrations.sh`**。它把 R2 的全套动作
 > 打包成一条命令 —— 建一次性 scratch 库（名字固定前缀 `kv_migrate_verify_*`，**绝不碰 `klearvoy_db`**）
-> → Flyway 从空库建全 **仓库里现有的 `V1~V24`** → 断言 `flyway_schema_history` **每条 `success=1` 且条数 == 迁移文件数**
+> → Flyway 从空库建全 **仓库里现有的 `V1~V25`** → 断言 `flyway_schema_history` **每条 `success=1` 且条数 == 迁移文件数**
 > → 断言业务表 **28 张**（登记值 `EXPECTED_BUSINESS_TABLES`）→ 断言 `ddl-auto=validate` **通过** → drop scratch 库。退出码 0（通过）/ 1（失败）。
 > 脚本注释里曾经写「只覆盖到 `V1~V11`」，那是建脚本时的缺口描述，**不是当前范围**。
 >
@@ -354,7 +354,7 @@ mysql -uroot -p<密码> -e "DROP DATABASE kv_drill_fresh; DROP DATABASE kv_drill
 >
 > 已挂进 CI：`.github/workflows/migration-verify.yml`（**#23 已合入**，不在 `ci.yml`）。MySQL 8 service container。
 > push 到 main **每次都跑**；pull_request 到 main **仅当**改动命中迁移目录、`scripts/verify-migrations.sh` 或该工作流文件时跑。
-> 这补上了"后端单测用 H2 + Flyway 关闭、迁移 SQL 在自动化里从没跑过"的证据缺口。本工作流核验的是仓库里的 `V1~V24`（V25 未纳入）。
+> 这补上了"后端单测用 H2 + Flyway 关闭、迁移 SQL 在自动化里从没跑过"的证据缺口。本工作流核验的是仓库里的 `V1~V25`（已入库 V25 只给 contacts 加 version）。删产品遗留列的草稿不在迁移目录，工作流不会跑它。
 
 > 演练只影响本机进程与临时库，不修改 `application.yml`，也不动现网。
 
@@ -590,3 +590,4 @@ ssh <SSH_USER>@<SERVER_IP> "sudo grep -E '^DB_(USERNAME|PASSWORD)=' /etc/klearvo
 | v1.8 | 2026-10-31 | **活指令里的迁移天花板从 V21 / 27 张改为 main 上的 V1~V23 / 28 张业务表。** 文首补 2026-10-31 注；§1.1、§1.3、§三判定表、首次部署终点、§四 `verify-migrations.sh` 说明同步。2026-10-05 的 `MAX(version)=21` 与 §5.5、§三补记保留为当天事实。`V24`（PR #21）标为未合并。R1~R5 的时点记录不回改。 |
 | v1.9 | 2026-10-31 | **与 main 合并后改 CI 口径。** #23 已合入：`migration-verify` 在 `.github/workflows/migration-verify.yml`，不在 `ci.yml`。push 到 main 每次跑；改了迁移相关路径的 PR 也跑。文首与 §四 的「仍只在 push / #23 未合并」改为这一条。 |
 | v1.10 | 2026-10-31 | **活指令天花板改为仓库里的 V1~V24（24 个脚本，业务表仍是 28）。** `V24` 已进入 `db/migration/`（删冗余索引并改外键，不删列、不新增表；发版需 `--allow-destructive`）。**V25 未纳入。** v1.8 把 V24 标成未合并，那是当时的事实，不回改。2026-10-05 的 `MAX(version)=21` 仍是当天读数。 |
+| v1.11 | 2026-11-04 | **活指令改为 V1~V25（25 个脚本，业务表仍是 28）。** 已入库的 V25 只给 contacts 加 version。删产品遗留列的草稿仍在 deliverables，文件名撞号，不要执行、不要移入 migration。文首、§一过期指针、§四 R2 说明同步。v1.10 写「V25 未纳入」是当天的事实，不回改。 |
