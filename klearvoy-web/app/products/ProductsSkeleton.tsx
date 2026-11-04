@@ -1,3 +1,5 @@
+import { productCardGridClassName } from '@/components/products/product-card-grid';
+
 /**
  * /products 列表的加载骨架（列表页内 `<Suspense>` 的 fallback）。
  *
@@ -6,8 +8,8 @@
  * shell 先以 200 flush，页面里的 `notFound()` 就改不动状态码，不存在的产品 URL 全部返回 200
  * （软 404，OP-86 实测）。所以把骨架**搬进列表页内部**：列表照样有骨架，详情页头上没有边界。
  *
- * 类名与尺寸刻意与 `ProductsClient` 的真实版式对齐（50vh Hero / 吸附筛选条 / lg 起两列卡片 /
- * 卡片是"图 208px + 文案"的横排），数据到达时不出现版式跳变。
+ * 类名与尺寸刻意与 `ProductsClient` 的真实版式对齐（50vh Hero / 吸附筛选条 /
+ * 竖卡网格：手机 1 列、窄屏 2 列、桌面 3 列，图在上 4:3），数据到达时不出现版式跳变。
  *
  * 纯服务端组件、无状态：不增加任何客户端 JS。
  * motion-reduce:animate-none —— globals.css 的 prefers-reduced-motion 只关了具名动画类，
@@ -46,15 +48,15 @@ export default function ProductsSkeleton() {
         </div>
 
         {/* Cards */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className={productCardGridClassName}>
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="flex flex-col gap-5 rounded-2xl border border-zinc-100 bg-white p-4 sm:flex-row">
-              <div className="h-52 w-full shrink-0 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none sm:w-52 lg:w-56" />
-              <div className="flex min-w-0 flex-1 flex-col justify-center gap-3 py-1">
+            <div key={i} className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white">
+              <div className="aspect-[4/3] w-full animate-pulse bg-zinc-100 motion-reduce:animate-none" />
+              <div className="flex flex-col gap-3 px-4 pb-5 pt-4">
+                <div className="h-3 w-16 animate-pulse rounded-full bg-zinc-100 motion-reduce:animate-none" />
                 <div className="h-5 w-3/4 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
-                <div className="h-4 w-24 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
                 <div className="h-4 w-full animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
-                <div className="h-11 w-full animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
+                <div className="mt-auto h-4 w-24 animate-pulse rounded-full bg-zinc-100 motion-reduce:animate-none" />
               </div>
             </div>
           ))}

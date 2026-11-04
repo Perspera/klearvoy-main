@@ -19,7 +19,7 @@ import {
 } from '@/lib/catalog';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
-import ProductCard from '@/components/products/ProductCard';
+import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
 import Pagination from '@/components/list/Pagination';
 import { ChevronDown, Cube, MagnifyingGlass, Sliders, Warning, XMark } from '@/components/icons';
 
@@ -386,7 +386,7 @@ export default function ProductsClient({
         </div>
       </section>
 
-      {/* Products — 2-col zig-zag (taste-skill: NO 3-col) */}
+      {/* 产品竖卡网格：手机 1 列、窄屏 2 列、桌面 3 列（样卡 v4）。横卡再排多列会把图和文案挤在一起。 */}
       <section className="bg-white py-20">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           {/* 标题行：左标题，右侧"搜索 + 显示 X/Y 款 + 排序"。
@@ -540,13 +540,10 @@ export default function ProductsClient({
             </div>
           )}
 
-          {/* Grid — 2 columns, zig-zag style。
-              栅格断点从 md 提到 lg：md（768px）下每张卡只有约 330px，
-              而卡片自身是"图 208px + 文字"的横排，会被挤成一团。 */}
           {products.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className={productCardGridClassName}>
               {products.map((product, i) => (
-                <motion.div key={product.id} data-reveal {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.06 }}>
+                <motion.div key={product.id} className="h-full" data-reveal {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.06 }}>
                   <ProductCard product={product} lang={lang} onCustomize={handleCustomize} />
                 </motion.div>
               ))}
