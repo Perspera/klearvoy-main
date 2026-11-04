@@ -45,7 +45,7 @@ export default function AdminRoute({ children }: AdminRouteProps) {
     return (
       <div className="min-h-dvh flex items-center justify-center" style={{ background: 'var(--admin-bg)' }}>
         <div className="text-center">
-          <h2 className="text-2xl font-semibold mb-4" style={{ color: 'var(--admin-text)' }}>权限不足</h2>
+          <h2 className="text-h3 font-semibold mb-4" style={{ color: 'var(--admin-text)' }}>权限不足</h2>
           <p className="mb-6" style={{ color: 'var(--admin-text-secondary)' }}>您没有权限访问此页面</p>
           <button
             onClick={logout}

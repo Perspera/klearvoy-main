@@ -308,8 +308,8 @@ export default function AdminTranslations() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold" style={adminText}>翻译管理</h1>
-        <p className="text-sm mt-0.5" style={adminTextSecondary}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
+        <h1 className="text-h3 font-bold" style={adminText}>翻译管理</h1>
+        <p className="text-body-sm mt-1" style={adminTextSecondary}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
       </div>
 
       {/* provider 状态条 + 机翻配置（后台直接改 key，不用 SSH / 不用重启） */}

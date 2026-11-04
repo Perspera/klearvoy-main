@@ -181,8 +181,8 @@ export default function AdminEditProduct() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold" style={adminText}>编辑产品</h1>
-          <p className="text-sm mt-0.5" style={adminTextSecondary}>
+          <h1 className="text-h3 font-bold" style={adminText}>编辑产品</h1>
+          <p className="text-body-sm mt-1" style={adminTextSecondary}>
             {translationEntry(product.translations, 'zh')?.name} / {translationEntry(product.translations, 'en')?.name} · {product.companyCode}
           </p>
         </div>

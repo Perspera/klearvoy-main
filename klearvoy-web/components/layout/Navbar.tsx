@@ -70,7 +70,7 @@ const Navbar: React.FC = () => {
                 key={link.name}
                 href={link.href}
                 aria-current={isActive(link.href) ? 'page' : undefined}
-                className={`text-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
+                className={`text-body-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
                   isActive(link.href)
                     ? 'text-white'
                     : solid
@@ -115,11 +115,11 @@ const Navbar: React.FC = () => {
 
           {/* 汉堡按钮此前是 `focus:outline-none` 且**没有任何替代**——键盘用户 Tab 到这里
               看不到焦点在哪（WCAG 2.4.7）。这里补 `focus-visible:ring-2`：鼠标点击不显示、
-              键盘导航显示。同时把命中区从 40px（p-2 + 24px 图标）提到 44px（WCAG 2.5.5），
-              与 `.btn-*` 三档口径一致。 */}
+              键盘导航显示。命中区是 48px（`p-3` 的 12px + 24px 图标），高于 WCAG 2.5.5 的 44px。
+              内边距取间距阶梯上的 12px，不用 10px。 */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="lg:hidden text-white cursor-pointer p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="lg:hidden text-white cursor-pointer p-3 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             aria-label="Toggle menu"
             aria-expanded={isMenuOpen}
             aria-controls="mobile-menu"

@@ -15,14 +15,14 @@ export default function NewsSkeleton() {
     <div className="min-h-dvh bg-white" aria-busy="true">
       {/* Hero */}
       <div className="flex min-h-[50vh] items-center bg-zinc-950">
-        <div className="mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
+        <div className="mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
           <div className="h-10 w-56 animate-pulse rounded-2xl bg-zinc-800 motion-reduce:animate-none md:h-12" />
           <div className="mt-4 h-4 w-full max-w-2xl animate-pulse rounded-2xl bg-zinc-800 motion-reduce:animate-none" />
         </div>
       </div>
 
       {/* Featured */}
-      <div className="bg-white py-16">
+      <div className="bg-white py-block">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-zinc-100 lg:grid-cols-2">
             <div className="h-72 animate-pulse bg-zinc-100 motion-reduce:animate-none lg:h-96" />
@@ -51,7 +51,7 @@ export default function NewsSkeleton() {
       </div>
 
       {/* List */}
-      <div className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
+      <div className="mx-auto max-w-7xl px-6 py-section-list lg:px-8">
         <div className="mb-12">
           <div className="mb-3 h-3 w-20 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />
           <div className="h-9 w-64 animate-pulse rounded-2xl bg-zinc-100 motion-reduce:animate-none" />

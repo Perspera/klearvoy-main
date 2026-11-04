@@ -229,8 +229,8 @@ export default function AdminUsers() {
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold" style={adminText}>用户管理</h1>
-          <p className="text-sm mt-0.5" style={adminTextSecondary}>
+          <h1 className="text-h3 font-bold" style={adminText}>用户管理</h1>
+          <p className="text-body-sm mt-1" style={adminTextSecondary}>
             管理注册用户，审核启用/禁用，变更角色{totalElements > 0 ? ` · 共 ${totalElements} 位` : ''}
           </p>
         </div>

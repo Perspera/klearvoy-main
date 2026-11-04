@@ -25,7 +25,7 @@ export default function AdminError({
         </h1>
         <div className="-mt-12 mb-8">
           <h2
-            className="text-2xl md:text-3xl font-bold mb-4"
+            className="text-h3 font-bold mb-4"
             style={{ color: 'var(--admin-text)' }}>
             系统出错了
           </h2>

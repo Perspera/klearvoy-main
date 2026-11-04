@@ -3,7 +3,7 @@
 > **口径的事实源**：`app/globals.css`（token 与 `.btn-*` 档位）、`lib/design.ts`（复用取值）、
 > `lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向口径守卫）。
 > 本文档是**说明性**的：与源码不一致时以源码为准。
-> **最后同步**：2026-11-04（青砚 · Celadon Ink：token、字体、报错色、窄屏与 RTL；后台 `<md` 列表改卡片，侧栏分内容 / 系统）。
+> **最后同步**：2026-11-04（间距 4/8 与 H1–Caption 阶梯；首页区块从 128px 收到 96px。青砚 Ink / Celadon / Surface 不变）。
 
 ## 设计理念
 
@@ -78,12 +78,23 @@
 - **回退**：Inter 仍加载，覆盖 Sora 与 Noto Sans SC 都没有的西里尔、阿拉伯文与希伯来文。
 - `--font-heading` 已删除，标题走 `--font-display`。
 
-### 字号
+### 字号（H1–Caption）
 
-- **H1**：`text-4xl md:text-5xl`（内页）/ `text-5xl md:text-6xl lg:text-7xl`（hero）
-- **H2**：`text-3xl md:text-4xl`
-- **H3**：`text-xl` / `text-lg`
-- **正文**：`text-base`；**小字**：`text-sm` / `text-xs`
+事实源是 `lib/design.ts` 的 `TYPE_SCALE` 与 `app/globals.css` 的 `--type-*`。
+页面用对应的 Tailwind 映射，不要再写 `text-5xl` / `text-7xl` / `text-[13px]` 这类游离字号。
+
+| 档 | 变量 | 类名 | 尺寸 | 用在 |
+|---|---|---|---|---|
+| H1 | `--type-h1` | `text-h1` | 36–52px（`clamp`） | 首页与列表页 hero，同一档 |
+| H2 | `--type-h2` / `--type-h2-lg` | `text-h2` / `md:text-h2-lg` | 26px / 30px | 区块与列表标题 |
+| H3 | `--type-h3` | `text-h3` | 22px | 后台页题 |
+| H4 | `--type-h4` | `text-h4` | 18px | 卡片级标题 |
+| Body | `--type-body` | `text-body` | 16px | 长文、前台正文 |
+| Body sm | `--type-body-sm` | `text-body-sm` | 14px | 界面正文、导航、后台默认字号 |
+| Caption | `--type-caption` | `text-caption` | 12px | 眉题、表头、页脚栏目标题 |
+
+根字号仍是 16px。后台 `.admin-dark` 默认 `font-size: var(--type-body-sm)`，密排界面不再继承 16px。
+产品竖卡上的 10 / 11 / 13px 是样卡 v4 的卡片微排版，停在 Caption 之下，这一批不改。
 
 ### 字重
 
@@ -92,17 +103,41 @@
 
 > base 层曾写 700，但六个主页面几乎每处标题都又用 `font-semibold` 覆盖回 600——
 > 等于 base 只在"忘了写覆盖"的地方生效，那种地方恰好最难被发现。现在 base 就是事实标准。
-> 后台 admin 的 `h1` 仍用 700（11 个页面口径一致，是密集工具界面的另一套约定）。
+> 后台 admin 的页题仍用 700，字号改走 H3（22px）。字重是密集工具界面的约定，不跟前台的 600 合并。
 
 ## 档位（改设计时先看这一节）
 
 | 维度 | 档位 | 说明 |
 |---|---|---|
 | 灰阶 | `zinc` 一条 | 冷灰 `gray-*` 已删 |
-| 圆角 | **只有两档** | `rounded-full`（胶囊/圆形/徽章/小元素）、`rounded-2xl`（卡片/面板/输入框/按钮/缩略图） |
+| 圆角 | **类名两档** | `rounded-full`（胶囊/圆形/徽章/小元素）、`rounded-2xl`（卡片/面板/输入框/按钮/缩略图）。数值是样卡的 pill 与 16px |
+| 间距 | **4/8** | 4、8、12、16，之后 24、32、40、48、64、80、96。见下 |
 | 图标字重 | `weight="bold"` | 统一在 `components/icons` 里，页面不再手写图标；调用点不得自传 `weight` |
 | 标题字重 | 600 | 见上 |
 | 按钮 | `.btn-primary` / `.btn-secondary` / `.btn-ghost-dark` | 见下 |
+
+### 间距（4/8）
+
+事实源是 `lib/design.ts` 的 `SPACING` 与 `--space-*`。4px 为基，16px 之后按 8px 走，不设 20 / 28 / 36。
+
+| 语义 | 变量 | 类名 | 像素 | 用在 |
+|---|---|---|---|---|
+| shell | `--space-shell` | `p-shell` | 24 | 后台主区（窄屏） |
+| shell lg | `--space-shell-lg` | `lg:p-shell-lg` | 32 | 后台主区（`lg` 起） |
+| block | `--space-block` | `py-block` | 64 | 页脚、新闻置顶 |
+| section-list | `--space-section-list` | `py-section-list` | 80 | 产品 / 案例 / 新闻列表内容区 |
+| hero / section | `--space-hero` / `--space-section` | `py-hero` / `py-section` | 96 | 内页 hero 内边距；首页区块（从 128 收到这一档） |
+
+导航栏高度仍按 `py-3` + `h-14` 校准（`NAV_OFFSET_CLASS`），这一批不动。
+
+### 圆角
+
+样卡是 6 / 10 / 16 / pill。类名不跟着拆成四档——那会把卡片、按钮、输入框一起改圆。
+变量名是 `--kv-radius-sm|md|lg|pill`（6 / 10 / 16 / 999）。不叫 `--radius-*`：Tailwind v4 的 `rounded-*` 已经占用那组名字。
+
+- 容器与控件：`rounded-2xl` = `--kv-radius-lg`（16px）。按钮与 `.admin-card` 都走这个变量。`.admin-card` 原先的 20px 收到 16px。
+- 胶囊与圆：`rounded-full` = `--kv-radius-pill`。
+- 6px 与 10px 只是命名档。新代码不要再写 20px 或其他游离半径。
 
 **关于圆角的一个实现细节**：对很小的元素（20×14 的旗帜、10×10 的图例点、32×32 的分页页码），
 `rounded-2xl` 与 `rounded-full` 的**渲染结果完全相同**——CSS 会把超出半边的圆角按比例压回去
@@ -159,7 +194,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 
 ### 区块
 
-- 容器 `max-w-7xl`；区块内边距 `py-16` / `py-20` / `py-28`
+- 容器 `max-w-7xl`。首页区块 `py-section`（96px，从 `py-32` / 128px 收一档）；列表内容区 `py-section-list`（80px）
 - 非对称：3:2 图文分栏、新闻/案例的横卡双列。产品目录用竖卡 1/2/3 列网格（见「产品卡片」）
 
 ### 导航栏的透明态（按路由登记）

@@ -131,8 +131,8 @@ export default function AdminFiles() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold" style={adminText}>文件库</h1>
-        <p className="text-sm mt-0.5" style={adminTextSecondary}>浏览和管理所有上传的文件</p>
+        <h1 className="text-h3 font-bold" style={adminText}>文件库</h1>
+        <p className="text-body-sm mt-1" style={adminTextSecondary}>浏览和管理所有上传的文件</p>
       </div>
 
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}

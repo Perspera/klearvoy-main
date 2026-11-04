@@ -209,8 +209,8 @@ export default function AdminSettings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold" style={adminText}>系统设置</h1>
-        <p className="text-sm mt-0.5" style={adminTextSecondary}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
+        <h1 className="text-h3 font-bold" style={adminText}>系统设置</h1>
+        <p className="text-body-sm mt-1" style={adminTextSecondary}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
       </div>
 
       {successMsg && (
