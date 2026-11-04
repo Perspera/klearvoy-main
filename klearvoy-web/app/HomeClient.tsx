@@ -10,6 +10,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
+import type { HomeShowcaseGroup } from '@/lib/catalog';
 import { ArrowRight } from '@/components/icons';
 
 /**
@@ -64,7 +65,10 @@ function captionLang(lang: string): string | null {
  * 把服务端组件作为 prop 传进来渲染，是让两者共存的标准做法 —— 本组件不关心它取什么数、
  * 取不到时是什么（那边返回 null，这里什么都不渲染）。
  */
-const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) => {
+const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeShowcaseGroup[] }> = ({
+  latestNews,
+  productGroups = [],
+}) => {
   const { t, i18n } = useTranslation();
   const reduceMotion = useReducedMotion();
   const videoRef = React.useRef<HTMLVideoElement>(null);
@@ -219,7 +223,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
               <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
             </Link>
           </div>
-          <ProductShowcase />
+          <ProductShowcase groups={productGroups} />
         </div>
       </section>
 

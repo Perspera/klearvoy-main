@@ -14,6 +14,7 @@ import {
   dictOptionLabel,
   findSeriesByKey,
   groupBySeries,
+  homeShowcaseGroups,
   productCategoryLabel,
   productDescription,
   productDisplayName,
@@ -745,6 +746,144 @@ describe('groupBySeries（按 slug 聚合，语言切换不改变分组数）', 
       cp({ id: 2, seriesSlug: 'knob', images: ['/b.png'] }),
     ]);
     expect(groups[0]!.image).toBe('/a.png');
+  });
+
+  it('仅有 productImages 时仍有代表图，且结构化图优先于旧列', () => {
+    const onlyStructured = groupBySeries([
+      cp({
+        id: 1,
+        seriesSlug: 'knob',
+        imagePath: null,
+        images: [],
+        productImages: [
+          { imagePath: '', isCover: true },
+          { imagePath: '/struct/cover.png', isCover: false },
+        ],
+      }),
+    ]);
+    expect(onlyStructured[0]!.image).toBe('/struct/cover.png');
+
+    const preferStructured = groupBySeries([
+      cp({
+        id: 1,
+        seriesSlug: 'knob',
+        images: ['/legacy/x.png'],
+        imagePath: '/legacy/cover.png',
+        productImages: [{ imagePath: '/struct/cover.png', isCover: true }],
+      }),
+    ]);
+    expect(preferStructured[0]!.image).toBe('/struct/cover.png');
+  });
+});
+
+/**
+ * 首页磁贴的聚合选择。
+ *
+ * 2026 导入（V16）把 209 条产品的 `series_id` 一律置 NULL：源表没有结构系列，
+ * 序列化后没有 slug、也没有系列名。`groupBySeries` 会跳过它们，磁贴退回静态图。
+ * 导入实际写上的维度是类目（`product_categories`，对应表 A 列）。多数产品没有
+ * 结构系列时按类目聚合；多数仍有系列时维持按系列（旧库不回退成空）。
+ */
+describe('homeShowcaseGroups（空 series 时按导入类目，封面走 productImages）', () => {
+  const cp = (fields: Partial<CatalogProduct> & { id: number }): CatalogProduct =>
+    ({ ...BLANK_PRODUCT, ...fields }) as CatalogProduct;
+
+  const category = (code: string, sortOrder: number, zhName: string) => ({
+    id: sortOrder,
+    code,
+    sortOrder,
+    version: 0,
+    translations: names({ zh: zhName, en: zhName }),
+  });
+
+  it('多数产品没有结构系列时按类目 sortOrder 聚合，链接进 ?category=，封面只用 productImages', () => {
+    const groups = homeShowcaseGroups([
+      cp({
+        id: 1,
+        seriesSlug: '',
+        seriesTranslations: {},
+        category: category('FUNCTIONAL', 2, '功能五金'),
+        images: ['/legacy/should-not-win.png'],
+        imagePath: '/legacy/cover.png',
+        productImages: [{ imagePath: '/struct/functional.png', isCover: true }],
+      }),
+      cp({
+        id: 2,
+        seriesSlug: '',
+        seriesTranslations: {},
+        category: category('HANDLE', 1, '拉手'),
+        images: [],
+        imagePath: null,
+        productImages: [{ imagePath: '/struct/handle.png', isCover: true }],
+      }),
+      cp({
+        id: 3,
+        seriesSlug: 'knob',
+        seriesTranslations: names({ zh: '旋钮' }),
+        category: category('HANDLE', 1, '拉手'),
+        images: ['/legacy/handle.png'],
+        imagePath: '/legacy/handle-cover.png',
+        productImages: [],
+      }),
+    ]);
+
+    expect(groups.map((group) => group.key)).toEqual(['HANDLE', 'FUNCTIONAL']);
+    expect(groups[0]).toMatchObject({
+      kind: 'category',
+      href: '/products?category=HANDLE',
+      count: 2,
+      image: '/struct/handle.png',
+    });
+    expect(seriesDisplayName(groups[0]!, 'zh')).toBe('拉手');
+    expect(groups[1]).toMatchObject({
+      kind: 'category',
+      href: '/products?category=FUNCTIONAL',
+      count: 1,
+      image: '/struct/functional.png',
+    });
+  });
+
+  it('多数产品仍有结构系列时按系列聚合，仅有 productImages 时仍有代表图', () => {
+    const groups = homeShowcaseGroups([
+      cp({
+        id: 1,
+        seriesSlug: 'knob',
+        seriesTranslations: names({ zh: '旋钮' }),
+        imagePath: null,
+        images: [],
+        productImages: [{ imagePath: '/struct/knob.png', isCover: true }],
+      }),
+      cp({
+        id: 2,
+        seriesSlug: 'concealed',
+        seriesTranslations: names({ zh: '隐藏式' }),
+        images: ['/legacy/concealed.png'],
+        imagePath: null,
+        productImages: [],
+      }),
+    ]);
+
+    expect(groups.map((group) => group.kind)).toEqual(['series', 'series']);
+    expect(groups[0]).toMatchObject({
+      key: 'knob',
+      href: '/series/knob',
+      count: 1,
+      image: '/struct/knob.png',
+    });
+    expect(groups[1]).toMatchObject({
+      key: 'concealed',
+      href: '/series/concealed',
+      image: '/legacy/concealed.png',
+    });
+  });
+
+  it('没有类目也没有系列时返回空数组，调用方走静态磁贴', () => {
+    expect(
+      homeShowcaseGroups([
+        cp({ id: 1, seriesSlug: '', seriesTranslations: {} }),
+        cp({ id: 2, seriesSlug: '', seriesTranslations: {} }),
+      ])
+    ).toEqual([]);
   });
 });
 
