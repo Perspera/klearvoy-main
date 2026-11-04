@@ -7,8 +7,10 @@
 # 后端单测用 H2 + `ddl-auto=create-drop` + **Flyway 关闭**（见各 `@SpringBootTest` 的
 # `@TestPropertySource`：`spring.flyway.enabled=false`），所以迁移 SQL 不在单测里跑
 # —— 真实 MySQL 上"迁移跑得通、且跑完与实体一致"由本脚本补上。
-# 它建全的是 `db/migration/` 里现有的全部脚本（当前为 **V1~V24**，V25 未纳入）。
-# 文件头曾经写「只到 V1~V11」，那是脚本初建时的范围，不是当前天花板。
+# 它建全的是 `db/migration/` 里现有的全部脚本（**按目录扫描，不维护版本清单**；
+# 当前 25 个，新增 `V{n}__*.sql` 无需到本文件登记）。
+# 文件头曾经写「只到 V1~V11」、后又写「V1~V24，V25 未纳入」，那是脚本维护时点留下的范围
+# 描述，不是天花板——扫描逻辑本身没有「已知最大版本」这一说。
 #
 # 手顺 `docs/handbook/Flyway现网核验与ddl-auto切换手顺.md` §四 已经写明维护口径：
 # **「以后每次新增 `V{n}__*.sql` 都重跑一遍 R2（空库建全 + `validate`）—— 漂移只会在
@@ -56,8 +58,9 @@
 # 可用环境变量覆盖（CI 与变异测试用）：
 #   MIGRATION_DIR          迁移目录（默认仓库内 db/migration）。**指向别处时**会显式把
 #                          `spring.flyway.locations` 切到 `filesystem:<dir>`（变异测试用）。
-#   MIN_MIGRATIONS         防空转下限（默认 24，对应当前 V1~V24）。扫到的迁移数低于它即拒绝通过。
-#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 28：V22 的 operation_logs_archive 计入，该表无 @Entity；V24 不新增表）。
+#   MIN_MIGRATIONS         防空转下限（默认 24）。**只是下限，不是版本上限**——脚本按目录
+#                          扫描，当前仓库 25 个脚本；扫到的数量低于该值即拒绝通过。
+#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 28：V22 的 operation_logs_archive 计入，该表无 @Entity；V24/V25 均不新增表）。
 #                          新增表时**请更新**——它红了是在提醒你确认。
 #   APP_START_TIMEOUT      等待应用启动的秒数（默认 150）。
 #   MYSQL_BIN/MYSQL_HOST/MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD  连接参数
