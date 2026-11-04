@@ -53,7 +53,7 @@ const Navbar: React.FC = () => {
   };
 
   return (
-    <nav aria-label="Main navigation" className={`fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
+    <nav aria-label="Main navigation" className={`font-display fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
       solid
         ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3'
         : 'bg-transparent py-5'
@@ -64,7 +64,7 @@ const Navbar: React.FC = () => {
             KLEARVOY
           </Link>
 
-          <div className="hidden md:flex items-center space-x-8">
+          <div className="hidden lg:flex items-center gap-8">
             {navLinks.map((link) => (
               <Link
                 key={link.name}
@@ -86,7 +86,7 @@ const Navbar: React.FC = () => {
             ))}
           </div>
 
-          <div className="hidden md:flex items-center gap-6">
+          <div className="hidden lg:flex items-center gap-6">
             <LanguageSwitcher />
 
             {isAuthenticated && (
@@ -95,20 +95,17 @@ const Navbar: React.FC = () => {
                   {t('nav.welcome', { name: user?.name })}
                 </span>
                 {isAdmin && (
-                  /* 黄铜底上的文字必须是深色：白字落在 --accent (#C4A484) 上只有 2.34:1，
-                     远低于 WCAG AA 的 4.5:1（用 WCAG 公式实测，不是估的）；换成 zinc-900
-                     后是 7.58:1，hover 到 --accent-hover (#A8895F) 时仍有 5.41:1。
-                     这也正是把高饱和的 --accent-dark 收敛成同色相加深档的原因之一。 */
+                  /* 主操作走 Ink：青瓷 #4F7F72 上放 zinc-900 只有 3.89:1，白字落在 Ink 上约 18:1。 */
                   <Link
                     href="/admin"
-                    className="bg-accent text-zinc-900 px-4 py-2 text-sm font-semibold tracking-wide hover:bg-accent-hover transition-all duration-300 cursor-pointer rounded-full hover:shadow-lg hover:shadow-accent/25"
+                    className="bg-ink text-white px-4 py-2 text-sm font-semibold tracking-wide hover:bg-ink-soft transition-all duration-300 cursor-pointer rounded-full"
                   >
                     {t('nav.admin')}
                   </Link>
                 )}
                 <button
                   onClick={handleLogout}
-                  className="text-sm font-medium text-accent hover:text-white transition-smooth cursor-pointer"
+                  className="text-sm font-medium text-white/80 hover:text-white transition-smooth cursor-pointer"
                 >
                   {t('nav.logout')}
                 </button>
@@ -122,7 +119,7 @@ const Navbar: React.FC = () => {
               与 `.btn-*` 三档口径一致。 */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden text-white cursor-pointer p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="lg:hidden text-white cursor-pointer p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             aria-label="Toggle menu"
             aria-expanded={isMenuOpen}
             aria-controls="mobile-menu"
@@ -133,7 +130,7 @@ const Navbar: React.FC = () => {
       </div>
 
       {isMenuOpen && (
-        <div id="mobile-menu" className="md:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
+        <div id="mobile-menu" className="lg:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
           <div className="px-4 py-6">
             {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
                 此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}
@@ -165,10 +162,9 @@ const Navbar: React.FC = () => {
                     {t('nav.welcome', { name: user?.name })}
                   </p>
                   {isAdmin && (
-                    /* 同桌面端：黄铜底配深色字（白字 2.34:1 → zinc-900 7.58:1） */
                     <Link
                       href="/admin"
-                      className="w-full text-center bg-accent text-zinc-900 px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-accent-hover"
+                      className="w-full text-center bg-ink text-white px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-ink-soft"
                       onClick={() => setIsMenuOpen(false)}
                     >
                       {t('nav.admin')}

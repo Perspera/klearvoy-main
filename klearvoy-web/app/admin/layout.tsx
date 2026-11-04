@@ -89,7 +89,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     旧写法不 await：跳转可能在清理途中发生，留下未撤销的本地凭据。 */}
                 <button onClick={async () => { await logout(); window.location.href = '/'; }}
                   className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer"
-                  style={{ background: '#ef4444', color: '#fff' }}>
+                  style={{ background: 'var(--danger)', color: '#fff' }}>
                   确认退出
                 </button>
               </div>

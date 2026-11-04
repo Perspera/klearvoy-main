@@ -3,7 +3,7 @@
 > **口径的事实源**：`app/globals.css`（token 与 `.btn-*` 档位）、`lib/design.ts`（复用取值）、
 > `lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向口径守卫）。
 > 本文档是**说明性**的：与源码不一致时以源码为准。
-> **最后同步**：2026-09-16（E 组设计统一批，OP-52 收官）。
+> **最后同步**：2026-11-04（青砚 · Celadon Ink：token、字体、报错色、窄屏与 RTL）。
 
 ## 设计理念
 
@@ -12,9 +12,9 @@
 
 1. **刻意避开"AI 三栏卡片"**：用左对齐 hero、3:2 分栏、zig-zag 双列等**非对称**布局，
    而不是居中的三栏卡片网格。
-2. **单色 zinc + 黄铜刻线**：全站只有一条灰阶色带（zinc）和一种强调色（黄铜 `#C4A484`，
-   以"刻线 / eyebrow"的形式出现）。六彩 pastel、第二种金色、"深色底上的发光边框"都是
-   已清理掉的旧语言。
+2. **单色 zinc + 青瓷刻线**：全站只有一条灰阶色带（zinc）。品牌强调色是青瓷
+   `#4F7F72`（样卡「青砚 · Celadon Ink」），以刻线 / 当前导航的形式出现。
+   主操作按钮走 Ink `#12161A`。黄铜 `#C4A484` 与后台蓝色主色已退出。
 
 ## 配色方案
 
@@ -34,26 +34,25 @@
 | 次要文本 / 表单图标（浅底） | `zinc-500` `#71717A`（白底 4.83:1，过 AA） |
 | 浅底 / 卡片 | `zinc-50` `#FAFAFA` |
 | 边框 | `zinc-200` `#E4E4E7` |
-| 主色（按钮/标题） | `#18181B`（= zinc-900） |
+| 主色（按钮/标题） | Ink `#12161A`（`--ink` / `.btn-primary`） |
 
 > ⚠️ 浅底上**不要**用 `zinc-400`（白底仅 2.56:1，不达 AA）。深底上可以用。
 
-### 强调色（黄铜）
+### 强调色（青瓷 Celadon）
 
-- `--accent: #C4A484` —— 黄铜。用于 eyebrow 刻线、导航下划线、hover 描边。
-- `--accent-hover: #A8895F` —— 同色相加深档，用于 hover。
+色值以样卡 v3 与 `app/globals.css` 为准：
 
-> **这里曾有两种金**：黄铜 `#C4A484` 与高饱和的 DarkGoldenrod `#B8860B` 并存，
-> 同屏出现像两套设计系统。已收敛为一个色相的加深档。
+- `--ink: #12161A` / `--ink-soft: #1E262D` —— 主操作、深色字。
+- `--accent: #4F7F72` —— 青瓷。用于 eyebrow 刻线、导航下划线、当前态。
+- `--accent-hover: #3F6A5F`，`--accent-deep: #2F5249`（深字），`--accent-soft: #D9E8E3`。
+- `--danger: #B42318`，`--success: #067647`，`--warning: #B54708`。
+- 正文次级 `--slate: #3A4550`，辅助 `--muted: #6B7785`。
+- 表面 `--surface: #F3F6F8`，抬升 `--surface-raised: #FFFFFF`，边框 `--border: #D5DCE3`。
 
-**黄铜底上必须是深色字，不能是白字**（用 WCAG 公式实测）：
+后台不再另设蓝色主色。`--admin-blue` / `--admin-cyan` 只是旧名字，值等于 `--accent`。
 
-| 组合 | 对比度 | 判定 |
-|---|---|---|
-| 白字 on `#C4A484` | **2.34:1** | ✗ 不达 AA（文本 4.5:1 / 非文本 3:1） |
-| 白字 on `#B8860B`（旧） | 3.25:1 | ✗ |
-| **zinc-900 字 on `#C4A484`** | **7.58:1** | ✓ |
-| zinc-900 字 on `#A8895F` | 5.41:1 | ✓ |
+**青瓷填充上不要用 zinc-900**（约 3.89:1）。白字约 4.55:1。主操作用 Ink + 白字（约 18:1）。
+深色底上的青瓷字（`text-accent`）约 3.99:1，正文改用 `text-accent-soft` 或白字。
 
 ### 语义色
 
@@ -71,9 +70,10 @@
 
 ### 字体家族
 
-- **全站**：`Inter`（`next/font` 自托管），回退 `Segoe UI` / 系统栈。对应 `--font-sans`。
-- 这里曾有一个 `--font-heading`，取值与 `--font-sans` **完全相同**（即 `font-heading`
-  类名不改变任何东西）。已删除——摆设性 token 会让人以为改它能换标题字体。
+- **展示 / UI**：Sora（`--font-display`，标题、`.btn-*`、导航）。
+- **正文 / 中文**：Noto Sans SC（`--font-body`）。
+- **回退**：Inter 仍加载，覆盖 Sora 与 Noto Sans SC 都没有的西里尔、阿拉伯文与希伯来文。
+- `--font-heading` 已删除，标题走 `--font-display`。
 
 ### 字号
 
@@ -145,7 +145,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 ### 英雄区块
 
 - 全屏高度背景图 + 深色遮罩，左对齐内容、白色文字
-- 黄铜刻线 eyebrow（`h-[3px] w-12 bg-accent`）作为视觉起点
+- 青瓷刻线 eyebrow（`h-[3px] w-12 bg-accent`）作为视觉起点
 - 两个行动按钮：`btn-secondary` + `btn-ghost-dark`
 - 高度用 **`min-h-dvh`**（不是 `min-h-screen`——`100vh` 在移动端会被地址栏遮住底部）
 
@@ -225,7 +225,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 ## 无障碍
 
 - **对比度**：正文达 WCAG AA（4.5:1）；非文本（图标/边框/焦点环）达 3:1。
-  浅底不用 `zinc-400`，黄铜底不用白字。
+  浅底不用 `zinc-400`，青瓷填充不用 `text-zinc-900`。
 - **键盘**：skip-link、可见焦点环（`.btn-*` 内置）、弹窗焦点陷阱与归还、
   隐藏态元素移出 Tab 序列（`invisible` + `tabIndex={-1}`）。
   ⚠️ **写了 `focus:outline-none` 就必须给焦点环**（补 `focus-visible:ring-2`）——
@@ -241,7 +241,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
   （外层环对白底 **3.89:1**）。0.4 只有 2.51:1，不达标。
 - **后台（`.admin-dark`）的焦点环由一条作用域规则统一提供**：
   `.admin-dark :is(a, button, input, select, textarea, [tabindex]):focus-visible` →
-  `outline: 2px solid var(--admin-blue); outline-offset: 1px`。
+  `outline: 2px solid var(--admin-blue); outline-offset: 1px`（`--admin-blue` 已等于青瓷）。
   **后台源码里不许再出现 `outline-none` / `outline-hidden`**——它们在 `@layer utilities`，
   而层序是 `theme→base→components→utilities`，**后面的层赢、与选择器优先级无关**，
   写一个就把那条例外盖掉（这正是后台 29 处控件"Tab 过去看不到焦点"的成因）。
@@ -255,7 +255,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 2. **hover 不产生布局偏移** —— 用颜色/阴影/transform，不用影响布局的属性
 3. **不用冷灰 `gray-*`** —— 全站 zinc 单色带
 4. **浅底不用低对比文本** —— 最小 `zinc-500`（白底 4.83:1）
-5. **黄铜底不用白字** —— 2.34:1，必须用 `zinc-900` 字
+5. **青瓷填充不用 zinc-900** —— 约 3.89:1；主操作走 Ink + 白字
 6. **不混用圆角档位** —— 只有 `rounded-full` 与 `rounded-2xl`
 7. **不用 `min-h-screen`** —— 用 `min-h-dvh`
 8. **不写物理方向类** —— 用逻辑属性（见上）
@@ -279,7 +279,7 @@ ESC 关闭 + **打开期间锁定 `body` 滚动**（保存原值再还原）。
 ### Logo
 
 - **文本**："KLEARVOY"
-- **字体**：Inter 700，字间距 `tracking-widest`
+- **字体**：Sora（`font-display`），字间距 `tracking-widest`
 - **颜色**：主色（`#18181B`）或深色底上的白色
 
 ### 语调

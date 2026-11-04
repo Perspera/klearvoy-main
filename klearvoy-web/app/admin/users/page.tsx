@@ -210,7 +210,7 @@ export default function AdminUsers() {
       <div className="flex justify-between items-center flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold" style={adminText}>用户管理</h1>
-          <p className="text-sm mt-0.5" style={adminTextMuted}>
+          <p className="text-sm mt-0.5" style={adminTextSecondary}>
             管理注册用户，审核启用/禁用，变更角色{totalElements > 0 ? ` · 共 ${totalElements} 位` : ''}
           </p>
         </div>
@@ -226,7 +226,7 @@ export default function AdminUsers() {
               title={pendingError}
               style={{
                 background: 'rgba(239,68,68,0.10)',
-                color: '#ef4444',
+                color: 'var(--danger)',
                 border: '1px solid rgba(239,68,68,0.35)',
               }}>
               待审核数获取失败 · 重试
@@ -293,7 +293,7 @@ export default function AdminUsers() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--admin-border)', background: 'var(--admin-bg-hover)' }}>
                 {['姓名', '邮箱', '公司', '国家', '角色', '状态', '注册时间', '操作'].map(h => (
-                  <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={adminTextMuted}>{h}</th>
+                  <th key={h} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={adminTextSecondary}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -313,9 +313,9 @@ export default function AdminUsers() {
                       disabled={roleUpdating === user.id}
                       className="px-2 py-1 rounded-2xl text-xs font-medium cursor-pointer"
                       style={{
-                        background: user.role === 'ADMIN' ? 'rgba(168,85,247,0.15)' : 'rgba(6,214,240,0.1)',
-                        color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--admin-cyan)',
-                        border: `1px solid ${user.role === 'ADMIN' ? 'rgba(168,85,247,0.3)' : 'rgba(6,214,240,0.2)'}`,
+                        background: user.role === 'ADMIN' ? 'var(--admin-purple-bg)' : 'var(--accent-soft)',
+                        color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent-deep)',
+                        border: `1px solid ${user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent)'}`,
                       }}>
                       {/* 原生下拉的选项面板由操作系统绘制，必须显式给色：此前是深色后台的
                           #111118 + 浅字，在浅色后台里会变成"深底浅字"的孤岛。 */}
@@ -328,10 +328,7 @@ export default function AdminUsers() {
                       onClick={() => toggleStatus(user)}
                       disabled={statusUpdating === user.id}
                       className="px-2.5 py-1 rounded-full text-xs font-medium transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                      style={user.enabled
-                        ? { background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.2)' }
-                        : { background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }
-                      }>
+                      style={user.enabled ? adminSuccessStyle : adminErrorStyle}>
                       {user.enabled ? '已启用' : '待审核'}
                     </button>
                   </td>
@@ -350,7 +347,7 @@ export default function AdminUsers() {
                         onClick={() => toggleStatus(user)}
                         disabled={statusUpdating === user.id}
                         className="text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                        style={{ color: user.enabled ? '#f87171' : '#10b981' }}>
+                        style={{ color: user.enabled ? 'var(--danger)' : 'var(--success)' }}>
                         {user.enabled ? '禁用' : '启用'}
                       </button>
                     </div>
@@ -404,7 +401,7 @@ export default function AdminUsers() {
               onClick={submitResetPassword}
               disabled={resetting}
               className="cursor-pointer rounded-2xl px-4 py-2.5 text-sm font-medium text-white active:scale-[0.98] disabled:cursor-default disabled:opacity-50"
-              style={{ background: '#18181b' }}>
+              style={{ background: 'var(--ink)' }}>
               {resetting ? '重置中...' : '确认重置'}
             </button>
           </>

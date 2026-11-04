@@ -172,7 +172,7 @@ export default function TranslationsPanel({
                     <div key={field.key}>
                       <label htmlFor={fieldId} className="mb-1 block text-xs" style={adminTextMuted}>
                         {field.label}
-                        {required && <span style={{ color: '#f87171' }}> *</span>}
+                        {required && <span style={{ color: 'var(--danger)' }}> *</span>}
                       </label>
                       {field.control === 'textarea' ? (
                         <textarea

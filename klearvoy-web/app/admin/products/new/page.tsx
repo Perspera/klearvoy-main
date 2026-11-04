@@ -7,7 +7,7 @@ import { invalidateCatalogCache } from '@/lib/catalog';
 import { useAuth } from '@/lib/auth';
 import { toPayload } from '@/lib/product-form-mapping';
 import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
-import { adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminText, adminTextSecondary } from '@/lib/admin-theme';
 import { ArrowLeft } from '@/components/icons';
 
 export default function AdminAddProduct() {
@@ -74,7 +74,7 @@ export default function AdminAddProduct() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold" style={adminText}>添加产品</h1>
-          <p className="text-sm mt-0.5" style={adminTextMuted}>创建新的产品信息</p>
+          <p className="text-sm mt-0.5" style={adminTextSecondary}>创建新的产品信息</p>
         </div>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 transition-colors cursor-pointer hover:text-[#f1f1f3] text-[var(--admin-text-muted)]">
@@ -83,7 +83,7 @@ export default function AdminAddProduct() {
         </button>
       </div>
 
-      {error && <div className="p-3 rounded-2xl text-sm" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}</div>}
+      {error && <div className="p-3 rounded-2xl text-sm" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error}</div>}
 
       <ProductForm
         onSubmit={handleSubmit}

@@ -24,12 +24,12 @@ const TARGET_LABELS: Record<string, string> = {
 };
 
 const ACTION_COLORS: Record<string, { bg: string; color: string }> = {
-  CREATE: { bg: 'rgba(16,185,129,0.08)', color: '#059669' },
-  UPDATE: { bg: 'rgba(37,99,235,0.08)', color: '#2563eb' },
-  DELETE: { bg: 'rgba(239,68,68,0.08)', color: '#ef4444' },
-  LOGIN: { bg: 'rgba(139,92,246,0.08)', color: '#7c3aed' },
-  REGISTER: { bg: 'rgba(245,158,11,0.08)', color: '#d97706' },
-  EXPORT: { bg: 'rgba(6,182,212,0.08)', color: '#0891b2' },
+  CREATE: { bg: 'var(--success-soft)', color: 'var(--success)' },
+  UPDATE: { bg: 'var(--accent-soft)', color: 'var(--accent-deep)' },
+  DELETE: { bg: 'var(--danger-soft)', color: 'var(--danger)' },
+  LOGIN: { bg: 'var(--admin-purple-bg)', color: 'var(--admin-purple)' },
+  REGISTER: { bg: 'var(--warning-soft)', color: 'var(--warning)' },
+  EXPORT: { bg: 'var(--surface-tint)', color: 'var(--accent-deep)' },
 };
 
 export default function AdminLogs() {
@@ -59,7 +59,7 @@ export default function AdminLogs() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={adminText}>操作日志</h1>
-        <p className="text-sm mt-0.5" style={adminTextMuted}>查看管理员操作记录和审计追踪</p>
+        <p className="text-sm mt-0.5" style={adminTextSecondary}>查看管理员操作记录和审计追踪</p>
       </div>
 
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}
@@ -93,7 +93,7 @@ export default function AdminLogs() {
             <thead>
               <tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
                 {['时间','操作人','动作','目标类型','目标','详情','IP'].map(h =>
-                  <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>
+                  <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>
                 )}
               </tr>
             </thead>

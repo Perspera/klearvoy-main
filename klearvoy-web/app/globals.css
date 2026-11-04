@@ -1,70 +1,84 @@
 @import "tailwindcss";
 
 :root {
-  --background: #FFFFFF;
-  --foreground: #171717;
-  --primary: #171717;
-  --accent: #C4A484;
-  /* 黄铜 hover 档（比 --accent 深一档，同色相）。
-     这里原本是 --accent-dark: #B8860B（DarkGoldenrod）——一个高饱和的"第二种金"，
-     与黄铜 #C4A484 完全不在一个色相/饱和度上，同屏出现时像两套设计系统。
-     收敛为一个色相的加深档后，"金"只剩一条色带。
-     取值不是随手挑的：白字落在 #C4A484 上只有 2.34:1、落在 #B8860B 上 3.25:1，
-     两者都不达 WCAG AA；#A8895F 上放 zinc-900 字为 5.41:1（黄铜底上放 zinc-900
-     为 7.58:1），所以黄铜 CTA 的文字色必须是深色而不是白色——见 Navbar 的用法。 */
-  --accent-hover: #A8895F;
-  --cta: #171717;
-  /* 原来是 #E5E7EB（Tailwind 冷灰 gray-200），偏蓝；统一到 zinc-200 保持中性。
-     冷灰的 --gray-* 整套 token（含 --secondary: #4B5563）已随之删除——全站灰阶只有
-     zinc 一条色带，混用会让同一块界面出现"偏蓝的灰"和"中性的灰"两种底色。 */
-  --border: #E4E4E7;
-  --card-bg: #FAFAFA;
+  /* 青砚 · Celadon Ink（样卡 v3）。
+     主操作走 Ink，强调线 / 当前导航走 Celadon。
+     旧黄铜已退出品牌主强调；旧 --admin-blue 不再是另一套主色，见下方别名。 */
+  --ink: #12161A;
+  --ink-soft: #1E262D;
+  --slate: #3A4550;
+  --muted: #6B7785;
+  --border: #D5DCE3;
+  --border-soft: #E8EEF2;
+  --surface: #F3F6F8;
+  --surface-raised: #FFFFFF;
+  --surface-tint: #E8F0ED;
+  --accent: #4F7F72;
+  --accent-hover: #3F6A5F;
+  --accent-soft: #D9E8E3;
+  --accent-deep: #2F5249;
+  --danger: #B42318;
+  --danger-soft: #FEE4E2;
+  --success: #067647;
+  --success-soft: #DCFAE6;
+  --warning: #B54708;
+  --warning-soft: #FEF0C7;
+  --focus: #4F7F72;
+  --shadow-sm: 0 1px 2px rgba(18, 22, 26, 0.06);
+  --shadow-md: 0 8px 24px rgba(18, 22, 26, 0.08);
 
-  /* Admin — Bento 2.0 Palette (taste-skill) */
-  --admin-bg: #f9fafb;
-  --admin-bg-card: #ffffff;
-  --admin-bg-hover: #f4f6f8;
-  --admin-glass: rgba(0,0,0,0.02);
-  --admin-text: #18181b;
-  --admin-text-secondary: #52525b;
-  --admin-text-muted: #a1a1aa;
-  --admin-border: #e4e4e7;
-  --admin-blue: #2563eb;
-  --admin-blue-bg: rgba(37,99,235,0.06);
-  --admin-green: #059669;
-  --admin-green-bg: rgba(5,150,105,0.06);
-  --admin-amber: #d97706;
-  --admin-amber-bg: rgba(217,119,6,0.06);
+  /* 既有语义名接到同一套，避免调用点再各写一档。 */
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --primary: var(--ink);
+  --cta: var(--ink);
+  --card-bg: var(--surface-raised);
+
+  /* 后台与前台同一套色板。--admin-blue / --admin-cyan 只是旧名字，值是青瓷。 */
+  --admin-bg: var(--surface);
+  --admin-bg-card: var(--surface-raised);
+  --admin-bg-hover: var(--border-soft);
+  --admin-glass: rgba(18, 22, 26, 0.02);
+  --admin-text: var(--ink);
+  --admin-text-secondary: var(--slate);
+  --admin-text-muted: var(--muted);
+  --admin-border: var(--border);
+  --admin-blue: var(--accent);
+  --admin-blue-bg: var(--accent-soft);
+  --admin-green: var(--success);
+  --admin-green-bg: var(--success-soft);
+  --admin-amber: var(--warning);
+  --admin-amber-bg: var(--warning-soft);
+  /* 角色区分色（ADMIN），不是第二套品牌主色。 */
   --admin-purple: #7c3aed;
-  --admin-purple-bg: rgba(124,58,237,0.06);
+  --admin-purple-bg: rgba(124, 58, 237, 0.06);
+  --admin-cyan: var(--accent);
+  --admin-cyan-glow: var(--accent-soft);
+  --admin-emerald: var(--success);
+  --admin-emerald-glow: var(--success-soft);
+  --admin-purple-glow: rgba(124, 58, 237, 0.08);
 
-  /* Alias old names —— 旧名映射到新值，供后台仍在用的 var(--admin-cyan) 等读取。
-     `--admin-purple` 此前在这里重复声明了一次（值完全相同），已删；重复声明会让
-     "改一处颜色"变成两处，是后续最容易踩的坑。 */
-  --admin-cyan: #2563eb;
-  --admin-cyan-glow: rgba(37,99,235,0.08);
-  --admin-emerald: #059669;
-  --admin-emerald-glow: rgba(5,150,105,0.08);
-  --admin-purple-glow: rgba(124,58,237,0.08);
+  --font-display: var(--font-sora), var(--font-noto-sc), var(--font-inter), system-ui, sans-serif;
+  --font-body: var(--font-noto-sc), var(--font-sora), var(--font-inter), system-ui, sans-serif;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-deep: var(--accent-deep);
   --color-cta: var(--cta);
   --color-border: var(--border);
   --color-card-bg: var(--card-bg);
-  /* --font-inter 由 app/layout.tsx 的 next/font(Inter) 挂在 <html> 上（自托管，构建期注入）。
-     此前这里声明了 'Inter' 却从未加载，全站实际渲染 Segoe UI/系统字体（OP-30 已修）。
-     var(--font-inter) 未注入（如某些静态导出场景）时回退系统栈，不会出现空字体族。 */
-  --font-sans: var(--font-inter), 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  /* 这里原本还有一个 --font-heading，值与 --font-sans **完全相同**——即
-     `font-heading` 这个类名不改变任何东西，却让 7 处调用点看起来"标题用了另一种字体"。
-     摆设性 token 比没有 token 更糟：它会让下一个人以为改这里能换标题字体。
-     已删除，标题字体统一走 --font-sans。要换品牌字体（OP-30 的备选）时再引入真值。 */
+  /* 正文走 Noto Sans SC（CJK），展示/UI 走 Sora。Inter 只作西里尔/阿语/希伯来语回退：
+     Sora 与 Noto Sans SC 都不覆盖这三套文字。变量由 app/layout.tsx 的 next/font 注入。 */
+  --font-sans: var(--font-body);
+  --font-display: var(--font-sora), var(--font-noto-sc), var(--font-inter), system-ui, sans-serif;
   /* 这里原本是 `--font-mono: var(--font-geist-mono);`，但 `--font-geist-mono` 全仓从未定义
      （项目没有用 next/font 载入 Geist Mono），于是 `font-mono` 解析成空值、直接继承 Inter ——
      后台字典代码 / 日志 IP / 产品编码那几列号称等宽，实际并不是。
@@ -79,13 +93,13 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font-family: var(--font-sans);
+    font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-sans);
+    font-family: var(--font-display);
     /* 600 而非 700：base 里写 700，但六个主页面几乎每一处标题都又用 `font-semibold`
        覆盖回 600（设计稿也是 600 占多数），等于 base 只在"忘了写覆盖"的地方生效——
        那种地方恰好最难被发现。现在 base 就是事实标准，覆盖变可选。 */
@@ -124,6 +138,7 @@
     min-height: 2.75rem;
     padding: 0.75rem 1.5rem;
     border-radius: 1rem;
+    font-family: var(--font-display);
     font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
@@ -131,22 +146,22 @@
   }
 
   .btn-primary {
-    background: #18181b;
+    background: var(--ink);
     color: #ffffff;
   }
 
   .btn-primary:hover {
-    background: #27272a;
+    background: var(--ink-soft);
   }
 
   .btn-secondary {
-    background: #ffffff;
-    border: 1px solid #e4e4e7;
-    color: #18181b;
+    background: var(--surface-raised);
+    border: 1px solid var(--border);
+    color: var(--ink);
   }
 
   .btn-secondary:hover {
-    background: #fafafa;
+    background: var(--surface);
   }
 
   /* 深色底上的次要动作（首页 hero 的"联系我们"）：透明底 + 浅描边。
@@ -176,7 +191,7 @@
     /* 外层环取 0.55 而不是 0.4：0.4 落白底只有 rgb(163,163,164) = **2.51:1**，
        不达 WCAG 非文本 3:1（实测像素采样，不是估的）。0.55 是 rgb(125,125,126)
        = **3.87:1**。这一条覆盖全站所有 .btn-primary/.btn-secondary。 */
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 24, 27, 0.55);
+    box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--ink);
   }
 
   .btn-ghost-dark:focus-visible {
@@ -206,7 +221,7 @@
    （正是后台那 29 处控件"Tab 过去看不到焦点"的成因）。 */
 @layer components {
   main :is(input, select, textarea):focus-visible {
-    outline: 2px solid rgba(24, 24, 27, 0.55);
+    outline: 2px solid var(--focus);
     outline-offset: 0;
   }
 }
@@ -236,9 +251,10 @@
    theme → base → components → utilities，**后面的层赢，与选择器优先级无关**。
    留着它就会盖掉这条规则。`lib/design.test.ts` 有守卫拦后台再写 `outline-none`。
 
-   为什么用 `--admin-blue`：它是后台的主强调色（#2563eb），落白底 **5.16:1**、
-   落 `--admin-bg`(#f9fafb) 约 5.0:1，都超过 WCAG 非文本 3:1。
-   不用 `--admin-text-muted`(#a1a1aa)：白底只有 2.56:1，不达标。
+   为什么用 `--admin-blue`：这个名字留下，值已经是青瓷 `--accent`（#4F7F72），
+   落白底约 **4.55:1**，超过 WCAG 非文本 3:1。它不是另一套蓝色主色。
+   不用 `--admin-text-muted`（#6B7785）：落在页面底 `--surface` 上约 4.20:1，
+   表头和说明应改用 `--admin-text-secondary`。
 
    注意 `:focus-visible` 对 input/textarea 在**鼠标点击**时也会命中（它们接受键盘
    输入，规范如此），对 button/select 则只在键盘导航时命中——这正是想要的：
