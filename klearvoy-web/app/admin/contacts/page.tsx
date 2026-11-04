@@ -179,7 +179,7 @@ export default function AdminContacts() {
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-2xl font-bold" style={s}>联系表单管理</h1><p className="text-sm mt-0.5" style={ss}>管理客户提交的联系表单</p></div>
+      <div><h1 className="text-h3 font-bold" style={s}>联系表单管理</h1><p className="text-body-sm mt-1" style={ss}>管理客户提交的联系表单</p></div>
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
       {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 

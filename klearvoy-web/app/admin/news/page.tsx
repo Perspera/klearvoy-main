@@ -175,7 +175,7 @@ export default function AdminNews() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '新闻管理'}</h1><p className="text-sm mt-0.5" style={adminTextSecondary}>{showDeleted ? '已删除的新闻可以恢复。' : '管理新闻动态文章'}</p></div>
+        <div><h1 className="text-h3 font-bold" style={adminText}>{showDeleted ? '已删除' : '新闻管理'}</h1><p className="text-body-sm mt-1" style={adminTextSecondary}>{showDeleted ? '已删除的新闻可以恢复。' : '管理新闻动态文章'}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>

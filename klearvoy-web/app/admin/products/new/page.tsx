@@ -73,8 +73,8 @@ export default function AdminAddProduct() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold" style={adminText}>添加产品</h1>
-          <p className="text-sm mt-0.5" style={adminTextSecondary}>创建新的产品信息</p>
+          <h1 className="text-h3 font-bold" style={adminText}>添加产品</h1>
+          <p className="text-body-sm mt-1" style={adminTextSecondary}>创建新的产品信息</p>
         </div>
         <button onClick={() => router.push('/admin/products')}
           className="inline-flex items-center gap-2 transition-colors cursor-pointer hover:text-[#f1f1f3] text-[var(--admin-text-muted)]">
