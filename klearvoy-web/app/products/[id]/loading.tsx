@@ -1,4 +1,5 @@
 import { Photo } from '@/components/icons';
+import { productCardGridClassName } from '@/components/products/product-card-grid';
 
 function SkeletonBlock({ className }: { className?: string }) {
   // 圆角走档位值 rounded-2xl：细条（h-4~h-14）上 CSS 会把半径按高度等比压到胶囊形，
@@ -71,14 +72,17 @@ export default function ProductDetailLoading() {
       <section className="py-24 bg-card-bg">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SkeletonBlock className="h-9 w-64 mx-auto mb-12" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className={productCardGridClassName}>
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i}>
-                <div className="relative h-64 overflow-hidden mb-4 bg-white rounded-2xl animate-pulse flex items-center justify-center">
+              <div key={i} className="overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white">
+                <div className="relative flex aspect-[4/3] items-center justify-center bg-zinc-100 animate-pulse">
                   <Photo size={48} className="text-zinc-300" />
                 </div>
-                <SkeletonBlock className="h-6 w-3/4 mb-2" />
-                <SkeletonBlock className="h-4 w-full" />
+                <div className="px-4 pb-5 pt-4">
+                  <SkeletonBlock className="mb-2 h-3 w-16" />
+                  <SkeletonBlock className="mb-2 h-5 w-3/4" />
+                  <SkeletonBlock className="h-4 w-full" />
+                </div>
               </div>
             ))}
           </div>

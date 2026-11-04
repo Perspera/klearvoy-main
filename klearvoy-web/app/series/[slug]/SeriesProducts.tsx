@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
 import { productDisplayName } from '@/lib/catalog';
-import ProductCard from '@/components/products/ProductCard';
+import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
 
 /**
  * 系列落地页的产品网格（客户端层）。
@@ -16,8 +16,7 @@ import ProductCard from '@/components/products/ProductCard';
  * **必须一致**（同样显式带 `type=custom`，同样用 `products.customizeMessage` 拼正文），
  * 否则同一个产品从列表页点"定制"和从系列页点"定制"，落到联系页的结果会不一样。
  *
- * 网格版式与 `/products` 相同（单列 → lg 双列）：卡片本身是"图 + 文字"横排，
- * md（768px）下每卡只有约 330px 会被挤成一团。
+ * 网格与 `/products`、详情页相关推荐相同：竖卡，手机 1 列、窄屏 2 列、桌面 3 列。
  */
 export default function SeriesProducts({
   products,
@@ -43,7 +42,7 @@ export default function SeriesProducts({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div className={productCardGridClassName}>
       {products.map((product) => (
         <ProductCard
           key={product.id}
