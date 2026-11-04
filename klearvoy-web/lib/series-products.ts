@@ -7,7 +7,7 @@
  * size 夹紧时就是这样），循环会停在第一截，后面的产品不再出现。
  *
  * 页大小不从 URL 读：和另外三个公开列表一样，调用方改不了 size，也就发不出 `size=1000000`。
- * 后端仍用 `QueryGuard` 再夹一次（负数页码落到 0，size 落到 `[1, 500]`）。
+ * 后端仍用 `QueryGuard` 再夹一次（负数页码落到 0，超过绝对上限的页号落到上限，size 落到 `[1, 500]`）。
  */
 
 import { parsePageParam } from './pagination';
@@ -48,7 +48,7 @@ export function seriesPageHref(key: string, page: number): string {
 /**
  * 越过末页时纠正到的页码（1 起）。
  *
- * 后端不按总页数夹页号：越界请求返回空 `content`，`number` 回显请求值。
+ * 后端不按总页数夹页号：低于绝对上限的越界请求返回空 `content`，`number` 回显请求值。
  * `totalPages === 0`（这个系列没有产品）不跳，否则空列表会把自己重定向走。
  * 未越界返回 null。
  */
