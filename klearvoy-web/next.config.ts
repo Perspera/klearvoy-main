@@ -1,4 +1,10 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+
+// 仓库根还有一份 package-lock.json。不钉根目录时，Next 会把它当成 Turbopack 根，
+// next/font 在那个根下解析失败（`queries have exactly one entry`），`next build` 起不来。
+const appRoot = path.dirname(fileURLToPath(import.meta.url));
 
 // next/image 允许代理的远程图片域名白名单（默认只放行官网与 OSS bucket 域名）。
 // 部署如需扩展，用环境变量 NEXT_PUBLIC_IMAGE_HOSTS 提供逗号分隔清单覆盖默认值。
@@ -17,6 +23,9 @@ function imageHosts(): { protocol: "https"; hostname: string }[] {
 }
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: appRoot,
+  },
   /**
    * 构建产物目录可经环境变量覆盖。
    *
