@@ -108,6 +108,16 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_SITE_URL: https://www.klearvoy.com
+          # 构建期 next/font 要从 Google Fonts 抓 Inter。若环境里带着指向**不可用**代理的
+          # ALL_PROXY / http(s)_proxy（开发机很常见，例如未启动的 127.0.0.1:7897），
+          # Turbopack 会走进死代理并报 `Failed to fetch 'Inter' from Google Fonts`，
+          # 看起来像代码问题。runner 本身不设代理；这里显式置空，杜绝这类环境差异。
+          ALL_PROXY: ''
+          all_proxy: ''
+          HTTP_PROXY: ''
+          HTTPS_PROXY: ''
+          http_proxy: ''
+          https_proxy: ''
 
   # 无头冒烟：真 Chrome 跑公开页与后台页，抓「渲染不崩、取数有终态」。
   # vitest 只跑组件级断言，抓不到软 404（段级 loading.tsx 让 notFound() 变 200）
@@ -155,6 +165,13 @@ jobs:
         env:
           NEXT_PUBLIC_API_URL: http://127.0.0.1:8080
           NEXT_PUBLIC_SITE_URL: https://www.klearvoy.com
+          # 同 web job：next/font 构建期抓 Google Fonts，不能被残留的死代理变量带偏。
+          ALL_PROXY: ''
+          all_proxy: ''
+          HTTP_PROXY: ''
+          HTTPS_PROXY: ''
+          http_proxy: ''
+          https_proxy: ''
 
       - name: 启动生产服务
         run: |
