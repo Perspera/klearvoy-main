@@ -1227,8 +1227,98 @@ print(next((x["pm2_env"]["status"] for x in data if x["name"] == name), "未找�
   return 0
 }
 
+# 单实例前置检查（只读断言）。
+# 为什么需要：限流（IpRateLimiter / LoginRateLimiter）、配额（QuotaService）与机翻去重
+#   （TranslationGenerationService#inFlight）都是**进程内状态**。多实例下它们不会报错，
+#   只会静默失效——每个实例各自计数、各自限额，等于把限制放大 N 倍。
+# 适用前提：nginx 用 `upstream klearvoy_backend` 反代、后端由 systemd 单元 klearvoy-backend 管理。
+#   不满足前提的环境按「无法确认」处理（fail-closed）：宁可中止发版，也不要带着多实例上线。
+# 只读：不 reload、不 restart、不改配置、不写文件。
+# 返回：三条全部满足 → 0；任一不满足或无法确认 → 1（调用方决定是中止还是记失败）。
+assert_single_instance() {
+  local failed=0
+
+  # ① nginx 实际加载的配置（`nginx -T` 的运行态输出，不是磁盘上的模板文件）
+  local nginx_conf="" upstream_block="" server_count=""
+  if ! have nginx; then
+    err "  单实例检查①失败：找不到 nginx 命令 ⇒ 无法确认 upstream 节点数"
+    failed=1
+  else
+    if (( EUID == 0 )); then
+      nginx_conf="$(nginx -T 2>&1 || true)"
+    elif have sudo; then
+      # 与脚本其余部分一致：非 root 时按需 sudo；`-n` 不交互，拿不到权限就按失败处理。
+      nginx_conf="$(sudo -n nginx -T 2>&1 || true)"
+    else
+      err "  单实例检查①失败：非 root 且无 sudo ⇒ 读不到 nginx 运行配置，无法确认 upstream 节点数"
+      failed=1
+    fi
+    if [[ -n "$nginx_conf" ]]; then
+      upstream_block="$(awk '/^[[:space:]]*upstream[[:space:]]+klearvoy_backend[[:space:]]*\{/{f=1} f{print} f&&/^[[:space:]]*\}/{exit}' <<<"$nginx_conf")"
+      if [[ -z "$upstream_block" ]]; then
+        err "  单实例检查①失败：nginx -T 输出里没有 upstream klearvoy_backend ⇒ 无法确认节点数"
+        err "    实际：未找到该 upstream（可能权限不足、nginx 未部署，或 upstream 名称已改）"
+        failed=1
+      else
+        server_count="$(grep -cE '^[[:space:]]*server[[:space:]]+' <<<"$upstream_block" || true)"
+        if (( server_count != 1 )); then
+          err "  单实例检查①失败：upstream klearvoy_backend 期望 1 个 server，实际 ${server_count} 个"
+          err "    原因：疑似已启用多实例。限流/配额/机翻去重都是进程内状态，多实例下会静默失效。"
+          err "    处置：先引入 Redis 等外置共享状态，再启用多实例。"
+          failed=1
+        fi
+      fi
+    fi
+  fi
+
+  # ② systemd 只认一个 MainPID：非 0 单值，且该 PID 确实是 java
+  local main_pid="" comm=""
+  if ! have systemctl; then
+    err "  单实例检查②失败：没有 systemctl ⇒ 无法确认 ${APP_NAME} 的 MainPID（本检查仅适用于 systemd 部署）"
+    failed=1
+  else
+    main_pid="$(systemctl show -p MainPID --value "$APP_NAME" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ -z "$main_pid" || "$main_pid" == "0" || ! "$main_pid" =~ ^[0-9]+$ ]]; then
+      err "  单实例检查②失败：systemctl 给出的 MainPID 期望非 0 单值，实际 '${main_pid:-空}'"
+      err "    原因：${APP_NAME} 未运行，或未安装为同名 systemd 单元。"
+      failed=1
+    else
+      comm="$(ps -p "$main_pid" -o comm= 2>/dev/null | tr -d '[:space:]' || true)"
+      if [[ "$comm" != "java" ]]; then
+        err "  单实例检查②失败：MainPID ${main_pid} 期望是 java 进程，实际 '${comm:-读不到}'"
+        failed=1
+      fi
+    fi
+  fi
+
+  # ③ 跑这个 jar 的 java 进程数：只数真正的 java 进程
+  #    pgrep 自身不会被列出；再排掉本脚本与父 shell，避免命令行里恰好带同样字样时误算。
+  local java_lines="" java_count=""
+  if ! have pgrep; then
+    err "  单实例检查③失败：找不到 pgrep ⇒ 无法确认 java 进程数"
+    failed=1
+  else
+    java_lines="$(pgrep -af 'java .*klearvoy-backend.*\.jar' 2>/dev/null || true)"
+    java_count="$(printf '%s\n' "$java_lines" | awk -v self="$$" -v parent="$PPID" 'NF && $1 != self && $1 != parent' | wc -l | tr -d '[:space:]')"
+    if (( java_count != 1 )); then
+      err "  单实例检查③失败：跑该 jar 的 java 进程期望 1 个，实际 ${java_count:-0} 个"
+      if (( java_count > 1 )); then
+        err "    实际进程："
+        printf '%s\n' "$java_lines" | awk -v self="$$" -v parent="$PPID" 'NF && $1 != self && $1 != parent' | sed 's/^/      /'
+        err "    原因：疑似已启用多实例，限流/配额会静默失效。处置：先引入 Redis 等外置共享状态。"
+      else
+        err "    原因：没有匹配的 java 进程（jar 未启动，或进程命令行不含 klearvoy-backend*.jar）。"
+      fi
+      failed=1
+    fi
+  fi
+
+  return "$failed"
+}
+
 cmd_verify() {
-  # 返回码契约（OP-110，2026-09-24 拍板）：**核验会失败**。判据只有两条 ——
+  # 返回码契约（OP-110，2026-09-24 拍板）：**核验会失败**。判据 ——
+  #   ⓪ 单实例前置检查（见 assert_single_instance；多实例下限流/配额会静默失效）；
   #   ① 后端 readiness 必须 2xx（服务没起 / DB 不通 / OSS 未配置都会非 2xx）；
   #   ② 前端首页必须"非 5xx 且非无响应"（容忍 3xx/4xx：重定向与鉴权问题不代表前端没起）。
   #   其余项目（服务状态 / Flyway / 表数 / 资源占用 / 单个 API 冒烟码）**只打印、不判定** ——
@@ -1236,6 +1326,10 @@ cmd_verify() {
   #   调用方 cmd_deploy / cmd_rollback 有意只看输出（同批拍板：上线已成功，不该被某个公开端点
   #   500 反判为失败）；`verify` 子命令自己把这个码转成 exit 1（见 main 里的 case 臂）。
   local verify_failed=0
+  step "核验：单实例前置检查"
+  # 参与门禁：多实例下限流/配额静默失效，属于"看着正常、实则不设防"的形态。
+  assert_single_instance || verify_failed=1
+
   step "核验：后端 readiness"
   local body
   if body="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>/dev/null)"; then
@@ -1296,10 +1390,10 @@ cmd_verify() {
   df -h / | sed 's/^/  /'
 
   if (( verify_failed )); then
-    err "核验未通过（上面的 readiness / 前端首页 有失败项）"
+    err "核验未通过（上面的 单实例 / readiness / 前端首页 有失败项）"
     return 1
   fi
-  log "核验通过（readiness 2xx 且前端首页非 5xx）"
+  log "核验通过（单实例检查通过、readiness 2xx 且前端首页非 5xx）"
   return 0
 }
 
@@ -1769,6 +1863,15 @@ cmd_deploy() {
     die "找不到暂存的前端产物：${STAGED_WEB}（本地脚本应上传到 ${INCOMING_DIR}/）"
   fi
 
+  # ---- 单实例前置检查（只读）----
+  # ⚠️ 必须排在 deploy_backend 之前：那里会停服务、换 jar。多实例一旦上线，限流/配额/机翻去重
+  #    都是进程内状态，会静默失效——必须在动服务前拦住。只在真正要部署后端时检查：
+  #    --skip-backend 的纯前端发版不会新增后端实例，没必要因此被拦。
+  if (( ! SKIP_BACKEND )); then
+    step "单实例前置检查"
+    assert_single_instance || die "单实例前置检查未通过 —— 中止上线（尚未停服务、尚未换 jar）"
+  fi
+
   # ---- 待跑迁移的破坏性检测 ----
   # ⚠️ 必须排在备份**之前**：这一步只读 jar + 查库，很便宜；先跑能让"本次会上线
   #    破坏性迁移但没授权"这种必然失败的场景在花掉一次全库 dump 之前就退出。
@@ -2037,7 +2140,7 @@ main() {
       if cmd_verify; then
         return 0
       else
-        err "核验未通过（exit=1）—— 见上方 readiness / 前端首页 的失败项"
+        err "核验未通过（exit=1）—— 见上方 单实例 / readiness / 前端首页 的失败项"
         exit 1
       fi
       ;;
