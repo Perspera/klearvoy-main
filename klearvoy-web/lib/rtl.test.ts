@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { stripComments, scan } from './sourceScan';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PROJECT_ROOT, stripComments, scan } from './sourceScan';
 
 /**
  * 方向类口径守卫（OP-29 二阶段）。
@@ -90,6 +92,32 @@ describe('方向类口径（RTL 守卫）', () => {
     expect(tokens('rounded-r-xl rounded-tl-md')).toEqual(['rounded-r-xl', 'rounded-tl-md']);
     // 英文单词 left / right 本身不是类名
     expect(tokens('align left and right edges')).toEqual([]);
+  });
+
+  const read = (rel: string) => readFileSync(join(PROJECT_ROOT, rel), 'utf8');
+
+  it('页头渐变随 dir 镜像，导航在 lg 横铺且不用 space-x', () => {
+    const headers = [
+      'app/HomeClient.tsx',
+      'app/about/AboutClient.tsx',
+      'app/products/ProductsClient.tsx',
+      'app/cases/CasesClient.tsx',
+      'app/news/NewsClient.tsx',
+      'app/contact/ContactClient.tsx',
+      'app/download/DownloadClient.tsx',
+    ];
+    const missing = headers.filter((file) => !read(file).includes('rtl:bg-gradient-to-l'));
+    expect(missing, `页头遮罩仍是物理 to-r，RTL 下白字会落到亮部：\n${missing.join('\n')}`).toEqual([]);
+
+    const nav = read('components/layout/Navbar.tsx');
+    expect(nav).toContain('hidden lg:flex');
+    expect(nav).not.toMatch(/hidden md:flex/);
+    expect(nav).not.toMatch(/space-x-/);
+    expect(nav).toContain('lg:hidden');
+
+    const home = read('app/HomeClient.tsx');
+    expect(home).toContain('sm:flex-wrap');
+    expect(home).toMatch(/flex flex-wrap gap-3 mt-6/);
   });
 
   it('守卫自身有效：注释里的类名不算违规', () => {

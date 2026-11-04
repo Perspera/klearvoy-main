@@ -83,7 +83,7 @@ export default function DownloadClient() {
       <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt={t('download.title')} fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <h1 className="text-4xl md:text-5xl font-semibold text-white tracking-tight mb-4">{t('download.title')}</h1>

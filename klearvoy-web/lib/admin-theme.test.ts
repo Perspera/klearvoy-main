@@ -78,6 +78,8 @@ describe('后台反馈条对比度（浅色后台）', () => {
     expect(feedbackContrast({ background: 'rgba(239,68,68,0.1)', color: '#fca5a5' })).toBeLessThan(2);
     expect(feedbackContrast({ background: 'rgba(16,185,129,0.1)', color: '#6ee7b7' })).toBeLessThan(2);
     // 合成函数本身也要可信：不合成的话 rgba 背景会被当成黑色，数字完全不同。
-    expect(contrast('#b91c1c', composite('rgba(239,68,68,0.1)', '#ffffff'))).toBeGreaterThan(5);
+    expect(contrast('#B42318', '#FEE4E2')).toBeGreaterThan(5);
+    expect(adminErrorStyle.color).toBe('#B42318');
+    expect(adminSuccessStyle.color).toBe('#067647');
   });
 });

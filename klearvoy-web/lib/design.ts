@@ -1,5 +1,30 @@
 /**
- * 设计档位（E 组设计统一批，2026-09-16）。
+ * 青砚 · Celadon Ink（样卡 v3）的色值。
+ * 运行期以 `app/globals.css` 的同名 CSS 变量为准；这里的 hex 给测试和
+ * 不能直接写 `var()` 的对比度断言用，两边必须是同一组数。
+ */
+export const CELADON_INK = {
+  ink: '#12161A',
+  inkSoft: '#1E262D',
+  slate: '#3A4550',
+  muted: '#6B7785',
+  border: '#D5DCE3',
+  surface: '#F3F6F8',
+  surfaceRaised: '#FFFFFF',
+  accent: '#4F7F72',
+  accentHover: '#3F6A5F',
+  accentSoft: '#D9E8E3',
+  accentDeep: '#2F5249',
+  danger: '#B42318',
+  dangerSoft: '#FEE4E2',
+  success: '#067647',
+  successSoft: '#DCFAE6',
+  warning: '#B54708',
+  warningSoft: '#FEF0C7',
+} as const;
+
+/**
+ * 设计档位（E 组设计统一批，2026-09-16；强调色于青砚批次改为 Celadon）。
  *
  * 这个文件是**档位的单一事实源**。档位本身写在注释里（它们是约定，不是运行期常量），
  * 但凡是"多处复用、抄一遍就会漂移"的取值，都以常量形式落在这里，由 `lib/design.test.ts` 守。

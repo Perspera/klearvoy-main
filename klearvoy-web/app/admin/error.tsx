@@ -39,7 +39,7 @@ export default function AdminError({
               onClick={reset}
               className="inline-flex items-center px-8 py-3 text-sm font-semibold rounded-full transition-all duration-300 cursor-pointer active:scale-[0.98]"
               style={{
-                background: '#18181b',
+                background: 'var(--ink)',
                 color: '#fff',
               }}>
               重试

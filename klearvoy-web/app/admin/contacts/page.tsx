@@ -172,32 +172,32 @@ export default function AdminContacts() {
   // `status` 在契约里可空（`contacts.status` 的 DDL 没有 NOT NULL），故这两个纯格式化函数
   // 收 `string | null`：空值走兜底文案与中性色，而不是把 `null` 直接渲染到页面上。
   const stLabel = (s: string | null) => ({ PENDING: '待处理', PROCESSING: '处理中', COMPLETED: '已完成' } as Record<string, string>)[s ?? ''] || (s ?? '—');
-  const stColor = (s: string | null) => ({ PENDING: { bg: 'rgba(234,179,8,0.08)', color: '#ca8a04' }, PROCESSING: { bg: 'rgba(37,99,235,0.08)', color: '#2563eb' }, COMPLETED: { bg: 'rgba(5,150,105,0.08)', color: '#059669' } } as Record<string, { bg: string; color: string }>)[s ?? ''] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
+  const stColor = (s: string | null) => ({ PENDING: { bg: 'var(--warning-soft)', color: 'var(--warning)' }, PROCESSING: { bg: 'var(--accent-soft)', color: 'var(--accent-deep)' }, COMPLETED: { bg: 'var(--success-soft)', color: 'var(--success)' } } as Record<string, { bg: string; color: string }>)[s ?? ''] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
 
   return (
     <div className="space-y-6">
-      <div><h1 className="text-2xl font-bold" style={s}>联系表单管理</h1><p className="text-sm mt-0.5" style={sm}>管理客户提交的联系表单</p></div>
+      <div><h1 className="text-2xl font-bold" style={s}>联系表单管理</h1><p className="text-sm mt-0.5" style={ss}>管理客户提交的联系表单</p></div>
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card p-6">
         <div className="flex gap-2 mb-6 justify-between items-center flex-wrap">
         <div className="flex gap-2">
-          {CONTACT_TABS.map(t => <button key={t.k} onClick={() => { setFilterStatus(t.k); setPage(0); }} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l}{statusCount(t.k) === undefined ? '' : ` (${statusCount(t.k)})`}</button>)}
+          {CONTACT_TABS.map(t => <button key={t.k} onClick={() => { setFilterStatus(t.k); setPage(0); }} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l}{statusCount(t.k) === undefined ? '' : ` (${statusCount(t.k)})`}</button>)}
         </div>
         <button onClick={handleExport} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
         </div>
 
         {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'}</p> :
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={sm}>{h}</th>)}</tr></thead>
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{h}</th>)}</tr></thead>
             <tbody>{filtered.map(c => { const sc = stColor(c.status); return (
               <tr key={c.id} className={`transition-colors ${c.status === 'PENDING' ? 'bg-[rgba(234,179,8,0.04)] hover:bg-[rgba(234,179,8,0.08)]' : 'hover:bg-[var(--admin-bg-hover)]'}`} style={{ borderBottom: '1px solid var(--admin-border)' }}>
                 <td className="py-2.5 px-3 text-sm font-medium" style={s}>{c.name}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.email}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.company || '-'}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.subject || '-'}</td>
                 <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={sc}>{stLabel(c.status)}</span></td>
                 <td className="py-2.5 px-3 text-xs" style={sm}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-'}</td>
-                <td className="py-2.5 px-3"><div className="flex items-center gap-1"><button onClick={() => openDetail(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">查看</button><button onClick={() => setDeleteTarget(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button></div></td>
+                <td className="py-2.5 px-3"><div className="flex items-center gap-1"><button onClick={() => openDetail(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">查看</button><button onClick={() => setDeleteTarget(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button></div></td>
               </tr>
             );})}</tbody>
           </table></div>}
@@ -222,7 +222,7 @@ export default function AdminContacts() {
           panelClassName="max-w-2xl"
           footer={<>
             <button type="button" onClick={closeDetail} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer disabled:opacity-50" style={{ background: '#18181b' }}>{saving ? '保存中...' : '保存'}</button>
+            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer disabled:opacity-50" style={{ background: 'var(--ink)' }}>{saving ? '保存中...' : '保存'}</button>
           </>}>
             <div className="grid grid-cols-2 gap-3 mb-4">{(['name','email','phone','company','subject'] as const).map(k => <div key={k}><label className="text-xs block mb-0.5" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={s}>{selected[k] || '-'}</p></div>)}<div><label className="text-xs block mb-0.5" style={sm}>提交时间</label><p className="text-sm" style={ss}>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('zh-CN') : '-'}</p></div></div>
             <div className="mb-4"><label className="text-xs block mb-1" style={sm}>留言内容</label><p className="text-sm p-3 rounded-2xl" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{selected.message}</p></div>
@@ -237,7 +237,7 @@ export default function AdminContacts() {
         onClose={() => setDeleteTarget(null)}
         footer={<>
           <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="button" onClick={() => deleteTarget !== null && handleDelete(deleteTarget)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button>
+          <button type="button" onClick={() => deleteTarget !== null && handleDelete(deleteTarget)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button>
         </>}>
         <p className="text-sm" style={ss}>确定要删除这条联系记录吗？删除后无法恢复。</p>
       </AdminDialog>

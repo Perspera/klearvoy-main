@@ -148,16 +148,16 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
       <section className="relative min-h-dvh flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
           <div className="max-w-2xl">
             <motion.div data-reveal initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
-              {/* 黄铜刻度线：全页 eyebrow 体系的起点 */}
+              {/* 青瓷刻度线：全页 eyebrow 体系的起点 */}
               <span aria-hidden="true" className="block h-[3px] w-12 bg-accent mb-8" />
               <h1 className="text-5xl md:text-6xl lg:text-7xl font-semibold text-white tracking-tight leading-none mb-6">{t('home.heroTitle')}</h1>
               <p className="text-lg text-zinc-400 leading-relaxed mb-10 max-w-lg">{t('home.heroSubtitle')}</p>
-              <div className="flex gap-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
                 <Link href="/products" className="btn-secondary">
                   {t('home.exploreProducts')}
                   <ArrowRight size={16} />
@@ -290,7 +290,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
           </div>
 
           {/* Playlist */}
-          <div className="flex gap-3 mt-6">
+          <div className="flex flex-wrap gap-3 mt-6">
             {videoList.map((v, i) => (
               <button key={v.key} onClick={() => switchVideo(i)}
                 className={`flex items-center gap-2 text-start px-4 py-2.5 rounded-2xl transition-colors cursor-pointer text-sm ${activeVideo === i ? 'bg-white/10 border border-white/20' : 'border border-transparent hover:bg-white/5'}`}>
@@ -314,7 +314,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode }> = ({ latestNews }) 
           </p>
           <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900 mb-4">{t('home.contactCTA.title')}</h2>
           <p className="text-zinc-500 leading-relaxed mb-8">{t('home.contactCTA.subtitle')}</p>
-          <div className="flex gap-4 justify-center">
+          <div className="flex flex-col gap-4 justify-center sm:flex-row sm:flex-wrap">
             <Link href="/contact" className="btn-primary">
               {t('home.contactCTA.button')}
               <ArrowRight size={16} />
