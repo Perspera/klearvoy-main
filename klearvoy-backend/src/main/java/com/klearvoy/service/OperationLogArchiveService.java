@@ -1,14 +1,11 @@
 package com.klearvoy.service;
 
-import com.klearvoy.repository.OperationLogRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 审计日志归档（V22）：保留 12 个月，超期记录搬进 {@code operation_logs_archive} 后从主表删除。
@@ -18,6 +15,11 @@ import java.util.List;
  *
  * <p><b>为什么按 id 分批而不是一条 SQL 全删</b>：一次删几十万行会长时间持锁，
  * 期间所有业务写入的审计日志都会被阻塞（它们共用同一张表）。
+ *
+ * <p><b>事务边界在哪</b>：本类只是编排（循环 / 计数 / 日志），不带 {@code @Transactional}；
+ * 单批的「先插后删」由独立 Bean {@link OperationLogArchiveBatchService} 承担，
+ * 这样跨 Bean 调用才会经过 Spring 代理、事务才真正生效。
+ * （同类自调用会绕过代理，事务不生效——这正是本类此前的缺陷。）
  */
 @Slf4j
 @Service
@@ -33,7 +35,7 @@ public class OperationLogArchiveService {
     /** 单次调度最多处理多少批，防止一次跑太久影响其它任务。 */
     private static final int MAX_BATCHES_PER_RUN = 20;
 
-    private final OperationLogRepository repository;
+    private final OperationLogArchiveBatchService batchService;
 
     /**
      * 每月 1 日 04:00 归档一次。
@@ -50,7 +52,7 @@ public class OperationLogArchiveService {
         int batches = 0;
         try {
             while (batches < MAX_BATCHES_PER_RUN) {
-                int moved = archiveOneBatch(cutoff);
+                int moved = batchService.archiveOneBatch(cutoff, BATCH_SIZE);
                 if (moved <= 0) {
                     break;
                 }
@@ -58,30 +60,15 @@ public class OperationLogArchiveService {
                 batches++;
             }
         } catch (Exception e) {
-            // 归档失败不影响业务：主表只是暂时多留一些数据，下次调度会重试
-            log.error("审计日志归档中断（已归档 {} 行，cutoff={}）", archived, cutoff, e);
+            // 归档失败不能当成功：主表只是暂时多留数据，但必须让人看见"这一轮失败了"。
+            // 明确记 error 且带上已完成的批次数与 cutoff，便于判断是"没跑"还是"跑了一半中断"。
+            log.error("审计日志归档失败：本轮归档失败，已归档 {} 行 / 已处理 {} 批（cutoff={}），"
+                            + "剩余数据留待下次调度", archived, batches, cutoff, e);
             return;
         }
         if (archived > 0) {
-            log.info("审计日志归档完成：{} 行（保留 {} 个月，cutoff={}）",
-                    archived, RETENTION_MONTHS, cutoff);
+            log.info("审计日志归档完成：{} 行（{} 批，保留 {} 个月，cutoff={}）",
+                    archived, batches, RETENTION_MONTHS, cutoff);
         }
-    }
-
-    /**
-     * 归档一批，返回本批行数（0 表示没有更多过期数据）。
-     *
-     * <p>顺序不能反：**先**插归档表、**再**删主表。反过来的话，中途失败会直接丢数据
-     * （主表已删、归档表没写进去）。
-     */
-    @Transactional
-    public int archiveOneBatch(LocalDateTime cutoff) {
-        List<Long> ids = repository.findExpiredIds(cutoff, BATCH_SIZE);
-        if (ids.isEmpty()) {
-            return 0;
-        }
-        repository.archiveByIds(ids);
-        repository.deleteByIds(ids);
-        return ids.size();
     }
 }

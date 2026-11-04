@@ -34,6 +34,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -750,7 +751,8 @@ public class AuthServiceTest {
     void updateUserRole_lastUsableAdmin_denied() {
         User last = admin(1L, "last@example.com", true);
         when(userRepository.findById(1L)).thenReturn(Optional.of(last));
-        when(userRepository.countByRoleAndEnabledTrue("ADMIN")).thenReturn(1L);
+        // 悲观锁返回的就是当下最新的 ADMIN 行；其中只有 1 个 enabled=true → 必须拒绝。
+        when(userRepository.lockByRole("ADMIN")).thenReturn(List.of(last));
 
         // callerId=9L 模拟"入口换成非管理员调用方"的情形：今天 HTTP 上走不到（自降会先被
         // 不变量一拦下），但这正是"上位规则要能独立成立"的意思——否则换入口时会静默失守。
@@ -760,11 +762,25 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("R-04 不变量二：可用管理员只剩 1 个时禁用 → 拒绝（禁用与降级共用同一临界区）")
+    void updateUserStatus_lastUsableAdmin_denied() {
+        User last = admin(1L, "last@example.com", true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(last));
+        when(userRepository.lockByRole("ADMIN")).thenReturn(List.of(last));
+
+        assertThrows(AccessDeniedException.class, () -> service().updateUserStatus(1L, false, 9L));
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
     @DisplayName("R-04 不变量二：还有别的可用管理员时，降级另一个管理员放行（交接流程靠它）")
     void updateUserRole_otherAdminWithPeer_persists() {
         User other = admin(2L, "other@example.com", true);
         when(userRepository.findById(2L)).thenReturn(Optional.of(other));
-        when(userRepository.countByRoleAndEnabledTrue("ADMIN")).thenReturn(2L);
+        // 锁内看到两个 enabled=true 的 ADMIN → 移除其中一个不会让系统失去最后一个可用管理员。
+        when(userRepository.lockByRole("ADMIN"))
+                .thenReturn(List.of(other, admin(1L, "caller@example.com", true)));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         UserResponse resp = service().updateUserRole(2L, "USER", 1L);
@@ -774,7 +790,7 @@ public class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("R-04 不变量二：已禁用的旧管理员被降级不占名额，连计数都不查")
+    @DisplayName("R-04 不变量二：已禁用的旧管理员被降级不占名额，连锁都不加")
     void updateUserRole_disabledAdmin_notCounted() {
         User stale = admin(2L, "stale@example.com", false);
         when(userRepository.findById(2L)).thenReturn(Optional.of(stale));
@@ -782,9 +798,9 @@ public class AuthServiceTest {
 
         service().updateUserRole(2L, "USER", 1L);
 
-        // 一个登不进来的 ADMIN 本来就不该拦住这次降级；顺带证明计数不是无脑查——
-        // 只有"真的可能减少可用管理员"时才付这一次 COUNT。
-        verify(userRepository, never()).countByRoleAndEnabledTrue(anyString());
+        // 一个登不进来的 ADMIN 本来就不该拦住这次降级；顺带证明加锁不是无脑执行——
+        // 只有"真的可能减少可用管理员"时才付这一次 FOR UPDATE。
+        verify(userRepository, never()).lockByRole(anyString());
     }
 
     @Test

@@ -34,8 +34,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.List;
 import java.util.Locale;
 
 @Slf4j
@@ -379,6 +381,7 @@ public class AuthService {
      *                 禁用是"摧毁入口"的动作，漏传就等于静默放弃下面两条不变量。
      *                 {@code null} 只表示非人类调用方（系统任务），此时只做目标侧校验。
      */
+    @Transactional
     public UserResponse updateUserStatus(Long id, Boolean enabled, Long callerId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
@@ -426,6 +429,7 @@ public class AuthService {
      * @param callerId 操作者 id（R-04）。降级 ADMIN→USER 是"摧毁入口"的动作，
      *                 由服务层拦下"自降"与"摘掉最后一个可用管理员"；反向升级不涉及不变量。
      */
+    @Transactional
     public UserResponse updateUserRole(Long id, String role, Long callerId) {
         // OP-44：role 此前直接落库，传任意字符串会制造无效角色（后续 ROLE_ + 任意值）
         if (!"USER".equals(role) && !"ADMIN".equals(role)) {
@@ -533,18 +537,27 @@ public class AuthService {
      * ② 服务层被写成**不依赖调用方一定是 ADMIN**（{@code AuthServiceTest} 里有一条以非管理员
      *    caller 直调、证明这条规则真的会触发的用例），换入口或换权限模型时它仍然成立。
      *
-     * <p>代价是每次"摧毁入口"的管理操作多一次 {@code COUNT}：{@code users} 表规模以百计、
-     * 触发频率以月计，可以忽略。
+     * <p><b>并发安全（为什么不是"先 COUNT 再改"）</b>：可用管理员数是**跨行不变量**，
+     * 普通 {@code COUNT} 只读到事务快照，两个管理员同时"禁用对方"会各自读到 2 条、各自放行，
+     * 最终可用管理员归零。因此这里先 {@code SELECT ... FOR UPDATE} 锁住全部 ADMIN 行，
+     * 再在锁定读返回的**最新数据**上计数：后一个事务会阻塞到前一个提交，随后的计数必然
+     * 看到对方已被禁用（1 条）而被拒绝。锁只覆盖 ADMIN 行，普通用户的启用/注册不受影响。
      *
-     * <p>刻意**不**用全表 {@code role='ADMIN'} 计数：被禁用的管理员登不进来，不算可用答案，
-     * 详见 {@link com.klearvoy.repository.UserRepository#countByRoleAndEnabledTrue(String)}。
+     * <p>刻意**不**用全表 {@code role='ADMIN'} 计数：被禁用的管理员登不进来，不算可用答案。
+     *
+     * <p>调用方必须带 {@code @Transactional}：{@link com.klearvoy.repository.UserRepository#lockByRole}
+     * 是悲观写锁，没有事务不仅不互斥、还会直接抛 {@code TransactionRequiredException}。
      */
     private void assertNotLastAdmin(User target) {
         if (!"ADMIN".equals(target.getRole()) || !Boolean.TRUE.equals(target.getEnabled())) {
             // 动的不是"在用的管理员"（普通用户 / 已禁用的旧管理员），可用管理员数量不会减少。
             return;
         }
-        long usableAdmins = userRepository.countByRoleAndEnabledTrue("ADMIN");
+        // 先加锁再计数：锁定读返回的是最新已提交数据，避免旧快照让并发双方都通过。
+        List<User> admins = userRepository.lockByRole("ADMIN");
+        long usableAdmins = admins.stream()
+                .filter(u -> Boolean.TRUE.equals(u.getEnabled()))
+                .count();
         if (usableAdmins <= 1) {
             throw new AccessDeniedException(
                     "不能移除最后一个可用的管理员：系统将再无人能审核注册、变更角色、重置密码。"

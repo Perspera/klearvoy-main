@@ -184,6 +184,52 @@ class TranslationResponseValidatorTest {
         assertEquals("超出长度上限", kase.failed().get("es"));
     }
 
+    @Test
+    @DisplayName("可选字段超长：series description 499/500 合法、501 拒绝（错误含语言/字段/上限）")
+    void seriesDescriptionLengthCapIs500() {
+        var at499 = validator.validate(TranslationEntityType.SERIES, List.of("ru"),
+                raw("ru", fields("name", "Series", "description", repeat("a", 499))));
+        assertEquals(499, at499.valid().get("ru").get("description").length());
+        assertTrue(at499.failed().isEmpty(), "499 < 500 应合法");
+
+        var at500 = validator.validate(TranslationEntityType.SERIES, List.of("ru"),
+                raw("ru", fields("name", "Series", "description", repeat("a", 500))));
+        assertEquals(500, at500.valid().get("ru").get("description").length());
+        assertTrue(at500.failed().isEmpty(), "恰好 500 应合法（边界含等号）");
+
+        var tooLong = validator.validate(TranslationEntityType.SERIES, List.of("ru", "es"),
+                rawWithValidCompanion(TranslationEntityType.SERIES,
+                        fields("name", "Serie", "description", repeat("a", 501))));
+        String reason = tooLong.failed().get("es");
+        assertTrue(reason.contains("es"), "错误信息必须指出语言，实际：" + reason);
+        assertTrue(reason.contains("description"), "错误信息必须指出字段，实际：" + reason);
+        assertTrue(reason.contains("500"), "错误信息必须指出上限，实际：" + reason);
+        assertFalse(tooLong.valid().containsKey("es"), "超长的语言不得进 valid（否则会照旧落库撞列）");
+    }
+
+    @Test
+    @DisplayName("可选字段无上限：product description(TEXT) 600 字符仍合法，不能误用 series 的 500")
+    void productDescriptionHasNoLengthCap() {
+        var result = validator.validate(TranslationEntityType.PRODUCT, List.of("ru"),
+                raw("ru", fields("name", "Ручка", "description", repeat("a", 600))));
+
+        assertEquals(600, result.valid().get("ru").get("description").length());
+        assertTrue(result.failed().isEmpty(), "product.description 是 TEXT，不设上限");
+    }
+
+    @Test
+    @DisplayName("可选字段无上限：news summary/content(TEXT) 长文本仍合法")
+    void newsOptionalFieldsHaveNoLengthCap() {
+        var result = validator.validate(TranslationEntityType.NEWS, List.of("ru"),
+                raw("ru", fields("title", "Título",
+                        "summary", repeat("a", 600),
+                        "content", repeat("b", 800))));
+
+        assertEquals(600, result.valid().get("ru").get("summary").length());
+        assertEquals(800, result.valid().get("ru").get("content").length());
+        assertTrue(result.failed().isEmpty());
+    }
+
     // ==================== 描述为空合法 ====================
 
     @Test

@@ -3,7 +3,10 @@ package com.klearvoy.translation;
 import com.klearvoy.exception.BusinessException;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 可机翻的实体类型——把"字段集 + 必填字段 + 长度上限"集中到一处（设计文档 §7）。
@@ -15,29 +18,49 @@ import java.util.List;
  *
  * <p><b>长度上限只看 DDL</b>：{@code product_translations.name} varchar(200)、
  * {@code series_translations.name} varchar(100)、{@code news_translations.title} /
- * {@code case_translations.title} varchar(200)。描述类字段是 TEXT，无上限。
+ * {@code case_translations.title} varchar(200)；描述类字段多数是 TEXT（无上限），
+ * 例外是 {@code series_translations.description} 为 varchar(500)——它必须与必填字段
+ * 一样被校验，否则超长译文会在落库时撞列上限。
  */
 public enum TranslationEntityType {
 
-    /** 产品：必填 {@code name}(≤200)，可选 {@code description}(TEXT)。 */
-    PRODUCT("product", "name", List.of("description"), 200),
+    /** 产品：必填 {@code name}(≤200)，可选 {@code description}(TEXT，无上限)。 */
+    PRODUCT("product", "name", optionalLimits("description", Integer.MAX_VALUE), 200),
     /** 系列：必填 {@code name}(≤100)，可选 {@code description}(varchar(500))。 */
-    SERIES("series", "name", List.of("description"), 100),
-    /** 新闻：必填 {@code title}(≤200)，可选 {@code summary}/{@code content}(TEXT)。 */
-    NEWS("news", "title", List.of("summary", "content"), 200),
-    /** 案例：必填 {@code title}(≤200)，可选 {@code description}(TEXT)。 */
-    CASE("case", "title", List.of("description"), 200);
+    SERIES("series", "name", optionalLimits("description", 500), 100),
+    /** 新闻：必填 {@code title}(≤200)，可选 {@code summary}/{@code content}(TEXT，无上限)。 */
+    NEWS("news", "title", optionalLimits("summary", Integer.MAX_VALUE, "content", Integer.MAX_VALUE), 200),
+    /** 案例：必填 {@code title}(≤200)，可选 {@code description}(TEXT，无上限)。 */
+    CASE("case", "title", optionalLimits("description", Integer.MAX_VALUE), 200);
+
+    /** 列是 TEXT（无长度上限）时的哨兵值。 */
+    private static final int UNBOUNDED = Integer.MAX_VALUE;
 
     private final String code;
     private final String requiredField;
+    private final Map<String, Integer> optionalFieldLimits;
     private final List<String> optionalFields;
     private final int requiredMaxLength;
 
-    TranslationEntityType(String code, String requiredField, List<String> optionalFields, int requiredMaxLength) {
+    TranslationEntityType(String code, String requiredField,
+                          Map<String, Integer> optionalFieldLimits, int requiredMaxLength) {
         this.code = code;
         this.requiredField = requiredField;
-        this.optionalFields = List.copyOf(optionalFields);
+        this.optionalFieldLimits = optionalFieldLimits;
+        this.optionalFields = List.copyOf(optionalFieldLimits.keySet());
         this.requiredMaxLength = requiredMaxLength;
+    }
+
+    /**
+     * 按「字段名, 上限」成对构造可选字段表。用 {@link LinkedHashMap} 保持声明顺序，
+     * 使 {@link #allFields()} 的输出顺序稳定（校验与落库按同一顺序处理）。
+     */
+    private static Map<String, Integer> optionalLimits(Object... pairs) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            map.put((String) pairs[i], (Integer) pairs[i + 1]);
+        }
+        return Collections.unmodifiableMap(map);
     }
 
     /**
@@ -77,8 +100,12 @@ public enum TranslationEntityType {
         return all;
     }
 
-    /** 某字段的长度上限；描述类字段无上限（TEXT）。 */
+    /** 某字段的长度上限：必填字段用 {@code requiredMaxLength}，可选字段按 DDL 取值；
+         TEXT 列返回 {@link #UNBOUNDED}（不是 0，也不是"不校验"）。 */
     public int maxLength(String field) {
-        return requiredField.equals(field) ? requiredMaxLength : Integer.MAX_VALUE;
+        if (requiredField.equals(field)) {
+            return requiredMaxLength;
+        }
+        return optionalFieldLimits.getOrDefault(field, UNBOUNDED);
     }
 }
