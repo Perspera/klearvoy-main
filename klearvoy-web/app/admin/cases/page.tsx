@@ -5,6 +5,7 @@ import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import AdminDialog from '@/components/admin/AdminDialog';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -172,9 +173,9 @@ export default function AdminCases() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '案例管理'}</h1><p className="text-sm mt-0.5" style={adminTextSecondary}>{showDeleted ? '已删除的案例可以恢复。' : '管理成功案例和项目展示'}</p></div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
           ) : (
@@ -192,7 +193,7 @@ export default function AdminCases() {
       <div className="admin-card overflow-hidden">
         {pending ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
          cases.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{showDeleted ? '已删除是空的' : '暂无案例，点击“新建案例”创建'}</p> :
-        <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
+        <><AdminWide><div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
           {['图片','标题','行业','状态','排序','创建时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
         </tr></thead>
         <tbody>{cases.map(c => (
@@ -214,7 +215,34 @@ export default function AdminCases() {
               )}
             </div></td>
           </tr>
-        ))}</tbody></table></div>}
+        ))}</tbody></table></div></AdminWide>
+        <AdminNarrow>
+          {cases.map(c => {
+            const title = translationEntry(c.translations, 'zh')?.title || '';
+            const published = c.status === 'PUBLISHED';
+            return (
+              <AdminRecordCard
+                key={c.id}
+                media={c.image ? <img src={c.image} alt="" className="h-12 w-12 shrink-0 rounded-2xl object-cover" /> : <div className="h-12 w-12 shrink-0 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} />}
+                title={title || '未命名案例'}
+                badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={published ? { background: 'rgba(16,185,129,0.08)', color: 'var(--success)' } : { background: 'var(--border-soft)', color: 'var(--slate)' }}>{published ? '已发布' : '草稿'}</span>}
+                fields={[
+                  { label: '行业', value: SECTOR_LABELS[c.sector] || c.sector },
+                  { label: '排序', value: c.sortOrder },
+                  { label: '创建时间', value: new Date(c.createdAt).toLocaleDateString('zh-CN') },
+                ]}
+                actions={showDeleted ? (
+                  <button type="button" onClick={() => handleRestore(c.id)} className={adminCardActionClass} style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => openEdit(c)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</button>
+                    <button type="button" onClick={() => setShowDeleteConfirm(c.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+                  </>
+                )}
+              />
+            );
+          })}
+        </AdminNarrow></>}
         {totalPages > 1 && <div className="flex justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}><span className="text-xs" style={sm}>第 {page + 1}/{totalPages} 页</span><div className="flex gap-1"><button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button><button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button></div></div>}
       </div>
 

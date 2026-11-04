@@ -265,3 +265,28 @@ describe('产品批量选择范围', () => {
     expect(screen.queryByText('已将 2 个产品移入回收站')).toBeNull();
   });
 });
+
+describe('产品列表窄屏', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('低于 md 时画卡片而不是表格，删除仍可点', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      media: '(max-width: 767px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => true,
+    }));
+
+    await renderList();
+
+    expect(document.querySelector('table')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '全选本页' })).toBeDefined();
+    expect(screen.getByText('在售拉手')).toBeDefined();
+
+    fireEvent.click(screen.getByTitle('删除'));
+    expect(screen.getByText('确定要删除这个产品吗？删除后进入回收站，可以恢复。')).toBeDefined();
+  });
+});

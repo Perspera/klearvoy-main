@@ -14,6 +14,7 @@ import {
   adminTextSecondary,
 } from '@/lib/admin-theme';
 import AdminDialog from '@/components/admin/AdminDialog';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 import { MagnifyingGlass } from '@/components/icons';
 
 export default function AdminUsers() {
@@ -205,6 +206,25 @@ export default function AdminUsers() {
     }
   };
 
+  const roleSelect = (user: UserResponse) => (
+    <select
+      value={user.role || 'USER'}
+      onChange={e => changeRole(user, e.target.value)}
+      disabled={roleUpdating === user.id}
+      aria-label={`${user.name} 的角色`}
+      className="min-h-11 px-2 rounded-2xl text-xs font-medium cursor-pointer"
+      style={{
+        background: user.role === 'ADMIN' ? 'var(--admin-purple-bg)' : 'var(--accent-soft)',
+        color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent-deep)',
+        border: `1px solid ${user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent)'}`,
+      }}>
+      {/* 原生下拉的选项面板由操作系统绘制，必须显式给色：此前是深色后台的
+          #111118 + 浅字，在浅色后台里会变成"深底浅字"的孤岛。 */}
+      <option value="USER" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>USER</option>
+      <option value="ADMIN" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>ADMIN</option>
+    </select>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center flex-wrap gap-3">
@@ -248,7 +268,7 @@ export default function AdminUsers() {
               {pendingCount} 位待审核{pendingOnly ? ' · 已筛选' : ''}
             </button>
           )}
-          <div className="relative w-56">
+          <div className="relative w-full sm:w-56">
             <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2" style={adminTextMuted} />
             <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="搜索姓名、邮箱、公司..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
           </div>
@@ -288,6 +308,7 @@ export default function AdminUsers() {
           </div>
         ) : (
         <>
+        <AdminWide>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -306,23 +327,7 @@ export default function AdminUsers() {
                   <td className="py-3 px-4 text-sm" style={adminTextSecondary}>{user.email}</td>
                   <td className="py-3 px-4 text-sm" style={adminTextSecondary}>{user.company || '-'}</td>
                   <td className="py-3 px-4 text-sm" style={adminTextSecondary}>{user.country || '-'}</td>
-                  <td className="py-3 px-4">
-                    <select
-                      value={user.role || 'USER'}
-                      onChange={e => changeRole(user, e.target.value)}
-                      disabled={roleUpdating === user.id}
-                      className="px-2 py-1 rounded-2xl text-xs font-medium cursor-pointer"
-                      style={{
-                        background: user.role === 'ADMIN' ? 'var(--admin-purple-bg)' : 'var(--accent-soft)',
-                        color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent-deep)',
-                        border: `1px solid ${user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent)'}`,
-                      }}>
-                      {/* 原生下拉的选项面板由操作系统绘制，必须显式给色：此前是深色后台的
-                          #111118 + 浅字，在浅色后台里会变成"深底浅字"的孤岛。 */}
-                      <option value="USER" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>USER</option>
-                      <option value="ADMIN" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>ADMIN</option>
-                    </select>
-                  </td>
+                  <td className="py-3 px-4">{roleSelect(user)}</td>
                   <td className="py-3 px-4">
                     <button
                       onClick={() => toggleStatus(user)}
@@ -366,6 +371,49 @@ export default function AdminUsers() {
             </tbody>
           </table>
         </div>
+        </AdminWide>
+        <AdminNarrow>
+          {users.length === 0 ? (
+            <li className="px-4 py-16 text-center text-sm" style={adminTextMuted}>
+              {debouncedSearch
+                ? `没有匹配「${debouncedSearch}」的${pendingOnly ? '待审核' : ''}用户`
+                : pendingOnly ? '没有待审核用户' : '暂无注册用户'}
+            </li>
+          ) : users.map(user => (
+            <AdminRecordCard
+              key={user.id}
+              title={user.name}
+              subtitle={user.email}
+              badge={(
+                <button
+                  type="button"
+                  onClick={() => toggleStatus(user)}
+                  disabled={statusUpdating === user.id}
+                  className="rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer disabled:opacity-50"
+                  style={user.enabled ? adminSuccessStyle : adminErrorStyle}>
+                  {user.enabled ? '已启用' : '待审核'}
+                </button>
+              )}
+              fields={[
+                { label: '公司', value: user.company || '-' },
+                { label: '国家', value: user.country || '-' },
+                { label: '注册时间', value: user.createdAt ? new Date(user.createdAt).toLocaleDateString('zh-CN') : '-' },
+              ]}
+              actions={<>
+                {roleSelect(user)}
+                <button type="button" onClick={() => openResetDialog(user)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--accent-deep)' }}>重置密码</button>
+                <button
+                  type="button"
+                  onClick={() => toggleStatus(user)}
+                  disabled={statusUpdating === user.id}
+                  className={`${adminCardActionClass} disabled:opacity-50`}
+                  style={{ background: 'var(--admin-bg-hover)', color: user.enabled ? 'var(--danger)' : 'var(--success)' }}>
+                  {user.enabled ? '禁用' : '启用'}
+                </button>
+              </>}
+            />
+          ))}
+        </AdminNarrow>
         {totalPages > 1 && (
           <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
             <span className="text-sm" style={adminTextMuted}>第 {page + 1}/{totalPages} 页</span>
