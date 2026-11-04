@@ -231,9 +231,9 @@ export default function ProductsClient({
           <Image src="/assets/images/products/engineering-solution-scene.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={85} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
-          <h1 className="text-4xl font-semibold tracking-tight text-white md:text-5xl">{t('products.title')}</h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-300 md:text-base">{t('products.metaDescription')}</p>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <h1 className="text-h1 text-white">{t('products.title')}</h1>
+          <p className="mt-4 max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('products.metaDescription')}</p>
         </div>
       </section>
 
@@ -245,7 +245,7 @@ export default function ProductsClient({
           {/* 类目 chips（来自 GET /api/product-categories）*/}
           {categoryChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.category')}>
-              <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
+              <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
               <Link href={hrefFor({ category: null })} aria-current={activeCategory === null ? 'true' : undefined} className={`${chipBase} ${activeCategory === null ? chipOn : chipOff}`}>
                 {t('products.allProducts')}
               </Link>
@@ -283,7 +283,7 @@ export default function ProductsClient({
               {/* 结构系列 chips（来自 GET /api/series）*/}
               {seriesChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
-                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.filterSeriesLabel')}</span>
+                  <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.filterSeriesLabel')}</span>
                   <Link href={hrefFor({ series: null })} aria-current={activeSeries === null ? 'true' : undefined} className={`${chipBase} ${activeSeries === null ? chipOn : chipOff}`}>
                     {t('products.allProducts')}
                   </Link>
@@ -298,7 +298,7 @@ export default function ProductsClient({
               {/* 风格系列 chips（来自 GET /api/product-styles）*/}
               {styleChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.style')}>
-                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.style')}</span>
+                  <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.style')}</span>
                   <Link href={hrefFor({ style: null })} aria-current={activeStyle === null ? 'true' : undefined} className={`${chipBase} ${activeStyle === null ? chipOn : chipOff}`}>
                     {t('products.allProducts')}
                   </Link>
@@ -313,7 +313,7 @@ export default function ProductsClient({
               {/* 材质 chips（多选；值用后端材质码，不是显示名）*/}
               {materialChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.material')}>
-                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
+                  <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.material')}</span>
                   <Link href={hrefFor({ material: null })} aria-current={activeMaterial.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeMaterial.length === 0 ? chipOn : chipOff}`}>
                     {t('products.allProducts')}
                   </Link>
@@ -328,7 +328,7 @@ export default function ProductsClient({
               {/* 表面处理 chips（多选）*/}
               {finishChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.finish')}>
-                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.finish')}</span>
+                  <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.finish')}</span>
                   <Link href={hrefFor({ finish: null })} aria-current={activeFinish.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeFinish.length === 0 ? chipOn : chipOff}`}>
                     {t('products.allProducts')}
                   </Link>
@@ -343,7 +343,7 @@ export default function ProductsClient({
               {/* 安装方式 chips（多选）*/}
               {installChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('productDetail.installation')}>
-                  <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.installation')}</span>
+                  <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.installation')}</span>
                   <Link href={hrefFor({ install: null })} aria-current={activeInstall.length === 0 ? 'true' : undefined} className={`${chipBase} ${activeInstall.length === 0 ? chipOn : chipOff}`}>
                     {t('products.allProducts')}
                   </Link>
@@ -357,7 +357,7 @@ export default function ProductsClient({
 
               {/* 尺寸区间（mm，按变体长度）*/}
               <form onSubmit={submitSize} className="flex flex-wrap items-center gap-2" aria-label={t('products.sizeRangeLabel')}>
-                <span className="me-1 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.sizeRangeLabel')}</span>
+                <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.sizeRangeLabel')}</span>
                 <input
                   key={`sizeMin-${activeSizeMin ?? ''}`}
                   name="sizeMin"
@@ -387,19 +387,19 @@ export default function ProductsClient({
       </section>
 
       {/* 产品竖卡网格：手机 1 列、窄屏 2 列、桌面 3 列（样卡 v4）。横卡再排多列会把图和文案挤在一起。 */}
-      <section className="bg-white py-20">
+      <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           {/* 标题行：左标题，右侧"搜索 + 显示 X/Y 款 + 排序"。
               搜索框**不受 `products.length > 0` 约束**：搜不到结果时用户正是要靠它改词，
               与"显示 X/Y 款"一起藏起来会让人只能改地址栏才能恢复。 */}
           <div className="mb-8 flex flex-col gap-4 border-b border-zinc-100 pb-6 lg:flex-row lg:items-end lg:justify-between">
-            <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{t('products.heading')}</h2>
+            <h2 className="text-h2 md:text-h2-lg text-zinc-900">{t('products.heading')}</h2>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
               {/* 搜索。图标与 placeholder 取 zinc-500 而非 zinc-400：两者都压在 `bg-white` 的输入框上，
                   zinc-400 落白底只有 2.56:1（低于 WCAG AA 文本 4.5:1）。v2.15 修 DownloadClient
                   同类问题时漏了这一处，现由 lib/design.test.ts 的「浅底不用 zinc-400」守卫兜住。 */}
               <form role="search" onSubmit={submitSearch} className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                <label htmlFor="products-search" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+                <label htmlFor="products-search" className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
                   {t('products.searchLabel')}
                 </label>
                 <div className="relative flex-1">
@@ -425,7 +425,7 @@ export default function ProductsClient({
                     })}
                   </p>
                   <div className="flex items-center gap-2">
-                    <label htmlFor="products-sort" className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">
+                    <label htmlFor="products-sort" className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
                       {t('products.sortLabel')}
                     </label>
                     <select
@@ -562,7 +562,7 @@ export default function ProductsClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-24">
+      <section className="bg-zinc-50 py-section">
         <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('home.contactCTA.title')}</h2>
           <p className="mb-8 text-zinc-600">{t('home.contactCTA.subtitle')}</p>

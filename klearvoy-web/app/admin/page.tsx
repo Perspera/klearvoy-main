@@ -251,8 +251,8 @@ export default function AdminDashboard() {
       {/* Header — left-aligned, asymmetric */}
       <div className="flex items-end justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-widest" style={{ color: 'var(--admin-text-muted)' }}>概览</p>
-          <h1 className="text-2xl font-semibold tracking-tight mt-1" style={{ color: 'var(--admin-text)' }}>
+          <p className="text-caption font-medium uppercase tracking-widest" style={{ color: 'var(--admin-text-muted)' }}>概览</p>
+          <h1 className="text-h3 font-semibold mt-1" style={{ color: 'var(--admin-text)' }}>
             欢迎回来{user?.name ? `，${user.name}` : ''}
           </h1>
         </div>

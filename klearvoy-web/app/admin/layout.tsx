@@ -73,7 +73,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </header>
 
           {/* Page content */}
-          <main className="flex-1 p-4 md:p-6 lg:p-8 animate-pageEnter max-w-[1440px] w-full">
+          <main className="flex-1 p-shell lg:p-shell-lg animate-pageEnter max-w-[1440px] w-full">
             {children}
           </main>
         </div>

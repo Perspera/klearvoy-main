@@ -59,8 +59,8 @@ export default function AdminLogs() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold" style={adminText}>操作日志</h1>
-        <p className="text-sm mt-0.5" style={adminTextSecondary}>查看管理员操作记录和审计追踪</p>
+        <h1 className="text-h3 font-bold" style={adminText}>操作日志</h1>
+        <p className="text-body-sm mt-1" style={adminTextSecondary}>查看管理员操作记录和审计追踪</p>
       </div>
 
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}

@@ -118,15 +118,15 @@ export default function NewsClient({
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-24 lg:px-8">
-          <h1 className="mb-4 text-4xl font-semibold tracking-tight text-white md:text-5xl">{t('news.title')}</h1>
-          <p className="max-w-2xl text-sm leading-relaxed text-zinc-300 md:text-base">{t('news.heroSubtitle')}</p>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <h1 className="mb-4 text-h1 text-white">{t('news.title')}</h1>
+          <p className="max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('news.heroSubtitle')}</p>
         </div>
       </section>
 
       {/* Featured：第 1 页 + 未筛选时渲染整块 */}
       {featured && (
-        <section className="bg-white py-16">
+        <section className="bg-white py-block">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <article className="group relative overflow-hidden rounded-2xl border border-zinc-100 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
               {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
@@ -162,7 +162,7 @@ export default function NewsClient({
                     {renderBadge(featured)}
                     {renderDate(featured)}
                   </div>
-                  <h2 className="mb-4 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{articleTitle(featured, lang)}</h2>
+                  <h2 className="mb-4 text-h2 md:text-h2-lg text-zinc-900">{articleTitle(featured, lang)}</h2>
                   <p className="mb-6 leading-relaxed text-zinc-600 line-clamp-3">{articleSummary(featured, lang)}</p>
                   <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700">
                     {t('news.readFullArticle')}
@@ -214,7 +214,7 @@ export default function NewsClient({
       )}
 
       {/* 列表 */}
-      <section className="bg-white py-20">
+      <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
             {hasArticles && (
@@ -222,7 +222,7 @@ export default function NewsClient({
                 {t('news.articleCount', { count: formatCount(totalElements, lang) })}
               </p>
             )}
-            <h2 id="news-list-title" className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">
+            <h2 id="news-list-title" className="text-h2 md:text-h2-lg text-zinc-900">
               {t('news.heading')}
             </h2>
           </div>
@@ -331,7 +331,7 @@ export default function NewsClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-24">
+      <section className="bg-zinc-50 py-section">
         <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
           <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('news.ctaTitle')}</h2>
           <p className="mb-8 text-zinc-600">{t('news.ctaDescription')}</p>
