@@ -38,10 +38,10 @@ jobs:
   # @SpringBootTest 的 @TestPropertySource），所以迁移 SQL 在单测里不跑
   # —— 真实 MySQL 上「迁移跑得通、且跑完与实体一致」只在本 job 有自动化证据。而漂移只会在
   # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
-  # 跑 `scripts/verify-migrations.sh`：空库建全仓库里的 V1~V24
-  # （V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id，
-  # V24 删冗余索引并改两处外键）
-  # + `ddl-auto=validate`。V25 未纳入 db/migration/。
+  # 跑 `scripts/verify-migrations.sh`：空库建全仓库里的全部 `V*__*.sql`（当前 25 个；
+  # 脚本按目录扫描、不维护版本清单，新增迁移无需在此登记）+ `ddl-auto=validate`。
+  # 例如 V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id，
+  # V24 删冗余索引并改两处外键，V25 给 contacts 加 version。
   #
   # 这是「每次新增 `V{n}__*.sql` 都重跑 R2」那条维护口径的自动化落点（手顺 §四）。
   # 脚本自带防空转下限（扫不到迁移即拒绝通过）与退出码，**不是永远绿的空转 job**。
@@ -84,6 +84,14 @@ jobs:
       - name: 空库建全 + validate
         env:
           MVN: mvn
+          # 应用启动期 JwtUtils#validateSecret()（37d33d9 起）会拒绝空密钥，脚本真起应用，
+          # 故必须注入一份 ≥32 字节的 CI 专用 dummy。**仅用于让 CI 起得来，绝不可用于生产**，
+          # 也不是任何真实 secret。脚本不清理环境，mvn 子进程会原样继承，Spring 的
+          # `${JWT_SECRET:}` 因此能取到。
+          JWT_SECRET: ci-only-dummy-jwt-secret-0123456789-abcdefghijklmn
+          # 其余启动期校验在 verify profile 下均不触发，无需再注入：translation.enabled
+          # 默认 false；OSS 未配置只 WARN；ADMIN_EMAIL/ADMIN_PASSWORD 未设置则跳过初始化；
+          # OSS 凭据、dev profile、ddl-auto 三个守卫要么仅 prod、要么需显式开启。
           MYSQL_HOST: 127.0.0.1
           MYSQL_PORT: '3306'
           MYSQL_USER: root
