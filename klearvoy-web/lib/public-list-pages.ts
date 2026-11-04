@@ -27,22 +27,3 @@ export async function collectPublicPages<T>(
   }
   return out;
 }
-
-type PagedContent<T> = { content?: T[] | null };
-
-/**
- * 系列落地页的产品列表：`GET /api/products?seriesId=`。
- *
- * 页码和页大小走 {@link collectPublicPages}，不把未收敛的 size 发给后端。
- */
-export async function loadSeriesProducts<T>(
-  seriesId: number,
-  fetchJson: (path: string) => Promise<PagedContent<T> | null>,
-): Promise<T[]> {
-  return collectPublicPages(async (page, size) => {
-    const data = await fetchJson(
-      `/api/products?seriesId=${seriesId}&page=${page}&size=${size}`,
-    );
-    return Array.isArray(data?.content) ? data.content : null;
-  });
-}
