@@ -2,6 +2,7 @@ package com.klearvoy.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.Material;
@@ -283,6 +284,29 @@ class ProductPaginationStabilityIntegrationTest {
         assertEquals(99, data.path("number").asInt());
         assertEquals(PRODUCT_COUNT, data.path("totalElements").asLong());
         assertEquals(3, data.path("totalPages").asInt());
+    }
+
+    @Test
+    @DisplayName("公开列表：page=Integer.MAX_VALUE 夹到 MAX_PAGE，查询不因 offset 溢出变成 500")
+    void hugePageIsClampedInsteadOfOverflowingOffset() {
+        JsonNode data = queryPage(Integer.MAX_VALUE, Integer.MAX_VALUE);
+
+        assertEquals(QueryGuard.MAX_PAGE, data.path("number").asInt(),
+                "极大页号必须落到 QueryGuard.MAX_PAGE，不能原样透传");
+        assertEquals(QueryGuard.MAX_SIZE, data.path("size").asInt());
+        assertEquals(0, data.path("content").size(), "夹紧后的页仍远在这 7 条之后，应是空页");
+        assertEquals(PRODUCT_COUNT, data.path("totalElements").asLong());
+    }
+
+    @Test
+    @DisplayName("公开列表：页号刚好等于 MAX_PAGE 时保持，不再往下收")
+    void pageAtCapIsKept() {
+        JsonNode data = queryPage(QueryGuard.MAX_PAGE, PAGE_SIZE);
+
+        assertEquals(QueryGuard.MAX_PAGE, data.path("number").asInt());
+        assertEquals(PAGE_SIZE, data.path("size").asInt());
+        assertEquals(0, data.path("content").size());
+        assertEquals(PRODUCT_COUNT, data.path("totalElements").asLong());
     }
 
     @Test
