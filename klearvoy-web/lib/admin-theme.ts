@@ -1,10 +1,23 @@
 import type { CSSProperties } from 'react';
+import { CELADON_INK } from './design';
 
 /** Admin dark theme shared style constants — use instead of repeating inline styles */
 
 export const adminText: CSSProperties = { color: 'var(--admin-text)' };
 export const adminTextSecondary: CSSProperties = { color: 'var(--admin-text-secondary)' };
 export const adminTextMuted: CSSProperties = { color: 'var(--admin-text-muted)' };
+
+/** 必填星号与单行错误字。浅粉底上不要再写 #fca5a5 / #f87171。 */
+export const adminDangerText: CSSProperties = { color: 'var(--danger)' };
+
+/**
+ * 浅色后台的 `<option>`。原生下拉面板会画出这里的底色；
+ * 深底 #111118 会在浅色后台里变成一块孤岛。
+ */
+export const adminOptionStyle: CSSProperties = {
+  background: 'var(--surface-raised)',
+  color: 'var(--ink)',
+};
 
 export const adminInputStyle: CSSProperties = {
   background: 'var(--admin-bg-hover)',
@@ -18,19 +31,19 @@ export const adminInputStyle: CSSProperties = {
  * ⚠️ 这两个值此前是深色后台的**浅色字**（`#fca5a5` / `#6ee7b7`）。后台在 2026-09 的
  * 设计统一批里改成了浅色系（`--admin-bg: #f9fafb`），浅色字落到浅底上只剩
  * **1.66:1 / 1.39:1** —— 低于 WCAG AA 文本 4.5:1 一倍以上，等于把错误信息藏起来。
- * 现在换成同色相的深色档：错误 `#b91c1c` = 5.66:1，成功 `#047857` = 4.99:1。
+ * 现在与样卡对齐：错误 `#B42318` 落在 `#FEE4E2` 上约 5.45:1，成功 `#067647` 落在 `#DCFAE6` 上约 5.11:1。
  *
  * 判据是实测的计算对比度，不是观感——这类"深色主题改浅色后遗留的浅色字"肉眼很容易
  * 被当成"设计如此"，只有把数字算出来才知道它其实看不见。
  */
 export const adminErrorStyle: CSSProperties = {
-  background: 'rgba(239,68,68,0.1)',
-  border: '1px solid rgba(239,68,68,0.2)',
-  color: '#b91c1c',
+  background: CELADON_INK.dangerSoft,
+  border: `1px solid ${CELADON_INK.danger}`,
+  color: CELADON_INK.danger,
 };
 
 export const adminSuccessStyle: CSSProperties = {
-  background: 'rgba(16,185,129,0.1)',
-  border: '1px solid rgba(16,185,129,0.2)',
-  color: '#047857',
+  background: CELADON_INK.successSoft,
+  border: `1px solid ${CELADON_INK.success}`,
+  color: CELADON_INK.success,
 };

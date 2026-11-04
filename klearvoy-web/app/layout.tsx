@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
-import { Inter } from 'next/font/google';
+import { Inter, Noto_Sans_SC, Sora } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import { loadLocale } from '../i18n/loadLocale';
@@ -11,16 +11,31 @@ import { JsonLdScript } from '../components/JsonLd';
 import { resolveLang, isRtl } from '../lib/lang';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
-// 此前 --font-sans 声明了 Inter 却从未真正加载（全仓无 next/font/@font-face，preconnect 是
-// 死代码），全站实际渲染 Segoe UI/系统字体（OP-30）。next/font 自托管：无第三方请求、
-// 无布局抖动，构建期内联 font-display 与本地回退度量。
+// 青砚 · Celadon Ink：Sora 负责展示与 UI，Noto Sans SC 负责正文与中文。
+// next/font 自托管，构建期下载，运行时不再请求字体服务。
+// Inter 仍加载：Sora 没有西里尔，Noto Sans SC 没有阿语/希伯来语，ru/uk/sr/ar/he 靠它回退。
+const sora = Sora({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-sora',
+  display: 'swap',
+});
+
+const notoSansSC = Noto_Sans_SC({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-noto-sc',
+  display: 'swap',
+  // 中文切片很大，避免和 Sora 抢首屏预加载；缺字时先落到后面的字体栈。
+  preload: false,
+  adjustFontFallback: false,
+});
+
 const inter = Inter({
-  // 站点实际支持 10 种语言（i18n/locales）。拉丁基本集之外，pl 需要 latin-ext，
-  // ru / uk / sr 需要 cyrillic；不加载这两组，这些语言的正文会整段掉到系统字体。
-  // zh / ar / he 的字符不在 Inter 的覆盖范围内，继续走系统回退字体（加子集也覆盖不到）。
   subsets: ['latin', 'latin-ext', 'cyrillic'],
   variable: '--font-inter',
   display: 'swap',
+  preload: false,
 });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
@@ -31,8 +46,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 5,
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
-    { media: '(prefers-color-scheme: dark)', color: '#171717' },
+    { media: '(prefers-color-scheme: light)', color: '#F3F6F8' },
+    { media: '(prefers-color-scheme: dark)', color: '#12161A' },
   ],
 };
 
@@ -144,7 +159,7 @@ export const metadata: Metadata = {
     'apple-mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-status-bar-style': 'black-translucent',
     'apple-mobile-web-app-title': 'Klearvoy',
-    'msapplication-TileColor': '#C4A484',
+    'msapplication-TileColor': '#4F7F72',
     // OP-55：msapplication-config 引用的 /browserconfig.xml 在 public/ 不存在（404），已移除
   },
 };
@@ -162,7 +177,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // dir 属性（OP-29）：ar/he 用户此前看到的是 LTR 布局下的 RTL 文字。
     // SSR 按 cookie 输出，客户端切换由 Providers 的 languageChanged 监听同步。
-    <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={inter.variable} suppressHydrationWarning>
+    <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={`${sora.variable} ${notoSansSC.variable} ${inter.variable}`} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
         {/* OP-39：GA 注入改由 CookieConsent 同意门控（此前页面加载即注入、无同意机制） */}

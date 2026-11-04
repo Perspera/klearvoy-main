@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { apiClient, type SettingItem } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
-import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminInputStyle, adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 
 const GROUP_LABELS: Record<string, string> = {
   SITE: '网站信息',
@@ -157,7 +157,7 @@ export default function AdminSettings() {
               onClick={() => updateField(item.key, value === 'true' ? 'false' : 'true')}
               className="relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer flex-shrink-0"
               style={{
-                background: value === 'true' ? '#10b981' : '#d1d5db',
+                background: value === 'true' ? 'var(--success)' : 'var(--border)',
               }}>
               <span
                 className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200"
@@ -210,7 +210,7 @@ export default function AdminSettings() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={adminText}>系统设置</h1>
-        <p className="text-sm mt-0.5" style={adminTextMuted}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
+        <p className="text-sm mt-0.5" style={adminTextSecondary}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
       </div>
 
       {successMsg && (
@@ -219,7 +219,7 @@ export default function AdminSettings() {
         </div>
       )}
       {error && (
-        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>
+        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>
           {error}
           <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
@@ -269,15 +269,15 @@ export default function AdminSettings() {
                         只读
                       </span>
                     ) : editing[item.key] !== item.value && (
-                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#d97706' }}>
+                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
                         已修改
                       </span>
                     )}
                   </div>
                   {readOnlyNote ? (
-                    <p id={`${inputId}-note`} className="text-xs mb-2" style={adminTextMuted}>{readOnlyNote}</p>
+                    <p id={`${inputId}-note`} className="text-xs mb-2" style={adminTextSecondary}>{readOnlyNote}</p>
                   ) : item.description && (
-                    <p className="text-xs mb-2" style={adminTextMuted}>{item.description}</p>
+                    <p className="text-xs mb-2" style={adminTextSecondary}>{item.description}</p>
                   )}
                   {renderField(item)}
                 </div>
@@ -299,7 +299,7 @@ export default function AdminSettings() {
               onClick={handleSave}
               disabled={saving}
               className="px-6 py-2.5 text-sm font-medium rounded-2xl text-white active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-              style={{ background: '#18181b' }}>
+              style={{ background: 'var(--ink)' }}>
               {saving ? '保存中...' : '保存设置'}
             </button>
           </div>

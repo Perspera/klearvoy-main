@@ -15,7 +15,7 @@ import {
   validate as validateNews,
   type NewsForm,
 } from '@/lib/news-form-mapping';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { adminText, adminTextSecondary } from '@/lib/admin-theme';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -174,34 +174,34 @@ export default function AdminNews() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '新闻管理'}</h1><p className="text-sm mt-0.5" style={adminTextMuted}>{showDeleted ? '已删除的新闻可以恢复。' : '管理新闻动态文章'}</p></div>
+        <div><h1 className="text-2xl font-bold" style={adminText}>{showDeleted ? '已删除' : '新闻管理'}</h1><p className="text-sm mt-0.5" style={adminTextSecondary}>{showDeleted ? '已删除的新闻可以恢复。' : '管理新闻动态文章'}</p></div>
         <div className="flex items-center gap-3">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
           ) : (
             <>
               <button type="button" onClick={openDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>已删除</button>
-              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>新建新闻</button>
+              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>新建新闻</button>
             </>
           )}
         </div>
       </div>
 
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       <div className="admin-card overflow-hidden">
         {pending ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
          news.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{showDeleted ? '已删除是空的' : '暂无新闻，点击“新建新闻”创建'}</p> :
         <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-          {['标题','分类','精选','状态','排序','发布时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+          {['标题','分类','精选','状态','排序','发布时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
         </tr></thead>
         <tbody>{news.map(n => (
           <tr key={n.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
             <td className="py-2.5 px-3 text-sm font-medium" style={s}>{translationEntry(n.translations, 'zh')?.title || ''}</td>
             <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{CAT_LABELS[n.category] || n.category}</span></td>
-            <td className="py-2.5 px-3">{n.featured ? <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'rgba(245,158,11,0.08)', color: '#d97706' }}>精选</span> : <span className="text-xs" style={sm}>-</span>}</td>
-            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={n.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: '#059669' } : { background: 'rgba(156,163,175,0.15)', color: '#6b7280' }}>{n.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
+            <td className="py-2.5 px-3">{n.featured ? <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>精选</span> : <span className="text-xs" style={sm}>-</span>}</td>
+            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={n.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: 'var(--success)' } : { background: 'var(--border-soft)', color: 'var(--slate)' }}>{n.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
             <td className="py-2.5 px-3 text-xs" style={adminTextSecondary}>{n.sortOrder}</td>
             <td className="py-2.5 px-3 text-xs" style={sm}>{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}</td>
             <td className="py-2.5 px-3"><div className="flex gap-1">
@@ -210,7 +210,7 @@ export default function AdminNews() {
               ) : (
                 <>
                   <button onClick={() => openEdit(n)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button>
-                  <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
+                  <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button>
                 </>
               )}
             </div></td>
@@ -225,7 +225,7 @@ export default function AdminNews() {
         onClose={() => setShowDeleteConfirm(null)}
         footer={<>
           <button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button>
+          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button>
         </>}>
         <p className="text-sm" style={{ color: 'var(--admin-text-secondary)' }}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
       </AdminDialog>
@@ -240,7 +240,7 @@ export default function AdminNews() {
           panelClassName="max-w-4xl"
           footer={<>
             <button type="button" onClick={closeForm} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: '#18181b' }}>{saving ? '保存中...' : '保存'}</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: 'var(--ink)' }}>{saving ? '保存中...' : '保存'}</button>
           </>}>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div><label className={fieldLabel} style={sm}>分类</label><select value={editing.category} onChange={e => setEditing({ ...editing, category: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>

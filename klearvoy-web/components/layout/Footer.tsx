@@ -60,17 +60,15 @@ const Footer: React.FC = () => {
             <p className="text-zinc-400 leading-relaxed mb-6">
               {t('footer.description')}
             </p>
-            {/* hover 到黄铜时必须同时把图标转成深色：页脚是 text-white，图标用 currentColor，
-                白图标落在 --accent (#C4A484) 上只有 2.34:1，低于非文本对比度要求的 3:1。
-                加 hover:text-zinc-900 后是 7.58:1。 */}
-            <div className="flex space-x-4">
-              <a href="mailto:info@klearvoy.com" aria-label="Email" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-zinc-900 transition-colors duration-300 cursor-pointer">
+            {/* 青瓷填充上白字约 4.55:1；zinc-900 落在 #4F7F72 上只有 3.89:1。 */}
+            <div className="flex gap-4">
+              <a href="mailto:info@klearvoy.com" aria-label="Email" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
                 <Envelope size={20} />
               </a>
-              <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-zinc-900 transition-colors duration-300 cursor-pointer">
+              <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
                 <WhatsappLogo size={20} />
               </a>
-              <a href="https://www.linkedin.com/company/klearvoy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-zinc-900 transition-colors duration-300 cursor-pointer">
+              <a href="https://www.linkedin.com/company/klearvoy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
                 <LinkedinLogo size={20} />
               </a>
             </div>
@@ -83,7 +81,7 @@ const Footer: React.FC = () => {
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer text-sm"
+                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-sm"
                   >
                     {link.name}
                   </Link>
@@ -99,7 +97,7 @@ const Footer: React.FC = () => {
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer text-sm"
+                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-sm"
                   >
                     {link.name}
                   </Link>
@@ -112,15 +110,15 @@ const Footer: React.FC = () => {
             <h2 className="text-sm font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.contactInfo').toUpperCase()}</h2>
             <ul className="space-y-4 text-sm text-zinc-400">
               <li className="flex items-start gap-3">
-                <MapPin size={20} className="text-accent mt-0.5 flex-shrink-0" />
+                <MapPin size={20} className="text-accent-soft mt-0.5 flex-shrink-0" />
                 <span>Block B, No.168, Yihe Industrial Zone, Lishui Town, Nanhai District, Foshan</span>
               </li>
               <li className="flex items-center gap-3">
-                <Phone size={20} className="text-accent flex-shrink-0" />
+                <Phone size={20} className="text-accent-soft flex-shrink-0" />
                 <span className="text-white">+86 198 7859 9413</span>
               </li>
               <li className="flex items-center gap-3">
-                <Envelope size={20} className="text-accent flex-shrink-0" />
+                <Envelope size={20} className="text-accent-soft flex-shrink-0" />
                 <span>info@klearvoy.com</span>
               </li>
             </ul>
@@ -130,14 +128,14 @@ const Footer: React.FC = () => {
         <div className="border-t border-zinc-800 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-sm text-zinc-500">{t('footer.copyright')}</p>
           <div className="flex items-center gap-6">
-            <Link href="/download" className="text-sm text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer">
+            <Link href="/download" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.downloads')}
             </Link>
-            <Link href="/contact" className="text-sm text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer">
+            <Link href="/contact" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.contact')}
             </Link>
             {/* OP-39：privacyPolicy 此前是无链接的死 <span>——隐私政策页 /privacy 现已存在 */}
-            <Link href="/privacy" className="text-sm text-zinc-400 hover:text-accent transition-colors duration-300 cursor-pointer">
+            <Link href="/privacy" className="text-sm text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.privacyPolicy')}
             </Link>
           </div>

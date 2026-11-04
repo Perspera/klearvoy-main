@@ -131,7 +131,7 @@ export default function AdminFiles() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold" style={adminText}>文件库</h1>
-        <p className="text-sm mt-0.5" style={adminTextMuted}>浏览和管理所有上传的文件</p>
+        <p className="text-sm mt-0.5" style={adminTextSecondary}>浏览和管理所有上传的文件</p>
       </div>
 
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
@@ -210,7 +210,7 @@ export default function AdminFiles() {
         ) : (
           /* List view */
           <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-            {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextMuted}>{h}</th>)}
+            {['预览','文件名','类型','大小','业务类型','上传者','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
           </tr></thead>
           <tbody>{files.map(f => {
             const tg = getTypeGroup(f.fileType);
@@ -231,7 +231,7 @@ export default function AdminFiles() {
               <td className="py-2 px-3 text-xs whitespace-nowrap" style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
               <td className="py-2 px-3"><div className="flex gap-1">
                 {renderDownloadAction(f, 'px-2 py-1 text-xs rounded-2xl cursor-pointer text-[var(--admin-text-muted)]', f.sensitive ? '获取链接' : '下载')}
-                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]">删除</button>
+                <button onClick={() => handleDelete(f)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button>
               </div></td>
             </tr>
           );})}</tbody></table></div>

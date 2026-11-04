@@ -199,11 +199,11 @@ export default function AdminProducts() {
   return (
     <div className="space-y-6">
       {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       {/* Header */}
       <div className="flex justify-between items-center">
-        <div><h1 className="text-2xl font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-sm mt-0.5" style={sm}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
+        <div><h1 className="text-2xl font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-sm mt-0.5" style={ss}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
         <div className="flex items-center gap-3">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
@@ -211,7 +211,7 @@ export default function AdminProducts() {
             <>
               <button type="button" onClick={openDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>回收站</button>
               <button onClick={handleExport} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
-              <Link href="/admin/products/new" className="px-5 py-2.5 text-sm font-medium rounded-2xl text-white transition-all active:scale-[0.98] cursor-pointer" style={{ background: '#18181b' }}>添加产品</Link>
+              <Link href="/admin/products/new" className="px-5 py-2.5 text-sm font-medium rounded-2xl text-white transition-all active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>添加产品</Link>
             </>
           )}
         </div>
@@ -245,14 +245,14 @@ export default function AdminProducts() {
 
       {/* Batch bar */}
       {!showDeleted && selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={() => setShowBatchConfirm(true)} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
+        <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={() => setShowBatchConfirm(true)} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
       )}
 
       {/* Table */}
       <div className="admin-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={sm}>{h}</th>)}</tr></thead>
+            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={ss}>{h}</th>)}</tr></thead>
             <tbody>
               {products.length === 0 ? <tr><td colSpan={PRODUCT_TABLE_HEADERS.length + (showDeleted ? 0 : 1)} className="text-center py-20" style={sm}>{showDeleted ? '回收站是空的' : '暂无产品数据'}</td></tr> :
                 products.map(p => {
@@ -279,7 +279,7 @@ export default function AdminProducts() {
                         : (p.materialName || p.material || '-')}
                     </td>
                     <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === 'ACTIVE' || p.status === '正常' ? '' : ''}`} style={p.status === 'ACTIVE' || p.status === '正常' ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>{p.status || '正常'}</span></td>
-                    <td className="py-3 px-4"><div className="flex items-center gap-1">{showDeleted ? (<><button type="button" onClick={() => handleRestore(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button><button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>彻底清除</button></>) : (<><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[#ef4444] text-[var(--admin-text-muted)]"><Trash size={16} /></button></>)}</div></td>
+                    <td className="py-3 px-4"><div className="flex items-center gap-1">{showDeleted ? (<><button type="button" onClick={() => handleRestore(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button><button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>彻底清除</button></>) : (<><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]"><Trash size={16} /></button></>)}</div></td>
                   </tr>
                   );
                 })}
@@ -291,7 +291,7 @@ export default function AdminProducts() {
             <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页</span>
             <div className="flex items-center gap-1">
               <button onClick={() => handlePageChange(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
-              {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === page ? { background: '#18181b', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
+              {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === page ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
               <button onClick={() => handlePageChange(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
             </div>
           </div>
@@ -306,7 +306,7 @@ export default function AdminProducts() {
             <p className="text-sm mb-6" style={ss}>
               已选 {selectedIds.size} 个产品{offPageCount > 0 ? `，其中 ${offPageCount} 个不在当前页（跨页选择）` : '（均在当前页）'}。删除后进入回收站，可以恢复。
             </p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowBatchConfirm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={handleBatchDelete} disabled={batchDeleting} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: '#ef4444', color: '#fff' }}>{batchDeleting ? '删除中...' : '确认删除'}</button></div>
+            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowBatchConfirm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={handleBatchDelete} disabled={batchDeleting} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--danger)', color: '#fff' }}>{batchDeleting ? '删除中...' : '确认删除'}</button></div>
           </div>
         </div>
       )}
@@ -317,7 +317,7 @@ export default function AdminProducts() {
           <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-semibold mb-2" style={s}>确认删除</h3>
             <p className="text-sm mb-6" style={ss}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
-            <div className="flex justify-end gap-3"><button onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认删除</button></div>
+            <div className="flex justify-end gap-3"><button onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button></div>
           </div>
         </div>
       )}
@@ -327,7 +327,7 @@ export default function AdminProducts() {
           <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-semibold mb-2" style={s}>彻底清除</h3>
             <p className="text-sm mb-6" style={ss}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowPurgeConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: '#ef4444', color: '#fff' }}>确认清除</button></div>
+            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowPurgeConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认清除</button></div>
           </div>
         </div>
       )}
