@@ -31,7 +31,7 @@ V5__fix_products_status_type.sql ← 修正上一个脚本的类型问题
 - 描述用小写 + 下划线，说明"做了什么"，不要写 `update1` / `test`。
 
 > ⚠️ **上面 `V2 ~ V5` 是编造的示例（只为说明命名格式），不是仓库里真实的迁移脚本。**
-> 已进入 `db/migration/` 的真实脚本到 **`V1 ~ V24`**（当前最高；**V25 未纳入**）：`V2` 系列英名与 slug、`V3` 用户 token 版本、`V4` 字典种子、
+> 已进入 `db/migration/` 的真实脚本到 **`V1 ~ V25`**（当前最高）：`V2` 系列英名与 slug、`V3` 用户 token 版本、`V4` 字典种子、
 > `V5` 文件敏感标记、`V6` 乐观锁版本列、`V7` 建 4 张 `*_translations` 翻译表、
 > **`V8 ~ V11` 把产品/系列/新闻/案例的多语言字段搬进翻译表并删掉旧列（破坏性）**、
 > **`V12` 给三张内容表的默认排序列补索引**（架构评审 P0-3，纯加索引）、
@@ -39,9 +39,11 @@ V5__fix_products_status_type.sql ← 修正上一个脚本的类型问题
 > **`V22`** 软删除列、联系人回复人/回复时间、索引与 CHECK、一产品一封面，并建 `operation_logs_archive`、
 > **`V23`** 统一若干列为 `DATETIME(6)`、`featured` 改为 `TINYINT(1)`、显式 `utf8mb4_0900_ai_ci`、`products.creator_id`、
 > **`V24`** 删冗余索引并改两处外键（含 `DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行；上线需 `--allow-destructive`）。
-> **`V25`（删遗留列 / 改密码列名）故意未纳入**，草稿仍在 `deliverables/db-migration-V22-V25/`。
-> **新脚本的版本号一律取 `db/migration/` 里现有最大版本 + 1**——当前最大是 `V24`，所以下一个新脚本是 `V25` 或更高。
-> 别把 `deliverables/` 里的 V25 草稿当成已经在迁移目录里，也不要再另写一份同号的 V24。
+> **`V25`** 已入库，文件是 `V25__add_contact_version.sql`：只给 `contacts` 加 `version`，**不删列**。
+> **删 `products.material` / `image_path` / `image_paths`（及 `users.password` 改名）的草稿故意未纳入**，仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`。文件名里的 `V25` 是起草时的号，已经和已入库脚本撞号。`Product` 三个字段仍在。**不要执行这份草稿，不要把它复制进 `db/migration/`。**
+> `V22` / `V23` 已入库脚本的文件头仍写「破坏性变更在 V25（删列）」——那是起草时的句子。Flyway 校验和包含注释，**不要为了改这句去改已入库脚本**。
+> **新脚本的版本号一律取 `db/migration/` 里现有最大版本 + 1**——当前最大是 `V25`，所以下一个新脚本是 `V26` 或更高。
+> 别把 `deliverables/` 里的删列草稿当成已经在迁移目录里，也不要再另写一份同号的 V25。
 > 别照抄示例里的数字，那会和已存在的脚本重号（Flyway 会直接报重复版本）。
 >
 > ⚠️ **写 `DROP` / `DELETE` 类迁移前先读 §七**：这类迁移无法回滚，`deploy/release.sh` 会默认拒绝上线
@@ -255,3 +257,4 @@ ALTER TABLE `products` DROP COLUMN `status`;
 | v1.2 | 2026-10-06 | 「配套文档」去掉已删除的《Flyway-迁移准备报告》，改指《Flyway 现网核验与 ddl-auto 切换手顺》§2.3.1（接入前基线演练结论）。 |
 | v1.3 | 2026-10-09 | 新增 **§七 破坏性迁移：拆成 expand-contract 两次发布**（OP-133）：三层回滚能力对照表（后端 `.prev`+3 槽位 / 前端 `.next.bak`+3 槽位 / DB 只有 `KEEP_BACKUPS=10` 份 dump）、两次发布的分法、现场拦截信息长什么样、`V8`~`V11`+`V21` 属既成事实不再当待办、拆分模板示例（`V22` 扩 / `V27` 缩）。另修 §四 执行流程里的 `mvn` → **`./mvnw`**（本项目用仓库自带 Maven Wrapper，原写法与本仓现状不符）。 |
 | v1.4 | 2026-10-31 | **命名节的真实脚本范围改到 `V1 ~ V24`。** 下一个新脚本从 `V25` 起。`V25` 删列草稿仍在 `deliverables/db-migration-V22-V25/`，没有进 `db/migration/`。 |
+| v1.5 | 2026-11-04 | **命名节改到 `V1 ~ V25`。** 已入库的 V25 是 `add_contact_version`，不是删列。删列草稿仍在 deliverables，文件名撞号，下一个新脚本从 `V26` 起。v1.4 写「下一个从 V25 起」是当天的事实，不回改。 |

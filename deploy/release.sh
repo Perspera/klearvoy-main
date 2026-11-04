@@ -1359,15 +1359,18 @@ cmd_verify() {
   #    它出现在「核验」段，是给人看的记录，不是门禁。
   # ⚠️ 别把期望值写成硬编码的「业务表 N 张」——**它会随遗留资产而错**（2026-09-24 踩过：
   #    原注释写"期望 17"，线上恒打印 16，看着像异常、其实正常）⇒ 只报当次实测值、别跨机对比。
-  #    口径（仓库脚本 V1~V24）：@Entity 仍是 27 个；V22 另建无实体的 operation_logs_archive，
-  #    全量空库 28 张业务表 + 1 记账 = 29。V24 不新增表。2026-10-05 现网读数是 27+1=28（停在 V21）。
+  #    口径（仓库脚本 V1~V25）：@Entity 仍是 27 个；V22 另建无实体的 operation_logs_archive，
+  #    全量空库 28 张业务表 + 1 记账 = 29。V24 / V25 都不新增表（V25 只给 contacts 加 version）。
+  #    删 products.material / image_path / image_paths 的草稿未进 migration，不要执行。
+  #    2026-10-05 现网读数是 27+1=28（停在 V21）。
   #    product_images 自 V14（2026-09-30）起有意复活。打印值以本次查询为准，不是期望值。
   tables="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}';" 2>/dev/null || true)"
   biz="$(db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' AND table_name <> 'flyway_schema_history';" 2>/dev/null || true)"
   log "  ${DB_NAME} 表数：${biz:-未知} 张业务表 + 1 张记账表（flyway_schema_history），合计 ${tables:-未知}"
   log "    （本值 = **当次实测**。product_images 自 V14 起有意复活，V13/V14 部署后线上与本地表数一致（当时 27 + 1 = 28）。"
-  log "      仓库脚本现为 V1~V24：V22 另建 operation_logs_archive（无实体），全量空库 28 张业务表 + 1 记账 = 29。"
-  log "      V24 删索引并改外键，不新增表。目标库是否已跑到 V24，以上面这一次查询为准。）"
+  log "      仓库脚本现为 V1~V25：V22 另建 operation_logs_archive（无实体），全量空库 28 张业务表 + 1 记账 = 29。"
+  log "      V24 删索引并改外键，V25 只给 contacts 加 version，都不新增表、都不删产品遗留列。"
+  log "      删 material/image_path/image_paths 的草稿未进 migration，不要执行。目标库跑到哪一版，以上面这一次查询为准。）"
 
   step "核验：公开接口冒烟"
   # ⚠️ 下面三个 API 的码**只打印、不判失败**（见函数头：它们是记录；OSS 未配置时某端点 5xx 属已知情形）。

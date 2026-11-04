@@ -688,7 +688,7 @@ public class ProductQueryService {
             Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(chunk);
             Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(chunk);
             // 材质同样逐块批量取：V22 起 CSV 的材质列来自 product_materials，
-            // 不再读 products.material（该列恒为空串，V25 删除）。
+            // 不再读 products.material（该列恒为空串；列仍在，删列草稿未入库）。
             Map<Long, List<ProductMaterialResponse>> materials =
                     loadMaterials(chunk.stream().map(Product::getId).toList());
             for (Product p : chunk) {
