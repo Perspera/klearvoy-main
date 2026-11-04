@@ -6,6 +6,7 @@ import { useAdminFetch } from '@/lib/useAdminFetch';
 import { invalidateCatalogCache } from '@/lib/catalog';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
   readForm,
@@ -444,7 +445,9 @@ export default function AdminDict() {
 
         {/* Table */}
         {loading ? <p className="text-sm py-8 text-center" style={sm}>加载中...</p> : items.length === 0 ? <p className="text-sm py-8 text-center" style={sm}>暂无数据</p> :
-          <table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{isSeries ? 'URL 标识' : '编码'}</th><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>名称</th>{showDescription && <th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>描述</th>}<th className="text-end py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>操作</th></tr></thead>
+          <>
+          <AdminWide>
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{isSeries ? 'URL 标识' : '编码'}</th><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>名称</th>{showDescription && <th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>描述</th>}<th className="text-end py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>操作</th></tr></thead>
             <tbody>{items.map(item => (
               <tr key={item.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
                 <td className="py-2.5 px-3 text-sm font-mono" style={s}>{isSeries ? item.slug : item.code}</td>
@@ -453,7 +456,23 @@ export default function AdminDict() {
                 <td className="py-2.5 px-3 text-end"><div className="flex justify-end gap-1"><button onClick={() => startEdit(item)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button><button onClick={() => handleDelete(item.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button></div></td>
               </tr>
             ))}</tbody>
-          </table>}
+          </table></div>
+          </AdminWide>
+          <AdminNarrow>
+            {items.map(item => (
+              <AdminRecordCard
+                key={item.id}
+                title={item.name}
+                subtitle={isSeries ? item.slug : item.code}
+                fields={showDescription ? [{ label: '描述', value: item.description || '-', wrap: true }] : undefined}
+                actions={<>
+                  <button type="button" onClick={() => startEdit(item)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</button>
+                  <button type="button" onClick={() => handleDelete(item.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+                </>}
+              />
+            ))}
+          </AdminNarrow>
+          </>}
       </div>
     </div>
   );

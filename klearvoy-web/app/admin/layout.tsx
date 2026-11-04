@@ -37,31 +37,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             style={{ background: 'var(--admin-bg)', borderBottom: '1px solid var(--admin-border)' }}>
             {/* Hamburger — mobile only */}
             <button
+              type="button"
+              aria-label="打开导航"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-2xl transition-colors cursor-pointer -ms-1 me-2"
+              className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer -ms-1 me-1"
               style={{ color: 'var(--admin-text-secondary)' }}>
               <Menu size={20} />
             </button>
 
             <div className="flex-1" />
 
-            {/* User info */}
-            <div className="flex items-center gap-3">
+            {/* 账号与退出在窄屏也常显。以前 `hidden sm:` 把它们藏掉，手机上只能看到头像。 */}
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)]"
                 style={{ color: 'var(--admin-text-muted)' }}>
                 返回网站
               </Link>
-              <div className="hidden sm:block text-end">
-                <p className="text-sm font-medium leading-tight" style={{ color: 'var(--admin-text)' }}>{user?.name || '管理员'}</p>
-                <p className="text-xs" style={{ color: 'var(--admin-text-muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
+              <div className="min-w-0 text-end">
+                <p className="max-w-[7.5rem] truncate text-sm font-medium leading-tight sm:max-w-[12rem]" style={{ color: 'var(--admin-text)' }}>{user?.name || '管理员'}</p>
+                <p className="hidden truncate text-xs sm:block" style={{ color: 'var(--admin-text-muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
               </div>
-              <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent-deep)' }}
+                aria-hidden>
                 {(user?.name?.[0] ?? 'A').toUpperCase()}
               </div>
-              <button onClick={() => setConfirmLogout(true)}
-                className="text-xs px-3 py-1.5 rounded-2xl transition-colors cursor-pointer hidden sm:inline-flex hover:bg-[var(--admin-bg-hover)]"
-                style={{ color: 'var(--admin-text-muted)' }}>
+              <button
+                type="button"
+                onClick={() => setConfirmLogout(true)}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-2xl px-3 text-xs font-medium cursor-pointer"
+                style={{ color: 'var(--admin-text)', background: 'var(--admin-bg-card)', border: '1px solid var(--admin-border)' }}>
                 退出
               </button>
             </div>

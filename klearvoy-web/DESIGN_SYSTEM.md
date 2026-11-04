@@ -3,7 +3,7 @@
 > **口径的事实源**：`app/globals.css`（token 与 `.btn-*` 档位）、`lib/design.ts`（复用取值）、
 > `lib/design.test.ts`（守卫）、`lib/rtl.test.ts`（方向口径守卫）。
 > 本文档是**说明性**的：与源码不一致时以源码为准。
-> **最后同步**：2026-11-04（青砚 · Celadon Ink：token、字体、报错色、窄屏与 RTL）。
+> **最后同步**：2026-11-04（青砚 · Celadon Ink：token、字体、报错色、窄屏与 RTL；后台 `<md` 列表改卡片，侧栏分内容 / 系统）。
 
 ## 设计理念
 
@@ -51,6 +51,8 @@
 - 表面 `--surface: #F3F6F8`，抬升 `--surface-raised: #FFFFFF`，边框 `--border: #D5DCE3`。
 
 后台不再另设蓝色主色。`--admin-blue` / `--admin-cyan` 只是旧名字，值等于 `--accent`。
+
+后台列表在 `<md`（768px）以下改成卡片：产品、案例、新闻、联系、用户、字典、操作日志，以及文件库的列表模式。桌面仍是表格。侧栏按「内容 / 系统」分组。顶栏的账号名和「退出」在窄屏常显，不靠悬停才出现。配色继续用 Ink / Celadon / Surface。
 
 **青瓷填充上不要用 zinc-900**（约 3.89:1）。白字约 4.55:1。主操作用 Ink + 白字（约 18:1）。
 深色底上的青瓷字（`text-accent`）约 3.99:1，正文改用 `text-accent-soft` 或白字。

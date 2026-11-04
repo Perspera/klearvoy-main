@@ -9,6 +9,7 @@ import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
 import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE = 10;
@@ -191,6 +192,44 @@ export default function AdminProducts() {
 
   const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
 
+  const materialText = (p: (typeof products)[number]) => (
+    p.materials && p.materials.length > 0
+      ? p.materials.map(m => m.name || m.code).join('、')
+      : (p.materialName || p.material || '-')
+  );
+  const statusStyle = (status?: string | null) => (
+    status === 'ACTIVE' || status === '正常'
+      ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }
+      : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }
+  );
+  const renderActions = (p: (typeof products)[number], variant: 'table' | 'card') => {
+    if (showDeleted) {
+      const cls = variant === 'card' ? adminCardActionClass : 'px-2 py-1 text-xs rounded-2xl cursor-pointer';
+      return (
+        <>
+          <button type="button" onClick={() => handleRestore(p.id!)} className={cls} style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
+          <button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className={cls} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>彻底清除</button>
+        </>
+      );
+    }
+    if (variant === 'card') {
+      return (
+        <>
+          <button type="button" title="复制" onClick={() => handleCopy(p.id!)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>复制</button>
+          <Link href={`/admin/products/${p.id}/edit`} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</Link>
+          <button type="button" title="删除" onClick={() => setShowDeleteConfirm(p.id!)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
+        </>
+      );
+    }
+    return (
+      <>
+        <button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]" title="复制"><Copy size={16} /></button>
+        <Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]" aria-label="编辑"><Pencil size={16} /></Link>
+        <button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]"><Trash size={16} /></button>
+      </>
+    );
+  };
+
   // 切换视图后、新数据到达前，loading 要等 effect 里的异步闭包才变成 true。
   // 这一帧如果仍画旧 data，回收站按钮会绑到在售行上。模式对不上就继续显示骨架，
   // 除非这次取数已经失败——失败要留在页面上，列表用空的 aligned。
@@ -202,9 +241,9 @@ export default function AdminProducts() {
       {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
 
       {/* Header */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h1 className="text-2xl font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-sm mt-0.5" style={ss}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {showDeleted ? (
             <button type="button" onClick={closeDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
           ) : (
@@ -248,48 +287,87 @@ export default function AdminProducts() {
         <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={() => setShowBatchConfirm(true)} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
       )}
 
-      {/* Table */}
+      {/* 桌面表格；<md 改成卡片，避免横向挤扁。 */}
       <div className="admin-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={ss}>{h}</th>)}</tr></thead>
-            <tbody>
-              {products.length === 0 ? <tr><td colSpan={PRODUCT_TABLE_HEADERS.length + (showDeleted ? 0 : 1)} className="text-center py-20" style={sm}>{showDeleted ? '回收站是空的' : '暂无产品数据'}</td></tr> :
-                products.map(p => {
-                  // 缩略图与预览跟前台同一顺序，不读旧列 imagePath（新产品那里是空的）。
-                  const urls = productImages(p);
-                  const cover = urls[0];
-                  return (
-                  <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                    {!showDeleted && <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>}
-                    <td className="py-3 px-4">
-                      {cover ? <img src={cover} alt={translationEntry(p.translations, 'zh')?.name || ''} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); setImagePreview({ urls, index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
-                    </td>
-                    <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
-                    <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{translationEntry(p.translations, 'zh')?.name || ''}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
-                    <td className="py-3 px-4 text-sm" style={ss}>{translationEntry(p.seriesTranslations, 'zh')?.name || '-'}</td>
-                    {/* 类目 / 风格系列（T03 起在响应里；此前列表页看不到，运营得点进详情才知道）。
-                        `category`/`style` 可空（导入时缺类不阻塞），故取不到时显示 '-'。 */}
-                    <td className="py-3 px-4 text-sm" style={ss}>{p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-'}</td>
-                    <td className="py-3 px-4 text-sm" style={ss}>{p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-'}</td>
-                    <td className="py-3 px-4 text-sm" style={ss}>
-                      {/* 材质改看多对多关系（复合材质能列全）；关系为空时才回退到遗留单列。 */}
-                      {p.materials && p.materials.length > 0
-                        ? p.materials.map(m => m.name || m.code).join('、')
-                        : (p.materialName || p.material || '-')}
-                    </td>
-                    <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === 'ACTIVE' || p.status === '正常' ? '' : ''}`} style={p.status === 'ACTIVE' || p.status === '正常' ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>{p.status || '正常'}</span></td>
-                    <td className="py-3 px-4"><div className="flex items-center gap-1">{showDeleted ? (<><button type="button" onClick={() => handleRestore(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button><button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className="px-2 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>彻底清除</button></>) : (<><button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"  title="复制"><Copy size={16} /></button><Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]"><Pencil size={16} /></Link><button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]"><Trash size={16} /></button></>)}</div></td>
-                  </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
+        {products.length === 0 ? (
+          <p className="text-center py-20 text-sm" style={sm}>{showDeleted ? '回收站是空的' : '暂无产品数据'}</p>
+        ) : (
+          <>
+            <AdminWide>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={ss}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {products.map(p => {
+                      // 缩略图与预览跟前台同一顺序，不读旧列 imagePath（新产品那里是空的）。
+                      const urls = productImages(p);
+                      const cover = urls[0];
+                      const zhName = translationEntry(p.translations, 'zh')?.name || '';
+                      return (
+                      <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
+                        {!showDeleted && <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>}
+                        <td className="py-3 px-4">
+                          {cover ? <img src={cover} alt={zhName} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); setImagePreview({ urls, index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
+                        </td>
+                        <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
+                        <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{zhName}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
+                        <td className="py-3 px-4 text-sm" style={ss}>{translationEntry(p.seriesTranslations, 'zh')?.name || '-'}</td>
+                        {/* 类目 / 风格系列（T03 起在响应里；此前列表页看不到，运营得点进详情才知道）。
+                            `category`/`style` 可空（导入时缺类不阻塞），故取不到时显示 '-'。 */}
+                        <td className="py-3 px-4 text-sm" style={ss}>{p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-'}</td>
+                        <td className="py-3 px-4 text-sm" style={ss}>{p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-'}</td>
+                        {/* 材质改看多对多关系（复合材质能列全）；关系为空时才回退到遗留单列。 */}
+                        <td className="py-3 px-4 text-sm" style={ss}>{materialText(p)}</td>
+                        <td className="py-3 px-4"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={statusStyle(p.status)}>{p.status || '正常'}</span></td>
+                        <td className="py-3 px-4"><div className="flex items-center gap-1">{renderActions(p, 'table')}</div></td>
+                      </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </AdminWide>
+            <AdminNarrow>
+              {!showDeleted && (
+                <li className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--admin-border)' }}>
+                  <input type="checkbox" aria-label="全选本页" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" />
+                  <span className="text-sm" style={ss}>全选本页</span>
+                </li>
+              )}
+              {products.map(p => {
+                const urls = productImages(p);
+                const cover = urls[0];
+                const zhName = translationEntry(p.translations, 'zh')?.name || '';
+                const enName = translationEntry(p.translations, 'en')?.name || '';
+                return (
+                  <AdminRecordCard
+                    key={p.id}
+                    leading={!showDeleted ? (
+                      <input type="checkbox" aria-label={`选择 ${p.companyCode}`} checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="mt-1 cursor-pointer" />
+                    ) : undefined}
+                    media={cover
+                      ? <img src={cover} alt={zhName} className="h-12 w-12 shrink-0 rounded-2xl object-cover cursor-pointer" onClick={() => setImagePreview({ urls, index: 0 })} loading="lazy" />
+                      : <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
+                    title={zhName || p.companyCode}
+                    subtitle={enName ? `${p.companyCode} · ${enName}` : p.companyCode}
+                    badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={statusStyle(p.status)}>{p.status || '正常'}</span>}
+                    fields={[
+                      { label: '系列', value: translationEntry(p.seriesTranslations, 'zh')?.name || '-' },
+                      { label: '类目', value: p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-' },
+                      { label: '风格系列', value: p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-' },
+                      { label: '材质', value: materialText(p) },
+                    ]}
+                    actions={renderActions(p, 'card')}
+                  />
+                );
+              })}
+            </AdminNarrow>
+          </>
+        )}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
             <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页</span>
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button onClick={() => handlePageChange(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
               {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === page ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
               <button onClick={() => handlePageChange(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>

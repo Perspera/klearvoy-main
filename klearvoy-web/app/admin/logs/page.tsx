@@ -5,6 +5,7 @@ import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
 import { InlineError, ListLoading } from '@/components/admin/ListState';
+import { AdminNarrow, AdminRecordCard, AdminWide } from '@/components/admin/AdminRecordList';
 
 // 日志条目的形状来自 `lib/contract.ts#OperationLogEntry`——**不在页面里手写**。
 // 此前这里是 12 行本地 `interface LogEntry`，因为 `getOperationLogs()` 返回
@@ -88,7 +89,7 @@ export default function AdminLogs() {
       <div className="admin-card overflow-hidden">
         {loading ? <ListLoading rows={6} /> :
          logs.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无操作日志</p> :
-        <div className="overflow-x-auto">
+        <><AdminWide><div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
@@ -125,7 +126,26 @@ export default function AdminLogs() {
               );})}
             </tbody>
           </table>
-        </div>}
+        </div></AdminWide>
+        <AdminNarrow>
+          {logs.map(log => {
+            const ac = ACTION_COLORS[log.action] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
+            return (
+              <AdminRecordCard
+                key={log.id}
+                title={log.operatorName || '系统'}
+                subtitle={new Date(log.createdAt).toLocaleString('zh-CN')}
+                badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: ac.bg, color: ac.color }}>{ACTION_LABELS[log.action] || log.action}</span>}
+                fields={[
+                  { label: '目标类型', value: TARGET_LABELS[log.targetType] || log.targetType },
+                  { label: '目标', value: log.targetName || '-' },
+                  { label: 'IP', value: log.ip || '-' },
+                  { label: '详情', value: log.detail || '-', wrap: true },
+                ]}
+              />
+            );
+          })}
+        </AdminNarrow></>}
 
         {/* Pagination */}
         {totalPages > 1 && (
