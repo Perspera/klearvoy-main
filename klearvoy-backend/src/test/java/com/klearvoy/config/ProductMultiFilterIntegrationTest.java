@@ -91,6 +91,8 @@ class ProductMultiFilterIntegrationTest {
     private static final String FIN_GOLD = "it-mf-gold";
     private static final String INST_X = "it-mf-inst-x";
     private static final String INST_Y = "it-mf-inst-y";
+    /** 只出现在「产品列有、变体空」这条用例上，避免撞进 INST_X / INST_Y 的精确结果集。 */
+    private static final String INST_Z = "it-mf-inst-z";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -127,6 +129,10 @@ class ProductMultiFilterIntegrationTest {
     private Long p6;
     /** P7：单个变体，长度 150——区间内正例。 */
     private Long p7;
+    /** P8：产品级安装方式 INST_Z，变体 installMethodCode 留空（表单「沿用产品安装方式」）。 */
+    private Long p8;
+    /** P9：产品级是 INST_Z，但变体显式写了 INST_Y——不得再按产品列回落。 */
+    private Long p9;
 
     @BeforeEach
     void seed() {
@@ -154,6 +160,9 @@ class ProductMultiFilterIntegrationTest {
         // "恰好等于" 的断言（那些用例断言的是精确结果集）。
         p6 = ensureMultiVariantProduct("IT-MF-06", new int[]{12, 564}, "IT MF P6 two variants");
         p7 = ensureMultiVariantProduct("IT-MF-07", new int[]{150}, "IT MF P7 in range");
+        // 不挂类目/风格/材质/表面处理、名称不含 TOKEN、长度 1：不进入本类其它精确结果集。
+        p8 = ensureInstallFallbackProduct("IT-MF-08", INST_Z, null, "IT MF P8 product install only");
+        p9 = ensureInstallFallbackProduct("IT-MF-09", INST_Z, INST_Y, "IT MF P9 explicit variant");
 
         ensureMaterialLink(p1, matAl);
         ensureMaterialLink(p2, matSteel);
@@ -211,6 +220,31 @@ class ProductMultiFilterIntegrationTest {
             f.setVersion(0L);
             return surfaceFinishRepository.save(f).getId();
         });
+    }
+
+    /**
+     * 产品级安装方式与变体安装方式可以不一致。变体传 {@code null} = 表单没填、沿用产品列。
+     * 不挂类目/风格，名称由调用方保证不含 {@link #TOKEN}。
+     */
+    private Long ensureInstallFallbackProduct(String code, String productInstall, String variantInstall,
+                                              String zhName) {
+        Product product = productRepository.findByCompanyCode(code).orElseGet(() -> {
+            Product p = new Product();
+            p.setCompanyCode(code);
+            p.setInstallationMethod(productInstall);
+            p.setMaterial("");
+            p.setSubtype("");
+            p.setStatus("正常");
+            p.setCreator("it-mf");
+            p.setVersion(0L);
+            p.setCreatedAt(LocalDateTime.now());
+            p.setUpdatedAt(LocalDateTime.now());
+            return productRepository.save(p);
+        });
+        ensureTranslation(product.getId(), "zh", zhName, ReviewStatus.REVIEWED);
+        ensureTranslation(product.getId(), "en", zhName + " en", ReviewStatus.REVIEWED);
+        ensureVariant(product.getId(), 1, variantInstall);
+        return product.getId();
     }
 
     private Long ensureProduct(String code, Long categoryId, Long styleId, String installCode,
@@ -420,6 +454,28 @@ class ProductMultiFilterIntegrationTest {
     @DisplayName("单维度：installCodes=INST_X（变体安装方式）→ P1/P3")
     void installCodesAlone() {
         assertIdsExactly(List.of(p1, p3), queryIds("installCodes=" + INST_X));
+    }
+
+    @Test
+    @DisplayName("变体安装方式留空：筛选回落到产品级 installationMethod（公开与管理端同一口径）")
+    void installCodesFallBackToProductColumnWhenVariantBlank() {
+        assertTrue(queryIds("installCodes=" + INST_Z).contains(p8),
+                "只填了产品级安装方式时，详情看得到、筛选必须也看得到");
+        assertTrue(adminQueryIds("installCodes=" + INST_Z).contains(p8),
+                "管理端多维查询若仍只看变体列，后台筛选会和公开列表再次分叉");
+        assertFalse(queryIds("installCodes=" + INST_X).contains(p8),
+                "产品级是 INST_Z，不该被 INST_X 命中");
+    }
+
+    @Test
+    @DisplayName("变体写了别的安装方式：筛选不回落到产品列")
+    void explicitVariantInstallDoesNotFallBackToProductColumn() {
+        assertFalse(queryIds("installCodes=" + INST_Z).contains(p9),
+                "变体已写 INST_Y，不能再按产品列 INST_Z 命中");
+        assertFalse(adminQueryIds("installCodes=" + INST_Z).contains(p9),
+                "管理端同样不得把显式变体回落成产品列");
+        assertTrue(queryIds("installCodes=" + INST_Y).contains(p9),
+                "变体显式安装方式仍应命中");
     }
 
     @Test
