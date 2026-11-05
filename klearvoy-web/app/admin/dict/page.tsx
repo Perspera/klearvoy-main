@@ -415,7 +415,7 @@ export default function AdminDict() {
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="字典工具条">
-          <div className="admin-seg flex-wrap" role="tablist" aria-label="字典分类">
+          <div className="admin-seg flex-wrap" role="group" aria-label="字典分类">
             {tabs.map(t => (
               <button key={t.key} type="button" className="cursor-pointer" aria-pressed={activeTab === t.key} onClick={() => { setActiveTab(t.key); resetForm(); }}>{t.label}</button>
             ))}
@@ -431,8 +431,9 @@ export default function AdminDict() {
           <div className="space-y-4 border-b p-4" style={{ borderColor: 'var(--border-soft)' }}>
             {isSeries && (
               <div className="max-w-md">
-                <label className="mb-1 block text-xs" style={sm}>URL 标识 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <label htmlFor="dict-slug" className="mb-1 block text-xs" style={sm}>URL 标识 <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
+                  id="dict-slug"
                   type="text"
                   placeholder="如 one-bar（小写字母/数字/连字符）"
                   maxLength={100}
@@ -441,7 +442,7 @@ export default function AdminDict() {
                   className="admin-input text-sm"
                   style={formErrors.slug ? errStyle : undefined}
                 />
-                {formErrors.slug && <p className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.slug}</p>}
+                {formErrors.slug && <p role="alert" className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.slug}</p>}
               </div>
             )}
 
@@ -461,8 +462,9 @@ export default function AdminDict() {
 
             {isCodeDict && (
               <div className="max-w-md">
-                <label className="mb-1 block text-xs" style={sm}>编码 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <label htmlFor="dict-code" className="mb-1 block text-xs" style={sm}>编码 <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
+                  id="dict-code"
                   type="text"
                   placeholder={activeTab === 'style' ? '如 modern-minimal' : '如 handle'}
                   maxLength={50}
@@ -471,7 +473,7 @@ export default function AdminDict() {
                   className="admin-input text-sm"
                   style={formErrors.code ? errStyle : undefined}
                 />
-                {formErrors.code && <p className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.code}</p>}
+                {formErrors.code && <p role="alert" className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.code}</p>}
               </div>
             )}
 
