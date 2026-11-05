@@ -1,6 +1,7 @@
 package com.klearvoy.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -12,8 +13,12 @@ import java.util.Map;
 @AllArgsConstructor
 public class DictUpdateRequest {
 
+    /** varchar(100)。null 表示不改。 */
+    @Size(max = 100, message = "名称长度不能超过100")
     private String name;
 
+    /** varchar(20)。不要用类目编码的 50。null 表示不改。 */
+    @Size(max = 20, message = "编码长度不能超过20")
     private String code;
 
     /** 英文名（可选，目前只有 series 使用）。 */

@@ -379,7 +379,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         <div className="admin-form-side">
           <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>图库 <span className="font-normal" style={adminTextMuted}>(拖拽排序，第一张为主图。JPG / PNG / WEBP)</span></label>
           {/* 张数写死在 maxFiles。system_settings.product_max_images 不读取，后台该项只读。 */}
-          <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept="image/*" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
+          <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept=".jpg,.jpeg,.png,.gif,.webp" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
           {errors.image && <p className="mt-1 text-sm" style={adminDangerText}>{errors.image}</p>}
           {uploadedImageUrls.length > 0 && (
             <div className="mt-4">
