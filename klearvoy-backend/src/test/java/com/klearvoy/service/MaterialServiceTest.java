@@ -1,9 +1,12 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.DictCreateRequest;
+import com.klearvoy.dto.request.DictTranslationRequest;
 import com.klearvoy.dto.request.DictUpdateRequest;
 import com.klearvoy.dto.response.DictResponse;
 import com.klearvoy.entity.Material;
+import com.klearvoy.entity.MaterialTranslation;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.MaterialRepository;
@@ -16,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,6 +57,15 @@ class MaterialServiceTest {
         // 乐观锁（OP-49）：已落库的实体版本号非 null，测试实体要如实建模
         m.setVersion(0L);
         return m;
+    }
+
+    private static MaterialTranslation translation(Material material, String lang, String name, ReviewStatus status) {
+        MaterialTranslation row = new MaterialTranslation();
+        row.setMaterial(material);
+        row.setLang(lang);
+        row.setName(name);
+        row.setReviewStatus(status);
+        return row;
     }
 
     // ==================== 创建校验 ====================
@@ -147,6 +160,7 @@ class MaterialServiceTest {
         Material existing = material(1L, "AL", "铝合金");
         when(repository.findById(1L)).thenReturn(Optional.of(existing));
         when(repository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByMaterialId(1L)).thenReturn(List.of());
 
         DictUpdateRequest req = new DictUpdateRequest();
         req.setName("阳极氧化铝"); // code 为 null
@@ -156,6 +170,97 @@ class MaterialServiceTest {
 
         assertEquals("阳极氧化铝", resp.getName());
         assertEquals("AL", resp.getCode(), "未提供的 code 不应被清空");
+    }
+
+    @Test
+    @DisplayName("只改 name：已有 zh/en 时 upsert reviewed 的 zh，en 不动")
+    void updateNameOnlySyncsReviewedZhAndLeavesEn() {
+        Material existing = material(1L, "AL", "铝合金");
+        MaterialTranslation zh = translation(existing, "zh", "铝合金", ReviewStatus.DRAFT);
+        MaterialTranslation en = translation(existing, "en", "Aluminum", ReviewStatus.REVIEWED);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByMaterialId(1L)).thenReturn(List.of(zh, en));
+
+        DictUpdateRequest req = new DictUpdateRequest();
+        req.setName("阳极氧化铝");
+        req.setVersion(0L);
+
+        DictResponse resp = service.update(1L, req);
+
+        assertEquals("阳极氧化铝", resp.getName());
+        assertEquals("阳极氧化铝", zh.getName());
+        assertEquals(ReviewStatus.REVIEWED, zh.getReviewStatus());
+        assertEquals("Aluminum", en.getName());
+        assertEquals(ReviewStatus.REVIEWED, en.getReviewStatus());
+        verify(translationRepository, times(1)).save(any(MaterialTranslation.class));
+        verify(translationRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("请求带了别的语言但没有 zh：name 变化仍同步 zh，并写入那条语言")
+    void updateNameWithOtherLangStillSyncsZh() {
+        Material existing = material(1L, "AL", "铝合金");
+        MaterialTranslation zh = translation(existing, "zh", "铝合金", ReviewStatus.REVIEWED);
+        MaterialTranslation en = translation(existing, "en", "Aluminum", ReviewStatus.REVIEWED);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByMaterialId(1L)).thenReturn(List.of(zh, en));
+
+        DictUpdateRequest req = new DictUpdateRequest();
+        req.setName("阳极氧化铝");
+        req.setVersion(0L);
+        req.setTranslations(Map.of("en", new DictTranslationRequest("Anodized Aluminum")));
+
+        service.update(1L, req);
+
+        assertEquals("阳极氧化铝", existing.getName());
+        assertEquals("阳极氧化铝", zh.getName());
+        assertEquals(ReviewStatus.REVIEWED, zh.getReviewStatus());
+        assertEquals("Anodized Aluminum", en.getName());
+        verify(translationRepository, times(2)).save(any(MaterialTranslation.class));
+    }
+
+    @Test
+    @DisplayName("显式 translations.zh 覆盖遗留列 name，不按请求里的 name 回写")
+    void explicitZhOverridesLegacyName() {
+        Material existing = material(1L, "AL", "铝合金");
+        MaterialTranslation zh = translation(existing, "zh", "铝合金", ReviewStatus.REVIEWED);
+        MaterialTranslation en = translation(existing, "en", "Aluminum", ReviewStatus.REVIEWED);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByMaterialId(1L)).thenReturn(List.of(zh, en));
+
+        DictUpdateRequest req = new DictUpdateRequest();
+        req.setName("列上的新名");
+        req.setVersion(0L);
+        req.setTranslations(Map.of("zh", new DictTranslationRequest("译文指定名")));
+
+        DictResponse resp = service.update(1L, req);
+
+        assertEquals("译文指定名", resp.getName());
+        assertEquals("译文指定名", zh.getName());
+        assertEquals(ReviewStatus.REVIEWED, zh.getReviewStatus());
+        assertEquals("Aluminum", en.getName());
+    }
+
+    @Test
+    @DisplayName("name 未变（只改 code）时不碰译文")
+    void updateCodeOnlyDoesNotTouchTranslations() {
+        Material existing = material(1L, "AL", "铝合金");
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.save(any(Material.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DictUpdateRequest req = new DictUpdateRequest();
+        req.setCode("ALU");
+        req.setVersion(0L);
+
+        DictResponse resp = service.update(1L, req);
+
+        assertEquals("ALU", resp.getCode());
+        assertEquals("铝合金", resp.getName());
+        verify(translationRepository, never()).save(any());
+        verify(translationRepository, never()).delete(any());
     }
 
     @Test

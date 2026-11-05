@@ -78,10 +78,13 @@ public class MaterialService {
                 .orElseThrow(() -> new ResourceNotFoundException("材质", "id", id));
         // OP-49 遗留：先比对版本再改字段，否则后提交者会静默覆盖前者的全部改动。
         VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
+        String previousName = entity.getName();
         if (request.getCode() != null) entity.setCode(request.getCode());
         if (request.getName() != null) entity.setName(request.getName());
         // 放在 setName 之后：传了 translations.zh 就以它为准（两者必须收敛到同一个值）。
-        applyTranslations(entity, request.getTranslations());
+        // 没传 zh、但 name 变了：管理端只提交遗留列，公开读却优先用已校对的 zh 译文。
+        applyTranslations(entity, DictLegacyNameSync.withZhFromLegacyName(
+                previousName, entity.getName(), request.getTranslations()));
         Material saved = repository.save(entity);
         logService.logAfterCommit("UPDATE", "MATERIAL", saved.getId(), saved.getName(), "更新材质：" + saved.getName());
         return toResponse(saved, translationsOf(saved));
