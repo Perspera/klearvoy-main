@@ -24,6 +24,9 @@ import {
 import { ListLoading } from '@/components/admin/ListState';
 import { Clock, MagnifyingGlass, Users } from '@/components/icons';
 
+/** 对齐 users.email / users.company 的 varchar(255)。按输入原文长度计，不先 trim。 */
+const USER_SEARCH_MAX_LENGTH = 255;
+
 export default function AdminUsers() {
   const narrow = useAdminNarrow();
   const [view, setView] = useState<AdminListView>('table');
@@ -98,6 +101,8 @@ export default function AdminUsers() {
   // setState 发生在定时器回调里（不是 effect 同步体），因此无需 disable。
   useEffect(() => {
     const t = setTimeout(() => {
+      // 按原文长度拦。先 trim 会把两端空格垫出的超长关键字当成短词放行。不截断、不发请求。
+      if (search.length > USER_SEARCH_MAX_LENGTH) return;
       setDebouncedSearch(search.trim());
       setPage(0);
     }, 300);
@@ -300,6 +305,7 @@ export default function AdminUsers() {
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
+              maxLength={USER_SEARCH_MAX_LENGTH}
               placeholder="搜索姓名、邮箱、公司..."
               aria-label="搜索用户"
             />
