@@ -1,8 +1,10 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ProductQueryLimits;
 import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.dto.request.ProductCreateRequest;
+import com.klearvoy.dto.request.ProductMultiFilterRequest;
 import com.klearvoy.dto.request.ProductTranslationRequest;
 import com.klearvoy.dto.request.ProductUpdateRequest;
 import com.klearvoy.dto.request.ProductVariantRequest;
@@ -55,8 +57,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,6 +73,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 
 /**
@@ -1699,5 +1704,170 @@ public class ProductServiceTest {
 
         verify(productRepository).searchByKeyword("kw", pageable);
         verify(productRepository, never()).searchByFilters(any(), any(), any(), any());
+    }
+
+    // ==================== 公开列表：多值筛选个数 / 关键字长度 ====================
+
+    @Test
+    @DisplayName("多值筛选：每个参数去重后超过 32 个 → 400，且不查库（三个参数各自封顶，公开与管理端都拦）")
+    void multiFilter_tooManyCodes_is400AndDoesNotQuery() {
+        List<String> tooMany = distinctCodes(ProductQueryLimits.MAX_FILTER_CODES + 1);
+        for (ProductSearchScope scope : List.of(ProductSearchScope.PUBLIC, ProductSearchScope.ADMIN)) {
+            assertCodeLimit(scope, "materialCodes", tooMany);
+            assertCodeLimit(scope, "finishCodes", tooMany);
+            assertCodeLimit(scope, "installCodes", tooMany);
+        }
+        verifyNoProductSearchQuery();
+    }
+
+    @Test
+    @DisplayName("多值筛选：空白、all、重复不占名额；刚好 32 个（含字面量 ALL）仍查库")
+    void multiFilter_atCodeCap_queriesWithNormalizedCodes() {
+        List<String> raw = new ArrayList<>();
+        raw.add("  ");
+        raw.add(null);
+        raw.add("all");
+        raw.add(" ALL ");
+        raw.add("ALL");
+        raw.addAll(distinctCodes(ProductQueryLimits.MAX_FILTER_CODES).subList(1, ProductQueryLimits.MAX_FILTER_CODES));
+        raw.add(" all ");
+
+        List<String> expected = new ArrayList<>();
+        expected.add("ALL");
+        expected.addAll(distinctCodes(ProductQueryLimits.MAX_FILTER_CODES).subList(1, ProductQueryLimits.MAX_FILTER_CODES));
+
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByMultiFilters(null, null, null, null,
+                expected, expected, expected, null, null, pageable))
+                .thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+        filter.setMaterialCodes(raw);
+        filter.setFinishCodes(new ArrayList<>(raw));
+        filter.setInstallCodes(new ArrayList<>(raw));
+        productQueryService.searchProducts(filter, pageable, ProductSearchScope.PUBLIC);
+
+        verify(productRepository).searchByMultiFilters(null, null, null, null,
+                expected, expected, expected, null, null, pageable);
+    }
+
+    @Test
+    @DisplayName("多值筛选：单个 code 超过 50 字符 → 400，且不查库；刚好 50 个字符仍放行")
+    void multiFilter_codeLengthCap() {
+        String tooLong = "A".repeat(ProductQueryLimits.MAX_FILTER_CODE_LENGTH + 1);
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                productQueryService.searchProducts(filterWith("finishCodes", List.of("  " + tooLong + "  ")),
+                        PageRequest.of(0, 12), ProductSearchScope.PUBLIC));
+        assertEquals("finishCodes 单项不能超过 " + ProductQueryLimits.MAX_FILTER_CODE_LENGTH + " 个字符",
+                ex.getMessage());
+        verifyNoProductSearchQuery();
+
+        String atLimit = " " + "B".repeat(ProductQueryLimits.MAX_FILTER_CODE_LENGTH);
+        List<String> expected = List.of("B".repeat(ProductQueryLimits.MAX_FILTER_CODE_LENGTH));
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByMultiFilters(null, null, null, null,
+                null, expected, null, null, null, pageable))
+                .thenReturn(emptyPage(pageable));
+        stubDictMaps();
+        productQueryService.searchProducts(filterWith("finishCodes", List.of(atLimit)),
+                pageable, ProductSearchScope.PUBLIC);
+        verify(productRepository).searchByMultiFilters(null, null, null, null,
+                null, expected, null, null, null, pageable);
+    }
+
+    @Test
+    @DisplayName("关键字超过 200 字符：三条搜索入口都 400 且不查库（含纯空格垫长）")
+    void keyword_overLimit_rejectedOnEverySearchEntry() {
+        String tooLong = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        String padded = " ".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        Pageable pageable = PageRequest.of(0, 12);
+
+        for (String keyword : List.of(tooLong, padded)) {
+            BusinessException dedicated = assertThrows(BusinessException.class, () ->
+                    productQueryService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC));
+            assertEquals(keywordLimitMessage(), dedicated.getMessage());
+
+            BusinessException combined = assertThrows(BusinessException.class, () ->
+                    productQueryService.searchProducts(keyword, "steel", 7L, pageable, ProductSearchScope.ADMIN));
+            assertEquals(keywordLimitMessage(), combined.getMessage());
+
+            ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+            filter.setSearch(keyword);
+            BusinessException multi = assertThrows(BusinessException.class, () ->
+                    productQueryService.searchProducts(filter, pageable, ProductSearchScope.PUBLIC));
+            assertEquals(keywordLimitMessage(), multi.getMessage());
+        }
+        verifyNoProductSearchQuery();
+    }
+
+    @Test
+    @DisplayName("关键字刚好 200 字符仍搜索；刚好 200 个空格仍视为没有 search，而不是 400")
+    void keyword_atLimit_stillAccepted() {
+        String keyword = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByKeyword(keyword, pageable)).thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        productQueryService.searchProducts(keyword, pageable, ProductSearchScope.PUBLIC);
+        verify(productRepository).searchByKeyword(keyword, pageable);
+
+        String blanks = " ".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
+        when(productRepository.searchByMultiFilters(null, null, null, null,
+                null, null, null, null, null, pageable))
+                .thenReturn(emptyPage(pageable));
+        ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+        filter.setSearch(blanks);
+        productQueryService.searchProducts(filter, pageable, ProductSearchScope.PUBLIC);
+        verify(productRepository).searchByMultiFilters(null, null, null, null,
+                null, null, null, null, null, pageable);
+    }
+
+    private void assertCodeLimit(ProductSearchScope scope, String param, List<String> codes) {
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                productQueryService.searchProducts(filterWith(param, codes), PageRequest.of(0, 12), scope));
+        assertEquals(param + " 不能超过 " + ProductQueryLimits.MAX_FILTER_CODES + " 个", ex.getMessage());
+    }
+
+    private static ProductMultiFilterRequest filterWith(String param, List<String> codes) {
+        ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+        if ("materialCodes".equals(param)) {
+            filter.setMaterialCodes(codes);
+        } else if ("finishCodes".equals(param)) {
+            filter.setFinishCodes(codes);
+        } else {
+            filter.setInstallCodes(codes);
+        }
+        return filter;
+    }
+
+    private static List<String> distinctCodes(int n) {
+        List<String> codes = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            codes.add("C" + i);
+        }
+        return codes;
+    }
+
+    private static String keywordLimitMessage() {
+        return "搜索关键字不能超过 " + ProductQueryLimits.MAX_SEARCH_LENGTH + " 个字符";
+    }
+
+    @SuppressWarnings("unchecked")
+    private void verifyNoProductSearchQuery() {
+        verify(productRepository, never()).searchByKeyword(nullable(String.class), nullable(Pageable.class));
+        verify(productRepository, never()).searchByKeywordIncludingDrafts(nullable(String.class), nullable(Pageable.class));
+        verify(productRepository, never()).searchByFilters(
+                nullable(String.class), nullable(String.class), nullable(Long.class), nullable(Pageable.class));
+        verify(productRepository, never()).searchByFiltersIncludingDrafts(
+                nullable(String.class), nullable(String.class), nullable(Long.class), nullable(Pageable.class));
+        verify(productRepository, never()).searchByMultiFilters(
+                nullable(String.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                nullable(Collection.class), nullable(Collection.class), nullable(Collection.class),
+                nullable(BigDecimal.class), nullable(BigDecimal.class), nullable(Pageable.class));
+        verify(productRepository, never()).searchByMultiFiltersIncludingDrafts(
+                nullable(String.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                nullable(Collection.class), nullable(Collection.class), nullable(Collection.class),
+                nullable(BigDecimal.class), nullable(BigDecimal.class), nullable(Pageable.class));
     }
 }

@@ -150,4 +150,114 @@ public class PublicRateLimitFilterTest {
 
         assertEquals(100, chainHits.get());
     }
+
+    private MockHttpServletRequest products(String remoteAddr) {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/products");
+        req.setRemoteAddr(remoteAddr);
+        req.setParameter("page", "2");
+        req.setParameter("size", "12");
+        return req;
+    }
+
+    @Test
+    @DisplayName("多值 code 与 search 共用同一只 60 次/IP 桶：不带 search 只堆 code 也会 429")
+    void codeFiltersShareSearchBucket() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+
+        for (int i = 0; i < 20; i++) {
+            filter.doFilter(get("/api/products", "1.2.3.4", "柜体"), new MockHttpServletResponse(),
+                    countingChain(chainHits));
+        }
+        for (int i = 0; i < 20; i++) {
+            MockHttpServletRequest req = products("1.2.3.4");
+            req.setParameter("materialCodes", "AL");
+            filter.doFilter(req, new MockHttpServletResponse(), countingChain(chainHits));
+        }
+        for (int i = 0; i < 20; i++) {
+            MockHttpServletRequest req = products("1.2.3.4");
+            req.setParameter("finishCodes", "GOLD", "CHROME");
+            filter.doFilter(req, new MockHttpServletResponse(), countingChain(chainHits));
+        }
+
+        MockHttpServletRequest over = products("1.2.3.4");
+        over.setParameter("installCodes", "LM,LQ");
+        MockHttpServletResponse limited = new MockHttpServletResponse();
+        filter.doFilter(over, limited, countingChain(chainHits));
+
+        assertEquals(60, chainHits.get(), "关键字和三个 code 参数必须扣同一个桶，第 61 次不得再进业务链");
+        assertEquals(429, limited.getStatus());
+        assertNotNull(limited.getHeader("Retry-After"));
+
+        MockHttpServletRequest otherIp = products("9.9.9.9");
+        otherIp.setParameter("installCodes", "LM,LQ");
+        MockHttpServletResponse other = new MockHttpServletResponse();
+        filter.doFilter(otherIp, other, countingChain(chainHits));
+        assertEquals(200, other.getStatus(), "换 IP 不应被前一个 IP 的 code 筛选配额拖累");
+    }
+
+    @Test
+    @DisplayName("普通翻页、类目/系列/尺寸、空白或 all 的 code 不计数，也不占用随后的搜索配额")
+    void cheapProductBrowsing_doesNotConsumeSearchBudget() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+
+        for (int i = 0; i < 61; i++) {
+            MockHttpServletRequest req = products("1.2.3.4");
+            req.setParameter("page", String.valueOf(i));
+            req.setParameter("search", "   ");
+            req.setParameter("category", "AL");
+            req.setParameter("categoryId", "3");
+            req.setParameter("styleId", "4");
+            req.setParameter("seriesId", "5");
+            req.setParameter("sizeMin", "10");
+            req.setParameter("sizeMax", "200");
+            req.setParameter("materialCodes", "all");
+            req.setParameter("finishCodes", ",,");
+            req.addParameter("installCodes", "  ");
+            req.addParameter("installCodes", " all ");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(req, resp, countingChain(chainHits));
+            assertEquals(200, resp.getStatus(), "第 " + (i + 1) + " 次普通浏览不应被限流");
+        }
+
+        // 管理端列表不在这只公开过滤器里。带上 materialCodes 也不许把公开搜索的配额扣掉。
+        for (int i = 0; i < 61; i++) {
+            MockHttpServletRequest admin = new MockHttpServletRequest("GET", "/api/products/admin/list");
+            admin.setRemoteAddr("1.2.3.4");
+            admin.setParameter("materialCodes", "AL");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(admin, resp, countingChain(chainHits));
+            assertEquals(200, resp.getStatus(), "管理端列表不应走公开产品列表的 IP 限流");
+        }
+
+        for (int i = 0; i < 60; i++) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(get("/api/products", "1.2.3.4", "柜体"), resp, countingChain(chainHits));
+            assertEquals(200, resp.getStatus(), "便宜参数不得占用搜索配额，第 " + (i + 1) + " 次搜索仍应放行");
+        }
+        assertEquals(182, chainHits.get());
+    }
+
+    @Test
+    @DisplayName("materialCodes=ALL（不是哨兵 all）会进 IN 列表，因此计入限流")
+    void uppercaseAllCode_isRateLimited() throws Exception {
+        PublicRateLimitFilter filter = new PublicRateLimitFilter(new IpRateLimiter());
+        AtomicInteger chainHits = new AtomicInteger();
+        MockHttpServletResponse limited = null;
+
+        for (int i = 0; i < 61; i++) {
+            MockHttpServletRequest req = products("1.2.3.4");
+            req.setParameter("materialCodes", "ALL");
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(req, resp, countingChain(chainHits));
+            if (i == 60) {
+                limited = resp;
+            }
+        }
+
+        assertEquals(60, chainHits.get());
+        assertNotNull(limited);
+        assertEquals(429, limited.getStatus());
+    }
 }

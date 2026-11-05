@@ -58,6 +58,10 @@ import java.util.Set;
  * （{@code materialCodes} / {@code finishCodes} / {@code installCodes}）支持逗号分隔或重复参数
  * （Spring 的 {@code List<String>} 绑定两种都认）。旧的 {@code category}（= 材质 code 精确匹配）
  * 与 {@code seriesId} 保持向后兼容；一旦出现任一**新**维度，整组条件交给多维查询（EXISTS 子查询）。
+ *
+ * <p>关键字与每个多值参数有上限（{@link com.klearvoy.common.ProductQueryLimits}），超限 400。
+ * 公开列表里，非空 {@code search} 和真正会进查询的多值 code 共用既有 IP 限流；只翻页，或只按
+ * 类目 / 系列 / 尺寸浏览，不计数。
  */
 @RestController
 @RequestMapping("/api/products")
