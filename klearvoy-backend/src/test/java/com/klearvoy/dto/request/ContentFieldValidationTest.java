@@ -1,5 +1,7 @@
 package com.klearvoy.dto.request;
 
+import com.klearvoy.util.AliOssUtil;
+import com.klearvoy.util.PublicProductImageRef;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -16,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -145,18 +148,27 @@ public class ContentFieldValidationTest {
                 "上限内备注不应命中 remark：" + violatedFields(ok));
     }
 
+    /** 长度恰好 {@code length}、且落在产品前缀下的相对键。前缀本身不够长时测试会先失败。 */
+    private static String productImageKey(int length) {
+        String prefix = AliOssUtil.PRODUCT_OBJECT_PREFIX;
+        if (length <= prefix.length()) {
+            throw new IllegalArgumentException("length must exceed product prefix");
+        }
+        return prefix + "a".repeat(length - prefix.length());
+    }
+
     @Test
     @DisplayName("imagePaths 单条超过 500 → 拒绝；恰好 500 且不超过 10 张 → 通过")
     void imagePaths_elementLength() {
         ProductCreateRequest over = product();
-        over.setImagePaths(List.of("p".repeat(IMAGE_PATH_MAX + 1)));
+        over.setImagePaths(List.of(productImageKey(IMAGE_PATH_MAX + 1)));
         assertTrue(violatedFields(over).stream().anyMatch(f -> f.startsWith("imagePaths")),
                 "超长图片路径必须被拦，实际：" + violatedFields(over));
 
         ProductUpdateRequest atLimit = new ProductUpdateRequest();
-        atLimit.setImagePaths(List.of("p".repeat(IMAGE_PATH_MAX)));
+        atLimit.setImagePaths(List.of(productImageKey(IMAGE_PATH_MAX)));
         assertFalse(violatedFields(atLimit).stream().anyMatch(f -> f.startsWith("imagePaths")),
-                "500 字图片路径应通过：" + violatedFields(atLimit));
+                "500 字产品图片路径应通过：" + violatedFields(atLimit));
     }
 
     @Test
@@ -164,7 +176,7 @@ public class ContentFieldValidationTest {
     void imagePaths_count() {
         List<String> tooMany = new ArrayList<>();
         for (int i = 0; i < IMAGE_COUNT_MAX + 1; i++) {
-            tooMany.add("/img/" + i + ".jpg");
+            tooMany.add(AliOssUtil.PRODUCT_OBJECT_PREFIX + i + ".jpg");
         }
         ProductCreateRequest over = product();
         over.setImagePaths(tooMany);
@@ -173,8 +185,68 @@ public class ContentFieldValidationTest {
 
         ProductUpdateRequest ok = new ProductUpdateRequest();
         ok.setImagePaths(tooMany.subList(0, IMAGE_COUNT_MAX));
-        assertFalse(violatedFields(ok).contains("imagePaths"),
-                "10 张应通过：" + violatedFields(ok));
+        assertFalse(violatedFields(ok).stream().anyMatch(f -> f.startsWith("imagePaths")),
+                "10 张产品前缀路径应通过：" + violatedFields(ok));
+    }
+
+    @Test
+    @DisplayName("产品图、新闻封面、案例封面：相对产品键通过；其它前缀与外链拒绝；空白通过")
+    void imageReference_productPrefixOnly() {
+        ProductCreateRequest relative = product();
+        relative.setImagePath(AliOssUtil.PRODUCT_OBJECT_PREFIX + "a.jpg");
+        relative.setImagePaths(List.of(AliOssUtil.PRODUCT_OBJECT_PREFIX + "b.jpg"));
+        assertFalse(violatedFields(relative).stream().anyMatch(f -> f.startsWith("image")),
+                "相对产品键应通过：" + violatedFields(relative));
+
+        ProductUpdateRequest blank = new ProductUpdateRequest();
+        blank.setImagePath("  ");
+        blank.setImagePaths(List.of(""));
+        assertFalse(violatedFields(blank).stream().anyMatch(f -> f.startsWith("image")),
+                "空白表示没图：" + violatedFields(blank));
+
+        for (String bad : List.of(
+                "videos/products/a.mp4",
+                "files/document/a.pdf",
+                "images/avatar/a.jpg",
+                "images/products/../videos/a.mp4",
+                "/images/products/a.jpg",
+                "https://evil.example/images/products/a.jpg")) {
+            ProductUpdateRequest req = new ProductUpdateRequest();
+            req.setImagePaths(List.of(bad));
+            assertTrue(violatedFields(req).stream().anyMatch(f -> f.startsWith("imagePaths")),
+                    bad + " 必须被拒：" + violatedFields(req));
+
+            NewsRequest news = new NewsRequest();
+            news.setImage(bad);
+            assertTrue(violatedFields(news).contains("image"),
+                    "新闻封面 " + bad + " 必须被拒：" + violatedFields(news));
+
+            CaseRequest caseReq = new CaseRequest();
+            caseReq.setImage(bad);
+            assertTrue(violatedFields(caseReq).contains("image"),
+                    "案例封面 " + bad + " 必须被拒：" + violatedFields(caseReq));
+        }
+
+        NewsRequest newsOk = new NewsRequest();
+        newsOk.setImage(AliOssUtil.PRODUCT_OBJECT_PREFIX + "cover.jpg");
+        assertFalse(violatedFields(newsOk).contains("image"),
+                "新闻相对产品键应通过：" + violatedFields(newsOk));
+        NewsRequest newsBlank = new NewsRequest();
+        newsBlank.setImage("");
+        assertFalse(violatedFields(newsBlank).contains("image"));
+
+        // 这套 Validator 没有注入桶配置，本桶绝对 URL 在这里认不出来。
+        // host 是否放行见 PublicProductImageRefTest 与 ContentFieldValidationIntegrationTest。
+        ProductUpdateRequest absolute = new ProductUpdateRequest();
+        absolute.setImagePath("https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg");
+        assertTrue(violatedFields(absolute).contains("imagePath"),
+                "未配置桶时绝对 URL 必须拒绝：" + violatedFields(absolute));
+        assertEquals(PublicProductImageRef.REJECT_MESSAGE,
+                validator.validate(absolute).stream()
+                        .filter(v -> "imagePath".equals(v.getPropertyPath().toString()))
+                        .map(ConstraintViolation::getMessage)
+                        .findFirst()
+                        .orElse(""));
     }
 
     @Test

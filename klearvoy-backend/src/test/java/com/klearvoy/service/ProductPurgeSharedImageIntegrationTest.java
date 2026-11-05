@@ -1,7 +1,9 @@
 package com.klearvoy.service;
 
+import com.klearvoy.entity.FileRecord;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductImage;
+import com.klearvoy.repository.FileRepository;
 import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.repository.ProductRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +25,8 @@ import static org.mockito.Mockito.verify;
 
 /**
  * 复制产品只复制 {@code product_images.image_path}，与原产品共用 OSS 对象。
- * 彻底清除必须在删对象前看其它产品（含仍在回收站的）是否还引用同一公共桶 key。
+ * 彻底清除必须在删对象前看其它产品（含仍在回收站的）是否还引用同一公共桶 key，
+ * 以及 {@code files.file_path} 按同一规则收成的键。
  * 对不上本桶 host 的 URL 既不删，也不算引用。
  *
  * <p>用真实库而不是 mock 仓储：JPQL 若误滤 {@code deleted_at}，或把本产品自己的行算进去，
@@ -58,6 +61,8 @@ class ProductPurgeSharedImageIntegrationTest {
     private ProductRepository productRepository;
     @Autowired
     private ProductImageRepository productImageRepository;
+    @Autowired
+    private FileRepository fileRepository;
     @MockBean
     private OssCleanupService ossCleanupService;
 
@@ -116,6 +121,30 @@ class ProductPurgeSharedImageIntegrationTest {
         verify(ossCleanupService, times(3)).afterCommitDelete(anyString());
     }
 
+    @Test
+    @DisplayName("彻底清除：files.file_path 用同一键规则对上则跳过，外链同路径不挡产品图")
+    void purgeSkipsObjectStillReferencedByFileLibrary() {
+        Product victim = saveProduct("IT-PURGE-FILE", LocalDateTime.now());
+        String video = "videos/products/purge-file.mp4";
+        String document = "files/document/purge-file.pdf";
+        String free = "images/products/purge-file-free.jpg";
+        saveImage(victim, video, true);
+        saveImage(victim, document, false);
+        saveImage(victim, free, false);
+        // 文件库存本桶 URL（带处理参数），产品图存相对键，收成同一个 key 才算仍被引用。
+        saveFile(PUBLIC_ORIGIN + video + "?x-oss-process=image/resize,w_10", "videos", "mp4");
+        saveFile(document, "document", "pdf");
+        // 外链即使路径逐字相同，也不算文件库还在用公共桶对象。
+        saveFile("https://cdn.example/" + free, "products", "jpg");
+
+        productService.purgeProduct(victim.getId());
+
+        assertTrue(productRepository.findById(victim.getId()).isEmpty());
+        verify(ossCleanupService, never()).afterCommitDelete(video);
+        verify(ossCleanupService, never()).afterCommitDelete(document);
+        verify(ossCleanupService).afterCommitDelete(free);
+    }
+
     private List<String> pathsOf(Long productId) {
         return productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(productId).stream()
                 .map(ProductImage::getImagePath)
@@ -132,6 +161,19 @@ class ProductPurgeSharedImageIntegrationTest {
         product.setVersion(0L);
         product.setDeletedAt(deletedAt);
         return productRepository.save(product);
+    }
+
+    private void saveFile(String filePath, String businessType, String suffix) {
+        FileRecord record = new FileRecord();
+        record.setOriginalName("purge-file." + suffix);
+        record.setFileName("purge-file." + suffix);
+        record.setFilePath(filePath);
+        record.setFileType("application/octet-stream");
+        record.setBusinessType(businessType);
+        record.setFileSize(1L);
+        record.setSuffix(suffix);
+        record.setSensitive(false);
+        fileRepository.save(record);
     }
 
     private void saveImage(Product product, String path, boolean cover) {

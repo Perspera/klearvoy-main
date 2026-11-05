@@ -22,6 +22,7 @@ import com.klearvoy.entity.SurfaceFinish;
 import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OptimisticLockConflictException;
 import com.klearvoy.exception.ResourceNotFoundException;
+import com.klearvoy.repository.FileRepository;
 import com.klearvoy.repository.InstallationMethodRepository;
 import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
@@ -39,6 +40,7 @@ import com.klearvoy.repository.SeriesTranslationRepository;
 import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.SurfaceFinishTranslationRepository;
 import com.klearvoy.service.translation.ProductTranslationStore;
+import com.klearvoy.util.PublicProductImageRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,7 +118,7 @@ public class ProductServiceTest {
                 productCategoryRepository, productStyleRepository,
                 materialRepository, surfaceFinishRepository,
                 installationMethodRepository,
-                logService, ossCleanupService, productQueryService);
+                logService, ossCleanupService, fileRepository, productQueryService);
         // 手工 new 不会走 @Value。下面两条必须和本类 purge 用例里的本桶 URL 是同一个 host。
         ReflectionTestUtils.setField(productService, "ossBucketName", PUBLIC_BUCKET);
         ReflectionTestUtils.setField(productService, "ossEndpoint", PUBLIC_ENDPOINT);
@@ -148,6 +150,9 @@ public class ProductServiceTest {
 
     @Mock
     private ProductImageRepository productImageRepository;
+
+    @Mock
+    private FileRepository fileRepository;
 
     @Mock
     private ProductCategoryTranslationRepository productCategoryTranslationRepository;
@@ -1289,9 +1294,10 @@ public class ProductServiceTest {
         req.setVersion(0L);
         req.setShtModel("Q-139");
         // 编辑页未改图时提交的就是这些地址，不是 []。请求体不带 imagePath。
+        // 必须是本桶产品前缀：一条 URL、一条相对键，原样落库，不收成对象键。
         req.setImagePaths(List.of(
-                "https://cdn.example/struct/cover.png",
-                "https://cdn.example/struct/side.png"));
+                PUBLIC_ORIGIN + "images/products/cover.png",
+                "images/products/side.png"));
 
         productService.updateProduct(1L, req);
 
@@ -1300,10 +1306,10 @@ public class ProductServiceTest {
         verify(productImageRepository).deleteByProductId(1L);
         ArgumentCaptor<ProductImage> saved = ArgumentCaptor.forClass(ProductImage.class);
         verify(productImageRepository, times(2)).save(saved.capture());
-        assertEquals("https://cdn.example/struct/cover.png", saved.getAllValues().get(0).getImagePath());
+        assertEquals(PUBLIC_ORIGIN + "images/products/cover.png", saved.getAllValues().get(0).getImagePath());
         assertEquals(Boolean.TRUE, saved.getAllValues().get(0).getIsCover());
         assertEquals(0, saved.getAllValues().get(0).getSortOrder());
-        assertEquals("https://cdn.example/struct/side.png", saved.getAllValues().get(1).getImagePath());
+        assertEquals("images/products/side.png", saved.getAllValues().get(1).getImagePath());
         assertEquals(Boolean.FALSE, saved.getAllValues().get(1).getIsCover());
         assertEquals(1, saved.getAllValues().get(1).getSortOrder());
     }
@@ -1372,20 +1378,56 @@ public class ProductServiceTest {
         when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
         stubDictMaps();
 
+        String cover = PUBLIC_ORIGIN + "images/products/legacy.png";
         ProductUpdateRequest req = new ProductUpdateRequest();
         req.setVersion(0L);
-        req.setImagePath("https://cdn.example/struct/legacy.png");
+        req.setImagePath(cover);
 
-        assertEquals(List.of("https://cdn.example/struct/legacy.png"), req.getImagePaths());
+        assertEquals(List.of(cover), req.getImagePaths());
 
         productService.updateProduct(1L, req);
 
         verify(productImageRepository).deleteByProductId(1L);
         ArgumentCaptor<ProductImage> saved = ArgumentCaptor.forClass(ProductImage.class);
         verify(productImageRepository).save(saved.capture());
-        assertEquals("https://cdn.example/struct/legacy.png", saved.getValue().getImagePath());
+        assertEquals(cover, saved.getValue().getImagePath());
         assertEquals(Boolean.TRUE, saved.getValue().getIsCover());
         assertEquals(0, saved.getValue().getSortOrder());
+    }
+
+    @Test
+    @DisplayName("更新产品：外链、其它前缀、跳出产品目录的相对键 → 拒绝，且不改行")
+    void updateProduct_rejectsImageOutsideProductPrefix() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        List<String> rejected = List.of(
+                "videos/products/a.mp4",
+                "files/document/a.pdf",
+                "document/a.pdf",
+                "images/avatar/a.jpg",
+                "https://cdn.example/images/products/a.jpg",
+                PUBLIC_ORIGIN + "videos/products/a.mp4",
+                "images/products/../videos/products/a.mp4",
+                "/images/products/a.jpg");
+        for (String bad : rejected) {
+            ProductUpdateRequest req = new ProductUpdateRequest();
+            req.setVersion(0L);
+            req.setImagePaths(List.of(bad));
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> productService.updateProduct(1L, req), bad);
+            assertEquals(PublicProductImageRef.REJECT_MESSAGE, ex.getMessage(), bad);
+        }
+
+        ProductUpdateRequest coverOnly = new ProductUpdateRequest();
+        coverOnly.setVersion(0L);
+        coverOnly.setImagePath("https://example.com/images/products/a.jpg");
+        assertThrows(BusinessException.class, () -> productService.updateProduct(1L, coverOnly));
+
+        verify(productRepository, never()).save(any());
+        verify(productImageRepository, never()).deleteByProductId(anyLong());
     }
 
     @Test
@@ -1500,6 +1542,7 @@ public class ProductServiceTest {
         productService.purgeProduct(1L);
 
         verify(productImageRepository, never()).findImagePathsByProductIdNot(anyLong());
+        verify(fileRepository, never()).findAllFilePaths();
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
         verify(productRepository).deleteById(1L);
     }
@@ -1517,9 +1560,36 @@ public class ProductServiceTest {
         productService.purgeProduct(1L);
 
         verify(productImageRepository, never()).findImagePathsByProductIdNot(anyLong());
+        verify(fileRepository, never()).findAllFilePaths();
         verify(ossCleanupService, never()).afterCommitDelete(anyString());
         verify(productImageRepository).deleteByProductId(1L);
         verify(productRepository).deleteById(1L);
+    }
+
+    @Test
+    @DisplayName("彻底清除：files.file_path 按同一键规则对上则跳过；外链同路径不算引用")
+    void purgeProduct_skipsKeyStillReferencedByFileLibrary() {
+        Product product = deletedProduct(1L);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByIsCoverDescSortOrderAsc(1L)).thenReturn(List.of(
+                image("videos/products/clip.mp4"),
+                image("files/document/spec.pdf"),
+                image("images/products/only.jpg")));
+        when(productImageRepository.findImagePathsByProductIdNot(1L)).thenReturn(List.of());
+        // 文件库存本桶 URL（带处理参数），产品图存相对键。外链即使路径相同也不挡删除。
+        when(fileRepository.findAllFilePaths()).thenReturn(List.of(
+                PUBLIC_ORIGIN + "videos/products/clip.mp4?x-oss-process=image/resize,w_10",
+                "files/document/spec.pdf",
+                "https://example.com/images/products/only.jpg"));
+
+        productService.purgeProduct(1L);
+
+        verify(ossCleanupService, never()).afterCommitDelete("videos/products/clip.mp4");
+        verify(ossCleanupService, never()).afterCommitDelete("files/document/spec.pdf");
+        verify(ossCleanupService).afterCommitDelete("images/products/only.jpg");
+        verify(ossCleanupService, times(1)).afterCommitDelete(anyString());
+        verify(productRepository).deleteById(1L);
+        verify(productImageRepository).deleteByProductId(1L);
     }
 
     @Test
