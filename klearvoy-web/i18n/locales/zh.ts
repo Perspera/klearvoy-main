@@ -15,6 +15,7 @@ export default {
     logout: '退出',
     admin: '进入后台',
     welcome: '欢迎, {{name}}',
+    toggleMenu: '切换菜单',
   },
   auth: {
     showPassword: "显示",

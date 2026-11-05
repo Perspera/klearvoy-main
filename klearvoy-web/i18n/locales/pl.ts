@@ -15,6 +15,7 @@ export default {
     logout: 'Wyloguj',
     admin: 'Administracja',
     welcome: 'Witaj, {{name}}',
+    toggleMenu: 'Przełącz menu',
   },
   auth: {
     showPassword: "Pokaż",
