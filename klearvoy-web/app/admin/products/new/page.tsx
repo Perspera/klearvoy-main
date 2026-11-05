@@ -7,8 +7,8 @@ import { invalidateCatalogCache } from '@/lib/catalog';
 import { useAuth } from '@/lib/auth';
 import { toPayload } from '@/lib/product-form-mapping';
 import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
-import { adminText, adminTextSecondary } from '@/lib/admin-theme';
-import { ArrowLeft } from '@/components/icons';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { adminErrorStyle } from '@/lib/admin-theme';
 
 export default function AdminAddProduct() {
   const router = useRouter();
@@ -70,20 +70,19 @@ export default function AdminAddProduct() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-h3 font-bold" style={adminText}>添加产品</h1>
-          <p className="text-body-sm mt-1" style={adminTextSecondary}>创建新的产品信息</p>
-        </div>
-        <button onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 transition-colors cursor-pointer hover:text-[#f1f1f3] text-[var(--admin-text-muted)]">
-          <ArrowLeft size={20} />
-          返回列表
-        </button>
-      </div>
+    <div>
+      <AdminPageHead
+        eyebrow="产品"
+        title="新建产品"
+        meta="填写编码、系列和译文后保存。取消会回到上一页。"
+        actions={(
+          <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-ghost cursor-pointer text-sm">
+            返回列表
+          </button>
+        )}
+      />
 
-      {error && <div className="p-3 rounded-2xl text-sm" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error}</div>}
+      {error && <div className="mb-3 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{error}</div>}
 
       <ProductForm
         onSubmit={handleSubmit}
