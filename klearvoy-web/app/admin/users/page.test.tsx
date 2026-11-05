@@ -65,7 +65,7 @@ describe('AdminUsers 重置密码', () => {
     await user.type(screen.getByLabelText('确认新密码'), '12345678901');
     await user.click(screen.getByRole('button', { name: '确认重置' }));
 
-    expect(screen.getByText('新密码长度需在 12-72 位之间')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('新密码长度需在 12-72 位之间');
     expect(resetUserPasswordMock).not.toHaveBeenCalled();
   });
 
