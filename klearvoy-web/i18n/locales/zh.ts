@@ -307,6 +307,9 @@ export default {
     sizeRangeLabel: '尺寸 (mm)',
     sizeMinPlaceholder: '最小',
     sizeMaxPlaceholder: '最大',
+    sizeMinLabel: '最小尺寸 (mm)',
+    sizeMaxLabel: '最大尺寸 (mm)',
+    sizeRangeOrder: '最小值不能大于最大值。',
     sizeApply: '应用',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: '搜索',
