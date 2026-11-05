@@ -84,6 +84,28 @@ async function renderList() {
   await waitFor(() => expect(screen.getByText('在售案例')).toBeDefined());
 }
 
+describe('案例列表封面', () => {
+  it('表格和卡片的封面替代文本用行标题，没有标题时用案例封面', async () => {
+    getCasesMock.mockResolvedValue(pageOf({ ...ACTIVE, image: '/cases/cover.png' }));
+    const view = render(<AdminCases />);
+    const thumb = await waitFor(() => screen.getByRole('img', { name: '在售案例' }));
+    expect(thumb.getAttribute('src')).toBe('/cases/cover.png');
+
+    fireEvent.click(screen.getByRole('button', { name: '卡片' }));
+    expect(screen.getByRole('img', { name: '在售案例' }).getAttribute('src')).toBe('/cases/cover.png');
+
+    view.unmount();
+    getCasesMock.mockResolvedValue(pageOf({
+      ...ACTIVE,
+      image: '/cases/blank.png',
+      translations: { zh: { title: '' } },
+    }));
+    render(<AdminCases />);
+    const fallback = await waitFor(() => screen.getByRole('img', { name: '案例封面' }));
+    expect(fallback.getAttribute('src')).toBe('/cases/blank.png');
+  });
+});
+
 describe('案例已删除', () => {
   it('删除确认说明移入已删除后可以恢复', async () => {
     await renderList();

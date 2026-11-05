@@ -259,7 +259,7 @@ export default function AdminCases() {
                     >
                       <td>
                         {c.image
-                          ? <img src={c.image} alt="" className="admin-thumb" />
+                          ? <img src={c.image} alt={title || '案例封面'} className="admin-thumb" />
                           : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
                       </td>
                       <td><span className="block truncate font-semibold">{title}</span></td>
@@ -299,7 +299,7 @@ export default function AdminCases() {
                 >
                   <div className="admin-card-media">
                     {c.image
-                      ? <img src={c.image} alt="" />
+                      ? <img src={c.image} alt={title || '案例封面'} />
                       : <span className="absolute inset-0 flex items-center justify-center"><Photo size={16} /></span>}
                   </div>
                   <div className="admin-card-body">
