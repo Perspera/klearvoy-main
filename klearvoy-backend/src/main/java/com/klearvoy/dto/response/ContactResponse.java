@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.Contact;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -27,6 +28,11 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ContactResponse {
 
+    /**
+     * 管理端列表/详情始终有值。公开创建把这里留空：配合 {@link JsonInclude.Include#NON_NULL}
+     * 后键不出现，蜜罐丢弃和真实落库就不会靠 id 的有无或量级被区分开。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long id;
     private String name;
     private String email;
