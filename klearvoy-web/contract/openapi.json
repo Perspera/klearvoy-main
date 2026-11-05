@@ -6116,6 +6116,7 @@
         "type": "object",
         "properties": {
           "heightMm": {
+            "minimum": 0,
             "type": "number"
           },
           "installMethodCode": {
@@ -6127,6 +6128,7 @@
             "type": "boolean"
           },
           "lengthMm": {
+            "minimum": 0,
             "type": "number"
           },
           "sizeText": {
@@ -6139,6 +6141,7 @@
             "format": "int32"
           },
           "thicknessMm": {
+            "minimum": 0,
             "type": "number"
           },
           "variantCode": {
@@ -6147,6 +6150,7 @@
             "minLength": 0
           },
           "widthMm": {
+            "minimum": 0,
             "type": "number"
           }
         }
