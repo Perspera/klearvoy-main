@@ -34,8 +34,8 @@ export default function AdminEditProduct() {
         companyCode: p.companyCode,
         installationMethod: p.installationMethod,
         material: p.material,
-        // T04：`series_id` 现可空（无结构系列的产品返回 null），而表单的 seriesId 用 0 作
-        // "未选择"哨兵（见 ProductForm 的校验 `if (!formData.seriesId)`），故 `?? 0` 兜底。
+        // 无结构系列时 series_id 为 null。表单用 0 表示未选择；提交时省略该键
+        // （更新接口非 null 会写入系列，本轮不加清空哨兵）。
         seriesId: p.seriesId ?? 0,
         // subtype 是 DB 可空列（V1__baseline.sql 的 products.subtype），表单初值必须是字符串。
         // 此前契约把可空性丢了（DTO 上没标 @Schema(nullable = true)），所以这处漏了兜底
@@ -104,7 +104,9 @@ export default function AdminEditProduct() {
       const payload: ProductUpdateRequest = {
         installationMethod: data.installationMethod,
         material: data.material,
-        seriesId: data.seriesId,
+        // 0 = 未选择。整键省略后后端不改 series；已有系列仍回传原 id。
+        // 不要把 0 发给更新接口：非 null 会 setSeries，而 0 不是任何系列。
+        ...(data.seriesId ? { seriesId: data.seriesId } : {}),
         subtype: data.subtype,
         status: data.status,
         remark: data.remark,
