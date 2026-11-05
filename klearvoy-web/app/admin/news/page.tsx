@@ -27,7 +27,7 @@ import {
   validate as validateNews,
   type NewsForm,
 } from '@/lib/news-form-mapping';
-import { adminText, adminTextSecondary } from '@/lib/admin-theme';
+import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
 import { Document, Pencil, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
@@ -59,6 +59,8 @@ const CAT_LABELS: Record<string, string> = {
 /** 新闻只有 `zh` 标题必填（后端 `validateForCreate` 只校验 zh）。 */
 const REQUIRED_LANGS = ['zh'] as const;
 const PAGE_SIZE = 20;
+/** 与 NewsRequest 的 @Size(max = 500) 一致。列是 varchar(500)。 */
+const COVER_MAX = 500;
 
 export default function AdminNews() {
   const narrow = useAdminNarrow();
@@ -131,7 +133,8 @@ export default function AdminNews() {
   const handleSave = async () => {
     if (!editing || saving) return;
     const errs = validateNews(editing.translations);
-    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+    // maxLength 拦不住绕过属性写入的超长封面。超限只留在字段下，不打接口。
+    if (Object.keys(errs).length > 0 || editing.image.length > COVER_MAX) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
     setSaving(true);
@@ -185,6 +188,7 @@ export default function AdminNews() {
 
   const fieldLabel = 'mb-1 block text-xs';
   const sm = { color: 'var(--muted)' };
+  const coverTooLong = (editing?.image.length ?? 0) > COVER_MAX;
 
   const renderActions = (n: NewsItem) => (
     showDeleted ? (
@@ -343,8 +347,10 @@ export default function AdminNews() {
               </select>
             </div>
             <div>
-              <label className={fieldLabel} style={sm}>封面图URL</label>
-              <input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="admin-input text-sm" />
+              <label htmlFor="news-cover" className={fieldLabel} style={sm}>封面图URL</label>
+              <input id="news-cover" value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} maxLength={COVER_MAX} aria-invalid={coverTooLong || undefined} aria-describedby={coverTooLong ? 'news-cover-hint news-cover-error' : 'news-cover-hint'} className="admin-input text-sm" />
+              <p id="news-cover-hint" className="mt-1 text-xs" style={sm}>最多 500 字</p>
+              {coverTooLong && <p id="news-cover-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>图片地址不能超过 500 字</p>}
             </div>
             <div>
               <label className={fieldLabel} style={sm}>状态</label>
