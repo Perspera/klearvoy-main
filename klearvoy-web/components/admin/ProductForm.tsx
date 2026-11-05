@@ -405,8 +405,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         结果偏掉半个元素宽——方向类全量清扫时别把它一起改了。 */}
                     {i === 0 && <div className="absolute -top-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: 'var(--accent)' }}>主图</div>}
                     <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 rounded-2xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
-                      {i > 0 && <button type="button" aria-label="设为主图" title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--ink)', color: '#fff' }}>主图</button>}
-                      <button type="button" aria-label="删除" title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>删除</button>
+                      {i > 0 && <button type="button" aria-label={`将第 ${i + 1} 张图片设为主图`} title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--ink)', color: '#fff' }}>主图</button>}
+                      <button type="button" aria-label={`删除第 ${i + 1} 张图片`} title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>删除</button>
                     </div>
                   </div>
                 ))}
@@ -482,8 +482,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
             <input id="product-subtype" type="text" name="subtype" value={formData.subtype} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.subtype} className="admin-input text-sm" style={inputStyle('subtype')} placeholder="请输入子类型" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
             {errors.subtype && <p className="mt-1 text-sm" style={adminDangerText}>{errors.subtype}</p>}
           </div>
-          <div>
-            <label className="mb-2 block text-sm font-medium" style={adminTextSecondary}>状态</label>
+          <fieldset className="min-w-0">
+            <legend className="mb-2 block text-sm font-medium" style={adminTextSecondary}>状态</legend>
             <div className="admin-radios">
               {(['正常', '测试中', '停产'] as const).map(value => (
                 <label key={value} className="inline-flex items-center gap-2 text-sm" style={adminTextSecondary}>
@@ -498,7 +498,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                 </label>
               )}
             </div>
-          </div>
+          </fieldset>
         </div>
 
         {/* 材质 / 表面处理：SPU 级多对多。公开筛选只认 materialCodes → product_materials。
@@ -508,7 +508,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>材质（多选）</label>
             <p className="mb-2 text-xs" style={adminTextSecondary}>可追加其它材质。公开列表和 ?material= 认这里的全部 code，含上方主材质。</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="材质（多选）">
               {materialOptions.length === 0
                 ? <span className="text-xs" style={adminTextMuted}>暂无可选材质，请先在字典管理中添加</span>
                 : materialOptions.map(o => {
@@ -525,7 +525,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           </div>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>表面处理（多选）</label>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="表面处理（多选）">
               {finishOptions.length === 0
                 ? <span className="text-xs" style={adminTextMuted}>暂无可选表面处理，请先在字典管理中添加</span>
                 : finishOptions.map(o => {
