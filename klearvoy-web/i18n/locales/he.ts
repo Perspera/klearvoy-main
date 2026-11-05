@@ -190,6 +190,7 @@ export default {
   },
   a11y: {
     skipToContent: 'דלג לתוכן',
+    backToTop: 'חזרה לראש הדף',
   },
   home: {
     seriesCount: '{{total}} דגמים',
@@ -308,6 +309,9 @@ export default {
     sizeRangeLabel: 'גודל (מ"מ)',
     sizeMinPlaceholder: 'מינימום',
     sizeMaxPlaceholder: 'מקסימום',
+    sizeMinLabel: 'גודל מינימלי (מ"מ)',
+    sizeMaxLabel: 'גודל מקסימלי (מ"מ)',
+    sizeRangeOrder: 'המינימום לא יכול להיות גדול מהמקסימום.',
     sizeApply: 'החל',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'חיפוש',

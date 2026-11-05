@@ -115,6 +115,54 @@ describe('产品表单文本长度', () => {
     expect(screen.getByText('规格原文长度不能超过200')).toBeTruthy();
   });
 
+  it('备注框 maxLength 为 16383，并有字段说明', () => {
+    render(<ProductForm initialData={readyForm()} onSubmit={vi.fn()} />);
+    const box = screen.getByLabelText('备注') as HTMLTextAreaElement;
+    expect(box.getAttribute('maxlength')).toBe('16383');
+    expect(box.getAttribute('aria-describedby')).toBe('product-remark-hint');
+    expect(document.getElementById('product-remark-hint')?.textContent).toBe('最多 16383 字');
+  });
+
+  it('已有超长备注在字段下报错，点保存不提交', () => {
+    const remark = '备'.repeat(16_384);
+    const onSubmit = vi.fn();
+    render(<ProductForm initialData={readyForm({ remark })} onSubmit={onSubmit} />);
+    const box = screen.getByLabelText('备注') as HTMLTextAreaElement;
+
+    expect(screen.getByRole('alert').textContent).toBe('备注长度不能超过 16383 字');
+    expect(box.value).toBe(remark);
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('绕过 maxLength 写入超过 16383 字时拦截保存', () => {
+    const onSubmit = vi.fn();
+    render(<ProductForm initialData={readyForm()} onSubmit={onSubmit} />);
+    const box = screen.getByLabelText('备注') as HTMLTextAreaElement;
+    box.removeAttribute('maxlength');
+    const remark = '备'.repeat(16_384);
+    fireEvent.change(box, { target: { value: remark } });
+
+    expect(screen.getByRole('alert').textContent).toBe('备注长度不能超过 16383 字');
+    expect(box.value).toBe(remark);
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('恰好 16383 字的备注可以保存', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<ProductForm initialData={readyForm()} onSubmit={onSubmit} />);
+    const box = screen.getByLabelText('备注') as HTMLTextAreaElement;
+    const remark = '备'.repeat(16_383);
+    fireEvent.change(box, { target: { value: remark } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const data = onSubmit.mock.calls[0]![0] as ProductFormData;
+    expect(data.remark).toBe(remark);
+  });
+
   it('编辑时空子类型、seriesId 0 仍可提交', async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<ProductForm initialData={readyForm({ subtype: '', seriesId: 0 })} onSubmit={onSubmit} />);

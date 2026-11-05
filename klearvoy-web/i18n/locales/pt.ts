@@ -190,6 +190,7 @@ export default {
   },
   a11y: {
     skipToContent: 'Ir para o conteúdo',
+    backToTop: 'Voltar ao topo',
   },
   home: {
     seriesCount: '{{total}} modelos',
@@ -308,6 +309,9 @@ export default {
     sizeRangeLabel: 'Tamanho (mm)',
     sizeMinPlaceholder: 'Mín',
     sizeMaxPlaceholder: 'Máx',
+    sizeMinLabel: 'Tamanho mínimo (mm)',
+    sizeMaxLabel: 'Tamanho máximo (mm)',
+    sizeRangeOrder: 'O mínimo não pode ser maior que o máximo.',
     sizeApply: 'Aplicar',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'Pesquisar',
