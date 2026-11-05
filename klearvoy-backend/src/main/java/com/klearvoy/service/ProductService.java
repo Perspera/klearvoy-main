@@ -259,6 +259,49 @@ public class ProductService {
     }
 
     /**
+     * 决定这次写入 {@code product_materials} 的 code 列表。
+     *
+     * <p>公开读写只认关联表。后台必填下拉提交单值 {@code material}，多选才是
+     * {@code materialCodes}。只填下拉时 codes 为空（创建时也可能整段省略），这里把下拉
+     * code 并成唯一一条，再交给 {@link #replaceMaterials}。遗留列仍由
+     * {@code replaceMaterials} 写成空串，不在这里回写材质码。
+     *
+     * <p>{@code preserveWhenCodesAbsent}：更新接口里 {@code materialCodes == null}
+     * 表示「不改关联」。此时即使请求带了 {@code material} 也不回退——老客户端只改
+     * 名称或图片时，不该把已有多材质收成单值。创建接口没有「不动」语义，null 与空列表
+     * 一样可以回退下拉。
+     *
+     * <p>codes 里已有非空白项时原样返回（多选优先，不把下拉再插进去）。
+     */
+    private List<String> materialCodesForWrite(List<String> materialCodes, String material,
+                                                boolean preserveWhenCodesAbsent) {
+        if (hasEffectiveMaterialCode(materialCodes)) {
+            return materialCodes;
+        }
+        if (materialCodes == null && preserveWhenCodesAbsent) {
+            return null;
+        }
+        String primary = blankToNull(material);
+        if (primary == null) {
+            return materialCodes;
+        }
+        return List.of(primary);
+    }
+
+    /** codes 里是否至少有一条非空白材质码。null / 空列表 / 只有空白都算「没有」。 */
+    private static boolean hasEffectiveMaterialCode(List<String> codes) {
+        if (codes == null) {
+            return false;
+        }
+        for (String code : codes) {
+            if (blankToNull(code) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 整组替换产品图片（V22）。**唯一事实源是 {@code product_images}**。
      *
      * <p><b>为什么必须新建这个方法而不是只删旧列写入</b>：改造前应用层**从未**写过
@@ -450,7 +493,8 @@ public class ProductService {
         savedProduct.setShtModel(blankToNull(request.getShtModel()));
         savedProduct.setCategory(resolveCategory(request.getCategoryId()));
         savedProduct.setStyle(resolveStyle(request.getStyleId()));
-        replaceMaterials(savedProduct, request.getMaterialCodes());
+        replaceMaterials(savedProduct, materialCodesForWrite(
+                request.getMaterialCodes(), request.getMaterial(), false));
         replaceFinishes(savedProduct, request.getFinishCodes());
         replaceVariants(savedProduct, request.getVariants());
         replaceImages(savedProduct, request.getImagePaths(), request.getImagePath());
@@ -596,10 +640,9 @@ public class ProductService {
         if (request.getInstallationMethod() != null) {
             product.setInstallationMethod(request.getInstallationMethod());
         }
-        // 单值 material 字段已废弃（V22）：不再写遗留列，材质唯一入口是 request.getMaterialCodes()
-        // → replaceMaterials() 维护 product_materials。这里保留判断而不删成空白，
-        // 是为了让"为什么 update 不改材质了"在代码里可查——否则下一个人会以为是漏写。
-        // ⚠️ 不要把它"修回去"：写遗留列会重新造出两个数据源，正是 V22 要消灭的口径分裂。
+        // 单值 material 不写遗留列（该列继续由 replaceMaterials 写成空串）。
+        // 只填必填下拉、materialCodes 为空时，materialCodesForWrite 会把这个 code 并进关联表。
+        // materialCodes == null 仍是「不改关联」，不能在这里用 getMaterial() 覆盖已有多材质。
         if (request.getSeriesId() != null) {
             Series series = seriesRepository.findById(request.getSeriesId())
                     .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
@@ -632,7 +675,8 @@ public class ProductService {
         // ⚠️ 部分更新语义保留：两个字段都为 null 时不动图片（replaceImages 内部判断）。
 
         Product updatedProduct = productRepository.save(product);
-        replaceMaterials(updatedProduct, request.getMaterialCodes());
+        replaceMaterials(updatedProduct, materialCodesForWrite(
+                request.getMaterialCodes(), request.getMaterial(), true));
         replaceImages(updatedProduct, request.getImagePaths(), request.getImagePath());
         replaceFinishes(updatedProduct, request.getFinishCodes());
         replaceVariants(updatedProduct, request.getVariants());
