@@ -15,6 +15,7 @@ export default {
     logout: 'Вихід',
     admin: 'Адмін',
     welcome: 'Ласкаво просимо, {{name}}',
+    toggleMenu: 'Перемкнути меню',
   },
   auth: {
     showPassword: "Показати",

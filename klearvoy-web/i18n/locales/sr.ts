@@ -15,6 +15,7 @@ export default {
     logout: 'Odjava',
     admin: 'Administracija',
     welcome: 'Dobrodošli, {{name}}',
+    toggleMenu: 'Prebaci meni',
   },
   auth: {
     showPassword: "Прикажи",

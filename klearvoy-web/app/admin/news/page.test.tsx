@@ -9,11 +9,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
  * 已删除视图走已删除接口并能恢复；取数失败时不把在售行画成可恢复。
  */
 
-const { getNewsMock, getDeletedNewsMock, deleteNewsMock, restoreNewsMock } = vi.hoisted(() => ({
+const { getNewsMock, getDeletedNewsMock, deleteNewsMock, restoreNewsMock, updateNewsMock } = vi.hoisted(() => ({
   getNewsMock: vi.fn(),
   getDeletedNewsMock: vi.fn(),
   deleteNewsMock: vi.fn(),
   restoreNewsMock: vi.fn(),
+  updateNewsMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => {
@@ -32,7 +33,7 @@ vi.mock('@/lib/api', () => {
       deleteNews: deleteNewsMock,
       restoreNews: restoreNewsMock,
       createNews: vi.fn(),
-      updateNews: vi.fn(),
+      updateNews: updateNewsMock,
     },
   };
 });
@@ -79,6 +80,7 @@ beforeEach(() => {
   getDeletedNewsMock.mockReset().mockResolvedValue(pageOf(DELETED));
   deleteNewsMock.mockReset().mockResolvedValue({ success: true, data: null });
   restoreNewsMock.mockReset().mockResolvedValue({ success: true, data: null });
+  updateNewsMock.mockReset().mockResolvedValue({ success: true, data: null });
 });
 
 afterEach(() => {
@@ -132,5 +134,104 @@ describe('新闻已删除', () => {
     await waitFor(() => expect(screen.getByText('已删除是空的')).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
     await waitFor(() => expect(screen.getByText('在售新闻')).toBeDefined());
+  });
+
+  it('保存被拒绝时，同一句错误留在仍打开的编辑弹窗里', async () => {
+    updateNewsMock.mockResolvedValue({ success: false, message: '封面地址不在允许的图片主机上' });
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑新闻' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('封面地址不在允许的图片主机上');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('封面地址不在允许的图片主机上')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
+  });
+
+  it('保存请求抛错时，错误信息留在仍打开的编辑弹窗里', async () => {
+    updateNewsMock.mockRejectedValue(new Error('已被他人修改，请刷新后重试'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑新闻' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('已被他人修改，请刷新后重试');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.queryByText('保存失败')).toBeNull();
+  });
+
+  it('删除失败时错误留在确认弹窗里', async () => {
+    deleteNewsMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('删除失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('删除失败')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeDefined();
+  });
+
+  it('恢复失败仍写在页面横幅上', async () => {
+    restoreNewsMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+    await waitFor(() => expect(screen.getByText('已删新闻')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '恢复' }));
+
+    await waitFor(() => expect(screen.getByText('恢复失败')).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('新闻封面地址长度', () => {
+  async function openEditor() {
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    return (await screen.findByLabelText('封面图URL')) as HTMLInputElement;
+  }
+
+  it('封面框 maxLength 为 500，并有字段说明', async () => {
+    const input = await openEditor();
+    expect(input.getAttribute('maxlength')).toBe('500');
+    expect(input.getAttribute('aria-describedby')).toBe('news-cover-hint');
+    expect(document.getElementById('news-cover-hint')?.textContent).toBe('最多 500 字');
+  });
+
+  it('已有超长封面在字段下报错，点保存不提交', async () => {
+    getNewsMock.mockResolvedValue(pageOf({ ...ACTIVE, image: 'a'.repeat(501) }));
+    const input = await openEditor();
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('图片地址不能超过 500 字');
+    expect(input.value).toBe('a'.repeat(501));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(updateNewsMock).not.toHaveBeenCalled();
+  });
+
+  it('绕过 maxLength 写入超过 500 字时拦截保存', async () => {
+    const input = await openEditor();
+    input.removeAttribute('maxlength');
+    fireEvent.change(input, { target: { value: 'a'.repeat(501) } });
+
+    expect(screen.getByRole('alert').textContent).toBe('图片地址不能超过 500 字');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(updateNewsMock).not.toHaveBeenCalled();
+  });
+
+  it('恰好 500 字可以保存', async () => {
+    const input = await openEditor();
+    const cover = 'a'.repeat(500);
+    fireEvent.change(input, { target: { value: cover } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(updateNewsMock).toHaveBeenCalledWith(7, expect.objectContaining({ image: cover })));
   });
 });
