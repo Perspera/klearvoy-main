@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { ProductFormData } from './ProductForm';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'zh' } }),
+}));
+
+vi.mock('next/image', () => ({
+  default: (props: Record<string, unknown>) => {
+    const { fill, quality, sizes, preload, priority, unoptimized, ...rest } = props;
+    void fill; void quality; void sizes; void preload; void priority; void unoptimized;
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身
+    return <img {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)} />;
+  },
+}));
+
+vi.mock('@/lib/api', () => ({
+  apiClient: {
+    checkCompanyCodeExists: vi.fn().mockResolvedValue({ success: true, data: false }),
+  },
+}));
+
+vi.mock('@/components/admin/product-form/useProductFormOptions', () => ({
+  useProductFormOptions: () => ({
+    seriesOptions: [{ id: 1, name: '结构系列' }],
+    materialOptions: [{ code: 'zinc', name: '锌合金' }],
+    installOptions: [{ code: 'screw', name: '螺丝' }],
+    categoryOptions: [{ id: 2, label: '类目' }],
+    styleOptions: [{ id: 3, label: '风格' }],
+    finishOptions: [],
+    loadingOptions: false,
+    optionsError: '',
+    defaultSeriesId: 1,
+  }),
+}));
+
+import ProductForm from './ProductForm';
+
+const initial: ProductFormData = {
+  companyCode: 'K-1',
+  installationMethod: 'screw',
+  material: 'zinc',
+  seriesId: 1,
+  subtype: 'sub',
+  status: '正常',
+  remark: 'note',
+  translations: {
+    zh: { name: '中文名', description: '' },
+    en: { name: 'English', description: '' },
+  },
+  shtModel: 'Q-139',
+  categoryId: 2,
+  styleId: 3,
+  materialCodes: ['zinc'],
+  finishCodes: [],
+  variants: [
+    { sizeText: '2.4M', variantCode: 'SKU-1', isDefault: true },
+    { sizeText: '3M', variantCode: 'SKU-2', isDefault: false },
+  ],
+};
+
+afterEach(cleanup);
+
+describe('产品表单标签关联', () => {
+  it('可见标签通过 htmlFor 指向对应控件', () => {
+    render(<ProductForm initialData={initial} onSubmit={vi.fn()} />);
+
+    expect(screen.getByLabelText(/产品编码/).id).toBe('product-company-code');
+    expect(screen.getByLabelText('尚宏堂型号').id).toBe('product-sht-model');
+    expect(screen.getByLabelText(/安装方式/).id).toBe('product-installation-method');
+    expect(screen.getByLabelText(/^材质/).id).toBe('product-material');
+    expect(screen.getByLabelText(/产品系列/).id).toBe('product-series');
+    expect(screen.getByLabelText('产品类目').id).toBe('product-category');
+    expect(screen.getByLabelText('风格系列').id).toBe('product-style');
+    expect(screen.getByLabelText('子类型').id).toBe('product-subtype');
+    const remark = screen.getByLabelText('备注');
+    expect(remark.id).toBe('product-remark');
+    expect(remark.getAttribute('maxlength')).toBe('16383');
+
+    const codes = screen.getAllByLabelText('变体编码');
+    const specs = screen.getAllByLabelText(/^规格/);
+    expect(codes.map((el) => el.id)).toEqual(['product-variant-0-code', 'product-variant-1-code']);
+    expect(specs.map((el) => el.id)).toEqual(['product-variant-0-spec', 'product-variant-1-spec']);
+
+    expect(screen.getByRole('radio', { name: '正常' })).toBeTruthy();
+    expect(screen.getAllByRole('radio', { name: '默认变体' })).toHaveLength(2);
+  });
+});
