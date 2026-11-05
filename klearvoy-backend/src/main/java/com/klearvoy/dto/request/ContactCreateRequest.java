@@ -1,8 +1,8 @@
 package com.klearvoy.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -17,8 +17,15 @@ public class ContactCreateRequest {
     @Size(max = 100, message = "姓名不能超过 100 字")
     private String name;
 
+    /**
+     * 公开留资邮箱。不用 {@code @Email}：Hibernate Validator 把本地部分卡在 64（RFC 5321）。
+     * 下载弹窗把本地部分当作姓名，本地部分一超过 64，这条规则就先 400；
+     * 姓名截到 100 也存不进去，销售收不到线索。
+     * 形态与前端 {@code isEmail} 相同（{@code a@b.c}），长度另由 {@code @Size(max = 200)} 卡住。
+     * 登录 / 注册仍用 {@code @Email}，不在这里放宽。
+     */
     @NotBlank(message = "邮箱不能为空")
-    @Email(message = "邮箱格式不正确")
+    @Pattern(regexp = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", message = "邮箱格式不正确")
     @Size(max = 200, message = "邮箱不能超过 200 字")
     private String email;
 

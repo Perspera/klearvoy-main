@@ -90,9 +90,11 @@ export default function EmailCaptureModal({
 
     try {
       await apiClient.submitContact({
-        // OP-37：线索工单此前硬编码中文前缀（9 种语言访客下载后销售收到的都是中文），
-        // name 是硬编码假名 'Download Lead'。现按访客语言生成，name 取邮箱本地部分。
-        name: email.trim().split('@')[0] || t('emailCapture.email'),
+        // OP-37：name 取邮箱本地部分，不再用硬编码假名。
+        // contacts.name 上限 100。本地部分更长时截到 100，完整邮箱仍放在 email。
+        // 只截姓名不够：Hibernate @Email 会先以本地部分 64 字拒绝，线索照样 400。
+        // 公开留资改与 isEmail 同一形态，见 ContactCreateRequest.email。
+        name: (email.trim().split('@')[0] || t('emailCapture.email')).slice(0, 100),
         email: email.trim(),
         company: company.trim() || undefined,
         subject: t('emailCapture.leadSubject', { name: resourceName }),
