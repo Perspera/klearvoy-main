@@ -18,7 +18,7 @@ import {
   type SeriesItem,
 } from '@/lib/catalog';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
-import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS } from '@/lib/products-query';
+import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, isInvertedSizeRange } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
 import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
 import Pagination from '@/components/list/Pagination';
@@ -137,8 +137,10 @@ export default function ProductsClient({
   // URL"（或反过来）时，面板展开状态会与 URL 不一致：徽标显示 2 却收着、或空面板一直敞着。
   const [userToggledMoreFilters, setUserToggledMoreFilters] = useState<boolean | null>(null);
   const showMoreFilters = userToggledMoreFilters ?? secondaryFilterCount > 0;
-  /** 两端都有值且下限大于上限。为真时不改 URL。 */
+  /** 表单刚提交了颠倒区间（此时不改 URL）。URL 自己带颠倒区间时另见 `showSizeRangeError`。 */
   const [sizeRangeError, setSizeRangeError] = useState(false);
+  /** 首屏也要显示说明：`?sizeMin=200&sizeMax=10` 不会经过提交回调。 */
+  const showSizeRangeError = sizeRangeError || isInvertedSizeRange(activeSizeMin, activeSizeMax);
 
   // 字典项 → chips（键用于 URL，显示名按当前语言取）。
   const categoryChips = categoryOptions.map((option) => ({ key: option.code, label: dictOptionLabel(option, lang) }));
@@ -203,7 +205,7 @@ export default function ProductsClient({
     const sizeMax = sizeValue(data.get('sizeMax'));
     // 两端都填了且下限大于上限：查询必空。不改 URL，也不对调两个数（用户输入保持原样）。
     // 只填一端、或两端相等，仍按原样提交。
-    if (sizeMin !== null && sizeMax !== null && sizeMin > sizeMax) {
+    if (isInvertedSizeRange(sizeMin, sizeMax)) {
       setSizeRangeError(true);
       return;
     }
@@ -387,8 +389,8 @@ export default function ProductsClient({
                   defaultValue={activeSizeMin ?? ''}
                   placeholder={t('products.sizeMinPlaceholder')}
                   aria-label={t('products.sizeMinLabel')}
-                  aria-invalid={sizeRangeError || undefined}
-                  aria-describedby={sizeRangeError ? SIZE_RANGE_ERROR_ID : undefined}
+                  aria-invalid={showSizeRangeError || undefined}
+                  aria-describedby={showSizeRangeError ? SIZE_RANGE_ERROR_ID : undefined}
                   className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
                 />
                 <span aria-hidden="true" className="text-zinc-500">–</span>
@@ -401,13 +403,13 @@ export default function ProductsClient({
                   defaultValue={activeSizeMax ?? ''}
                   placeholder={t('products.sizeMaxPlaceholder')}
                   aria-label={t('products.sizeMaxLabel')}
-                  aria-invalid={sizeRangeError || undefined}
-                  aria-describedby={sizeRangeError ? SIZE_RANGE_ERROR_ID : undefined}
+                  aria-invalid={showSizeRangeError || undefined}
+                  aria-describedby={showSizeRangeError ? SIZE_RANGE_ERROR_ID : undefined}
                   className="min-h-11 w-28 rounded-2xl border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-500"
                 />
                 <button type="submit" className="btn-secondary">{t('products.sizeApply')}</button>
               </form>
-              {sizeRangeError && (
+              {showSizeRangeError && (
                 <p id={SIZE_RANGE_ERROR_ID} role="alert" className="text-sm text-red-700">
                   {t('products.sizeRangeOrder')}
                 </p>

@@ -260,6 +260,28 @@ public class AuthRequestValidationTest {
     }
 
     @Test
+    @DisplayName("登录：邮箱 256 位（仍是合法格式）→ EMAIL_TOO_LONG")
+    void login_email256Chars_rejected() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail(emailOfLength(256));
+        req.setPassword("correct-password");
+
+        assertEquals("EMAIL_TOO_LONG", violationMessage(req, "email"),
+                "超长邮箱必须在进认证前被长度规则拦住：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("登录：邮箱恰好 255 位 → 通过（与 users.email varchar(255) 对齐）")
+    void login_email255Chars_ok() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail(emailOfLength(255));
+        req.setPassword("correct-password");
+
+        assertTrue(violatedFields(req).isEmpty(),
+                "255 位邮箱应通过：" + violatedFields(req));
+    }
+
+    @Test
     @DisplayName("登录 JSON 先去掉邮箱两端空白再校验：@Email 不接受空白，粘贴进来的空格不能在进服务前被 400 挡掉")
     void login_jsonTrimsSurroundingWhitespaceBeforeEmailCheck() throws Exception {
         LoginRequest raw = new LoginRequest();
