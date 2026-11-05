@@ -17,6 +17,8 @@ import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.service.translation.NewsTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
+import com.klearvoy.util.PublicProductImageRef;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +52,12 @@ public class NewsService {
     private final NewsTranslationRepository translationRepository;
     private final NewsTranslationStore store;
     private final OperationLogService logService;
+
+    /** 封面与产品图同一口径：只认本桶产品前缀。见 {@link PublicProductImageRef}。 */
+    @Value("${aliyun.oss.bucket-name}")
+    private String ossBucketName;
+    @Value("${aliyun.oss.endpoint}")
+    private String ossEndpoint;
 
     public NewsService(NewsRepository repository,
                        NewsTranslationRepository translationRepository,
@@ -146,6 +154,7 @@ public class NewsService {
     @Transactional
     public NewsResponse create(NewsRequest request) {
         validateForCreate(request.getTranslations());
+        requireImage(request.getImage());
 
         NewsEntity entity = new NewsEntity();
         entity.setCategory(request.getCategory());
@@ -172,6 +181,8 @@ public class NewsService {
         // OP-49 遗留：先比对版本再改字段，否则后提交者会静默覆盖前者的全部改动。
         VersionGuard.requireMatch(request.getVersion(), entity.getVersion());
         validateForUpdate(request.getTranslations());
+        // 先拒绝非法封面，再改其它字段。不传（null）表示不动。
+        requireImage(request.getImage());
 
         if (request.getCategory() != null) entity.setCategory(request.getCategory());
         if (request.getImage() != null) entity.setImage(request.getImage());
@@ -271,5 +282,10 @@ public class NewsService {
         if (translations.containsKey("zh") && hasBlankTitle(translations, "zh")) {
             throw new BusinessException("新闻中文标题不能为空（不可清空）");
         }
+    }
+
+    /** 封面与产品图同一条规则。null / 空白 = 没图。 */
+    private void requireImage(String image) {
+        PublicProductImageRef.requireAccepted(image, ossBucketName, ossEndpoint);
     }
 }

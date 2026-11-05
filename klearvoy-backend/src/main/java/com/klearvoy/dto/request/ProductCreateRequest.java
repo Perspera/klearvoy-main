@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import com.klearvoy.validation.PublicProductImage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -103,14 +104,16 @@ public class ProductCreateRequest {
     private String remark;
 
     @Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
+    @PublicProductImage
     private String imagePath;
 
     /**
-     * 图片列表。每一项与 {@link #imagePath} 一样受 varchar(500) 约束；
+     * 图片列表。每一项与 {@link #imagePath} 一样受 varchar(500) 约束，并且只允许本桶产品前缀；
      * 张数与产品表单 {@code maxFiles} 一致。空列表表示不带图（创建）或清空（更新由对应 DTO 表达）。
      */
     @Size(max = ContentLimits.MAX_IMAGES, message = "图片数量不能超过" + ContentLimits.MAX_IMAGES)
-    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH) String> imagePaths;
+    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
+            @PublicProductImage String> imagePaths;
 
     public List<String> getImagePaths() {
         // 兼容旧前端只传 imagePath

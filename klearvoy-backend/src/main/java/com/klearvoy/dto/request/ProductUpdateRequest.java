@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import com.klearvoy.validation.PublicProductImage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -90,11 +91,12 @@ public class ProductUpdateRequest {
     private String remark;
 
     @Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
+    @PublicProductImage
     private String imagePath;
 
     /**
-     * 全部图片，顺序即展示顺序。每一项与 {@link #imagePath} 一样受 varchar(500) 约束；
-     * 张数与产品表单 {@code maxFiles} 一致。
+     * 全部图片，顺序即展示顺序。每一项与 {@link #imagePath} 一样受 varchar(500) 约束，
+     * 并且只允许本桶产品前缀；张数与产品表单 {@code maxFiles} 一致。
      *
      * <p><b>部分更新</b>：不出现（null）= 不动图库；显式 {@code []} = 清空。
      * 缺省必须保持 null，不能收成空列表——否则 {@code updateProduct} 会把它交给
@@ -102,7 +104,8 @@ public class ProductUpdateRequest {
      * 编辑页会回传现图，所以页面上不容易踩中。
      */
     @Size(max = ContentLimits.MAX_IMAGES, message = "图片数量不能超过" + ContentLimits.MAX_IMAGES)
-    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH) String> imagePaths;
+    private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
+            @PublicProductImage String> imagePaths;
 
     /**
      * 乐观锁版本号（OP-49 遗留）：必填，值为读取该产品时响应里的 {@code version}。

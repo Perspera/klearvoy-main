@@ -22,7 +22,7 @@ import java.util.List;
  * <p><b>为什么逐个产品独立事务</b>：一条失败（如 OSS 删除报错）不应回滚整批。
  * 所以这里循环调用 {@link ProductService#purgeProduct}（它自带 {@code @Transactional}），
  * 而不是在本类上开一个大事务。OSS 删不删也只在那里判断：复制产品与原产品共用对象，
- * 其它产品的 {@code product_images} 规范化后仍引用同一 key 就跳过，这里不再删一遍。
+ * 其它产品的 {@code product_images} 或 {@code files.file_path} 规范化后仍引用同一 key 就跳过，这里不再删一遍。
  *
  * <p><b>为什么在凌晨跑</b>：purge 会删行 + 调 OSS，是重操作；避开运营时段。
  */
