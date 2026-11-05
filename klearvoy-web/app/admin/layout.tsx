@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
 import { Menu } from '@/components/icons';
@@ -41,9 +42,27 @@ function crumbTrail(pathname: string): { section: string; here: string } {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const logoutDialogRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const crumbs = crumbTrail(pathname);
+
+  // 纸面壳保持不变（不改成 AdminDialog，避免点遮罩就能退出）。
+  // Escape 与「取消」同一条路；焦点和背景滚动跟其它后台弹层对齐。
+  useFocusTrap(logoutDialogRef, confirmLogout);
+  useEffect(() => {
+    if (!confirmLogout) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setConfirmLogout(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previous;
+    };
+  }, [confirmLogout]);
 
   return (
     <AdminRoute>
@@ -111,6 +130,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {confirmLogout && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(2px)' }}>
             <div
+              ref={logoutDialogRef}
+              tabIndex={-1}
               className="admin-paper mx-4 w-full max-w-sm animate-pageEnter"
               role="dialog"
               aria-modal="true"
