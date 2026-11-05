@@ -15,6 +15,7 @@ export default {
     logout: 'Sair',
     admin: 'Admin',
     welcome: 'Bem-vindo, {{name}}',
+    toggleMenu: 'Alternar menu',
   },
   auth: {
     showPassword: "Mostrar",

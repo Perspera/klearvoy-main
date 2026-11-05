@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
@@ -8,11 +8,15 @@ import LanguageSwitcher from '../LanguageSwitcher';
 import { Menu, XMark } from '@/components/icons';
 import { useAuth } from '@/lib/auth';
 import { hasDarkHero } from '@/lib/navTheme';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 const Navbar: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const mobileRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
+  // 菜单画在 fixed 导航里、盖住页面。陷阱必须包住汉堡按钮，否则键盘关不掉菜单。
+  useFocusTrap(mobileRef, isMenuOpen);
   const router = useRouter();
   const pathname = usePathname();
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
@@ -29,6 +33,16 @@ const Navbar: React.FC = () => {
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // 语言切换的下拉自己处理 Escape（并 preventDefault）。这里再关会把两层一起关掉。
+      if (event.key === 'Escape' && !event.defaultPrevented) setIsMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isMenuOpen]);
 
   /* 透明态的前提是"背后有深色 hero"，否则白字落在浅底上不可见
      （实测 /privacy 与 /products/[id] 上只有 1.03:1）。
@@ -113,75 +127,87 @@ const Navbar: React.FC = () => {
             )}
           </div>
 
-          {/* 汉堡按钮此前是 `focus:outline-none` 且**没有任何替代**——键盘用户 Tab 到这里
-              看不到焦点在哪（WCAG 2.4.7）。这里补 `focus-visible:ring-2`：鼠标点击不显示、
-              键盘导航显示。命中区是 48px（`p-3` 的 12px + 24px 图标），高于 WCAG 2.5.5 的 44px。
-              内边距取间距阶梯上的 12px，不用 10px。 */}
-          <button
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="lg:hidden text-white cursor-pointer p-3 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            aria-label="Toggle menu"
-            aria-expanded={isMenuOpen}
-            aria-controls="mobile-menu"
-          >
-            {isMenuOpen ? <XMark size={24} /> : <Menu size={24} />}
-          </button>
         </div>
       </div>
 
-      {isMenuOpen && (
-        <div id="mobile-menu" className="lg:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
-          <div className="px-4 py-6">
-            {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
-                此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}
-            <ul className="space-y-1">
-              {navLinks.map((link) => (
-                <li key={link.name}>
-                  <Link
-                    href={link.href}
-                    className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-2xl ${
-                      isActive(link.href)
-                        ? 'text-white bg-white/10 border-s-2 border-accent'
-                        : 'text-zinc-300 hover:text-white hover:bg-white/10'
-                    }`}
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    {link.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
-              <div className="flex items-center gap-4">
-                <LanguageSwitcher />
-              </div>
+      {/* 按钮与菜单同在一个容器里：useFocusTrap 只循环容器内的可聚焦元素。
+          按钮用绝对定位贴在原来的行尾（实底 py-3 时 top-4，透明 py-5 时 top-6），
+          不把桌面链接卷进陷阱。Escape 关掉菜单后，陷阱会把焦点还给打开它的按钮。 */}
+      <div
+        ref={mobileRef}
+        className="lg:hidden"
+        role={isMenuOpen ? 'dialog' : undefined}
+        aria-modal={isMenuOpen ? true : undefined}
+        aria-label={isMenuOpen ? t('nav.toggleMenu') : undefined}
+        tabIndex={isMenuOpen ? -1 : undefined}
+      >
+        {/* 键盘焦点环：鼠标点击不显示，Tab 到这里显示。命中区 48px（p-3 + 24px 图标）。 */}
+        <button
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          className={`absolute end-6 z-10 text-white cursor-pointer p-3 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+            solid ? 'top-4' : 'top-6'
+          }`}
+          aria-label={t('nav.toggleMenu')}
+          aria-expanded={isMenuOpen}
+          aria-controls="mobile-menu"
+        >
+          {isMenuOpen ? <XMark size={24} /> : <Menu size={24} />}
+        </button>
 
-              {isAuthenticated && (
-                <div className="space-y-3">
-                  <p className="text-sm text-zinc-400 px-4">
-                    {t('nav.welcome', { name: user?.name })}
-                  </p>
-                  {isAdmin && (
+        {isMenuOpen && (
+          <div id="mobile-menu" className="lg:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
+            <div className="px-4 py-6">
+              {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
+                  此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}
+              <ul className="space-y-1">
+                {navLinks.map((link) => (
+                  <li key={link.name}>
                     <Link
-                      href="/admin"
-                      className="w-full text-center bg-ink text-white px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-ink-soft"
+                      href={link.href}
+                      className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-2xl ${
+                        isActive(link.href)
+                          ? 'text-white bg-white/10 border-s-2 border-accent'
+                          : 'text-zinc-300 hover:text-white hover:bg-white/10'
+                      }`}
                       onClick={() => setIsMenuOpen(false)}
                     >
-                      {t('nav.admin')}
+                      {link.name}
                     </Link>
-                  )}
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-white/20"
-                  >
-                    {t('nav.logout')}
-                  </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
+                <div className="flex items-center gap-4">
+                  <LanguageSwitcher />
                 </div>
-              )}
+
+                {isAuthenticated && (
+                  <div className="space-y-3">
+                    <p className="text-sm text-zinc-400 px-4">
+                      {t('nav.welcome', { name: user?.name })}
+                    </p>
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        className="w-full text-center bg-ink text-white px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-ink-soft"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        {t('nav.admin')}
+                      </Link>
+                    )}
+                    <button
+                      onClick={handleLogout}
+                      className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-white/20"
+                    >
+                      {t('nav.logout')}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </nav>
   );
 };
