@@ -187,6 +187,8 @@ export default {
   a11y: {
     skipToContent: 'Skip to content',
     backToTop: 'Back to top',
+    mainNav: 'Main navigation',
+    switchLanguage: 'Switch language',
   },
   home: {
     seriesCount: '{{total}} models',

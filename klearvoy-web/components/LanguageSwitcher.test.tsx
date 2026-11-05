@@ -29,6 +29,8 @@ const { changeLanguageMock, hasResourceBundleMock, addResourceBundleMock, loadLo
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
+    // 英文包原文就是 "Switch language"，断言仍按这个可访问名查找。
+    t: (key: string) => (key === 'a11y.switchLanguage' ? 'Switch language' : key),
     // 真实的 i18next 实例一定带 `hasResourceBundle`/`addResourceBundle`（组件按需加载语言包要用）。
     // 这里返回 true = "该语言包已在内存里"，于是组件跳过 `loadLocale` 动态 import —— 与旧实现
     // 在缺少该属性时的实际路径一致，但不再依赖"属性不存在"这个假前提。
