@@ -471,6 +471,78 @@ public class AuthServiceTest {
         verify(logService).logAfterCommit(eq("LOGIN"), eq("USER"), eq(1L), any(), anyString());
     }
 
+    @Test
+    @DisplayName("登录邮箱按注册口径归一化后再认证：库存 a@example.com 时，空格与大小写变体也能登录")
+    void login_spacedOrCasedEmail_authenticatesWithNormalizedEmail() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("  A@Example.com ");
+        req.setPassword("pw");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+
+        User stored = savedUser();
+        stored.setEmail("a@example.com");
+        stored.setEnabled(true);
+        Authentication auth = new UsernamePasswordAuthenticationToken(stored, null, stored.getAuthorities());
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class))).thenReturn(auth);
+        when(jwtUtils.generateTokenWithRole(eq(stored), eq("USER"), eq(0L))).thenReturn("jwt-token");
+
+        LoginResponse resp = service().login(req);
+
+        assertEquals("jwt-token", resp.getAccessToken());
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertEquals("a@example.com", captor.getValue().getPrincipal(),
+                "认证必须用与落库相同的归一化邮箱，否则精确查找会当成用户不存在");
+        verify(rateLimiter).checkAccountAllowed("account:a@example.com");
+        verify(rateLimiter).clear("account:a@example.com");
+    }
+
+    @Test
+    @DisplayName("错误口令：仍是 BadCredentials，账号限流键保持归一化邮箱")
+    void login_badCredentials_spacedEmail_recordsNormalizedAccountKey() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("  A@Example.com ");
+        req.setPassword("wrong");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("bad"));
+
+        assertThrows(BadCredentialsException.class, () -> service().login(req));
+
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertEquals("a@example.com", captor.getValue().getPrincipal());
+        verify(rateLimiter).recordFailure("ip:unknown");
+        verify(rateLimiter).recordAccountFailure("account:a@example.com");
+        verify(rateLimiter, never()).clear(anyString());
+        verifyNoInteractions(jwtUtils);
+    }
+
+    @Test
+    @DisplayName("归一化后邮箱为空：仍走错误口令，且不建账号限流键")
+    void login_blankAfterNormalize_staysBadCredentialsWithoutAccountKey() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("   ");
+        req.setPassword("pw");
+        when(rateLimiter.checkAllowed(anyString())).thenReturn(0L);
+        when(authenticationManager.authenticate(any(UsernamePasswordAuthenticationToken.class)))
+                .thenThrow(new BadCredentialsException("bad"));
+
+        assertThrows(BadCredentialsException.class, () -> service().login(req));
+
+        ArgumentCaptor<UsernamePasswordAuthenticationToken> captor =
+                ArgumentCaptor.forClass(UsernamePasswordAuthenticationToken.class);
+        verify(authenticationManager).authenticate(captor.capture());
+        assertEquals("", captor.getValue().getPrincipal(),
+                "空白归一化后仍交给认证，由查无此用户收成错误口令");
+        verify(rateLimiter).recordFailure("ip:unknown");
+        verify(rateLimiter, never()).recordAccountFailure(anyString());
+        verify(rateLimiter, never()).checkAccountAllowed(anyString());
+        verifyNoInteractions(jwtUtils);
+    }
+
     /* ===== OP-125：prod 不回传 accessToken ===== */
 
     private LoginRequest loginRequest() {
