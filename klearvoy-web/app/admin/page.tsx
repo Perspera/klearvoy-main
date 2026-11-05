@@ -1,13 +1,15 @@
 'use client';
 
-import { memo } from 'react';
+import type { ComponentType } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/lib/auth';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { apiClient, type ProductResponse, type ContactResponse, type UserResponse } from '@/lib/api';
 import { translationEntry } from '@/lib/translations';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { AdminEmpty } from '@/components/admin/AdminListChrome';
+import { InlineError } from '@/components/admin/ListState';
+import { Cube, Envelope, GridView, Users, type IconProps } from '@/components/icons';
 
 interface DashboardStats {
   products: { total: number; monthly: number }; series: number;
@@ -37,94 +39,67 @@ const EMPTY_STATS: DashboardStats = {
  * **不会进入统计**。这里把数字提成常量，**同时**用于请求与界面标注（见趋势卡片副标题），
  * 免得改了取数忘了改文案、界面继续声称一个不成立的 N。
  */
+const TREND_SERIES = [
+  { key: 'products' as const, label: '产品', color: 'var(--accent)' },
+  { key: 'contacts' as const, label: '联系', color: 'var(--success)' },
+  { key: 'users' as const, label: '用户', color: 'var(--warning)' },
+];
+
 const TREND_PRODUCTS_LIMIT = 500;
 const TREND_CONTACTS_LIMIT = 200;
 const TREND_USERS_LIMIT = 500;
 
-const statDefs = [
-  { key: 'products' as const, label: '产品总数', color: 'var(--accent-deep)', bg: 'var(--accent-soft)' },
-  { key: 'contacts' as const, label: '联系表单', color: 'var(--success)', bg: 'var(--success-soft)' },
-  { key: 'users' as const, label: '注册用户', color: 'var(--warning)', bg: 'var(--warning-soft)' },
-  { key: 'series' as const, label: '产品系列', color: 'var(--admin-purple)', bg: 'var(--admin-purple-bg)' },
+const statDefs: { key: keyof DashboardData['available']; label: string; icon: ComponentType<IconProps> }[] = [
+  { key: 'products', label: '产品总数', icon: Cube },
+  { key: 'contacts', label: '联系表单', icon: Envelope },
+  { key: 'users', label: '注册用户', icon: Users },
+  { key: 'series', label: '产品系列', icon: GridView },
 ];
 
-const StatCard = memo(function StatCard({ def, val, idx, available }: { def: typeof statDefs[0]; val: { total: number; monthly: number | null }; idx: number; available: boolean }) {
-  const total = def.key === 'series' ? val.total : val.total;
-  const monthly = val.monthly;
-  // 取数失败时显示破折号：0 是一个"看起来可信"的错误答案，会把"接口挂了"读成"数据是空的"。
-  const display = available ? total : '—';
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: idx * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="admin-card p-6">
-      <div className="flex items-center justify-between mb-4">
-        <span className="text-xs font-medium tracking-wide uppercase" style={{ color: 'var(--admin-text-muted)' }}>{def.label}</span>
-        <div className="w-9 h-9 rounded-2xl flex items-center justify-center" style={{ background: def.bg, color: def.color }}>
-          <span className="text-sm font-bold">{display}</span>
-        </div>
-      </div>
-      <p className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--admin-text)' }}>{display}</p>
-      <div className="flex items-center gap-1.5 mt-2 h-5">
-        {available && monthly != null && monthly > 0 && (
-          <span className="text-xs font-medium" style={{ color: 'var(--admin-green)' }}>+{monthly}</span>
-        )}
-        <span className="text-xs" style={{ color: 'var(--admin-text-muted)' }}>本月</span>
-      </div>
-    </motion.div>
-  );
-});
+function statValue(stats: DashboardStats, key: keyof DashboardData['available']): { total: number; monthly: number | null } {
+  if (key === 'series') return { total: stats.series, monthly: null };
+  return stats[key];
+}
 
-const RecentList = memo(function RecentList({ title, href, items, color, empty }: { title: string; href: string; items: RecentItem[]; color: string; empty: string }) {
+function RecentList({ title, href, items, empty }: { title: string; href: string; items: RecentItem[]; empty: string }) {
   return (
-    <div className="admin-card p-6">
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="text-sm font-semibold tracking-tight" style={{ color: 'var(--admin-text)' }}>{title}</h2>
-        <Link href={href} className="text-xs font-medium transition-colors hover:underline" style={{ color: 'var(--admin-blue)' }}>全部</Link>
+    <section>
+      <div className="admin-feed-head">
+        <h2>{title}</h2>
+        <Link href={href}>全部</Link>
       </div>
       {items.length === 0 ? (
-        <p className="py-8 text-center text-xs" style={{ color: 'var(--admin-text-muted)' }}>{empty}</p>
+        <AdminEmpty title={empty} />
       ) : (
-        <div className="space-y-0.5">
-          <AnimatePresence>
-            {items.map((item, i) => (
-              <motion.div key={i}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.04 }}>
+        <ul className="admin-feed">
+          {items.map((item, i) => {
+            const body = (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium" style={{ color: 'var(--ink)' }}>{item.label}</span>
+                  <span className="mt-0.5 block truncate text-xs" style={{ color: 'var(--muted)' }}>{item.detail}</span>
+                </span>
+                <span className="shrink-0 text-xs" style={{ color: 'var(--muted)' }}>{item.time}</span>
+              </>
+            );
+            return (
+              <li key={`${item.href ?? item.label}-${i}`}>
                 {item.href ? (
-                  <Link href={item.href}
-                    className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group hover:bg-[var(--admin-bg-hover)]">
-                    <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate" style={{ color: 'var(--admin-text)' }}>{item.label}</p>
-                      <p className="text-xs truncate mt-0.5" style={{ color: 'var(--admin-text-muted)' }}>{item.detail}</p>
-                    </div>
-                    <span className="text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--admin-text-muted)' }}>{item.time}</span>
-                  </Link>
+                  <Link href={item.href} className="admin-feed-link">{body}</Link>
                 ) : (
-                  <div className="flex items-center gap-3 py-2.5 px-3 -mx-3 rounded-2xl transition-colors group hover:bg-[var(--admin-bg-hover)]">
-                    <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate" style={{ color: 'var(--admin-text)' }}>{item.label}</p>
-                      <p className="text-xs truncate mt-0.5" style={{ color: 'var(--admin-text-muted)' }}>{item.detail}</p>
-                    </div>
-                    <span className="text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--admin-text-muted)' }}>{item.time}</span>
-                  </div>
+                  <div className="admin-feed-row">{body}</div>
                 )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </div>
+    </section>
   );
-});
+}
 
 export default function AdminDashboard() {
   const { user } = useAuth();
-  const router = useRouter();
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // 4 个接口 + 由它们派生的趋势/最近列表一起产出，页面只负责渲染。
@@ -183,7 +158,6 @@ export default function AdminDashboard() {
           um = allUsers.filter(x => x.createdAt && new Date(x.createdAt) >= firstDayOfMonth).length;
         }
 
-        // Build 6-month trend
         const months: { label: string; start: Date; end: Date }[] = [];
         for (let i = 5; i >= 0; i--) {
           const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -191,9 +165,9 @@ export default function AdminDashboard() {
         }
         const trend: TrendData = months.map(m => ({
           month: m.label,
-          products: (allProducts ?? []).filter(p => p.createdAt && new Date(p.createdAt) >= m.start && new Date(p.createdAt) <= m.end).length,
-          contacts: (allContacts ?? []).filter(c => c.createdAt && new Date(c.createdAt) >= m.start && new Date(c.createdAt) <= m.end).length,
-          users: (allUsers ?? []).filter(u => u.createdAt && new Date(u.createdAt) >= m.start && new Date(u.createdAt) <= m.end).length,
+          products: allProducts.filter(p => p.createdAt && new Date(p.createdAt) >= m.start && new Date(p.createdAt) <= m.end).length,
+          contacts: allContacts.filter(c => c.createdAt && new Date(c.createdAt) >= m.start && new Date(c.createdAt) <= m.end).length,
+          users: allUsers.filter(u => u.createdAt && new Date(u.createdAt) >= m.start && new Date(u.createdAt) <= m.end).length,
         }));
 
         return {
@@ -225,90 +199,93 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="h-8 w-40 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1,2,3,4].map(i => <div key={i} className="admin-card p-6 animate-pulse"><div className="h-4 w-16 rounded-2xl mb-4" style={{ background: 'var(--admin-bg-hover)' }} /><div className="h-8 w-20 rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }} /></div>)}
+      <div>
+        <div className="mb-3 h-8 w-40 animate-pulse rounded-full" style={{ background: 'var(--surface-raised)' }} />
+        <div className="admin-paper p-4">
+          {[1, 2, 3, 4].map(i => <div key={i} className="mb-3 h-10 animate-pulse rounded-2xl" style={{ background: 'var(--surface)' }} />)}
         </div>
       </div>
     );
   }
 
-  const sv = [stats.products, stats.contacts, stats.users, { total: stats.series, monthly: null as number | null }];
-
-  // Trend chart — find max value for scaling
   const trendMax = Math.max(1, ...trend.flatMap(t => [t.products, t.contacts, t.users]));
 
   return (
-    <div className="space-y-6">
-      {error && (
-        <div className="p-4 rounded-2xl text-sm flex items-center gap-2"
-          style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>
-          {error}
-          <button onClick={reload} className="ms-auto text-xs underline cursor-pointer">重试</button>
-        </div>
-      )}
-      {/* Header — left-aligned, asymmetric */}
-      <div className="flex items-end justify-between">
-        <div>
-          <p className="text-caption font-medium uppercase tracking-widest" style={{ color: 'var(--admin-text-muted)' }}>概览</p>
-          <h1 className="text-h3 font-semibold mt-1" style={{ color: 'var(--admin-text)' }}>
-            欢迎回来{user?.name ? `，${user.name}` : ''}
-          </h1>
-        </div>
-        <button onClick={() => router.push('/admin/products/new')}
-          className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-2xl transition-all duration-300 active:scale-[0.98] cursor-pointer"
-          style={{ background: 'var(--admin-text)', color: '#fff' }}>
-          添加产品
-        </button>
-      </div>
+    <div>
+      {error && <InlineError message={error} onRetry={reload} />}
 
-      {/* KPI Row — asymmetric bento: 4 cols desktop, 2 cols tablet */}
-      {/*
-        `sv[i]!`：`statDefs`（:31）与 `sv`（:214）是**必须等长的平行数组**——两者一一对应，
-        长度不一致时 StatCard 会读到 undefined 再取 `.total` 而崩。非空断言在此表达这条不变量；
-        改其中一个数组时必须同步改另一个。
-      */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {statDefs.map((def, i) => <StatCard key={def.key} def={def} val={sv[i]!} idx={i} available={available[def.key]} />)}
-      </div>
+      <AdminPageHead
+        eyebrow="概览"
+        title={`欢迎回来${user?.name ? `，${user.name}` : ''}`}
+        actions={(
+          <Link href="/admin/products/new" className="admin-btn-primary text-sm">添加产品</Link>
+        )}
+      />
 
-      {/* Trend Chart */}
-      {trend.length > 0 && (
-        <div className="admin-card p-6">
-          <h2 className="text-sm font-semibold tracking-tight mb-1" style={{ color: 'var(--admin-text)' }}>近 6 个月趋势</h2>
-          {/* C9：趋势与「本月新增」都只基于本次拉回的明细（上限见 TREND_*_LIMIT），
-              数据超过上限时它们会偏小。这里明说口径，避免把"抽样统计"读成"全量"。 */}
-          <p className="text-[11px] mb-4" style={{ color: 'var(--admin-text-muted)' }}>
-            基于最多最近 {TREND_PRODUCTS_LIMIT} 条产品 / {TREND_CONTACTS_LIMIT} 条联系记录 / {TREND_USERS_LIMIT} 位用户的明细统计（超出部分不计入；「本月新增」同此口径）
-          </p>
-          <div className="flex items-end gap-1 h-32" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-            {trend.map((t, i) => (
-              <div key={i} className="flex-1 flex items-end justify-center gap-[2px] h-full pb-0.5">
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.products / trendMax) * 100}%`, background: 'var(--accent)', minHeight: t.products > 0 ? 2 : 0 }} title={`产品: ${t.products}`} />
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.contacts / trendMax) * 100}%`, background: 'var(--success)', minHeight: t.contacts > 0 ? 2 : 0 }} title={`联系: ${t.contacts}`} />
-                <div className="w-[10px] rounded-t-sm transition-all duration-700" style={{ height: `${(t.users / trendMax) * 100}%`, background: 'var(--warning)', minHeight: t.users > 0 ? 2 : 0 }} title={`用户: ${t.users}`} />
+      <div className="admin-paper">
+        <div className="admin-metrics" aria-label="概览指标">
+          {statDefs.map(def => {
+            const val = statValue(stats, def.key);
+            const ok = available[def.key];
+            const Icon = def.icon;
+            const monthly = val.monthly;
+            const grew = ok && monthly != null && monthly > 0;
+            return (
+              <div key={def.key} className="admin-metric is-static">
+                <span className="admin-metric-ico" aria-hidden><Icon size={18} /></span>
+                <span className="admin-metric-copy">
+                  <span className="admin-metric-k">{def.label}</span>
+                  <span className="admin-metric-v">{ok ? val.total : '—'}</span>
+                  <span className={`admin-metric-d${grew ? '' : ' is-muted'}`}>{grew ? `本月 +${monthly}` : '本月'}</span>
+                </span>
               </div>
-            ))}
-          </div>
-          <div className="flex gap-1 mt-2">
-            {trend.map((t, i) => <div key={i} className="flex-1 text-center"><span className="text-[10px]" style={{ color: 'var(--admin-text-muted)' }}>{t.month}</span></div>)}
-          </div>
-          <div className="flex items-center justify-center gap-6 mt-4">
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--accent)' }} /> 产品</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--success)' }} /> 联系</span>
-            <span className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--admin-text-muted)' }}><span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--warning)' }} /> 用户</span>
-          </div>
+            );
+          })}
         </div>
-      )}
 
-      {/* Content Grid — 3:2 ratio on desktop */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 space-y-4">
-          <RecentList title="最近产品" href="/admin/products" items={recentProducts} color="var(--accent-deep)" empty="暂无产品数据" />
-        </div>
-        <div className="lg:col-span-2 space-y-4">
-          <RecentList title="最近联系" href="/admin/contacts" items={recentContacts} color="var(--success)" empty="暂无联系数据" />
+        {trend.length > 0 && (
+          <section className="admin-trend" aria-label="近 6 个月趋势">
+            <h2>近 6 个月趋势</h2>
+            {/* C9：趋势与「本月新增」都只基于本次拉回的明细（上限见 TREND_*_LIMIT），
+                数据超过上限时它们会偏小。这里明说口径，避免把"抽样统计"读成"全量"。 */}
+            <p className="mb-4 mt-1 text-caption" style={{ color: 'var(--muted)' }}>
+              基于最多最近 {TREND_PRODUCTS_LIMIT} 条产品 / {TREND_CONTACTS_LIMIT} 条联系记录 / {TREND_USERS_LIMIT} 位用户的明细统计（超出部分不计入；「本月新增」同此口径）
+            </p>
+            <div className="flex h-32 items-end gap-1" style={{ borderBottom: '1px solid var(--border-soft)' }}>
+              {trend.map(t => (
+                <div key={t.month} className="flex h-full flex-1 items-end justify-center gap-[2px] pb-0.5">
+                  {TREND_SERIES.map(series => (
+                    <div
+                      key={series.key}
+                      title={`${series.label}: ${t[series.key]}`}
+                      className="w-[10px] transition-all duration-700"
+                      style={{
+                        height: `${(t[series.key] / trendMax) * 100}%`,
+                        background: series.color,
+                        minHeight: t[series.key] > 0 ? 2 : 0,
+                        borderRadius: 'var(--kv-radius-sm) var(--kv-radius-sm) 0 0',
+                      }}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-1">
+              {trend.map(t => <div key={t.month} className="flex-1 text-center text-caption" style={{ color: 'var(--muted)' }}>{t.month}</div>)}
+            </div>
+            <div className="mt-4 flex items-center justify-center gap-6">
+              {TREND_SERIES.map(series => (
+                <span key={series.key} className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--muted)' }}>
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: series.color }} /> {series.label}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <div className="admin-home-split">
+          <RecentList title="最近产品" href="/admin/products" items={recentProducts} empty="暂无产品数据" />
+          <RecentList title="最近联系" href="/admin/contacts" items={recentContacts} empty="暂无联系数据" />
         </div>
       </div>
     </div>
