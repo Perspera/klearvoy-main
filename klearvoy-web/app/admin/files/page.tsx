@@ -68,7 +68,10 @@ export default function AdminFiles() {
     try {
       await apiClient.deleteFile(f.id);
       showMsg('文件已删除');
-      fetchFiles();
+      // 删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
+      // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
+      if (files.length <= 1 && page > 0) setPage(page - 1);
+      else fetchFiles();
     } catch { setError('删除失败'); }
   };
 

@@ -311,6 +311,7 @@ export default {
     searchLabel: '搜索',
     searchPlaceholder: '按名称或编码搜索…',
     searchSubmit: '搜索',
+    searchTooLong: '搜索关键字不能超过 200 个字符。',
     clearSearch: '清除搜索',
     sortLabel: '排序',
     sort_newest: '最新',

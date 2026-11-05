@@ -113,10 +113,11 @@ export default function AdminUsers() {
       const res = await apiClient.updateUserStatus(user.id, !user.enabled);
       if (res.success) {
         // 待审核视图的成员资格变了，就地改一行会把已启用的人留在「只看待审核」里。
-        // 重新向服务端要这一页，总数和翻页才跟库里的过滤一致。
-        if (pendingOnly) {
-          reloadUsers();
-        } else {
+        // 启用当前页最后一条且不是第一页时退回上一页（page 变化会触发 refetch），
+        // 否则重新向服务端要这一页，避免「空列表 + 页码 N」。禁用仍留在待审核里，不退页。
+        if (pendingOnly && !user.enabled && users.length <= 1 && page > 0) setPage(page - 1);
+        else if (pendingOnly) reloadUsers();
+        else {
           mutate(prev => ({
             ...prev,
             users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),
@@ -181,29 +182,30 @@ export default function AdminUsers() {
    *
    * 校验口径与后端 `AdminResetPasswordRequest` 的 `@Size(min = 12, max = 72)` 对齐，
    * 并再按 UTF-8 字节拒绝超过 72 字节的口令（汉字大约 25 个就超限，字符数挡不住）。
+   * 长度、两次确认和提交都看原始输入：注册和登录提交的也是未去掉首尾空白的口令，
+   * 这里先 trim 再存会让带空白的口令变成另一套密码。
    * 前端只做"早失败"，真正的边界仍由后端把关（两边都写，是为了别让用户提交后才看到 400）。
    * 后端成功后会把该用户的 `tokenVersion + 1` —— 重置密码必须同时撤销已签发的会话，
    * 否则被重置的人拿着旧 token 还能继续用 24 小时。
    */
   const submitResetPassword = async () => {
     if (!resetTarget) return;
-    const trimmed = newPassword.trim();
-    if (trimmed.length < PASSWORD_MIN_CHARS || trimmed.length > PASSWORD_MAX_CHARS) {
+    if (newPassword.length < PASSWORD_MIN_CHARS || newPassword.length > PASSWORD_MAX_CHARS) {
       setResetError('新密码长度需在 12-72 位之间');
       return;
     }
-    if (passwordExceedsBcryptLimit(trimmed)) {
+    if (passwordExceedsBcryptLimit(newPassword)) {
       setResetError('密码按 UTF-8 计不能超过 72 字节');
       return;
     }
-    if (trimmed !== confirmPassword.trim()) {
+    if (newPassword !== confirmPassword) {
       setResetError('两次输入的密码不一致');
       return;
     }
     setResetting(true);
     setResetError('');
     try {
-      const res = await apiClient.resetUserPassword(resetTarget.id, trimmed);
+      const res = await apiClient.resetUserPassword(resetTarget.id, newPassword);
       if (res.success) {
         showSuccess(`已重置 ${resetTarget.name} 的密码`);
         closeResetDialog();

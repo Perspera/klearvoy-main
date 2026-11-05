@@ -14,6 +14,7 @@
  */
 
 import type { Contract, ProductItem, Schemas, SeriesTranslationEntry } from './contract';
+import { isProductSearchTooLong } from './product-search-limit';
 import { collectPublicPages } from './public-list-pages';
 import { SERVER_FETCH_TIMEOUT_MS, serverApiBase } from './server-api';
 import { hasReadableName, pickTranslated, type TranslationEntry, type Translations } from './translations';
@@ -599,7 +600,7 @@ export function productsFilterPath(filter: ProductsFilter = {}): string {
   const install = codeList(filter.install);
   const sizeMin = numberText(filter.sizeMin);
   const sizeMax = numberText(filter.sizeMax);
-  const search = text(filter.search);
+  const search = searchText(filter.search);
   const sort = text(filter.sort);
   if (category) params.set('category', category);
   if (style) params.set('style', style);
@@ -617,6 +618,18 @@ export function productsFilterPath(filter: ProductsFilter = {}): string {
   }
   const qs = params.toString();
   return qs ? `/products?${qs}` : '/products';
+}
+
+/**
+ * 搜索词写入 URL。
+ *
+ * 未超长时仍 trim（空白不进地址）。超长保留原文：先 trim 再放行会把空格垫长收成另一个关键字，
+ * 截断则会悄悄搜一段用户没输入的词。上限判断见 `isProductSearchTooLong`。
+ */
+function searchText(value: string | null | undefined): string {
+  if (typeof value !== 'string') return '';
+  if (isProductSearchTooLong(value)) return value;
+  return value.trim();
 }
 
 /** 名称字段可能为 null/undefined（后端 ProductUpdateRequest 的字段都是可选的）。 */

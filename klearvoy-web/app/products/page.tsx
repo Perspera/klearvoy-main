@@ -11,6 +11,8 @@ import { fetchApi } from '@/lib/server-api';
 import type { ProductResponse } from '@/lib/api';
 import type { DictOption, SeriesItem } from '@/lib/catalog';
 import type { TranslationEntry } from '@/lib/translations';
+import { firstParam } from '@/lib/pagination';
+import { isProductSearchTooLong } from '@/lib/product-search-limit';
 import {
   buildProductsApiPath,
   filterKnownCodes,
@@ -78,6 +80,8 @@ interface ProductPageData {
   materialOptions: DictOption[];
   finishOptions: DictOption[];
   installOptions: DictOption[];
+  /** 搜索原文超过 200。不发产品请求，页面用现有错误态说明上限。 */
+  searchTooLong?: boolean;
   error?: string;
 }
 
@@ -140,7 +144,7 @@ async function fetchDictOptions(path: string): Promise<DictOption[]> {
  * 代码型维度（category/style/material/finish/install）先解析/校验成后端认的 id 或 code，
  * 解析不到的**不采用**（脏 URL 不产生空列表）。
  */
-async function getProductPageData(query: ProductQuery): Promise<ProductPageData> {
+async function getProductPageData(query: ProductQuery, rawSearch: string | null): Promise<ProductPageData> {
   // 六份字典与产品页并行取：互不依赖，串行会白等 5 个 RTT。
   const [series, categories, styles, materials, finishes, installs] = await Promise.all([
     fetchSeriesList(),
@@ -184,6 +188,12 @@ async function getProductPageData(query: ProductQuery): Promise<ProductPageData>
     finishOptions: finishes,
     installOptions: installs,
   };
+
+  // 按 URL 里的原文长度判断，不用已经 trim 过的 query.search。
+  // 空格垫满 201 也会被后端 400；先 trim 再放行会变成「没有搜索」。不截断关键字。
+  if (isProductSearchTooLong(rawSearch)) {
+    return { ...empty, searchTooLong: true };
+  }
 
   try {
     const res = await fetchApi(
@@ -267,7 +277,8 @@ async function ProductsContent({ query, rawParams }: {
   query: ProductQuery;
   rawParams: Record<string, string | string[] | undefined>;
 }) {
-  const data = await getProductPageData(query);
+  const rawSearch = firstParam(rawParams.search);
+  const data = await getProductPageData(query, rawSearch);
 
   // C10：`?page=99` 之后后端返回空 content、页号原样回显，页面会渲染「第 99 / M 页 + 空列表」。
   // 拿到 totalPages 后把越界请求纠正到末页（重定向），让 URL 与内容重新一致。
@@ -283,7 +294,8 @@ async function ProductsContent({ query, rawParams }: {
       totalElements={data.totalElements}
       totalPages={data.totalPages}
       page={data.page}
-      search={query.search}
+      search={data.searchTooLong ? (rawSearch ?? '') : query.search}
+      searchTooLong={data.searchTooLong === true}
       activeCategory={data.activeCategory}
       activeStyle={data.activeStyle}
       activeSeries={data.activeSeries}
