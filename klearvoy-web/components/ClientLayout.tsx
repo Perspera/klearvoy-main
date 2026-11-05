@@ -19,6 +19,10 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
   const pathname = usePathname();
   const { t } = useTranslation();
   const isStandalone = standalonePaths.some((p) => pathname?.startsWith(p));
+  /* 后台 layout 自带 <main>。这里再包一层就是两个 main 地标。
+     只在 /admin 去掉外层。登录和注册没有内层 main，必须留着，
+     否则 globals.css 的 `main :is(input, select, textarea):focus-visible` 套不到输入框。 */
+  const omitOuterMain = pathname?.startsWith('/admin') ?? false;
 
   /* 无深色 hero 的页面，导航栏是**实底且 fixed**（见 lib/navTheme.ts），
      内容必须自己让出它的高度，否则首屏被压在导航栏下面——
@@ -41,9 +45,13 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
           <Navbar />
         </>
       )}
-      <main id="main-content" className={needsNavOffset ? NAV_OFFSET_CLASS : undefined}>
-        {children}
-      </main>
+      {omitOuterMain ? (
+        children
+      ) : (
+        <main id="main-content" className={needsNavOffset ? NAV_OFFSET_CLASS : undefined}>
+          {children}
+        </main>
+      )}
       {!isStandalone && <Footer />}
       <BackToTop />
       {/* OP-39：Cookie 同意横幅（standalone 页不展示，避免遮住表单/后台操作） */}
