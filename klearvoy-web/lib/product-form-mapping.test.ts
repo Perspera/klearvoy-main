@@ -17,6 +17,7 @@ import {
   toPayload,
   validate,
   validateInstallMethodCodes,
+  validateScalarLengths,
   validateVariants,
   type ProductForm,
   type ProductVariantFormRow,
@@ -101,6 +102,25 @@ describe('product-form-mapping', () => {
     expect(
       validate({ zh: { name: '名', description: '' }, en: { name: 'Name', description: '' } }),
     ).toEqual({});
+  });
+
+  it('名称 200、描述 16383 通过；再多一个字报错，原文不截断', () => {
+    const name = '名'.repeat(201);
+    const description = '描'.repeat(16_384);
+    const form: ProductForm = {
+      zh: { name, description },
+      en: { name: 'Name', description: '' },
+    };
+    expect(validate(form)).toMatchObject({
+      'zh.name': '名称长度不能超过200',
+      'zh.description': '描述长度不能超过16383',
+    });
+    expect(form.zh!.name).toBe(name);
+    expect(form.zh!.description).toBe(description);
+    expect(validate({
+      zh: { name: '名'.repeat(200), description: '描'.repeat(16_383) },
+      en: { name: 'Name', description: '' },
+    })).toEqual({});
   });
 });
 
@@ -265,6 +285,36 @@ describe('product-form-mapping · T05 新维度', () => {
       material: 'steel',
       materialCodes: ['steel'],
     });
+  });
+
+  it('标量超长报错，原文留在模型里', () => {
+    const companyCode = 'C'.repeat(51);
+    const shtModel = 'S'.repeat(51);
+    const subtype = 'T'.repeat(51);
+    const sizeText = 'X'.repeat(201);
+    const variantCode = 'V'.repeat(81);
+    const data = {
+      companyCode,
+      shtModel,
+      subtype,
+      variants: [{ ...emptyVariantRow(), sizeText, variantCode }],
+    };
+    expect(validateScalarLengths(data)).toEqual({
+      companyCode: '产品编码长度不能超过50',
+      shtModel: '尚宏堂型号长度不能超过50',
+      subtype: '子类型长度不能超过50',
+      'variants.0.sizeText': '规格原文长度不能超过200',
+      'variants.0.variantCode': '变体编码长度不能超过80',
+    });
+    expect(data.companyCode).toBe(companyCode);
+    expect(data.variants[0]!.sizeText).toBe(sizeText);
+    expect(data.variants[0]!.variantCode).toBe(variantCode);
+    expect(validateScalarLengths({
+      companyCode: 'C'.repeat(50),
+      shtModel: 'S'.repeat(50),
+      subtype: '',
+      variants: [{ ...emptyVariantRow(), sizeText: 'X'.repeat(200), variantCode: 'V'.repeat(80) }],
+    })).toEqual({});
   });
 
   it('点芯片：下拉跟着第一条；取消最后一颗则下拉清空', () => {
