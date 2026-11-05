@@ -4,10 +4,14 @@ import { pickTranslated, type Translations } from './translations';
 import {
   NO_TAXONOMY_ID,
   PRODUCT_PRIMARY_FIELD,
+  alignMaterialSelection,
   emptyVariantRow,
+  materialSelectionAfterPrimaryChange,
+  materialSelectionAfterToggle,
   normalizeCodeList,
   normalizeDimensions,
   normalizeVariants,
+  primaryMaterialCodes,
   toDimensionNumber,
   toForm,
   toPayload,
@@ -196,5 +200,69 @@ describe('product-form-mapping · T05 新维度', () => {
 
   it('normalizeDimensions：变体全空 → 空数组（页面据此省略 variants 键）', () => {
     expect(normalizeDimensions({ variants: [emptyVariantRow()] }).variants).toEqual([]);
+  });
+
+  it('只填必填下拉、多选为空 → materialCodes 并进该 code（公开筛选只认这个列表）', () => {
+    expect(primaryMaterialCodes([], 'zinc')).toEqual(['zinc']);
+    expect(primaryMaterialCodes(undefined, '  zinc  ')).toEqual(['zinc']);
+    expect(primaryMaterialCodes(['  ', ''], 'steel')).toEqual(['steel']);
+    expect(normalizeDimensions({ materialCodes: [], material: 'zinc' }).materialCodes).toEqual(['zinc']);
+  });
+
+  it('多选已有 code 时不把下拉再插进去', () => {
+    expect(primaryMaterialCodes(['steel', 'brass'], 'zinc')).toEqual(['steel', 'brass']);
+    expect(primaryMaterialCodes(['zinc'], '')).toEqual(['zinc']);
+    expect(primaryMaterialCodes([], '   ')).toEqual([]);
+  });
+
+  it('打开表单：下拉有值、多选为空 → 芯片与星号对齐到同一条', () => {
+    expect(alignMaterialSelection({ material: 'zinc', materialCodes: [] })).toEqual({
+      material: 'zinc',
+      materialCodes: ['zinc'],
+    });
+  });
+
+  it('打开表单：多选非空 → 下拉改成第一条（公开 material 取关联表首项）', () => {
+    expect(alignMaterialSelection({ material: 'legacy', materialCodes: ['steel', 'zinc'] })).toEqual({
+      material: 'steel',
+      materialCodes: ['steel', 'zinc'],
+    });
+  });
+
+  it('改下拉：空多选变成这一条；已有其它材质时新 code 放最前并拿掉旧主材质', () => {
+    expect(materialSelectionAfterPrimaryChange([], '', 'zinc')).toEqual({
+      material: 'zinc',
+      materialCodes: ['zinc'],
+    });
+    expect(materialSelectionAfterPrimaryChange(['zinc', 'steel'], 'zinc', 'brass')).toEqual({
+      material: 'brass',
+      materialCodes: ['brass', 'steel'],
+    });
+  });
+
+  it('清空下拉：去掉主材质；还剩芯片时下拉改指新的第一条', () => {
+    expect(materialSelectionAfterPrimaryChange(['zinc'], 'zinc', '')).toEqual({
+      material: '',
+      materialCodes: [],
+    });
+    expect(materialSelectionAfterPrimaryChange(['zinc', 'steel'], 'zinc', '')).toEqual({
+      material: 'steel',
+      materialCodes: ['steel'],
+    });
+  });
+
+  it('点芯片：下拉跟着第一条；取消最后一颗则下拉清空', () => {
+    expect(materialSelectionAfterToggle(['zinc'], 'steel')).toEqual({
+      material: 'zinc',
+      materialCodes: ['zinc', 'steel'],
+    });
+    expect(materialSelectionAfterToggle(['zinc', 'steel'], 'zinc')).toEqual({
+      material: 'steel',
+      materialCodes: ['steel'],
+    });
+    expect(materialSelectionAfterToggle(['zinc'], 'zinc')).toEqual({
+      material: '',
+      materialCodes: [],
+    });
   });
 });
