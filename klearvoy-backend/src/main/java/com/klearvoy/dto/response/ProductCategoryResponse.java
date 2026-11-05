@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.ProductCategory;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -18,6 +19,8 @@ import java.util.Map;
  *
  * <p><b>可空性只看 DDL</b>：{@code id}/{@code code}/{@code sortOrder}/{@code version} 都是 NOT NULL；
  * {@code translations} 恒为对象（无译文时 {@code {}}，不是 null）。
+ * {@code version} 另加 {@code NON_NULL}：嵌在公开产品响应里被置 null 后键消失；
+ * 字典接口不抹它，非空值仍序列化。
  */
 @Data
 @NoArgsConstructor
@@ -32,7 +35,8 @@ public class ProductCategoryResponse {
     /** 展示顺序。NOT NULL。 */
     private Integer sortOrder;
 
-    /** 乐观锁版本号：后台更新时必须原样回传。NOT NULL。 */
+    /** 乐观锁版本号。库内 NOT NULL；嵌在公开产品里会被抹掉。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /** 多语言名称：键为语言码，值为该语言的条目。恒为对象。 */
