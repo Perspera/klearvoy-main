@@ -3,8 +3,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuth } from '@/lib/auth';
-import { Archive, Bolt, Clock, Cube, Database, DocumentDuplicate, Envelope, Folder, Gear, Globe, Home, Users } from '@/components/icons';
+import { Archive, Clock, Cube, Database, DocumentDuplicate, Envelope, Folder, Gear, Globe, Home, Users } from '@/components/icons';
 
 interface MenuItem {
   label: string;
@@ -18,22 +17,22 @@ const menuGroups: { label: string; items: MenuItem[] }[] = [
   {
     label: '内容',
     items: [
-      { label: '仪表盘', href: '/admin', icon: <Home size={20} /> },
-      { label: '产品管理', href: '/admin/products', icon: <Cube size={20} /> },
-      { label: '案例管理', href: '/admin/cases', icon: <Archive size={20} /> },
-      { label: '新闻管理', href: '/admin/news', icon: <DocumentDuplicate size={20} /> },
-      { label: '联系表单', href: '/admin/contacts', hasBadge: true, icon: <Envelope size={20} /> },
-      { label: '翻译管理', href: '/admin/translations', icon: <Globe size={20} /> },
-      { label: '文件库', href: '/admin/files', icon: <Folder size={20} /> },
+      { label: '仪表盘', href: '/admin', icon: <Home size={18} /> },
+      { label: '产品管理', href: '/admin/products', icon: <Cube size={18} /> },
+      { label: '案例管理', href: '/admin/cases', icon: <Archive size={18} /> },
+      { label: '新闻管理', href: '/admin/news', icon: <DocumentDuplicate size={18} /> },
+      { label: '联系表单', href: '/admin/contacts', hasBadge: true, icon: <Envelope size={18} /> },
+      { label: '翻译管理', href: '/admin/translations', icon: <Globe size={18} /> },
+      { label: '文件库', href: '/admin/files', icon: <Folder size={18} /> },
     ],
   },
   {
     label: '系统',
     items: [
-      { label: '用户管理', href: '/admin/users', icon: <Users size={20} /> },
-      { label: '字典管理', href: '/admin/dict', icon: <Database size={20} /> },
-      { label: '系统设置', href: '/admin/settings', icon: <Gear size={20} /> },
-      { label: '操作日志', href: '/admin/logs', icon: <Clock size={20} /> },
+      { label: '用户管理', href: '/admin/users', icon: <Users size={18} /> },
+      { label: '字典管理', href: '/admin/dict', icon: <Database size={18} /> },
+      { label: '系统设置', href: '/admin/settings', icon: <Gear size={18} /> },
+      { label: '操作日志', href: '/admin/logs', icon: <Clock size={18} /> },
     ],
   },
 ];
@@ -43,10 +42,12 @@ interface Props {
   onClose: () => void;
 }
 
+/**
+ * 固定 200px 的浅色侧栏，和主区同一层壳。
+ * 不再悬停展开/收起：那会让壳看起来像一块单独的浮板。
+ */
 export default function AdminSidebar({ isOpen, onClose }: Props) {
   const pathname = usePathname();
-  const { user } = useAuth();
-  const [hovering, setHovering] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
@@ -70,72 +71,34 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
     fetchCount();
   }, []);
 
-  const expanded = isOpen || hovering;
-
-  const sidebar = (
-    <aside
-      className="flex flex-col h-full transition-all duration-300 ease-out shrink-0"
-      style={{
-        width: expanded ? '240px' : '64px',
-        background: 'var(--admin-bg-card)',
-        // 逻辑属性：RTL 下侧栏在右侧，分隔线须落在"内联方向末端"而不是物理右边
-        borderInlineEnd: '1px solid var(--admin-border)',
-      }}
-      onMouseEnter={() => setHovering(true)}
-      onMouseLeave={() => setHovering(false)}>
-
-      {/* Logo */}
-      <div className={`flex items-center gap-3 ${expanded ? 'px-5 py-5' : 'px-4 py-5 justify-center'}`}>
-        <div className="w-9 h-9 rounded-2xl flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
-          style={{ background: 'var(--ink)' }}>
-          <Bolt size={16} />
-        </div>
-        {expanded && (
-          <div className="overflow-hidden whitespace-nowrap">
-            <p className="text-sm font-bold leading-tight" style={{ color: 'var(--admin-text)' }}>KLEARVOY</p>
-            <p className="text-[10px] tracking-widest uppercase" style={{ color: 'var(--admin-text-muted)' }}>Console</p>
-          </div>
-        )}
+  return (
+    <aside className="admin-sidebar" data-open={isOpen ? 'true' : 'false'}>
+      <div className="px-3 pb-2 pt-4">
+        <p className="font-display text-[11px] font-bold tracking-[0.2em]" style={{ color: 'var(--ink)' }}>KLEARVOY</p>
+        <div className="my-2 h-0.5 w-5 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden />
+        <p className="text-caption" style={{ color: 'var(--muted)' }}>管理后台</p>
       </div>
 
-      <nav aria-label="后台导航" className={`flex-1 overflow-y-auto ${expanded ? 'px-3 py-2' : 'px-2 py-2'}`}>
+      <nav aria-label="后台导航" className="flex-1 overflow-y-auto px-2.5 py-2">
         {menuGroups.map((group, groupIndex) => (
-          <div key={group.label} className={groupIndex > 0 ? 'mt-4' : undefined}>
-            {expanded ? (
-              <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-widest" style={{ color: 'var(--admin-text-muted)' }}>
-                {group.label}
-              </p>
-            ) : groupIndex > 0 ? (
-              <div className="mx-2 mb-2 h-px" style={{ background: 'var(--admin-border)' }} aria-hidden />
-            ) : null}
-            <ul className="space-y-1">
+          <div key={group.label} className={groupIndex > 0 ? 'mt-3' : undefined}>
+            <p className="mb-1 px-2.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--muted)' }}>
+              {group.label}
+            </p>
+            <ul className="space-y-0.5">
               {group.items.map((item) => {
                 const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
                 return (
                   <li key={item.href}>
                     <Link href={item.href} onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative flex items-center gap-3 text-sm rounded-2xl transition-all duration-200 ${expanded ? 'min-h-11 px-3' : 'px-2 py-2.5 justify-center'}`}
-                      style={isActive
-                        ? {
-                            background: 'var(--accent-soft)',
-                            color: 'var(--accent-deep)',
-                            fontWeight: 600,
-                            borderInlineStart: '3px solid var(--accent)',
-                          }
-                        : {
-                            color: 'var(--admin-text-secondary)',
-                            borderInlineStart: '3px solid transparent',
-                          }}>
+                      className={`relative flex min-h-9 items-center gap-2 rounded-2xl px-2.5 text-body-sm transition-colors ${isActive ? 'admin-nav-current' : ''}`}
+                      style={isActive ? undefined : { color: 'var(--slate)' }}>
                       <span>{item.icon}</span>
-                      {expanded && <span>{item.label}</span>}
-                      {expanded && item.hasBadge && pendingCount > 0 && (
-                        <span className="ms-auto px-1.5 py-0.5 text-[10px] font-bold rounded-full" style={{ background: 'var(--danger)', color: '#fff' }}>{pendingCount}</span>
+                      <span>{item.label}</span>
+                      {item.hasBadge && pendingCount > 0 && (
+                        <span className="ms-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold" style={{ background: 'var(--danger)', color: '#fff' }}>{pendingCount}</span>
                       )}
-                      {!expanded && item.hasBadge && pendingCount > 0 && (
-                        <span className="absolute top-1 end-1 w-2 h-2 rounded-full" style={{ background: 'var(--danger)' }} />
-                      )}
-                      {isActive && !expanded && <span className="absolute w-1 h-1 rounded-full" style={{ background: 'var(--accent)' }} />}
                     </Link>
                   </li>
                 );
@@ -145,23 +108,9 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
         ))}
       </nav>
 
-      {/* User footer */}
-      <div className={`${expanded ? 'p-3' : 'p-1.5'}`} style={{ borderTop: '1px solid var(--admin-border)' }}>
-        <div className={`flex items-center gap-3 rounded-2xl ${expanded ? 'px-3 py-2.5' : 'p-1.5 justify-center'}`}>
-          <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-            style={{ background: 'var(--accent-soft)', color: 'var(--accent-deep)' }}>
-            {(user?.name?.[0] ?? 'A').toUpperCase()}
-          </div>
-          {expanded && (
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium truncate" style={{ color: 'var(--admin-text)' }}>{user?.name || '管理员'}</p>
-              <p className="text-[11px] truncate" style={{ color: 'var(--admin-text-muted)' }}>{user?.email}</p>
-            </div>
-          )}
-        </div>
+      <div className="px-3 py-3" style={{ borderTop: '1px solid var(--border-soft)' }}>
+        <Link href="/" className="text-caption" style={{ color: 'var(--muted)' }}>返回网站</Link>
       </div>
     </aside>
   );
-
-  return sidebar;
 }

@@ -565,7 +565,10 @@ class ApiClient {
     return this.handleResponse<ProductResponse>(response);
   }
 
-  /** 管理端：产品分页列表（返回含 status/creator/remark 的完整字段） */
+  /**
+   * 管理端：产品分页列表（返回含 status/creator/remark 的完整字段）。
+   * `seriesId` / `categoryId` 是列表接口里已经有的查询参数，这里只是补上调用方。
+   */
   async getAdminProducts(
     page: number = 0,
     size: number = 20,
@@ -573,10 +576,14 @@ class ApiClient {
     category?: string,
     sortBy: string = 'createdAt',
     sortDir: string = 'desc',
+    seriesId?: number,
+    categoryId?: number,
   ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size), sortBy, sortDir });
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
+    if (seriesId) params.append('seriesId', String(seriesId));
+    if (categoryId) params.append('categoryId', String(categoryId));
     const response = await this.request(`${API_BASE_URL}/api/products/admin/list?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
