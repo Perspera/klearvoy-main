@@ -107,7 +107,7 @@ export default function AdminLogs() {
         </div>
 
         {loading ? <ListLoading rows={6} /> : logs.length === 0 ? (
-          <AdminEmpty icon={<Clock size={20} />} title="暂无操作日志" />
+          <AdminEmpty icon={<Clock size={20} />} title={actionFilter || typeFilter ? '没有匹配的操作日志' : '暂无操作日志'} />
         ) : showTable ? (
           <div className="admin-list-table">
             <table>

@@ -82,4 +82,26 @@ describe('操作日志中文名与页脚', () => {
     await user.selectOptions(types, 'NEWS');
     await waitFor(() => expect(getOperationLogsMock).toHaveBeenCalledWith(0, 20, 'RESTORE', 'NEWS'));
   });
+
+  it('筛选落空提示没有匹配，未筛选仍提示暂无', async () => {
+    getOperationLogsMock.mockResolvedValue({
+      success: true,
+      data: { content: [], totalPages: 0, totalElements: 0 },
+    });
+    render(<AdminLogs />);
+    expect(await screen.findByRole('heading', { name: '暂无操作日志' })).toBeTruthy();
+
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByRole('combobox', { name: '动作' }), 'DELETE');
+    expect(await screen.findByRole('heading', { name: '没有匹配的操作日志' })).toBeTruthy();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '动作' }), '');
+    expect(await screen.findByRole('heading', { name: '暂无操作日志' })).toBeTruthy();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '目标类型' }), 'FILE');
+    expect(await screen.findByRole('heading', { name: '没有匹配的操作日志' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(await screen.findByRole('heading', { name: '暂无操作日志' })).toBeTruthy();
+  });
 });
