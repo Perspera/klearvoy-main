@@ -330,7 +330,7 @@ export default {
     metaDescription: 'Зв’яжіться з Klearvoy щодо рішень фурнітури для вашого дизайн-проєкту: індивідуальні рішення та ціни. Ми відповідаємо протягом 24 годин у робочі дні.',
     letsDiscuss: 'Давайте обговоримо ваш проєкт',
     factoryAddress: 'Адреса виробництва',
-    address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',
+    address: 'Блок B, № 168, промислова зона Yihe<br />Селище Lishui, район Nanhai, Foshan',
     phone: 'Телефон / WhatsApp',
     email: 'Email',
     whatsapp: 'WhatsApp',

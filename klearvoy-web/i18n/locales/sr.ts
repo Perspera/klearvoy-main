@@ -330,7 +330,7 @@ export default {
     metaDescription: 'Kontaktirajte Klearvoy za rešenja okova za vaš projekat dizajna — pitanja o proizvodima, prilagođavanje i ponude. Odgovaramo u roku od 24 sata radnim danima.',
     letsDiscuss: 'Razgovarajmo o vašem projektu',
     factoryAddress: 'Adresa fabrike',
-    address: 'Block B, No.168, Yihe Industrial Zone<br />Lishui Town, Nanhai District, Foshan',
+    address: 'Blok B, br. 168, industrijska zona Yihe<br />Varoš Lishui, distrikt Nanhai, Foshan',
     phone: 'Telefon / WhatsApp',
     email: 'E-mail',
     whatsapp: 'WhatsApp',
