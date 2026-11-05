@@ -84,6 +84,39 @@ describe('产品表单文本长度', () => {
     expect(input('subtype').maxLength).toBe(50);
     expect(screen.getByPlaceholderText('如 SKU-1').getAttribute('maxlength')).toBe('80');
     expect(screen.getByPlaceholderText('如 2.4M').getAttribute('maxlength')).toBe('200');
+    for (const label of ['长(mm)', '宽(mm)', '高(mm)', '厚(mm)']) {
+      const box = screen.getByLabelText(label) as HTMLInputElement;
+      expect(box.min).toBe('0');
+      expect(box.max).toBe('99999999.99');
+    }
+  });
+
+  it('已入库的合法尺寸原样留在框里', () => {
+    render(<ProductForm initialData={readyForm({
+      variants: [{
+        sizeText: '199*52*13MM',
+        lengthMm: 12.5,
+        widthMm: 0,
+        heightMm: 99999999.99,
+        thicknessMm: 0.01,
+        isDefault: true,
+      }],
+    })} onSubmit={vi.fn()} />);
+    expect((screen.getByLabelText('长(mm)') as HTMLInputElement).value).toBe('12.5');
+    expect((screen.getByLabelText('宽(mm)') as HTMLInputElement).value).toBe('0');
+    expect((screen.getByLabelText('高(mm)') as HTMLInputElement).value).toBe('99999999.99');
+    expect((screen.getByLabelText('厚(mm)') as HTMLInputElement).value).toBe('0.01');
+  });
+
+  it('绕过 min 粘贴的负数和超出 decimal(10,2) 的尺寸留在框里，不截断', () => {
+    render(<ProductForm initialData={readyForm()} onSubmit={vi.fn()} />);
+    const length = screen.getByLabelText('长(mm)') as HTMLInputElement;
+    fireEvent.change(length, { target: { value: '-1.5' } });
+    expect(length.value).toBe('-1.5');
+    fireEvent.change(length, { target: { value: '100000000' } });
+    expect(length.value).toBe('100000000');
+    fireEvent.change(length, { target: { value: '1.234' } });
+    expect(length.value).toBe('1.234');
   });
 
   it('绕过 maxLength 的超长编码、型号、子类型、规格留在框里，且不提交', () => {
