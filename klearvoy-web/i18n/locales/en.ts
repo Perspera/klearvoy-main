@@ -13,6 +13,7 @@ export default {
     logout: 'Logout',
     admin: 'Admin',
     welcome: 'Welcome, {{name}}',
+    toggleMenu: 'Toggle menu',
   },
   auth: {
     showPassword: "Show",
