@@ -151,7 +151,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
       <section className="relative min-h-dvh flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
-          <Image src="/assets/images/hero/home-banner-bg.png" alt="Klearvoy" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
@@ -186,7 +186,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
                     放进这个约 704x480 的横版盒会 1.14 倍放大并丢掉约 64% 的画面高度。
                     改用同目录的横版 engineering-solution-scene.png（1210x678，缩到 0.71 倍），
                     在现有资产里这是与"生产/工程"文案最匹配且分辨率足够的一张。 */}
-                <Image src="/assets/images/products/engineering-solution-scene.png" alt="Production" fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
+                <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('about.productionImageAlt')} fill className="object-cover" sizes="(min-width: 1024px) 704px, 100vw" quality={85} loading="lazy" />
               </div>
             </div>
             <div className="lg:col-span-2">

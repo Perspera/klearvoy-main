@@ -320,3 +320,87 @@ describe('ProductsClient 搜索入口', () => {
     expect(container.querySelector<HTMLInputElement>('input[name="search"]')?.defaultValue).toBe(keyword);
   });
 });
+
+/**
+ * 尺寸区间：两个数字框要有可访问名；两端都有值且下限大于上限时不改 URL。
+ *
+ * 为什么值得一个测试：placeholder 不是可访问名，外层 form 的 aria-label 也不会落到输入框上。
+ * 颠倒的区间查出来一定是空列表，若仍 `push` 进 URL，页面只剩"没有匹配的产品"，看不出是填反了。
+ * 这里钉死三件事：不导航、不对调用户刚填的两个数、表单下方出现说明。
+ */
+describe('ProductsClient 尺寸区间', () => {
+  afterEach(() => {
+    cleanup();
+    pushMock.mockClear();
+  });
+
+  /** 次要筛选默认收着，尺寸表单在面板里。 */
+  function sizeForm(container: HTMLElement): HTMLFormElement {
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-controls="products-more-filters"]');
+    if (!toggle) throw new Error('未找到"更多筛选"开关');
+    if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+    const form = container.querySelector<HTMLFormElement>('form[aria-label="products.sizeRangeLabel"]');
+    if (!form) throw new Error('未找到尺寸区间表单');
+    return form;
+  }
+
+  function ends(form: HTMLFormElement) {
+    const min = form.querySelector<HTMLInputElement>('input[name="sizeMin"]');
+    const max = form.querySelector<HTMLInputElement>('input[name="sizeMax"]');
+    if (!min || !max) throw new Error('未找到尺寸端点');
+    return { min, max };
+  }
+
+  it('两个数字框各有可访问名，不只靠 placeholder', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+    const { min, max } = ends(sizeForm(container));
+
+    expect(min.getAttribute('aria-label')).toBe('products.sizeMinLabel');
+    expect(max.getAttribute('aria-label')).toBe('products.sizeMaxLabel');
+    expect(min.getAttribute('placeholder')).toBe('products.sizeMinPlaceholder');
+    expect(max.getAttribute('placeholder')).toBe('products.sizeMaxPlaceholder');
+  });
+
+  it('min 大于 max 时不改 URL、不对调两个数，表单下给出说明；改对后才导航', () => {
+    const { container } = render(<ProductsClient {...base} page={1} activeCategory="HANDLE" />);
+    const form = sizeForm(container);
+    const { min, max } = ends(form);
+
+    fireEvent.change(min, { target: { value: '500' } });
+    fireEvent.change(max, { target: { value: '100' } });
+    fireEvent.submit(form);
+
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(min.value).toBe('500');
+    expect(max.value).toBe('100');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('products.sizeRangeOrder');
+    expect(alert.id).toBe('products-size-range-error');
+    expect(form.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(min.getAttribute('aria-invalid')).toBe('true');
+    expect(max.getAttribute('aria-invalid')).toBe('true');
+    expect(min.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(max.getAttribute('aria-describedby')).toBe(alert.id);
+
+    fireEvent.change(max, { target: { value: '500' } });
+    fireEvent.submit(form);
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(String(pushMock.mock.calls[0]?.[0])).toBe('/products?category=HANDLE&sizeMin=500&sizeMax=500');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(min.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('只填一端仍更新 URL，不把缺的那端当成 0', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+    const form = sizeForm(container);
+    const { min } = ends(form);
+
+    fireEvent.change(min, { target: { value: '100' } });
+    fireEvent.submit(form);
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(String(pushMock.mock.calls[0]?.[0])).toBe('/products?sizeMin=100');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

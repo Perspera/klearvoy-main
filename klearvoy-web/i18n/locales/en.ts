@@ -186,6 +186,7 @@ export default {
   },
   a11y: {
     skipToContent: 'Skip to content',
+    backToTop: 'Back to top',
   },
   home: {
     seriesCount: '{{total}} models',
@@ -305,6 +306,9 @@ export default {
     sizeRangeLabel: 'Size (mm)',
     sizeMinPlaceholder: 'Min',
     sizeMaxPlaceholder: 'Max',
+    sizeMinLabel: 'Minimum size (mm)',
+    sizeMaxLabel: 'Maximum size (mm)',
+    sizeRangeOrder: 'Minimum cannot be greater than maximum.',
     sizeApply: 'Apply',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'Search',
