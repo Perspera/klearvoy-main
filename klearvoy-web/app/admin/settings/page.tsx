@@ -15,11 +15,21 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 /**
- * 这四项在设置表里有种子，但运行时没有读取方。文案与后端
+ * 这九项在设置表里有种子，但运行时没有读取方。文案与后端
  * {@code SystemSettingService.INEFFECTIVE_NOTES} 对齐；改它们会被 batchUpdate 拒绝。
- * registration_approval 不在此列。
+ * registration_approval 不在此列。不要改成让公开站读取站点名、描述或联系方式。
  */
 const READ_ONLY_NOTES: Record<string, string> = {
+  site_name:
+    '只读，运行时不读取。站名写死在导航栏与页脚（KLEARVOY）、app/layout.tsx 的 metadata（title、applicationName）和 app/shared-metadata.ts 的 siteName（Klearvoy Hardware）。这里显示的是设置表里的记录，改它不会改变前台站名。',
+  site_description:
+    '只读，运行时不读取。首页副标题与页脚简介来自各语言包（home.heroSubtitle、footer.description）；全站 SEO 描述写死在 app/layout.tsx 的 metadata.description，各页描述来自语言包的 metaDescription。这里显示的是设置表里的记录，改它不会改变前台文案或 SEO。',
+  contact_email:
+    '只读，运行时不读取。联系邮箱写死为 info@klearvoy.com：页脚 components/layout/Footer.tsx、联系页 app/contact/ContactClient.tsx、根布局 JSON-LD，以及各语言包隐私政策正文。这里显示的是设置表里的记录，改它不会改变前台邮箱。',
+  contact_phone:
+    '只读，运行时不读取。电话与 WhatsApp 写死为 +86 198 7859 9413（wa.me/8619878599413）：页脚 Footer.tsx、联系页 ContactClient.tsx、根布局 JSON-LD 的 contactPoint.telephone。这里显示的是设置表里的记录，改它不会改变前台号码。',
+  contact_address:
+    '只读，运行时不读取。联系页与页脚地址来自各语言包的 contact.address；结构化地址写死在 app/layout.tsx 的 JSON-LD PostalAddress。这里显示的是设置表里的记录，改它不会改变前台地址。',
   jwt_expiration_hours:
     '只读，运行时不读取。令牌寿命来自 application.yml 的 jwt.expiration（JwtUtils 读取，默认 86400000 毫秒，即 24 小时）；绝对会话上限是 jwt.absolute-expiration（默认 7 天）。这里显示的是设置表里的记录，改它不会改变令牌寿命。',
   upload_max_size_mb:
@@ -76,7 +86,7 @@ export default function AdminSettings() {
       const groups = settings?.groups || {};
       for (const items of Object.values(groups)) {
         for (const item of items) {
-          // 四项死开关即使被改过本地草稿也不提交：后端会整批拒绝，连同 registration_approval。
+          // 只读项即使被改过本地草稿也不提交：后端会整批拒绝，连同 registration_approval。
           if (READ_ONLY_NOTES[item.key]) continue;
           // `editing[item.key]` 可能缺键（同字段渲染处的 `?? item.value` 口径）。缺键＝没有本地编辑，
           // 跳过即可——旧写法会把 `undefined` 塞进 changed 再发给后端。
@@ -207,7 +217,7 @@ export default function AdminSettings() {
       <AdminPageHead
         eyebrow="系统"
         title="系统设置"
-        meta="管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
+        meta="注册审核可改。网站名称、描述和联系方式，以及上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
       />
 
       {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
