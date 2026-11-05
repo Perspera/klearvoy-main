@@ -125,7 +125,7 @@ interface LanguageSwitcherProps {
 }
 
 const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' }) => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -266,7 +266,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
             ? 'text-white/90 hover:text-white hover:bg-white/10'
             : 'text-zinc-600 hover:text-primary hover:bg-zinc-100'
         }`}
-        aria-label="Switch language"
+        aria-label={t('a11y.switchLanguage')}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls="language-listbox"
@@ -283,7 +283,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
         <div
           id="language-listbox"
           role="listbox"
-          aria-label="Switch language"
+          aria-label={t('a11y.switchLanguage')}
           onKeyDown={handleListKeyDown}
           className="absolute top-full end-0 mt-2 w-44 bg-white rounded-2xl shadow-xl border border-zinc-100 overflow-hidden z-50 animate-in fade-in duration-150"
         >

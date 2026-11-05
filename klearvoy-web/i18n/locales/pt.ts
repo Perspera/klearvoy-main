@@ -191,6 +191,8 @@ export default {
   a11y: {
     skipToContent: 'Ir para o conteúdo',
     backToTop: 'Voltar ao topo',
+    mainNav: 'Navegação principal',
+    switchLanguage: 'Mudar idioma',
   },
   home: {
     seriesCount: '{{total}} modelos',
