@@ -72,8 +72,14 @@ export default function AdminCases() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // 保存/删除失败写在当前弹窗里。页面横幅在整屏遮罩后面，焦点出不去。
+  const [dialogError, setDialogError] = useState('');
   // 打开弹窗时的快照：点遮罩 / 按 Esc 关闭前据此判断"是否改过"。
   const formSnapshotRef = useRef('');
+  const closeDelete = () => {
+    setShowDeleteConfirm(null);
+    setDialogError('');
+  };
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // 页码变化即重新取数，并由 hook 丢弃过期响应（旧写法连点翻页时会被慢响应覆盖）。
@@ -106,6 +112,7 @@ export default function AdminCases() {
       translations: toForm(null), sourceTranslations: undefined,
     };
     setFormErrors({});
+    setDialogError('');
     setEditing(next);
     formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
@@ -117,6 +124,7 @@ export default function AdminCases() {
       translations: toForm(c), sourceTranslations: c.translations,
     };
     setFormErrors({});
+    setDialogError('');
     setEditing(next);
     formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
@@ -128,6 +136,7 @@ export default function AdminCases() {
     if (editing && JSON.stringify(editing) !== formSnapshotRef.current
       && !confirm('有未保存的修改，确定关闭吗？')) return;
     setShowForm(false);
+    setDialogError('');
   };
 
   const handleSave = async () => {
@@ -137,6 +146,7 @@ export default function AdminCases() {
     if (Object.keys(errs).length > 0 || editing.image.length > COVER_MAX) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
+    setDialogError('');
     setSaving(true);
     try {
       const payload = {
@@ -152,30 +162,31 @@ export default function AdminCases() {
         ? await apiClient.updateCase(editing.id, payload)
         : await apiClient.createCase(payload);
       // 200 + success:false 也算失败：旧写法会照常关弹窗并提示"更新成功"。
-      if (!res.success) { setError(res.message || '保存失败'); return; }
+      if (!res.success) { setDialogError(res.message || '保存失败'); return; }
       msg(editing.id ? '更新成功' : '创建成功');
       setShowForm(false); reload();
     } catch (err) {
       // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
-      setError(err instanceof Error ? err.message : '保存失败');
+      setDialogError(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const openDeleted = () => { setShowDeleted(true); setPage(0); setShowDeleteConfirm(null); setShowForm(false); };
-  const closeDeleted = () => { setShowDeleted(false); setPage(0); setShowDeleteConfirm(null); };
+  const openDeleted = () => { setShowDeleted(true); setPage(0); closeDelete(); setShowForm(false); };
+  const closeDeleted = () => { setShowDeleted(false); setPage(0); closeDelete(); };
 
   const handleDelete = async (id: number) => {
-      try {
+    setDialogError('');
+    try {
       await apiClient.deleteCase(id);
-      setShowDeleteConfirm(null);
+      closeDelete();
       // C7：删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
       // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
       if (cases.length <= 1 && page > 0) setPage(page - 1);
       else reload();
       msg('已移入已删除');
-    } catch { setError('删除失败'); }
+    } catch { setDialogError('删除失败'); }
   };
   const handleRestore = async (id: number) => {
     try {
@@ -195,7 +206,7 @@ export default function AdminCases() {
     ) : (
       <div className="flex items-center justify-end">
         <button type="button" onClick={() => openEdit(c)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-        <button type="button" onClick={() => setShowDeleteConfirm(c.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
     )
   );
@@ -327,9 +338,10 @@ export default function AdminCases() {
       <AdminDialog
         open={showDeleteConfirm !== null}
         title="确认删除"
-        onClose={() => setShowDeleteConfirm(null)}
+        error={dialogError}
+        onClose={closeDelete}
         footer={<>
-          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
           <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
         </>}>
         <p className="text-sm" style={adminTextSecondary}>确定要删除这条案例吗？删除后移入已删除，可以恢复。</p>
@@ -339,6 +351,7 @@ export default function AdminCases() {
         <AdminDialog
           open
           title={editing.id ? '编辑案例' : '新建案例'}
+          error={dialogError}
           onClose={closeForm}
           busy={saving}
           panelClassName="max-w-4xl"

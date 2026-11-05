@@ -135,6 +135,59 @@ describe('新闻已删除', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
     await waitFor(() => expect(screen.getByText('在售新闻')).toBeDefined());
   });
+
+  it('保存被拒绝时，同一句错误留在仍打开的编辑弹窗里', async () => {
+    updateNewsMock.mockResolvedValue({ success: false, message: '封面地址不在允许的图片主机上' });
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑新闻' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('封面地址不在允许的图片主机上');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('封面地址不在允许的图片主机上')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
+  });
+
+  it('保存请求抛错时，错误信息留在仍打开的编辑弹窗里', async () => {
+    updateNewsMock.mockRejectedValue(new Error('已被他人修改，请刷新后重试'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑新闻' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('已被他人修改，请刷新后重试');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.queryByText('保存失败')).toBeNull();
+  });
+
+  it('删除失败时错误留在确认弹窗里', async () => {
+    deleteNewsMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('删除失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('删除失败')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeDefined();
+  });
+
+  it('恢复失败仍写在页面横幅上', async () => {
+    restoreNewsMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+    await waitFor(() => expect(screen.getByText('已删新闻')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '恢复' }));
+
+    await waitFor(() => expect(screen.getByText('恢复失败')).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('新闻封面地址长度', () => {

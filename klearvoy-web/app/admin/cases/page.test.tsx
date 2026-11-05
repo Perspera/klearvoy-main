@@ -119,6 +119,59 @@ describe('案例已删除', () => {
     expect(screen.queryByText('在售案例')).toBeNull();
     expect(screen.queryByRole('button', { name: '恢复' })).toBeNull();
   });
+
+  it('保存被拒绝时，同一句错误留在仍打开的编辑弹窗里', async () => {
+    updateCaseMock.mockResolvedValue({ success: false, message: '封面地址不在允许的图片主机上' });
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑案例' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('封面地址不在允许的图片主机上');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('封面地址不在允许的图片主机上')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
+  });
+
+  it('保存请求抛错时，错误信息留在仍打开的编辑弹窗里', async () => {
+    updateCaseMock.mockRejectedValue(new Error('已被他人修改，请刷新后重试'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '编辑案例' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('已被他人修改，请刷新后重试');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.queryByText('保存失败')).toBeNull();
+  });
+
+  it('删除失败时错误留在确认弹窗里', async () => {
+    deleteCaseMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('删除失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('删除失败')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeDefined();
+  });
+
+  it('恢复失败仍写在页面横幅上', async () => {
+    restoreCaseMock.mockRejectedValue(new Error('nope'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '已删除' }));
+    await waitFor(() => expect(screen.getByText('已删案例')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '恢复' }));
+
+    await waitFor(() => expect(screen.getByText('恢复失败')).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('案例封面地址长度', () => {

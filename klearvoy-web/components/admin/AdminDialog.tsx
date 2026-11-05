@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useFocusTrap } from '@/lib/useFocusTrap';
-import { adminText } from '@/lib/admin-theme';
+import { adminErrorStyle, adminText } from '@/lib/admin-theme';
 import { XMark } from '@/components/icons';
 
 /**
@@ -31,11 +31,16 @@ interface AdminDialogProps {
   footer?: ReactNode;
   /** 提交中：禁止 Escape 与点遮罩关闭，避免把进行中的请求留在半途。 */
   busy?: boolean;
+  /**
+   * 当前这次操作失败的文案。渲染在弹窗内（`role="alert"`）。
+   * 页面横幅在整屏遮罩后面，焦点出不去，失败时不能只写到横幅上。
+   */
+  error?: string;
   /** 面板宽度类。默认 `max-w-md`；宽表单（案例 / 新闻的多语言译文面板）传 `max-w-4xl`。 */
   panelClassName?: string;
 }
 
-export default function AdminDialog({ open, title, onClose, children, footer, busy = false, panelClassName = 'max-w-md' }: AdminDialogProps) {
+export default function AdminDialog({ open, title, onClose, children, footer, busy = false, panelClassName = 'max-w-md', error = '' }: AdminDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -93,6 +98,10 @@ export default function AdminDialog({ open, title, onClose, children, footer, bu
         </div>
 
         {children}
+
+        {error ? (
+          <p role="alert" className="mt-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{error}</p>
+        ) : null}
 
         {footer && <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">{footer}</div>}
       </div>
