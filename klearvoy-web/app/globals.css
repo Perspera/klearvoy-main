@@ -458,7 +458,8 @@
 
 /* ========== 后台壳一体 + 产品一张纸（样卡 v3.9） ==========
    侧栏与主区是同一层壳：浅青底、一条分隔线，主区不再浮在另一块灰板上。
-   产品页把指标 / 工具条 / 筛选 / 列表收进 `.admin-paper`。其它列表仍用 `.admin-card`。
+   列表页把工具条 / 筛选 / 表格或卡片收进 `.admin-paper`。
+   `.admin-list-table` 与产品表同一套行距；只有 `.is-openable` 才显示可点光标。
    色值只引用已有青砚 token，不另起一套 hex。 */
 
 .admin-shell {
@@ -996,25 +997,36 @@
   color: var(--slate);
 }
 
-.admin-product-table {
+.admin-pill.is-danger {
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.admin-product-table,
+.admin-list-table {
   overflow-x: auto;
 }
 
-.admin-product-table table {
+.admin-product-table table,
+.admin-list-table table {
   width: 100%;
   min-width: 720px;
   border-collapse: collapse;
 }
 
 .admin-product-table th,
-.admin-product-table td {
+.admin-product-table td,
+.admin-list-table th,
+.admin-list-table td {
   padding: 12px 14px;
   border-bottom: 1px solid var(--border-soft);
   text-align: start;
   vertical-align: middle;
 }
 
-.admin-product-table th {
+.admin-product-table th,
+.admin-list-table th {
   background: linear-gradient(180deg, var(--surface-raised), var(--surface));
   color: var(--muted);
   font-family: var(--font-display);
@@ -1022,11 +1034,13 @@
   font-weight: 600;
 }
 
-.admin-product-table tr:last-child td {
+.admin-product-table tr:last-child td,
+.admin-list-table tr:last-child td {
   border-bottom: 0;
 }
 
-.admin-product-table tbody tr:nth-child(even) {
+.admin-product-table tbody tr:nth-child(even),
+.admin-list-table tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--accent) 3.5%, transparent);
 }
 
@@ -1041,7 +1055,9 @@
   box-shadow: inset -3px 0 0 var(--accent);
 }
 
-.admin-product-table tbody tr {
+.admin-product-table tbody tr,
+.admin-list-table.is-openable tbody tr,
+.admin-list-card.is-openable {
   cursor: pointer;
 }
 
@@ -1094,6 +1110,18 @@
   border-radius: var(--kv-radius-lg);
   background: var(--surface-raised);
   cursor: pointer;
+}
+
+.admin-list-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--kv-radius-lg);
+  background: var(--surface-raised);
 }
 
 .admin-product-card.is-selected {

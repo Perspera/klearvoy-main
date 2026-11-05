@@ -11,7 +11,8 @@ import {
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { translationEntry, type TranslatableField, type Translations } from '@/lib/translations';
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
-import { adminInputStyle, adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
+import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import { Globe } from '@/components/icons';
 import { QUERY_GUARD_MAX_SIZE } from '@/lib/public-list-pages';
 
@@ -352,14 +353,15 @@ export default function AdminTranslations() {
   const primaryBtn = { background: 'var(--ink)', color: '#fff' };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-h3 font-bold" style={adminText}>翻译管理</h1>
-        <p className="text-body-sm mt-1" style={adminTextSecondary}>机翻生成草稿 → 逐语言校对 → 前台可见（生成会覆盖已有草稿，已校对的不动）</p>
-      </div>
+    <div>
+      <AdminPageHead
+        eyebrow="翻译"
+        title="翻译管理"
+        meta="机翻生成草稿，再逐语言校对。校对格是语言状态，不是行选择。"
+      />
 
       {/* provider 状态条 + 机翻配置（后台直接改 key，不用 SSH / 不用重启） */}
-      <div className="admin-card p-4 space-y-4">
+      <div className="admin-paper mb-3 space-y-4 p-4">
         <div className="flex flex-wrap items-center gap-3">
           <Globe size={18} />
           <span className="text-sm font-medium" style={adminText}>机翻服务</span>
@@ -521,7 +523,7 @@ export default function AdminTranslations() {
 
       {/* 生成结果（完整展示，尤其 skippedReviewed） */}
       {genResult && (
-        <div className="admin-card p-4 space-y-2">
+        <div className="admin-paper mb-3 space-y-2 p-4">
           <p className="text-sm font-semibold" style={adminText}>「{genResult.label}」生成结果</p>
           <ResultLine label="已生成" value={Object.keys(genResult.result.generated ?? {}).join('、') || '（无）'} />
           <ResultLine
@@ -542,7 +544,7 @@ export default function AdminTranslations() {
       )}
 
       {/* 列表 */}
-      <div className="admin-card p-4">
+      <div className="admin-paper p-4">
         {list.loading ? (
           <p className="text-sm py-12 text-center" style={adminTextMuted}>加载中...</p>
         ) : list.error ? (
