@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -42,7 +43,11 @@ public class DictResponse {
 
     /**
      * 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。
+     * 库内 NOT NULL，故不标可空。公开 {@code GET /api/materials} 与
+     * {@code GET /api/installation-methods} 置 null 后因 {@code NON_NULL} 不出现在 JSON；
+     * 管理端 {@code /admin/list} 有值时仍序列化。
      */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /** 多语言名称：键为语言码，值为该语言的条目。恒为对象（无译文时 {@code {}}）。 */

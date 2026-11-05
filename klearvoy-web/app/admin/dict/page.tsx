@@ -68,12 +68,14 @@ import {
  * - **风格系列**：6 字段（名称/描述/风格关键词/目标客户/价格定位/设计特征），规格在
  *   `lib/style-form-mapping.ts`。
  *
- * 读接口走 **`/admin/list`**（含 draft 译文）而非公开读：公开读在控制器里会
- * `stripUnreviewedTranslations`，运营看不到也改不了未校对的条目（与 `getSeriesAdmin` 同因）。
- * 更新一律回传 `version`（乐观锁，缺了后端 409）。
+ * 六个 Tab 的读都走 **`/admin/list`**（含 draft 译文，且带回 `version`）。公开读会
+ * `stripUnreviewedTranslations`，并且把乐观锁 `version` 置空（键不出现在 JSON）。
+ * 字典页若仍打公开读，编辑模型里没有草稿，更新也拿不到版本号，后端一律 409。
  *
- * 系列 Tab 同样走 `getSeriesAdmin()`（`GET /api/series/admin/list`）。公开 `getSeries()`
- * 会剥掉 `reviewStatus=draft` 的语言行，编辑模型里就没有草稿译文，保存时只会提交已校对语言。
+ * 系列：`getSeriesAdmin()`。类目 / 风格 / 表面处理：各自的 `*Admin()`。
+ * 材质 / 安装方式：`getMaterialsAdmin()` / `getInstallationMethodsAdmin()`
+ * （`GET /api/materials/admin/list`、`GET /api/installation-methods/admin/list`）。
+ * 公开 `getMaterials()` / `getInstallationMethods()` 仍给产品表单筛选项用，那边不回传 version。
  */
 
 type TabKey = 'series' | 'material' | 'install' | 'category' | 'style' | 'finish';
@@ -225,9 +227,10 @@ export default function AdminDict() {
         }));
       }
       if (activeTab === 'material' || activeTab === 'install') {
+        // 管理端列表才带 version。公开读已抹掉，用来更新会 409。
         const r = activeTab === 'material'
-          ? await apiClient.getMaterials()
-          : await apiClient.getInstallationMethods();
+          ? await apiClient.getMaterialsAdmin()
+          : await apiClient.getInstallationMethodsAdmin();
         if (!r.success || !Array.isArray(r.data)) throw new Error('获取数据失败');
         return r.data.map((d): DictRow => ({
           id: d.id,
