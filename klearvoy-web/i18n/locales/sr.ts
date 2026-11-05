@@ -191,6 +191,8 @@ export default {
   a11y: {
     skipToContent: 'Pređi na sadržaj',
     backToTop: 'Nazad na vrh',
+    mainNav: 'Glavna navigacija',
+    switchLanguage: 'Promeni jezik',
   },
   home: {
     seriesCount: '{{total}} modela',

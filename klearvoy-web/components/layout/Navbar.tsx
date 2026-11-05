@@ -67,7 +67,7 @@ const Navbar: React.FC = () => {
   };
 
   return (
-    <nav aria-label="Main navigation" className={`font-display fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
+    <nav aria-label={t('a11y.mainNav')} className={`font-display fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
       solid
         ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3'
         : 'bg-transparent py-5'

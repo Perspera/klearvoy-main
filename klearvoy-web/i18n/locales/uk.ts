@@ -191,6 +191,8 @@ export default {
   a11y: {
     skipToContent: 'Перейти до вмісту',
     backToTop: 'Повернутися вгору',
+    mainNav: 'Головна навігація',
+    switchLanguage: 'Змінити мову',
   },
   home: {
     seriesCount: '{{total}} моделей',
