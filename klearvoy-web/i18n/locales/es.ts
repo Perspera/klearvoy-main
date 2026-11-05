@@ -312,6 +312,7 @@ export default {
     searchLabel: 'Buscar',
     searchPlaceholder: 'Buscar por nombre o código…',
     searchSubmit: 'Buscar',
+    searchTooLong: 'La búsqueda no puede superar los 200 caracteres.',
     clearSearch: 'Borrar búsqueda',
     sortLabel: 'Ordenar por',
     sort_newest: 'Más recientes',
