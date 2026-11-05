@@ -1,5 +1,6 @@
 package com.klearvoy.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.util.AliOssUtil;
 import org.junit.jupiter.api.DisplayName;
@@ -11,6 +12,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,7 +92,7 @@ public class PublicHealthControllerTest {
     }
 
     @Test
-    @DisplayName("公开 readiness：DB 不可用 → 503，data 仍只有 status=DOWN")
+    @DisplayName("公开 readiness：DB 不可用 → 503，正文不点名数据库或 db/oss")
     void readiness_dbDown_returns503() throws Exception {
         DataSource ds = mock(DataSource.class);
         when(ds.getConnection()).thenThrow(new SQLException("connection refused"));
@@ -102,10 +104,18 @@ public class PublicHealthControllerTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, resp.getStatusCode());
         assertFalse(resp.getBody().isSuccess());
         assertEquals("NOT_READY", resp.getBody().getMessage());
+        assertEquals("依赖未就绪", resp.getBody().getDescription());
         @SuppressWarnings("unchecked")
         Map<String, Object> data = resp.getBody().getData();
         assertEquals("DOWN", data.get("status"));
         assertEquals(java.util.Set.of("status"), data.keySet(), "503 也不得暴露依赖明细");
+
+        String body = new ObjectMapper().writeValueAsString(resp.getBody());
+        String lower = body.toLowerCase(Locale.ROOT);
+        assertFalse(body.contains("数据库"), body);
+        assertFalse(lower.contains("database"), body);
+        assertFalse(lower.contains("db"), body);
+        assertFalse(lower.contains("oss"), body);
         verifyNoInteractions(oss);
     }
 
@@ -143,6 +153,7 @@ public class PublicHealthControllerTest {
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, resp.getStatusCode());
         assertFalse(resp.getBody().isSuccess());
+        assertEquals("依赖未就绪：数据库不可用", resp.getBody().getDescription());
         @SuppressWarnings("unchecked")
         Map<String, Object> checks = (Map<String, Object>) resp.getBody().getData().get("checks");
         assertEquals("DOWN", checks.get("db"));
