@@ -101,7 +101,7 @@ const ContactClient: React.FC = () => {
       <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
         <div className="absolute inset-0">
           {/* 同 about：618px 竖版图铺 100vw 会放大近 3 倍，改用现有横版 home-banner-bg.png */}
-          <Image src="/assets/images/hero/home-banner-bg.png" alt={t('contact.title')} fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
         </div>
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
@@ -154,7 +154,7 @@ const ContactClient: React.FC = () => {
                   <div>
                     <h3 className="text-sm font-semibold text-zinc-900 mb-3">{t('contact.whatsapp')}</h3>
                     <div className="flex items-start gap-4">
-                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt="WhatsApp QR Code" width={100} height={100} className="rounded-2xl border border-zinc-100" loading="lazy" />
+                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt={t('contact.whatsappScan')} width={100} height={100} className="rounded-2xl border border-zinc-100" loading="lazy" />
                       <div className="text-sm text-zinc-500 space-y-1">
                         <p>{t('contact.whatsappScan')}</p>
                         <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 transition-colors">{t('contact.openWhatsapp')} &rarr;</a>

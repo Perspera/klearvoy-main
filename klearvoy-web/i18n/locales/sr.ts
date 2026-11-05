@@ -190,6 +190,7 @@ export default {
   },
   a11y: {
     skipToContent: 'Pređi na sadržaj',
+    backToTop: 'Nazad na vrh',
   },
   home: {
     seriesCount: '{{total}} modela',
