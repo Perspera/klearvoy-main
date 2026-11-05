@@ -16,7 +16,9 @@ const { submitContact } = vi.hoisted(() => ({ submitContact: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, vars?: Record<string, unknown>) => (
+      vars ? `${key}|${Object.values(vars).map(String).join('|')}` : key
+    ),
     i18n: { language: 'zh' },
   }),
 }));
@@ -79,5 +81,43 @@ describe('EmailCaptureModal 留资姓名', () => {
 
     expect(payload.name).toBe('ada');
     expect(payload.email).toBe('ada@b.co');
+  });
+
+  it('公司、主题、留言超过联系表上限时截断，邮箱不截', async () => {
+    submitContact.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    const resourceName = 'R'.repeat(5100);
+    const email = `${'a'.repeat(40)}@b.co`;
+    const company = `  ${'C'.repeat(250)}  `;
+    render(
+      <EmailCaptureModal
+        isOpen
+        resourceName={resourceName}
+        downloadUrl="/files/catalog.pdf"
+        onClose={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('emailCapture.email'), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText('emailCapture.companyOptional'), { target: { value: company } });
+    await user.click(screen.getByRole('button', { name: 'emailCapture.submitAndDownload' }));
+    await waitFor(() => expect(submitContact).toHaveBeenCalledTimes(1));
+
+    const payload = submitContact.mock.calls[0]![0] as {
+      name: string;
+      email: string;
+      company?: string;
+      subject: string;
+      message: string;
+    };
+    const companySent = 'C'.repeat(200);
+    expect(payload.email).toBe(email);
+    expect(payload.company).toBe(companySent);
+    expect(payload.subject).toBe(`emailCapture.leadSubject|${resourceName}`.slice(0, 200));
+    expect(payload.subject).toHaveLength(200);
+    expect(payload.message).toBe(
+      `emailCapture.leadMessageCompany|${resourceName}|${email}|${companySent}`.slice(0, 5000),
+    );
+    expect(payload.message).toHaveLength(5000);
+    expect(payload.name).toBe('a'.repeat(40));
   });
 });

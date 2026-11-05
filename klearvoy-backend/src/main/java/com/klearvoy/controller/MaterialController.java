@@ -34,16 +34,25 @@ public class MaterialController {
         this.service = service;
     }
 
-    /** 公开：材质列表（只回已校对译文）。 */
+    /**
+     * 公开：材质列表（只回已校对译文，并抹掉乐观锁 {@code version}）。
+     * 管理端 {@link #listAllAdmin()} 不走这里——字典页更新仍要回传 version。
+     */
     @GetMapping
     @Cacheable(value = CacheNames.MATERIALS, key = "'all'")
     public ResponseEntity<ApiResponse<List<DictResponse>>> getAll() {
         List<DictResponse> data = service.getAll();
-        data.forEach(MaterialController::stripUnreviewedTranslations);
+        data.forEach(item -> {
+            stripUnreviewedTranslations(item);
+            item.setVersion(null);
+        });
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
-    /** 管理端：材质列表（**含 draft 译文**，供翻译管理页校对）。不缓存（要实时反映校对状态）。 */
+    /**
+     * 管理端：材质列表（**含 draft 译文**，且保留 {@code version}）。不缓存（要实时反映校对状态）。
+     * 字典页必须走这里：公开读抹掉 version 之后，再靠公开列表更新会一律 409。
+     */
     @GetMapping("/admin/list")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<DictResponse>>> listAllAdmin() {

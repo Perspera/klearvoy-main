@@ -36,16 +36,22 @@ public class ProductStyleController {
         this.service = service;
     }
 
-    /** 公开：风格系列列表（只回已校对译文）。 */
+    /**
+     * 公开：风格系列列表（只回已校对译文，并抹掉乐观锁 {@code version}）。
+     * 管理端 {@link #listAllAdmin()} 不走这里。
+     */
     @GetMapping
     @Cacheable(value = CacheNames.PRODUCT_STYLES, key = "'all'")
     public ResponseEntity<ApiResponse<List<ProductStyleResponse>>> getAll() {
         List<ProductStyleResponse> data = service.getAll();
-        data.forEach(ProductStyleController::stripUnreviewedTranslations);
+        data.forEach(item -> {
+            stripUnreviewedTranslations(item);
+            item.setVersion(null);
+        });
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
-    /** 管理端：风格系列列表（**含 draft 译文**）。不缓存。 */
+    /** 管理端：风格系列列表（**含 draft 译文**，且保留 {@code version}）。不缓存。 */
     @GetMapping("/admin/list")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<ProductStyleResponse>>> listAllAdmin() {

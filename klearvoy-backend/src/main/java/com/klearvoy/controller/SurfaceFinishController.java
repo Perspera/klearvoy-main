@@ -33,16 +33,22 @@ public class SurfaceFinishController {
         this.service = service;
     }
 
-    /** 公开：表面处理列表（只回已校对译文）。 */
+    /**
+     * 公开：表面处理列表（只回已校对译文，并抹掉乐观锁 {@code version}）。
+     * 管理端 {@link #listAllAdmin()} 不走这里。
+     */
     @GetMapping
     @Cacheable(value = CacheNames.SURFACE_FINISHES, key = "'all'")
     public ResponseEntity<ApiResponse<List<SurfaceFinishResponse>>> getAll() {
         List<SurfaceFinishResponse> data = service.getAll();
-        data.forEach(SurfaceFinishController::stripUnreviewedTranslations);
+        data.forEach(item -> {
+            stripUnreviewedTranslations(item);
+            item.setVersion(null);
+        });
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
-    /** 管理端：表面处理列表（**含 draft 译文**）。不缓存。 */
+    /** 管理端：表面处理列表（**含 draft 译文**，且保留 {@code version}）。不缓存。 */
     @GetMapping("/admin/list")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<List<SurfaceFinishResponse>>> listAllAdmin() {
