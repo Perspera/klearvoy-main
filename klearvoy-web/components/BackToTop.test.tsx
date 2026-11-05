@@ -3,6 +3,12 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import BackToTop from './BackToTop';
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => (key === 'a11y.backToTop' ? '回到顶部' : key),
+  }),
+}));
+
 /**
  * 返回顶部按钮的"隐藏态是否真的不可达"。
  *
@@ -14,6 +20,7 @@ import BackToTop from './BackToTop';
  * <p>注意 jsdom 不加载 Tailwind 样式，`invisible` 类不会真的算出 `visibility: hidden`，
  * 因此这里断言的是**类名与 tabIndex 这份契约**，而不是计算结果。这也是为什么两者都要写：
  * 类名负责视觉与可访问性树，tabIndex 负责兜住 Tab 序列。
+ * 可访问名称走 `a11y.backToTop`，测试里用中文锁住「不再写死英文」。
  */
 describe('BackToTop', () => {
   const scrollToMock = vi.fn();
@@ -30,7 +37,7 @@ describe('BackToTop', () => {
     vi.unstubAllGlobals();
   });
 
-  const button = () => screen.getByRole('button', { name: 'Back to top' });
+  const button = () => screen.getByRole('button', { name: '回到顶部' });
 
   it('未滚动时：不可见且移出 Tab 序列', () => {
     render(<BackToTop />);
