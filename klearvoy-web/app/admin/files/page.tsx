@@ -36,6 +36,29 @@ function formatSize(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+// 与 FileService 文档白名单、MAX_DOC_SIZE 对齐。accept 只是浏览器提示，挡不住改后缀或超大文件。
+// 这里只在提交前早失败；空文件、魔数等仍由服务端最终判定。
+const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt'];
+const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+const DOCUMENT_ACCEPT = DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(',');
+
+function documentSuffix(fileName: string): string {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return '';
+  return fileName.slice(dot + 1).toLowerCase();
+}
+
+function documentUploadBlockReason(file: File): string | null {
+  const suffix = documentSuffix(file.name);
+  if (!DOCUMENT_EXTENSIONS.includes(suffix)) {
+    return `不支持的文件类型: ${suffix}，支持类型: ${DOCUMENT_EXTENSIONS.join(', ')}`;
+  }
+  if (file.size > MAX_DOCUMENT_BYTES) {
+    return '文件大小超过限制，最大允许 50MB';
+  }
+  return null;
+}
+
 export default function AdminFiles() {
   const narrow = useAdminNarrow();
   // 默认 2s；上传/取链接这类需要用户读的长文案按 4s 传（见 setSuccessMsg 的替换点）。
@@ -118,6 +141,11 @@ export default function AdminFiles() {
    */
   const handleUpload = async () => {
     if (!pendingFile) return;
+    const blocked = documentUploadBlockReason(pendingFile);
+    if (blocked) {
+      setError(blocked);
+      return;
+    }
     setUploading(true); setError('');
     try {
       await apiClient.uploadFile(pendingFile, 'document', undefined, undefined, markSensitive);
@@ -187,7 +215,7 @@ export default function AdminFiles() {
 
         <div className="admin-toolbar" aria-label="上传文档">
           <label className="text-xs font-medium" style={adminTextSecondary}>上传文档</label>
-          <input ref={uploadRef} type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
+          <input ref={uploadRef} type="file" accept={DOCUMENT_ACCEPT}
             onChange={e => setPendingFile(e.target.files?.[0] ?? null)}
             className="cursor-pointer text-xs" style={sm} />
           <label className="flex cursor-pointer items-center gap-1.5 text-xs" style={adminTextSecondary}>
