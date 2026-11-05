@@ -190,6 +190,7 @@ export default {
   },
   a11y: {
     skipToContent: 'Перейти к содержимому',
+    backToTop: 'Вернуться наверх',
   },
   home: {
     seriesCount: '{{total}} моделей',

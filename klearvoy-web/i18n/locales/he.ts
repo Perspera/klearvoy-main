@@ -190,6 +190,7 @@ export default {
   },
   a11y: {
     skipToContent: 'דלג לתוכן',
+    backToTop: 'חזרה לראש הדף',
   },
   home: {
     seriesCount: '{{total}} דגמים',

@@ -188,6 +188,7 @@ export default {
   },
   a11y: {
     skipToContent: '跳到主要内容',
+    backToTop: '回到顶部',
   },
   home: {
     seriesCount: '共 {{total}} 款',
