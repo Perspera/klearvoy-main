@@ -113,11 +113,12 @@ async function openForm() {
   await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 / })).toHaveLength(2));
 }
 
-describe('编辑产品：状态下拉', () => {
-  it('状态下拉只有正常、测试中、停产', async () => {
+describe('编辑产品：状态', () => {
+  it('状态只有正常、测试中、停产，用单选而不是下拉', async () => {
     await openForm();
-    const select = document.querySelector('select[name="status"]') as HTMLSelectElement;
-    expect(Array.from(select.options).map((option) => option.value)).toEqual(['正常', '测试中', '停产']);
+    const radios = Array.from(document.querySelectorAll('input[type="radio"][name="status"]')) as HTMLInputElement[];
+    expect(radios.map(radio => radio.value)).toEqual(['正常', '测试中', '停产']);
+    expect(document.querySelector('select[name="status"]')).toBeNull();
   });
 });
 

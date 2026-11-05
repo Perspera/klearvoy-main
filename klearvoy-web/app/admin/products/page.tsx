@@ -1,140 +1,363 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { apiClient } from '@/lib/api';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { apiClient, type ProductResponse } from '@/lib/api';
 import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
-import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
-import { ChevronEnd, ChevronStart, Copy, MagnifyingGlass, Pencil, Photo, Trash, XMark } from '@/components/icons';
+import { useAdminNarrow } from '@/lib/useAdminNarrow';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
+import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
-const PAGE_SIZE = 10;
-const PRODUCT_TABLE_HEADERS = ['图片', '编码', '名称', '系列', '类目', '风格系列', '材质', '状态', ''] as const;
+const PAGE_SIZE_OPTIONS = [10, 20, 40] as const;
+/** 状态计数一次最多拉这么多。超过则不把本页数量说成全库。 */
+const STATUS_SAMPLE = 200;
+const PRESS_MS = 450;
+
+const STATUS_PUBLISHED = '正常';
+const STATUS_TESTING = '测试中';
+const STATUS_RETIRED = '停产';
+const STATUS_FILTERS = [STATUS_PUBLISHED, STATUS_TESTING, STATUS_RETIRED] as const;
 
 /** 排序项的中文名——与 i18n 里 `products.sort_*` 的 zh 值同字（后台整体尚未接入 i18n）。 */
-const SORT_LABELS: Record<string, string> = { newest: '最新', code: '编码（A–Z）' };
+const SORT_LABELS: Record<string, string> = { newest: '排序：最新', code: '排序：编码 A–Z' };
+
+type Tone = 'on' | 'draft' | 'off';
+
+/** 空状态和历史 `ACTIVE` 都按发布态「正常」看，和旧列表的展示口径一致。 */
+function canonicalStatus(status?: string | null): string {
+  if (!status || status === 'ACTIVE' || status === STATUS_PUBLISHED) return STATUS_PUBLISHED;
+  return status;
+}
+
+function statusTone(status?: string | null): { label: string; tone: Tone } {
+  const key = canonicalStatus(status);
+  if (key === STATUS_TESTING) return { label: STATUS_TESTING, tone: 'draft' };
+  if (key === STATUS_RETIRED) return { label: STATUS_RETIRED, tone: 'off' };
+  if (key === STATUS_PUBLISHED) return { label: status && status !== 'ACTIVE' ? status : STATUS_PUBLISHED, tone: 'on' };
+  return { label: key, tone: 'off' };
+}
+
+function isControlTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && !!target.closest('a,button,input,label,select,textarea');
+}
+
+function countByStatus(rows: ProductResponse[]) {
+  const counts = {
+    [STATUS_PUBLISHED]: 0,
+    [STATUS_TESTING]: 0,
+    [STATUS_RETIRED]: 0,
+  };
+  for (const row of rows) {
+    const key = canonicalStatus(row.status);
+    if (key === STATUS_PUBLISHED || key === STATUS_TESTING || key === STATUS_RETIRED) counts[key] += 1;
+  }
+  return counts;
+}
 
 export default function AdminProducts() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const narrow = useAdminNarrow();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<number | null>(null);
+  const pressRef = useRef<{ timer: number } | null>(null);
+  const skipClickRef = useRef(false);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [seriesId, setSeriesId] = useState(0);
+  const [categoryId, setCategoryId] = useState(0);
+  const [metric, setMetric] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<Set<string>>(new Set());
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [view, setView] = useState<'table' | 'cards'>('table');
   const [page, setPage] = useState(0);
+  const [clientPage, setClientPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(10);
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [showPurgeConfirm, setShowPurgeConfirm] = useState<number | null>(null);
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
+  const [seriesOptions, setSeriesOptions] = useState<{ id: number; label: string }[]>([]);
+  const [categoryOptions, setCategoryOptions] = useState<{ id: number; label: string }[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [multiMode, setMultiMode] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [showBatchConfirm, setShowBatchConfirm] = useState(false);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
-  // 排序：状态存的是白名单**键**（`newest` / `code`），字段名由 lib/products-query 解析。
-  // 那份枚举是「只能按最新/编码排、名称在翻译表里排不了」这条口径的唯一登记处，
-  // 并由 products-query.test.ts 钉住「每个选项的 sortBy 都落在后端 SORTABLE_FIELDS 内」。
-  // 默认 newest = createdAt desc，与后端 @RequestParam 的默认值一致。
+  // 排序：状态存的是白名单键（newest / code），字段名由 lib/products-query 解析。
   const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
   const { sortBy, sortDir } = resolveProductSort(sortValue);
 
-  /**
-   * 取数走 lib/useAdminFetch（OP-12）。
-   *
-   * 旧写法把 page/search/category/sort 当**参数**传给 `fetchProducts`，于是 5 个触发器
-   * 各自拼一遍同样的 5 个实参；现在它们只改状态，由 deps 驱动取数——少一处"改了筛选忘了
-   * 传参"的可能，也顺带拿到过期响应丢弃（旧写法连点翻页会被慢响应覆盖）。
-   */
   const loadFailure = showDeleted ? '获取回收站失败' : '获取产品列表失败';
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
       const response = showDeleted
-        ? await apiClient.getDeletedProducts(page, PAGE_SIZE)
+        ? await apiClient.getDeletedProducts(page, pageSize)
         : await apiClient.getAdminProducts(
-          page, PAGE_SIZE, searchTerm || undefined, selectedCategory, sortBy, sortDir,
+          page, pageSize, searchTerm || undefined, selectedCategory, sortBy, sortDir,
+          seriesId || undefined, categoryId || undefined,
         );
       if (!response.success || !response.data) throw new Error(response.message || loadFailure);
       const pageData = response.data;
       return {
-        // 取数失败时 hook 会留下上一次的 data。用 mode 对上当前视图，
-        // 避免回收站失败时把在售行画成「恢复 / 彻底清除」，或反过来。
         mode: showDeleted,
         products: pageData.content ?? [],
         totalPages: pageData.totalPages ?? 0,
         totalElements: pageData.totalElements ?? 0,
       };
     },
-    [page, searchTerm, selectedCategory, sortBy, sortDir, showDeleted],
+    [page, pageSize, searchTerm, selectedCategory, sortBy, sortDir, showDeleted, seriesId, categoryId],
     loadFailure,
   );
+
+  // 状态没有单独的列表参数。计数另拉一页（最多 STATUS_SAMPLE），盖得住才当全库。
+  const stats = useAdminFetch(
+    async () => {
+      if (showDeleted) return { rows: [] as ProductResponse[], total: 0, complete: true };
+      const response = await apiClient.getAdminProducts(
+        0, STATUS_SAMPLE, searchTerm || undefined, selectedCategory, sortBy, sortDir,
+        seriesId || undefined, categoryId || undefined,
+      );
+      if (!response.success || !response.data) throw new Error(response.message || '获取产品统计失败');
+      const rows = response.data.content ?? [];
+      const total = response.data.totalElements ?? rows.length;
+      return { rows, total, complete: rows.length >= total };
+    },
+    [showDeleted, searchTerm, selectedCategory, sortBy, sortDir, seriesId, categoryId],
+    '获取产品统计失败',
+  );
+
   const aligned = data?.mode === showDeleted ? data : null;
   const products = aligned?.products ?? [];
   const totalPages = aligned?.totalPages ?? 0;
   const totalElements = aligned?.totalElements ?? 0;
-  // 已选集合里不属于**当前页**的数量：跨页残留会让批量删除的范围超出用户眼前所见。
-  // 下面的翻页 / 搜索 / 筛选 / 视图切换都会清空 selectedIds；这里仍如实统计，
-  // 用于批量确认框把「选了多少、范围是否跨页」讲清楚。
-  const offPageCount = Array.from(selectedIds).filter(id => !products.some(p => p.id === id)).length;
 
-  // 材质下拉的选项：失败就静默留空（与旧行为一致，不因为下拉取不到而打断列表）。
-  // setState 在 .then 回调里（不是 effect 同步体），因此无需 disable。
+  const statusActive = !showDeleted && (metric !== 'all' || filterStatus.size > 0);
+  const statsReady = !!stats.data?.complete && !showDeleted;
+
+  const matchesStatus = (product: ProductResponse) => {
+    const key = canonicalStatus(product.status);
+    if (metric !== 'all' && key !== metric) return false;
+    if (filterStatus.size > 0 && !filterStatus.has(key)) return false;
+    return true;
+  };
+
+  const clientFiltered = useMemo(() => {
+    if (!statusActive || !stats.data?.complete) return [];
+    return stats.data.rows.filter(product => {
+      const key = canonicalStatus(product.status);
+      if (metric !== 'all' && key !== metric) return false;
+      if (filterStatus.size > 0 && !filterStatus.has(key)) return false;
+      return true;
+    });
+  }, [statusActive, stats.data, metric, filterStatus]);
+
+  const usingClient = statusActive && statsReady;
+  const displayProducts = usingClient
+    ? clientFiltered.slice(clientPage * pageSize, (clientPage + 1) * pageSize)
+    : statusActive
+      ? products.filter(matchesStatus)
+      : products;
+  const pagerTotal = usingClient ? clientFiltered.length : totalElements;
+  const pagerPages = usingClient ? Math.max(1, Math.ceil(clientFiltered.length / pageSize) || 1) : totalPages;
+  const pageIndex = usingClient ? clientPage : page;
+
+  const offPageCount = Array.from(selectedIds).filter(id => !displayProducts.some(p => p.id === id)).length;
+  const showTable = !narrow && view === 'table';
+  const counts = statsReady && stats.data ? countByStatus(stats.data.rows) : null;
+  const countBase = stats.data?.complete ? stats.data.total : totalElements;
+
   useEffect(() => {
     apiClient.getMaterials()
       .then(res => { if (res.success && res.data) setMaterials(res.data as { code: string; name: string }[]); })
       .catch(() => {});
+    apiClient.getSeriesAdmin?.()
+      .then(res => {
+        if (!res?.success || !res.data) return;
+        setSeriesOptions(res.data.map(item => ({
+          id: item.id,
+          label: translationEntry(item.translations, 'zh')?.name || item.slug,
+        })));
+      })
+      .catch(() => {});
+    apiClient.getProductCategoriesAdmin?.()
+      .then(res => {
+        if (!res?.success || !res.data) return;
+        setCategoryOptions(res.data.map(item => ({
+          id: item.id,
+          label: translationEntry(item.translations, 'zh')?.name || item.code,
+        })));
+      })
+      .catch(() => {});
   }, []);
 
-  // 从新建/编辑页重定向回来的一次性提示（?created=1 / ?updated=1）。
-  // 统一走 useFlashMessage：它持有定时器并在卸载时清理，不再与另一套裸 setTimeout 并存。
   useEffect(() => {
     const flag = searchParams.get('created') === '1' ? '产品创建成功'
       : searchParams.get('updated') === '1' ? '产品更新成功' : '';
     if (flag) showMsg(flag);
   }, [searchParams, showMsg]);
 
-  // 翻页 / 搜索 / 筛选会换掉整页内容：先清空跨页选中，避免批量删除动到用户已看不见的行。
-  const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setSearchTerm(searchInput); setSelectedIds(new Set()); setPage(0); };
-  const handlePageChange = (next: number) => { setSelectedIds(new Set()); setPage(next); };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+      if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    };
+  }, []);
 
-  const handleSelectAll = (checked: boolean) => setSelectedIds(checked ? new Set(products.map(p => p.id!)) : new Set());
-  const handleSelectOne = (id: number, checked: boolean) => setSelectedIds(prev => {
-    const n = new Set(prev);
-    if (checked) n.add(id); else n.delete(id);
-    return n;
-  });
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setMultiMode(false);
+  };
+
+  const resetPaging = () => {
+    clearSelection();
+    setPage(0);
+    setClientPage(0);
+  };
+
+  const refresh = () => { reload(); stats.reload(); };
+
+  const applySearch = (value: string) => {
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    setSearchTerm(value);
+    resetPaging();
+  };
+
+  const onSearchInput = (value: string) => {
+    setSearchInput(value);
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => applySearch(value), 300);
+  };
+
+  const goToPage = (next: number) => {
+    clearSelection();
+    if (usingClient) setClientPage(next);
+    else setPage(next);
+  };
+
+  const toggleSelect = (id: number) => {
+    const willEmpty = selectedIds.has(id) && selectedIds.size === 1;
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setMultiMode(!willEmpty);
+  };
+
+  const selectVisible = () => {
+    const ids = displayProducts.map(p => p.id).filter((id): id is number => id != null);
+    setSelectedIds(new Set(ids));
+    setMultiMode(ids.length > 0);
+  };
+
+  const startPress = (id: number, target: EventTarget | null) => {
+    if (showDeleted || isControlTarget(target)) return;
+    if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    const timer = window.setTimeout(() => {
+      pressRef.current = null;
+      skipClickRef.current = true;
+      setMultiMode(true);
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+    }, PRESS_MS);
+    pressRef.current = { timer };
+  };
+
+  const endPress = () => {
+    if (!pressRef.current) return;
+    window.clearTimeout(pressRef.current.timer);
+    pressRef.current = null;
+  };
+
+  const openProduct = (id: number) => {
+    router.push(`/admin/products/${id}/edit`);
+  };
+
+  const onRowClick = (event: React.MouseEvent, id: number) => {
+    if (isControlTarget(event.target)) return;
+    if (skipClickRef.current) {
+      skipClickRef.current = false;
+      return;
+    }
+    if (showDeleted) return;
+    if (multiMode || event.metaKey || event.ctrlKey || event.shiftKey) {
+      toggleSelect(id);
+      return;
+    }
+    openProduct(id);
+  };
+
+  const onListKeyDown = (event: React.KeyboardEvent) => {
+    if (isControlTarget(event.target)) return;
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      if (!showDeleted) selectVisible();
+    }
+  };
 
   const handleBatchDelete = async () => {
-    setBatchDeleting(true); setShowBatchConfirm(false);
+    setBatchDeleting(true);
+    setShowBatchConfirm(false);
     try {
       const res = await apiClient.batchDeleteProducts(Array.from(selectedIds));
-      // 后端返回 `{ deletedCount, missingIds }`（`ProductController.BatchDeleteResponse`）。
-      // `deletedCount` 才是真正删掉的条数；旧写法拿 `selectedIds.size` 当删除数，遇到
-      // 并发删除 / 重复提交（id 已不在库里）会报出偏大的数字。`missingIds` 不能静默：
-      // 有缺失就明确说出"几个没找到"，否则用户以为整批都成功了。
-      // `data` 缺省时（旧版本后端 / 响应被代理改写）退回选中数，避免把"没拿到结果"显示成 0。
+      // `deletedCount` 才是真正删掉的条数。缺省时退回选中数，避免把「没拿到结果」显示成 0。
       const deleted = res.data?.deletedCount ?? selectedIds.size;
       const missing = res.data?.missingIds?.length ?? 0;
-      setSelectedIds(new Set()); setPage(0); reload();
+      clearSelection();
+      setPage(0);
+      setClientPage(0);
+      refresh();
       invalidateCatalogCache();
       showMsg(missing > 0 ? `${deleted} 个已删除，${missing} 个未找到` : `已将 ${deleted} 个产品移入回收站`);
     } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); }
   };
 
-  const openDeleted = () => { setShowDeleted(true); setPage(0); setSelectedIds(new Set()); setShowDeleteConfirm(null); setShowPurgeConfirm(null); };
-  const closeDeleted = () => { setShowDeleted(false); setPage(0); setSelectedIds(new Set()); setShowPurgeConfirm(null); };
+  const openDeleted = () => {
+    setShowDeleted(true);
+    setPage(0);
+    setClientPage(0);
+    clearSelection();
+    setShowDeleteConfirm(null);
+    setShowPurgeConfirm(null);
+  };
+  const closeDeleted = () => {
+    setShowDeleted(false);
+    setPage(0);
+    setClientPage(0);
+    clearSelection();
+    setShowPurgeConfirm(null);
+  };
 
-  // 删掉的是本页最后一条时退回上一页（否则会停在空页上）
-  const retreatIfLastRow = () => setPage(products.length === 1 && page > 0 ? page - 1 : page);
+  const retreatIfLastRow = () => setPage(displayProducts.length === 1 && page > 0 ? page - 1 : page);
 
   const handleDelete = async (id: number) => {
     try {
       await apiClient.deleteProduct(id);
       setShowDeleteConfirm(null);
       retreatIfLastRow();
-      reload();
+      refresh();
       invalidateCatalogCache();
       showMsg('产品已移入回收站');
     } catch { setError('删除产品失败'); }
@@ -143,7 +366,7 @@ export default function AdminProducts() {
     try {
       await apiClient.restoreProduct(id);
       retreatIfLastRow();
-      reload();
+      refresh();
       invalidateCatalogCache();
       showMsg('产品已恢复');
     } catch { setError('恢复产品失败'); }
@@ -153,7 +376,7 @@ export default function AdminProducts() {
       await apiClient.purgeProduct(id);
       setShowPurgeConfirm(null);
       retreatIfLastRow();
-      reload();
+      refresh();
       invalidateCatalogCache();
       showMsg('产品已彻底清除');
     } catch { setError('彻底清除失败'); }
@@ -161,11 +384,8 @@ export default function AdminProducts() {
   const handleCopy = async (id: number) => {
     try {
       const res = await apiClient.copyProduct(id);
-      // 200 + success:false 不能被当成成功：之前只在 `success && data` 时才提示，
-      // 失败分支什么都不做，用户点了复制没有任何反馈。
       if (!res.success || !res.data) { setError(res.message || '复制失败'); return; }
       showMsg('产品复制成功');
-      // 复制产生了一条新的公开产品，缓存必须立刻失效，否则首页要等 TTL 过期才看得到。
       invalidateCatalogCache();
       router.push(`/admin/products/${res.data.id}/edit`);
     } catch { setError('复制失败'); }
@@ -188,236 +408,502 @@ export default function AdminProducts() {
     }
   };
 
-  const pages = () => { const p: (number | string)[] = []; const s = Math.max(0, page - 2), e = Math.min(totalPages - 1, page + 2); if (s > 0) { p.push(0); if (s > 1) p.push('...'); } for (let i = s; i <= e; i++) p.push(i); if (e < totalPages - 1) { if (e < totalPages - 2) p.push('...'); p.push(totalPages - 1); } return p; };
+  const filterCount = filterStatus.size
+    + (selectedCategory !== 'all' ? 1 : 0)
+    + (seriesId ? 1 : 0)
+    + (categoryId ? 1 : 0)
+    + (metric !== 'all' ? 1 : 0);
 
-  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
+  const clearFilters = () => {
+    setMetric('all');
+    setFilterStatus(new Set());
+    setSelectedCategory('all');
+    setSeriesId(0);
+    setCategoryId(0);
+    resetPaging();
+  };
 
-  const materialText = (p: (typeof products)[number]) => (
-    p.materials && p.materials.length > 0
-      ? p.materials.map(m => m.name || m.code).join('、')
-      : (p.materialName || p.material || '-')
+  const materialText = (product: ProductResponse) => (
+    product.materials && product.materials.length > 0
+      ? product.materials.map(item => item.name || item.code).join('、')
+      : (product.materialName || product.material || '')
   );
-  const statusStyle = (status?: string | null) => (
-    status === 'ACTIVE' || status === '正常'
-      ? { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }
-      : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }
-  );
-  const renderActions = (p: (typeof products)[number], variant: 'table' | 'card') => {
+
+  const describe = (product: ProductResponse) => {
+    const urls = productImages(product);
+    const zhName = translationEntry(product.translations, 'zh')?.name || '';
+    const enName = translationEntry(product.translations, 'en')?.name || '';
+    const series = translationEntry(product.seriesTranslations, 'zh')?.name || '-';
+    const category = product.category
+      ? (translationEntry(product.category.translations, 'zh')?.name || product.category.code || '-')
+      : '-';
+    const style = product.style
+      ? (translationEntry(product.style.translations, 'zh')?.name || product.style.code || '')
+      : '';
+    const material = materialText(product);
+    const sub = [category !== '-' ? category : '', style, material].filter(Boolean).join(' · ');
+    return { urls, cover: urls[0], zhName, enName, series, sub, status: statusTone(product.status) };
+  };
+
+  const renderActions = (product: ProductResponse) => {
     if (showDeleted) {
-      const cls = variant === 'card' ? adminCardActionClass : 'px-2 py-1 text-xs rounded-2xl cursor-pointer';
       return (
-        <>
-          <button type="button" onClick={() => handleRestore(p.id!)} className={cls} style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
-          <button type="button" onClick={() => setShowPurgeConfirm(p.id!)} className={cls} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>彻底清除</button>
-        </>
-      );
-    }
-    if (variant === 'card') {
-      return (
-        <>
-          <button type="button" title="复制" onClick={() => handleCopy(p.id!)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>复制</button>
-          <Link href={`/admin/products/${p.id}/edit`} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</Link>
-          <button type="button" title="删除" onClick={() => setShowDeleteConfirm(p.id!)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
-        </>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => handleRestore(product.id!)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
+          <button type="button" onClick={() => setShowPurgeConfirm(product.id!)} className="admin-btn-ghost cursor-pointer text-xs" style={{ color: 'var(--danger)' }}>彻底清除</button>
+        </div>
       );
     }
     return (
-      <>
-        <button onClick={() => handleCopy(p.id!)} className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]" title="复制"><Copy size={16} /></button>
-        <Link href={`/admin/products/${p.id}/edit`} className="p-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]" aria-label="编辑"><Pencil size={16} /></Link>
-        <button type="button" onClick={() => setShowDeleteConfirm(p.id!)} title="删除" className="p-1.5 rounded-2xl transition-colors cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]"><Trash size={16} /></button>
-      </>
+      <div className="flex items-center justify-end">
+        <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
+        <Link href={`/admin/products/${product.id}/edit`} className="admin-icon-btn" aria-label="编辑"><Pencil size={16} /></Link>
+        <button type="button" title="删除" onClick={() => setShowDeleteConfirm(product.id!)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      </div>
     );
   };
 
-  // 切换视图后、新数据到达前，loading 要等 effect 里的异步闭包才变成 true。
-  // 这一帧如果仍画旧 data，回收站按钮会绑到在售行上。模式对不上就继续显示骨架，
-  // 除非这次取数已经失败——失败要留在页面上，列表用空的 aligned。
-  if (loading || (data?.mode !== showDeleted && !error)) return <div className="space-y-6"><div className="h-8 w-40 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} /><div className="admin-card p-6 space-y-3">{[1,2,3,4,5].map(i => <div key={i} className="h-10 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />)}</div></div>;
+  const rowProps = (id: number, selected: boolean) => ({
+    onClick: (event: React.MouseEvent) => onRowClick(event, id),
+    onPointerDown: (event: React.PointerEvent) => { if (event.button === 0) startPress(id, event.target); },
+    onPointerUp: endPress,
+    onPointerLeave: endPress,
+    onPointerCancel: endPress,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        onRowClick(event as unknown as React.MouseEvent, id);
+      }
+    },
+    'data-selected': selected ? 'true' : 'false',
+  });
 
-  return (
-    <div className="space-y-6">
-      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+  const chips: { key: string; label: string; clear: () => void }[] = [];
+  if (metric !== 'all') chips.push({ key: 'metric', label: `指标：${metric}`, clear: () => { setMetric('all'); setClientPage(0); } });
+  filterStatus.forEach(value => chips.push({
+    key: `status:${value}`,
+    label: `状态：${value}`,
+    clear: () => setFilterStatus(prev => {
+      const next = new Set(prev);
+      next.delete(value);
+      return next;
+    }),
+  }));
+  if (selectedCategory !== 'all') {
+    const name = materials.find(item => item.code === selectedCategory)?.name || selectedCategory;
+    chips.push({ key: 'material', label: `材质：${name}`, clear: () => { setSelectedCategory('all'); resetPaging(); } });
+  }
+  if (seriesId) {
+    const name = seriesOptions.find(item => item.id === seriesId)?.label || String(seriesId);
+    chips.push({ key: 'series', label: `系列：${name}`, clear: () => { setSeriesId(0); resetPaging(); } });
+  }
+  if (categoryId) {
+    const name = categoryOptions.find(item => item.id === categoryId)?.label || String(categoryId);
+    chips.push({ key: 'category', label: `类目：${name}`, clear: () => { setCategoryId(0); resetPaging(); } });
+  }
 
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-h3 font-bold" style={s}>{showDeleted ? '回收站' : '产品管理'}</h1><p className="text-body-sm mt-1" style={ss}>{showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : (totalElements > 0 ? `共 ${totalElements} 条` : '')}</p></div>
-        <div className="flex flex-wrap items-center gap-2">
-          {showDeleted ? (
-            <button type="button" onClick={closeDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
-          ) : (
-            <>
-              <button type="button" onClick={openDeleted} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>回收站</button>
-              <button onClick={handleExport} className="px-4 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
-              <Link href="/admin/products/new" className="px-5 py-2.5 text-sm font-medium rounded-2xl text-white transition-all active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>添加产品</Link>
-            </>
-          )}
+  const metricButtons: { key: string; label: string; icon: React.ReactNode; value: string; hint: string; muted?: boolean }[] = [
+    { key: 'all', label: '全部产品', icon: <Cube size={18} />, value: String(totalElements), hint: '目录合计', muted: true },
+    {
+      key: STATUS_PUBLISHED,
+      label: '正常',
+      icon: <Check size={18} />,
+      value: counts ? String(counts[STATUS_PUBLISHED]) : '—',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_PUBLISHED] / countBase) * 100) : 0}%` : '未完整统计',
+      muted: !counts,
+    },
+    {
+      key: STATUS_TESTING,
+      label: '测试中',
+      icon: <Clock size={18} />,
+      value: counts ? String(counts[STATUS_TESTING]) : '—',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_TESTING] / countBase) * 100) : 0}%` : '未完整统计',
+      muted: !counts,
+    },
+    {
+      key: STATUS_RETIRED,
+      label: '停产',
+      icon: <XMark size={18} />,
+      value: counts ? String(counts[STATUS_RETIRED]) : '—',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_RETIRED] / countBase) * 100) : 0}%` : '未完整统计',
+      muted: !counts,
+    },
+  ];
+
+  if (loading || (data?.mode !== showDeleted && !error)) {
+    return (
+      <div>
+        <div className="mb-3 h-8 w-40 animate-pulse rounded-full" style={{ background: 'var(--surface-raised)' }} />
+        <div className="admin-paper p-4">
+          {[1, 2, 3, 4, 5].map(i => <div key={i} className="mb-3 h-10 animate-pulse rounded-2xl" style={{ background: 'var(--surface)' }} />)}
         </div>
       </div>
+    );
+  }
 
-      {/* Search + Filter */}
-      {!showDeleted && <form onSubmit={handleSearch} className="admin-card p-4 flex flex-col md:flex-row gap-3">
-        <div className="flex-1 relative">
-          <MagnifyingGlass size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2" style={sm} />
-          <input type="text" value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="搜索产品名称、编码..." className="w-full ps-10 pe-4 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} />
+  const from = pagerTotal ? pageIndex * pageSize + 1 : 0;
+  const to = Math.min((pageIndex + 1) * pageSize, pagerTotal);
+
+  return (
+    <div>
+      {successMsg && <div className="mb-3 rounded-2xl p-3 text-sm" style={adminSuccessStyle}>{successMsg}</div>}
+      {error && (
+        <div className="mb-3 flex items-center gap-2 rounded-2xl p-3 text-sm" style={adminErrorStyle}>
+          {error}
+          <button type="button" onClick={() => setError('')} className="ms-auto cursor-pointer text-xs underline">关闭</button>
         </div>
-        <select value={selectedCategory} onChange={e => { setSelectedCategory(e.target.value); setSelectedIds(new Set()); setPage(0); }} className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
-          {/* 这个下拉的选项来自 `materials`（见上方取数），筛的也是材质 code——文案必须跟着说材质。
-              「全部分类」会让人以为按产品类目筛（类目是列表里另一列），选完发现结果对不上。 */}
-          <option value="all">全部材质</option>
-          {materials.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
-        </select>
-        {/* 排序入口。sortBy/sortDir 一直都在取数里，但 ee17650 那次「简化逻辑」重构把唯一的 UI
-            入口删了（handleSort 留着没人调），列表于是永久钉死在 createdAt desc —— 用户侧看不出
-            任何差别，因为列表压根没有排序按钮。选项直接来自 PRODUCT_SORT_OPTIONS（见文件头的
-            import）：历史 UI 上那个「名称」键（nameCn）已经没有对应字段了（产品名在
-            translations 里），恢复它只会被后端静默回退成 createdAt。 */}
-        <select value={sortValue} onChange={e => { setSortValue(e.target.value); setSelectedIds(new Set()); setPage(0); }} aria-label="排序" className="px-4 py-2.5 rounded-2xl text-sm cursor-pointer" style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
-          {PRODUCT_SORT_OPTIONS.map(option => (
-            <option key={option.value} value={option.value}>{SORT_LABELS[option.value] ?? option.value}</option>
-          ))}
-        </select>
-        <button type="submit" className="px-5 py-2.5 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>搜索</button>
-        {(searchTerm || selectedCategory !== 'all') && <button type="button" onClick={() => { setSearchTerm(''); setSearchInput(''); setSelectedCategory('all'); setSelectedIds(new Set()); setPage(0); }} className="px-4 py-2.5 text-sm rounded-2xl transition-colors cursor-pointer" style={sm}>清除</button>}
-      </form>}
-
-      {/* Batch bar */}
-      {!showDeleted && selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 admin-card p-3 rounded-2xl"><span className="text-sm" style={ss}>已选 {selectedIds.size} 项</span><button onClick={() => setShowBatchConfirm(true)} disabled={batchDeleting} className="px-4 py-1.5 text-sm rounded-2xl cursor-pointer" style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>{batchDeleting ? '删除中...' : '批量删除'}</button><button onClick={() => setSelectedIds(new Set())} className="px-3 py-1.5 text-sm rounded-2xl cursor-pointer" style={sm}>取消选择</button></div>
       )}
 
-      {/* 桌面表格；<md 改成卡片，避免横向挤扁。 */}
-      <div className="admin-card overflow-hidden">
-        {products.length === 0 ? (
-          <p className="text-center py-20 text-sm" style={sm}>{showDeleted ? '回收站是空的' : '暂无产品数据'}</p>
+      <AdminPageHead
+        eyebrow="产品"
+        title={showDeleted ? '回收站' : '产品管理'}
+        count={showDeleted ? undefined : totalElements}
+        meta={showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : '单击打开，长按进入多选'}
+        actions={showDeleted ? (
+          <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>
         ) : (
           <>
-            <AdminWide>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{!showDeleted && <th className="text-start py-3 px-4 w-10"><input type="checkbox" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" /></th>}{PRODUCT_TABLE_HEADERS.map(h => <th key={h || 'actions'} className="text-start py-3 px-4 text-xs font-semibold uppercase tracking-wider" style={ss}>{h}</th>)}</tr></thead>
-                  <tbody>
-                    {products.map(p => {
-                      // 缩略图与预览跟前台同一顺序，不读旧列 imagePath（新产品那里是空的）。
-                      const urls = productImages(p);
-                      const cover = urls[0];
-                      const zhName = translationEntry(p.translations, 'zh')?.name || '';
-                      return (
-                      <tr key={p.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                        {!showDeleted && <td className="py-3 px-4"><input type="checkbox" checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="cursor-pointer" /></td>}
-                        <td className="py-3 px-4">
-                          {cover ? <img src={cover} alt={zhName} className="w-10 h-10 object-cover rounded-2xl cursor-pointer" onClick={e => { e.stopPropagation(); setImagePreview({ urls, index: 0 }); }} loading="lazy" /> : <div className="w-10 h-10 rounded-2xl flex items-center justify-center" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
-                        </td>
-                        <td className="py-3 px-4"><span className="text-sm font-mono" style={s}>{p.companyCode}</span></td>
-                        <td className="py-3 px-4"><p className="text-sm font-medium truncate max-w-[160px]" style={s}>{zhName}</p><p className="text-xs truncate max-w-[160px]" style={sm}>{translationEntry(p.translations, 'en')?.name || ''}</p></td>
-                        <td className="py-3 px-4 text-sm" style={ss}>{translationEntry(p.seriesTranslations, 'zh')?.name || '-'}</td>
-                        {/* 类目 / 风格系列（T03 起在响应里；此前列表页看不到，运营得点进详情才知道）。
-                            `category`/`style` 可空（导入时缺类不阻塞），故取不到时显示 '-'。 */}
-                        <td className="py-3 px-4 text-sm" style={ss}>{p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-'}</td>
-                        <td className="py-3 px-4 text-sm" style={ss}>{p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-'}</td>
-                        {/* 材质改看多对多关系（复合材质能列全）；关系为空时才回退到遗留单列。 */}
-                        <td className="py-3 px-4 text-sm" style={ss}>{materialText(p)}</td>
-                        <td className="py-3 px-4"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={statusStyle(p.status)}>{p.status || '正常'}</span></td>
-                        <td className="py-3 px-4"><div className="flex items-center gap-1">{renderActions(p, 'table')}</div></td>
-                      </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </AdminWide>
-            <AdminNarrow>
-              {!showDeleted && (
-                <li className="flex items-center gap-3 px-4 py-3" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                  <input type="checkbox" aria-label="全选本页" checked={products.length > 0 && selectedIds.size === products.length} onChange={e => handleSelectAll(e.target.checked)} className="cursor-pointer" />
-                  <span className="text-sm" style={ss}>全选本页</span>
-                </li>
-              )}
-              {products.map(p => {
-                const urls = productImages(p);
-                const cover = urls[0];
-                const zhName = translationEntry(p.translations, 'zh')?.name || '';
-                const enName = translationEntry(p.translations, 'en')?.name || '';
-                return (
-                  <AdminRecordCard
-                    key={p.id}
-                    leading={!showDeleted ? (
-                      <input type="checkbox" aria-label={`选择 ${p.companyCode}`} checked={selectedIds.has(p.id!)} onChange={e => handleSelectOne(p.id!, e.target.checked)} className="mt-1 cursor-pointer" />
-                    ) : undefined}
-                    media={cover
-                      ? <img src={cover} alt={zhName} className="h-12 w-12 shrink-0 rounded-2xl object-cover cursor-pointer" onClick={() => setImagePreview({ urls, index: 0 })} loading="lazy" />
-                      : <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl" style={{ background: 'var(--admin-bg-hover)' }}><Photo size={16} style={sm} /></div>}
-                    title={zhName || p.companyCode}
-                    subtitle={enName ? `${p.companyCode} · ${enName}` : p.companyCode}
-                    badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={statusStyle(p.status)}>{p.status || '正常'}</span>}
-                    fields={[
-                      { label: '系列', value: translationEntry(p.seriesTranslations, 'zh')?.name || '-' },
-                      { label: '类目', value: p.category ? (translationEntry(p.category.translations, 'zh')?.name || p.category.code) : '-' },
-                      { label: '风格系列', value: p.style ? (translationEntry(p.style.translations, 'zh')?.name || p.style.code) : '-' },
-                      { label: '材质', value: materialText(p) },
-                    ]}
-                    actions={renderActions(p, 'card')}
-                  />
-                );
-              })}
-            </AdminNarrow>
+            <button type="button" onClick={openDeleted} className="admin-btn-ghost cursor-pointer text-sm">回收站</button>
+            <button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>
+            <Link href="/admin/products/new" className="admin-btn-primary text-sm">+ 新建产品</Link>
           </>
         )}
-        {totalPages > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
-            <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页</span>
-            <div className="flex flex-wrap items-center gap-1">
-              <button onClick={() => handlePageChange(page - 1)} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
-              {pages().map((p, i) => typeof p === 'string' ? <span key={`e${i}`} className="px-2 text-sm" style={sm}>...</span> : <button key={p} onClick={() => handlePageChange(p)} className="w-8 h-8 text-sm rounded-full cursor-pointer" style={p === page ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{p + 1}</button>)}
-              <button onClick={() => handlePageChange(page + 1)} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
+      />
+
+      <div className="admin-paper">
+        {!showDeleted && (
+          <div className="admin-metrics" aria-label="概览筛选">
+            {metricButtons.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                className="admin-metric cursor-pointer"
+                aria-pressed={metric === item.key}
+                onClick={() => { setMetric(item.key); setClientPage(0); clearSelection(); }}
+              >
+                <span className="admin-metric-ico" aria-hidden>{item.icon}</span>
+                <span className="admin-metric-copy">
+                  <span className="admin-metric-k">{item.label}</span>
+                  <span className="admin-metric-v">{item.value}</span>
+                  <span className={`admin-metric-d${item.muted ? ' is-muted' : ''}`}>{item.hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
+          {!showDeleted && (
+            <form className="contents" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
+              <div className="admin-search">
+                <MagnifyingGlass size={16} />
+                <input
+                  ref={searchRef}
+                  className="search"
+                  type="search"
+                  value={searchInput}
+                  onChange={event => onSearchInput(event.target.value)}
+                  placeholder="搜索产品名称 / 编码…"
+                  aria-label="搜索产品"
+                />
+                <span className="admin-kbd">⌘ K</span>
+              </div>
+            </form>
+          )}
+          {!showDeleted && (
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" aria-expanded={filterOpen} aria-controls="product-filters" onClick={() => setFilterOpen(open => !open)}>
+              <Sliders size={16} />筛选 <span className="admin-badge">{filterCount}</span>
+            </button>
+          )}
+          <span className="flex-1" />
+          <div className="admin-seg" role="group" aria-label="视图">
+            <button type="button" className="hide-sm cursor-pointer" aria-pressed={!narrow && view === 'table'} onClick={() => setView('table')}>表格</button>
+            <button type="button" className="cursor-pointer" aria-pressed={narrow || view === 'cards'} onClick={() => setView('cards')}>卡片</button>
+            {!showDeleted && <Link href="/admin/products/new">表单</Link>}
+          </div>
+          {!showDeleted && (
+            <select
+              className="admin-sort cursor-pointer text-sm"
+              aria-label="排序"
+              value={sortValue}
+              onChange={event => { setSortValue(event.target.value); resetPaging(); }}
+            >
+              {PRODUCT_SORT_OPTIONS.map(option => (
+                <option key={option.value} value={option.value}>{SORT_LABELS[option.value] ?? option.value}</option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {filterOpen && !showDeleted && (
+          <div className="admin-filter" id="product-filters">
+            <div className="admin-filter-grid">
+              <div>
+                <h3>状态</h3>
+                <div className="flex flex-col">
+                  {STATUS_FILTERS.map(value => (
+                    <label key={value}>
+                      <input
+                        className="admin-check"
+                        type="checkbox"
+                        checked={filterStatus.has(value)}
+                        onChange={() => {
+                          setFilterStatus(prev => {
+                            const next = new Set(prev);
+                            if (next.has(value)) next.delete(value);
+                            else next.add(value);
+                            return next;
+                          });
+                          setClientPage(0);
+                        }}
+                      />
+                      {value}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3>系列</h3>
+                <div className="flex max-h-48 flex-col overflow-auto">
+                  <label>
+                    <input className="admin-check" type="radio" name="flt-series" checked={seriesId === 0} onChange={() => { setSeriesId(0); resetPaging(); }} />
+                    全部系列
+                  </label>
+                  {seriesOptions.map(item => (
+                    <label key={item.id}>
+                      <input className="admin-check" type="radio" name="flt-series" checked={seriesId === item.id} onChange={() => { setSeriesId(item.id); resetPaging(); }} />
+                      {item.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3>类目</h3>
+                <div className="flex max-h-48 flex-col overflow-auto">
+                  <label>
+                    <input className="admin-check" type="radio" name="flt-category" checked={categoryId === 0} onChange={() => { setCategoryId(0); resetPaging(); }} />
+                    全部类目
+                  </label>
+                  {categoryOptions.map(item => (
+                    <label key={item.id}>
+                      <input className="admin-check" type="radio" name="flt-category" checked={categoryId === item.id} onChange={() => { setCategoryId(item.id); resetPaging(); }} />
+                      {item.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <label className="text-sm" style={{ color: 'var(--slate)' }}>
+                材质
+                <select
+                  className="admin-sort ms-2 cursor-pointer text-sm"
+                  aria-label="材质"
+                  value={selectedCategory}
+                  onChange={event => { setSelectedCategory(event.target.value); resetPaging(); }}
+                >
+                  <option value="all">全部材质</option>
+                  {materials.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+                </select>
+              </label>
+              <div className="flex gap-2">
+                <button type="button" className="admin-btn-ghost cursor-pointer text-sm" onClick={clearFilters}>重置</button>
+                <button type="button" className="admin-btn-primary cursor-pointer text-sm" onClick={() => setFilterOpen(false)}>应用筛选</button>
+              </div>
             </div>
           </div>
         )}
+
+        {chips.length > 0 && (
+          <div className="admin-chips" aria-label="已选筛选">
+            {chips.map(chip => (
+              <span key={chip.key} className="admin-chip">
+                {chip.label}
+                <button type="button" aria-label={`移除 ${chip.label}`} onClick={chip.clear}><XMark size={14} /></button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {statusActive && !statsReady && (
+          <p className="px-3 py-2 text-caption" style={{ color: 'var(--muted)' }}>目录较大或仍在统计，状态筛选先作用于当前页。</p>
+        )}
+
+        <section aria-label="产品列表" onKeyDown={onListKeyDown}>
+          {error && displayProducts.length === 0 ? null : displayProducts.length === 0 ? (
+            <div className="admin-empty">
+              <div className="admin-empty-ico" aria-hidden><Photo size={20} /></div>
+              <h3>{showDeleted ? '回收站是空的' : '暂无符合条件的产品'}</h3>
+              <p>{showDeleted ? '已删除的产品会出现在这里。' : '调整筛选条件或新建产品以开始'}</p>
+            </div>
+          ) : showTable ? (
+            <div className="admin-product-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>产品</th>
+                    <th>编码</th>
+                    <th>系列 / 类目</th>
+                    <th>状态</th>
+                    <th className="text-end">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayProducts.map(product => {
+                    const viewModel = describe(product);
+                    const selected = selectedIds.has(product.id!);
+                    return (
+                      <tr
+                        key={product.id}
+                        className={selected ? 'admin-row-selected' : undefined}
+                        aria-selected={selected}
+                        tabIndex={0}
+                        {...rowProps(product.id!, selected)}
+                      >
+                        <td>
+                          <span className="flex min-w-0 items-center gap-3">
+                            {viewModel.cover
+                              ? <img src={viewModel.cover} alt={viewModel.zhName || product.companyCode} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0 }); }} loading="lazy" />
+                              : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{viewModel.zhName || product.companyCode}</span>
+                              {viewModel.enName ? <span className="mt-0.5 block truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.enName}</span> : null}
+                            </span>
+                          </span>
+                        </td>
+                        <td><span className="font-display text-body-sm tabular-nums" style={{ color: 'var(--muted)' }}>{product.companyCode}</span></td>
+                        <td>
+                          <span className="block font-medium">{viewModel.series}</span>
+                          {viewModel.sub ? <span className="mt-0.5 block text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.sub}</span> : null}
+                        </td>
+                        <td><span className={`admin-pill${viewModel.status.tone === 'on' ? '' : viewModel.status.tone === 'draft' ? ' is-draft' : ' is-off'}`}>{viewModel.status.label}</span></td>
+                        <td>{renderActions(product)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="admin-cards">
+              {displayProducts.map(product => {
+                const viewModel = describe(product);
+                const selected = selectedIds.has(product.id!);
+                return (
+                  <article
+                    key={product.id}
+                    className={`admin-product-card${selected ? ' is-selected' : ''}`}
+                    tabIndex={0}
+                    {...rowProps(product.id!, selected)}
+                  >
+                    <div className="admin-card-media">
+                      {viewModel.cover
+                        ? <img src={viewModel.cover} alt={viewModel.zhName || product.companyCode} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0 }); }} loading="lazy" />
+                        : <span className="absolute inset-0 flex items-center justify-center"><Photo size={16} /></span>}
+                    </div>
+                    <div className="admin-card-body">
+                      <span className="truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{viewModel.zhName || product.companyCode}</span>
+                      <span className="font-display text-body-sm tabular-nums" style={{ color: 'var(--muted)' }}>{product.companyCode}</span>
+                      <span className="truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.series}{viewModel.sub ? ` · ${viewModel.sub}` : ''}</span>
+                    </div>
+                    <div className="admin-card-side">
+                      <span className={`admin-pill${viewModel.status.tone === 'on' ? '' : viewModel.status.tone === 'draft' ? ' is-draft' : ' is-off'}`}>{viewModel.status.label}</span>
+                      {renderActions(product)}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {pagerPages > 1 && (
+            <div className="admin-pager">
+              <span className="text-body-sm" style={{ color: 'var(--muted)' }}>第 {from}–{to} 条，共 {pagerTotal} 条</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-body-sm" style={{ color: 'var(--muted)' }}>
+                  每页
+                  <select
+                    className="ms-2"
+                    aria-label="每页条数"
+                    value={pageSize}
+                    onChange={event => { setPageSize(Number(event.target.value)); resetPaging(); }}
+                  >
+                    {PAGE_SIZE_OPTIONS.map(size => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+                <button type="button" onClick={() => goToPage(pageIndex - 1)} disabled={pageIndex <= 0} className="cursor-pointer">
+                  <ChevronStart size={16} />上一页
+                </button>
+                <span className="font-display text-body-sm" style={{ color: 'var(--muted)' }}>{pageIndex + 1} / {pagerPages}</span>
+                <button type="button" onClick={() => goToPage(pageIndex + 1)} disabled={pageIndex >= pagerPages - 1} className="cursor-pointer">
+                  下一页<ChevronEnd size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Batch delete modal：把「选了多少、范围是否跨页」说清楚，避免误删看不见的行 */}
+      {selectedIds.size > 0 && !showDeleted && (
+        <div className="admin-bulk is-show" role="region" aria-label="批量操作">
+          <span className="count-txt">已选 {selectedIds.size}</span>
+          <span className="admin-bulk-sep" aria-hidden />
+          <button type="button" className="admin-btn-danger cursor-pointer" aria-label="批量删除" disabled={batchDeleting} onClick={() => setShowBatchConfirm(true)}>
+            <Trash size={14} />{batchDeleting ? '删除中...' : '删除'}
+          </button>
+          <span className="admin-bulk-sep" aria-hidden />
+          <button type="button" className="admin-btn-ghost cursor-pointer" aria-label="取消选择" onClick={clearSelection}><XMark size={14} /></button>
+        </div>
+      )}
+
       {showBatchConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowBatchConfirm(false)}>
-          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2" style={s}>确认批量删除</h3>
-            <p className="text-sm mb-6" style={ss}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowBatchConfirm(false)}>
+          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="batch-title">
+            <h2 id="batch-title" className="mb-2 text-lg font-semibold">确认批量删除</h2>
+            <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>
               已选 {selectedIds.size} 个产品{offPageCount > 0 ? `，其中 ${offPageCount} 个不在当前页（跨页选择）` : '（均在当前页）'}。删除后进入回收站，可以恢复。
             </p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowBatchConfirm(false)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={handleBatchDelete} disabled={batchDeleting} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--danger)', color: '#fff' }}>{batchDeleting ? '删除中...' : '确认删除'}</button></div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowBatchConfirm(false)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={handleBatchDelete} disabled={batchDeleting} className="admin-btn-danger cursor-pointer">{batchDeleting ? '删除中...' : '确认删除'}</button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Delete modal */}
       {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowDeleteConfirm(null)}>
-          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2" style={s}>确认删除</h3>
-            <p className="text-sm mb-6" style={ss}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
-            <div className="flex justify-end gap-3"><button onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button onClick={() => handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button></div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowDeleteConfirm(null)}>
+          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true">
+            <h2 className="mb-2 text-lg font-semibold">确认删除</h2>
+            <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
+            </div>
           </div>
         </div>
       )}
 
       {showPurgeConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }} onClick={() => setShowPurgeConfirm(null)}>
-          <div className="admin-card p-6 max-w-sm w-full mx-4" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold mb-2" style={s}>彻底清除</h3>
-            <p className="text-sm mb-6" style={ss}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
-            <div className="flex justify-end gap-3"><button type="button" onClick={() => setShowPurgeConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button><button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认清除</button></div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowPurgeConfirm(null)}>
+          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true">
+            <h2 className="mb-2 text-lg font-semibold">彻底清除</h2>
+            <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowPurgeConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="admin-btn-danger cursor-pointer">确认清除</button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Image preview modal */}
       {imagePreview && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80" onClick={() => setImagePreview(null)}>
-          <button onClick={() => setImagePreview(null)} className="absolute top-6 end-6 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><XMark size={24} className="text-white" /></button>
-          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute start-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><ChevronStart size={24} className="text-white" /></button>}
-          <img src={imagePreview.urls[imagePreview.index]} alt="" className="max-w-[90vw] max-h-[85vh] object-contain rounded-2xl" onClick={e => e.stopPropagation()} />
-          {imagePreview.urls.length > 1 && <button onClick={() => setImagePreview(prev => prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null)} className="absolute end-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"><ChevronEnd size={24} className="text-white" /></button>}
-          {imagePreview.urls.length > 1 && <div className="absolute bottom-6 text-white text-sm bg-black/50 px-3 py-1.5 rounded-full">{imagePreview.index + 1} / {imagePreview.urls.length}</div>}
+          <button type="button" onClick={() => setImagePreview(null)} className="absolute top-6 end-6 cursor-pointer rounded-full bg-white/10 p-2" aria-label="关闭预览"><XMark size={24} className="text-white" /></button>
+          {imagePreview.urls.length > 1 && <button type="button" onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute start-6 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-2" aria-label="上一张"><ChevronStart size={24} className="text-white" /></button>}
+          <img src={imagePreview.urls[imagePreview.index]} alt="" className="max-h-[85vh] max-w-[90vw] rounded-2xl object-contain" onClick={event => event.stopPropagation()} />
+          {imagePreview.urls.length > 1 && <button type="button" onClick={() => setImagePreview(prev => prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null)} className="absolute end-6 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-2" aria-label="下一张"><ChevronEnd size={24} className="text-white" /></button>}
+          {imagePreview.urls.length > 1 && <div className="absolute bottom-6 rounded-full bg-black/50 px-3 py-1.5 text-sm text-white">{imagePreview.index + 1} / {imagePreview.urls.length}</div>}
         </div>
       )}
     </div>

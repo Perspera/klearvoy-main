@@ -8,8 +8,9 @@ import { translationEntry } from '@/lib/translations';
 import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
-import { ArrowLeft, ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
+import { ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
 
 export default function AdminEditProduct() {
   const router = useRouter();
@@ -138,10 +139,7 @@ export default function AdminEditProduct() {
         <ExclamationCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>无效的产品 ID</h3>
         <p className="mb-6" style={adminTextMuted}>请通过产品列表访问编辑页面</p>
-        <button onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
-          style={{ background: 'var(--ink)', color: '#fff' }}>
-          <ArrowLeft size={20} />
+        <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-primary cursor-pointer text-sm">
           返回产品列表
         </button>
       </div>
@@ -168,30 +166,27 @@ export default function AdminEditProduct() {
       <div className="text-center py-20">
         <QuestionMarkCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>{fetchError || '产品不存在'}</h3>
-        <button onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-full transition-all duration-300 cursor-pointer mt-4"
-          style={{ background: 'var(--ink)', color: '#fff' }}>
+        <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-primary mt-4 cursor-pointer text-sm">
           返回产品列表
         </button>
       </div>
     );
   }
 
+  const zhName = translationEntry(product.translations, 'zh')?.name;
+  const enName = translationEntry(product.translations, 'en')?.name;
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-h3 font-bold" style={adminText}>编辑产品</h1>
-          <p className="text-body-sm mt-1" style={adminTextSecondary}>
-            {translationEntry(product.translations, 'zh')?.name} / {translationEntry(product.translations, 'en')?.name} · {product.companyCode}
-          </p>
-        </div>
-        <button onClick={() => router.push('/admin/products')}
-          className="inline-flex items-center gap-2 transition-colors cursor-pointer hover:text-[#f1f1f3] text-[var(--admin-text-muted)]">
-          <ArrowLeft size={20} />
-          返回列表
-        </button>
-      </div>
+    <div>
+      <AdminPageHead
+        eyebrow="产品"
+        title="编辑产品"
+        meta={`${zhName || '未命名'}${enName ? ` / ${enName}` : ''} · ${product.companyCode}`}
+        actions={(
+          <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-ghost cursor-pointer text-sm">
+            返回列表
+          </button>
+        )}
+      />
 
       <ProductForm
         key={product.id} // force remount on product change
