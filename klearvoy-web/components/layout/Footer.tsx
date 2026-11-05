@@ -108,7 +108,17 @@ const Footer: React.FC = () => {
             <ul className="space-y-4 text-body-sm text-zinc-400">
               <li className="flex items-start gap-3">
                 <MapPin size={20} className="text-accent-soft mt-0.5 flex-shrink-0" />
-                <span>Block B, No.168, Yihe Industrial Zone, Lishui Town, Nanhai District, Foshan</span>
+                <span>
+                  {t('contact.address')
+                    .split(/<br\s*\/?>/i)
+                    .map((line) => line.trim())
+                    .filter((line) => line !== '')
+                    .map((line) => (
+                      <span key={line} className="block">
+                        {line}
+                      </span>
+                    ))}
+                </span>
               </li>
               <li className="flex items-center gap-3">
                 <Phone size={20} className="text-accent-soft flex-shrink-0" />
