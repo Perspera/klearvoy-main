@@ -284,6 +284,31 @@ public class AuthRequestValidationTest {
         assertTrue(violatedFields(blank).contains("email"), violatedFields(blank).toString());
     }
 
+    @Test
+    @DisplayName("注册 JSON 复用登录的两端空白转换：@Email 看到去掉空白后的地址，全空白仍按必填拒绝")
+    void register_jsonReusesLoginTrimConverter() throws Exception {
+        RegisterRequest raw = validRegister();
+        raw.setEmail("  A@Example.com ");
+        assertEquals("EMAIL_INVALID", violationMessage(raw, "email"),
+                "直接 setEmail 不 trim，@Email 仍拒绝两端空白");
+
+        String password = "p".repeat(12);
+        RegisterRequest parsed = new ObjectMapper().readValue(
+                "{\"email\":\"  A@Example.com \",\"password\":\"" + password + "\",\"name\":\"Buyer\"}",
+                RegisterRequest.class);
+        assertEquals("A@Example.com", parsed.getEmail(),
+                "Jackson 复用 LoginRequest.TrimSurroundingWhitespace，大小写留给 AuthService");
+        assertTrue(violatedFields(parsed).isEmpty(),
+                "去掉空白后应能通过格式校验：" + violatedFields(parsed));
+
+        RegisterRequest blank = new ObjectMapper().readValue(
+                "{\"email\":\"   \",\"password\":\"" + password + "\",\"name\":\"Buyer\"}",
+                RegisterRequest.class);
+        assertEquals("   ", blank.getEmail(),
+                "全空白不改写成空串，@NotBlank 的 400 与今天一致");
+        assertTrue(violatedFields(blank).contains("email"), violatedFields(blank).toString());
+    }
+
     private static RegisterRequest validRegister() {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("buyer@example.com");

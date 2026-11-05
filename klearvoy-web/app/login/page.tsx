@@ -26,8 +26,9 @@ const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const ne: FieldErrors = {};
-    if (!values.email) ne.email = t('auth.emailRequired');
-    else if (!isEmail(values.email)) ne.email = t('auth.emailInvalid'); // OP-54⑤：与 register 校验对齐
+    const email = values.email.trim();
+    if (!email) ne.email = t('auth.emailRequired');
+    else if (!isEmail(email)) ne.email = t('auth.emailInvalid'); // OP-54⑤：与 register 校验对齐
     if (!values.password) ne.password = t('auth.passwordRequired');
     // 约 25 个汉字就超过 BCrypt 的 72 字节。这里只提前提示；绕过页面直接打接口时，
     // 服务端仍会在 authenticate() 之前按错误口令拒绝，不能靠这段校验代替。
@@ -36,7 +37,7 @@ const LoginPage: React.FC = () => {
     setIsSubmitting(true);
     setErrors({});
     try {
-      const response = await apiClient.login(values);
+      const response = await apiClient.login({ ...values, email });
       if (response.success && response.data) {
         /* OP-125：生产（Cookie 认证）下后端不回传 `accessToken`，这里读到的是 `undefined`。
            不能把 `undefined` 传进 `login()` —— `isLocalAuthMode()` 为真时会把它写进
