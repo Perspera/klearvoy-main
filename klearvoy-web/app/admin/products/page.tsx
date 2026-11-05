@@ -12,7 +12,8 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
-import { adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
+import { adminDangerText, adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
+import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 40] as const;
@@ -265,6 +266,8 @@ export default function AdminProducts() {
 
   const applySearch = (value: string) => {
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    // 按原文长度拦。先 trim 会把两端空格垫出的超长关键字当成短词放行，原样送去又会 400。不截断。
+    if (isProductSearchTooLong(value)) return;
     setSearchTerm(value);
     resetPaging();
   };
@@ -580,6 +583,7 @@ export default function AdminProducts() {
 
   const from = pagerTotal ? pageIndex * pageSize + 1 : 0;
   const to = Math.min((pageIndex + 1) * pageSize, pagerTotal);
+  const searchTooLong = isProductSearchTooLong(searchInput);
 
   return (
     <div>
@@ -640,8 +644,11 @@ export default function AdminProducts() {
                   type="search"
                   value={searchInput}
                   onChange={event => onSearchInput(event.target.value)}
+                  maxLength={PRODUCT_SEARCH_MAX_LENGTH}
                   placeholder="搜索产品名称 / 编码…"
                   aria-label="搜索产品"
+                  aria-invalid={searchTooLong || undefined}
+                  aria-describedby="admin-product-search-hint"
                 />
                 <span className="admin-kbd">⌘ K</span>
               </div>
@@ -671,6 +678,17 @@ export default function AdminProducts() {
             </select>
           )}
         </div>
+
+        {!showDeleted && (
+          <p
+            id="admin-product-search-hint"
+            role={searchTooLong ? 'alert' : undefined}
+            className="px-3 py-2 text-caption"
+            style={searchTooLong ? adminDangerText : { color: 'var(--muted)' }}
+          >
+            {searchTooLong ? `搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。` : `最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`}
+          </p>
+        )}
 
         {filterOpen && !showDeleted && (
           <div className="admin-filter" id="product-filters">
