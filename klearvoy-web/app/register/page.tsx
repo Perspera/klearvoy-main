@@ -32,7 +32,7 @@ export default function RegisterPage() {
     const e: FieldErrors = {};
     if (!fd.name.trim()) e.name = t('auth.nameRequired');
     if (!fd.email.trim()) e.email = t('auth.emailRequired');
-    else if (!isEmail(fd.email)) e.email = t('auth.emailInvalid');
+    else if (!isEmail(fd.email.trim())) e.email = t('auth.emailInvalid');
     if (!fd.password) e.password = t('auth.passwordRequired');
     // 最短 12 位与 RegisterRequest @Size(min = 12) 对齐。上限按 UTF-8 字节：
     // 约 25 个汉字就超过 BCrypt 的 72 字节，只数字符会放过去。

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RegisterPage from './page';
 import zh from '@/i18n/locales/zh';
@@ -35,6 +35,17 @@ vi.mock('@/lib/api', () => ({ apiClient: { register: registerApiMock, login: vi.
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 // 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
 vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
+
+/** 见 login/page.test.tsx：jsdom 会剥掉 email 两端空白，这里直接走 onChange。 */
+async function setEmailRaw(input: HTMLElement, value: string) {
+  const key = Object.keys(input).find((k) => k.startsWith('__reactProps$'));
+  if (!key) throw new Error('email input has no react props');
+  const props = (input as unknown as Record<string, { onChange: (e: { target: { name: string; value: string } }) => void } | undefined>)[key];
+  if (!props) throw new Error('email input has no onChange');
+  await act(async () => {
+    props.onChange({ target: { name: 'email', value } });
+  });
+}
 
 describe('RegisterPage 表单校验', () => {
   afterEach(() => {
@@ -91,6 +102,21 @@ describe('RegisterPage 表单校验', () => {
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.passwordMismatch');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱全空白 → emailRequired，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await setEmailRaw(emailInput(), '   ');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailRequired');
     expect(registerApiMock).not.toHaveBeenCalled();
   });
 
@@ -167,7 +193,7 @@ describe('RegisterPage 表单校验', () => {
 
     await user.type(nameInput(), ' John ');
     await user.type(companyInput(), ' Acme ');
-    await user.type(emailInput(), ' john@acme.com ');
+    await setEmailRaw(emailInput(), ' john@acme.com ');
     await user.type(passwordInput(), '123456789012');
     await user.type(confirmInput(), '123456789012');
     await user.click(submitBtn());
