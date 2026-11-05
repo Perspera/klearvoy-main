@@ -180,6 +180,7 @@ export default function TranslationsPanel({
                           value={row[field.key] ?? ''}
                           onChange={handleChange}
                           disabled={disabled}
+                          maxLength={field.maxLength}
                           dir={isRtl(lang) ? 'rtl' : undefined}
                           rows={field.key === 'content' ? 4 : 3}
                           className="w-full resize-none rounded-2xl px-3 py-2.5 text-sm transition-colors"
@@ -192,6 +193,7 @@ export default function TranslationsPanel({
                           value={row[field.key] ?? ''}
                           onChange={handleChange}
                           disabled={disabled}
+                          maxLength={field.maxLength}
                           dir={isRtl(lang) ? 'rtl' : undefined}
                           className="w-full rounded-2xl px-3 py-2.5 text-sm transition-colors"
                           style={inputStyle(Boolean(error))}
