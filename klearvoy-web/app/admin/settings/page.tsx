@@ -4,7 +4,9 @@ import { useMemo, useState } from 'react';
 import { apiClient, type SettingItem } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
-import { adminInputStyle, adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
+import { adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { AdminBanner, AdminPill } from '@/components/admin/AdminListChrome';
 
 const GROUP_LABELS: Record<string, string> = {
   SITE: '网站信息',
@@ -109,11 +111,11 @@ export default function AdminSettings() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="h-8 w-48 rounded-2xl animate-pulse" style={{ background: 'var(--admin-bg-card)' }} />
-        <div className="admin-card p-6">
+      <div>
+        <div className="mb-3 h-8 w-40 animate-pulse rounded-full" style={{ background: 'var(--surface-raised)' }} />
+        <div className="admin-paper p-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-12 rounded-2xl mb-3 animate-pulse" style={{ background: 'var(--admin-bg-hover)' }} />
+            <div key={i} className="mb-3 h-10 animate-pulse rounded-2xl" style={{ background: 'var(--surface)' }} />
           ))}
         </div>
       </div>
@@ -140,29 +142,31 @@ export default function AdminSettings() {
           disabled
           aria-readonly="true"
           aria-describedby={`${inputId}-note`}
-          className={`w-full px-4 py-2.5 rounded-2xl text-sm ${isNumber ? 'max-w-xs' : 'max-w-xl'}`}
-          style={{ ...adminInputStyle, color: 'var(--admin-text-muted)' }}
+          className={`admin-input text-sm ${isNumber ? 'max-w-xs' : 'max-w-xl'}`}
+          style={{ color: 'var(--muted)', background: 'var(--surface)' }}
         />
       );
     }
 
+    const dirtyStyle = hasChanged ? { borderColor: 'var(--accent)' } : undefined;
+
     switch (item.type) {
       case 'BOOLEAN':
         return (
-          <div className="flex items-center gap-3" key={item.key}>
+          <div className="flex items-center gap-3">
             <button
               id={inputId}
               type="button"
               aria-pressed={value === 'true'}
               onClick={() => updateField(item.key, value === 'true' ? 'false' : 'true')}
-              className="relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer flex-shrink-0"
+              className="relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors duration-200"
               style={{
-                background: value === 'true' ? 'var(--success)' : 'var(--border)',
+                background: value === 'true' ? 'var(--accent)' : 'var(--border)',
               }}>
               <span
-                className="absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200"
+                className="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm"
                 style={{
-                  left: value === 'true' ? 'calc(100% - 1.375rem)' : '0.125rem',
+                  insetInlineStart: value === 'true' ? 'calc(100% - 1.375rem)' : '0.125rem',
                 }}
               />
             </button>
@@ -179,12 +183,8 @@ export default function AdminSettings() {
             type="number"
             value={value}
             onChange={e => updateField(item.key, e.target.value)}
-            className="w-full max-w-xs px-4 py-2.5 rounded-2xl text-sm transition-colors"
-            style={{
-              background: 'var(--admin-bg)',
-              border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',
-              color: 'var(--admin-text)',
-            }}
+            className="admin-input max-w-xs text-sm"
+            style={dirtyStyle}
           />
         );
 
@@ -195,114 +195,89 @@ export default function AdminSettings() {
             type="text"
             value={value}
             onChange={e => updateField(item.key, e.target.value)}
-            className="w-full max-w-md px-4 py-2.5 rounded-2xl text-sm transition-colors"
-            style={{
-              background: 'var(--admin-bg)',
-              border: hasChanged ? '1px solid #f59e0b' : '1px solid var(--admin-border)',
-              color: 'var(--admin-text)',
-            }}
+            className="admin-input max-w-md text-sm"
+            style={dirtyStyle}
           />
         );
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-h3 font-bold" style={adminText}>系统设置</h1>
-        <p className="text-body-sm mt-1" style={adminTextSecondary}>管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。</p>
-      </div>
+    <div>
+      <AdminPageHead
+        eyebrow="系统"
+        title="系统设置"
+        meta="管理网站信息与注册审核。上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
+      />
 
-      {successMsg && (
-        <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>
-          {successMsg}
-        </div>
-      )}
-      {error && (
-        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>
-          {error}
-          <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
-        </div>
-      )}
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
-      <div className="admin-card flex flex-col md:flex-row overflow-hidden">
-        {/* 分组标签栏。分隔线用 borderInlineEnd 而非 borderRight：
-            RTL 下这栏翻到右侧，物理右边会把线画到面板外缘。 */}
-        <div className="md:w-48 shrink-0 p-4" style={{ borderInlineEnd: '1px solid var(--admin-border)' }}>
-          <nav className="space-y-1">
+      <div className="admin-paper">
+        <div className="admin-toolbar">
+          <div className="admin-seg" role="group" aria-label="设置分组">
             {GROUP_ORDER.map(g => (
               <button
                 key={g}
+                type="button"
+                aria-pressed={activeGroup === g}
                 onClick={() => setActiveGroup(g)}
-                className={`w-full text-start px-3 py-2.5 rounded-2xl text-sm font-medium transition-colors cursor-pointer ${
-                  activeGroup === g
-                    ? 'bg-[var(--admin-bg-hover)] text-[var(--admin-blue)]'
-                    : 'text-[var(--admin-text-secondary)] hover:text-[var(--admin-text)]'
-                }`}>
+                className="cursor-pointer">
                 {GROUP_LABELS[g]}
               </button>
             ))}
-          </nav>
+          </div>
         </div>
 
-        {/* Right: form */}
-        <div className="flex-1 p-6">
-          <h2 className="text-lg font-semibold mb-6" style={adminText}>
+        <div className="space-y-5 px-4 py-5">
+          <h2 className="text-sm font-semibold" style={adminText}>
             {GROUP_LABELS[activeGroup]}
           </h2>
 
           {currentItems.length === 0 ? (
             <p className="text-sm" style={adminTextMuted}>该分组暂无设置项</p>
           ) : (
-            <div className="space-y-5">
-              {currentItems.map(item => {
-                const readOnlyNote = READ_ONLY_NOTES[item.key];
-                const inputId = `setting-${item.key}`;
-                return (
+            currentItems.map(item => {
+              const readOnlyNote = READ_ONLY_NOTES[item.key];
+              const inputId = `setting-${item.key}`;
+              return (
                 <div key={item.key}>
-                  <div className="flex items-center mb-1.5">
+                  <div className="mb-1.5 flex items-center">
                     <label htmlFor={inputId} className="text-sm font-medium" style={adminText}>
                       {item.label}
                     </label>
                     {readOnlyNote ? (
-                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' }}>
-                        只读
-                      </span>
-                    ) : editing[item.key] !== item.value && (
-                      <span className="ms-2 text-xs px-1.5 py-0.5 rounded-full" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
-                        已修改
-                      </span>
+                      <span className="ms-2"><AdminPill tone="off">只读</AdminPill></span>
+                    ) : (editing[item.key] ?? item.value) !== item.value && (
+                      <span className="ms-2"><AdminPill>已修改</AdminPill></span>
                     )}
                   </div>
                   {readOnlyNote ? (
-                    <p id={`${inputId}-note`} className="text-xs mb-2" style={adminTextSecondary}>{readOnlyNote}</p>
+                    <p id={`${inputId}-note`} className="mb-2 text-xs" style={adminTextSecondary}>{readOnlyNote}</p>
                   ) : item.description && (
-                    <p className="text-xs mb-2" style={adminTextSecondary}>{item.description}</p>
+                    <p className="mb-2 text-xs" style={adminTextSecondary}>{item.description}</p>
                   )}
                   {renderField(item)}
                 </div>
-                );
-              })}
-
-              {/* Last updated info */}
-              {currentItems[0]?.updatedAt && (
-                <p className="text-xs pt-2" style={adminTextMuted}>
-                  最后更新: {new Date(currentItems[0].updatedAt).toLocaleString('zh-CN')}
-                </p>
-              )}
-            </div>
+              );
+            })
           )}
 
-          {/* Save button */}
-          <div className="mt-8 pt-6" style={{ borderTop: '1px solid var(--admin-border)' }}>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="px-6 py-2.5 text-sm font-medium rounded-2xl text-white active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
-              style={{ background: 'var(--ink)' }}>
-              {saving ? '保存中...' : '保存设置'}
-            </button>
-          </div>
+          {currentItems[0]?.updatedAt && (
+            <p className="pt-2 text-xs" style={adminTextMuted}>
+              最后更新: {new Date(currentItems[0].updatedAt).toLocaleString('zh-CN')}
+            </p>
+          )}
+        </div>
+
+        <div className="admin-sheet-bar">
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">
+            {saving ? '保存中...' : '保存设置'}
+          </button>
         </div>
       </div>
     </div>

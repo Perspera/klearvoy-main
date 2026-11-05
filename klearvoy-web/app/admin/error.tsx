@@ -14,44 +14,20 @@ export default function AdminError({
   }, [error]);
 
   return (
-    <div
-      className="min-h-dvh flex items-center justify-center"
-      style={{ background: 'var(--admin-bg)', color: 'var(--admin-text)' }}>
-      <div className="text-center px-6">
-        <h1
-          className="text-8xl md:text-9xl font-bold select-none"
-          style={{ color: 'rgba(239,68,68,0.08)' }}>
-          500
-        </h1>
-        <div className="-mt-12 mb-8">
-          <h2
-            className="text-h3 font-bold mb-4"
-            style={{ color: 'var(--admin-text)' }}>
-            系统出错了
-          </h2>
-          <p
-            className="max-w-md mx-auto mb-8"
-            style={{ color: 'var(--admin-text-secondary)' }}>
-            抱歉，遇到了一个意外错误。请稍后重试，或联系技术支持。
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button
-              onClick={reset}
-              className="inline-flex items-center px-8 py-3 text-sm font-semibold rounded-full transition-all duration-300 cursor-pointer active:scale-[0.98]"
-              style={{
-                background: 'var(--ink)',
-                color: '#fff',
-              }}>
-              重试
-            </button>
-            <a
-              href="/admin"
-              className="inline-flex items-center px-8 py-3 text-sm font-semibold rounded-full transition-all duration-300 cursor-pointer text-[var(--admin-text-secondary)] hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)]"
-              style={{ border: '1px solid var(--admin-border)' }}>
-              返回仪表盘
-            </a>
-          </div>
-        </div>
+    <div className="admin-paper px-4 py-8 sm:px-6">
+      <p className="admin-eyebrow">500</p>
+      <h1 className="m-0 text-h3 font-bold">系统出错了</h1>
+      <p className="mt-2 max-w-md text-body-sm" style={{ color: 'var(--slate)' }}>
+        抱歉，遇到了一个意外错误。请稍后重试，或联系技术支持。
+      </p>
+      <div className="mt-6 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={reset}
+          className="admin-btn-primary cursor-pointer text-sm">
+          重试
+        </button>
+        <a href="/admin" className="admin-btn-ghost cursor-pointer text-sm">返回仪表盘</a>
       </div>
     </div>
   );
