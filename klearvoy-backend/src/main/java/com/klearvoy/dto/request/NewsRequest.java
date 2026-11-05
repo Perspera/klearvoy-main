@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import com.klearvoy.validation.PublicProductImage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -39,6 +40,7 @@ public class NewsRequest {
     private String category;
 
     @Size(max = 500, message = "图片地址不能超过 500 字")
+    @PublicProductImage
     private String image;
 
     /** 不传（null）= 创建时由服务层取 PUBLISHED，更新时不动。传了只允许 PUBLISHED / DRAFT。 */

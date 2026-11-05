@@ -12,7 +12,9 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.CaseRepository;
 import com.klearvoy.repository.CaseTranslationRepository;
 import com.klearvoy.service.translation.CaseTranslationStore;
+import com.klearvoy.util.PublicProductImageRef;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -246,6 +248,31 @@ class CaseServiceTest {
 
         assertThrows(BusinessException.class, () -> service.create(req));
         verify(repository, never()).save(any(CaseEntity.class));
+    }
+
+    @Test
+    @DisplayName("封面与产品图同一口径：外链和其它前缀拒绝且不落库；相对产品键接受")
+    void createImageUsesProductPrefixRule() {
+        ReflectionTestUtils.setField(service, "ossBucketName", "klearvoy");
+        ReflectionTestUtils.setField(service, "ossEndpoint", "oss-cn-guangzhou.aliyuncs.com");
+
+        CaseRequest document = request("文档", null);
+        document.setImage("files/document/a.pdf");
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.create(document));
+        assertEquals(PublicProductImageRef.REJECT_MESSAGE, ex.getMessage());
+        verify(repository, never()).save(any(CaseEntity.class));
+
+        when(repository.save(any(CaseEntity.class))).thenAnswer(inv -> {
+            CaseEntity e = inv.getArgument(0);
+            e.setId(1L);
+            return e;
+        });
+        when(translationRepository.findByCaseId(1L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByCaseIdIn(any())).thenReturn(new ArrayList<>());
+
+        CaseRequest ok = request("相对键", "DRAFT");
+        ok.setImage("images/products/case.jpg");
+        assertEquals("images/products/case.jpg", service.create(ok).getImage());
     }
 
     @Test

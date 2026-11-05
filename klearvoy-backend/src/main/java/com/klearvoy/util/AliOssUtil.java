@@ -228,13 +228,20 @@ public class AliOssUtil {
     }
 
     /**
+     * 产品图在公共桶里的对象前缀。上传（{@code businessType=products}）与
+     * 产品 / 新闻 / 案例封面的写入校验必须是同一串，否则表单能存进一条
+     * 彻底清除会当成公共桶键删掉的路径。
+     */
+    public static final String PRODUCT_OBJECT_PREFIX = "images/products/";
+
+    /**
      * 业务类型到存储路径的映射
      */
     private static final Map<String, String> BUSINESS_PATH_MAP = new HashMap<>();
 
     static {
         BUSINESS_PATH_MAP.put("avatar", "images/avatar/");
-        BUSINESS_PATH_MAP.put("products", "images/products/");
+        BUSINESS_PATH_MAP.put("products", PRODUCT_OBJECT_PREFIX);
         BUSINESS_PATH_MAP.put("videos", "videos/products/");
         BUSINESS_PATH_MAP.put("document", "files/document/");
     }

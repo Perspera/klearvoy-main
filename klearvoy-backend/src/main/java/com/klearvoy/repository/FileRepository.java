@@ -24,6 +24,13 @@ public interface FileRepository extends JpaRepository<FileRecord, Long> {
 
     Optional<FileRecord> findByFilePath(String filePath);
 
+    /**
+     * 全部 {@code file_path} 原样取出。调用方用与删除 OSS 相同的规则收成对象键后再比较，
+     * 避免文件库存相对键、产品图存本桶 URL 时被当成两个对象。
+     */
+    @Query("SELECT f.filePath FROM FileRecord f")
+    List<String> findAllFilePaths();
+
     @Query("SELECT f FROM FileRecord f WHERE f.uploaderId = :uploaderId ORDER BY f.createdAt DESC")
     List<FileRecord> findByUploaderId(Long uploaderId);
 

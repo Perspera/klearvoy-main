@@ -25,6 +25,7 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.klearvoy.repository.FileRepository;
 import com.klearvoy.repository.InstallationMethodRepository;
 import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
@@ -40,6 +41,7 @@ import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.service.translation.ProductTranslationStore;
 import com.klearvoy.service.translation.TranslationStoreRegistry;
 import com.klearvoy.util.AliOssUtil;
+import com.klearvoy.util.PublicProductImageRef;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -100,6 +102,8 @@ public class ProductService {
     private final InstallationMethodRepository installationMethodRepository;
     private final OperationLogService logService;
     private final OssCleanupService ossCleanupService;
+    /** 彻底清除前核对文件库是否仍引用同一对象。产品图上传会落一条 {@code files} 行。 */
+    private final FileRepository fileRepository;
     /**
      * 公共桶虚拟主机 {@code {bucket}.{endpoint}}，与 {@link AliOssUtil#upload} 拼进 fileUrl 的是同一形态。
      * 彻底清除只把这个 host（以及没有 host 的相对键）当成公共桶对象；私有桶不参与——产品图不进私有桶，
@@ -484,6 +488,8 @@ public class ProductService {
         // 创建路径的变体是**必需维度**：缺失或（过滤 null 后）为空都会留下一个没有 SKU 的 SPU。
         // 校验必须在 save 之前，不能依赖 replaceVariants 里的空列表判断——它把 null 当作「不动」。
         validateVariantsForCreate(request.getVariants());
+        // 图片地址在落库前拒绝。复制产品不走这里：它抄的是已有行，见 copyProduct。
+        requireWritableImages(request.getImagePath(), request.getImagePaths());
 
         Series series = seriesRepository.findById(request.getSeriesId())
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
@@ -570,7 +576,8 @@ public class ProductService {
         replaceMaterials(saved, productMaterialRepository.findByProductIdOrderBySortOrderAsc(source.getId())
                 .stream().map(row -> row.getMaterial().getCode()).toList());
         // 复制件与原产品共享同一批 OSS 对象（只复制路径，不复制文件）。不做 OSS 真拷贝。
-        // purge 时若其它产品的 product_images 规范化后仍引用同一 key，会跳过删除，见 purgeProduct。
+        // 这里不重校验路径：源行可能是收紧口径之前写入的。新的写入走 request 校验。
+        // purge 时若其它产品的 product_images 或 files.file_path 规范化后仍引用同一 key，会跳过删除。
         replaceImages(saved, productImageRepository
                 .findByProductIdOrderByIsCoverDescSortOrderAsc(source.getId())
                 .stream().map(ProductImage::getImagePath).toList(), null);
@@ -656,6 +663,8 @@ public class ProductService {
         // 因此只靠 @Version 挡不住"拿着旧表单提交"的覆盖——必须用客户端回传的版本号判定。
         VersionGuard.requireMatch(request.getVersion(), product.getVersion());
         validateForUpdate(request.getTranslations());
+        // 先拒绝非法图片，再改其它字段。不通过时产品行保持原样。
+        requireWritableImages(request.getImagePath(), request.getImagePaths());
 
         if (request.getInstallationMethod() != null) {
             // 与创建、与变体 installMethodCode 同一条字典校验。空白仍写成空串（列 NOT NULL）。
@@ -794,8 +803,11 @@ public class ProductService {
      * 用与删除相同的 {@link #toObjectKey} 比较（含已软删除、尚未清除的产品：它们 30 天内还要恢复）。
      *
      * <p>复制产品与原产品共用 OSS 对象（只复制路径，不做真拷贝）。某个 key 规范化后仍出现在
-     * 其它产品的 {@code product_images} 里就跳过该对象。两边同时 purge 时各自都能看见对方，
-     * 于是都跳过——最坏留下孤儿对象，不会把还在用的图删掉。对不上本桶 host 的 URL 两边都不参与：
+     * 其它产品的 {@code product_images} 里，或 {@code files.file_path} 按同一规则收成同一 key，
+     * 就跳过该对象。两边同时 purge 时各自都能看见对方，于是都跳过——最坏留下孤儿对象，
+     * 不会把还在用的图删掉。文件库同理：产品图上传会留一条 {@code files} 行，相对键
+     * {@code videos/}、{@code files/document/} 若写进图片路径，绝对 URL 的本桶校验挡不住，
+     * 不查 {@code file_path} 就会把文件库仍在用的对象删掉。对不上本桶 host 的 URL 两边都不参与：
      * 既不拿去删，也不算「还被引用」。
      *
      * <p>子行（翻译/变体/材质/表面处理/图片）靠 V24 起的 {@code ON DELETE CASCADE} 跟随；
@@ -810,7 +822,9 @@ public class ProductService {
         }
         List<String> keys = collectImageObjectKeys(id);
         // 删行之前读。不依赖批量删除是否已 flush；本产品自己的行由查询排除，不算「仍被引用」。
+        // 没有可删的键时不扫产品图，也不扫 files。
         Set<String> referencedByOthers = keys.isEmpty() ? Set.of() : objectKeysReferencedByOthers(id);
+        Set<String> referencedByFiles = keys.isEmpty() ? Set.of() : objectKeysReferencedByFiles();
 
         translationRepository.deleteByProductId(id);
         productVariantRepository.deleteByProductId(id);
@@ -821,14 +835,14 @@ public class ProductService {
 
         List<String> skipped = new ArrayList<>();
         for (String key : new LinkedHashSet<>(keys)) {
-            if (referencedByOthers.contains(key)) {
+            if (referencedByOthers.contains(key) || referencedByFiles.contains(key)) {
                 skipped.add(key);
                 continue;
             }
             ossCleanupService.afterCommitDelete(key);
         }
         if (!skipped.isEmpty()) {
-            log.info("彻底清除产品 id={} 时，{} 个 OSS 对象仍被其它产品的 product_images 引用，已跳过删除：{}",
+            log.info("彻底清除产品 id={} 时，{} 个 OSS 对象仍被其它产品的 product_images 或 files.file_path 引用，已跳过删除：{}",
                     id, skipped.size(), skipped);
         }
         logService.logAfterCommit("PURGE", "PRODUCT", id, product.getCompanyCode(),
@@ -840,14 +854,41 @@ public class ProductService {
      * 路径原样取出后走 {@link #toObjectKey}，与即将删除的 key 同一套规则；外链不会变成「仍被引用」。
      */
     private Set<String> objectKeysReferencedByOthers(Long productId) {
+        return objectKeysOf(productImageRepository.findImagePathsByProductIdNot(productId));
+    }
+
+    /**
+     * {@code files.file_path} 里出现过的本桶对象键。与 {@link #objectKeysReferencedByOthers} 同一套
+     * {@link #toObjectKey}：文件库存相对键、产品图存本桶 URL（或反过来）必须对上同一个对象。
+     * 外链即使路径逐字相同，也不算文件库还在用公共桶里的对象。
+     */
+    private Set<String> objectKeysReferencedByFiles() {
+        return objectKeysOf(fileRepository.findAllFilePaths());
+    }
+
+    private Set<String> objectKeysOf(List<String> paths) {
         Set<String> referenced = new HashSet<>();
-        for (String path : productImageRepository.findImagePathsByProductIdNot(productId)) {
+        for (String path : paths) {
             String key = toObjectKey(path);
             if (key != null) {
                 referenced.add(key);
             }
         }
         return referenced;
+    }
+
+    /**
+     * 请求里的图片地址。{@code imagePaths} 用 getter：只传 {@code imagePath} 时列表是从它合成的。
+     * 封面字段单独再查一次，因为它可以和列表不是同一条。
+     */
+    private void requireWritableImages(String imagePath, List<String> imagePaths) {
+        PublicProductImageRef.requireAccepted(imagePath, ossBucketName, ossEndpoint);
+        if (imagePaths == null) {
+            return;
+        }
+        for (String path : imagePaths) {
+            PublicProductImageRef.requireAccepted(path, ossBucketName, ossEndpoint);
+        }
     }
 
     /**
@@ -898,7 +939,7 @@ public class ProductService {
      * 反过来，一条无关 URL 只要路径相同，就会让真图看起来「仍被引用」而删不掉。
      * host 对不上（别的桶、别的域名、CDN、占位符桶名）就当这条路径不存在。
      */
-    static String toPublicBucketObjectKey(String reference, String bucketName, String endpoint) {
+    public static String toPublicBucketObjectKey(String reference, String bucketName, String endpoint) {
         if (reference == null || reference.isBlank()) {
             return null;
         }
