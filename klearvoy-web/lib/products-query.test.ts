@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { SeriesItem } from './catalog';
+import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from './product-search-limit';
 import {
   DEFAULT_PRODUCT_SORT,
   PRODUCTS_PAGE_SIZE,
@@ -240,6 +244,35 @@ describe('filterKnownCodes（多值代码必须命中字典）', () => {
     expect(filterKnownCodes(dict, ['NOPE'])).toEqual([]);
     expect(filterKnownCodes(dict, [])).toEqual([]);
     expect(filterKnownCodes([], ['AL'])).toEqual([]);
+  });
+});
+
+describe('isProductSearchTooLong（公开搜索按原文长度，不先 trim）', () => {
+  it('刚好 200 放行，201 以及空格垫长都拦住', () => {
+    expect(PRODUCT_SEARCH_MAX_LENGTH).toBe(200);
+    expect(isProductSearchTooLong(null)).toBe(false);
+    expect(isProductSearchTooLong(undefined)).toBe(false);
+    expect(isProductSearchTooLong('')).toBe(false);
+    expect(isProductSearchTooLong('k'.repeat(PRODUCT_SEARCH_MAX_LENGTH))).toBe(false);
+    expect(isProductSearchTooLong(' '.repeat(PRODUCT_SEARCH_MAX_LENGTH))).toBe(false);
+    expect(isProductSearchTooLong('k'.repeat(PRODUCT_SEARCH_MAX_LENGTH + 1))).toBe(true);
+    expect(isProductSearchTooLong(' '.repeat(PRODUCT_SEARCH_MAX_LENGTH + 1))).toBe(true);
+    // trim 后只剩 200 个 k，仍按原文 201 拒绝。
+    expect(isProductSearchTooLong(` ${'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH)}`)).toBe(true);
+  });
+
+  it('产品页在发请求前用原文长度拦截，且不截断关键字', () => {
+    const page = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../app/products/page.tsx'),
+      'utf8',
+    );
+    const guard = page.indexOf('isProductSearchTooLong(rawSearch)');
+    const request = page.indexOf('buildProductsApiPath(');
+    expect(guard).toBeGreaterThan(-1);
+    expect(request).toBeGreaterThan(guard);
+    expect(page).not.toContain('rawSearch.trim(');
+    expect(page).not.toContain('rawSearch.slice(');
+    expect(page).not.toContain('search.slice(');
   });
 });
 
