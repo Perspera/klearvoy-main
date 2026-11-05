@@ -4,6 +4,7 @@ import React, { useState, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
+import { CONTACT_LIMITS } from '@/lib/contact-form';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import { isEmail } from '@/lib/useFormState';
 import { Check, Download } from '@/components/icons';
@@ -76,11 +77,17 @@ export default function EmailCaptureModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) {
+    const emailValue = email.trim();
+    if (!emailValue) {
       setError(t('emailCapture.emailRequired'));
       return;
     }
-    if (!isEmail(email.trim())) {
+    // 与联系表同一上限。超长不截断、不提交：截短是另一个地址，接口仍会 400，线索会丢。
+    if (emailValue.length > CONTACT_LIMITS.email) {
+      setError(t('contact.emailTooLong'));
+      return;
+    }
+    if (!isEmail(emailValue)) {
       setError(t('emailCapture.emailInvalid'));
       return;
     }
@@ -89,7 +96,6 @@ export default function EmailCaptureModal({
     setError('');
 
     try {
-      const emailValue = email.trim();
       // 公司、主题、留言与姓名一样在提交前截断（200 / 200 / 5000）。
       // 资源名或公司名一长，就不会把整段留资打成 400。
       const companyValue = company.trim().slice(0, 200);
@@ -209,6 +215,7 @@ export default function EmailCaptureModal({
                   id={emailId}
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError(''); }}
+                  maxLength={CONTACT_LIMITS.email}
                   aria-invalid={!!error}
                   /* 焦点环不在这里写：`globals.css` 给 `main :is(input,select,textarea)`
                      一条默认的 2px 深灰环（对白底 3.87:1），公开页表单共用同一条口径。
