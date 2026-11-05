@@ -61,6 +61,9 @@ import {
  * 读接口走 **`/admin/list`**（含 draft 译文）而非公开读：公开读在控制器里会
  * `stripUnreviewedTranslations`，运营看不到也改不了未校对的条目（与 `getSeriesAdmin` 同因）。
  * 更新一律回传 `version`（乐观锁，缺了后端 409）。
+ *
+ * 系列 Tab 同样走 `getSeriesAdmin()`（`GET /api/series/admin/list`）。公开 `getSeries()`
+ * 会剥掉 `reviewStatus=draft` 的语言行，编辑模型里就没有草稿译文，保存时只会提交已校对语言。
  */
 
 type TabKey = 'series' | 'material' | 'install' | 'category' | 'style' | 'finish';
@@ -196,7 +199,8 @@ export default function AdminDict() {
   const { data, loading, error, setError, reload: fetch } = useAdminFetch(
     async () => {
       if (activeTab === 'series') {
-        const r = await apiClient.getSeries();
+        // 含 draft 译文。公开 getSeries() 会剥掉未校对语言，运营改不了草稿。
+        const r = await apiClient.getSeriesAdmin();
         if (!r.success || !Array.isArray(r.data)) throw new Error('获取数据失败');
         return r.data.map((s): DictRow => ({
           id: s.id,
