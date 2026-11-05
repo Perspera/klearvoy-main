@@ -1,5 +1,6 @@
 package com.klearvoy.dto.request;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -256,6 +257,31 @@ public class AuthRequestValidationTest {
         }
         assertEquals(code, violationMessage(req, field),
                 field + " 超长必须被拦住：" + violatedFields(req));
+    }
+
+    @Test
+    @DisplayName("登录 JSON 先去掉邮箱两端空白再校验：@Email 不接受空白，粘贴进来的空格不能在进服务前被 400 挡掉")
+    void login_jsonTrimsSurroundingWhitespaceBeforeEmailCheck() throws Exception {
+        LoginRequest raw = new LoginRequest();
+        raw.setEmail("  A@Example.com ");
+        raw.setPassword("correct-password");
+        assertEquals("EMAIL_INVALID", violationMessage(raw, "email"),
+                "直接 setEmail 不 trim，@Email 仍拒绝两端空白");
+
+        LoginRequest parsed = new ObjectMapper().readValue(
+                "{\"email\":\"  A@Example.com \",\"password\":\"correct-password\"}",
+                LoginRequest.class);
+        assertEquals("A@Example.com", parsed.getEmail(),
+                "Jackson 只去掉两端空白，大小写留给 AuthService.normalizeEmail");
+        assertTrue(violatedFields(parsed).isEmpty(),
+                "去掉空白后应能通过格式校验：" + violatedFields(parsed));
+
+        LoginRequest blank = new ObjectMapper().readValue(
+                "{\"email\":\"   \",\"password\":\"correct-password\"}",
+                LoginRequest.class);
+        assertEquals("   ", blank.getEmail(),
+                "全空白不改写成空串，校验结果与今天的 400 保持一致");
+        assertTrue(violatedFields(blank).contains("email"), violatedFields(blank).toString());
     }
 
     private static RegisterRequest validRegister() {

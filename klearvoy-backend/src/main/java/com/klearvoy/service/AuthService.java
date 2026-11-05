@@ -244,8 +244,13 @@ public class AuthService {
     }
 
     private LoginResult loginInternal(LoginRequest request) {
+        // 与注册落库同一口径（trim + Locale.ROOT 小写）。认证按邮箱精确查找，
+        // 原样传入时两端空白或大小写不同会查不到用户，再被收成错误口令；
+        // 账号限流键已经是归一化邮箱，两边必须用同一个值。
+        // 归一化后为空仍交给认证：查不到用户，与今天的错误口令路径相同，账号键保持 null。
+        String email = normalizeEmail(request.getEmail());
         String ipKey = IP_KEY_PREFIX + getClientIp();
-        String accountKey = accountKey(request.getEmail());
+        String accountKey = accountKey(email);
 
         // OP-51：IP + 账号双维度计数，但两个维度的处罚**不同**：
         //   · IP 维度仍是 5 次失败 → 15 分钟硬锁（IP 由攻击者自己选择，锁它不伤及他人）；
@@ -269,7 +274,7 @@ public class AuthService {
                 throw new BadCredentialsException("Bad credentials");
             }
             Authentication authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(email, request.getPassword())
             );
 
             SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -319,8 +324,9 @@ public class AuthService {
 
     /**
      * 邮箱归一化：去掉两端空白并转小写（{@link Locale#ROOT}，避免土耳其语 I 之类的区域差异）。
-     * 注册的「查重」与「落库」必须用同一个归一化值，否则大小写变体会绕过预检查、
-     * 直到撞上唯一键才变成泛化的数据冲突。
+     * 注册的查重与落库、登录的认证与账号限流键必须用同一个值，否则
+     * {@code A@x.com} / {@code  a@x.com } 与库存 {@code a@x.com} 对不上：
+     * 登录按原样查找会走错误口令，限流键却已经是归一化邮箱。
      */
     private String normalizeEmail(String email) {
         if (email == null) {
