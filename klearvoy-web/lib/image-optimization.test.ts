@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SCAN_DIRS, scan } from './sourceScan';
+import { PROJECT_ROOT, SCAN_DIRS, scan, stripComments } from './sourceScan';
 import { UNOPTIMIZE_REMOTE_IMAGES, isRemoteImage, unoptimizeImage } from './image-optimization';
 
 /**
@@ -77,7 +79,38 @@ const EXPECTED_CALL_SITES: Record<string, number> = {
   'components/home/ProductShowcase.tsx': 2,
   'components/home/LatestNews.tsx': 1,
   'app/products/[id]/ProductDetailClient.tsx': 2,
+  // 新闻 / 案例内容图（精选、列表、详情）。同文件的本地 Hero 装饰图不在此列。
+  'app/news/NewsClient.tsx': 2,
+  'app/news/[id]/page.tsx': 1,
+  'app/cases/CasesClient.tsx': 1,
+  'app/cases/[id]/page.tsx': 1,
 };
+
+/**
+ * 新闻列表、新闻详情、案例列表、案例详情里的**内容图**。
+ *
+ * 这些页还有 `src="/assets/..."` 的本地 Hero 装饰图：它们不走 OSS，也不该被这次登记拉进来。
+ * 内容图的 `src` 是表达式（CMS / OSS），慢 OSS 与 remotePatterns 之外的域名会让 Next 优化超时或 SSR 失败。
+ */
+const CONTENT_IMAGE_FILES = [
+  'app/news/NewsClient.tsx',
+  'app/news/[id]/page.tsx',
+  'app/cases/CasesClient.tsx',
+  'app/cases/[id]/page.tsx',
+] as const;
+
+/** 这些页面的 `<Image>` 都是自闭合。非贪婪匹配停在本标签的 `/>`，不会吞到下一张图。 */
+const IMAGE_TAG = /<Image\b[\s\S]*?\/>/g;
+
+/** 本地静态资源（`src="/..."`）不是内容图。 */
+function isStaticAssetImage(tag: string): boolean {
+  return /\bsrc\s*=\s*["']\//.test(tag);
+}
+
+function contentImageTags(rel: string): string[] {
+  const source = stripComments(readFileSync(join(PROJECT_ROOT, rel), 'utf8'));
+  return [...source.matchAll(IMAGE_TAG)].map((match) => match[0]).filter((tag) => !isStaticAssetImage(tag));
+}
 
 /**
  * 把 `scan()` 的 `相对路径:行号  命中内容` 解析成 `文件 → 命中数`。
@@ -140,6 +173,31 @@ describe('图片优化口径守卫（OP-67）', () => {
       `按文件的 unoptimizeImage( 调用点数与 EXPECTED_CALL_SITES 不符。\n` +
         `少了 → "同一组里部分图走优化、部分没走"，A/B 差值失去意义；多了 → 说明出现了新的调用点。\n` +
         `有意重构请更新 EXPECTED_CALL_SITES。实际命中清单：\n${hits.join('\n')}`,
+    ).toEqual([]);
+  });
+
+  it('新闻与案例内容图的 Image 使用 unoptimizeImage（本地装饰图除外）', () => {
+    const misses: string[] = [];
+    for (const rel of CONTENT_IMAGE_FILES) {
+      const tags = contentImageTags(rel);
+      if (tags.length === 0) {
+        misses.push(`${rel}: 没有内容图 <Image>`);
+        continue;
+      }
+      const expected = EXPECTED_CALL_SITES[rel] ?? 0;
+      if (expected !== tags.length) {
+        misses.push(`${rel}: EXPECTED_CALL_SITES 为 ${expected}，内容图 <Image> 有 ${tags.length} 处`);
+      }
+      tags.forEach((tag, index) => {
+        if (!/\bunoptimized=\{unoptimizeImage\(/.test(tag)) {
+          misses.push(`${rel} 第 ${index + 1} 处内容图缺少 unoptimized={unoptimizeImage(...)}`);
+        }
+      });
+    }
+    expect(
+      misses,
+      `新闻 / 案例内容图必须走 unoptimizeImage(src)，与首页新闻卡、产品卡同一开关。\n` +
+        `本地 Hero（src="/assets/..."）保持交给 Next。缺的位置：\n${misses.join('\n')}`,
     ).toEqual([]);
   });
 

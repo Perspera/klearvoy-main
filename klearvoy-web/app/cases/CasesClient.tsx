@@ -14,6 +14,7 @@ import {
 } from '@/lib/cases';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount } from '@/lib/format';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import { casesFilterPath } from '@/lib/cases-query';
 import Pagination from '@/components/list/Pagination';
 import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
@@ -193,7 +194,17 @@ export default function CasesClient({
                     <div className="flex flex-col sm:flex-row">
                       <div className="relative h-56 w-full shrink-0 overflow-hidden bg-zinc-50 sm:h-auto sm:w-60">
                         {caseHasImage(c) ? (
-                          <Image src={c.image as string} alt={name} fill className="object-cover transition-transform duration-500 group-hover:scale-105" sizes="(min-width: 640px) 240px, 100vw" quality={85} loading="lazy" />
+                          <Image
+                            src={c.image as string}
+                            alt={name}
+                            fill
+                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                            sizes="(min-width: 640px) 240px, 100vw"
+                            quality={85}
+                            loading="lazy"
+                            /* 远程内容图是否跳过优化，走 lib/image-optimization 的单一开关（OP-67）。 */
+                            unoptimized={unoptimizeImage(c.image as string)}
+                          />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
                             <Photo size={48} className="text-zinc-300" />
