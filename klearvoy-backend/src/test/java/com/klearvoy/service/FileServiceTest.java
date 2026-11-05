@@ -267,6 +267,49 @@ public class FileServiceTest {
         assertTrue(exception.getMessage().contains("文件大小超过限制"));
     }
 
+    @Test
+    @DisplayName("原始文件名超过 500 字：在魔数校验之前拒绝，且不写 OSS")
+    void testUploadFile_originalNameLongerThan500RejectedBeforeMagic() throws Exception {
+        // 后缀合法、体积合法、内容却是 PNG 头。若长度检查落在魔数之后，
+        // 抛出的会是「文件内容与扩展名不匹配」，写库时的 varchar(500) 仍会漏网。
+        String name = "a".repeat(497) + ".jpg";
+        assertEquals(501, name.length());
+        MockMultipartFile tooLong = new MockMultipartFile(
+                "test", name, "image/jpeg", pngBytes());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(tooLong, "products", null, null, null, false));
+
+        assertTrue(ex.getMessage().contains("文件名不能超过"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("500"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("不匹配"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("数据冲突"), ex.getMessage());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+        verify(fileRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("原始文件名恰好 500 字仍可上传")
+    void testUploadFile_originalNameAt500Accepted() throws Exception {
+        String name = "a".repeat(496) + ".jpg";
+        assertEquals(500, name.length());
+        MockMultipartFile atLimit = new MockMultipartFile(
+                "test", name, "image/jpeg", jpegBytes());
+
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse response = fileService.uploadFile(atLimit, "products", null, null, null, false);
+
+        assertEquals(name, response.getOriginalName());
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+    }
+
     // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
 
     @Test
