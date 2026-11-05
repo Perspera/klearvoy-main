@@ -312,6 +312,7 @@ export default {
     searchLabel: 'Пошук',
     searchPlaceholder: 'Пошук за назвою або кодом…',
     searchSubmit: 'Пошук',
+    searchTooLong: 'Пошуковий запит не може перевищувати 200 символів.',
     clearSearch: 'Очистити пошук',
     sortLabel: 'Сортувати за',
     sort_newest: 'Найновіші',

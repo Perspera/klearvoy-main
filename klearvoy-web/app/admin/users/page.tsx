@@ -113,10 +113,11 @@ export default function AdminUsers() {
       const res = await apiClient.updateUserStatus(user.id, !user.enabled);
       if (res.success) {
         // 待审核视图的成员资格变了，就地改一行会把已启用的人留在「只看待审核」里。
-        // 重新向服务端要这一页，总数和翻页才跟库里的过滤一致。
-        if (pendingOnly) {
-          reloadUsers();
-        } else {
+        // 启用当前页最后一条且不是第一页时退回上一页（page 变化会触发 refetch），
+        // 否则重新向服务端要这一页，避免「空列表 + 页码 N」。禁用仍留在待审核里，不退页。
+        if (pendingOnly && !user.enabled && users.length <= 1 && page > 0) setPage(page - 1);
+        else if (pendingOnly) reloadUsers();
+        else {
           mutate(prev => ({
             ...prev,
             users: prev.users.map(u => u.id === user.id ? { ...u, enabled: !u.enabled } : u),

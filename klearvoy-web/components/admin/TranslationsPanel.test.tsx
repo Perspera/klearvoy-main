@@ -212,4 +212,18 @@ describe('TranslationsPanel', () => {
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+
+  it('名称与描述的 maxLength 跟产品译文 @Size 一致', () => {
+    render(
+      <TranslationsPanel
+        fields={PRODUCT_FIELDS}
+        primaryField={PRODUCT_PRIMARY_FIELD}
+        value={{ zh: { name: '名', description: '' } }}
+        onChange={() => {}}
+      />,
+    );
+    const boxes = within(group('zh')).getAllByRole('textbox');
+    expect(boxes[0]!.getAttribute('maxlength')).toBe('200');
+    expect(boxes[1]!.getAttribute('maxlength')).toBe('16383');
+  });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminUsers from './page';
 
@@ -13,10 +13,11 @@ import AdminUsers from './page';
  * 首尾空白算进长度，确认和提交都用原始值（与注册/登录一致）。
  */
 
-const { getUsersMock, getPendingUserCountMock, resetUserPasswordMock } = vi.hoisted(() => ({
+const { getUsersMock, getPendingUserCountMock, resetUserPasswordMock, updateUserStatusMock } = vi.hoisted(() => ({
   getUsersMock: vi.fn(),
   getPendingUserCountMock: vi.fn(),
   resetUserPasswordMock: vi.fn(),
+  updateUserStatusMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/lib/api', () => ({
     getUsers: getUsersMock,
     getPendingUserCount: getPendingUserCountMock,
     resetUserPassword: resetUserPasswordMock,
+    updateUserStatus: updateUserStatusMock,
   },
 }));
 
@@ -115,5 +117,126 @@ describe('AdminUsers 重置密码', () => {
     await user.click(screen.getByRole('button', { name: '确认重置' }));
 
     expect(resetUserPasswordMock).toHaveBeenCalledWith(7, raw);
+  });
+});
+
+const pendingFirst = {
+  id: 1,
+  email: 'p1@example.com',
+  name: '待审甲',
+  role: 'USER',
+  enabled: false,
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+function pendingUser(id: number, name: string, enabled = false) {
+  return {
+    id,
+    email: `p${id}@example.com`,
+    name,
+    role: 'USER',
+    enabled,
+    createdAt: '2026-01-02T00:00:00Z',
+  };
+}
+
+function usersPage(content: object[], totalPages: number, totalElements = content.length) {
+  return { success: true, data: { content, totalPages, totalElements } };
+}
+
+/** 搜索框挂载后 300ms 会把页码打回 0。先等它落地，再翻页。 */
+function settleSearchDebounce() {
+  return new Promise((resolve) => setTimeout(resolve, 350));
+}
+
+describe('待审核启用后退页', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  async function renderPending(pageOne: object[], totalPages = 2) {
+    getPendingUserCountMock.mockResolvedValue({ success: true, data: 3 });
+    updateUserStatusMock.mockImplementation(async (id: number, enabled: boolean) => ({
+      success: true,
+      data: { id, enabled },
+    }));
+    getUsersMock.mockImplementation(async (page: number, _size?: number, _search?: string, status?: string) => {
+      if (status !== 'pending') return usersPage([buyer], 1, 1);
+      if (page > 0) return usersPage(pageOne, totalPages, 21);
+      return usersPage([pendingFirst], totalPages, 21);
+    });
+    const user = userEvent.setup();
+    render(<AdminUsers />);
+    await screen.findByText('采购商甲');
+    await settleSearchDebounce();
+    await user.click(screen.getByRole('button', { name: /待审核/ }));
+    await screen.findByText('待审甲');
+    return user;
+  }
+
+  it('启用第二页最后一位时退回上一页', async () => {
+    const user = await renderPending([pendingUser(21, '待审末')]);
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    await screen.findByText('待审末');
+
+    const before = getUsersMock.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: '启用' }));
+
+    await waitFor(() => expect(screen.getByText('待审甲')).toBeTruthy());
+    const later = getUsersMock.mock.calls.slice(before);
+    expect(later.some((call) => call[0] === 0 && call[3] === 'pending')).toBe(true);
+    expect(later.some((call) => call[0] === 1)).toBe(false);
+    expect(updateUserStatusMock).toHaveBeenCalledWith(21, true);
+  });
+
+  it('第二页还有别人时停在本页', async () => {
+    const user = await renderPending([pendingUser(21, '待审末甲'), pendingUser(22, '待审末乙')]);
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    await screen.findByText('待审末乙');
+
+    const before = getUsersMock.mock.calls.length;
+    await user.click(screen.getAllByRole('button', { name: '启用' })[0]!);
+    await waitFor(() => {
+      const later = getUsersMock.mock.calls.slice(before);
+      expect(later.some((call) => call[0] === 1 && call[3] === 'pending')).toBe(true);
+    });
+    expect(getUsersMock.mock.calls.slice(before).some((call) => call[0] === 0)).toBe(false);
+    expect(screen.getByText('待审末乙')).toBeTruthy();
+  });
+
+  it('第一页只剩一位时原地刷新，不退到负页', async () => {
+    getPendingUserCountMock.mockResolvedValue({ success: true, data: 1 });
+    updateUserStatusMock.mockResolvedValue({ success: true, data: { id: 1, enabled: true } });
+    getUsersMock.mockImplementation(async (_page: number, _size?: number, _search?: string, status?: string) => {
+      if (status === 'pending') return usersPage([pendingFirst], 1, 1);
+      return usersPage([buyer], 1, 1);
+    });
+    const user = userEvent.setup();
+    render(<AdminUsers />);
+    await screen.findByText('采购商甲');
+    await settleSearchDebounce();
+    await user.click(screen.getByRole('button', { name: /待审核/ }));
+    await screen.findByText('待审甲');
+
+    const before = getUsersMock.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: '启用' }));
+    await waitFor(() => expect(getUsersMock.mock.calls.length).toBeGreaterThan(before));
+    expect(getUsersMock.mock.calls.slice(before).every((call) => call[0] === 0)).toBe(true);
+  });
+
+  it('待审核里禁用最后一位仍停在本页', async () => {
+    const user = await renderPending([pendingUser(21, '待审末', true)]);
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    await screen.findByText('待审末');
+
+    const before = getUsersMock.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: '禁用' }));
+    await waitFor(() => {
+      const later = getUsersMock.mock.calls.slice(before);
+      expect(later.some((call) => call[0] === 1 && call[3] === 'pending')).toBe(true);
+    });
+    expect(getUsersMock.mock.calls.slice(before).some((call) => call[0] === 0)).toBe(false);
+    expect(updateUserStatusMock).toHaveBeenCalledWith(21, false);
   });
 });

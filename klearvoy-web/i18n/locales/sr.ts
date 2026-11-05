@@ -312,6 +312,7 @@ export default {
     searchLabel: 'Pretraga',
     searchPlaceholder: 'Pretraži po nazivu ili kodu…',
     searchSubmit: 'Pretraži',
+    searchTooLong: 'Pojam za pretragu ne može biti duži od 200 karaktera.',
     clearSearch: 'Obriši pretragu',
     sortLabel: 'Sortiraj po',
     sort_newest: 'Najnovije',

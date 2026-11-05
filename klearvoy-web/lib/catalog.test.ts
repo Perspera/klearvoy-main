@@ -10,6 +10,7 @@ import pl from '../i18n/locales/pl';
 import sr from '../i18n/locales/sr';
 import uk from '../i18n/locales/uk';
 import type { CatalogProduct } from './catalog';
+import { PRODUCT_SEARCH_MAX_LENGTH } from './product-search-limit';
 import {
   dictOptionLabel,
   findSeriesByKey,
@@ -154,6 +155,7 @@ const REQUIRED_PRODUCTS_KEYS = [
   'searchLabel',
   'searchPlaceholder',
   'searchSubmit',
+  'searchTooLong',
   'clearSearch',
   'sortLabel',
   'sort_newest',
@@ -935,6 +937,7 @@ describe('i18n 列表页分页/排序/空态文案（10 种语言）', () => {
     'searchLabel',
     'searchPlaceholder',
     'searchSubmit',
+    'searchTooLong',
     'clearSearch',
     'sortLabel',
     'sort_newest',
@@ -1501,6 +1504,17 @@ describe('productsFilterPath（筛选地址唯一口径）', () => {
     // 空白搜索等于没有搜索，不能留下 search= 空参数（否则 URL 与"无筛选"不等价）。
     expect(productsFilterPath({ search: '' })).toBe('/products');
     expect(productsFilterPath({ search: '   ' })).toBe('/products');
+  });
+
+  it('超长 search 按原文保留，不 trim、不截断', () => {
+    const padded = `${' '.repeat(PRODUCT_SEARCH_MAX_LENGTH)}k`;
+    expect(padded.length).toBe(PRODUCT_SEARCH_MAX_LENGTH + 1);
+    expect(new URLSearchParams(productsFilterPath({ search: padded }).split('?')[1]).get('search')).toBe(padded);
+    const blanks = ' '.repeat(PRODUCT_SEARCH_MAX_LENGTH + 1);
+    expect(new URLSearchParams(productsFilterPath({ search: blanks }).split('?')[1]).get('search')).toBe(blanks);
+    expect(productsFilterPath({ search: 'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH) })).toBe(
+      `/products?search=${'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH)}`,
+    );
   });
 
   it('排序参数叫 sort；页码参数叫 page，且只在 >1 的整数时出现', () => {

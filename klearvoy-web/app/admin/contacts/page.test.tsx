@@ -96,3 +96,54 @@ describe('询盘列表分页', () => {
     expect(getContactsMock).toHaveBeenLastCalledWith(1, 20);
   });
 });
+
+describe('管理员回复长度', () => {
+  const completed = { ...PENDING, status: 'COMPLETED' };
+
+  async function openCompleted() {
+    getContactsMock.mockResolvedValue(pageOf([completed]));
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+    return (await screen.findByLabelText('管理员回复')) as HTMLTextAreaElement;
+  }
+
+  it('回复框 maxLength 为 2000', async () => {
+    const box = await openCompleted();
+    expect(box.getAttribute('maxlength')).toBe('2000');
+  });
+
+  it('已入库的超长回复在字段下报错，点保存不提交', async () => {
+    getContactsMock.mockResolvedValue(pageOf([{ ...completed, adminReply: '回'.repeat(2001) }]));
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('回复内容不能超过 2000 字');
+    expect((screen.getByLabelText('管理员回复') as HTMLTextAreaElement).value).toBe('回'.repeat(2001));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(updateContactMock).not.toHaveBeenCalled();
+  });
+
+  it('绕过 maxLength 写入超过 2000 字时拦截保存', async () => {
+    const box = await openCompleted();
+    box.removeAttribute('maxlength');
+    fireEvent.change(box, { target: { value: '回'.repeat(2001) } });
+
+    expect(screen.getByRole('alert').textContent).toBe('回复内容不能超过 2000 字');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(updateContactMock).not.toHaveBeenCalled();
+  });
+
+  it('恰好 2000 字可以保存', async () => {
+    updateContactMock.mockResolvedValue({ success: true, data: completed });
+    const box = await openCompleted();
+    const reply = '回'.repeat(2000);
+    fireEvent.change(box, { target: { value: reply } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(updateContactMock).toHaveBeenCalledWith(1, { status: 'COMPLETED', adminReply: reply }));
+  });
+});

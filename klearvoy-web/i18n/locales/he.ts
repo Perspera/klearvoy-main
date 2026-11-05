@@ -312,6 +312,7 @@ export default {
     searchLabel: 'חיפוש',
     searchPlaceholder: 'חפש לפי שם או קוד…',
     searchSubmit: 'חיפוש',
+    searchTooLong: 'מילת החיפוש לא יכולה לעלות על 200 תווים.',
     clearSearch: 'נקה חיפוש',
     sortLabel: 'מיין לפי',
     sort_newest: 'החדשים ביותר',
