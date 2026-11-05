@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminUsers from './page';
 
@@ -238,5 +238,71 @@ describe('待审核启用后退页', () => {
     });
     expect(getUsersMock.mock.calls.slice(before).some((call) => call[0] === 0)).toBe(false);
     expect(updateUserStatusMock).toHaveBeenCalledWith(21, false);
+  });
+});
+
+describe('用户搜索长度', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  async function renderUsers() {
+    getUsersMock.mockResolvedValue(usersPage([buyer], 1, 1));
+    getPendingUserCountMock.mockResolvedValue({ success: true, data: 0 });
+    render(<AdminUsers />);
+    await screen.findByText('采购商甲');
+    await settleSearchDebounce();
+  }
+
+  function searchInput() {
+    return screen.getByLabelText('搜索用户') as HTMLInputElement;
+  }
+
+  it('搜索框最多 255 字', async () => {
+    await renderUsers();
+    expect(searchInput().maxLength).toBe(255);
+  });
+
+  it('超长关键字按原文长度不发请求，空格垫长也不先 trim', async () => {
+    await renderUsers();
+    const input = searchInput();
+    input.removeAttribute('maxlength');
+    const before = getUsersMock.mock.calls.length;
+
+    const tooLong = 'k'.repeat(256);
+    fireEvent.change(input, { target: { value: tooLong } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(input.value).toBe(tooLong);
+    expect(getUsersMock).toHaveBeenCalledTimes(before);
+    expect(getUsersMock.mock.calls.some((call) => call[2] === tooLong)).toBe(false);
+
+    const padded = ` ${'k'.repeat(255)}`;
+    expect(padded.length).toBe(256);
+    expect(padded.trim().length).toBe(255);
+    fireEvent.change(input, { target: { value: padded } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(input.value).toBe(padded);
+    expect(getUsersMock).toHaveBeenCalledTimes(before);
+
+    const blanks = ' '.repeat(256);
+    fireEvent.change(input, { target: { value: blanks } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(input.value).toBe(blanks);
+    expect(getUsersMock).toHaveBeenCalledTimes(before);
+  });
+
+  it('恰好 255 字仍搜索，请求里的关键字是去掉首尾空白后的值', async () => {
+    await renderUsers();
+    const input = searchInput();
+    const raw = ` ${'k'.repeat(254)}`;
+    expect(raw.length).toBe(255);
+    expect(raw.trim()).not.toBe(raw);
+
+    fireEvent.change(input, { target: { value: raw } });
+
+    await waitFor(() => {
+      expect(getUsersMock).toHaveBeenCalledWith(0, 20, raw.trim(), undefined);
+    });
   });
 });

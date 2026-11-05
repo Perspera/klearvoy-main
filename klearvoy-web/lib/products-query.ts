@@ -105,6 +105,25 @@ export function parseSizeParam(value: string | string[] | undefined): number | n
   return parsed;
 }
 
+/**
+ * 两端都给出且下限大于上限。
+ *
+ * 相等、只给一端、或任一端缺失都不是颠倒：那些情况仍按原样查询。
+ * 产品页用它在发请求前停住；表单用它在首屏显示已有的 `sizeRangeOrder`。
+ */
+export function isInvertedSizeRange(
+  sizeMin: number | null | undefined,
+  sizeMax: number | null | undefined,
+): boolean {
+  return (
+    typeof sizeMin === 'number' &&
+    typeof sizeMax === 'number' &&
+    Number.isFinite(sizeMin) &&
+    Number.isFinite(sizeMax) &&
+    sizeMin > sizeMax
+  );
+}
+
 /** `/products` 的 URL 参数解析结果（服务端组件用它决定后端请求）。 */
 export interface ProductQuery {
   /** 页码（**1 起**；URL 缺省/非法时为 1）。发往后端时由 `buildProductsApiPath` 转成 0 起 index。 */

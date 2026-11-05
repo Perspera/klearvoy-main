@@ -391,6 +391,38 @@ describe('ProductsClient 尺寸区间', () => {
     expect(min.hasAttribute('aria-invalid')).toBe(false);
   });
 
+  it('URL 两端颠倒时首屏就显示说明，输入框保留用户填的两端', () => {
+    const { container } = render(
+      <ProductsClient {...base} page={1} activeSizeMin={200} activeSizeMax={10} />
+    );
+    const form = container.querySelector<HTMLFormElement>('form[aria-label="products.sizeRangeLabel"]');
+    if (!form) throw new Error('未找到尺寸区间表单');
+    const { min, max } = ends(form);
+
+    expect(min.value).toBe('200');
+    expect(max.value).toBe('10');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe('products.sizeRangeOrder');
+    expect(alert.id).toBe('products-size-range-error');
+    expect(min.getAttribute('aria-invalid')).toBe('true');
+    expect(max.getAttribute('aria-invalid')).toBe('true');
+    expect(min.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(max.getAttribute('aria-describedby')).toBe(alert.id);
+  });
+
+  it('两端相等或只填一端时首屏不显示颠倒说明', () => {
+    const equal = render(<ProductsClient {...base} page={1} activeSizeMin={100} activeSizeMax={100} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(ends(sizeForm(equal.container)).min.value).toBe('100');
+    expect(ends(sizeForm(equal.container)).max.value).toBe('100');
+    equal.unmount();
+
+    const oneEnd = render(<ProductsClient {...base} page={1} activeSizeMin={100} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(ends(sizeForm(oneEnd.container)).min.value).toBe('100');
+    expect(ends(sizeForm(oneEnd.container)).max.value).toBe('');
+  });
+
   it('只填一端仍更新 URL，不把缺的那端当成 0', () => {
     const { container } = render(<ProductsClient {...base} page={1} />);
     const form = sizeForm(container);
