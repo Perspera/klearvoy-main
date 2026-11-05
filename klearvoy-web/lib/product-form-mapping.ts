@@ -28,7 +28,9 @@ import type { Translations } from './translations';
 import {
   isBlank,
   readForm,
+  validateFieldLengths,
   validatePrimary,
+  TRANSLATION_TEXT_MAX,
   type TranslationFieldSpec,
   type TranslationForm,
 } from './translation-form';
@@ -37,9 +39,21 @@ type ProductTranslationRequest = Schemas['ProductTranslationRequest'];
 
 /** 产品可翻译字段（顺序即面板渲染顺序）。 */
 export const PRODUCT_FIELDS: readonly TranslationFieldSpec[] = [
-  { key: 'name', label: '名称', control: 'input' },
-  { key: 'description', label: '描述', control: 'textarea' },
+  { key: 'name', label: '名称', control: 'input', maxLength: 200 },
+  { key: 'description', label: '描述', control: 'textarea', maxLength: TRANSLATION_TEXT_MAX },
 ];
+
+/**
+ * 产品标量与变体文本的长度上限，与
+ * `ProductCreateRequest` / `ProductUpdateRequest` / `ProductVariantRequest` 的 `@Size` 一致。
+ */
+export const PRODUCT_SCALAR_LIMITS = {
+  companyCode: 50,
+  shtModel: 50,
+  subtype: 50,
+  variantCode: 80,
+  sizeText: 200,
+} as const;
 
 /** 主字段：为空 = 删除该语言行（zh/en 除外）。 */
 export const PRODUCT_PRIMARY_FIELD = 'name';
@@ -68,12 +82,53 @@ export function toPayload(form: ProductForm): {
  * 不变量），更新时已出现的 `zh`/`en` 不可清空。
  */
 export function validate(form: ProductForm): Record<string, string> {
-  return validatePrimary(
-    form,
-    PRODUCT_PRIMARY_FIELD,
-    { zh: '请输入中文名称', en: '请输入英文名称' },
-    ['en'],
-  );
+  return {
+    ...validatePrimary(
+      form,
+      PRODUCT_PRIMARY_FIELD,
+      { zh: '请输入中文名称', en: '请输入英文名称' },
+      ['en'],
+    ),
+    ...validateFieldLengths(form, PRODUCT_FIELDS),
+  };
+}
+
+/**
+ * 产品编码、尚宏堂型号、子类型、变体编码、规格原文的长度。
+ * 按输入原文计，不 trim、不截断：尾部空格也算进后端 `@Size`。
+ */
+export function validateScalarLengths(data: {
+  companyCode?: string;
+  shtModel?: string | null;
+  subtype?: string;
+  variants?: readonly ProductVariantFormRow[] | null;
+}): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const tooLong = (limit: number) => `长度不能超过${limit}`;
+  const companyCode = data.companyCode ?? '';
+  if (companyCode.length > PRODUCT_SCALAR_LIMITS.companyCode) {
+    errors.companyCode = `产品编码${tooLong(PRODUCT_SCALAR_LIMITS.companyCode)}`;
+  }
+  const shtModel = data.shtModel ?? '';
+  if (shtModel.length > PRODUCT_SCALAR_LIMITS.shtModel) {
+    errors.shtModel = `尚宏堂型号${tooLong(PRODUCT_SCALAR_LIMITS.shtModel)}`;
+  }
+  const subtype = data.subtype ?? '';
+  if (subtype.length > PRODUCT_SCALAR_LIMITS.subtype) {
+    errors.subtype = `子类型${tooLong(PRODUCT_SCALAR_LIMITS.subtype)}`;
+  }
+  (data.variants ?? []).forEach((row, index) => {
+    if (isBlankVariantRow(row)) return;
+    const sizeText = row.sizeText ?? '';
+    if (sizeText.length > PRODUCT_SCALAR_LIMITS.sizeText) {
+      errors[`variants.${index}.sizeText`] = `规格原文${tooLong(PRODUCT_SCALAR_LIMITS.sizeText)}`;
+    }
+    const variantCode = row.variantCode ?? '';
+    if (variantCode.length > PRODUCT_SCALAR_LIMITS.variantCode) {
+      errors[`variants.${index}.variantCode`] = `变体编码${tooLong(PRODUCT_SCALAR_LIMITS.variantCode)}`;
+    }
+  });
+  return errors;
 }
 
 // ==================== T05：新维度的表单模型与归一 ====================

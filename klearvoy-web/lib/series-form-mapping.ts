@@ -14,6 +14,7 @@ import { SUPPORTED_LANGS } from './lang';
 import type { Translations } from './translations';
 import {
   readForm,
+  validateFieldLengths,
   validatePrimary,
   type TranslationFieldSpec,
   type TranslationForm,
@@ -23,8 +24,8 @@ type SeriesTranslationRequest = Schemas['SeriesTranslationRequest'];
 
 /** 系列可翻译字段（顺序即面板渲染顺序）。 */
 export const SERIES_FIELDS: readonly TranslationFieldSpec[] = [
-  { key: 'name', label: '名称', control: 'input' },
-  { key: 'description', label: '描述', control: 'textarea' },
+  { key: 'name', label: '名称', control: 'input', maxLength: 100 },
+  { key: 'description', label: '描述', control: 'textarea', maxLength: 500 },
 ];
 
 /** 主字段：为空 = 删除该语言行（zh/en 除外）。 */
@@ -89,5 +90,9 @@ export function validate(form: SeriesFormModel): Record<string, string> {
     SERIES_PRIMARY_FIELD,
     { zh: '请输入中文名称', en: '请输入英文名称' },
   );
-  return { ...errors, ...translationErrors };
+  return {
+    ...errors,
+    ...translationErrors,
+    ...validateFieldLengths(form.translations, SERIES_FIELDS),
+  };
 }

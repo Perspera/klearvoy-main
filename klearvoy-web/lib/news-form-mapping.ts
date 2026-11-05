@@ -9,7 +9,9 @@ import { SUPPORTED_LANGS } from './lang';
 import type { Translations } from './translations';
 import {
   readForm,
+  validateFieldLengths,
   validatePrimary,
+  TRANSLATION_TEXT_MAX,
   type TranslationFieldSpec,
   type TranslationForm,
 } from './translation-form';
@@ -18,9 +20,9 @@ type NewsTranslationRequest = Schemas['NewsTranslationRequest'];
 
 /** 新闻可翻译字段（顺序即面板渲染顺序）。 */
 export const NEWS_FIELDS: readonly TranslationFieldSpec[] = [
-  { key: 'title', label: '标题', control: 'input' },
-  { key: 'summary', label: '摘要', control: 'textarea' },
-  { key: 'content', label: '正文', control: 'textarea' },
+  { key: 'title', label: '标题', control: 'input', maxLength: 200 },
+  { key: 'summary', label: '摘要', control: 'textarea', maxLength: 500 },
+  { key: 'content', label: '正文', control: 'textarea', maxLength: TRANSLATION_TEXT_MAX },
 ];
 
 /** 主字段：为空 = 删除该语言行（zh/en 除外）。 */
@@ -51,8 +53,11 @@ export function toPayload(form: NewsForm): {
 
 /** 校验：`zh` 标题必填；已出现的 `zh`/`en` 不可清空。 */
 export function validate(form: NewsForm): Record<string, string> {
-  return validatePrimary(form, NEWS_PRIMARY_FIELD, {
-    zh: '请输入中文标题',
-    en: '请输入英文标题',
-  });
+  return {
+    ...validatePrimary(form, NEWS_PRIMARY_FIELD, {
+      zh: '请输入中文标题',
+      en: '请输入英文标题',
+    }),
+    ...validateFieldLengths(form, NEWS_FIELDS),
+  };
 }
