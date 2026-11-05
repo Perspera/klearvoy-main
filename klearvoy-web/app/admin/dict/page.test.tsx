@@ -24,16 +24,22 @@ const {
   deleteMaterialMock,
   createSeriesMock,
   getMaterialsMock,
+  getMaterialsAdminMock,
+  getInstallationMethodsAdminMock,
   getSeriesMock,
   getSeriesAdminMock,
+  updateMaterialMock,
   updateSeriesMock,
 } = vi.hoisted(() => ({
   createMaterialMock: vi.fn(),
   deleteMaterialMock: vi.fn(),
   createSeriesMock: vi.fn(),
   getMaterialsMock: vi.fn(),
+  getMaterialsAdminMock: vi.fn(),
+  getInstallationMethodsAdminMock: vi.fn(),
   getSeriesMock: vi.fn(),
   getSeriesAdminMock: vi.fn(),
+  updateMaterialMock: vi.fn(),
   updateSeriesMock: vi.fn(),
 }));
 
@@ -42,7 +48,9 @@ vi.mock('@/lib/api', () => ({
     getSeries: getSeriesMock,
     getSeriesAdmin: getSeriesAdminMock,
     getMaterials: getMaterialsMock,
+    getMaterialsAdmin: getMaterialsAdminMock,
     getInstallationMethods: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getInstallationMethodsAdmin: getInstallationMethodsAdminMock,
     getProductCategoriesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getProductStylesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getSurfaceFinishesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -50,7 +58,7 @@ vi.mock('@/lib/api', () => ({
     updateSeries: updateSeriesMock,
     deleteSeries: vi.fn(),
     createMaterial: createMaterialMock,
-    updateMaterial: vi.fn(),
+    updateMaterial: updateMaterialMock,
     deleteMaterial: deleteMaterialMock,
     createInstallMethod: vi.fn(),
     updateInstallMethod: vi.fn(),
@@ -90,11 +98,17 @@ beforeEach(() => {
   // 默认两条列表都空。系列用例会分别塞「公开列表（无 draft）」和「管理端列表（含 draft）」。
   getSeriesMock.mockReset().mockResolvedValue({ success: true, data: [] });
   getSeriesAdminMock.mockReset().mockResolvedValue({ success: true, data: [] });
-  // 一行材质，让表格有可点的「编辑 / 删除」。
+  updateMaterialMock.mockReset().mockResolvedValue({ success: true, data: null });
+  // 公开读不再带 version。字典页必须打管理端列表，否则保存拿不到乐观锁令牌。
   getMaterialsMock.mockReset().mockResolvedValue({
+    success: true,
+    data: [{ id: 99, code: 'PUBLIC', name: '公开材质', translations: undefined }],
+  });
+  getMaterialsAdminMock.mockReset().mockResolvedValue({
     success: true,
     data: [{ id: 11, code: 'SS', name: '不锈钢', version: 1, translations: undefined }],
   });
+  getInstallationMethodsAdminMock.mockReset().mockResolvedValue({ success: true, data: [] });
   // `confirm` 在 jsdom 里没有实现；删除流程靠它挡一道，这里放行。
   vi.stubGlobal('confirm', () => true);
 });
@@ -154,7 +168,24 @@ describe('字典管理页的写入路径', () => {
     render(<AdminDict />);
     switchTab('材质');
     await waitFor(() => expect(screen.getByRole('button', { name: '删除' })).toBeDefined());
+    expect(getMaterialsAdminMock).toHaveBeenCalled();
+    expect(getMaterialsMock).not.toHaveBeenCalled();
   }
+
+  it('材质：编辑保存回传管理端列表里的 version', async () => {
+    await openMaterialTab();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(updateMaterialMock).toHaveBeenCalledTimes(1));
+    expect(updateMaterialMock).toHaveBeenCalledWith(11, { code: 'SS', name: '不锈钢', version: 1 });
+  });
+
+  it('安装方式：列表走管理端 /admin/list，不打公开读', async () => {
+    render(<AdminDict />);
+    switchTab('安装方式');
+    await waitFor(() => expect(getInstallationMethodsAdminMock).toHaveBeenCalled());
+  });
 
   it('材质：填了编码就一起提交', async () => {
     await openMaterialTab();
@@ -199,13 +230,13 @@ describe('字典管理页的写入路径', () => {
     // 先打开某一行进入编辑态
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
-    const loadsBefore = getMaterialsMock.mock.calls.length;
+    const loadsBefore = getMaterialsAdminMock.mock.calls.length;
 
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
 
     await waitFor(() => expect(deleteMaterialMock).toHaveBeenCalledWith(11));
     // 删除后重新取数（列表要少一行）
-    await waitFor(() => expect(getMaterialsMock.mock.calls.length).toBeGreaterThan(loadsBefore));
+    await waitFor(() => expect(getMaterialsAdminMock.mock.calls.length).toBeGreaterThan(loadsBefore));
     // 编辑面板仍在 —— 关掉它会静默丢掉运营没保存的改动
     expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
   });

@@ -37,12 +37,16 @@ public class SeriesController {
         this.service = service;
     }
 
-    /** 公开：系列列表（只回已校对译文）。 */
+    /**
+     * 公开：系列列表（只回已校对译文，并抹掉乐观锁 {@code version}）。
+     * 管理端 {@link #listAllAdmin()} 不走这里，草稿译文和 version 都还在。
+     */
     @GetMapping
     @Cacheable(value = CacheNames.SERIES, key = "'all'")
     public ResponseEntity<ApiResponse<List<SeriesResponse>>> getAll() {
         List<SeriesResponse> data = service.getAll();
         stripUnreviewedTranslations(data);
+        stripVersion(data);
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
@@ -57,7 +61,8 @@ public class SeriesController {
      *
      * <p>刻意**不加 {@code @Cacheable}**：管理端要实时反映校对状态；公开读那份缓存
      * （{@link #getAll()}，key={@code 'all'}）也**不能**与本端点共用——否则管理端会读到
-     * 被过滤过的公开结果。故这里直读 {@code service.getAll()}（不过滤、不缓存）。
+     * 被过滤过、且 {@code version} 已被抹掉的公开结果。故这里直读 {@code service.getAll()}
+     * （不过滤、不缓存，乐观锁版本号原样返回）。
      *
      * <p>安全：{@code SecurityConfig} 已把 {@code /api/series/admin/**} 登记为 ADMIN
      * （精确路径匹配，{@code /api/series} 那条 permitAll **不覆盖**子路径）；这里再叠
@@ -100,6 +105,14 @@ public class SeriesController {
      */
     private void stripUnreviewedTranslations(List<SeriesResponse> list) {
         list.forEach(this::stripUnreviewedTranslations);
+    }
+
+    /**
+     * 公开读：隐藏乐观锁版本（置 null，配合字段级 {@code NON_NULL} 后不出现在 JSON）。
+     * 管理端不调用——字典页更新仍要回传旧 version，不一致则 409。
+     */
+    private void stripVersion(List<SeriesResponse> list) {
+        list.forEach(item -> item.setVersion(null));
     }
 
     private void stripUnreviewedTranslations(SeriesResponse response) {
