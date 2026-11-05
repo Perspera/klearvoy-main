@@ -7,9 +7,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
  * 新闻 / 案例 / 联系人已经这样做；这里钉住文件库不要停在「空列表 + 页码 N」。
  */
 
-const { getAllFilesMock, deleteFileMock } = vi.hoisted(() => ({
+const { getAllFilesMock, deleteFileMock, uploadFileMock } = vi.hoisted(() => ({
   getAllFilesMock: vi.fn(),
   deleteFileMock: vi.fn(),
+  uploadFileMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -17,7 +18,7 @@ vi.mock('@/lib/api', () => ({
     getAllFiles: getAllFilesMock,
     deleteFile: deleteFileMock,
     getFileDownloadUrl: vi.fn(),
-    uploadFile: vi.fn(),
+    uploadFile: uploadFileMock,
   },
 }));
 
@@ -50,6 +51,7 @@ function pageOf(rows: object[], totalPages: number) {
 beforeEach(() => {
   window.confirm = vi.fn(() => true);
   deleteFileMock.mockReset().mockResolvedValue({ success: true });
+  uploadFileMock.mockReset();
 });
 
 afterEach(() => {
@@ -146,5 +148,88 @@ describe('文件库搜索防抖', () => {
     expect(later.map((call) => call[0])).toEqual([0]);
     expect(later.map((call) => call[2])).toEqual(['命中']);
     expect(screen.queryByText('末页文件.pdf')).toBeNull();
+  });
+});
+
+/** 与 FileService 文档上限一致：超过即拒，恰好 50MB 仍放行。 */
+const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt'];
+
+function fileNamed(name: string, size = 128) {
+  const file = new File(['x'], name, { type: 'application/octet-stream' });
+  Object.defineProperty(file, 'size', { value: size });
+  return file;
+}
+
+function fileInput() {
+  const input = document.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error('missing file input');
+  return input;
+}
+
+async function renderLibrary() {
+  getAllFilesMock.mockResolvedValue(pageOf([], 0));
+  render(<AdminFiles />);
+  await screen.findByText('暂无文件');
+  await settleSearchDebounce();
+}
+
+async function submitFile(file: File) {
+  fireEvent.change(fileInput(), { target: { files: [file] } });
+  fireEvent.click(screen.getByRole('button', { name: '上传' }));
+}
+
+describe('文件库上传前提前拦住', () => {
+  it('accept 仍只是现有文档扩展名提示', async () => {
+    await renderLibrary();
+    expect(fileInput().accept).toBe(ALLOWED_EXTENSIONS.map((ext) => `.${ext}`).join(','));
+  });
+
+  it('白名单内的文档可以提交，大小刚好 50MB 也放行', async () => {
+    uploadFileMock.mockResolvedValue({ id: 9 });
+    for (const name of [...ALLOWED_EXTENSIONS.map((ext) => `规格.${ext}`), '规格.PDF', '刚好.pdf']) {
+      uploadFileMock.mockClear();
+      cleanup();
+      await renderLibrary();
+      const size = name === '刚好.pdf' ? MAX_DOCUMENT_BYTES : 128;
+      await submitFile(fileNamed(name, size));
+      await waitFor(() => expect(uploadFileMock).toHaveBeenCalledTimes(1));
+      const sent = uploadFileMock.mock.calls[0]![0] as File;
+      expect(sent.name).toBe(name);
+      expect(sent.size).toBe(size);
+      expect(uploadFileMock).toHaveBeenCalledWith(sent, 'document', undefined, undefined, false);
+      expect(screen.queryByText(/不支持的文件类型|文件大小超过限制/)).toBeNull();
+    }
+  });
+
+  it('勾选敏感后仍把标记交给服务端', async () => {
+    uploadFileMock.mockResolvedValue({ id: 9 });
+    await renderLibrary();
+    fireEvent.change(fileInput(), { target: { files: [fileNamed('密钥.pdf')] } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    await screen.findByText('敏感文档已上传（存私有区，仅可生成限时链接）');
+    expect(uploadFileMock).toHaveBeenCalledWith(expect.any(File), 'document', undefined, undefined, true);
+  });
+
+  it('扩展名不在现有白名单时不提交', async () => {
+    await renderLibrary();
+    for (const name of ['图.png', '片.jpg', '片.jpeg', '视频.mp4', '木马.exe', '无后缀', '伪装.pdf.exe', '报告.']) {
+      uploadFileMock.mockClear();
+      fireEvent.change(fileInput(), { target: { files: [fileNamed(name)] } });
+      fireEvent.click(screen.getByRole('button', { name: '上传' }));
+      const suffix = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+      expect(screen.getByText(`不支持的文件类型: ${suffix}，支持类型: ${ALLOWED_EXTENSIONS.join(', ')}`)).toBeTruthy();
+      expect(uploadFileMock).not.toHaveBeenCalled();
+      expect(screen.queryByText('上传中…')).toBeNull();
+    }
+  });
+
+  it('超过 50MB 的合法文档不提交', async () => {
+    await renderLibrary();
+    await submitFile(fileNamed('过大.pdf', MAX_DOCUMENT_BYTES + 1));
+    expect(screen.getByText('文件大小超过限制，最大允许 50MB')).toBeTruthy();
+    expect(uploadFileMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('上传中…')).toBeNull();
   });
 });
