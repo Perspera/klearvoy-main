@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -14,10 +14,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+const { logoutMock } = vi.hoisted(() => ({ logoutMock: vi.fn() }));
+
 vi.mock('@/lib/auth', () => ({
   useAuth: () => ({
     user: { name: '青砚', email: 'ink@klearvoy.test', role: 'ADMIN' },
-    logout: vi.fn(),
+    logout: logoutMock,
     isAuthenticated: true,
     isAdmin: true,
     isLoading: false,
@@ -37,7 +39,10 @@ vi.mock('@/components/AdminRoute', () => ({
 import AdminLayout from './layout';
 
 describe('后台壳', () => {
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    logoutMock.mockReset();
+  });
 
   it('顶栏常显账号和退出，侧栏分成内容与系统', () => {
     render(<AdminLayout><p>列表</p></AdminLayout>);
@@ -55,5 +60,22 @@ describe('后台壳', () => {
     expect(text.indexOf('产品管理')).toBeLessThan(text.indexOf('系统'));
     expect(text.indexOf('系统')).toBeLessThan(text.indexOf('用户管理'));
     expect(screen.queryByText('Menu')).toBeNull();
+  });
+
+  it('退出确认用纸面和主次按钮，取消不登出', () => {
+    render(<AdminLayout><p>列表</p></AdminLayout>);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '退出' }));
+
+    const dialog = screen.getByRole('dialog', { name: '确认退出' });
+    expect(dialog.className).toContain('admin-paper');
+    expect(dialog.className.split(/\s+/)).not.toContain('admin-card');
+    expect(within(dialog).getByRole('button', { name: '取消' }).className).toContain('admin-btn-ghost');
+    expect(within(dialog).getByRole('button', { name: '确认退出' }).className).toContain('admin-btn-primary');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(logoutMock).not.toHaveBeenCalled();
   });
 });

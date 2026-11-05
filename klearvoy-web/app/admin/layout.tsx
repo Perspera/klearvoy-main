@@ -106,23 +106,32 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </main>
         </div>
 
-        {/* Logout confirm modal */}
+        {/* Logout confirm modal. 纸面与主/次按钮跟产品表单、设置页同一套；
+            点遮罩不关闭，确认仍先 await logout() 再跳转。 */}
         {confirmLogout && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(2px)' }}>
-            <div className="admin-card p-6 max-w-sm w-full mx-4 animate-pageEnter">
-              <h3 className="text-lg font-semibold mb-2" style={{ color: 'var(--admin-text)' }}>确认退出</h3>
-              <p className="text-sm mb-6" style={{ color: 'var(--admin-text-secondary)' }}>确定要退出登录吗？</p>
-              <div className="flex justify-end gap-3">
-                <button onClick={() => setConfirmLogout(false)}
-                  className="px-4 py-2 text-sm rounded-2xl transition-colors cursor-pointer"
-                  style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
+            <div
+              className="admin-paper mx-4 w-full max-w-sm animate-pageEnter"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-logout-title">
+              <div className="px-4 py-5">
+                <h2 id="admin-logout-title" className="m-0 text-sm font-semibold" style={{ color: 'var(--ink)' }}>确认退出</h2>
+                <p className="mt-2 text-body-sm" style={{ color: 'var(--slate)' }}>确定要退出登录吗？</p>
+              </div>
+              <div className="admin-sheet-bar">
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogout(false)}
+                  className="admin-btn-ghost cursor-pointer text-sm">
                   取消
                 </button>
                 {/* B4：先等 logout() 把会话清理完（清 token / 调登出接口）再跳转。
                     旧写法不 await：跳转可能在清理途中发生，留下未撤销的本地凭据。 */}
-                <button onClick={async () => { await logout(); window.location.href = '/'; }}
-                  className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer"
-                  style={{ background: 'var(--danger)', color: '#fff' }}>
+                <button
+                  type="button"
+                  onClick={async () => { await logout(); window.location.href = '/'; }}
+                  className="admin-btn-primary cursor-pointer text-sm">
                   确认退出
                 </button>
               </div>
