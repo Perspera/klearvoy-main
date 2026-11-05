@@ -41,6 +41,7 @@ export default function RegisterPage() {
     const position = fd.position.trim();
     if (!name) e.name = t('auth.nameRequired');
     else if (name.length > REGISTER_LIMITS.name) e.name = t('auth.errors.NAME_TOO_LONG');
+    // 先 trim 再校验：全空白走必填，格式和 255 字上限都看去掉空白后的值。
     if (!email) e.email = t('auth.emailRequired');
     else if (!isEmail(email)) e.email = t('auth.emailInvalid');
     else if (email.length > REGISTER_LIMITS.email) e.email = t('auth.errors.EMAIL_TOO_LONG');

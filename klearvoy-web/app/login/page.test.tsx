@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoginPage from './page';
 
@@ -33,6 +33,21 @@ vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 // 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
 vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
 
+/**
+ * jsdom 的 `type=email` 会在 value setter 里剥掉两端空白，键盘输入进不了空格。
+ * 真实浏览器粘贴时常把空格留在 onChange 里。直接走页面的 onChange，
+ * 让校验看到的是原文。
+ */
+async function setEmailRaw(input: HTMLElement, value: string) {
+  const key = Object.keys(input).find((k) => k.startsWith('__reactProps$'));
+  if (!key) throw new Error('email input has no react props');
+  const props = (input as unknown as Record<string, { onChange: (e: { target: { name: string; value: string } }) => void } | undefined>)[key];
+  if (!props) throw new Error('email input has no onChange');
+  await act(async () => {
+    props.onChange({ target: { name: 'email', value } });
+  });
+}
+
 describe('LoginPage 表单校验', () => {
   afterEach(() => {
     cleanup();
@@ -63,6 +78,34 @@ describe('LoginPage 表单校验', () => {
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.emailInvalid');
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱两端空白仍合法，提交时去掉空白', async () => {
+    loginApiMock.mockResolvedValue({
+      success: true,
+      data: { accessToken: 'tok', user: { id: 1, email: 'user@example.com', name: 'User', role: 'USER' } },
+    });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await setEmailRaw(emailInput(), '  user@example.com  ');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(loginApiMock).toHaveBeenCalledTimes(1));
+    expect(loginApiMock).toHaveBeenCalledWith({ email: 'user@example.com', password: 'secret' });
+  });
+
+  it('邮箱全空白 → emailRequired，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await setEmailRaw(emailInput(), '   ');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailRequired');
     expect(loginApiMock).not.toHaveBeenCalled();
   });
 

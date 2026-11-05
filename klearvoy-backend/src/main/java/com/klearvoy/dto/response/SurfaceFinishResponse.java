@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.SurfaceFinish;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -17,6 +18,8 @@ import java.util.Map;
  *
  * <p><b>可空性只看 DDL</b>：{@code id}/{@code code}/{@code sortOrder}/{@code version} 都是 NOT NULL；
  * {@code translations} 恒为对象。
+ * {@code version} 另加 {@code NON_NULL}：公开 {@code GET /api/surface-finishes} 置 null 后键消失；
+ * 管理端 {@code /admin/list} 有值时仍序列化。
  */
 @Data
 @NoArgsConstructor
@@ -31,7 +34,11 @@ public class SurfaceFinishResponse {
     /** 展示顺序。NOT NULL。 */
     private Integer sortOrder;
 
-    /** 乐观锁版本号：后台更新时必须原样回传。NOT NULL。 */
+    /**
+     * 乐观锁版本号：后台更新时必须原样回传。库内 NOT NULL，故不标可空。
+     * 公开字典读置 null 后因 {@code NON_NULL} 不出现在 JSON。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /** 多语言名称：键为语言码，值为该语言的条目。恒为对象。 */
