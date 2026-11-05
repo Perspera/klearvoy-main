@@ -84,6 +84,17 @@ export default function DownloadClient() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [previewVideo]);
 
+  // 打开期间锁定背景滚动（与 EmailCaptureModal / AdminDialog 同一口径）。
+  // 保存原值再还原：别直接写回 ''，那会把别的组件设过的 overflow 抹掉。
+  useEffect(() => {
+    if (!previewVideo) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [previewVideo]);
+
   const handleDownload = useCallback((item: DownloadItem) => {
     if (item.isVideo || !item.fileUrl) return;
     setEmailCapture({ name: t(item.titleKey), url: item.fileUrl });
