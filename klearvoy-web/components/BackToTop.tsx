@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowUp } from '@/components/icons';
 
 export default function BackToTop() {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export default function BackToTop() {
   return (
     <button
       onClick={scrollToTop}
-      aria-label="Back to top"
+      aria-label={t('a11y.backToTop')}
       className={`fixed bottom-8 end-8 z-40 w-12 h-12 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:bg-zinc-800 transition-all duration-300 cursor-pointer ${
         // `invisible`（visibility:hidden）不只是视觉隐藏——它会把按钮移出 Tab 序列。
         // 此前只有 opacity-0 + pointer-events-none：鼠标点不到，但键盘 Tab 仍会停在这个

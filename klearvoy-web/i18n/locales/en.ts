@@ -186,6 +186,7 @@ export default {
   },
   a11y: {
     skipToContent: 'Skip to content',
+    backToTop: 'Back to top',
   },
   home: {
     seriesCount: '{{total}} models',
