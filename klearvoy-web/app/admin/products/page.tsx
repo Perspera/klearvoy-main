@@ -16,8 +16,8 @@ import { adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
 import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 40] as const;
-/** 状态计数一次最多拉这么多。超过则不把本页数量说成全库。 */
-const STATUS_SAMPLE = 200;
+/** 状态计数一次最多拉这么多，对齐接口单页上限。超过 500 仍不是全库，不把本页数量说成全库。 */
+const STATUS_SAMPLE = 500;
 const PRESS_MS = 450;
 
 const STATUS_PUBLISHED = '正常';
