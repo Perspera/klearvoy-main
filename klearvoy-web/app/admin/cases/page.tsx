@@ -27,7 +27,7 @@ import {
   validate as validateCase,
   type CaseForm,
 } from '@/lib/case-form-mapping';
-import { adminTextSecondary } from '@/lib/admin-theme';
+import { adminDangerText, adminTextSecondary } from '@/lib/admin-theme';
 import { Pencil, Photo, Trash } from '@/components/icons';
 import type { CaseItem } from '@/lib/contract';
 
@@ -58,6 +58,8 @@ const SECTOR_LABELS: Record<string, string> = {
 /** 案例只有 `zh` 标题必填（后端 `validateForCreate` 只校验 zh）。 */
 const REQUIRED_LANGS = ['zh'] as const;
 const PAGE_SIZE = 20;
+/** 与 CaseRequest 的 @Size(max = 500) 一致。列是 varchar(500)。 */
+const COVER_MAX = 500;
 
 export default function AdminCases() {
   const narrow = useAdminNarrow();
@@ -140,7 +142,8 @@ export default function AdminCases() {
   const handleSave = async () => {
     if (!editing || saving) return;
     const errs = validateCase(editing.translations);
-    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+    // maxLength 拦不住绕过属性写入的超长封面。超限只留在字段下，不打接口。
+    if (Object.keys(errs).length > 0 || editing.image.length > COVER_MAX) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
     setDialogError('');
@@ -195,6 +198,7 @@ export default function AdminCases() {
 
   const fieldLabel = 'mb-1 block text-xs';
   const sm = { color: 'var(--muted)' };
+  const coverTooLong = (editing?.image.length ?? 0) > COVER_MAX;
 
   const renderActions = (c: CaseItem) => (
     showDeleted ? (
@@ -363,8 +367,10 @@ export default function AdminCases() {
               </select>
             </div>
             <div>
-              <label className={fieldLabel} style={sm}>封面图URL</label>
-              <input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="admin-input text-sm" />
+              <label htmlFor="case-cover" className={fieldLabel} style={sm}>封面图URL</label>
+              <input id="case-cover" value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} maxLength={COVER_MAX} aria-invalid={coverTooLong || undefined} aria-describedby={coverTooLong ? 'case-cover-hint case-cover-error' : 'case-cover-hint'} className="admin-input text-sm" />
+              <p id="case-cover-hint" className="mt-1 text-xs" style={sm}>最多 500 字</p>
+              {coverTooLong && <p id="case-cover-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>图片地址不能超过 500 字</p>}
             </div>
             <div>
               <label className={fieldLabel} style={sm}>状态</label>
