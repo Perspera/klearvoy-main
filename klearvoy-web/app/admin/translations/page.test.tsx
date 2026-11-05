@@ -328,6 +328,98 @@ describe('翻译管理页', () => {
     expect(await screen.findByText(/配置文件当前不可写/)).toBeTruthy();
   });
 
+  it('API Key、模型、Base URL 的 maxLength 与后端上限一致，标签指向输入框', async () => {
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    const apiKey = (await screen.findByLabelText(/API Key/)) as HTMLInputElement;
+    const model = screen.getByLabelText('模型') as HTMLInputElement;
+    const baseUrl = screen.getByLabelText(/Base URL/) as HTMLInputElement;
+
+    expect(apiKey.maxLength).toBe(512);
+    expect(model.maxLength).toBe(100);
+    expect(baseUrl.maxLength).toBe(300);
+    expect(apiKey.id).toBe('translation-api-key');
+    expect(model.id).toBe('translation-model');
+    expect(baseUrl.id).toBe('translation-base-url');
+    expect(document.querySelector('label[for="translation-api-key"]')).toBeTruthy();
+    expect(document.querySelector('label[for="translation-model"]')).toBeTruthy();
+    expect(document.querySelector('label[for="translation-base-url"]')).toBeTruthy();
+  });
+
+  it('已保存的超长模型和 Base URL 原样留在框里并报错，点保存不提交', async () => {
+    const model = 'm'.repeat(101);
+    const baseUrl = `https://example.com/${'a'.repeat(290)}`;
+    expect(baseUrl.length).toBeGreaterThan(300);
+    getTranslationConfigMock.mockResolvedValue({
+      success: true,
+      data: { ...CONFIG_ENABLED, model, baseUrl },
+    });
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    const modelInput = (await screen.findByLabelText('模型')) as HTMLInputElement;
+    const baseUrlInput = screen.getByLabelText(/Base URL/) as HTMLInputElement;
+    expect(modelInput.value).toBe(model);
+    expect(baseUrlInput.value).toBe(baseUrl);
+    expect(modelInput.getAttribute('aria-invalid')).toBe('true');
+    expect(baseUrlInput.getAttribute('aria-invalid')).toBe('true');
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts.map((node) => node.textContent)).toEqual([
+      '模型名过长（上限 100 字符）',
+      'baseUrl 过长（上限 300 字符）',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+    expect(updateTranslationConfigMock).not.toHaveBeenCalled();
+    expect(modelInput.value).toBe(model);
+    expect(baseUrlInput.value).toBe(baseUrl);
+  });
+
+  it('绕过 maxLength 的超长 API key、模型、Base URL 留在框里，且不提交', async () => {
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+
+    const apiKey = (await screen.findByLabelText(/API Key/)) as HTMLInputElement;
+    const model = screen.getByLabelText('模型') as HTMLInputElement;
+    const baseUrl = screen.getByLabelText(/Base URL/) as HTMLInputElement;
+    apiKey.removeAttribute('maxlength');
+    model.removeAttribute('maxlength');
+    baseUrl.removeAttribute('maxlength');
+
+    const key = 'k'.repeat(513);
+    const modelValue = 'm'.repeat(101);
+    const url = 'u'.repeat(301);
+    fireEvent.change(apiKey, { target: { value: key } });
+    fireEvent.change(model, { target: { value: modelValue } });
+    fireEvent.change(baseUrl, { target: { value: url } });
+
+    expect(apiKey.value).toBe(key);
+    expect(model.value).toBe(modelValue);
+    expect(baseUrl.value).toBe(url);
+    expect(screen.getByText('API key 过长（513 字符，上限 512）')).toBeTruthy();
+    expect(screen.getByText('模型名过长（上限 100 字符）')).toBeTruthy();
+    expect(screen.getByText('baseUrl 过长（上限 300 字符）')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+    expect(updateTranslationConfigMock).not.toHaveBeenCalled();
+    expect(apiKey.value).toBe(key);
+    expect(model.value).toBe(modelValue);
+    expect(baseUrl.value).toBe(url);
+  });
+
+  it('恰好达到上限的模型可以保存', async () => {
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
+    const model = 'm'.repeat(100);
+    fireEvent.change(await screen.findByLabelText('模型'), { target: { value: model } });
+
+    expect(screen.queryByText(/模型名过长/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+    await waitFor(() => expect(updateTranslationConfigMock).toHaveBeenCalled());
+    expect(updateTranslationConfigMock.mock.calls[0]?.[0]).toMatchObject({ model });
+  });
+
   // ───────────── 列表必须按 totalElements 翻页（约 209 条产品，单页 200 会丢掉尾部） ─────────────
 
   it('产品第一页 200 条且 totalElements=209 时请求第二页，并把第二页的 id 列出来', async () => {
