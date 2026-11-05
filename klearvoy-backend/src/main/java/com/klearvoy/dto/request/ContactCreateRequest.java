@@ -39,8 +39,12 @@ public class ContactCreateRequest {
     /**
      * 蜜罐字段（OP-50）。正常访客看不到它（前端用绝对定位移出视口 + tabindex=-1 + autocomplete=off），
      * 但批量脚本会把页面上所有 input 都填上。非空即视为机器人提交，服务端静默丢弃、不落库。
+     *
+     * <p>故意不加 {@code @Size}。超长若先被 Bean Validation 打成 400，
+     * {@code GlobalExceptionHandler} 会把字段名 {@code website} 放进 {@code data}，
+     * 机器人就能把它和 201 受理体区分开，并学到这个字段的名字。任意非空（含超过 200）
+     * 都走蜜罐分支。长度交给既有请求体上限和联系表单限流（5 次/分）。
      */
-    @Size(max = 200, message = "字段过长")
     private String website;
 
     /**
