@@ -45,6 +45,9 @@ public class FileService {
     private static final long MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
     private static final long MAX_DOC_SIZE = 50 * 1024 * 1024; // 50MB
 
+    /** {@code files.original_name} 是 varchar(500)。浏览器文件框限制不了文件名长度。 */
+    private static final int MAX_ORIGINAL_NAME_LENGTH = 500;
+
     /**
      * 读取文件头的字节数。16 字节足以覆盖本类登记的全部签名
      * （最长的是 WMV 的 ASF GUID，恰好 16 字节）。
@@ -362,6 +365,11 @@ public class FileService {
     private void validateFileMeta(String originalName, Long fileSize, String businessType) {
         if (originalName == null || originalName.trim().isEmpty()) {
             throw new BusinessException("文件名不能为空");
+        }
+        // 超长要在魔数校验之前拒绝。否则合法后缀和体积会放行，写 original_name 时
+        // 撞上 varchar(500)，对外只剩笼统的数据冲突。
+        if (originalName.length() > MAX_ORIGINAL_NAME_LENGTH) {
+            throw new BusinessException("文件名不能超过 " + MAX_ORIGINAL_NAME_LENGTH + " 字");
         }
         if (businessType == null || businessType.isBlank()) {
             throw new BusinessException("业务类型不能为空");
