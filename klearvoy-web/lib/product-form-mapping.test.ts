@@ -16,6 +16,7 @@ import {
   toForm,
   toPayload,
   validate,
+  validateInstallMethodCodes,
   validateVariants,
   type ProductForm,
   type ProductVariantFormRow,
@@ -159,6 +160,21 @@ describe('product-form-mapping · T05 新维度', () => {
       'variants.0.sizeText': expect.any(String),
     });
     expect(validateVariants([emptyVariantRow()])).toEqual({});
+  });
+
+  it('validateInstallMethodCodes：产品级与变体共用同一句失效文案；空变体是沿用，不算失效', () => {
+    const rows = [
+      variant({ sizeText: '2.4M', installMethodCode: '' }),
+      variant({ sizeText: '3M', installMethodCode: 'GONE' }),
+    ];
+    const errors = validateInstallMethodCodes('OLD', rows, ['LM', 'SM']);
+    expect(errors.installationMethod).toBe('安装方式「OLD」已失效，请重新选择');
+    expect(errors['variants.1.installMethodCode']).toBe('安装方式「GONE」已失效，请重新选择');
+    expect(errors['variants.0.installMethodCode']).toBeUndefined();
+    expect(validateInstallMethodCodes('LM', rows, ['LM'])).toEqual({
+      'variants.1.installMethodCode': '安装方式「GONE」已失效，请重新选择',
+    });
+    expect(validateInstallMethodCodes('  ', [emptyVariantRow()], ['LM'])).toEqual({});
   });
 
   it('validateVariants：勾了多个默认变体 → 报错', () => {

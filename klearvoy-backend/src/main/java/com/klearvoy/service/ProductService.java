@@ -431,13 +431,30 @@ public class ProductService {
         }
     }
 
-    /** 变体里的安装方式代码必须是已存在的字典项（与材质/表面处理同一口径）。 */
+    /**
+     * 变体里的安装方式代码必须是已存在的字典项（与材质/表面处理同一口径）。
+     * 空白 = 沿用产品级安装方式，不在这里查字典。
+     */
     private void validateInstallMethodCodes(List<ProductVariantRequest> items) {
         for (ProductVariantRequest item : items) {
-            String code = blankToNull(item.getInstallMethodCode());
-            if (code != null && installationMethodRepository.findByCode(code).isEmpty()) {
-                throw new ResourceNotFoundException("安装方式", "code", code);
-            }
+            requireKnownInstallationMethod(item.getInstallMethodCode());
+        }
+    }
+
+    /**
+     * 产品级 {@code installationMethod} 与变体 {@code installMethodCode} 共用这一条：
+     * 非空 code 必须在 {@code installation_methods} 里。两处分开写会让产品列收下字典里没有的值，
+     * 详情用代码本身冒充名称，筛选下拉里又选不中。
+     *
+     * <p>空白直接返回——变体可空（沿用产品级）；产品级必填由 {@code @NotBlank} 挡住。
+     */
+    private void requireKnownInstallationMethod(String raw) {
+        String code = blankToNull(raw);
+        if (code == null) {
+            return;
+        }
+        if (installationMethodRepository.findByCode(code).isEmpty()) {
+            throw new ResourceNotFoundException("安装方式", "code", code);
         }
     }
 
@@ -470,10 +487,13 @@ public class ProductService {
 
         Series series = seriesRepository.findById(request.getSeriesId())
                 .orElseThrow(() -> new ResourceNotFoundException("系列", "id", request.getSeriesId()));
+        // 与变体 installMethodCode 同一条字典校验。放在系列查找之后：缺系列的请求仍先报系列不存在。
+        String installationMethod = blankToNull(request.getInstallationMethod());
+        requireKnownInstallationMethod(installationMethod);
 
         Product product = new Product();
         product.setCompanyCode(request.getCompanyCode());
-        product.setInstallationMethod(request.getInstallationMethod());
+        product.setInstallationMethod(installationMethod);
         // 遗留列 NOT NULL，删列草稿未进 migration，这里必须继续写；不再存任何材质码——唯一事实源是 product_materials。
         // replaceMaterials 会在下面按 request.getMaterialCodes() 建关联行。
         product.setMaterial("");
@@ -638,7 +658,10 @@ public class ProductService {
         validateForUpdate(request.getTranslations());
 
         if (request.getInstallationMethod() != null) {
-            product.setInstallationMethod(request.getInstallationMethod());
+            // 与创建、与变体 installMethodCode 同一条字典校验。空白仍写成空串（列 NOT NULL）。
+            String installationMethod = blankToNull(request.getInstallationMethod());
+            requireKnownInstallationMethod(installationMethod);
+            product.setInstallationMethod(installationMethod == null ? "" : installationMethod);
         }
         // 单值 material 不写遗留列（该列继续由 replaceMaterials 写成空串）。
         // 只填必填下拉、materialCodes 为空时，materialCodesForWrite 会把这个 code 并进关联表。
