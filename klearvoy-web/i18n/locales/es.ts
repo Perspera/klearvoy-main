@@ -15,6 +15,7 @@ export default {
     logout: 'Cerrar Sesión',
     admin: 'Admin',
     welcome: 'Bienvenido, {{name}}',
+    toggleMenu: 'Alternar menú',
   },
   auth: {
     showPassword: "Mostrar",
