@@ -1,6 +1,7 @@
 package com.klearvoy.exception;
 
 import com.klearvoy.common.ErrorCode;
+import com.klearvoy.common.RegistrationReview;
 import com.klearvoy.dto.response.ApiResponse;
 import com.klearvoy.dto.response.RegistrationAck;
 import io.jsonwebtoken.ExpiredJwtException;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,6 +40,28 @@ import java.util.regex.Pattern;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /**
+     * 注册唯一键漏网时，用它读当前审核开关。
+     *
+     * <p>可以为空：切片测试（例如 {@code @WebMvcTest}）不装这个 bean，单元测试也直接
+     * {@code new} 本类。没有开关、请求上也没有快照时按需审核。完整应用里这个 bean 存在，
+     * 漏网路径与服务层读到的是同一次解析。请求上若已有服务层盖的快照，优先用快照。
+     */
+    private final RegistrationReview registrationReview;
+
+    public GlobalExceptionHandler() {
+        this(null);
+    }
+
+    /**
+     * {@code required = false}：切片测试没有 {@link RegistrationReview} 时仍能起来。
+     * 完整上下文里这个 bean 在，会注入进来。
+     */
+    @Autowired
+    public GlobalExceptionHandler(@Autowired(required = false) RegistrationReview registrationReview) {
+        this.registrationReview = registrationReview;
+    }
 
     // ==================== 4xx — Client Errors ====================
 
@@ -360,8 +384,13 @@ public class GlobalExceptionHandler {
             if (isAuthRegister(request)) {
                 log.warn("注册邮箱唯一键冲突，按统一成功响应返回，避免邮箱枚举 [{} {}]",
                         request.getMethod(), request.getRequestURI());
+                // pendingReview 与服务层同一快照：漏网这一支若再查一次开关，
+                // 中途改设置会让并发的两份受理体形状不一样。
+                Boolean lookedUp = registrationReview == null ? null : registrationReview.pendingReview();
+                boolean pending = RegistrationAck.pendingReview(request, lookedUp);
                 return ResponseEntity.status(HttpStatus.CREATED)
-                        .body(ApiResponse.<Object>success(RegistrationAck.MESSAGE, RegistrationAck.user()));
+                        .body(ApiResponse.<Object>success(
+                                RegistrationAck.MESSAGE, RegistrationAck.user(pending)));
             }
             log.warn("users.email 唯一键冲突（非注册接口）[{} {}]",
                     request.getMethod(), request.getRequestURI());

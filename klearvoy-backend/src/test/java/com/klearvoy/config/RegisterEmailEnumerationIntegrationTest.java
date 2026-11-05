@@ -37,8 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 公开注册不能用状态码、错误码或成功文案告诉调用方这个邮箱是否已经注册。
  *
  * <p>已存在的账号走真实库：响应必须和全新邮箱的成功注册一致，库里的口令、姓名、公司
- * 和启用状态保持原样，也不下发登录 Cookie。审核关闭时新用户仍会直接启用，但响应里
- * 不能带出可登录的用户资料。
+ * 和启用状态保持原样，也不下发登录 Cookie。审核关闭时新用户仍会直接启用。响应里的
+ * {@code enabled} 仍是遮罩；{@code pendingReview} 只带回当时的开关，两条邮箱路径相同。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -91,6 +91,7 @@ class RegisterEmailEnumerationIntegrationTest {
         assertAccepted(fresh);
         assertAccepted(collision);
         assertSameAcceptance(fresh, collision);
+        assertEquals(Boolean.TRUE, data(fresh).get("pendingReview"), bodyOf(fresh));
         assertFalse(String.valueOf(collision.getBody()).contains(STORED_NAME), bodyOf(collision));
         assertFalse(String.valueOf(collision.getBody()).contains(STORED_COMPANY), bodyOf(collision));
         assertFalse(String.valueOf(collision.getBody()).contains("EMAIL_ALREADY_EXISTS"), bodyOf(collision));
@@ -122,7 +123,7 @@ class RegisterEmailEnumerationIntegrationTest {
     }
 
     @Test
-    @DisplayName("审核关闭：新用户可登录，但响应仍与已存在邮箱同一遮罩，且不覆盖旧口令")
+    @DisplayName("审核关闭：新用户可登录；两条路的 pendingReview 都是 false，且不覆盖旧口令")
     void approvalOffStillHidesWhetherEmailExists() {
         setApproval("false");
         try {
@@ -136,6 +137,8 @@ class RegisterEmailEnumerationIntegrationTest {
             assertSameAcceptance(fresh, collision);
             assertAccepted(fresh);
             assertEquals(Boolean.FALSE, data(fresh).get("enabled"), bodyOf(fresh));
+            assertEquals(Boolean.FALSE, data(fresh).get("pendingReview"), bodyOf(fresh));
+            assertEquals(Boolean.FALSE, data(collision).get("pendingReview"), bodyOf(collision));
             assertNull(data(fresh).get("id"), bodyOf(fresh));
 
             User created = userRepository.findByEmail(freshEmail).orElseThrow();
@@ -204,6 +207,7 @@ class RegisterEmailEnumerationIntegrationTest {
             assertAccepted(a);
             assertAccepted(b);
             assertSameAcceptance(a, b);
+            assertEquals(Boolean.TRUE, data(a).get("pendingReview"), bodyOf(a));
             List<User> rows = userRepository.findAll().stream()
                     .filter(u -> email.equals(u.getEmail()))
                     .toList();

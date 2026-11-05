@@ -4,6 +4,7 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RegisterPage from './page';
+import zh from '@/i18n/locales/zh';
 
 /**
  * 注册表单的组件级校验测试（OP-56 遗留）。
@@ -182,7 +183,13 @@ describe('RegisterPage 表单校验', () => {
     );
   });
 
-  it('接口成功 → 展示待审核说明，不把邮箱已注册当成失败', async () => {
+  it('中文：审核关闭的成功文案允许直接登录，不再写成必定待审核', () => {
+    expect(zh.auth.readyNotice).toContain('现在即可登录');
+    expect(zh.auth.readyNotice).not.toContain('1 个工作日');
+    expect(zh.auth.readyTitle).toBe('可以登录了');
+  });
+
+  it('接口成功且未带 pendingReview → 仍展示待审核说明', async () => {
     registerApiMock.mockResolvedValue({ success: true, message: '注册成功' });
     const user = userEvent.setup();
     render(<RegisterPage />);
@@ -199,5 +206,49 @@ describe('RegisterPage 表单校验', () => {
     expect(screen.getByText('auth.approvalNotice')).toBeTruthy();
     expect(screen.queryByText('auth.errors.EMAIL_ALREADY_EXISTS')).toBeNull();
     expect(screen.queryByRole('button', { name: 'auth.registerButton' })).toBeNull();
+  });
+
+  it('pendingReview=false → 展示可直接登录，不再写待审核', async () => {
+    registerApiMock.mockResolvedValue({
+      success: true,
+      message: '注册成功',
+      data: { pendingReview: false, enabled: false, role: 'USER' },
+    });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByText('auth.readyTitle')).toBeTruthy());
+    expect(screen.getByText('auth.readyMessage')).toBeTruthy();
+    expect(screen.getByText('auth.readyNotice')).toBeTruthy();
+    expect(screen.queryByText('auth.approvalNotice')).toBeNull();
+    expect(screen.queryByText('auth.approvalTitle')).toBeNull();
+  });
+
+  it('pendingReview=true → 仍展示待审核，不因为 enabled=false 以外的字段改口', async () => {
+    registerApiMock.mockResolvedValue({
+      success: true,
+      message: '注册成功',
+      data: { pendingReview: true, enabled: false, role: 'USER' },
+    });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByText('auth.approvalTitle')).toBeTruthy());
+    expect(screen.getByText('auth.approvalNotice')).toBeTruthy();
+    expect(screen.queryByText('auth.readyNotice')).toBeNull();
   });
 });
