@@ -21,7 +21,8 @@ import java.util.List;
  * </ul>
  *
  * <p><b>归一化在服务层做</b>：空白 {@code search}、空集合、{@code "all"} 都会被归一成 {@code null}
- * （= 该维度不生效），避免"当成一个字面量去匹配"。
+ * （= 该维度不生效），避免"当成一个字面量去匹配"。关键字长度、每个多值参数的个数和单个 code
+ * 的长度有上限，超限 400（{@link com.klearvoy.common.ProductQueryLimits}）。
  */
 @Data
 @NoArgsConstructor

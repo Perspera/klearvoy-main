@@ -1,6 +1,7 @@
 package com.klearvoy.service;
 
 import com.klearvoy.common.LikePattern;
+import com.klearvoy.common.ProductQueryLimits;
 import com.klearvoy.common.ProductSearchScope;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.StableSort;
@@ -30,6 +31,7 @@ import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
 import com.klearvoy.entity.SurfaceFinishTranslation;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductFinishRepository;
@@ -57,6 +59,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -521,6 +524,7 @@ public class ProductQueryService {
      * </ul>
      */
     public Page<ProductResponse> searchProducts(String keyword, Pageable pageable, ProductSearchScope scope) {
+        rejectOversizedKeyword(keyword);
         String escaped = LikePattern.escape(keyword);
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.searchByKeywordIncludingDrafts(escaped, pageable)
@@ -535,6 +539,7 @@ public class ProductQueryService {
      */
     public Page<ProductResponse> searchProducts(String keyword, String material, Long seriesId,
                                                 Pageable pageable, ProductSearchScope scope) {
+        rejectOversizedKeyword(keyword);
         String escaped = (keyword == null || keyword.isBlank()) ? null : LikePattern.escape(keyword);
         String materialFilter = (material == null || material.isEmpty() || "all".equals(material)) ? null : material;
         Page<Product> page = scope == ProductSearchScope.ADMIN
@@ -547,6 +552,7 @@ public class ProductQueryService {
      * **多维筛选**（T03）：类目 / 风格系列 / 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间
      * 七个维度可同时生效（AND）。归一化（空白 search、空集合、"all"）后交给
      * {@code ProductRepository#searchByMultiFilters*}（EXISTS 子查询，分页留在 DB）。
+     * 关键字与每个多值参数有上限，超限 400，见 {@link ProductQueryLimits}。
      *
      * <p>公开端传 {@link ProductSearchScope#PUBLIC}（只命中 reviewed），管理端传
      * {@link ProductSearchScope#ADMIN}（含 draft）。
@@ -554,9 +560,9 @@ public class ProductQueryService {
     public Page<ProductResponse> searchProducts(ProductMultiFilterRequest filter, Pageable pageable,
                                                 ProductSearchScope scope) {
         String search = normalizeSearch(filter.getSearch());
-        List<String> materialCodes = normalizeCodes(filter.getMaterialCodes());
-        List<String> finishCodes = normalizeCodes(filter.getFinishCodes());
-        List<String> installCodes = normalizeCodes(filter.getInstallCodes());
+        List<String> materialCodes = normalizeCodes(filter.getMaterialCodes(), "materialCodes");
+        List<String> finishCodes = normalizeCodes(filter.getFinishCodes(), "finishCodes");
+        List<String> installCodes = normalizeCodes(filter.getInstallCodes(), "installCodes");
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.searchByMultiFiltersIncludingDrafts(search, filter.getCategoryId(),
                         filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
@@ -567,22 +573,44 @@ public class ProductQueryService {
         return toResponsePage(page);
     }
 
+    /** 原始长度超限即 400。空白关键字在各入口仍按原口径处理（专用查询保留、组合/多维视为没有 search）。 */
+    private static void rejectOversizedKeyword(String keyword) {
+        if (keyword != null && keyword.length() > ProductQueryLimits.MAX_SEARCH_LENGTH) {
+            throw new BusinessException(
+                    "搜索关键字不能超过 " + ProductQueryLimits.MAX_SEARCH_LENGTH + " 个字符");
+        }
+    }
+
     private static String normalizeSearch(String keyword) {
+        rejectOversizedKeyword(keyword);
         return (keyword == null || keyword.isBlank()) ? null : LikePattern.escape(keyword.trim());
     }
 
-    /** 归一化多值 code：去空白、丢弃空串与 "all"；结果为空返回 null（= 该维度不生效）。 */
-    private static List<String> normalizeCodes(List<String> codes) {
+    /**
+     * 归一化多值 code：去空白、丢弃空串与 {@code "all"}、去重。结果为空返回 null（= 该维度不生效）。
+     * 去重后的个数、以及单个 code 的长度都有上限，超限 400——上限之前这条 {@code IN} 列表不封顶。
+     */
+    private static List<String> normalizeCodes(List<String> codes, String paramName) {
         if (codes == null || codes.isEmpty()) {
             return null;
         }
-        List<String> cleaned = codes.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(s -> !s.isEmpty() && !"all".equals(s))
-                .distinct()
-                .toList();
-        return cleaned.isEmpty() ? null : cleaned;
+        LinkedHashSet<String> cleaned = new LinkedHashSet<>();
+        for (String raw : codes) {
+            if (!ProductQueryLimits.isEffectiveCode(raw)) {
+                continue;
+            }
+            String code = raw.trim();
+            if (code.length() > ProductQueryLimits.MAX_FILTER_CODE_LENGTH) {
+                throw new BusinessException(paramName + " 单项不能超过 "
+                        + ProductQueryLimits.MAX_FILTER_CODE_LENGTH + " 个字符");
+            }
+            cleaned.add(code);
+            if (cleaned.size() > ProductQueryLimits.MAX_FILTER_CODES) {
+                throw new BusinessException(paramName + " 不能超过 "
+                        + ProductQueryLimits.MAX_FILTER_CODES + " 个");
+            }
+        }
+        return cleaned.isEmpty() ? null : List.copyOf(cleaned);
     }
 
     /**
