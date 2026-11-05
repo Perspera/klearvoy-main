@@ -33,6 +33,8 @@ vi.mock('next/link', () => ({
 const {
   getTranslationProvidersMock,
   getAdminProductsMock,
+  getNewsMock,
+  getCasesMock,
   generateTranslationsMock,
   getTranslationConfigMock,
   updateTranslationConfigMock,
@@ -40,6 +42,8 @@ const {
 } = vi.hoisted(() => ({
   getTranslationProvidersMock: vi.fn(),
   getAdminProductsMock: vi.fn(),
+  getNewsMock: vi.fn(),
+  getCasesMock: vi.fn(),
   generateTranslationsMock: vi.fn(),
   getTranslationConfigMock: vi.fn(),
   updateTranslationConfigMock: vi.fn(),
@@ -66,13 +70,50 @@ vi.mock('@/lib/api', () => {
       testTranslationConfig: testTranslationConfigMock,
       getAdminProducts: getAdminProductsMock,
       getSeriesAdmin: vi.fn(),
-      getNews: vi.fn(),
-      getCases: vi.fn(),
+      getNews: getNewsMock,
+      getCases: getCasesMock,
       generateTranslations: generateTranslationsMock,
       reviewTranslation: vi.fn(),
     },
   };
 });
+
+/** 翻译列表当前的单页大小。必须 ≤ 后端 QueryGuard.MAX_SIZE（500）。 */
+const TRANSLATION_LIST_PAGE_SIZE = 200;
+
+type ListKind = 'product' | 'news' | 'case';
+
+/** 一页夹具：产品用 name，新闻/案例用 title，和页面的展示字段一致。 */
+function listRow(kind: ListKind, id: number) {
+  if (kind === 'product') {
+    return { id, translations: { zh: { name: `产品${id}`, reviewStatus: 'reviewed' } } };
+  }
+  const noun = kind === 'news' ? '新闻' : '案例';
+  return { id, translations: { zh: { title: `${noun}${id}`, reviewStatus: 'reviewed' } } };
+}
+
+/**
+ * 按页号回放分页响应。
+ *
+ * 第一页最多 `TRANSLATION_LIST_PAGE_SIZE` 条；`totalElements` 更大时余下的 id 放在第二页。
+ * 单页场景（`totalElements` ≤ 页大小）只应打到 page=0。
+ */
+function mockPagedList(
+  mock: ReturnType<typeof vi.fn>,
+  kind: ListKind,
+  totalElements: number,
+) {
+  mock.mockImplementation((page: number) => {
+    const start = page * TRANSLATION_LIST_PAGE_SIZE;
+    const count = Math.max(0, Math.min(TRANSLATION_LIST_PAGE_SIZE, totalElements - start));
+    const content = Array.from({ length: count }, (_, i) => listRow(kind, start + i + 1));
+    return Promise.resolve({ success: true, data: { content, totalElements } });
+  });
+}
+
+function requestedPages(mock: ReturnType<typeof vi.fn>): number[] {
+  return mock.mock.calls.map((call) => call[0] as number);
+}
 
 /** 一条产品：zh 已校对、ru 草稿、其余语言未填写。 */
 const PRODUCT_ROW = {
@@ -285,6 +326,73 @@ describe('翻译管理页', () => {
     fireEvent.click(await screen.findByRole('button', { name: '配置机翻' }));
 
     expect(await screen.findByText(/配置文件当前不可写/)).toBeTruthy();
+  });
+
+  // ───────────── 列表必须按 totalElements 翻页（约 209 条产品，单页 200 会丢掉尾部） ─────────────
+
+  it('产品第一页 200 条且 totalElements=209 时请求第二页，并把第二页的 id 列出来', async () => {
+    mockPagedList(getAdminProductsMock, 'product', 209);
+    render(<AdminTranslations />);
+
+    expect(await screen.findByText('产品209')).toBeTruthy();
+    expect(screen.getByText('产品201')).toBeTruthy();
+    expect(getAdminProductsMock).toHaveBeenCalledWith(0, 200);
+    expect(getAdminProductsMock).toHaveBeenCalledWith(1, 200);
+    expect(requestedPages(getAdminProductsMock)).not.toContain(2);
+    for (const call of getAdminProductsMock.mock.calls) {
+      expect(call[1]).toBeLessThanOrEqual(500);
+    }
+  });
+
+  it('产品一页已经覆盖 totalElements 时不再请求第二页', async () => {
+    mockPagedList(getAdminProductsMock, 'product', 200);
+    render(<AdminTranslations />);
+
+    expect(await screen.findByText('产品200')).toBeTruthy();
+    expect(getAdminProductsMock).toHaveBeenCalledWith(0, 200);
+    expect(requestedPages(getAdminProductsMock)).not.toContain(1);
+  });
+
+  it('新闻第一页 200 条且 totalElements=209 时请求第二页，并把第二页的 id 列出来', async () => {
+    mockPagedList(getNewsMock, 'news', 209);
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '新闻' }));
+
+    expect(await screen.findByText('新闻209')).toBeTruthy();
+    expect(getNewsMock).toHaveBeenCalledWith(0, 200);
+    expect(getNewsMock).toHaveBeenCalledWith(1, 200);
+    expect(requestedPages(getNewsMock)).not.toContain(2);
+  });
+
+  it('新闻一页已经覆盖 totalElements 时不再请求第二页', async () => {
+    mockPagedList(getNewsMock, 'news', 200);
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '新闻' }));
+
+    expect(await screen.findByText('新闻200')).toBeTruthy();
+    expect(getNewsMock).toHaveBeenCalledWith(0, 200);
+    expect(requestedPages(getNewsMock)).not.toContain(1);
+  });
+
+  it('案例第一页 200 条且 totalElements=209 时请求第二页，并把第二页的 id 列出来', async () => {
+    mockPagedList(getCasesMock, 'case', 209);
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '案例' }));
+
+    expect(await screen.findByText('案例209')).toBeTruthy();
+    expect(getCasesMock).toHaveBeenCalledWith(0, 200);
+    expect(getCasesMock).toHaveBeenCalledWith(1, 200);
+    expect(requestedPages(getCasesMock)).not.toContain(2);
+  });
+
+  it('案例一页已经覆盖 totalElements 时不再请求第二页', async () => {
+    mockPagedList(getCasesMock, 'case', 200);
+    render(<AdminTranslations />);
+    fireEvent.click(await screen.findByRole('button', { name: '案例' }));
+
+    expect(await screen.findByText('案例200')).toBeTruthy();
+    expect(getCasesMock).toHaveBeenCalledWith(0, 200);
+    expect(requestedPages(getCasesMock)).not.toContain(1);
   });
 
   it('mock provider → 显式警告「产出 [MOCK] 假译文，不能用于生产」', async () => {
