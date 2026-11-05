@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.Series;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -20,6 +21,9 @@ import java.util.Map;
  * <p>字段可空性只看 DDL：{@code id}/{@code slug}/{@code version} 在 {@code series} 表都是
  * NOT NULL，故均不标可空；{@code translations} 恒为对象（无译文时是 {@code {}}，不是 null），
  * 其**值** {@link SeriesTranslationResponse} 的可空性各自标注。
+ *
+ * <p>{@code version} 另加字段级 {@code NON_NULL}：公开 {@code GET /api/series} 由控制器置 null
+ * 后键不出现；管理端 {@code /admin/list} 有值时仍序列化。这是“键可能不存在”，不是列可空。
  */
 @Data
 @NoArgsConstructor
@@ -31,7 +35,11 @@ public class SeriesResponse {
     /** 语言无关的唯一键（V9 起 slug 是 series 的唯一键，NOT NULL）。 */
     private String slug;
 
-    /** 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传。 */
+    /**
+     * 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传。库内 NOT NULL，故不标可空。
+     * 公开读置 null 后因 {@code NON_NULL} 不出现在 JSON。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /**

@@ -8,6 +8,8 @@ import com.klearvoy.entity.CaseTranslation;
 import com.klearvoy.entity.NewsEntity;
 import com.klearvoy.entity.NewsTranslation;
 import com.klearvoy.entity.Product;
+import com.klearvoy.entity.ProductCategory;
+import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
@@ -16,7 +18,9 @@ import com.klearvoy.repository.CaseRepository;
 import com.klearvoy.repository.CaseTranslationRepository;
 import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
+import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
@@ -32,6 +36,8 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -102,6 +108,9 @@ class PublicContentIntegrationTest {
      */
     private static final String SHT_ONLY_TOKEN = "ZzShtOnlyToken";
     private static final String PUBLIC_VARIANT_SIZE = "120MM";
+    /** 挂到公开产品上的类目/风格，用来证明嵌套 version 被抹掉，而不是节点本身缺失。 */
+    private static final String PUBLIC_CATEGORY_CODE = "it-public-cat";
+    private static final String PUBLIC_STYLE_CODE = "it-public-style";
     private static final String SERIES_SLUG = "it-test-series";
     /** 系列译文种子：zh/en 标 reviewed（公开接口经 seriesTranslations 反规范化下发）。 */
     private static final String SERIES_NAME_CN = "IT 测试系列";
@@ -145,8 +154,11 @@ class PublicContentIntegrationTest {
 
     @Autowired private TestRestTemplate rest;
     @Autowired private ProductRepository productRepository;
+    @Autowired private ProductCategoryRepository categoryRepository;
+    @Autowired private ProductStyleRepository styleRepository;
     @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private ProductVariantRepository productVariantRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesTranslationRepository seriesTranslationRepository;
     @Autowired private NewsRepository newsRepository;
@@ -212,6 +224,7 @@ class PublicContentIntegrationTest {
         }
         productId = seeded.getId();
         ensurePublicVariant(productId);
+        ensurePublicTaxonomy(productId);
         // 名称/描述迁到翻译表：zh/en 标 reviewed（对外可见），另加一条 ru 草稿（机翻待校对，对外不可见）。
         ensureTranslation(productId, "zh", PRODUCT_NAME_CN, PRODUCT_DESCRIPTION_CN, ReviewStatus.REVIEWED);
         ensureTranslation(productId, "en", PRODUCT_NAME_EN, PRODUCT_DESCRIPTION_EN, ReviewStatus.REVIEWED);
@@ -517,6 +530,23 @@ class PublicContentIntegrationTest {
                 path + " 的对外规格必须保留：" + variant);
     }
 
+    /**
+     * 公开产品里的类目/风格仍在，但乐观锁 version 必须消失。
+     * 先确认节点和 code 在，避免 category/style 为 null 时 {@code has("version")} 假绿。
+     */
+    private static void assertPublicTaxonomyVersionsHidden(JsonNode product, String path) {
+        JsonNode category = product.path("category");
+        JsonNode style = product.path("style");
+        assertTrue(category.isObject() && PUBLIC_CATEGORY_CODE.equals(category.path("code").asText()),
+                path + " 应带回类目 " + PUBLIC_CATEGORY_CODE + "，否则 version 断言会假绿：" + product);
+        assertTrue(style.isObject() && PUBLIC_STYLE_CODE.equals(style.path("code").asText()),
+                path + " 应带回风格 " + PUBLIC_STYLE_CODE + "，否则 version 断言会假绿：" + product);
+        assertFalse(category.has("version"),
+                path + " 的类目不该带 version：" + category);
+        assertFalse(style.has("version"),
+                path + " 的风格不该带 version：" + style);
+    }
+
     private JsonNode findSeeded(JsonNode body) {
         JsonNode data = body.path("data");
         if (data.has("content")) {
@@ -558,6 +588,40 @@ class PublicContentIntegrationTest {
         variant.setIsDefault(true);
         variant.setNeedsReview(true);
         productVariantRepository.save(variant);
+    }
+
+    /**
+     * 给种子产品挂上类目和风格。读关联必须包在事务里，否则懒加载会在会话关闭后失败。
+     * 上下文复用时产品已存在，所以不能只在首次插入时赋值。
+     */
+    private void ensurePublicTaxonomy(Long pid) {
+        Long categoryId = categoryRepository.findByCode(PUBLIC_CATEGORY_CODE)
+                .map(ProductCategory::getId)
+                .orElseGet(() -> {
+                    ProductCategory category = new ProductCategory();
+                    category.setCode(PUBLIC_CATEGORY_CODE);
+                    category.setSortOrder(0);
+                    category.setVersion(0L);
+                    return categoryRepository.save(category).getId();
+                });
+        Long styleId = styleRepository.findByCode(PUBLIC_STYLE_CODE)
+                .map(ProductStyle::getId)
+                .orElseGet(() -> {
+                    ProductStyle style = new ProductStyle();
+                    style.setCode(PUBLIC_STYLE_CODE);
+                    style.setSortOrder(0);
+                    style.setVersion(0L);
+                    return styleRepository.save(style).getId();
+                });
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            Product product = productRepository.findById(pid).orElseThrow();
+            if (product.getCategory() == null || !categoryId.equals(product.getCategory().getId())) {
+                product.setCategory(categoryRepository.getReferenceById(categoryId));
+            }
+            if (product.getStyle() == null || !styleId.equals(product.getStyle().getId())) {
+                product.setStyle(styleRepository.getReferenceById(styleId));
+            }
+        });
     }
 
     private JsonNode getJson(String path) {
@@ -607,6 +671,7 @@ class PublicContentIntegrationTest {
                     "公开产品响应不该带内部字段 `" + internal + "`，实际响应：" + seeded);
         }
         assertPublicVariantShape(seeded, "/api/products");
+        assertPublicTaxonomyVersionsHidden(seeded, "/api/products");
         // 反证：对外字段确实在（否则"什么都不返回"也能通过上面那条）。
         assertTrue(seeded.has("companyCode") && seeded.has("seriesSlug"),
                 "对外字段（companyCode / seriesSlug）必须保留：" + seeded);
@@ -619,6 +684,7 @@ class PublicContentIntegrationTest {
         assertFalse(ok.path("data").has("status"), "详情接口同样必须脱敏：" + ok.path("data"));
         assertFalse(ok.path("data").has("shtModel"), "详情接口不得带回供应商型号：" + ok.path("data"));
         assertPublicVariantShape(ok.path("data"), "/api/products/{id}");
+        assertPublicTaxonomyVersionsHidden(ok.path("data"), "/api/products/{id}");
 
         ResponseEntity<String> missing = rest.getForEntity("/api/products/99999999", String.class);
         assertEquals(404, missing.getStatusCode().value(),
@@ -635,6 +701,7 @@ class PublicContentIntegrationTest {
             JsonNode product = findSeeded(getJson(path));
             assertFalse(product.has("shtModel"), path + " 不得带回供应商型号：" + product);
             assertPublicVariantShape(product, path);
+            assertPublicTaxonomyVersionsHidden(product, path);
         }
 
         JsonNode admin = adminJson("/api/products/admin/" + productId).path("data");
@@ -645,6 +712,10 @@ class PublicContentIntegrationTest {
         assertTrue(variant.path("needsReview").asBoolean(),
                 "管理端变体必须仍返回 needsReview：" + variant);
         assertTrue(variant.has("version"), "管理端变体必须仍返回 version：" + variant);
+        assertTrue(admin.path("category").path("version").isNumber(),
+                "管理端详情的类目必须仍返回 version：" + admin.path("category"));
+        assertTrue(admin.path("style").path("version").isNumber(),
+                "管理端详情的风格必须仍返回 version：" + admin.path("style"));
     }
 
     @Test

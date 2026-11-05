@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RegisterPage from './page';
 import zh from '@/i18n/locales/zh';
@@ -35,6 +35,17 @@ vi.mock('@/lib/api', () => ({ apiClient: { register: registerApiMock, login: vi.
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 // 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
 vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
+
+/** 见 login/page.test.tsx：jsdom 会剥掉 email 两端空白，这里直接走 onChange。 */
+async function setEmailRaw(input: HTMLElement, value: string) {
+  const key = Object.keys(input).find((k) => k.startsWith('__reactProps$'));
+  if (!key) throw new Error('email input has no react props');
+  const props = (input as unknown as Record<string, { onChange: (e: { target: { name: string; value: string } }) => void } | undefined>)[key];
+  if (!props) throw new Error('email input has no onChange');
+  await act(async () => {
+    props.onChange({ target: { name: 'email', value } });
+  });
+}
 
 describe('RegisterPage 表单校验', () => {
   afterEach(() => {
@@ -91,6 +102,21 @@ describe('RegisterPage 表单校验', () => {
     await user.click(submitBtn());
 
     expect(screen.getByRole('alert').textContent).toBe('auth.passwordMismatch');
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱全空白 → emailRequired，且不发起请求', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await setEmailRaw(emailInput(), '   ');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.emailRequired');
     expect(registerApiMock).not.toHaveBeenCalled();
   });
 
@@ -167,7 +193,7 @@ describe('RegisterPage 表单校验', () => {
 
     await user.type(nameInput(), ' John ');
     await user.type(companyInput(), ' Acme ');
-    await user.type(emailInput(), ' john@acme.com ');
+    await setEmailRaw(emailInput(), ' john@acme.com ');
     await user.type(passwordInput(), '123456789012');
     await user.type(confirmInput(), '123456789012');
     await user.click(submitBtn());
@@ -250,5 +276,78 @@ describe('RegisterPage 表单校验', () => {
     await waitFor(() => expect(screen.getByText('auth.approvalTitle')).toBeTruthy());
     expect(screen.getByText('auth.approvalNotice')).toBeTruthy();
     expect(screen.queryByText('auth.readyNotice')).toBeNull();
+  });
+
+  const phoneInput = () => screen.getByLabelText('contact.phoneLabel');
+  const countryInput = () => screen.getByLabelText('auth.country');
+  const positionInput = () => screen.getByLabelText('auth.position');
+
+  async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(nameInput(), 'John');
+    await user.type(companyInput(), 'Acme');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(passwordInput(), '123456789012');
+    await user.type(confirmInput(), '123456789012');
+  }
+
+  it('电话不设 maxLength；超过 20 位报错，不截断、不提交', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    expect(phoneInput().getAttribute('maxlength')).toBeNull();
+
+    await fillRequired(user);
+    await user.click(phoneInput());
+    await user.paste('1'.repeat(21));
+    await user.click(submitBtn());
+
+    expect(screen.getByText('auth.errors.PHONE_TOO_LONG')).toBeTruthy();
+    expect((phoneInput() as HTMLInputElement).value).toBe('1'.repeat(21));
+    expect(registerApiMock).not.toHaveBeenCalled();
+  });
+
+  it('电话前后有空格、有效位数恰好 20 → 提交 trim 后的原文，不截短', async () => {
+    registerApiMock.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await fillRequired(user);
+    await user.click(phoneInput());
+    await user.paste(`   ${'1'.repeat(20)}  `);
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(registerApiMock).toHaveBeenCalledTimes(1));
+    expect(registerApiMock).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: '1'.repeat(20) }),
+    );
+  });
+
+  it('姓名、公司、国家、职位的 maxLength 与 users 列长一致', () => {
+    render(<RegisterPage />);
+    expect(nameInput().getAttribute('maxlength')).toBe('100');
+    expect(companyInput().getAttribute('maxlength')).toBe('255');
+    expect(emailInput().getAttribute('maxlength')).toBe('255');
+    expect(countryInput().getAttribute('maxlength')).toBe('100');
+    expect(positionInput().getAttribute('maxlength')).toBe('100');
+  });
+
+  it('绕过 maxLength 的超长姓名、公司、国家、职位各自报错，且不提交', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await fillRequired(user);
+
+    for (const input of [nameInput(), companyInput(), countryInput(), positionInput()]) {
+      input.removeAttribute('maxlength');
+    }
+    fireEvent.change(nameInput(), { target: { value: 'n'.repeat(101) } });
+    fireEvent.change(companyInput(), { target: { value: 'c'.repeat(256) } });
+    fireEvent.change(countryInput(), { target: { value: '国'.repeat(101) } });
+    fireEvent.change(positionInput(), { target: { value: 'p'.repeat(101) } });
+    await user.click(submitBtn());
+
+    expect(screen.getByText('auth.errors.NAME_TOO_LONG')).toBeTruthy();
+    expect(screen.getByText('auth.errors.COMPANY_TOO_LONG')).toBeTruthy();
+    expect(screen.getByText('auth.errors.COUNTRY_TOO_LONG')).toBeTruthy();
+    expect(screen.getByText('auth.errors.POSITION_TOO_LONG')).toBeTruthy();
+    expect(registerApiMock).not.toHaveBeenCalled();
   });
 });

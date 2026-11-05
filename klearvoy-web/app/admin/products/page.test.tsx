@@ -2,6 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 /**
  * 产品管理页的回收站。
@@ -110,6 +111,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.body.style.overflow = '';
 });
 
 async function renderList() {
@@ -311,5 +313,96 @@ describe('产品列表窄屏', () => {
 
     fireEvent.click(screen.getByTitle('删除'));
     expect(screen.getByText('确定要删除这个产品吗？删除后进入回收站，可以恢复。')).toBeDefined();
+  });
+});
+
+describe('产品确认与图片预览弹层', () => {
+  it('删除确认有可访问名，Escape 取消且不删除，并锁住背景滚动', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    const opener = screen.getByTitle('删除');
+    opener.focus();
+    await user.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: '确认删除' });
+    expect(dialog.className).toContain('admin-paper');
+    expect(dialog.className.split(/\s+/)).not.toContain('admin-card');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleteProductMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('彻底清除确认有可访问名，Escape 取消且不清除', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    await user.click(screen.getByRole('button', { name: '回收站' }));
+    await waitFor(() => expect(screen.getByText('KV-GONE')).toBeDefined());
+    const opener = screen.getByRole('button', { name: '彻底清除' });
+    opener.focus();
+    await user.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: '彻底清除' });
+    expect(dialog.className).toContain('admin-paper');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(purgeProductMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('批量删除确认 Escape 取消，焦点回到批量删除', async () => {
+    const user = userEvent.setup();
+    await renderList();
+    fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
+    const opener = screen.getByRole('button', { name: '批量删除' });
+    opener.focus();
+    await user.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: '确认批量删除' });
+    expect(dialog.className).toContain('admin-paper');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(batchDeleteProductsMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('图片预览是对话框，Escape 关闭并把焦点还给缩略图', async () => {
+    const user = userEvent.setup();
+    getAdminProductsMock.mockResolvedValue(pageOf({
+      id: 42,
+      companyCode: 'K-100',
+      status: '正常',
+      translations: { zh: { name: '新品拉手' } },
+      imagePath: null,
+      images: [],
+      productImages: [
+        { imagePath: '/struct/cover.png', isCover: true },
+        { imagePath: '/struct/side.png', isCover: false },
+      ],
+    }));
+    render(<AdminProducts />);
+    const thumb = await waitFor(() => screen.getByRole('img', { name: '新品拉手' }));
+    const row = thumb.closest('tr');
+    expect(row).toBeTruthy();
+    row!.focus();
+    await user.click(thumb);
+
+    const dialog = screen.getByRole('dialog', { name: '图片预览' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(row);
   });
 });
