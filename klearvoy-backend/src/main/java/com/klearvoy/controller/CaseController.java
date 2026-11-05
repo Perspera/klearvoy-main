@@ -19,7 +19,8 @@ import java.util.Map;
 
 /**
  * 案例接口。公开读 {@code /api/public/cases**} 在既有的 {@code status='PUBLISHED'} 之上**再加一层**
- * {@code review_status='reviewed'} 过滤；管理端 {@code /api/admin/cases**} 回全部译文。
+ * {@code review_status='reviewed'} 过滤，并抹掉响应里的 {@code status}/{@code version}；
+ * 管理端 {@code /api/admin/cases**} 回全部译文和这两个字段（乐观锁仍 409）。
  */
 @RestController
 public class CaseController {
@@ -46,6 +47,7 @@ public class CaseController {
             @RequestParam(required = false) String sector) {
         Page<CaseResponse> data = caseService.getPublished(page, size, sector);
         stripUnreviewedTranslations(data.getContent());
+        stripInternal(data.getContent());
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
@@ -77,6 +79,7 @@ public class CaseController {
     public ResponseEntity<ApiResponse<CaseResponse>> getPublicCaseItem(@PathVariable Long id) {
         CaseResponse data = caseService.getPublishedById(id);
         stripUnreviewedTranslations(data);
+        stripInternal(data);
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
@@ -143,6 +146,19 @@ public class CaseController {
      */
     private void stripUnreviewedTranslations(List<CaseResponse> list) {
         list.forEach(this::stripUnreviewedTranslations);
+    }
+
+    /**
+     * 公开读：隐藏发布状态和乐观锁版本（置 null，配合 {@code NON_NULL} 后不出现在 JSON）。
+     * 管理端不调用本方法——详情仍要带回这两项，旧 version 更新仍 409。
+     */
+    private void stripInternal(List<CaseResponse> list) {
+        list.forEach(this::stripInternal);
+    }
+
+    private void stripInternal(CaseResponse response) {
+        response.setStatus(null);
+        response.setVersion(null);
     }
 
     private void stripUnreviewedTranslations(CaseResponse response) {
