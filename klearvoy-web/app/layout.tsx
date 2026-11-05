@@ -245,11 +245,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             inLanguage: [
               'en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk',
             ],
-            // 这里原本声明了一个 target 为 `${SITE_URL}/products?search={search_term_string}` 的
-            // SearchAction，但 /products 并不读 search 参数（只认 series / category，见
-            // app/products/page.tsx），站内也没有搜索接口——等于对外声明了一个不存在的能力。
-            // README 里同样写着不存在的"搜索 + 排序"，已一并更正。等 /products 真正支持
-            // search 参数（需要后端分页与该页状态机一起改）再恢复这段 potentialAction。
+            // /products 读取 ?search=（见 app/products/page.tsx），超长关键字会提示、不截断。
+            // 因此恢复 SearchAction，target 为 `${SITE_URL}/products?search={search_term_string}`。
+            // 参数名保持 search，与列表查询对齐。
+            potentialAction: {
+              '@type': 'SearchAction',
+              target: {
+                '@type': 'EntryPoint',
+                urlTemplate: `${SITE_URL}/products?search={search_term_string}`,
+              },
+              'query-input': 'required name=search_term_string',
+            },
           }}
         />
 
