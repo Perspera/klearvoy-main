@@ -29,6 +29,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -50,17 +51,6 @@ public class AuthService {
     /** OP-51：限流键前缀，IP 维度与账号维度分开计数，互不覆盖。 */
     private static final String IP_KEY_PREFIX = "ip:";
     private static final String ACCOUNT_KEY_PREFIX = "account:";
-
-    /**
-     * A-08（架构评审）：注册审核开关的 key 与默认值。
-     *
-     * <p>默认值取 {@code "true"} 是**刻意**的——它必须与 {@link SystemSettingService}
-     * 里 {@code registration_approval} 的种子值一致。若设置表里这一行被删掉（例如运维手工
-     * 清理数据、或迁移脚本漏插），这里回落成 {@code "false"} 就等于**把待审核用户直接放行**，
-     * 属静默的安全降级。回落值必须落在"更严"的一侧。
-     */
-    private static final String REGISTRATION_APPROVAL_KEY = "registration_approval";
-    private static final String REGISTRATION_APPROVAL_DEFAULT = "true";
 
     /**
      * OP-125：生产标记，与 {@code JwtAuthenticationFilter} 读的是**同一个配置键**。
@@ -113,6 +103,10 @@ public class AuthService {
      * 两个新请求并发撞上唯一键时同样如此：把 {@code EMAIL_ALREADY_EXISTS} 漏出去，
      * 调用方就能批量探测哪些邮箱在库里。口令长度和一次 BCrypt 编码在查重之前做完，
      * 避免已存在的分支少掉整段哈希、在耗时上就能被认出来。
+     *
+     * <p>受理体里的 {@code pendingReview} 是此刻的审核开关，不是库里那一行的 {@code enabled}。
+     * 新建、预检查撞邮箱、唯一键冲突三条路都回这个值；{@code enabled} 仍固定为 false，
+     * 避免审核关闭时「新用户 enabled=true / 旧用户仍是自己的启用状态」把两条路拆开。
      */
     public UserResponse register(RegisterRequest request) {
         // 大小写 / 两端空白不同的同一邮箱在 MySQL 的 _ci 排序规则下会撞 users.email 唯一键，
@@ -125,9 +119,12 @@ public class AuthService {
         // 已存在也编码一次再丢掉。提前返回会让撞库比新建少掉整段 BCrypt。
         String encodedPassword = passwordEncoder.encode(request.getPassword());
         boolean needsApproval = isRegistrationApprovalRequired();
+        // 先盖快照再查重 / 落库。唯一键若漏到异常处理器，它读的必须是同一次开关，
+        // 不能再查一遍——中途被人改掉开关，两份受理体的 pendingReview 就会不一样。
+        stampPendingReview(needsApproval);
         if (userRepository.existsByEmail(email)) {
             noteDuplicateRegistration(email, request.getName(), needsApproval);
-            return RegistrationAck.user();
+            return RegistrationAck.user(needsApproval);
         }
 
         User user = new User();
@@ -154,7 +151,7 @@ public class AuthService {
                 throw ex;
             }
             noteDuplicateRegistration(email, request.getName(), needsApproval);
-            return RegistrationAck.user();
+            return RegistrationAck.user(needsApproval);
         }
         // OP-127：审计里**记下当时那个开关是什么**。
         // 否则事后看日志只知道"某人注册了"，看不出他为什么直接可登录 / 为什么在等审核——
@@ -165,7 +162,18 @@ public class AuthService {
                         + "；注册审核开关=" + needsApproval
                         + "（" + (needsApproval ? "落库为待审核，需管理员在用户列表启用" : "已直接启用，注册即可登录") + "）");
         // 不回 savedUser：主键、创建时间、真实 enabled 都能把「新建」和「邮箱已存在」分开。
-        return RegistrationAck.user();
+        return RegistrationAck.user(needsApproval);
+    }
+
+    /** 把本请求的审核开关放到 request 上，供唯一键漏网时拼出同一份受理体。 */
+    private void stampPendingReview(boolean pendingReview) {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            attrs.setAttribute(
+                    RegistrationAck.PENDING_REVIEW_REQUEST_ATTR,
+                    pendingReview,
+                    RequestAttributes.SCOPE_REQUEST);
+        }
     }
 
     /**
@@ -181,24 +189,12 @@ public class AuthService {
     }
 
     /**
-     * 读取"注册需审核"开关（A-08）。
-     *
-     * <p>取值口径：只有去掉两端空白后、忽略大小写等于 {@code false} 才关闭审核。
-     * {@code true}、空值，以及 {@code yes}/{@code 1}/{@code on} 等无法识别的取值都保持开启。
-     * 不能用 {@link Boolean#parseBoolean(String)}：它把除 {@code true} 以外的一切都当成 false，
-     * 脏数据会让新用户直接 {@code enabled=true}。
-     *
-     * <p>空值按默认值（严）处理。{@code getValue} 只在行不存在时回落默认值，行存在但值为空串时
-     * 会原样透出。宁可多审一次，也不要静默放行。
+     * 读取"注册需审核"开关（A-08）。口径在 {@link RegistrationReviewPolicy#isRequired(String)}，
+     * 异常处理器漏网时用的是同一个解析，避免两处各写一套把脏值读成相反结果。
      */
     private boolean isRegistrationApprovalRequired() {
-        String raw = systemSettingService.getValue(
-                REGISTRATION_APPROVAL_KEY, REGISTRATION_APPROVAL_DEFAULT);
-        if (raw == null || raw.isBlank()) {
-            // 行缺失（getValue 已回落默认值）不会走到这里；能走到说明行存在但值为空/空白。
-            return Boolean.parseBoolean(REGISTRATION_APPROVAL_DEFAULT);
-        }
-        return !"false".equalsIgnoreCase(raw.trim());
+        return RegistrationReviewPolicy.isRequired(systemSettingService.getValue(
+                RegistrationReviewPolicy.KEY, RegistrationReviewPolicy.DEFAULT));
     }
 
     /**
