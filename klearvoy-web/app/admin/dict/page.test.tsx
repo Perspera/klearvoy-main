@@ -24,23 +24,30 @@ const {
   deleteMaterialMock,
   createSeriesMock,
   getMaterialsMock,
+  getSeriesMock,
+  getSeriesAdminMock,
+  updateSeriesMock,
 } = vi.hoisted(() => ({
   createMaterialMock: vi.fn(),
   deleteMaterialMock: vi.fn(),
   createSeriesMock: vi.fn(),
   getMaterialsMock: vi.fn(),
+  getSeriesMock: vi.fn(),
+  getSeriesAdminMock: vi.fn(),
+  updateSeriesMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
   apiClient: {
-    getSeries: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getSeries: getSeriesMock,
+    getSeriesAdmin: getSeriesAdminMock,
     getMaterials: getMaterialsMock,
     getInstallationMethods: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getProductCategoriesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getProductStylesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getSurfaceFinishesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     createSeries: createSeriesMock,
-    updateSeries: vi.fn(),
+    updateSeries: updateSeriesMock,
     deleteSeries: vi.fn(),
     createMaterial: createMaterialMock,
     updateMaterial: vi.fn(),
@@ -60,8 +67,13 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-// 译文面板与本用例无关（材质 tab 根本不渲染它），替身掉省掉一整棵 i18n 依赖。
-vi.mock('@/components/admin/TranslationsPanel', () => ({ default: () => null }));
+// 译文面板与材质用例无关。系列用例要核对「编辑模型」里到底有哪些语言，
+// 所以替身把表单值原样吐出来，省掉一整棵 i18n 依赖。
+vi.mock('@/components/admin/TranslationsPanel', () => ({
+  default: ({ value }: { value?: unknown }) => (
+    <pre data-testid="dict-translation-form">{JSON.stringify(value ?? {})}</pre>
+  ),
+}));
 
 import AdminDict from './page';
 
@@ -74,6 +86,10 @@ beforeEach(() => {
   createMaterialMock.mockReset().mockResolvedValue({ success: true, data: null });
   deleteMaterialMock.mockReset().mockResolvedValue({ success: true, data: null });
   createSeriesMock.mockReset().mockResolvedValue({ success: true, data: null });
+  updateSeriesMock.mockReset().mockResolvedValue({ success: true, data: null });
+  // 默认两条列表都空。系列用例会分别塞「公开列表（无 draft）」和「管理端列表（含 draft）」。
+  getSeriesMock.mockReset().mockResolvedValue({ success: true, data: [] });
+  getSeriesAdminMock.mockReset().mockResolvedValue({ success: true, data: [] });
   // 一行材质，让表格有可点的「编辑 / 删除」。
   getMaterialsMock.mockReset().mockResolvedValue({
     success: true,
@@ -89,6 +105,50 @@ afterEach(() => {
 });
 
 describe('字典管理页的写入路径', () => {
+  it('系列：公开列表不含 draft 语言时，编辑模型与保存仍带上该语言的名称和描述', async () => {
+    const reviewed = {
+      en: { name: 'One-Bar', description: 'Reviewed EN', reviewStatus: 'reviewed' },
+      zh: { name: '一条杠', description: '已校对描述', reviewStatus: 'reviewed' },
+    };
+    const draft = {
+      ru: { name: 'Черновик', description: 'Черновое описание', reviewStatus: 'draft' },
+    };
+    // 公开 GET /api/series 会剥掉未校对语言；管理端列表保留它们。
+    getSeriesMock.mockResolvedValue({
+      success: true,
+      data: [{ id: 7, slug: 'one-bar', version: 3, translations: reviewed }],
+    });
+    getSeriesAdminMock.mockResolvedValue({
+      success: true,
+      data: [{ id: 7, slug: 'one-bar', version: 3, translations: { ...reviewed, ...draft } }],
+    });
+
+    render(<AdminDict />);
+    await waitFor(() => expect(screen.getByText('one-bar')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+
+    const model = JSON.parse(screen.getByTestId('dict-translation-form').textContent ?? '{}') as Record<
+      string,
+      { name?: string; description?: string }
+    >;
+    expect(model.ru).toEqual({ name: 'Черновик', description: 'Черновое описание' });
+    expect(model.en?.name).toBe('One-Bar');
+    expect(model.zh?.name).toBe('一条杠');
+
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(updateSeriesMock).toHaveBeenCalledTimes(1));
+    expect(updateSeriesMock).toHaveBeenCalledWith(7, {
+      slug: 'one-bar',
+      version: 3,
+      translations: {
+        en: { name: 'One-Bar', description: 'Reviewed EN' },
+        zh: { name: '一条杠', description: '已校对描述' },
+        ru: { name: 'Черновик', description: 'Черновое описание' },
+      },
+    });
+  });
+
   /** 切到材质 tab 并等表格出来（列表取数是异步的，`useAdminFetch` 用的是真实现）。 */
   async function openMaterialTab() {
     render(<AdminDict />);
