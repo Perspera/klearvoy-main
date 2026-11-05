@@ -579,17 +579,18 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                           placeholder="如 2.4M" disabled={isSubmitting} />
                         {errors[`variants.${index}.sizeText`] && <p className="mt-1 text-xs" style={adminDangerText}>{errors[`variants.${index}.sizeText`]}</p>}
                       </div>
-                      {([['lengthMm', '长(mm)'], ['widthMm', '宽(mm)'], ['heightMm', '高(mm)'], ['thicknessMm', '厚(mm)']] as const).map(([field, label]) => (
+                      {([['lengthMm', '长(mm)', 'length'], ['widthMm', '宽(mm)', 'width'], ['heightMm', '高(mm)', 'height'], ['thicknessMm', '厚(mm)', 'thickness']] as const).map(([field, label, slug]) => (
                         <div key={field}>
-                          <label className="text-xs block mb-1" style={adminTextMuted}>{label}</label>
-                          <input type="number" min={0} value={row[field] ?? ''} onChange={e => updateVariantRow(index, { [field]: toDimensionNumber(e.target.value) })}
+                          <label htmlFor={`product-variant-${index}-${slug}`} className="text-xs block mb-1" style={adminTextMuted}>{label}</label>
+                          {/* min 挡不住粘贴。这里只标 decimal(10,2) 的上界，不把负数或超范围收成合法值。 */}
+                          <input id={`product-variant-${index}-${slug}`} type="number" min={0} max="99999999.99" value={row[field] ?? ''} onChange={e => updateVariantRow(index, { [field]: toDimensionNumber(e.target.value) })}
                             className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.${field}`)}
                             placeholder="可空" disabled={isSubmitting} />
                         </div>
                       ))}
                       <div className="col-span-2">
-                        <label className="text-xs block mb-1" style={adminTextMuted}>安装方式</label>
-                        <select value={row.installMethodCode ?? ''} onChange={e => updateVariantRow(index, { installMethodCode: e.target.value })}
+                        <label htmlFor={`product-variant-${index}-install`} className="text-xs block mb-1" style={adminTextMuted}>安装方式</label>
+                        <select id={`product-variant-${index}-install`} value={row.installMethodCode ?? ''} onChange={e => updateVariantRow(index, { installMethodCode: e.target.value })}
                           className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.installMethodCode`)} disabled={isSubmitting}>
                           <option value="" style={adminOptionStyle}>沿用产品安装方式</option>
                           {/* 脏值兜底：受控 select 的 value 不在 option 列表里时会显示空白，

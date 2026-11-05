@@ -70,7 +70,7 @@ describe('产品表单标签关联', () => {
 
     expect(screen.getByLabelText(/产品编码/).id).toBe('product-company-code');
     expect(screen.getByLabelText('尚宏堂型号').id).toBe('product-sht-model');
-    expect(screen.getByLabelText(/安装方式/).id).toBe('product-installation-method');
+    expect(screen.getByLabelText(/安装方式 \*/).id).toBe('product-installation-method');
     expect(screen.getByLabelText(/^材质/).id).toBe('product-material');
     expect(screen.getByLabelText(/产品系列/).id).toBe('product-series');
     expect(screen.getByLabelText('产品类目').id).toBe('product-category');
@@ -84,6 +84,17 @@ describe('产品表单标签关联', () => {
     const specs = screen.getAllByLabelText(/^规格/);
     expect(codes.map((el) => el.id)).toEqual(['product-variant-0-code', 'product-variant-1-code']);
     expect(specs.map((el) => el.id)).toEqual(['product-variant-0-spec', 'product-variant-1-spec']);
+
+    const lengths = screen.getAllByLabelText('长(mm)');
+    const widths = screen.getAllByLabelText('宽(mm)');
+    const heights = screen.getAllByLabelText('高(mm)');
+    const thicknesses = screen.getAllByLabelText('厚(mm)');
+    const installs = screen.getAllByLabelText('安装方式');
+    expect(lengths.map((el) => el.id)).toEqual(['product-variant-0-length', 'product-variant-1-length']);
+    expect(widths.map((el) => el.id)).toEqual(['product-variant-0-width', 'product-variant-1-width']);
+    expect(heights.map((el) => el.id)).toEqual(['product-variant-0-height', 'product-variant-1-height']);
+    expect(thicknesses.map((el) => el.id)).toEqual(['product-variant-0-thickness', 'product-variant-1-thickness']);
+    expect(installs.map((el) => el.id)).toEqual(['product-variant-0-install', 'product-variant-1-install']);
 
     expect(screen.getByRole('radio', { name: '正常' })).toBeTruthy();
     expect(screen.getAllByRole('radio', { name: '默认变体' })).toHaveLength(2);
