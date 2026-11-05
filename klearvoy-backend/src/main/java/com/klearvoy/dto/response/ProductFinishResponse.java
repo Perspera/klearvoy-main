@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.ProductFinish;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -17,6 +18,8 @@ import java.util.Map;
  *
  * <p><b>可空性只看 DDL</b>：{@code finishId}/{@code code}/{@code sortOrder} 不标可空；
  * {@code sourceToken} 是 {@code DEFAULT NULL}（标注可空）；{@code translations} 恒为对象。
+ * {@code sourceToken} 另加 {@code NON_NULL}：公开读 {@code stripInternal} 置 null 后键消失，
+ * 管理端非空值仍序列化。
  */
 @Data
 @NoArgsConstructor
@@ -35,8 +38,12 @@ public class ProductFinishResponse {
     /** 展示顺序（源数据出现次序）。NOT NULL。 */
     private Integer sortOrder;
 
-    /** 源数据原始词（如 {@code 罗马灰}）。可空。 */
+    /**
+     * 源数据原始词（如 {@code 罗马灰}）。列可空。
+     * 公开读由 {@code stripInternal} 置 null，本注解让键不出现；管理端有值时仍返回。
+     */
     @Schema(nullable = true)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String sourceToken;
 
     /** 多语言名称：键为语言码，值为该语言的条目。恒为对象。 */

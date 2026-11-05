@@ -5,26 +5,34 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.entity.CaseEntity;
 import com.klearvoy.entity.CaseTranslation;
+import com.klearvoy.entity.Material;
 import com.klearvoy.entity.NewsEntity;
 import com.klearvoy.entity.NewsTranslation;
 import com.klearvoy.entity.Product;
 import com.klearvoy.entity.ProductCategory;
+import com.klearvoy.entity.ProductFinish;
+import com.klearvoy.entity.ProductMaterial;
 import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.entity.ProductTranslation;
 import com.klearvoy.entity.ProductVariant;
 import com.klearvoy.entity.Series;
 import com.klearvoy.entity.SeriesTranslation;
+import com.klearvoy.entity.SurfaceFinish;
 import com.klearvoy.repository.CaseRepository;
 import com.klearvoy.repository.CaseTranslationRepository;
+import com.klearvoy.repository.MaterialRepository;
 import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
+import com.klearvoy.repository.ProductFinishRepository;
+import com.klearvoy.repository.ProductMaterialRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductTranslationRepository;
 import com.klearvoy.repository.ProductVariantRepository;
 import com.klearvoy.repository.SeriesRepository;
 import com.klearvoy.repository.SeriesTranslationRepository;
+import com.klearvoy.repository.SurfaceFinishRepository;
 import com.klearvoy.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -111,6 +119,11 @@ class PublicContentIntegrationTest {
     /** 挂到公开产品上的类目/风格，用来证明嵌套 version 被抹掉，而不是节点本身缺失。 */
     private static final String PUBLIC_CATEGORY_CODE = "it-public-cat";
     private static final String PUBLIC_STYLE_CODE = "it-public-style";
+    /** 挂到公开产品上的材质/表面处理，用来证明导入原词被抹掉，而不是条目本身缺失。 */
+    private static final String PUBLIC_MATERIAL_CODE = "it-public-mat";
+    private static final String PUBLIC_FINISH_CODE = "it-public-fin";
+    private static final String PUBLIC_MATERIAL_TOKEN = "铝合金+钢";
+    private static final String PUBLIC_FINISH_TOKEN = "青铜色/白色";
     private static final String SERIES_SLUG = "it-test-series";
     /** 系列译文种子：zh/en 标 reviewed（公开接口经 seriesTranslations 反规范化下发）。 */
     private static final String SERIES_NAME_CN = "IT 测试系列";
@@ -158,6 +171,10 @@ class PublicContentIntegrationTest {
     @Autowired private ProductStyleRepository styleRepository;
     @Autowired private ProductTranslationRepository translationRepository;
     @Autowired private ProductVariantRepository productVariantRepository;
+    @Autowired private MaterialRepository materialRepository;
+    @Autowired private SurfaceFinishRepository surfaceFinishRepository;
+    @Autowired private ProductMaterialRepository productMaterialRepository;
+    @Autowired private ProductFinishRepository productFinishRepository;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private SeriesTranslationRepository seriesTranslationRepository;
@@ -225,6 +242,7 @@ class PublicContentIntegrationTest {
         productId = seeded.getId();
         ensurePublicVariant(productId);
         ensurePublicTaxonomy(productId);
+        ensurePublicRelations(productId);
         // 名称/描述迁到翻译表：zh/en 标 reviewed（对外可见），另加一条 ru 草稿（机翻待校对，对外不可见）。
         ensureTranslation(productId, "zh", PRODUCT_NAME_CN, PRODUCT_DESCRIPTION_CN, ReviewStatus.REVIEWED);
         ensureTranslation(productId, "en", PRODUCT_NAME_EN, PRODUCT_DESCRIPTION_EN, ReviewStatus.REVIEWED);
@@ -547,6 +565,35 @@ class PublicContentIntegrationTest {
                 path + " 的风格不该带 version：" + style);
     }
 
+    /**
+     * 公开产品里的材质/表面处理仍在，但导入原词 sourceToken 必须消失。
+     * 先确认 code 在，避免空数组上 {@code has("sourceToken")} 假绿。
+     */
+    private static void assertPublicSourceTokensHidden(JsonNode product, String path) {
+        JsonNode material = findByCode(product.path("materials"), PUBLIC_MATERIAL_CODE);
+        JsonNode finish = findByCode(product.path("finishes"), PUBLIC_FINISH_CODE);
+        assertNotNull(material,
+                path + " 应带回材质 " + PUBLIC_MATERIAL_CODE + "，否则 sourceToken 断言会假绿：" + product);
+        assertNotNull(finish,
+                path + " 应带回表面处理 " + PUBLIC_FINISH_CODE + "，否则 sourceToken 断言会假绿：" + product);
+        assertFalse(material.has("sourceToken"),
+                path + " 的材质不该带 sourceToken：" + material);
+        assertFalse(finish.has("sourceToken"),
+                path + " 的表面处理不该带 sourceToken：" + finish);
+    }
+
+    private static JsonNode findByCode(JsonNode array, String code) {
+        if (array == null || !array.isArray()) {
+            return null;
+        }
+        for (JsonNode node : array) {
+            if (code.equals(node.path("code").asText())) {
+                return node;
+            }
+        }
+        return null;
+    }
+
     private JsonNode findSeeded(JsonNode body) {
         JsonNode data = body.path("data");
         if (data.has("content")) {
@@ -624,6 +671,56 @@ class PublicContentIntegrationTest {
         });
     }
 
+    /**
+     * 给种子产品挂上带导入原词的材质和表面处理。上下文复用时关联已存在，
+     * 所以每次都把 sourceToken 写回去，避免 null 上假绿。
+     */
+    private void ensurePublicRelations(Long pid) {
+        Long materialId = materialRepository.findByCode(PUBLIC_MATERIAL_CODE)
+                .map(Material::getId)
+                .orElseGet(() -> {
+                    Material material = new Material();
+                    material.setCode(PUBLIC_MATERIAL_CODE);
+                    material.setName("IT 公开材质");
+                    material.setVersion(0L);
+                    return materialRepository.save(material).getId();
+                });
+        Long finishId = surfaceFinishRepository.findByCode(PUBLIC_FINISH_CODE)
+                .map(SurfaceFinish::getId)
+                .orElseGet(() -> {
+                    SurfaceFinish finish = new SurfaceFinish();
+                    finish.setCode(PUBLIC_FINISH_CODE);
+                    finish.setSortOrder(0);
+                    finish.setVersion(0L);
+                    return surfaceFinishRepository.save(finish).getId();
+                });
+        ProductMaterial materialLink = productMaterialRepository.findByProductIdOrderBySortOrderAsc(pid).stream()
+                .filter(row -> row.getMaterial() != null && materialId.equals(row.getMaterial().getId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    ProductMaterial created = new ProductMaterial();
+                    created.setProduct(productRepository.getReferenceById(pid));
+                    created.setMaterial(materialRepository.getReferenceById(materialId));
+                    created.setSortOrder(0);
+                    return created;
+                });
+        materialLink.setSourceToken(PUBLIC_MATERIAL_TOKEN);
+        productMaterialRepository.save(materialLink);
+
+        ProductFinish finishLink = productFinishRepository.findByProductIdOrderBySortOrderAsc(pid).stream()
+                .filter(row -> row.getFinish() != null && finishId.equals(row.getFinish().getId()))
+                .findFirst()
+                .orElseGet(() -> {
+                    ProductFinish created = new ProductFinish();
+                    created.setProduct(productRepository.getReferenceById(pid));
+                    created.setFinish(surfaceFinishRepository.getReferenceById(finishId));
+                    created.setSortOrder(0);
+                    return created;
+                });
+        finishLink.setSourceToken(PUBLIC_FINISH_TOKEN);
+        productFinishRepository.save(finishLink);
+    }
+
     private JsonNode getJson(String path) {
         ResponseEntity<String> resp = rest.getForEntity(path, String.class);
         assertEquals(200, resp.getStatusCode().value(), "GET " + path + " 应返回 200");
@@ -672,6 +769,7 @@ class PublicContentIntegrationTest {
         }
         assertPublicVariantShape(seeded, "/api/products");
         assertPublicTaxonomyVersionsHidden(seeded, "/api/products");
+        assertPublicSourceTokensHidden(seeded, "/api/products");
         // 反证：对外字段确实在（否则"什么都不返回"也能通过上面那条）。
         assertTrue(seeded.has("companyCode") && seeded.has("seriesSlug"),
                 "对外字段（companyCode / seriesSlug）必须保留：" + seeded);
@@ -685,6 +783,7 @@ class PublicContentIntegrationTest {
         assertFalse(ok.path("data").has("shtModel"), "详情接口不得带回供应商型号：" + ok.path("data"));
         assertPublicVariantShape(ok.path("data"), "/api/products/{id}");
         assertPublicTaxonomyVersionsHidden(ok.path("data"), "/api/products/{id}");
+        assertPublicSourceTokensHidden(ok.path("data"), "/api/products/{id}");
 
         ResponseEntity<String> missing = rest.getForEntity("/api/products/99999999", String.class);
         assertEquals(404, missing.getStatusCode().value(),
@@ -702,6 +801,7 @@ class PublicContentIntegrationTest {
             assertFalse(product.has("shtModel"), path + " 不得带回供应商型号：" + product);
             assertPublicVariantShape(product, path);
             assertPublicTaxonomyVersionsHidden(product, path);
+            assertPublicSourceTokensHidden(product, path);
         }
 
         JsonNode admin = adminJson("/api/products/admin/" + productId).path("data");
@@ -716,6 +816,14 @@ class PublicContentIntegrationTest {
                 "管理端详情的类目必须仍返回 version：" + admin.path("category"));
         assertTrue(admin.path("style").path("version").isNumber(),
                 "管理端详情的风格必须仍返回 version：" + admin.path("style"));
+        JsonNode adminMaterial = findByCode(admin.path("materials"), PUBLIC_MATERIAL_CODE);
+        JsonNode adminFinish = findByCode(admin.path("finishes"), PUBLIC_FINISH_CODE);
+        assertNotNull(adminMaterial, "管理端详情应带回材质：" + admin.path("materials"));
+        assertNotNull(adminFinish, "管理端详情应带回表面处理：" + admin.path("finishes"));
+        assertEquals(PUBLIC_MATERIAL_TOKEN, adminMaterial.path("sourceToken").asText(),
+                "管理端详情的材质必须仍返回 sourceToken：" + adminMaterial);
+        assertEquals(PUBLIC_FINISH_TOKEN, adminFinish.path("sourceToken").asText(),
+                "管理端详情的表面处理必须仍返回 sourceToken：" + adminFinish);
     }
 
     @Test
