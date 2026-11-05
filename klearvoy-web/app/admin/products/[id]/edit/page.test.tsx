@@ -16,9 +16,10 @@ import type { ProductResponse, ProductUpdateRequest } from '@/lib/api';
  * 表单里删光再保存仍要清空。封面不要写回旧列 `imagePath`。
  */
 
-const { getAdminProductByIdMock, updateProductMock } = vi.hoisted(() => ({
+const { getAdminProductByIdMock, updateProductMock, getSeriesMock } = vi.hoisted(() => ({
   getAdminProductByIdMock: vi.fn(),
   updateProductMock: vi.fn(),
+  getSeriesMock: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -43,7 +44,7 @@ vi.mock('@/lib/api', () => ({
   apiClient: {
     getAdminProductById: getAdminProductByIdMock,
     updateProduct: updateProductMock,
-    getSeries: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getSeries: getSeriesMock,
     getMaterials: vi.fn().mockResolvedValue({ success: true, data: [] }),
     // 产品级安装方式与变体共用字典校验。字典加载成功后，表单上的 SCREW 必须在列表里，
     // 否则保存会被拦下（本用例要测的是图片，不是失效 code）。
@@ -103,6 +104,7 @@ beforeEach(() => {
     data: productWithStructuredImages(),
   });
   updateProductMock.mockReset().mockResolvedValue({ success: true, data: null });
+  getSeriesMock.mockReset().mockResolvedValue({ success: true, data: [] });
 });
 
 afterEach(cleanup);
@@ -112,6 +114,62 @@ async function openForm() {
   await waitFor(() => expect(screen.getByRole('button', { name: '保存修改' })).toBeDefined());
   await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 / })).toHaveLength(2));
 }
+
+describe('编辑产品：没有结构系列', () => {
+  /** 2026 导入的产品 series_id / subtype 都是空的。系列字典里另有一条，用来抓住「写回第一条」。 */
+  function productWithoutSeries(): ProductResponse {
+    return {
+      ...productWithStructuredImages(),
+      seriesId: undefined,
+      seriesSlug: undefined,
+      subtype: null,
+    };
+  }
+
+  it('下拉停在未选择，提交省略 seriesId，空子类型也能保存', async () => {
+    getSeriesMock.mockResolvedValue({
+      success: true,
+      data: [{ id: 9, slug: 'first', translations: { zh: { name: '第一条', reviewStatus: 'reviewed' } } }],
+    });
+    getAdminProductByIdMock.mockResolvedValue({ success: true, data: productWithoutSeries() });
+
+    await openForm();
+    await waitFor(() => expect(screen.getByRole('option', { name: '第一条' })).toBeDefined());
+
+    const series = document.querySelector('select[name="seriesId"]');
+    if (!(series instanceof HTMLSelectElement)) throw new Error('找不到系列下拉');
+    expect(series.value).toBe('');
+    const subtype = document.querySelector('input[name="subtype"]');
+    if (!(subtype instanceof HTMLInputElement)) throw new Error('找不到子类型');
+    expect(subtype.value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    const payload = updateProductMock.mock.calls[0]![1] as ProductUpdateRequest;
+    expect(payload).not.toHaveProperty('seriesId');
+    expect(payload.subtype).toBe('');
+  });
+
+  it('已有系列时仍回传原 id，不改成列表第一条', async () => {
+    getSeriesMock.mockResolvedValue({
+      success: true,
+      data: [
+        { id: 9, slug: 'first', translations: { zh: { name: '第一条', reviewStatus: 'reviewed' } } },
+        { id: 7, slug: 'handle', translations: { zh: { name: '拉手', reviewStatus: 'reviewed' } } },
+      ],
+    });
+
+    await openForm();
+    await waitFor(() => expect(screen.getByRole('option', { name: '第一条' })).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    const payload = updateProductMock.mock.calls[0]![1] as ProductUpdateRequest;
+    expect(payload.seriesId).toBe(7);
+  });
+});
 
 describe('编辑产品：状态', () => {
   it('状态只有正常、测试中、停产，用单选而不是下拉', async () => {
