@@ -476,6 +476,7 @@ export default {
     },
     download: '下载',
     preview: '预览',
+    closePreview: '关闭预览',
     noResults: '该分类暂无资料',
     videos: {
       title: '视频资源',

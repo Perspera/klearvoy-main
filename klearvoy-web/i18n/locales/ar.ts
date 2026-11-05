@@ -476,6 +476,7 @@ export default {
     },
     download: 'تحميل',
     preview: 'معاينة',
+    closePreview: 'إغلاق المعاينة',
     noResults: 'لا توجد موارد في هذه الفئة',
     videos: {
       title: 'موارد الفيديو',
