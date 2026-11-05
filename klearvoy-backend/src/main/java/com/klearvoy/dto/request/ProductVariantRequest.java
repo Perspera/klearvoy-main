@@ -1,5 +1,7 @@
 package com.klearvoy.dto.request;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -35,16 +37,27 @@ public class ProductVariantRequest {
     @Size(max = 200, message = "规格原文长度不能超过200")
     private String sizeText;
 
-    /** 长度(mm)。可空。 */
+    /**
+     * 长度(mm)。可空。列是 {@code decimal(10,2)}，且不得为负。
+     * 超范围在这里 400，而不是写库失败后被说成数据冲突。
+     */
+    @DecimalMin(value = "0", message = "长度不能小于0")
+    @Digits(integer = 8, fraction = 2, message = "长度最多8位整数、2位小数")
     private BigDecimal lengthMm;
 
-    /** 宽度(mm)。可空。 */
+    /** 宽度(mm)。可空。边界同 {@link #lengthMm}。 */
+    @DecimalMin(value = "0", message = "宽度不能小于0")
+    @Digits(integer = 8, fraction = 2, message = "宽度最多8位整数、2位小数")
     private BigDecimal widthMm;
 
-    /** 高度(mm)。可空。 */
+    /** 高度(mm)。可空。边界同 {@link #lengthMm}。 */
+    @DecimalMin(value = "0", message = "高度不能小于0")
+    @Digits(integer = 8, fraction = 2, message = "高度最多8位整数、2位小数")
     private BigDecimal heightMm;
 
-    /** 厚度(mm)。可空。 */
+    /** 厚度(mm)。可空。边界同 {@link #lengthMm}。 */
+    @DecimalMin(value = "0", message = "厚度不能小于0")
+    @Digits(integer = 8, fraction = 2, message = "厚度最多8位整数、2位小数")
     private BigDecimal thicknessMm;
 
     /** 安装方式代码（变体维度之一）。可空。 */
