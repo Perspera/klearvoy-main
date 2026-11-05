@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React from 'react';
+import React, { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,6 +44,8 @@ describe('后台壳', () => {
     cleanup();
     logoutMock.mockReset();
     document.body.style.overflow = '';
+    document.documentElement.lang = '';
+    document.documentElement.dir = '';
   });
 
   it('顶栏常显账号和退出，侧栏分成内容与系统', () => {
@@ -146,5 +148,48 @@ describe('后台壳', () => {
     expect(document.body.style.overflow).toBe('auto');
     // 桌面侧栏仍在文档流里，没有被收成对话框。
     expect(screen.getByRole('navigation', { name: '后台导航' }).closest('[role="dialog"]')).toBeNull();
+  });
+
+  it('挂载时把文档锁成中文从左到右，卸载后还原', async () => {
+    document.documentElement.lang = 'ar';
+    document.documentElement.dir = 'rtl';
+    const { unmount } = render(<AdminLayout><p>列表</p></AdminLayout>);
+    await Promise.resolve();
+
+    expect(document.documentElement.lang).toBe('zh');
+    expect(document.documentElement.dir).toBe('ltr');
+
+    unmount();
+    await Promise.resolve();
+    expect(document.documentElement.lang).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+  });
+
+  it('父级随后按 cookie 写回 rtl 时，后台仍保持中文从左到右', async () => {
+    document.documentElement.lang = 'he';
+    document.documentElement.dir = 'rtl';
+
+    function Parent({ children }: { children: React.ReactNode }) {
+      useEffect(() => {
+        document.documentElement.lang = 'he';
+        document.documentElement.dir = 'rtl';
+      }, []);
+      return <>{children}</>;
+    }
+
+    const { unmount } = render(
+      <Parent>
+        <AdminLayout><p>列表</p></AdminLayout>
+      </Parent>,
+    );
+    await Promise.resolve();
+
+    expect(document.documentElement.lang).toBe('zh');
+    expect(document.documentElement.dir).toBe('ltr');
+
+    unmount();
+    await Promise.resolve();
+    expect(document.documentElement.lang).toBe('he');
+    expect(document.documentElement.dir).toBe('rtl');
   });
 });

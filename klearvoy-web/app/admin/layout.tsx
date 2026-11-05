@@ -82,6 +82,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [sidebarOpen]);
 
+  // 后台文案是中文，根布局却按 language cookie 写 <html lang/dir>。
+  // ar/he 时逻辑属性会把整页镜像。壳挂载期间锁成中文 LTR，离开时还原进入前的值。
+  // 不改 cookie，公开页仍由根布局和 Providers 负责。
+  // 子 effect 先于 Providers：父级会按 cookie 再写一次 dir，微任务排到那一次之后再锁。
+  useEffect(() => {
+    const root = document.documentElement;
+    const previousLang = root.lang;
+    const previousDir = root.dir;
+    let active = true;
+    const lockChineseLtr = () => {
+      root.lang = 'zh';
+      root.dir = 'ltr';
+    };
+    lockChineseLtr();
+    queueMicrotask(() => {
+      if (active) lockChineseLtr();
+    });
+    return () => {
+      active = false;
+      root.lang = previousLang;
+      root.dir = previousDir;
+    };
+  }, []);
+
   return (
     <AdminRoute>
       <div className="admin-dark admin-shell flex min-h-dvh">
