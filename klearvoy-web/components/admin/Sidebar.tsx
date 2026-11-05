@@ -54,17 +54,12 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
     const fetchCount = async () => {
       try {
         const { apiClient } = await import('@/lib/api');
-        const res = await apiClient.getContacts(0, 1);
+        // 待处理数用状态子资源的 totalElements。先拉未过滤列表再在前端数，
+        // 且 size 封顶 200，待处理超过 200 或不在前 200 条时会少计。
+        const res = await apiClient.getContacts(0, 1, 'PENDING');
         if (res.success && res.data) {
           const d = res.data as { totalElements?: number };
-          const total = d.totalElements ?? 0;
-          if (total > 0) {
-            const r2 = await apiClient.getContacts(0, Math.min(total, 200));
-            if (r2.success && r2.data) {
-              const content = (r2.data as { content?: { status?: string }[] }).content ?? [];
-              setPendingCount(content.filter((c) => c.status === 'PENDING').length);
-            }
-          }
+          setPendingCount(d.totalElements ?? 0);
         }
       } catch {}
     };
