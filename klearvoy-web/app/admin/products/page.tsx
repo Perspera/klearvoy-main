@@ -97,7 +97,7 @@ export default function AdminProducts() {
   const [multiMode, setMultiMode] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [showBatchConfirm, setShowBatchConfirm] = useState(false);
-  const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
+  const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number; alt: string } | null>(null);
   // 排序：状态存的是白名单键（newest / code），字段名由 lib/products-query 解析。
   const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
 
@@ -789,6 +789,7 @@ export default function AdminProducts() {
                   {displayProducts.map(product => {
                     const viewModel = describe(product);
                     const selected = selectedIds.has(product.id!);
+                    const title = viewModel.zhName || product.companyCode || '';
                     return (
                       <tr
                         key={product.id}
@@ -800,10 +801,10 @@ export default function AdminProducts() {
                         <td>
                           <span className="flex min-w-0 items-center gap-3">
                             {viewModel.cover
-                              ? <img src={viewModel.cover} alt={viewModel.zhName || product.companyCode} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0 }); }} loading="lazy" />
+                              ? <img src={viewModel.cover} alt={title} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
                               : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{viewModel.zhName || product.companyCode}</span>
+                              <span className="block truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{title}</span>
                               {viewModel.enName ? <span className="mt-0.5 block truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.enName}</span> : null}
                             </span>
                           </span>
@@ -826,6 +827,7 @@ export default function AdminProducts() {
               {displayProducts.map(product => {
                 const viewModel = describe(product);
                 const selected = selectedIds.has(product.id!);
+                const title = viewModel.zhName || product.companyCode || '';
                 return (
                   <article
                     key={product.id}
@@ -835,11 +837,11 @@ export default function AdminProducts() {
                   >
                     <div className="admin-card-media">
                       {viewModel.cover
-                        ? <img src={viewModel.cover} alt={viewModel.zhName || product.companyCode} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0 }); }} loading="lazy" />
+                        ? <img src={viewModel.cover} alt={title} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
                         : <span className="absolute inset-0 flex items-center justify-center"><Photo size={16} /></span>}
                     </div>
                     <div className="admin-card-body">
-                      <span className="truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{viewModel.zhName || product.companyCode}</span>
+                      <span className="truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{title}</span>
                       <span className="font-display text-body-sm tabular-nums" style={{ color: 'var(--muted)' }}>{product.companyCode}</span>
                       <span className="truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.series}{viewModel.sub ? ` · ${viewModel.sub}` : ''}</span>
                     </div>
@@ -945,7 +947,7 @@ export default function AdminProducts() {
           onClick={() => setImagePreview(null)}>
           <button type="button" onClick={() => setImagePreview(null)} className="absolute top-6 end-6 cursor-pointer rounded-full bg-white/10 p-2" aria-label="关闭预览"><XMark size={24} className="text-white" /></button>
           {imagePreview.urls.length > 1 && <button type="button" onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute start-6 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-2" aria-label="上一张"><ChevronStart size={24} className="text-white" /></button>}
-          <img src={imagePreview.urls[imagePreview.index]} alt="" className="max-h-[85vh] max-w-[90vw] rounded-2xl object-contain" onClick={event => event.stopPropagation()} />
+          <img src={imagePreview.urls[imagePreview.index]} alt={imagePreview.alt} className="max-h-[85vh] max-w-[90vw] rounded-2xl object-contain" onClick={event => event.stopPropagation()} />
           {imagePreview.urls.length > 1 && <button type="button" onClick={() => setImagePreview(prev => prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null)} className="absolute end-6 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-2" aria-label="下一张"><ChevronEnd size={24} className="text-white" /></button>}
           {imagePreview.urls.length > 1 && <div className="absolute bottom-6 rounded-full bg-black/50 px-3 py-1.5 text-sm text-white">{imagePreview.index + 1} / {imagePreview.urls.length}</div>}
         </div>
