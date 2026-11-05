@@ -15,22 +15,28 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.klearvoy.config.AuthTestSupport.createUser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 未启用 / 待审核账号的登录必须与错误口令无法区分。
  *
- * <p>Spring Security 在比对口令之前就因 {@code enabled=false} 抛 {@code DisabledException}。
- * 若把它映射成 403 {@code ACCOUNT_DISABLED}，客户端能看出这个邮箱已注册且未启用，
- * 而且这次尝试不计入 5 次/15 分钟锁定。这里用真实认证管理器钉住：正确口令、错误口令、
- * 以及已启用账号的错误口令，响应形状相同，且未启用账号上的失败会锁住该账号。
+ * <p>若在比对口令之前就因 {@code enabled=false} 抛 {@code DisabledException}，即使响应收成
+ * 401，耗时仍能和「邮箱不存在」（会做一次假比对）区分开。{@code SecurityConfig} 把未启用检查
+ * 挪到 {@code matches} 之后：未启用任意口令、不存在的用户、已启用但口令错，都恰好比对一次；
+ * 口令正确但未启用仍是 401，且不写登录 Cookie。失败同样计入锁定。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -59,6 +65,9 @@ class DisabledAccountLoginIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AuthenticationProvider authenticationProvider;
 
     @Test
     @DisplayName("未启用账号的正确口令与错误口令，都和已启用账号的错误口令同一 401")
@@ -102,6 +111,54 @@ class DisabledAccountLoginIntegrationTest {
         assertFalse(bodyOf(limited).contains("审核"));
     }
 
+    @Test
+    @DisplayName("未启用任意口令、不存在用户、已启用但口令错，都恰好比对一次；未启用且口令正确仍是 401 且无 Set-Cookie")
+    void passwordIsMatchedOnceBeforeDisabledRejectionAndNoCookieIsIssued() {
+        DaoAuthenticationProvider provider = assertInstanceOf(DaoAuthenticationProvider.class, authenticationProvider);
+        CountingPasswordEncoder counting = new CountingPasswordEncoder(passwordEncoder);
+        provider.setPasswordEncoder(counting);
+        try {
+            User pending = user("password-match-pending@example.com", false);
+            User enabled = user("password-match-enabled@example.com", true);
+
+            counting.reset();
+            ResponseEntity<Map<String, Object>> pendingArbitrary =
+                    login(pending.getEmail(), "any-password", "10.8.3.1");
+            assertInvalidCredentials(pendingArbitrary);
+            assertEquals(1, counting.matches, "未启用任意口令应恰好比对一次");
+
+            counting.reset();
+            ResponseEntity<Map<String, Object>> missing =
+                    login("password-match-missing@example.com", "any-password", "10.8.3.2");
+            assertInvalidCredentials(missing);
+            assertEquals(1, counting.matches, "不存在的用户应恰好比对一次");
+
+            counting.reset();
+            ResponseEntity<Map<String, Object>> enabledWrong =
+                    login(enabled.getEmail(), "wrong-password", "10.8.3.3");
+            assertInvalidCredentials(enabledWrong);
+            assertEquals(1, counting.matches, "已启用但口令错应恰好比对一次");
+
+            counting.reset();
+            ResponseEntity<Map<String, Object>> pendingCorrect =
+                    login(pending.getEmail(), PASSWORD, "10.8.3.4");
+            assertInvalidCredentials(pendingCorrect);
+            assertEquals(1, counting.matches, "未启用且口令正确仍应比对一次，再拒绝");
+            assertNoSetCookie(pendingCorrect);
+
+            counting.reset();
+            ResponseEntity<Map<String, Object>> enabledOk =
+                    login(enabled.getEmail(), PASSWORD, "10.8.3.5");
+            assertEquals(HttpStatus.OK, enabledOk.getStatusCode(), bodyOf(enabledOk));
+            assertEquals(1, counting.matches, "已启用且口令正确应比对一次");
+            List<String> cookies = enabledOk.getHeaders().get(HttpHeaders.SET_COOKIE);
+            assertNotNull(cookies, "成功登录必须写 Cookie，否则「无 Set-Cookie」断言没有对照");
+            assertTrue(cookies.stream().anyMatch(value -> value.contains("klearvoy_token=")), cookies.toString());
+        } finally {
+            provider.setPasswordEncoder(passwordEncoder);
+        }
+    }
+
     private User user(String email, boolean enabled) {
         User user = createUser(userRepository, email, "USER", enabled);
         user.setPassword(passwordEncoder.encode(PASSWORD));
@@ -130,5 +187,36 @@ class DisabledAccountLoginIntegrationTest {
 
     private static String bodyOf(ResponseEntity<Map<String, Object>> resp) {
         return String.valueOf(resp.getBody());
+    }
+
+    private static void assertNoSetCookie(ResponseEntity<?> resp) {
+        List<String> cookies = resp.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertTrue(cookies == null || cookies.isEmpty(), String.valueOf(cookies));
+    }
+
+    /** 只统计 {@link PasswordEncoder#matches}，编码假哈希不计入。 */
+    private static final class CountingPasswordEncoder implements PasswordEncoder {
+
+        private final PasswordEncoder delegate;
+        private int matches;
+
+        private CountingPasswordEncoder(PasswordEncoder delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public String encode(CharSequence rawPassword) {
+            return delegate.encode(rawPassword);
+        }
+
+        @Override
+        public boolean matches(CharSequence rawPassword, String encodedPassword) {
+            matches++;
+            return delegate.matches(rawPassword, encodedPassword);
+        }
+
+        private void reset() {
+            matches = 0;
+        }
     }
 }
