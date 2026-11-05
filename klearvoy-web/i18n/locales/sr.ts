@@ -308,6 +308,9 @@ export default {
     sizeRangeLabel: 'Veličina (mm)',
     sizeMinPlaceholder: 'Min',
     sizeMaxPlaceholder: 'Maks',
+    sizeMinLabel: 'Minimalna veličina (mm)',
+    sizeMaxLabel: 'Maksimalna veličina (mm)',
+    sizeRangeOrder: 'Minimum ne može biti veći od maksimuma.',
     sizeApply: 'Primeni',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'Pretraga',
