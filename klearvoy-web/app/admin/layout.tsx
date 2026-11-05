@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
-import { Menu } from '@/components/icons';
+import { Menu, XMark } from '@/components/icons';
 
 const CONTENT_CRUMBS: Record<string, string> = {
   '/admin/products': '产品管理',
@@ -43,6 +43,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const logoutDialogRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const crumbs = crumbTrail(pathname);
@@ -64,6 +65,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, [confirmLogout]);
 
+  // 窄屏抽屉盖住顶栏和主区。陷阱只包住抽屉；关闭按钮必须在里面，否则键盘关不掉。
+  // Escape 关掉后，useFocusTrap 把焦点还给「打开导航」。桌面侧栏不走这条路径。
+  useFocusTrap(drawerRef, sidebarOpen);
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previous;
+    };
+  }, [sidebarOpen]);
+
   return (
     <AdminRoute>
       <div className="admin-dark admin-shell flex min-h-dvh">
@@ -76,7 +94,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {sidebarOpen && (
           <>
             <div className="drawer-overlay lg:hidden" onClick={() => setSidebarOpen(false)} />
-            <div className="admin-shell-drawer fixed top-0 start-0 z-50 h-full lg:hidden">
+            <div
+              id="admin-nav-drawer"
+              ref={drawerRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="后台导航"
+              tabIndex={-1}
+              className="admin-shell-drawer fixed top-0 start-0 z-50 h-full lg:hidden">
+              <button
+                type="button"
+                aria-label="关闭导航"
+                onClick={() => setSidebarOpen(false)}
+                className="absolute end-3 top-3 z-10 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl"
+                style={{ color: 'var(--slate)', border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
+                <XMark size={20} />
+              </button>
               <AdminSidebar isOpen={true} onClose={() => setSidebarOpen(false)} />
             </div>
           </>
@@ -88,6 +121,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               type="button"
               aria-label="打开导航"
               aria-expanded={sidebarOpen}
+              aria-controls="admin-nav-drawer"
               onClick={() => setSidebarOpen(true)}
               className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl lg:hidden"
               style={{ color: 'var(--slate)', border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
