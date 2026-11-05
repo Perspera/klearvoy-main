@@ -13,6 +13,9 @@ import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { Envelope, Lock } from '@/components/icons';
 import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
+/** 与 LoginRequest @Size(max=255)、users.email 一致。密码不设 maxLength：超 72 字节已有提交前检查，截断会改掉口令。 */
+const LOGIN_EMAIL_MAX = 255;
+
 const LoginPage: React.FC = () => {
   const { t } = useTranslation();
   const router = useRouter();
@@ -29,6 +32,7 @@ const LoginPage: React.FC = () => {
     const email = values.email.trim();
     if (!email) ne.email = t('auth.emailRequired');
     else if (!isEmail(email)) ne.email = t('auth.emailInvalid'); // OP-54⑤：与 register 校验对齐
+    else if (email.length > LOGIN_EMAIL_MAX) ne.email = t('auth.errors.EMAIL_TOO_LONG');
     if (!values.password) ne.password = t('auth.passwordRequired');
     // 约 25 个汉字就超过 BCrypt 的 72 字节。这里只提前提示；绕过页面直接打接口时，
     // 服务端仍会在 authenticate() 之前按错误口令拒绝，不能靠这段校验代替。
@@ -80,7 +84,7 @@ const LoginPage: React.FC = () => {
               <div className="relative">
                 <Envelope size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
                 <input type="email" id="email" name="email" value={values.email}
-                  onChange={handleChange} autoComplete="email" disabled={isSubmitting}
+                  onChange={handleChange} maxLength={LOGIN_EMAIL_MAX} autoComplete="email" disabled={isSubmitting}
                   aria-invalid={!!errors.email}
                   aria-describedby={errors.email ? 'email-error' : undefined}
                   className={inputClass('email')} placeholder={t('auth.emailPlaceholder')} />
