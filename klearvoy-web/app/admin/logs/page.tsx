@@ -3,9 +3,17 @@
 import { useState } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import { adminText, adminTextSecondary, adminTextMuted } from '@/lib/admin-theme';
+import { useAdminNarrow } from '@/lib/useAdminNarrow';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import {
+  AdminEmpty,
+  AdminPager,
+  AdminPill,
+  AdminViewSeg,
+  type AdminListView,
+} from '@/components/admin/AdminListChrome';
 import { InlineError, ListLoading } from '@/components/admin/ListState';
-import { AdminNarrow, AdminRecordCard, AdminWide } from '@/components/admin/AdminRecordList';
+import { Clock } from '@/components/icons';
 
 // 日志条目的形状来自 `lib/contract.ts#OperationLogEntry`——**不在页面里手写**。
 // 此前这里是 12 行本地 `interface LogEntry`，因为 `getOperationLogs()` 返回
@@ -24,17 +32,17 @@ const TARGET_LABELS: Record<string, string> = {
   FILE: '文件', SETTING: '系统设置',
 };
 
-const ACTION_COLORS: Record<string, { bg: string; color: string }> = {
-  CREATE: { bg: 'var(--success-soft)', color: 'var(--success)' },
-  UPDATE: { bg: 'var(--accent-soft)', color: 'var(--accent-deep)' },
-  DELETE: { bg: 'var(--danger-soft)', color: 'var(--danger)' },
-  LOGIN: { bg: 'var(--admin-purple-bg)', color: 'var(--admin-purple)' },
-  REGISTER: { bg: 'var(--warning-soft)', color: 'var(--warning)' },
-  EXPORT: { bg: 'var(--surface-tint)', color: 'var(--accent-deep)' },
-};
+function actionTone(action: string): 'on' | 'draft' | 'off' | 'danger' {
+  if (action === 'DELETE') return 'danger';
+  if (action === 'CREATE' || action === 'REGISTER') return 'on';
+  if (action === 'UPDATE' || action === 'LOGIN') return 'draft';
+  return 'off';
+}
 
 export default function AdminLogs() {
+  const narrow = useAdminNarrow();
   const [page, setPage] = useState(0);
+  const [view, setView] = useState<AdminListView>('table');
   const [actionFilter, setActionFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
 
@@ -53,118 +61,86 @@ export default function AdminLogs() {
   );
   const logs = data?.items ?? [];
   const totalPages = data?.totalPages ?? 0;
-
-  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' };
+  const showTable = !narrow && view === 'table';
+  const sm = { color: 'var(--muted)' };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-h3 font-bold" style={adminText}>操作日志</h1>
-        <p className="text-body-sm mt-1" style={adminTextSecondary}>查看管理员操作记录和审计追踪</p>
-      </div>
-
+    <div>
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}
 
-      {/* Filters */}
-      <div className="admin-card p-4 flex gap-3 flex-wrap items-center">
-        <select value={actionFilter} onChange={e => { setActionFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-2xl text-sm cursor-pointer"
-          style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
-          <option value="">全部动作</option>
-          {Object.entries(ACTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
-          className="px-3 py-2 rounded-2xl text-sm cursor-pointer"
-          style={{ background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}>
-          <option value="">全部类型</option>
-          {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-        <button onClick={() => { setActionFilter(''); setTypeFilter(''); setPage(0); }}
-          className="px-3 py-2 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)]" style={{ color: 'var(--admin-text-muted)' }}>
-          清除筛选
-        </button>
-      </div>
+      <AdminPageHead eyebrow="日志" title="操作日志" meta="管理员操作记录。日志只读，没有打开或批量操作。" />
 
-      {/* Table */}
-      <div className="admin-card overflow-hidden">
-        {loading ? <ListLoading rows={6} /> :
-         logs.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>暂无操作日志</p> :
-        <><AdminWide><div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                {['时间','操作人','动作','目标类型','目标','详情','IP'].map(h =>
-                  <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map(log => {
-                const ac = ACTION_COLORS[log.action] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
-                return (
-                <tr key={log.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                  <td className="py-2.5 px-3 text-xs whitespace-nowrap" style={sm}>
-                    {new Date(log.createdAt).toLocaleString('zh-CN')}
-                  </td>
-                  <td className="py-2.5 px-3 text-sm" style={s}>{log.operatorName || '系统'}</td>
-                  <td className="py-2.5 px-3">
-                    <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={ac}>
-                      {ACTION_LABELS[log.action] || log.action}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
-                      {TARGET_LABELS[log.targetType] || log.targetType}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-sm max-w-[200px] truncate" style={adminTextSecondary}>
-                    {log.targetName || '-'}
-                  </td>
-                  <td className="py-2.5 px-3 text-xs max-w-[250px] truncate" style={sm}>{log.detail || '-'}</td>
-                  <td className="py-2.5 px-3 text-xs font-mono" style={sm}>{log.ip || '-'}</td>
+      <div className="admin-paper">
+        <div className="admin-toolbar" role="toolbar" aria-label="日志筛选">
+          <select
+            className="admin-sort cursor-pointer text-sm"
+            aria-label="动作"
+            value={actionFilter}
+            onChange={e => { setActionFilter(e.target.value); setPage(0); }}
+          >
+            <option value="">全部动作</option>
+            {Object.entries(ACTION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select
+            className="admin-sort cursor-pointer text-sm"
+            aria-label="目标类型"
+            value={typeFilter}
+            onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
+          >
+            <option value="">全部类型</option>
+            {Object.entries(TARGET_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <button type="button" onClick={() => { setActionFilter(''); setTypeFilter(''); setPage(0); }} className="admin-btn-ghost cursor-pointer text-sm">
+            清除筛选
+          </button>
+          <span className="flex-1" />
+          <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
+        </div>
+
+        {loading ? <ListLoading rows={6} /> : logs.length === 0 ? (
+          <AdminEmpty icon={<Clock size={20} />} title="暂无操作日志" />
+        ) : showTable ? (
+          <div className="admin-list-table">
+            <table>
+              <thead>
+                <tr>
+                  {['时间', '操作人', '动作', '目标类型', '目标', '详情', 'IP'].map(h => <th key={h}>{h}</th>)}
                 </tr>
-              );})}
-            </tbody>
-          </table>
-        </div></AdminWide>
-        <AdminNarrow>
-          {logs.map(log => {
-            const ac = ACTION_COLORS[log.action] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
-            return (
-              <AdminRecordCard
-                key={log.id}
-                title={log.operatorName || '系统'}
-                subtitle={new Date(log.createdAt).toLocaleString('zh-CN')}
-                badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: ac.bg, color: ac.color }}>{ACTION_LABELS[log.action] || log.action}</span>}
-                fields={[
-                  { label: '目标类型', value: TARGET_LABELS[log.targetType] || log.targetType },
-                  { label: '目标', value: log.targetName || '-' },
-                  { label: 'IP', value: log.ip || '-' },
-                  { label: '详情', value: log.detail || '-', wrap: true },
-                ]}
-              />
-            );
-          })}
-        </AdminNarrow></>}
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex justify-between items-center px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
-            <span className="text-xs" style={adminTextMuted}>第 {page + 1} / {totalPages} 页</span>
-            <div className="flex gap-1">
-              <button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0}
-                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30"
-                style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
-                上一页
-              </button>
-              <button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1}
-                className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30"
-                style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
-                下一页
-              </button>
-            </div>
+              </thead>
+              <tbody>
+                {logs.map(log => (
+                  <tr key={log.id}>
+                    <td className="whitespace-nowrap" style={sm}>{new Date(log.createdAt).toLocaleString('zh-CN')}</td>
+                    <td className="font-semibold">{log.operatorName || '系统'}</td>
+                    <td><AdminPill tone={actionTone(log.action)}>{ACTION_LABELS[log.action] || log.action}</AdminPill></td>
+                    <td>{TARGET_LABELS[log.targetType] || log.targetType}</td>
+                    <td className="max-w-[200px] truncate">{log.targetName || '-'}</td>
+                    <td className="max-w-[250px] truncate" style={sm}>{log.detail || '-'}</td>
+                    <td className="font-display" style={sm}>{log.ip || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="admin-cards">
+            {logs.map(log => (
+              <article key={log.id} className="admin-list-card">
+                <div className="min-w-0">
+                  <span className="block truncate font-semibold">{log.operatorName || '系统'}</span>
+                  <span className="mt-1 block truncate text-body-sm" style={sm}>{new Date(log.createdAt).toLocaleString('zh-CN')}</span>
+                  <span className="mt-1 block truncate text-body-sm" style={sm}>
+                    {TARGET_LABELS[log.targetType] || log.targetType} · {log.targetName || '-'} · {log.ip || '-'}
+                  </span>
+                  {log.detail ? <span className="mt-1 block text-body-sm" style={sm}>{log.detail}</span> : null}
+                </div>
+                <AdminPill tone={actionTone(log.action)}>{ACTION_LABELS[log.action] || log.action}</AdminPill>
+              </article>
+            ))}
           </div>
         )}
+
+        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
       </div>
     </div>
   );

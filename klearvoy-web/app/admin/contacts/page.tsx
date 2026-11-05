@@ -4,8 +4,20 @@ import { useState, useRef } from 'react';
 import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import AdminDialog from '@/components/admin/AdminDialog';
-import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import {
+  AdminBanner,
+  AdminEmpty,
+  AdminPager,
+  AdminPill,
+  AdminViewSeg,
+  isAdminControlTarget,
+  type AdminListView,
+} from '@/components/admin/AdminListChrome';
+import { ListLoading } from '@/components/admin/ListState';
+import { Download, Envelope, Trash } from '@/components/icons';
 
 const PAGE_SIZE = 20;
 
@@ -53,6 +65,8 @@ const CONTACT_TABS: { k: ContactTabKey; l: string }[] = [
 ];
 
 export default function AdminContacts() {
+  const narrow = useAdminNarrow();
+  const [view, setView] = useState<AdminListView>('table');
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [selected, setSelected] = useState<ContactResponse | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -173,70 +187,131 @@ export default function AdminContacts() {
   // `status` 在契约里可空（`contacts.status` 的 DDL 没有 NOT NULL），故这两个纯格式化函数
   // 收 `string | null`：空值走兜底文案与中性色，而不是把 `null` 直接渲染到页面上。
   const stLabel = (s: string | null) => ({ PENDING: '待处理', PROCESSING: '处理中', COMPLETED: '已完成' } as Record<string, string>)[s ?? ''] || (s ?? '—');
-  const stColor = (s: string | null) => ({ PENDING: { bg: 'var(--warning-soft)', color: 'var(--warning)' }, PROCESSING: { bg: 'var(--accent-soft)', color: 'var(--accent-deep)' }, COMPLETED: { bg: 'var(--success-soft)', color: 'var(--success)' } } as Record<string, { bg: string; color: string }>)[s ?? ''] || { bg: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' };
+  const stTone = (s: string | null): 'on' | 'draft' | 'off' => s === 'PENDING' ? 'draft' : s === 'COMPLETED' ? 'off' : 'on';
+  const showTable = !narrow && view === 'table';
+  const ss = { color: 'var(--admin-text-secondary)' };
+  const sm = { color: 'var(--muted)' };
 
-  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
+  const renderActions = (c: ContactResponse) => (
+    <div className="flex items-center justify-end">
+      <button type="button" onClick={() => openDetail(c)} className="admin-btn-ghost cursor-pointer text-xs">查看</button>
+      <button type="button" onClick={() => setDeleteTarget(c.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+    </div>
+  );
 
   return (
-    <div className="space-y-6">
-      <div><h1 className="text-h3 font-bold" style={s}>联系表单管理</h1><p className="text-body-sm mt-1" style={ss}>管理客户提交的联系表单</p></div>
-      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+    <div>
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
-      <div className="admin-card p-6">
-        <div className="flex gap-2 mb-6 justify-between items-center flex-wrap">
-        <div className="flex flex-wrap gap-2">
-          {CONTACT_TABS.map(t => <button key={t.k} onClick={() => { setFilterStatus(t.k); setPage(0); }} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors" style={filterStatus === t.k ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.l}{statusCount(t.k) === undefined ? '' : ` (${statusCount(t.k)})`}</button>)}
-        </div>
-        <button onClick={handleExport} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>导出CSV</button>
+      <AdminPageHead
+        eyebrow="联系"
+        title="联系表单"
+        count={totalElements}
+        meta="单击一行打开详情。待处理的记录打开后会自动进入处理中。"
+        actions={<button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>}
+      />
+
+      <div className="admin-paper">
+        <div className="admin-metrics" aria-label="状态筛选">
+          {CONTACT_TABS.map(t => (
+            <button
+              key={t.k}
+              type="button"
+              className="admin-metric cursor-pointer"
+              aria-pressed={filterStatus === t.k}
+              onClick={() => { setFilterStatus(t.k); setPage(0); }}
+            >
+              <span className="admin-metric-ico" aria-hidden><Envelope size={18} /></span>
+              <span className="admin-metric-copy">
+                <span className="admin-metric-k">{t.l}</span>
+                <span className="admin-metric-v">{statusCount(t.k) ?? '—'}</span>
+                <span className="admin-metric-d is-muted">服务端筛选</span>
+              </span>
+            </button>
+          ))}
         </div>
 
-        {loading ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> : filtered.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'}</p> :
-          <>
-          <AdminWide>
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>{['姓名','邮箱','公司','主题','状态','时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{h}</th>)}</tr></thead>
-            <tbody>{filtered.map(c => { const sc = stColor(c.status); return (
-              <tr key={c.id} className={`transition-colors ${c.status === 'PENDING' ? 'bg-[rgba(234,179,8,0.04)] hover:bg-[rgba(234,179,8,0.08)]' : 'hover:bg-[var(--admin-bg-hover)]'}`} style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                <td className="py-2.5 px-3 text-sm font-medium" style={s}>{c.name}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.email}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.company || '-'}</td><td className="py-2.5 px-3 text-sm" style={ss}>{c.subject || '-'}</td>
-                <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={sc}>{stLabel(c.status)}</span></td>
-                <td className="py-2.5 px-3 text-xs" style={sm}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-'}</td>
-                <td className="py-2.5 px-3"><div className="flex items-center gap-1"><button onClick={() => openDetail(c)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">查看</button><button onClick={() => setDeleteTarget(c.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button></div></td>
-              </tr>
-            );})}</tbody>
-          </table></div>
-          </AdminWide>
-          <AdminNarrow>
-            {filtered.map(c => {
-              const sc = stColor(c.status);
-              return (
-                <AdminRecordCard
-                  key={c.id}
-                  title={c.name}
-                  subtitle={c.email}
-                  badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={sc}>{stLabel(c.status)}</span>}
-                  fields={[
-                    { label: '公司', value: c.company || '-' },
-                    { label: '主题', value: c.subject || '-' },
-                    { label: '时间', value: c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-' },
-                  ]}
-                  actions={<>
-                    <button type="button" onClick={() => openDetail(c)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>查看</button>
-                    <button type="button" onClick={() => setDeleteTarget(c.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
-                  </>}
-                />
-              );
-            })}
-          </AdminNarrow>
-          </>}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between mt-4 pt-3" style={{ borderTop: '1px solid var(--admin-border)' }}>
-            <span className="text-sm" style={sm}>第 {page + 1}/{totalPages} 页 · 共 {totalElements} 条</span>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button>
-              <button type="button" onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-sm rounded-2xl disabled:opacity-30 cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button>
-            </div>
+        <div className="admin-toolbar" role="toolbar" aria-label="联系工具条">
+          <span className="flex-1" />
+          <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
+        </div>
+
+        {loading ? <ListLoading rows={6} /> : filtered.length === 0 ? (
+          <AdminEmpty icon={<Envelope size={20} />} title={filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'} />
+        ) : showTable ? (
+          <div className="admin-list-table is-openable">
+            <table>
+              <thead>
+                <tr>
+                  {['姓名', '邮箱', '公司', '主题', '状态', '时间', '操作'].map(h => (
+                    <th key={h} className={h === '操作' ? 'text-end' : undefined}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(c => (
+                  <tr
+                    key={c.id}
+                    tabIndex={0}
+                    onClick={(event) => {
+                      if (isAdminControlTarget(event.target)) return;
+                      openDetail(c);
+                    }}
+                    onKeyDown={(event) => {
+                      if (isAdminControlTarget(event.target)) return;
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        openDetail(c);
+                      }
+                    }}
+                  >
+                    <td><span className="block truncate font-semibold">{c.name}</span></td>
+                    <td>{c.email}</td>
+                    <td>{c.company || '-'}</td>
+                    <td>{c.subject || '-'}</td>
+                    <td><AdminPill tone={stTone(c.status)}>{stLabel(c.status)}</AdminPill></td>
+                    <td style={sm}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-'}</td>
+                    <td>{renderActions(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="admin-cards">
+            {filtered.map(c => (
+              <article
+                key={c.id}
+                className="admin-list-card is-openable"
+                tabIndex={0}
+                onClick={(event) => {
+                  if (isAdminControlTarget(event.target)) return;
+                  openDetail(c);
+                }}
+                onKeyDown={(event) => {
+                  if (isAdminControlTarget(event.target)) return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    openDetail(c);
+                  }
+                }}
+              >
+                <div className="min-w-0">
+                  <span className="block truncate font-semibold">{c.name}</span>
+                  <span className="mt-1 block truncate text-body-sm" style={sm}>{c.email}</span>
+                  <span className="mt-1 block truncate text-body-sm" style={ss}>{c.company || '-'} · {c.subject || '-'}</span>
+                </div>
+                <div className="flex flex-col items-end gap-2">
+                  <AdminPill tone={stTone(c.status)}>{stLabel(c.status)}</AdminPill>
+                  {renderActions(c)}
+                </div>
+              </article>
+            ))}
           </div>
         )}
+
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={PAGE_SIZE} onPage={setPage} />
       </div>
 
       {/* Modal */}
@@ -248,13 +323,13 @@ export default function AdminContacts() {
           busy={saving}
           panelClassName="max-w-2xl"
           footer={<>
-            <button type="button" onClick={closeDetail} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer disabled:opacity-50" style={{ background: 'var(--ink)' }}>{saving ? '保存中...' : '保存'}</button>
+            <button type="button" onClick={closeDetail} disabled={saving} className="admin-btn-ghost cursor-pointer text-sm disabled:opacity-50">取消</button>
+            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">{saving ? '保存中...' : '保存'}</button>
           </>}>
-            <div className="grid grid-cols-2 gap-3 mb-4">{(['name','email','phone','company','subject'] as const).map(k => <div key={k}><label className="text-xs block mb-0.5" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={s}>{selected[k] || '-'}</p></div>)}<div><label className="text-xs block mb-0.5" style={sm}>提交时间</label><p className="text-sm" style={ss}>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('zh-CN') : '-'}</p></div></div>
-            <div className="mb-4"><label className="text-xs block mb-1" style={sm}>留言内容</label><p className="text-sm p-3 rounded-2xl" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{selected.message}</p></div>
-            <div className="mb-4"><label className="text-xs block mb-1" style={sm}>管理员回复</label><textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} className="w-full px-3 py-2.5 rounded-2xl text-sm resize-none" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }} /></div>
-            <div className="mb-4"><label className="text-xs block mb-1" style={sm}>状态</label><select value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="px-3 py-2.5 rounded-2xl text-sm" style={{ background: 'var(--admin-bg-hover)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' }}><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
+            <div className="mb-4 grid grid-cols-2 gap-3">{(['name','email','phone','company','subject'] as const).map(k => <div key={k}><label className="mb-0.5 block text-xs" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={{ color: 'var(--ink)' }}>{selected[k] || '-'}</p></div>)}<div><label className="mb-0.5 block text-xs" style={sm}>提交时间</label><p className="text-sm" style={ss}>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('zh-CN') : '-'}</p></div></div>
+            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>留言内容</label><p className="rounded-2xl p-3 text-sm" style={{ background: 'var(--surface)', color: 'var(--slate)' }}>{selected.message}</p></div>
+            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>管理员回复</label><textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} className="admin-input resize-none text-sm" /></div>
+            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>状态</label><select value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm"><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
         </AdminDialog>
       )}
 
@@ -263,8 +338,8 @@ export default function AdminContacts() {
         title="确认删除"
         onClose={() => setDeleteTarget(null)}
         footer={<>
-          <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="button" onClick={() => deleteTarget !== null && handleDelete(deleteTarget)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button>
+          <button type="button" onClick={() => setDeleteTarget(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={() => deleteTarget !== null && handleDelete(deleteTarget)} className="admin-btn-danger cursor-pointer">确认删除</button>
         </>}>
         <p className="text-sm" style={ss}>确定要删除这条联系记录吗？删除后无法恢复。</p>
       </AdminDialog>

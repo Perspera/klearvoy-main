@@ -326,7 +326,7 @@ klearvoy-web/
 │   │
 │   └── admin/
 │       ├── Sidebar.tsx                        # 后台侧栏（内容 / 系统分组 + 图标导航）
-│       ├── AdminRecordList.tsx                # 后台列表：≥md 表格，<md 卡片
+│       ├── AdminListChrome.tsx                # 后台列表：一张纸、表格/卡片、分页
 │       └── ProductForm.tsx                    # 产品新建/编辑通用表单
 │
 ├── i18n/
