@@ -92,7 +92,15 @@ public class ProductUpdateRequest {
     @Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH)
     private String imagePath;
 
-    /** 每一项与 {@link #imagePath} 一样受 varchar(500) 约束；张数与产品表单 {@code maxFiles} 一致。 */
+    /**
+     * 全部图片，顺序即展示顺序。每一项与 {@link #imagePath} 一样受 varchar(500) 约束；
+     * 张数与产品表单 {@code maxFiles} 一致。
+     *
+     * <p><b>部分更新</b>：不出现（null）= 不动图库；显式 {@code []} = 清空。
+     * 缺省必须保持 null，不能收成空列表——否则 {@code updateProduct} 会把它交给
+     * 先删后插的替换逻辑，只改名称、状态或译文、省略图片字段的 PUT 会把图库删光且无报错。
+     * 编辑页会回传现图，所以页面上不容易踩中。
+     */
     @Size(max = ContentLimits.MAX_IMAGES, message = "图片数量不能超过" + ContentLimits.MAX_IMAGES)
     private List<@Size(max = ContentLimits.IMAGE_PATH, message = "图片路径长度不能超过" + ContentLimits.IMAGE_PATH) String> imagePaths;
 
@@ -102,10 +110,16 @@ public class ProductUpdateRequest {
      */
     private Long version;
 
+    /**
+     * @return 缺省且没有 {@link #imagePath} 时为 null（跳过替换）；显式空数组为
+     *         空列表（清空）。旧客户端只传 {@code imagePath}（本字段缺省，或与空列表
+     *         一起出现）时退化为单元素列表，封面仍能写入 {@code product_images}。
+     */
     public List<String> getImagePaths() {
+        // 兼容旧客户端只传 imagePath。显式 [] 且不带 imagePath 必须原样返回，不能改成 null。
         if ((imagePaths == null || imagePaths.isEmpty()) && imagePath != null && !imagePath.isEmpty()) {
             return java.util.Collections.singletonList(imagePath);
         }
-        return imagePaths != null ? imagePaths : java.util.Collections.emptyList();
+        return imagePaths;
     }
 }
