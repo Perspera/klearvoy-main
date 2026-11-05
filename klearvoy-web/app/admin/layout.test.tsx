@@ -103,4 +103,48 @@ describe('后台壳', () => {
     expect(document.activeElement).toBe(opener);
     expect(document.body.style.overflow).toBe('');
   });
+
+  it('窄屏抽屉把焦点关在里面，Escape 还给打开导航并还原滚动', () => {
+    document.body.style.overflow = 'auto';
+    render(
+      <AdminLayout>
+        <a href="/behind">behind</a>
+      </AdminLayout>,
+    );
+
+    const opener = screen.getByRole('button', { name: '打开导航' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: '后台导航' });
+    const close = within(dialog).getByRole('button', { name: '关闭导航' });
+    const behind = screen.getByRole('link', { name: 'behind' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.contains(close)).toBe(true);
+    expect(dialog.contains(opener)).toBe(false);
+    expect(dialog.contains(behind)).toBe(false);
+    expect(document.activeElement).toBe(close);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'),
+    );
+    const last = focusables[focusables.length - 1]!;
+    last.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).not.toBe(behind);
+    expect(document.activeElement).not.toBe(opener);
+
+    close.focus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.style.overflow).toBe('auto');
+    // 桌面侧栏仍在文档流里，没有被收成对话框。
+    expect(screen.getByRole('navigation', { name: '后台导航' }).closest('[role="dialog"]')).toBeNull();
+  });
 });
