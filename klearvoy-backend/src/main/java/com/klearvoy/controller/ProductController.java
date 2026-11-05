@@ -50,8 +50,9 @@ import java.util.Set;
 
 /**
  * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark/version、供应商型号
- * {@code shtModel}，以及变体的 {@code needsReview}/{@code version}，置 null 且
- * NON_NULL 序列化 → 不出现在 JSON）；管理端使用 /api/products/admin/** 读取完整字段。
+ * {@code shtModel}、变体的 {@code needsReview}/{@code version}，以及嵌套类目/风格的
+ * {@code version}，置 null 且 NON_NULL 序列化 → 不出现在 JSON）；管理端使用
+ * /api/products/admin/** 读取完整字段。字典接口本身的 version 不在这里处理。
  *
  * <p><b>T03 多维筛选</b>：{@code GET /api/products}（与 {@code /admin/list}）支持 类目 / 风格系列 /
  * 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间 七个维度组合筛选（AND）。多值参数
@@ -411,7 +412,8 @@ public class ProductController {
 
     /**
      * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version、供应商型号
-     * {@code shtModel}、变体 {@code needsReview}/{@code version}）+ 只保留已校对译文。
+     * {@code shtModel}、变体 {@code needsReview}/{@code version}、嵌套类目/风格的
+     * {@code version}）+ 只保留已校对译文。
      * 管理端不调用本方法——内部字段与草稿翻译都要可见可编辑。
      */
     private void hideInternalForPublic(Page<ProductResponse> page) {
@@ -444,6 +446,20 @@ public class ProductController {
         // 供应商型号是内部对账字段，公开读与 status 同一口径抹掉。
         response.setShtModel(null);
         stripVariantInternals(response);
+        stripNestedTaxonomyVersions(response);
+    }
+
+    /**
+     * 嵌在产品里的类目 / 风格乐观锁只给管理端。
+     * 公开读置 null，配合字段级 NON_NULL 后键不出现。字典列表本身不走这里。
+     */
+    private void stripNestedTaxonomyVersions(ProductResponse response) {
+        if (response.getCategory() != null) {
+            response.getCategory().setVersion(null);
+        }
+        if (response.getStyle() != null) {
+            response.getStyle().setVersion(null);
+        }
     }
 
     /** 变体上的复核标记和乐观锁版本只给管理端；公开读置 null 后不出现在 JSON。 */
