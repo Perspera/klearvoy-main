@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { BADGE_STYLE } from '@/lib/design';
 import { formatCount, formatDate, isoDatePart } from '@/lib/format';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import {
   articleCategory,
   articleDateValue,
@@ -147,6 +148,8 @@ export default function NewsClient({
                       className="object-cover"
                       sizes="(min-width: 1024px) 50vw, 100vw"
                       quality={85}
+                      /* 远程内容图是否跳过优化，走 lib/image-optimization 的单一开关（OP-67）。 */
+                      unoptimized={unoptimizeImage(featured.image as string)}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-zinc-100">
@@ -287,6 +290,8 @@ export default function NewsClient({
                             className="object-cover transition-transform duration-500 group-hover:scale-105"
                             sizes="(min-width: 640px) 208px, 100vw"
                             quality={85}
+                            /* 远程内容图是否跳过优化，走 lib/image-optimization 的单一开关（OP-67）。 */
+                            unoptimized={unoptimizeImage(article.image as string)}
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">

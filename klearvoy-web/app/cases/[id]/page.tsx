@@ -17,6 +17,7 @@ import {
 } from '@/lib/cases';
 import { BADGE_STYLE } from '@/lib/design';
 import { isoDatePart } from '@/lib/format';
+import { unoptimizeImage } from '@/lib/image-optimization';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
 import { fetchApi } from '@/lib/server-api';
@@ -196,6 +197,9 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
                     className="object-cover"
                     sizes="(min-width: 1024px) 896px, 100vw"
                     quality={85}
+                    /* 远程内容图是否跳过优化，走 lib/image-optimization 的单一开关（OP-67）。
+                       域名不在 remotePatterns 里时，优化路径会在 SSR 直接失败。 */
+                    unoptimized={unoptimizeImage(item.image as string)}
                   />
                 </div>
               )}
