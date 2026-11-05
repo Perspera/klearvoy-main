@@ -216,6 +216,13 @@ describe('product-form-mapping · T05 新维度', () => {
     expect(toDimensionNumber('abc')).toBeUndefined();
   });
 
+  it('toDimensionNumber：绕过 min 的负数、超上限和多余小数原样保留，不截断', () => {
+    expect(toDimensionNumber('-1.5')).toBe(-1.5);
+    expect(toDimensionNumber('99999999.99')).toBe(99999999.99);
+    expect(toDimensionNumber('100000000')).toBe(100000000);
+    expect(toDimensionNumber('1.234')).toBe(1.234);
+  });
+
   it('normalizeDimensions：整体清洗，未选择的类目/风格系列落成 0 哨兵（与后端 0=清除 对齐）', () => {
     const normalized = normalizeDimensions({
       shtModel: '  Q-139  ',

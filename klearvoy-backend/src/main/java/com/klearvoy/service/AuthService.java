@@ -53,6 +53,12 @@ public class AuthService {
     private static final String ACCOUNT_KEY_PREFIX = "account:";
 
     /**
+     * 用户列表关键字上限。姓名列 varchar(100)，邮箱和公司 varchar(255)。
+     * 长于 255 的子串不可能命中这三列。按请求参数原文长度计，不先 trim。
+     */
+    static final int MAX_USER_SEARCH_LENGTH = 255;
+
+    /**
      * OP-125：生产标记，与 {@code JwtAuthenticationFilter} 读的是**同一个配置键**。
      *
      * <p>刻意复用而不是另立 {@code app.auth.expose-token}：两者描述的是同一件事
@@ -387,7 +393,9 @@ public class AuthService {
      * 落在同一秒即并列。而且"概率低"本身就不是可依赖的论证——顺序是否确定只取决于
      * **有没有唯一兜底键**，与并列概率无关。故排序一律走 {@link StableSort}（追加主键 {@code id}）。
      *
-     * <p>{@code search} 非空时按姓名/邮箱/公司过滤。{@code status} 为 {@code pending} /
+     * <p>{@code search} 非空时按姓名/邮箱/公司过滤。原文长度超过
+     * {@link #MAX_USER_SEARCH_LENGTH} 直接 400，比较发生在 trim 之前：用空格把关键字垫过
+     * 上限同样拒绝，不能只检查有效字符。{@code status} 为 {@code pending} /
      * {@code enabled} 时再按审核状态收窄；空白或 {@code all} 不过滤状态。两条都在
      * DB 层完成（见 {@link UserRepository#findForAdminList}），不能先取一页再在内存里滤
      * ——那会让「只看待审核」在已启用用户占满当前页时变成空列表。
@@ -407,6 +415,10 @@ public class AuthService {
         }
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
                 StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
+        if (search != null && search.length() > MAX_USER_SEARCH_LENGTH) {
+            throw new BusinessException(
+                    "搜索关键字不能超过 " + MAX_USER_SEARCH_LENGTH + " 个字符");
+        }
         String keyword = search == null ? "" : search.trim();
         String kw = keyword.isEmpty() ? "" : LikePattern.escape(keyword.toLowerCase());
         Page<User> users = userRepository.findForAdminList(filter.queryValue(), kw, pageable);

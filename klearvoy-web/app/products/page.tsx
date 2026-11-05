@@ -16,6 +16,7 @@ import { isProductSearchTooLong } from '@/lib/product-search-limit';
 import {
   buildProductsApiPath,
   filterKnownCodes,
+  isInvertedSizeRange,
   parseProductQuery,
   resolveDictId,
   resolveSeriesId,
@@ -193,6 +194,12 @@ async function getProductPageData(query: ProductQuery, rawSearch: string | null)
   // 空格垫满 201 也会被后端 400；先 trim 再放行会变成「没有搜索」。不截断关键字。
   if (isProductSearchTooLong(rawSearch)) {
     return { ...empty, searchTooLong: true };
+  }
+
+  // 两端都有且下限大于上限：查询必空。不发产品请求，字段仍回显用户填的两端。
+  // 相等或只给一端照常查询。后端不对颠倒区间返回 400，拦截只发生在这一层。
+  if (isInvertedSizeRange(query.sizeMin, query.sizeMax)) {
+    return empty;
   }
 
   try {

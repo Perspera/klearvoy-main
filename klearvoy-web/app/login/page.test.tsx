@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import LoginPage from './page';
 
@@ -67,6 +67,51 @@ describe('LoginPage 表单校验', () => {
 
     expect(screen.getByRole('alert').textContent).toBe('auth.emailRequired');
     expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  /** 本地部分 64，域名里带一个点，才能同时过页面的 isEmail。 */
+  function emailOfLength(length: number) {
+    const local = 'a'.repeat(64);
+    const domainLen = length - local.length - 1;
+    return `${local}@${'b'.repeat(domainLen - 3)}.co`;
+  }
+
+  it('邮箱框 maxLength 为 255，密码框不设 maxLength', () => {
+    render(<LoginPage />);
+    expect(emailInput().getAttribute('maxlength')).toBe('255');
+    expect(passwordInput().getAttribute('maxlength')).toBeNull();
+  });
+
+  it('绕过 maxLength 的超长邮箱留在框里并提示 EMAIL_TOO_LONG，且不提交', async () => {
+    const user = userEvent.setup();
+    render(<LoginPage />);
+    const email = emailOfLength(256);
+    const input = emailInput();
+    input.removeAttribute('maxlength');
+    fireEvent.change(input, { target: { name: 'email', value: email } });
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    expect(screen.getByRole('alert').textContent).toBe('auth.errors.EMAIL_TOO_LONG');
+    expect((input as HTMLInputElement).value).toBe(email);
+    expect(loginApiMock).not.toHaveBeenCalled();
+  });
+
+  it('邮箱恰好 255 位仍提交登录', async () => {
+    const email = emailOfLength(255);
+    loginApiMock.mockResolvedValue({
+      success: true,
+      data: { accessToken: 'tok', user: { id: 1, email, name: 'User', role: 'USER' } },
+    });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    fireEvent.change(emailInput(), { target: { name: 'email', value: email } });
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(loginApiMock).toHaveBeenCalledTimes(1));
+    expect(loginApiMock).toHaveBeenCalledWith({ email, password: 'secret' });
   });
 
   it('邮箱格式错误 → emailInvalid', async () => {

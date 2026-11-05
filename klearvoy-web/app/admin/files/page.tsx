@@ -196,6 +196,7 @@ export default function AdminFiles() {
               type="search"
               value={search}
               onChange={e => setSearch(e.target.value)}
+              maxLength={500}
               placeholder="搜索文件名..."
               aria-label="搜索文件"
             />

@@ -12,6 +12,7 @@ import {
   filterKnownCodes,
   parseCodeList,
   parsePageParam,
+  isInvertedSizeRange,
   parseProductQuery,
   parseSizeParam,
   resolveDictId,
@@ -273,6 +274,33 @@ describe('isProductSearchTooLong（公开搜索按原文长度，不先 trim）'
     expect(page).not.toContain('rawSearch.trim(');
     expect(page).not.toContain('rawSearch.slice(');
     expect(page).not.toContain('search.slice(');
+  });
+});
+
+describe('isInvertedSizeRange（两端都有且下限大于上限）', () => {
+  it('min 大于 max 为真；相等、只给一端、两端都空为假', () => {
+    expect(isInvertedSizeRange(200, 10)).toBe(true);
+    expect(isInvertedSizeRange(10.5, 10)).toBe(true);
+    expect(isInvertedSizeRange(100, 100)).toBe(false);
+    expect(isInvertedSizeRange(10, 200)).toBe(false);
+    expect(isInvertedSizeRange(100, null)).toBe(false);
+    expect(isInvertedSizeRange(null, 100)).toBe(false);
+    expect(isInvertedSizeRange(null, null)).toBe(false);
+  });
+
+  it('产品页在发请求前拦住颠倒区间，字段仍用解析后的两端', () => {
+    const page = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../app/products/page.tsx'),
+      'utf8',
+    );
+    const guard = page.indexOf('isInvertedSizeRange(query.sizeMin, query.sizeMax)');
+    const request = page.indexOf('buildProductsApiPath(');
+    expect(guard).toBeGreaterThan(-1);
+    expect(request).toBeGreaterThan(guard);
+    // 拦住之后仍把两端交给页面，不能在返回前把它们清空。
+    const earlyReturn = page.indexOf('return empty;', guard);
+    expect(earlyReturn).toBeGreaterThan(guard);
+    expect(earlyReturn).toBeLessThan(request);
   });
 });
 
