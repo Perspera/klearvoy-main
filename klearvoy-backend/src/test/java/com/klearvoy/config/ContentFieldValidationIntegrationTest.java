@@ -75,7 +75,7 @@ class ContentFieldValidationIntegrationTest {
         body.put("translations", translations("拉手", "描".repeat(TEXT_MAX)));
         body.put("status", "测试中");
         body.put("remark", "样品");
-        body.put("imagePaths", List.of("/img/a.jpg"));
+        body.put("imagePaths", List.of("images/products/a.jpg"));
 
         mockMvc.perform(post("/api/products")
                         .with(admin())
@@ -147,7 +147,7 @@ class ContentFieldValidationIntegrationTest {
     void productCreate_tooManyImages_isValidationError() throws Exception {
         List<String> tooMany = new ArrayList<>();
         for (int i = 0; i < 11; i++) {
-            tooMany.add("/img/" + i + ".jpg");
+            tooMany.add("images/products/" + i + ".jpg");
         }
         Map<String, Object> over = productBody("拉手");
         over.put("imagePaths", tooMany);
@@ -239,6 +239,124 @@ class ContentFieldValidationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.data.status").exists());
+    }
+
+    @Test
+    @DisplayName("产品图只接受本桶产品前缀：外链与其它前缀 400，本桶 URL 与相对键不是校验错误")
+    void productImages_onlyOwnBucketProductPrefix() throws Exception {
+        Map<String, Object> foreign = productBody("外链图");
+        foreign.put("imagePaths", List.of("https://evil.example/images/products/a.jpg"));
+        mockMvc.perform(post("/api/products")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(foreign)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data['imagePaths[0]']").value("图片地址只允许本桶产品目录下的对象"));
+
+        Map<String, Object> video = productBody("视频当图");
+        video.put("companyCode", "VAL-IMG-VIDEO");
+        video.put("imagePath", "https://test-bucket.oss-cn-guangzhou.aliyuncs.com/videos/products/a.mp4");
+        mockMvc.perform(post("/api/products")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(video)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.imagePath").exists());
+
+        Map<String, Object> relativeBad = productBody("相对键别的前缀");
+        relativeBad.put("companyCode", "VAL-IMG-DOC");
+        relativeBad.put("imagePaths", List.of("files/document/a.pdf", "videos/products/a.mp4"));
+        mockMvc.perform(post("/api/products")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(relativeBad)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data['imagePaths[0]']").exists())
+                .andExpect(jsonPath("$.data['imagePaths[1]']").exists());
+
+        Map<String, Object> own = productBody("本桶图");
+        own.put("companyCode", "VAL-IMG-OWN");
+        own.put("imagePaths", List.of(
+                "https://test-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/a.jpg?x-oss-process=image/resize,w_100",
+                "images/products/b.jpg"));
+        mockMvc.perform(post("/api/products")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(own)))
+                .andExpect(status().isNotFound());
+
+        Map<String, Object> updateBad = new LinkedHashMap<>();
+        updateBad.put("imagePaths", List.of("images/products/../videos/products/a.mp4"));
+        mockMvc.perform(put("/api/products/999999")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(updateBad)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data['imagePaths[0]']").exists());
+    }
+
+    @Test
+    @DisplayName("新闻与案例封面用同一条本桶产品前缀校验")
+    void newsAndCaseImage_sameProductPrefixRule() throws Exception {
+        Map<String, Object> newsBad = new LinkedHashMap<>();
+        newsBad.put("translations", Map.of("zh", Map.of("title", "外链封面")));
+        newsBad.put("image", "https://cdn.example/cover.jpg");
+        mockMvc.perform(post("/api/admin/news")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(newsBad)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.image").value("图片地址只允许本桶产品目录下的对象"));
+
+        Map<String, Object> newsOk = new LinkedHashMap<>();
+        newsOk.put("category", "company");
+        newsOk.put("status", "DRAFT");
+        newsOk.put("translations", Map.of("zh", Map.of("title", "本桶封面")));
+        newsOk.put("image", "https://test-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/news.jpg");
+        mockMvc.perform(post("/api/admin/news")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(newsOk)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.image")
+                        .value("https://test-bucket.oss-cn-guangzhou.aliyuncs.com/images/products/news.jpg"));
+
+        Map<String, Object> newsBlank = new LinkedHashMap<>();
+        newsBlank.put("category", "company");
+        newsBlank.put("status", "DRAFT");
+        newsBlank.put("translations", Map.of("zh", Map.of("title", "无封面")));
+        newsBlank.put("image", "");
+        mockMvc.perform(post("/api/admin/news")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(newsBlank)))
+                .andExpect(status().isCreated());
+
+        Map<String, Object> caseBad = new LinkedHashMap<>();
+        caseBad.put("translations", Map.of("zh", Map.of("title", "文档当封面")));
+        caseBad.put("image", "files/document/a.pdf");
+        mockMvc.perform(post("/api/admin/cases")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(caseBad)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.image").exists());
+
+        Map<String, Object> caseOk = new LinkedHashMap<>();
+        caseOk.put("sector", "office");
+        caseOk.put("status", "DRAFT");
+        caseOk.put("translations", Map.of("zh", Map.of("title", "相对键封面")));
+        caseOk.put("image", "images/products/case.jpg");
+        mockMvc.perform(post("/api/admin/cases")
+                        .with(admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON.writeValueAsString(caseOk)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.image").value("images/products/case.jpg"));
     }
 
     private static Map<String, Object> productBody(String zhName) {

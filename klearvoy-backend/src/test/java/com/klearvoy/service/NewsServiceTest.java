@@ -12,7 +12,9 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.NewsRepository;
 import com.klearvoy.repository.NewsTranslationRepository;
 import com.klearvoy.service.translation.NewsTranslationStore;
+import com.klearvoy.util.PublicProductImageRef;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -287,6 +289,40 @@ class NewsServiceTest {
 
         assertThrows(BusinessException.class, () -> service.create(req));
         verify(repository, never()).save(any(NewsEntity.class));
+    }
+
+    @Test
+    @DisplayName("封面与产品图同一口径：外链和其它前缀拒绝且不落库；本桶产品前缀与空白接受")
+    void createImageUsesProductPrefixRule() {
+        ReflectionTestUtils.setField(service, "ossBucketName", "klearvoy");
+        ReflectionTestUtils.setField(service, "ossEndpoint", "oss-cn-guangzhou.aliyuncs.com");
+
+        NewsRequest foreign = request("外链", null);
+        foreign.setImage("https://evil.example/a.jpg");
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.create(foreign));
+        assertEquals(PublicProductImageRef.REJECT_MESSAGE, ex.getMessage());
+
+        NewsRequest video = request("视频", null);
+        video.setImage("videos/products/a.mp4");
+        assertThrows(BusinessException.class, () -> service.create(video));
+        verify(repository, never()).save(any(NewsEntity.class));
+
+        when(repository.save(any(NewsEntity.class))).thenAnswer(inv -> {
+            NewsEntity e = inv.getArgument(0);
+            e.setId(1L);
+            return e;
+        });
+        when(translationRepository.findByNewsId(1L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByNewsIdIn(any())).thenReturn(new ArrayList<>());
+
+        String cover = "https://klearvoy.oss-cn-guangzhou.aliyuncs.com/images/products/cover.jpg";
+        NewsRequest ok = request("本桶", "DRAFT");
+        ok.setImage(cover);
+        assertEquals(cover, service.create(ok).getImage());
+
+        NewsRequest blank = request("无封面", "DRAFT");
+        blank.setImage("  ");
+        assertEquals("  ", service.create(blank).getImage());
     }
 
     @Test
