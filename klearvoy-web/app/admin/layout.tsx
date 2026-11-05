@@ -2,78 +2,106 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
 import { Menu } from '@/components/icons';
 
+const CONTENT_CRUMBS: Record<string, string> = {
+  '/admin/products': '产品管理',
+  '/admin/cases': '案例管理',
+  '/admin/news': '新闻管理',
+  '/admin/contacts': '联系表单',
+  '/admin/translations': '翻译管理',
+  '/admin/files': '文件库',
+};
+
+const SYSTEM_CRUMBS: Record<string, string> = {
+  '/admin/users': '用户管理',
+  '/admin/dict': '字典管理',
+  '/admin/settings': '系统设置',
+  '/admin/logs': '操作日志',
+};
+
+function crumbTrail(pathname: string): { section: string; here: string } {
+  if (pathname === '/admin') return { section: '内容', here: '仪表盘' };
+  const product = pathname.startsWith('/admin/products');
+  if (product && pathname.endsWith('/new')) return { section: '内容', here: '新建产品' };
+  if (product && pathname.endsWith('/edit')) return { section: '内容', here: '编辑产品' };
+  for (const [href, label] of Object.entries(CONTENT_CRUMBS)) {
+    if (pathname === href || pathname.startsWith(`${href}/`)) return { section: '内容', here: label };
+  }
+  for (const [href, label] of Object.entries(SYSTEM_CRUMBS)) {
+    if (pathname === href || pathname.startsWith(`${href}/`)) return { section: '系统', here: label };
+  }
+  return { section: '后台', here: '管理' };
+}
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const { user, logout } = useAuth();
+  const pathname = usePathname();
+  const crumbs = crumbTrail(pathname);
 
   return (
     <AdminRoute>
-      <div className="admin-dark min-h-dvh flex">
-        {/* Desktop sidebar — in flex flow, doesn't cover content */}
-        <div className="hidden lg:block shrink-0">
+      <div className="admin-dark admin-shell flex min-h-dvh">
+        {/* 桌面侧栏在文档流里，和主区贴成同一层壳 */}
+        <div className="admin-shell-dock hidden lg:block">
           <AdminSidebar isOpen={true} onClose={() => {}} />
         </div>
 
-        {/* Mobile sidebar — fixed overlay */}
+        {/* 窄屏侧栏盖在内容上 */}
         {sidebarOpen && (
           <>
             <div className="drawer-overlay lg:hidden" onClick={() => setSidebarOpen(false)} />
-            <div className="fixed top-0 start-0 h-full z-50 lg:hidden">
+            <div className="admin-shell-drawer fixed top-0 start-0 z-50 h-full lg:hidden">
               <AdminSidebar isOpen={true} onClose={() => setSidebarOpen(false)} />
             </div>
           </>
         )}
 
-        {/* Main area */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          {/* Top bar */}
-          <header className="sticky top-0 z-40 flex items-center h-14 px-4 shrink-0"
-            style={{ background: 'var(--admin-bg)', borderBottom: '1px solid var(--admin-border)' }}>
-            {/* Hamburger — mobile only */}
+        <div className="admin-shell-main flex min-w-0 flex-1 flex-col">
+          <header className="admin-topbar sticky top-0 z-40 shrink-0">
             <button
               type="button"
               aria-label="打开导航"
+              aria-expanded={sidebarOpen}
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-2xl transition-colors cursor-pointer -ms-1 me-1"
-              style={{ color: 'var(--admin-text-secondary)' }}>
+              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl lg:hidden"
+              style={{ color: 'var(--slate)', border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
               <Menu size={20} />
             </button>
 
-            <div className="flex-1" />
+            <nav className="admin-crumbs" aria-label="面包屑">
+              <Link href="/admin">首页</Link>
+              <span aria-hidden>/</span>
+              <span>{crumbs.section}</span>
+              <span aria-hidden>/</span>
+              <span className="here truncate">{crumbs.here}</span>
+            </nav>
 
             {/* 账号与退出在窄屏也常显。以前 `hidden sm:` 把它们藏掉，手机上只能看到头像。 */}
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-              <Link href="/" className="hidden sm:inline-flex text-xs px-3 py-1.5 rounded-2xl transition-colors hover:bg-[var(--admin-bg-hover)]"
-                style={{ color: 'var(--admin-text-muted)' }}>
-                返回网站
-              </Link>
-              <div className="min-w-0 text-end">
-                <p className="max-w-[7.5rem] truncate text-sm font-medium leading-tight sm:max-w-[12rem]" style={{ color: 'var(--admin-text)' }}>{user?.name || '管理员'}</p>
-                <p className="hidden truncate text-xs sm:block" style={{ color: 'var(--admin-text-muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
-              </div>
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                style={{ background: 'var(--accent-soft)', color: 'var(--accent-deep)' }}
-                aria-hidden>
+              <span className="admin-avatar" aria-hidden>
                 {(user?.name?.[0] ?? 'A').toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <p className="max-w-[7.5rem] truncate text-sm font-medium leading-tight sm:max-w-[12rem]" style={{ color: 'var(--ink)' }}>{user?.name || '管理员'}</p>
+                <p className="hidden truncate text-xs sm:block" style={{ color: 'var(--muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmLogout(true)}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-2xl px-3 text-xs font-medium cursor-pointer"
-                style={{ color: 'var(--admin-text)', background: 'var(--admin-bg-card)', border: '1px solid var(--admin-border)' }}>
+                className="admin-logout shrink-0 cursor-pointer text-xs font-medium">
                 退出
               </button>
             </div>
           </header>
 
-          {/* Page content */}
-          <main className="flex-1 p-shell lg:p-shell-lg animate-pageEnter max-w-[1440px] w-full">
+          <main className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">
             {children}
           </main>
         </div>

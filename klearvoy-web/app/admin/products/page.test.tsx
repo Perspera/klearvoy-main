@@ -18,6 +18,7 @@ const {
   restoreProductMock,
   purgeProductMock,
   batchDeleteProductsMock,
+  pushMock,
 } = vi.hoisted(() => ({
   getAdminProductsMock: vi.fn(),
   getDeletedProductsMock: vi.fn(),
@@ -25,6 +26,7 @@ const {
   restoreProductMock: vi.fn(),
   purgeProductMock: vi.fn(),
   batchDeleteProductsMock: vi.fn(),
+  pushMock: vi.fn(),
 }));
 
 vi.mock('next/link', () => ({
@@ -34,7 +36,7 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -103,6 +105,7 @@ beforeEach(() => {
   restoreProductMock.mockReset().mockResolvedValue({ success: true, data: null });
   purgeProductMock.mockReset().mockResolvedValue({ success: true, data: null });
   batchDeleteProductsMock.mockReset().mockResolvedValue({ success: true, data: null });
+  pushMock.mockReset();
 });
 
 afterEach(() => {
@@ -209,6 +212,29 @@ describe('产品列表缩略图', () => {
  * 翻页 / 搜索 / 筛选一律清空；确认框要讲清楚选了多少、范围是否跨页。
  */
 describe('产品批量选择范围', () => {
+  it('行上没有勾选框；单击打开编辑，Ctrl 点击才进入多选', async () => {
+    await renderList();
+    expect(document.querySelector('tbody input[type="checkbox"]')).toBeNull();
+
+    fireEvent.click(screen.getByText('KV-LIVE'));
+    expect(pushMock).toHaveBeenCalledWith('/admin/products/7/edit');
+
+    pushMock.mockClear();
+    fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined();
+  });
+
+  it('长按进入多选，随后的单击不再打开编辑', async () => {
+    await renderList();
+    const code = screen.getByText('KV-LIVE');
+    fireEvent.pointerDown(code);
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined());
+    fireEvent.pointerUp(code);
+    fireEvent.click(code);
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
   it('翻页会清空上一页的选中，批量条随之消失', async () => {
     getAdminProductsMock.mockImplementation((page: number) =>
       Promise.resolve(
@@ -222,9 +248,7 @@ describe('产品批量选择范围', () => {
     );
 
     await renderList();
-    // 第一个 checkbox 是表头全选，第二个是第一行。
-    const rowCheckbox = document.querySelectorAll('input[type="checkbox"]')[1]!;
-    fireEvent.click(rowCheckbox);
+    fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
     expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
@@ -234,8 +258,7 @@ describe('产品批量选择范围', () => {
 
   it('批量删除先确认，并说明数量与范围', async () => {
     await renderList();
-    const rowCheckbox = document.querySelectorAll('input[type="checkbox"]')[1]!;
-    fireEvent.click(rowCheckbox);
+    fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
 
     fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
     expect(batchDeleteProductsMock).not.toHaveBeenCalled();
@@ -257,7 +280,7 @@ describe('产品批量选择范围', () => {
     });
 
     await renderList();
-    fireEvent.click(document.querySelectorAll('input[type="checkbox"]')[0]!);
+    fireEvent.keyDown(screen.getByRole('region', { name: '产品列表' }), { key: 'a', ctrlKey: true });
     fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
 
@@ -283,7 +306,7 @@ describe('产品列表窄屏', () => {
     await renderList();
 
     expect(document.querySelector('table')).toBeNull();
-    expect(screen.getByRole('checkbox', { name: '全选本页' })).toBeDefined();
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
     expect(screen.getByText('在售拉手')).toBeDefined();
 
     fireEvent.click(screen.getByTitle('删除'));
