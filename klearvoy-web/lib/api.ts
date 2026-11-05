@@ -865,8 +865,35 @@ class ApiClient {
     return this.handleResponse<DictItemResponse[]>(response);
   }
 
+  /**
+   * 管理端：材质列表（含 draft 译文，且带回 `version`）。
+   *
+   * 公开 `GET /api/materials` 会抹掉乐观锁版本。字典页更新必须回传读取时的 version，
+   * 缺了后端一律 409，所以编辑入口打 `GET /api/materials/admin/list`。
+   */
+  async getMaterialsAdmin(): Promise<ApiResponse<DictItemResponse[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/materials/admin/list`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DictItemResponse[]>(response);
+  }
+
   async getInstallationMethods(): Promise<ApiResponse<DictItemResponse[]>> {
     const response = await this.request(`${API_BASE_URL}/api/installation-methods`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DictItemResponse[]>(response);
+  }
+
+  /**
+   * 管理端：安装方式列表（含 draft 译文，且带回 `version`）。
+   *
+   * 与 `getMaterialsAdmin` 同因：公开读不再下发 version，字典页不能靠它做乐观锁。
+   */
+  async getInstallationMethodsAdmin(): Promise<ApiResponse<DictItemResponse[]>> {
+    const response = await this.request(`${API_BASE_URL}/api/installation-methods/admin/list`, {
       method: 'GET',
       headers: this.getHeaders(),
     });

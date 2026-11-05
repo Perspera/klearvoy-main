@@ -181,6 +181,7 @@ class ProductCategoryDictIntegrationTest {
         JsonNode translations = node.path("translations");
         assertTrue(translations.has("en"), "reviewed 的 en 应保留，实际：" + translations);
         assertFalse(translations.has("zh"), "draft 的 zh 应被公开读剥掉，实际：" + translations);
+        assertFalse(node.has("version"), "公开读不该带乐观锁 version：" + node);
     }
 
     @Test
@@ -192,6 +193,8 @@ class ProductCategoryDictIntegrationTest {
         JsonNode translations = node.path("translations");
         assertTrue(translations.has("zh"), "管理端应含 draft 的 zh，实际：" + translations);
         assertTrue(translations.has("en"), "管理端应含 reviewed 的 en，实际：" + translations);
+        assertTrue(node.has("version") && node.path("version").isNumber(),
+                "管理端列表必须仍返回 version（字典页更新靠它 409）：" + node);
     }
 
     @Test
