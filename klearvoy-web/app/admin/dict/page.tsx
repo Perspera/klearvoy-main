@@ -5,8 +5,18 @@ import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { invalidateCatalogCache } from '@/lib/catalog';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
-import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import {
+  AdminBanner,
+  AdminEmpty,
+  AdminViewSeg,
+  adminRowOpenProps,
+  type AdminListView,
+} from '@/components/admin/AdminListChrome';
+import { ListLoading } from '@/components/admin/ListState';
+import { Database, Pencil, Trash } from '@/components/icons';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
   readForm,
@@ -188,6 +198,8 @@ const emptyForm = (): DictFormState => ({
 });
 
 export default function AdminDict() {
+  const narrow = useAdminNarrow();
+  const [view, setView] = useState<AdminListView>('table');
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [activeTab, setActiveTab] = useState<TabKey>('series');
   const [editing, setEditing] = useState<DictRow | null>(null);
@@ -366,65 +378,84 @@ export default function AdminDict() {
   };
   const startAdd = () => { resetForm(); setAdding(true); };
 
-  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' }, ss = { color: 'var(--admin-text-secondary)' };
-  const inp = 'w-full px-3 py-2.5 rounded-2xl text-sm border transition-colors';
-  const inpStyle = { background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' };
-  const errStyle = { background: 'var(--admin-bg)', border: '1px solid rgba(239,68,68,0.6)', color: 'var(--admin-text)' };
+  const showTable = !narrow && view === 'table';
+  const sm = { color: 'var(--muted)' };
+  const errStyle = { borderColor: 'var(--danger)' };
   const isSeries = activeTab === 'series';
   const isCodeDict = activeTab === 'category' || activeTab === 'style' || activeTab === 'finish';
   const showPanel = SHOW_PANEL_TABS.includes(activeTab);
   const panel = panelSpec(activeTab);
   const showDescription = isSeries || activeTab === 'style';
 
+  const renderActions = (item: DictRow) => (
+    <div className="flex items-center justify-end">
+      <button type="button" onClick={() => startEdit(item)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
+      <button type="button" onClick={() => handleDelete(item.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <div><h1 className="text-h3 font-bold" style={s}>字典管理</h1><p className="text-body-sm mt-1" style={ss}>管理系统中的字典数据</p></div>
-      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error} <button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+    <div>
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
-      <div className="admin-card p-6">
-        <div className="flex flex-wrap gap-2 mb-6">{tabs.map(t => <button key={t.key} onClick={() => { setActiveTab(t.key); resetForm(); }} className="px-4 py-2 text-sm font-medium rounded-2xl transition-colors cursor-pointer" style={activeTab === t.key ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{t.label}</button>)}</div>
+      <AdminPageHead
+        eyebrow="字典"
+        title="字典管理"
+        count={items.length}
+        meta="单击一行开始编辑"
+      />
 
-        {/* Add button */}
-        {!adding && !editing && <button onClick={startAdd} className="px-4 py-2 text-sm font-medium rounded-2xl text-white mb-4 active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>+ 新增</button>}
+      <div className="admin-paper">
+        <div className="admin-toolbar" role="toolbar" aria-label="字典工具条">
+          <div className="admin-seg flex-wrap" role="tablist" aria-label="字典分类">
+            {tabs.map(t => (
+              <button key={t.key} type="button" className="cursor-pointer" aria-pressed={activeTab === t.key} onClick={() => { setActiveTab(t.key); resetForm(); }}>{t.label}</button>
+            ))}
+          </div>
+          <span className="flex-1" />
+          {!adding && !editing && (
+            <button type="button" onClick={startAdd} className="admin-btn-primary cursor-pointer text-sm">+ 新增</button>
+          )}
+          <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
+        </div>
 
-        {/* Form */}
         {(adding || editing) && (
-          <div className="mb-6 p-4 rounded-2xl space-y-4" style={{ background: 'var(--admin-bg-hover)' }}>
+          <div className="space-y-4 border-b p-4" style={{ borderColor: 'var(--border-soft)' }}>
             {isSeries && (
               <div className="max-w-md">
-                <label className="text-xs block mb-1" style={sm}>URL 标识 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <label className="mb-1 block text-xs" style={sm}>URL 标识 <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
                   type="text"
                   placeholder="如 one-bar（小写字母/数字/连字符）"
                   value={form.slug}
                   onChange={e => setForm({ ...form, slug: e.target.value })}
-                  className={inp}
-                  style={formErrors.slug ? errStyle : inpStyle}
+                  className="admin-input text-sm"
+                  style={formErrors.slug ? errStyle : undefined}
                 />
-                {formErrors.slug && <p className="mt-1 text-xs" style={{ color: '#b91c1c' }}>{formErrors.slug}</p>}
+                {formErrors.slug && <p className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.slug}</p>}
               </div>
             )}
 
             {(activeTab === 'material' || activeTab === 'install') && (
               <div className="flex flex-wrap gap-3">
-                <input type="text" placeholder="编码" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className={inp} style={inpStyle} />
-                <input type="text" placeholder="名称" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={inp} style={inpStyle} />
+                <input type="text" placeholder="编码" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className="admin-input max-w-xs text-sm" />
+                <input type="text" placeholder="名称" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="admin-input max-w-xs text-sm" />
               </div>
             )}
 
             {isCodeDict && (
               <div className="max-w-md">
-                <label className="text-xs block mb-1" style={sm}>编码 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <label className="mb-1 block text-xs" style={sm}>编码 <span style={{ color: 'var(--danger)' }}>*</span></label>
                 <input
                   type="text"
                   placeholder={activeTab === 'style' ? '如 modern-minimal' : '如 handle'}
                   value={form.code}
                   onChange={e => setForm({ ...form, code: e.target.value })}
-                  className={inp}
-                  style={formErrors.code ? errStyle : inpStyle}
+                  className="admin-input text-sm"
+                  style={formErrors.code ? errStyle : undefined}
                 />
-                {formErrors.code && <p className="mt-1 text-xs" style={{ color: '#b91c1c' }}>{formErrors.code}</p>}
+                {formErrors.code && <p className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>{formErrors.code}</p>}
               </div>
             )}
 
@@ -440,43 +471,52 @@ export default function AdminDict() {
               />
             )}
 
-            <div className="flex flex-wrap gap-3">
-              <button onClick={editing ? handleUpdate : handleCreate} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer" style={{ background: 'var(--ink)' }}>{editing ? '保存' : '创建'}</button>
-              <button onClick={resetForm} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={sm}>取消</button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={editing ? handleUpdate : handleCreate} className="admin-btn-primary cursor-pointer text-sm">{editing ? '保存' : '创建'}</button>
+              <button type="button" onClick={resetForm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
             </div>
           </div>
         )}
 
-        {/* Table */}
-        {loading ? <p className="text-sm py-8 text-center" style={sm}>加载中...</p> : items.length === 0 ? <p className="text-sm py-8 text-center" style={sm}>暂无数据</p> :
-          <>
-          <AdminWide>
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>{isSeries ? 'URL 标识' : '编码'}</th><th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>名称</th>{showDescription && <th className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>描述</th>}<th className="text-end py-2.5 px-3 text-xs font-semibold uppercase" style={ss}>操作</th></tr></thead>
-            <tbody>{items.map(item => (
-              <tr key={item.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-                <td className="py-2.5 px-3 text-sm font-mono" style={s}>{isSeries ? item.slug : item.code}</td>
-                <td className="py-2.5 px-3 text-sm" style={s}>{item.name}</td>
-                {showDescription && <td className="py-2.5 px-3 text-sm" style={ss}>{item.description || '-'}</td>}
-                <td className="py-2.5 px-3 text-end"><div className="flex justify-end gap-1"><button onClick={() => startEdit(item)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button><button onClick={() => handleDelete(item.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button></div></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-          </AdminWide>
-          <AdminNarrow>
+        {loading ? <ListLoading rows={5} /> : items.length === 0 ? (
+          <AdminEmpty icon={<Database size={20} />} title="暂无数据" />
+        ) : showTable ? (
+          <div className="admin-list-table is-openable">
+            <table>
+              <thead>
+                <tr>
+                  <th>{isSeries ? 'URL 标识' : '编码'}</th>
+                  <th>名称</th>
+                  {showDescription && <th>描述</th>}
+                  <th className="text-end">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(item => (
+                  <tr key={item.id} {...adminRowOpenProps(() => startEdit(item))}>
+                    <td><span className="font-display tabular-nums">{isSeries ? item.slug : item.code}</span></td>
+                    <td><span className="font-semibold">{item.name}</span></td>
+                    {showDescription && <td style={sm}>{item.description || '-'}</td>}
+                    <td>{renderActions(item)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="admin-cards">
             {items.map(item => (
-              <AdminRecordCard
-                key={item.id}
-                title={item.name}
-                subtitle={isSeries ? item.slug : item.code}
-                fields={showDescription ? [{ label: '描述', value: item.description || '-', wrap: true }] : undefined}
-                actions={<>
-                  <button type="button" onClick={() => startEdit(item)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</button>
-                  <button type="button" onClick={() => handleDelete(item.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
-                </>}
-              />
+              <article key={item.id} className="admin-list-card is-openable" {...adminRowOpenProps(() => startEdit(item))}>
+                <div className="min-w-0">
+                  <span className="block truncate font-semibold">{item.name}</span>
+                  <span className="mt-1 block truncate text-body-sm" style={sm}>{isSeries ? item.slug : item.code}</span>
+                  {showDescription ? <span className="mt-1 block text-body-sm" style={sm}>{item.description || '-'}</span> : null}
+                </div>
+                {renderActions(item)}
+              </article>
             ))}
-          </AdminNarrow>
-          </>}
+          </div>
+        )}
       </div>
     </div>
   );

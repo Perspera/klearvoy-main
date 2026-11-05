@@ -4,8 +4,19 @@ import { useState, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
+import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import AdminDialog from '@/components/admin/AdminDialog';
-import { AdminNarrow, AdminRecordCard, AdminWide, adminCardActionClass } from '@/components/admin/AdminRecordList';
+import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import {
+  AdminBanner,
+  AdminEmpty,
+  AdminPager,
+  AdminPill,
+  AdminViewSeg,
+  isAdminControlTarget,
+  type AdminListView,
+} from '@/components/admin/AdminListChrome';
+import { ListLoading } from '@/components/admin/ListState';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
@@ -17,6 +28,7 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminText, adminTextSecondary } from '@/lib/admin-theme';
+import { Document, Pencil, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -46,13 +58,16 @@ const CAT_LABELS: Record<string, string> = {
 
 /** 新闻只有 `zh` 标题必填（后端 `validateForCreate` 只校验 zh）。 */
 const REQUIRED_LANGS = ['zh'] as const;
+const PAGE_SIZE = 20;
 
 export default function AdminNews() {
+  const narrow = useAdminNarrow();
   const { message: successMsg, show: msg } = useFlashMessage();
   const [editing, setEditing] = useState<NewsFormState | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
+  const [view, setView] = useState<AdminListView>('table');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -65,8 +80,8 @@ export default function AdminNews() {
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
       const r = showDeleted
-        ? await apiClient.getDeletedNews(page, 20)
-        : await apiClient.getNews(page, 20);
+        ? await apiClient.getDeletedNews(page, PAGE_SIZE)
+        : await apiClient.getNews(page, PAGE_SIZE);
       if (!r.success || !r.data) throw new Error(r.message || loadFailure);
       return {
         mode: showDeleted,
@@ -81,7 +96,7 @@ export default function AdminNews() {
   const news = aligned?.items ?? [];
   const totalPages = aligned?.totalPages ?? 0;
   const pending = loading || (data != null && data.mode !== showDeleted && !error);
-
+  const showTable = !narrow && view === 'table';
 
   const openNew = () => {
     const next: NewsFormState = {
@@ -168,83 +183,134 @@ export default function AdminNews() {
     } catch { setError('恢复失败'); }
   };
 
-  const s = { color: 'var(--admin-text)' }, sm = { color: 'var(--admin-text-muted)' };
-  const fieldLabel = 'text-xs block mb-1';
-  const fieldStyle = { background: 'var(--admin-bg)', border: '1px solid var(--admin-border)', color: 'var(--admin-text)' };
+  const fieldLabel = 'mb-1 block text-xs';
+  const sm = { color: 'var(--muted)' };
+
+  const renderActions = (n: NewsItem) => (
+    showDeleted ? (
+      <button type="button" onClick={() => handleRestore(n.id)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
+    ) : (
+      <div className="flex items-center justify-end">
+        <button type="button" onClick={() => openEdit(n)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
+        <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      </div>
+    )
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-h3 font-bold" style={adminText}>{showDeleted ? '已删除' : '新闻管理'}</h1><p className="text-body-sm mt-1" style={adminTextSecondary}>{showDeleted ? '已删除的新闻可以恢复。' : '管理新闻动态文章'}</p></div>
-        <div className="flex flex-wrap items-center gap-2">
-          {showDeleted ? (
-            <button type="button" onClick={closeDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>返回列表</button>
-          ) : (
-            <>
-              <button type="button" onClick={openDeleted} className="px-4 py-2 text-sm font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>已删除</button>
-              <button onClick={openNew} className="px-4 py-2 text-sm font-medium rounded-2xl text-white active:scale-[0.98] cursor-pointer" style={{ background: 'var(--ink)' }}>新建新闻</button>
-            </>
-          )}
+    <div>
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
+
+      <AdminPageHead
+        eyebrow="新闻"
+        title={showDeleted ? '已删除' : '新闻管理'}
+        meta={showDeleted ? '已删除的新闻可以恢复。' : '单击一行打开编辑'}
+        actions={showDeleted ? (
+          <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>
+        ) : (
+          <>
+            <button type="button" onClick={openDeleted} className="admin-btn-ghost cursor-pointer text-sm">已删除</button>
+            <button type="button" onClick={openNew} className="admin-btn-primary cursor-pointer text-sm">+ 新建新闻</button>
+          </>
+        )}
+      />
+
+      <div className="admin-paper">
+        <div className="admin-toolbar" role="toolbar" aria-label="新闻工具条">
+          <span className="flex-1" />
+          <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
-      </div>
 
-      {successMsg && <div className="p-3 rounded-2xl text-sm" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>{successMsg}</div>}
-      {error && <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)' }}>{error}<button onClick={() => setError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button></div>}
+        {pending ? <ListLoading rows={6} /> : news.length === 0 ? (
+          <AdminEmpty
+            icon={<Document size={20} />}
+            title={showDeleted ? '已删除是空的' : '暂无新闻'}
+            hint={showDeleted ? '已删除的新闻会出现在这里。' : '点击“新建新闻”创建'}
+          />
+        ) : showTable ? (
+          <div className={`admin-list-table${showDeleted ? '' : ' is-openable'}`}>
+            <table>
+              <thead>
+                <tr>
+                  {['标题', '分类', '精选', '状态', '排序', '发布时间', '操作'].map(h => (
+                    <th key={h} className={h === '操作' ? 'text-end' : undefined}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {news.map(n => {
+                  const title = translationEntry(n.translations, 'zh')?.title || '';
+                  const published = n.status === 'PUBLISHED';
+                  return (
+                    <tr
+                      key={n.id}
+                      tabIndex={showDeleted ? undefined : 0}
+                      onClick={showDeleted ? undefined : (event) => {
+                        if (isAdminControlTarget(event.target)) return;
+                        openEdit(n);
+                      }}
+                      onKeyDown={showDeleted ? undefined : (event) => {
+                        if (isAdminControlTarget(event.target)) return;
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          openEdit(n);
+                        }
+                      }}
+                    >
+                      <td><span className="block truncate font-semibold">{title}</span></td>
+                      <td>{CAT_LABELS[n.category] || n.category}</td>
+                      <td>{n.featured ? <AdminPill>精选</AdminPill> : <span style={sm}>-</span>}</td>
+                      <td><AdminPill tone={published ? 'on' : 'draft'}>{published ? '已发布' : '草稿'}</AdminPill></td>
+                      <td className="tabular-nums">{n.sortOrder}</td>
+                      <td style={sm}>{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}</td>
+                      <td>{renderActions(n)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="admin-cards">
+            {news.map(n => {
+              const title = translationEntry(n.translations, 'zh')?.title || '';
+              const published = n.status === 'PUBLISHED';
+              return (
+                <article
+                  key={n.id}
+                  className={`admin-list-card${showDeleted ? '' : ' is-openable'}`}
+                  tabIndex={showDeleted ? undefined : 0}
+                  onClick={showDeleted ? undefined : (event) => {
+                    if (isAdminControlTarget(event.target)) return;
+                    openEdit(n);
+                  }}
+                  onKeyDown={showDeleted ? undefined : (event) => {
+                    if (isAdminControlTarget(event.target)) return;
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      openEdit(n);
+                    }
+                  }}
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate font-semibold">{title || '未命名新闻'}</span>
+                    <span className="mt-1 block truncate text-body-sm" style={sm}>
+                      {CAT_LABELS[n.category] || n.category} · 排序 {n.sortOrder} · {n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-end gap-2">
+                    <AdminPill tone={published ? 'on' : 'draft'}>{published ? '已发布' : '草稿'}</AdminPill>
+                    {n.featured ? <AdminPill>精选</AdminPill> : null}
+                    {renderActions(n)}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
 
-      <div className="admin-card overflow-hidden">
-        {pending ? <p className="text-sm py-12 text-center" style={sm}>加载中...</p> :
-         news.length === 0 ? <p className="text-sm py-12 text-center" style={sm}>{showDeleted ? '已删除是空的' : '暂无新闻，点击“新建新闻”创建'}</p> :
-        <><AdminWide><div className="overflow-x-auto"><table className="w-full"><thead><tr style={{ borderBottom: '1px solid var(--admin-border)' }}>
-          {['标题','分类','精选','状态','排序','发布时间','操作'].map(h => <th key={h} className="text-start py-2.5 px-3 text-xs font-semibold uppercase" style={adminTextSecondary}>{h}</th>)}
-        </tr></thead>
-        <tbody>{news.map(n => (
-          <tr key={n.id} className="transition-colors" style={{ borderBottom: '1px solid var(--admin-border)' }}>
-            <td className="py-2.5 px-3 text-sm font-medium" style={s}>{translationEntry(n.translations, 'zh')?.title || ''}</td>
-            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>{CAT_LABELS[n.category] || n.category}</span></td>
-            <td className="py-2.5 px-3">{n.featured ? <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>精选</span> : <span className="text-xs" style={sm}>-</span>}</td>
-            <td className="py-2.5 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium" style={n.status === 'PUBLISHED' ? { background: 'rgba(16,185,129,0.08)', color: 'var(--success)' } : { background: 'var(--border-soft)', color: 'var(--slate)' }}>{n.status === 'PUBLISHED' ? '已发布' : '草稿'}</span></td>
-            <td className="py-2.5 px-3 text-xs" style={adminTextSecondary}>{n.sortOrder}</td>
-            <td className="py-2.5 px-3 text-xs" style={sm}>{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}</td>
-            <td className="py-2.5 px-3"><div className="flex gap-1">
-              {showDeleted ? (
-                <button type="button" onClick={() => handleRestore(n.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
-              ) : (
-                <>
-                  <button onClick={() => openEdit(n)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[var(--admin-bg-hover)] hover:text-[var(--admin-text)] text-[var(--admin-text-muted)]">编辑</button>
-                  <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className="px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除</button>
-                </>
-              )}
-            </div></td>
-          </tr>
-        ))}</tbody></table></div></AdminWide>
-        <AdminNarrow>
-          {news.map(n => {
-            const title = translationEntry(n.translations, 'zh')?.title || '';
-            const published = n.status === 'PUBLISHED';
-            return (
-              <AdminRecordCard
-                key={n.id}
-                title={title || '未命名新闻'}
-                badge={<span className="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" style={published ? { background: 'rgba(16,185,129,0.08)', color: 'var(--success)' } : { background: 'var(--border-soft)', color: 'var(--slate)' }}>{published ? '已发布' : '草稿'}</span>}
-                fields={[
-                  { label: '分类', value: CAT_LABELS[n.category] || n.category },
-                  { label: '精选', value: n.featured ? '精选' : '-' },
-                  { label: '排序', value: n.sortOrder },
-                  { label: '发布时间', value: n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-' },
-                ]}
-                actions={showDeleted ? (
-                  <button type="button" onClick={() => handleRestore(n.id)} className={adminCardActionClass} style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>恢复</button>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => openEdit(n)} className={adminCardActionClass} style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text)' }}>编辑</button>
-                    <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className={adminCardActionClass} style={{ background: 'rgba(239,68,68,0.1)', color: 'var(--danger)' }}>删除</button>
-                  </>
-                )}
-              />
-            );
-          })}
-        </AdminNarrow></>}
-        {totalPages > 1 && <div className="flex justify-between px-4 py-3" style={{ borderTop: '1px solid var(--admin-border)' }}><span className="text-xs" style={sm}>第 {page + 1}/{totalPages} 页</span><div className="flex gap-1"><button onClick={() => setPage(Math.max(0, page - 1))} disabled={page === 0} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>上一页</button><button onClick={() => setPage(Math.min(totalPages - 1, page + 1))} disabled={page >= totalPages - 1} className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-30" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>下一页</button></div></div>}
+        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
       </div>
 
       <AdminDialog
@@ -252,13 +318,12 @@ export default function AdminNews() {
         title="确认删除"
         onClose={() => setShowDeleteConfirm(null)}
         footer={<>
-          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="px-4 py-2 text-sm rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>确认删除</button>
+          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
         </>}>
-        <p className="text-sm" style={{ color: 'var(--admin-text-secondary)' }}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
+        <p className="text-sm" style={adminTextSecondary}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
       </AdminDialog>
 
-      {/* Form Modal */}
       {showForm && editing && (
         <AdminDialog
           open
@@ -267,30 +332,60 @@ export default function AdminNews() {
           busy={saving}
           panelClassName="max-w-4xl"
           footer={<>
-            <button type="button" onClick={closeForm} disabled={saving} className="px-4 py-2 text-sm rounded-2xl cursor-pointer disabled:opacity-50" style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>取消</button>
-            <button type="button" onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-medium rounded-2xl text-white cursor-pointer disabled:opacity-50" style={{ background: 'var(--ink)' }}>{saving ? '保存中...' : '保存'}</button>
+            <button type="button" onClick={closeForm} disabled={saving} className="admin-btn-ghost cursor-pointer text-sm disabled:opacity-50">取消</button>
+            <button type="button" onClick={handleSave} disabled={saving} className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">{saving ? '保存中...' : '保存'}</button>
           </>}>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div><label className={fieldLabel} style={sm}>分类</label><select value={editing.category} onChange={e => setEditing({ ...editing, category: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}>{Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
-              <div><label className={fieldLabel} style={sm}>封面图URL</label><input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
-              <div><label className={fieldLabel} style={sm}>状态</label><select value={editing.status} onChange={e => setEditing({ ...editing, status: e.target.value })} className="w-full px-3 py-2.5 rounded-2xl text-sm cursor-pointer" style={fieldStyle}><option value="PUBLISHED">已发布</option><option value="DRAFT">草稿</option></select></div>
-              <div className="flex items-end gap-4">
-                <label className="flex items-center gap-2 cursor-pointer pb-1"><input type="checkbox" checked={editing.featured} onChange={e => setEditing({ ...editing, featured: e.target.checked })} /><span className="text-sm" style={adminText}>精选</span></label>
-                <div className="flex-1"><label className={fieldLabel} style={sm}>排序</label><input type="number" value={editing.sortOrder} onChange={e => setEditing({ ...editing, sortOrder: parseInt(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-2xl text-sm" style={fieldStyle} /></div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className={fieldLabel} style={sm}>分类</label>
+              <select value={editing.category} onChange={e => setEditing({ ...editing, category: e.target.value })} className="admin-input cursor-pointer text-sm">
+                {Object.entries(CAT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={fieldLabel} style={sm}>封面图URL</label>
+              <input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="admin-input text-sm" />
+            </div>
+            <div>
+              <label className={fieldLabel} style={sm}>状态</label>
+              <div className="admin-radios">
+                {(['PUBLISHED', 'DRAFT'] as const).map(value => (
+                  <label key={value} className="inline-flex items-center gap-2 text-sm" style={adminTextSecondary}>
+                    <input type="radio" name="news-status" value={value} checked={editing.status === value} onChange={e => setEditing({ ...editing, status: e.target.value })} />
+                    {value === 'PUBLISHED' ? '已发布' : '草稿'}
+                  </label>
+                ))}
+                {editing.status !== 'PUBLISHED' && editing.status !== 'DRAFT' && (
+                  <label className="inline-flex items-center gap-2 text-sm" style={adminTextSecondary}>
+                    <input type="radio" name="news-status" value={editing.status} checked onChange={() => {}} />
+                    {editing.status}
+                  </label>
+                )}
               </div>
             </div>
-
-            <div className="mt-6">
-              <TranslationsPanel
-                fields={NEWS_FIELDS}
-                primaryField={NEWS_PRIMARY_FIELD}
-                value={editing.translations}
-                onChange={(next) => setEditing(prev => (prev ? { ...prev, translations: next } : prev))}
-                sourceTranslations={editing.sourceTranslations}
-                errors={formErrors}
-                requiredLangs={REQUIRED_LANGS}
-              />
+            <div className="flex items-end gap-4">
+              <label className="flex cursor-pointer items-center gap-2 pb-1">
+                <input className="admin-check" type="checkbox" checked={editing.featured} onChange={e => setEditing({ ...editing, featured: e.target.checked })} />
+                <span className="text-sm" style={adminText}>精选</span>
+              </label>
+              <div className="flex-1">
+                <label className={fieldLabel} style={sm}>排序</label>
+                <input type="number" value={editing.sortOrder} onChange={e => setEditing({ ...editing, sortOrder: parseInt(e.target.value) || 0 })} className="admin-input text-sm" />
+              </div>
             </div>
+          </div>
+
+          <div className="mt-6">
+            <TranslationsPanel
+              fields={NEWS_FIELDS}
+              primaryField={NEWS_PRIMARY_FIELD}
+              value={editing.translations}
+              onChange={(next) => setEditing(prev => (prev ? { ...prev, translations: next } : prev))}
+              sourceTranslations={editing.sourceTranslations}
+              errors={formErrors}
+              requiredLangs={REQUIRED_LANGS}
+            />
+          </div>
         </AdminDialog>
       )}
     </div>
