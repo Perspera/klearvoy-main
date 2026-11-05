@@ -186,6 +186,15 @@ async function submitFile(file: File) {
   fireEvent.click(screen.getByRole('button', { name: '上传' }));
 }
 
+describe('文件库上传标签', () => {
+  it('「上传文档」连到文件输入', async () => {
+    await renderLibrary();
+    const input = screen.getByLabelText('上传文档', { selector: 'input' }) as HTMLInputElement;
+    expect(input).toBe(fileInput());
+    expect(input.id).toBe('file-upload');
+  });
+});
+
 describe('文件库上传前提前拦住', () => {
   it('accept 仍只是现有文档扩展名提示', async () => {
     await renderLibrary();

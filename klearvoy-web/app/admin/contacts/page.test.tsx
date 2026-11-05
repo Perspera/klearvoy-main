@@ -71,7 +71,8 @@ describe('询盘详情：自动置为处理中后状态同步', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看' }));
     await waitFor(() => expect(updateContactMock).toHaveBeenCalledWith(1, { status: 'PROCESSING' }));
 
-    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const select = screen.getByLabelText('状态') as HTMLSelectElement;
+    expect(select.id).toBe('contact-status');
     await waitFor(() => expect(select.value).toBe('PROCESSING'));
   });
 

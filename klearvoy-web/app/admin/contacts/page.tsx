@@ -351,7 +351,7 @@ export default function AdminContacts() {
               <textarea id="admin-reply" value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} maxLength={REPLY_MAX} aria-invalid={replyTooLong || undefined} aria-describedby={replyTooLong ? 'admin-reply-error' : undefined} className="admin-input resize-none text-sm" />
               {replyTooLong && <p id="admin-reply-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>回复内容不能超过 2000 字</p>}
             </div>
-            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>状态</label><select value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm"><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
+            <div className="mb-4"><label htmlFor="contact-status" className="mb-1 block text-xs" style={sm}>状态</label><select id="contact-status" value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm"><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
         </AdminDialog>
       )}
 
