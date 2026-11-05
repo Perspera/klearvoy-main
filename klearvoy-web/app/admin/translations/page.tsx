@@ -13,6 +13,7 @@ import { translationEntry, type TranslatableField, type Translations } from '@/l
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
 import { adminInputStyle, adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 import { Globe } from '@/components/icons';
+import { QUERY_GUARD_MAX_SIZE } from '@/lib/public-list-pages';
 
 /**
  * 独立翻译管理页 `/admin/translations`（B11 第 7 批）。
@@ -101,12 +102,55 @@ export function describeError(err: unknown): string {
   return raw;
 }
 
+/**
+ * 翻译列表单页大小。必须 ≤ 后端 `QueryGuard.MAX_SIZE`（500）：再大也会被静默夹回，
+ * 本页条数对不齐 `totalElements`，多出来的行不会出现，接口也不报错。
+ */
+const TRANSLATION_LIST_PAGE_SIZE = Math.min(200, QUERY_GUARD_MAX_SIZE);
+
+/** 响应没带 `totalElements` 时的翻页上限。有总数时以总数为准，不受这个上限限制。 */
+const MAX_PAGES_WITHOUT_TOTAL = 40;
+
+type CountedPage<T> = {
+  content?: T[] | null;
+  totalElements?: number;
+};
+
+/**
+ * 按 `totalElements` 把分页列表取完。
+ *
+ * 只取第 0 页会在总数超过页大小时静默丢掉后面的行（产品大约 209 条，页大小 200）。
+ * 「满页就再要下一页、直到短页」也不行：总数刚好等于页大小时会多打一次空请求。
+ * 没有 `totalElements` 的旧响应仍按短页收束；空页立即停，避免空转。
+ */
+async function loadAllPages<T>(
+  fetchPage: (page: number, size: number) => Promise<{
+    success: boolean;
+    message?: string | null;
+    data?: CountedPage<T> | null;
+  }>,
+): Promise<T[]> {
+  const size = TRANSLATION_LIST_PAGE_SIZE;
+  const items: T[] = [];
+  let total = Number.POSITIVE_INFINITY;
+  for (let page = 0; items.length < total; page += 1) {
+    const r = await fetchPage(page, size);
+    if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
+    const content = r.data.content ?? [];
+    const reportedTotal = r.data.totalElements;
+    if (typeof reportedTotal === 'number') total = reportedTotal;
+    items.push(...content);
+    if (content.length === 0) break;
+    // 没给总数时，短页即全部。连续满页又没有总数时设一个上限，避免一直请求下去。
+    if (typeof reportedTotal !== 'number' && (content.length < size || page >= MAX_PAGES_WITHOUT_TOTAL - 1)) break;
+  }
+  return items;
+}
+
 /** 按 Tab 拉取该实体的列表（含 draft 的管理端数据源）。 */
 async function loadRows(type: TranslationEntityType): Promise<TranslationRow[]> {
   if (type === 'product') {
-    const r = await apiClient.getAdminProducts(0, 200);
-    if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
-    const items = r.data.content ?? [];
+    const items = await loadAllPages((page, size) => apiClient.getAdminProducts(page, size));
     return items.map((p) => ({
       id: p.id,
       label: zhLabel(p.translations, 'name', `产品 #${p.id}`),
@@ -122,16 +166,18 @@ async function loadRows(type: TranslationEntityType): Promise<TranslationRow[]> 
       translations: s.translations,
     }));
   }
-  const r = type === 'news' ? await apiClient.getNews(0, 200) : await apiClient.getCases(0, 200);
-  if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
-  // 两个分支的 `content` 是 `NewsItem[] | CaseItem[]`，联合类型上不能直接 `.map` ——
-  // 但它们在这里的**公共形状**恰好就是 `TranslationRow` 要的两个字段，故显式标注一次。
-  // 这比原来的 `as EntityLike[]` 强：断言关掉了检查，标注会真的验证两边的字段都在。
-  const items: Pick<TranslationRow, 'id' | 'translations'>[] = r.data.content ?? [];
-  const noun = type === 'news' ? '新闻' : '案例';
+  if (type === 'news') {
+    const items = await loadAllPages((page, size) => apiClient.getNews(page, size));
+    return items.map((n) => ({
+      id: n.id,
+      label: zhLabel(n.translations, 'title', `新闻 #${n.id}`),
+      translations: n.translations,
+    }));
+  }
+  const items = await loadAllPages((page, size) => apiClient.getCases(page, size));
   return items.map((n) => ({
     id: n.id,
-    label: zhLabel(n.translations, 'title', `${noun} #${n.id}`),
+    label: zhLabel(n.translations, 'title', `案例 #${n.id}`),
     translations: n.translations,
   }));
 }
