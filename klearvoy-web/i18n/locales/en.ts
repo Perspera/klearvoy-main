@@ -475,6 +475,7 @@ export default {
     },
     download: 'Download',
     preview: 'Preview',
+    closePreview: 'Close preview',
     noResults: 'No resources in this category',
     videos: {
       title: 'Video Resources',
