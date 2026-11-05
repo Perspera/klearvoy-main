@@ -24,6 +24,7 @@ import { SUPPORTED_LANGS } from './lang';
 import type { Translations } from './translations';
 import {
   readForm,
+  validateFieldLengths,
   validatePrimary,
   type TranslationFieldSpec,
   type TranslationForm,
@@ -33,12 +34,12 @@ type TaxonomyTranslationRequest = Schemas['TaxonomyTranslationRequest'];
 
 /** 风格系列可翻译字段（顺序即面板渲染顺序）。 */
 export const STYLE_FIELDS: readonly TranslationFieldSpec[] = [
-  { key: 'name', label: '名称', control: 'input' },
-  { key: 'description', label: '描述', control: 'textarea' },
-  { key: 'styleKeywords', label: '风格关键词', control: 'input' },
-  { key: 'targetCustomers', label: '目标客户', control: 'input' },
-  { key: 'pricePositioning', label: '价格定位', control: 'input' },
-  { key: 'designFeatures', label: '设计特征', control: 'textarea' },
+  { key: 'name', label: '名称', control: 'input', maxLength: 100 },
+  { key: 'description', label: '描述', control: 'textarea', maxLength: 500 },
+  { key: 'styleKeywords', label: '风格关键词', control: 'input', maxLength: 255 },
+  { key: 'targetCustomers', label: '目标客户', control: 'input', maxLength: 255 },
+  { key: 'pricePositioning', label: '价格定位', control: 'input', maxLength: 100 },
+  { key: 'designFeatures', label: '设计特征', control: 'textarea', maxLength: 500 },
 ];
 
 /** 主字段：为空 = 删除该语言行（zh/en 除外）。 */
@@ -110,5 +111,9 @@ export function validate(form: StyleFormModel): Record<string, string> {
     STYLE_PRIMARY_FIELD,
     { zh: '请输入中文名称', en: '请输入英文名称' },
   );
-  return { ...errors, ...translationErrors };
+  return {
+    ...errors,
+    ...translationErrors,
+    ...validateFieldLengths(form.translations, STYLE_FIELDS),
+  };
 }
