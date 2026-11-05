@@ -191,6 +191,8 @@ export default {
   a11y: {
     skipToContent: 'דלג לתוכן',
     backToTop: 'חזרה לראש הדף',
+    mainNav: 'ניווט ראשי',
+    switchLanguage: 'החלפת שפה',
   },
   home: {
     seriesCount: '{{total}} דגמים',
