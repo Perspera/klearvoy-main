@@ -312,6 +312,7 @@ export default {
     searchLabel: 'بحث',
     searchPlaceholder: 'ابحث بالاسم أو الرمز…',
     searchSubmit: 'بحث',
+    searchTooLong: 'لا يمكن أن يتجاوز نص البحث 200 حرفًا.',
     clearSearch: 'مسح البحث',
     sortLabel: 'ترتيب حسب',
     sort_newest: 'الأحدث',
