@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EmailCaptureModal from './EmailCaptureModal';
+import { CONTACT_LIMITS } from '@/lib/contact-form';
 
 /**
  * 下载留资的姓名必须落在 ContactCreateRequest.name 的 100 字上限内。
  *
  * 弹窗用邮箱 @ 前的本地部分当 name。contacts.name 上限 100。
- * 超长时姓名截到 100，完整邮箱原样提交（能否入库由 ContactCreateRequest 校验）。
+ * 超长时姓名截到 100。邮箱不截断：不超过 200 字时原样提交，再长则不发请求。
  * 这里锁的是提交载荷，不是内部函数。
  */
 
@@ -119,5 +120,51 @@ describe('EmailCaptureModal 留资姓名', () => {
     );
     expect(payload.message).toHaveLength(5000);
     expect(payload.name).toBe('a'.repeat(40));
+  });
+
+  it('邮箱框 maxLength 与联系表邮箱上限一致', () => {
+    render(
+      <EmailCaptureModal
+        isOpen
+        resourceName="catalog.pdf"
+        downloadUrl="/files/catalog.pdf"
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText('emailCapture.email').getAttribute('maxlength')).toBe(
+      String(CONTACT_LIMITS.email),
+    );
+  });
+
+  it('超过 200 字且仍像邮箱时提示 contact.emailTooLong，原文留在框里，且不提交', async () => {
+    submitContact.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    const email = `${'e'.repeat(CONTACT_LIMITS.email - 4)}@b.co`;
+    expect(email).toHaveLength(CONTACT_LIMITS.email + 1);
+    render(
+      <EmailCaptureModal
+        isOpen
+        resourceName="catalog.pdf"
+        downloadUrl="/files/catalog.pdf"
+        onClose={() => {}}
+      />,
+    );
+    const input = screen.getByLabelText('emailCapture.email');
+    fireEvent.change(input, { target: { value: email } });
+    await user.click(screen.getByRole('button', { name: 'emailCapture.submitAndDownload' }));
+
+    await waitFor(() => {
+      expect(submitContact).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert').textContent).toBe('contact.emailTooLong');
+    });
+    expect((input as HTMLInputElement).value).toBe(email);
+    expect(screen.queryByText('emailCapture.downloadStarting')).toBeNull();
+  });
+
+  it('恰好 200 字的邮箱原样提交，不截断', async () => {
+    const email = `${'e'.repeat(CONTACT_LIMITS.email - 5)}@b.co`;
+    expect(email).toHaveLength(CONTACT_LIMITS.email);
+    const payload = await submitEmail(email);
+    expect(payload.email).toBe(email);
   });
 });

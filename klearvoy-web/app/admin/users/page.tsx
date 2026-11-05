@@ -6,7 +6,6 @@ import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { PASSWORD_MAX_CHARS, PASSWORD_MIN_CHARS, passwordExceedsBcryptLimit } from '@/lib/password-policy';
 import {
-  adminErrorStyle,
   adminText,
   adminTextMuted,
   adminTextSecondary,
@@ -386,6 +385,7 @@ export default function AdminUsers() {
         open={resetTarget !== null}
         title="重置密码"
         busy={resetting}
+        error={resetError}
         onClose={closeResetDialog}
         footer={
           <>
@@ -436,11 +436,6 @@ export default function AdminUsers() {
               className="admin-input text-sm"
             />
           </div>
-          {resetError && (
-            <p className="rounded-2xl p-3 text-sm" style={adminErrorStyle}>
-              {resetError}
-            </p>
-          )}
         </div>
       </AdminDialog>
     </div>
