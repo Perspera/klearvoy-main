@@ -21,15 +21,22 @@ import { Clock } from '@/components/icons';
 // `OperationLogResponse` 改字段名时 `tsc` 全绿，日志页静默显示空白列。
 // 现在 `useAdminFetch` 的泛型从 `getOperationLogs` 一路推下来，不需要再点名类型。
 
+const PAGE_SIZE = 20;
+
 const ACTION_LABELS: Record<string, string> = {
   CREATE: '创建', UPDATE: '更新', DELETE: '删除',
   LOGIN: '登录', REGISTER: '注册', EXPORT: '导出',
+  RESTORE: '恢复', PURGE: '彻底清除',
+  TRANSLATE: '机翻', REVIEW: '校对', UNREVIEW: '撤销校对',
 };
 
 const TARGET_LABELS: Record<string, string> = {
   PRODUCT: '产品', CONTACT: '联系表单', USER: '用户',
   SERIES: '产品系列', MATERIAL: '材质', INSTALL_METHOD: '安装方式',
   FILE: '文件', SETTING: '系统设置',
+  NEWS: '新闻', CASE: '案例',
+  PRODUCT_CATEGORY: '产品类目', PRODUCT_STYLE: '风格系列',
+  SURFACE_FINISH: '表面处理', TRANSLATION_CONFIG: '机翻配置',
 };
 
 function actionTone(action: string): 'on' | 'draft' | 'off' | 'danger' {
@@ -49,11 +56,12 @@ export default function AdminLogs() {
   // 取数走 lib/useAdminFetch（OP-12）：页码 / 筛选一变即重新取数，effect 里不再直接 setState。
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
-      const r = await apiClient.getOperationLogs(page, 20, actionFilter || undefined, typeFilter || undefined);
+      const r = await apiClient.getOperationLogs(page, PAGE_SIZE, actionFilter || undefined, typeFilter || undefined);
       if (!r.success || !r.data) throw new Error(r.message || '获取日志失败');
       return {
         items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
+        totalElements: r.data.totalElements ?? 0,
       };
     },
     [page, actionFilter, typeFilter],
@@ -61,6 +69,7 @@ export default function AdminLogs() {
   );
   const logs = data?.items ?? [];
   const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
   const showTable = !narrow && view === 'table';
   const sm = { color: 'var(--muted)' };
 
@@ -140,7 +149,7 @@ export default function AdminLogs() {
           </div>
         )}
 
-        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={PAGE_SIZE} onPage={setPage} />
       </div>
     </div>
   );

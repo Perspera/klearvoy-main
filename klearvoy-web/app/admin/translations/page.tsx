@@ -11,7 +11,7 @@ import {
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { translationEntry, type TranslatableField, type Translations } from '@/lib/translations';
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
-import { adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
+import { adminDangerText, adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import { Globe } from '@/components/icons';
 import { QUERY_GUARD_MAX_SIZE } from '@/lib/public-list-pages';
@@ -197,6 +197,12 @@ type ConfigDraft = {
   baseUrl: string;
 };
 
+/**
+ * 与 `TranslationSettingsService` 的 `MAX_KEY_LENGTH` / `MAX_MODEL_LENGTH` /
+ * `MAX_BASE_URL_LENGTH` 一致。改数字要两边一起改。
+ */
+const MT_CONFIG_LIMITS = { apiKey: 512, model: 100, baseUrl: 300 } as const;
+
 export default function AdminTranslations() {
   const [tab, setTab] = useState<TranslationEntityType>('product');
   const [busy, setBusy] = useState('');
@@ -251,18 +257,28 @@ export default function AdminTranslations() {
   };
   const patchConfig = (patch: Partial<ConfigDraft>) => setConfigDraft({ ...configEditing, ...patch });
 
+  // 长度看即将提交的值（trim 后），与后端 strip 后再比上限一致。框里仍显示原文，不裁短。
+  const trimmedApiKey = configEditing.apiKey.trim();
+  const trimmedModel = configEditing.model.trim();
+  const trimmedBaseUrl = configEditing.baseUrl.trim();
+  const apiKeyTooLong = trimmedApiKey.length > MT_CONFIG_LIMITS.apiKey;
+  const modelTooLong = trimmedModel.length > MT_CONFIG_LIMITS.model;
+  const baseUrlTooLong = trimmedBaseUrl.length > MT_CONFIG_LIMITS.baseUrl;
+
   /** 保存配置：只提交改过的项（apiKey 留空 = 不改）。成功后立即生效，无需重启。 */
   const saveConfig = async () => {
+    // maxLength 拦不住已保存的超长模型 / Base URL，也拦不住绕过属性的写入。超限留在字段上，不打接口。
+    if (apiKeyTooLong || modelTooLong || baseUrlTooLong) {
+      setConfigMsg(null);
+      return;
+    }
     setSavingConfig(true);
     setConfigMsg(null);
     try {
       const body: TranslationConfigUpdate = { enabled: configEditing.enabled };
-      const key = configEditing.apiKey.trim();
-      if (key) body.apiKey = key;
-      const model = configEditing.model.trim();
-      if (model) body.model = model;
-      const baseUrl = configEditing.baseUrl.trim();
-      if (baseUrl) body.baseUrl = baseUrl;
+      if (trimmedApiKey) body.apiKey = trimmedApiKey;
+      if (trimmedModel) body.model = trimmedModel;
+      if (trimmedBaseUrl) body.baseUrl = trimmedBaseUrl;
 
       const r = await apiClient.updateTranslationConfig(body);
       if (!r.success || !r.data) throw new Error(r.message || '保存失败');
@@ -410,43 +426,70 @@ export default function AdminTranslations() {
                 </label>
 
                 <div>
-                  <label className="block text-xs mb-1" style={adminTextMuted}>
+                  <label htmlFor="translation-api-key" className="block text-xs mb-1" style={adminTextMuted}>
                     API Key
                     {cfg?.hasApiKey
                       ? `（已保存：${cfg.apiKeyMasked}，来源 ${cfg.apiKeySource}；留空 = 不修改）`
                       : '（必填；保存后只回显掩码，永不下发明文）'}
                   </label>
                   <input
+                    id="translation-api-key"
                     type="password"
                     autoComplete="off"
                     value={configEditing.apiKey}
                     onChange={(e) => patchConfig({ apiKey: e.target.value })}
+                    maxLength={MT_CONFIG_LIMITS.apiKey}
+                    aria-invalid={apiKeyTooLong || undefined}
+                    aria-describedby={apiKeyTooLong ? 'translation-api-key-error' : undefined}
                     placeholder={cfg?.hasApiKey ? '留空 = 不修改' : 'sk-...'}
                     className="w-full px-3 py-2.5 rounded-2xl text-sm"
                     style={adminInputStyle}
                   />
+                  {apiKeyTooLong && (
+                    <p id="translation-api-key-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>
+                      {`API key 过长（${trimmedApiKey.length} 字符，上限 ${MT_CONFIG_LIMITS.apiKey}）`}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs mb-1" style={adminTextMuted}>模型</label>
+                    <label htmlFor="translation-model" className="block text-xs mb-1" style={adminTextMuted}>模型</label>
                     <input
+                      id="translation-model"
                       value={configEditing.model}
                       onChange={(e) => patchConfig({ model: e.target.value })}
+                      maxLength={MT_CONFIG_LIMITS.model}
+                      aria-invalid={modelTooLong || undefined}
+                      aria-describedby={modelTooLong ? 'translation-model-error' : undefined}
                       placeholder="deepseek-chat"
                       className="w-full px-3 py-2.5 rounded-2xl text-sm"
                       style={adminInputStyle}
                     />
+                    {modelTooLong && (
+                      <p id="translation-model-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>
+                        {`模型名过长（上限 ${MT_CONFIG_LIMITS.model} 字符）`}
+                      </p>
+                    )}
                   </div>
                   <div>
-                    <label className="block text-xs mb-1" style={adminTextMuted}>Base URL（OpenAI 兼容）</label>
+                    <label htmlFor="translation-base-url" className="block text-xs mb-1" style={adminTextMuted}>Base URL（OpenAI 兼容）</label>
                     <input
+                      id="translation-base-url"
                       value={configEditing.baseUrl}
                       onChange={(e) => patchConfig({ baseUrl: e.target.value })}
+                      maxLength={MT_CONFIG_LIMITS.baseUrl}
+                      aria-invalid={baseUrlTooLong || undefined}
+                      aria-describedby={baseUrlTooLong ? 'translation-base-url-error' : undefined}
                       placeholder="https://api.deepseek.com/v1"
                       className="w-full px-3 py-2.5 rounded-2xl text-sm"
                       style={adminInputStyle}
                     />
+                    {baseUrlTooLong && (
+                      <p id="translation-base-url-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>
+                        {`baseUrl 过长（上限 ${MT_CONFIG_LIMITS.baseUrl} 字符）`}
+                      </p>
+                    )}
                   </div>
                 </div>
 
