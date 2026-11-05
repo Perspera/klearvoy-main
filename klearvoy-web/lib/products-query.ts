@@ -247,6 +247,8 @@ export function buildProductsApiPath(input: {
   params.set('page', String(pageIndex));
   params.set('size', String(PRODUCTS_PAGE_SIZE));
 
+  // 超长不在这里截断。页面发请求前按原文长度拦住（`isProductSearchTooLong`）；
+  // 先 trim 再送出会把空格垫长收成后端能接受的短词。
   const search = (input.search ?? '').trim();
   if (search) params.set('search', search);
   if (isFiniteNumber(input.categoryId)) params.set('categoryId', String(input.categoryId));

@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import ProductsClient from './ProductsClient';
+import { PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 
 /**
  * 产品列表页分页的**页码口径守卫**（Task C）。
@@ -290,5 +291,32 @@ describe('ProductsClient 搜索入口', () => {
     expect(pushMock).toHaveBeenCalledTimes(1);
     // 前后空格要 trim 掉：否则 URL 里留 %20，服务端的 LIKE 查询也会带上空格。
     expect(String(pushMock.mock.calls[0]?.[0])).toContain('search=sofa');
+  });
+
+  it('输入框封顶 200；超长按原文导航，不截断', () => {
+    const { container } = render(<ProductsClient {...base} page={1} />);
+    const form = container.querySelector('form[role="search"]');
+    const input = container.querySelector<HTMLInputElement>('input[name="search"]');
+    if (!form || !input) throw new Error('未找到搜索表单或输入框');
+
+    expect(input.maxLength).toBe(PRODUCT_SEARCH_MAX_LENGTH);
+    const raw = ` ${'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH)}`;
+    fireEvent.change(input, { target: { value: raw } });
+    fireEvent.submit(form);
+
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    const href = String(pushMock.mock.calls[0]?.[0]);
+    expect(new URL(href, 'http://local').searchParams.get('search')).toBe(raw);
+  });
+
+  it('搜索超长时沿用取数失败的错误态，文案说明上限', () => {
+    const keyword = 'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH + 1);
+    const { container } = render(<ProductsClient {...base} page={1} search={keyword} searchTooLong />);
+
+    expect(screen.getByRole('heading', { name: 'products.searchTooLong' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'products.retry' })).toBeTruthy();
+    expect(screen.queryByText('products.loadError')).toBeNull();
+    expect(screen.queryByText('products.noResultsTitle')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('input[name="search"]')?.defaultValue).toBe(keyword);
   });
 });

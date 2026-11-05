@@ -17,6 +17,7 @@ import {
   type ProductsFilter,
   type SeriesItem,
 } from '@/lib/catalog';
+import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
 import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
@@ -68,6 +69,8 @@ interface ProductsClientProps {
   finishOptions: DictOption[];
   /** 安装方式筛选选项（来自 `GET /api/installation-methods`）。 */
   installOptions: DictOption[];
+  /** 搜索原文超过上限。沿用取数失败的错误态，文案改为长度说明。 */
+  searchTooLong?: boolean;
   fetchError?: string;
 }
 
@@ -103,6 +106,7 @@ export default function ProductsClient({
   materialOptions,
   finishOptions,
   installOptions,
+  searchTooLong = false,
   fetchError,
 }: ProductsClientProps) {
   const { t, i18n } = useTranslation();
@@ -175,7 +179,9 @@ export default function ProductsClient({
   const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const value = new FormData(event.currentTarget).get('search');
-    go({ search: typeof value === 'string' ? value.trim() : '' });
+    const raw = typeof value === 'string' ? value : '';
+    // 超长按原文放进 URL，交给服务端在发请求前拦住。先 trim 会把空格垫长放行，slice 会悄悄换词。
+    go({ search: isProductSearchTooLong(raw) ? raw : raw.trim() });
   };
 
   /** 尺寸输入 → 非负数值；空/非法 → null（= 该端点不生效）。 */
@@ -199,9 +205,9 @@ export default function ProductsClient({
   };
 
   const hasFilters = activeCategory !== null || search !== '' || secondaryFilterCount > 0;
-  const showError = Boolean(fetchError) && products.length === 0;
-  const showNoResults = !fetchError && products.length === 0 && hasFilters;
-  const showEmpty = !fetchError && products.length === 0 && !hasFilters;
+  const showError = (Boolean(fetchError) || searchTooLong) && products.length === 0;
+  const showNoResults = !fetchError && !searchTooLong && products.length === 0 && hasFilters;
+  const showEmpty = !fetchError && !searchTooLong && products.length === 0 && !hasFilters;
 
   const chipBase = 'inline-flex min-h-11 items-center rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors';
   const chipOn = 'bg-zinc-900 text-white';
@@ -410,6 +416,7 @@ export default function ProductsClient({
                     name="search"
                     type="search"
                     defaultValue={search}
+                    maxLength={PRODUCT_SEARCH_MAX_LENGTH}
                     placeholder={t('products.searchPlaceholder')}
                     className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-500"
                   />
@@ -509,8 +516,10 @@ export default function ProductsClient({
           {showError && (
             <div className="py-20 text-center">
               <Warning size={64} className="mx-auto mb-4 text-zinc-200" />
-              <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('products.loadError')}</h3>
-              <p className="mb-6 text-zinc-600">{t('products.loadErrorHint')}</p>
+              <h3 className={`text-lg font-medium text-zinc-700 ${searchTooLong ? 'mb-6' : 'mb-2'}`}>
+                {searchTooLong ? t('products.searchTooLong') : t('products.loadError')}
+              </h3>
+              {!searchTooLong && <p className="mb-6 text-zinc-600">{t('products.loadErrorHint')}</p>}
               <button type="button" onClick={() => router.refresh()} className="btn-primary mx-auto mb-3">
                 {t('products.retry')}
               </button>

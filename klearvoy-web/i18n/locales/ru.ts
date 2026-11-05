@@ -312,6 +312,7 @@ export default {
     searchLabel: 'Поиск',
     searchPlaceholder: 'Поиск по названию или коду…',
     searchSubmit: 'Найти',
+    searchTooLong: 'Поисковый запрос не может быть длиннее 200 символов.',
     clearSearch: 'Сбросить поиск',
     sortLabel: 'Сортировка',
     sort_newest: 'Сначала новые',
