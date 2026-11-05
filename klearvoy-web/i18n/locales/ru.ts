@@ -308,6 +308,9 @@ export default {
     sizeRangeLabel: 'Размер (мм)',
     sizeMinPlaceholder: 'Мин',
     sizeMaxPlaceholder: 'Макс',
+    sizeMinLabel: 'Минимальный размер (мм)',
+    sizeMaxLabel: 'Максимальный размер (мм)',
+    sizeRangeOrder: 'Минимум не может быть больше максимума.',
     sizeApply: 'Применить',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'Поиск',
