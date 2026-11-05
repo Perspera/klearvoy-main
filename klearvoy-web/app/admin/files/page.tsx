@@ -215,8 +215,8 @@ export default function AdminFiles() {
         </div>
 
         <div className="admin-toolbar" aria-label="上传文档">
-          <label className="text-xs font-medium" style={adminTextSecondary}>上传文档</label>
-          <input ref={uploadRef} type="file" accept={DOCUMENT_ACCEPT}
+          <label htmlFor="file-upload" className="text-xs font-medium" style={adminTextSecondary}>上传文档</label>
+          <input id="file-upload" ref={uploadRef} type="file" accept={DOCUMENT_ACCEPT}
             onChange={e => setPendingFile(e.target.files?.[0] ?? null)}
             className="cursor-pointer text-xs" style={sm} />
           <label className="flex cursor-pointer items-center gap-1.5 text-xs" style={adminTextSecondary}>
