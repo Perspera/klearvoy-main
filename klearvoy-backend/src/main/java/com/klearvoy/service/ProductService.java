@@ -673,6 +673,7 @@ public class ProductService {
         // 图片不再写 products.image_path / image_paths（V22）：改由下面的 replaceImages
         // 落到 product_images（唯一事实源）。两列仍在；删列草稿未入库，不要现在 DROP。
         // ⚠️ 部分更新语义保留：两个字段都为 null 时不动图片（replaceImages 内部判断）。
+        // getImagePaths() 缺省必须是 null；收成空列表会走先删后插，把没传图片的更新变成清空。
 
         Product updatedProduct = productRepository.save(product);
         replaceMaterials(updatedProduct, materialCodesForWrite(
