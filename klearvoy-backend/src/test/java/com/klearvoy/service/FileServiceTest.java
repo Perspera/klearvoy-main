@@ -804,4 +804,46 @@ public class FileServiceTest {
         assertEquals(1, result.getTotalElements());
         verify(fileRepository).findByBusinessType(eq("products"), any(Pageable.class));
     }
+
+    @Test
+    @DisplayName("listAllFiles 关键词超过 500 字符 → 400 且不查库（按原始长度，含纯空格垫长）")
+    void testListAllFiles_keywordOver500_rejected() {
+        String tooLong = "a".repeat(501);
+        String padded = " ".repeat(501);
+
+        for (String keyword : List.of(tooLong, padded)) {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> fileService.listAllFiles(0, 20, keyword, "products"));
+            assertEquals("搜索关键字不能超过 500 个字符", ex.getMessage());
+        }
+
+        verify(fileRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
+        verify(fileRepository, never()).searchByBusinessTypeAndKeyword(anyString(), anyString(), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 关键词刚好 500 字符仍搜索；刚好 500 个空格视为没有搜索")
+    void testListAllFiles_keywordAt500_accepted() {
+        String keyword = "A".repeat(500);
+        when(fileRepository.searchByKeyword(eq(keyword.toLowerCase()), any(Pageable.class))).thenReturn(onePage());
+
+        fileService.listAllFiles(0, 20, keyword, null);
+
+        verify(fileRepository).searchByKeyword(eq("a".repeat(500)), any(Pageable.class));
+
+        // 500 个 % 转义后变长，仍按原始长度放行，查询用的是转义后的字面量。
+        String wildcards = "%".repeat(500);
+        String escaped = "!%".repeat(500);
+        when(fileRepository.searchByKeyword(eq(escaped), any(Pageable.class))).thenReturn(onePage());
+        fileService.listAllFiles(0, 20, wildcards, null);
+        verify(fileRepository).searchByKeyword(eq(escaped), any(Pageable.class));
+
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+        Page<FileResponse> blanks = fileService.listAllFiles(0, 20, " ".repeat(500), null);
+        assertEquals(1, blanks.getTotalElements());
+        verify(fileRepository).findAll(any(Pageable.class));
+        verify(fileRepository, never()).searchByKeyword(eq(" ".repeat(500)), any(Pageable.class));
+    }
 }

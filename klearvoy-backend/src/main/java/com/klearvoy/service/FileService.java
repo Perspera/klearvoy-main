@@ -36,6 +36,12 @@ public class FileService {
     private final AliOssUtil aliOssUtil;
     private final OssCleanupService ossCleanupService;
 
+    /**
+     * 对齐 {@code files.original_name} 的 varchar(500)。按原始字符串计长，不先 trim、
+     * 不先做 LIKE 转义：转义会把 {@code %} 变长，用空格把关键词垫过上限同样拒绝。
+     */
+    private static final int MAX_SEARCH_LENGTH = 500;
+
     // 扩展名与大小只认下面这组常量。system_settings 的 upload_allowed_types / upload_max_size_mb
     // 没有读取方，batchUpdate 会拒绝写回；不要改成从 SystemSettingService 加载。
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
@@ -311,6 +317,9 @@ public class FileService {
     }
 
     private String normalizeSearch(String search) {
+        if (search != null && search.length() > MAX_SEARCH_LENGTH) {
+            throw new BusinessException("搜索关键字不能超过 " + MAX_SEARCH_LENGTH + " 个字符");
+        }
         if (search == null || search.isBlank()) {
             return null;
         }
