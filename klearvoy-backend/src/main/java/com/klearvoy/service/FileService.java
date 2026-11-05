@@ -36,6 +36,12 @@ public class FileService {
     private final AliOssUtil aliOssUtil;
     private final OssCleanupService ossCleanupService;
 
+    /**
+     * 对齐 {@code files.original_name} 的 varchar(500)。按原始字符串计长，不先 trim、
+     * 不先做 LIKE 转义：转义会把 {@code %} 变长，用空格把关键词垫过上限同样拒绝。
+     */
+    private static final int MAX_SEARCH_LENGTH = 500;
+
     // 扩展名与大小只认下面这组常量。system_settings 的 upload_allowed_types / upload_max_size_mb
     // 没有读取方，batchUpdate 会拒绝写回；不要改成从 SystemSettingService 加载。
     private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of("jpg", "jpeg", "png", "gif", "webp");
@@ -44,6 +50,9 @@ public class FileService {
     private static final long MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
     private static final long MAX_VIDEO_SIZE = 500 * 1024 * 1024; // 500MB
     private static final long MAX_DOC_SIZE = 50 * 1024 * 1024; // 50MB
+
+    /** {@code files.original_name} 是 varchar(500)。浏览器文件框限制不了文件名长度。 */
+    private static final int MAX_ORIGINAL_NAME_LENGTH = 500;
 
     /**
      * 读取文件头的字节数。16 字节足以覆盖本类登记的全部签名
@@ -311,6 +320,9 @@ public class FileService {
     }
 
     private String normalizeSearch(String search) {
+        if (search != null && search.length() > MAX_SEARCH_LENGTH) {
+            throw new BusinessException("搜索关键字不能超过 " + MAX_SEARCH_LENGTH + " 个字符");
+        }
         if (search == null || search.isBlank()) {
             return null;
         }
@@ -362,6 +374,11 @@ public class FileService {
     private void validateFileMeta(String originalName, Long fileSize, String businessType) {
         if (originalName == null || originalName.trim().isEmpty()) {
             throw new BusinessException("文件名不能为空");
+        }
+        // 超长要在魔数校验之前拒绝。否则合法后缀和体积会放行，写 original_name 时
+        // 撞上 varchar(500)，对外只剩笼统的数据冲突。
+        if (originalName.length() > MAX_ORIGINAL_NAME_LENGTH) {
+            throw new BusinessException("文件名不能超过 " + MAX_ORIGINAL_NAME_LENGTH + " 字");
         }
         if (businessType == null || businessType.isBlank()) {
             throw new BusinessException("业务类型不能为空");

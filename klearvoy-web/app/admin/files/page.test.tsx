@@ -149,6 +149,13 @@ describe('文件库搜索防抖', () => {
     expect(later.map((call) => call[2])).toEqual(['命中']);
     expect(screen.queryByText('末页文件.pdf')).toBeNull();
   });
+
+  it('搜索框 maxLength 为 500，与 files.original_name 列长一致', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    render(<AdminFiles />);
+    const input = screen.getByRole('searchbox', { name: '搜索文件' }) as HTMLInputElement;
+    expect(input.maxLength).toBe(500);
+  });
 });
 
 /** 与 FileService 文档上限一致：超过即拒，恰好 50MB 仍放行。 */
@@ -178,6 +185,15 @@ async function submitFile(file: File) {
   fireEvent.change(fileInput(), { target: { files: [file] } });
   fireEvent.click(screen.getByRole('button', { name: '上传' }));
 }
+
+describe('文件库上传标签', () => {
+  it('「上传文档」连到文件输入', async () => {
+    await renderLibrary();
+    const input = screen.getByLabelText('上传文档', { selector: 'input' }) as HTMLInputElement;
+    expect(input).toBe(fileInput());
+    expect(input.id).toBe('file-upload');
+  });
+});
 
 describe('文件库上传前提前拦住', () => {
   it('accept 仍只是现有文档扩展名提示', async () => {
