@@ -9,9 +9,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
  * 2. 列表必须分页取数，不能固定 `getContacts(0, 100)`（第 101 条起会静默不可见）。
  */
 
-const { getContactsMock, updateContactMock } = vi.hoisted(() => ({
+const { getContactsMock, updateContactMock, deleteContactMock, downloadContactsCsvMock } = vi.hoisted(() => ({
   getContactsMock: vi.fn(),
   updateContactMock: vi.fn(),
+  deleteContactMock: vi.fn(),
+  downloadContactsCsvMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => {
@@ -27,7 +29,8 @@ vi.mock('@/lib/api', () => {
     apiClient: {
       getContacts: getContactsMock,
       updateContact: updateContactMock,
-      deleteContact: vi.fn(),
+      deleteContact: deleteContactMock,
+      downloadContactsCsv: downloadContactsCsvMock,
     },
   };
 });
@@ -54,6 +57,8 @@ beforeEach(() => {
     success: true,
     data: { ...PENDING, status: 'PROCESSING' },
   });
+  deleteContactMock.mockReset().mockResolvedValue({ success: true });
+  downloadContactsCsvMock.mockReset();
 });
 
 afterEach(cleanup);
@@ -145,5 +150,66 @@ describe('管理员回复长度', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(updateContactMock).toHaveBeenCalledWith(1, { status: 'COMPLETED', adminReply: reply }));
+  });
+});
+
+describe('联系弹窗里的保存和删除失败', () => {
+  const completed = { ...PENDING, status: 'COMPLETED' };
+
+  it('保存被拒绝时，同一句错误留在仍打开的详情弹窗里', async () => {
+    getContactsMock.mockResolvedValue(pageOf([completed]));
+    updateContactMock.mockResolvedValue({ success: false, message: '状态不能这样改' });
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '联系详情' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('状态不能这样改');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('状态不能这样改')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
+  });
+
+  it('保存请求抛错时，详情弹窗仍打开并显示更新失败', async () => {
+    getContactsMock.mockResolvedValue(pageOf([completed]));
+    updateContactMock.mockRejectedValue(new Error('network'));
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '查看' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '联系详情' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('更新失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('更新失败')).toHaveLength(1);
+  });
+
+  it('删除被拒绝时，同一句错误留在确认弹窗里', async () => {
+    deleteContactMock.mockResolvedValue({ success: false, message: '该记录无法删除' });
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: '删除' })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('该记录无法删除');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('该记录无法删除')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '确认删除' })).toBeDefined();
+  });
+
+  it('导出失败仍写在页面横幅上', async () => {
+    downloadContactsCsvMock.mockRejectedValue(new Error('导出失败'));
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出/ })).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: /导出/ }));
+
+    await waitFor(() => expect(screen.getByText('导出失败')).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
