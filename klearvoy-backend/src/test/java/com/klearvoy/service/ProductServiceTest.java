@@ -358,6 +358,8 @@ public class ProductServiceTest {
         });
         when(translationRepository.findByProductId(100L)).thenReturn(new ArrayList<>());
         when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        // 只传单值 material、不传 materialCodes 时，创建会把下拉 code 并进关联表。
+        when(materialRepository.findByCode("steel")).thenReturn(Optional.of(stubMaterial("steel")));
         stubDictMaps();
 
         ProductCreateRequest req = new ProductCreateRequest();
@@ -806,6 +808,9 @@ public class ProductServiceTest {
             return p;
         });
         when(installationMethodRepository.findByCode("nonexistent")).thenReturn(Optional.empty());
+        // baseCreateRequest 带了单值 material、没带 materialCodes。创建会先解析这个下拉 code，
+        // 不桩的话会先因材质 404 失败，下面的断言就不再证明是安装方式被拒。
+        when(materialRepository.findByCode("steel")).thenReturn(Optional.of(stubMaterial("steel")));
 
         ProductCreateRequest req = baseCreateRequest("ML-BAD-IM");
         ProductVariantRequest variant = new ProductVariantRequest();
@@ -813,7 +818,10 @@ public class ProductServiceTest {
         variant.setInstallMethodCode("nonexistent");
         req.setVariants(List.of(variant));
 
-        assertThrows(ResourceNotFoundException.class, () -> productService.createProduct(req));
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> productService.createProduct(req));
+        assertTrue(ex.getMessage().contains("nonexistent"),
+                "应拒绝未知安装方式，实际：" + ex.getMessage());
         // 校验必须在 deleteByProductId 之前：否则旧变体先被删掉、新变体又没插进来。
         verify(productVariantRepository, never()).deleteByProductId(anyLong());
     }
@@ -941,6 +949,159 @@ public class ProductServiceTest {
 
         // 空串是既有口径（V16 导入时源数据缺失就这么写），且能过 NOT NULL；null 会被 flush 打回。
         assertNotNull(p.getMaterial());
+        assertEquals("", p.getMaterial());
+        verify(productMaterialRepository, never()).save(any(ProductMaterial.class));
+    }
+
+    @Test
+    @DisplayName("创建产品：只传必填 material、不传 materialCodes → 写入关联表，遗留列仍是空串")
+    void createProduct_singleMaterialWithoutCodesWritesAssociation() {
+        when(productRepository.existsByCompanyCode("ML-ONLY-MAT")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(materialRepository.findByCode("steel")).thenReturn(Optional.of(stubMaterial("steel")));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product saved = inv.getArgument(0);
+            saved.setId(100L);
+            return saved;
+        });
+        when(translationRepository.findByProductId(100L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductCreateRequest req = baseCreateRequest("ML-ONLY-MAT");
+
+        productService.createProduct(req);
+
+        ArgumentCaptor<Product> productCaptor = ArgumentCaptor.forClass(Product.class);
+        verify(productRepository).save(productCaptor.capture());
+        assertEquals("", productCaptor.getValue().getMaterial());
+
+        ArgumentCaptor<ProductMaterial> materialCaptor = ArgumentCaptor.forClass(ProductMaterial.class);
+        verify(productMaterialRepository).save(materialCaptor.capture());
+        assertEquals("steel", materialCaptor.getValue().getMaterial().getCode());
+        assertEquals(0, materialCaptor.getValue().getSortOrder());
+    }
+
+    @Test
+    @DisplayName("创建产品：materialCodes 为空列表且下拉有 code → 同样写入关联表")
+    void createProduct_emptyMaterialCodesFallsBackToSingleMaterial() {
+        when(productRepository.existsByCompanyCode("ML-EMPTY-MAT")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product saved = inv.getArgument(0);
+            saved.setId(101L);
+            return saved;
+        });
+        when(translationRepository.findByProductId(101L)).thenReturn(new ArrayList<>());
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductCreateRequest req = baseCreateRequest("ML-EMPTY-MAT");
+        req.setMaterial("  zinc  ");
+        req.setMaterialCodes(Arrays.asList("  ", null));
+
+        productService.createProduct(req);
+
+        ArgumentCaptor<ProductMaterial> materialCaptor = ArgumentCaptor.forClass(ProductMaterial.class);
+        verify(productMaterialRepository).save(materialCaptor.capture());
+        assertEquals("zinc", materialCaptor.getValue().getMaterial().getCode());
+        verify(materialRepository, never()).findByCode("steel");
+    }
+
+    @Test
+    @DisplayName("创建产品：下拉 code 不存在且多选为空 → 404（不静默当成没填材质）")
+    void createProduct_unknownSingleMaterialRejected() {
+        when(productRepository.existsByCompanyCode("ML-BAD-SINGLE")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("missing")).thenReturn(Optional.empty());
+
+        ProductCreateRequest req = baseCreateRequest("ML-BAD-SINGLE");
+        req.setMaterial("missing");
+        req.setMaterialCodes(List.of());
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.createProduct(req));
+        verify(productMaterialRepository, never()).save(any(ProductMaterial.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：materialCodes 为空且带了下拉 material → 写入关联表，遗留列仍是空串")
+    void updateProduct_emptyMaterialCodesFallsBackToSingleMaterial() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setMaterial("legacy-should-clear");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("zinc")).thenReturn(Optional.of(stubMaterial("zinc")));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(List.of());
+        req.setMaterial(" zinc ");
+
+        productService.updateProduct(1L, req);
+
+        ArgumentCaptor<ProductMaterial> materialCaptor = ArgumentCaptor.forClass(ProductMaterial.class);
+        verify(productMaterialRepository).deleteByProductId(1L);
+        verify(productMaterialRepository).save(materialCaptor.capture());
+        assertEquals("zinc", materialCaptor.getValue().getMaterial().getCode());
+        assertEquals("", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：只传单值 material、不传 materialCodes → 关联行不动，遗留列也不改")
+    void updateProduct_materialWithoutCodesLeavesRelationsUntouched() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setMaterial("steel");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterial("zinc");
+
+        productService.updateProduct(1L, req);
+
+        verify(productMaterialRepository, never()).deleteByProductId(anyLong());
+        verify(productMaterialRepository, never()).save(any(ProductMaterial.class));
+        verify(materialRepository, never()).findByCode(anyString());
+        assertEquals("steel", p.getMaterial());
+    }
+
+    @Test
+    @DisplayName("更新产品：materialCodes 已有值时忽略单值 material，不把下拉再插一条")
+    void updateProduct_materialCodesWinOverSingleMaterial() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(materialRepository.findByCode("brass")).thenReturn(Optional.of(stubMaterial("brass")));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setMaterialCodes(List.of("brass"));
+        req.setMaterial("zinc");
+
+        productService.updateProduct(1L, req);
+
+        ArgumentCaptor<ProductMaterial> materialCaptor = ArgumentCaptor.forClass(ProductMaterial.class);
+        verify(productMaterialRepository).save(materialCaptor.capture());
+        assertEquals("brass", materialCaptor.getValue().getMaterial().getCode());
+        verify(materialRepository, never()).findByCode("zinc");
         assertEquals("", p.getMaterial());
     }
 

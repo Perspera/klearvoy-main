@@ -27,6 +27,11 @@ public class ProductUpdateRequest {
     @Size(max = 50, message = "安装方式长度不能超过50")
     private String installationMethod;
 
+    /**
+     * 单值材质 code。不写遗留列。仅当 {@link #materialCodes} 显式给出但没有有效 code
+     * （空列表或只有空白）且本字段非空时，服务层把它当作唯一一条写入关联表。
+     * {@code materialCodes} 不出现（null）时忽略本字段，关联行不动。
+     */
     @Size(max = 50, message = "材质长度不能超过50")
     private String material;
 
@@ -51,9 +56,11 @@ public class ProductUpdateRequest {
     private Long styleId;
 
     /**
-     * SPU 级材质 code 列表。**整组替换**：出现即先删后插；{@code []} = 清空全部材质。
+     * SPU 级材质 code 列表。**整组替换**：出现即先删后插。
      * 不出现（null）= 一个都不动——这是刻意的：老客户端只更新名称/图片时，不该顺手
-     * 把导入进来的材质关系抹掉。
+     * 把导入进来的材质关系抹掉，哪怕请求里还带着单值 {@link #material}。
+     * 空列表且 {@code material} 有 code = 写入这一条（后台只填必填下拉）；
+     * 空列表且 {@code material} 也空 = 清空全部材质。
      */
     private List<String> materialCodes;
 

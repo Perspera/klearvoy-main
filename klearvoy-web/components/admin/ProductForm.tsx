@@ -10,7 +10,10 @@ import {
   PRODUCT_FIELDS,
   PRODUCT_PRIMARY_FIELD,
   NO_TAXONOMY_ID,
+  alignMaterialSelection,
   emptyVariantRow,
+  materialSelectionAfterPrimaryChange,
+  materialSelectionAfterToggle,
   normalizeDimensions,
   toDimensionNumber,
   toForm,
@@ -69,13 +72,13 @@ interface Props {
 
 export default function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存' }: Props) {
   const fileUploadRef = useRef<FileUploadRef>(null);
-  const [formData, setFormData] = useState<ProductFormData>(initialData || {
+  const [formData, setFormData] = useState<ProductFormData>(() => alignMaterialSelection(initialData || {
     companyCode: '', installationMethod: '', material: '', seriesId: 0, subtype: '',
     status: '正常', remark: '', translations: toForm(null),
     // T05 新维度初值：型号空、类目/风格"未选择"、多选为空、变体空（由用户按需添加）
     shtModel: '', categoryId: NO_TAXONOMY_ID, styleId: NO_TAXONOMY_ID,
     materialCodes: [], finishCodes: [], variants: [],
-  });
+  }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
@@ -116,7 +119,15 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   const optionsReady = !loadingOptions && optionsError === '';
 
   const initRef = useRef(false);
-  useEffect(() => { if (initialData && !initRef.current) { setFormData(initialData); setUploadedImageUrls(existingImages); uploadedImageUrlsRef.current = existingImages; initRef.current = true; } }, []);
+  useEffect(() => {
+    if (initialData && !initRef.current) {
+      // 只填过必填下拉、关联表仍空的旧数据：打开时就把下拉 code 并进多选，芯片与星号对齐。
+      setFormData(alignMaterialSelection(initialData));
+      setUploadedImageUrls(existingImages);
+      uploadedImageUrlsRef.current = existingImages;
+      initRef.current = true;
+    }
+  }, []);
 
   // `uploadedImageUrls` 的其他改动（删除 / 拖拽排序 / 设为主图）都只走 state，这里把镜像跟上。
   // `handleUploadReady` 例外：它**同步**写 ref（提交时要在 await 之后立刻读到，不能等渲染）。
@@ -131,7 +142,15 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: NUMERIC_SELECT_FIELDS.has(name) ? (value ? parseInt(value) : 0) : value }));
+    if (name === 'material') {
+      // 星号下拉是主材质：立刻并进 materialCodes，芯片跟着亮，避免只填下拉却以为公开筛得到。
+      setFormData(prev => ({
+        ...prev,
+        ...materialSelectionAfterPrimaryChange(prev.materialCodes, prev.material, value),
+      }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: NUMERIC_SELECT_FIELDS.has(name) ? (value ? parseInt(value) : 0) : value }));
+    }
     if (errors[name]) setErrors(prev => { const n = { ...prev }; delete n[name]; return n; });
   };
 
@@ -183,6 +202,10 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   /** 多选开关（材质 / 表面处理）：值都是字典 code，顺序即展示顺序。 */
   const toggleCode = (field: 'materialCodes' | 'finishCodes', code: string) => {
     setFormData(prev => {
+      if (field === 'materialCodes') {
+        // 下拉跟着多选第一条。取消最后一颗芯片会清空星号下拉，提交校验会要求重选。
+        return { ...prev, ...materialSelectionAfterToggle(prev.materialCodes, code) };
+      }
       const current = prev[field] ?? [];
       const next = current.includes(code) ? current.filter(c => c !== code) : [...current, code];
       return { ...prev, [field]: next };
@@ -401,6 +424,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
               <option value="" style={adminOptionStyle}>请选择材质</option>
               {materialOptions.map(o => <option key={o.code} value={o.code} style={adminOptionStyle}>{o.name} ({o.code})</option>)}
             </select>
+            <p className="mt-1 text-xs" style={adminTextSecondary}>公开筛选的主材质。选定后会计入下方多选；只选这里、不点芯片也会写入公开筛选。</p>
             {errors.material && <p className="mt-1 text-sm" style={adminDangerText}>{errors.material}</p>}
           </div>
           <div>
@@ -443,19 +467,20 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           </div>
         </div>
 
-        {/* 材质 / 表面处理：SPU 级多对多（复合材质、多值表面处理各挂多条）。
-            与上面的「材质」单选不同：那个是遗留列 products.material（NOT NULL，回滚窗口内保留），
-            这里的多选才是筛选维度真正用的关系表。 */}
+        {/* 材质 / 表面处理：SPU 级多对多。公开筛选只认 materialCodes → product_materials。
+            上方带星下拉是主材质，改它会并进这里（空多选时至少有这一条）。
+            遗留列 products.material 仍写空串，不参与筛选，也不要靠删列。 */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>材质（多选）</label>
+            <p className="mb-2 text-xs" style={adminTextSecondary}>可追加其它材质。公开列表和 ?material= 认这里的全部 code，含上方主材质。</p>
             <div className="flex flex-wrap gap-2">
               {materialOptions.length === 0
                 ? <span className="text-xs" style={adminTextMuted}>暂无可选材质，请先在字典管理中添加</span>
                 : materialOptions.map(o => {
                   const active = (formData.materialCodes ?? []).includes(o.code);
                   return (
-                    <button key={o.code} type="button" disabled={isSubmitting} onClick={() => toggleCode('materialCodes', o.code)}
+                    <button key={o.code} type="button" aria-pressed={active} disabled={isSubmitting} onClick={() => toggleCode('materialCodes', o.code)}
                       className="px-3 py-1.5 text-xs font-medium rounded-2xl transition-colors cursor-pointer disabled:cursor-not-allowed"
                       style={active ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                       {o.name} ({o.code})
@@ -472,7 +497,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                 : finishOptions.map(o => {
                   const active = (formData.finishCodes ?? []).includes(o.code);
                   return (
-                    <button key={o.code} type="button" disabled={isSubmitting} onClick={() => toggleCode('finishCodes', o.code)}
+                    <button key={o.code} type="button" aria-pressed={active} disabled={isSubmitting} onClick={() => toggleCode('finishCodes', o.code)}
                       className="px-3 py-1.5 text-xs font-medium rounded-2xl transition-colors cursor-pointer disabled:cursor-not-allowed"
                       style={active ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                       {o.label} ({o.code})

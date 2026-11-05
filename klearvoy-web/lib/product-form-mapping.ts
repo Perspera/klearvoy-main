@@ -197,6 +197,77 @@ export function normalizeCodeList(codes: readonly string[] | undefined | null): 
 }
 
 /**
+ * 必填下拉的 code 并进多选。
+ *
+ * 公开筛选只认 `materialCodes` → `product_materials`。后台带星下拉提交的是单值
+ * `material`，多选默认可空。只填下拉、不点芯片时 codes 是空的，保存会成功但前台
+ * `?material=` 筛不到。这里在 codes 为空且下拉有 code 时把它并成唯一一条。
+ * codes 里已有有效项时不动（多选优先，不把下拉再插进去）。
+ */
+export function primaryMaterialCodes(
+  materialCodes: readonly string[] | undefined | null,
+  material: string | undefined | null,
+): string[] {
+  const codes = normalizeCodeList(materialCodes);
+  if (codes.length > 0) return codes;
+  const primary = (material ?? '').trim();
+  return primary === '' ? [] : [primary];
+}
+
+/**
+ * 打开表单时对齐下拉与多选。
+ *
+ * 多选非空：下拉改成第一条（公开读的 `material` 也取关联表第一条）。
+ * 多选为空且下拉有 code：把该 code 放进多选，芯片立刻点亮，避免「星号填了、多选仍空」。
+ */
+export function alignMaterialSelection<T extends { material?: string | null; materialCodes?: readonly string[] | null }>(
+  data: T,
+): T & { material: string; materialCodes: string[] } {
+  const materialCodes = primaryMaterialCodes(data.materialCodes, data.material);
+  return {
+    ...data,
+    materialCodes,
+    material: materialCodes[0] ?? '',
+  };
+}
+
+/**
+ * 改必填下拉之后的材质状态。
+ *
+ * 选了 code：它成为主材质（放在多选最前）。上一次下拉值从多选里拿掉，其余芯片保留。
+ * 清空下拉：去掉当前主材质；若还剩其它芯片，下拉改指新的第一条，避免「芯片还在、星号却是空的」。
+ */
+export function materialSelectionAfterPrimaryChange(
+  materialCodes: readonly string[] | undefined | null,
+  previousMaterial: string | undefined | null,
+  nextMaterial: string | undefined | null,
+): { material: string; materialCodes: string[] } {
+  const codes = normalizeCodeList(materialCodes);
+  const previous = (previousMaterial ?? '').trim();
+  const next = (nextMaterial ?? '').trim();
+  if (next === '') {
+    const rest = codes.filter((code) => code !== previous);
+    return { material: rest[0] ?? '', materialCodes: rest };
+  }
+  const extras = codes.filter((code) => code !== previous && code !== next);
+  return { material: next, materialCodes: [next, ...extras] };
+}
+
+/** 点材质芯片之后：下拉永远跟着多选的第一条；一条都不剩则下拉清空。 */
+export function materialSelectionAfterToggle(
+  materialCodes: readonly string[] | undefined | null,
+  code: string,
+): { material: string; materialCodes: string[] } {
+  const current = normalizeCodeList(materialCodes);
+  const trimmed = code.trim();
+  if (trimmed === '') return { material: current[0] ?? '', materialCodes: current };
+  const next = current.includes(trimmed)
+    ? current.filter((item) => item !== trimmed)
+    : [...current, trimmed];
+  return { material: next[0] ?? '', materialCodes: next };
+}
+
+/**
  * 数字输入框 → `number | undefined`。
  *
  * `undefined` = 没填（**不是 0**）：`0` 对长度/宽度是合法值，用 0 表示"没填"会把
@@ -214,12 +285,15 @@ export function toDimensionNumber(raw: string): number | undefined {
  *
  * 只做"清洗"，不做"省略/清除"的取舍——那是创建与更新各自的语义（见两个页面的 payload 拼装）。
  */
-export function normalizeDimensions(data: ProductDimensionForm): ProductDimensionForm {
+export function normalizeDimensions(
+  data: ProductDimensionForm & { material?: string | null },
+): ProductDimensionForm {
   return {
     shtModel: (data.shtModel ?? '').trim(),
     categoryId: data.categoryId ?? NO_TAXONOMY_ID,
     styleId: data.styleId ?? NO_TAXONOMY_ID,
-    materialCodes: normalizeCodeList(data.materialCodes),
+    // 只填了必填下拉、多选仍空：把下拉 code 并进 materialCodes，公开筛选才认得到。
+    materialCodes: primaryMaterialCodes(data.materialCodes, data.material),
     finishCodes: normalizeCodeList(data.finishCodes),
     // 全空 → 空数组（页面据此省略 variants 键）
     variants: normalizeVariants(data.variants ?? []) ?? [],
