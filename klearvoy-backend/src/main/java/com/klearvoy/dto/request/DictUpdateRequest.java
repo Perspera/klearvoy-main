@@ -35,6 +35,8 @@ public class DictUpdateRequest {
      *
      * <p>**部分更新语义**：不出现（null）= 一行都不动；出现则"非空 upsert、空名删行"，
      * 与产品译文同一口径。写了 {@code translations.zh} 会同步覆盖遗留列 {@code name}。
+     * 反过来，只改 {@code name}、请求里没有 {@code translations.zh} 时，服务层把 zh 译文
+     * upsert 成同一个名字并标 reviewed——管理端字典页只提交 {@code name}，公开读又优先用译文。
      *
      * <p>{@code @Valid} 级联到 map 的值。更新方法本身也必须标 {@code @Valid}，否则这里不会跑。
      */
