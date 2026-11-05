@@ -5,8 +5,12 @@ import com.klearvoy.service.CustomUserDetailsService;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AccountExpiredException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -16,6 +20,8 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UserDetailsChecker;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -177,11 +183,53 @@ public class SecurityConfig {
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
         authProvider.setUserDetailsService(userDetailsService);
         authProvider.setPasswordEncoder(passwordEncoder());
+        // 默认登录前检查在 matches 之前就因 enabled=false 抛 DisabledException。
+        // 邮箱不存在时 Spring 会做一次假比对，待审核账号却直接返回，耗时就能分辨这个邮箱已注册。
+        // 只把「未启用」挪到比对之后：口令错仍是 BadCredentials；口令对才抛 DisabledException，
+        // 由 AuthService.loginInternal 收成与错口令相同的 401，且不签发 Cookie。
+        // 锁定、账号过期仍在比对前；凭证过期仍在比对后。
+        authProvider.setPreAuthenticationChecks(new PrePasswordAccountStatusCheck());
+        authProvider.setPostAuthenticationChecks(new PostPasswordAccountStatusCheck());
         return authProvider;
     }
 
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
+    }
+
+    /**
+     * 口令比对之前的账号状态：锁定、账号过期。不含「未启用」——那一项在比对之后。
+     * 文案与 Spring Security 默认检查一致。
+     */
+    private static final class PrePasswordAccountStatusCheck implements UserDetailsChecker {
+
+        @Override
+        public void check(UserDetails user) {
+            if (!user.isAccountNonLocked()) {
+                throw new LockedException("User account is locked");
+            }
+            if (!user.isAccountNonExpired()) {
+                throw new AccountExpiredException("User account has expired");
+            }
+        }
+    }
+
+    /**
+     * 口令比对成功之后的账号状态：未启用，然后凭证过期。
+     * 未启用放在最前，这样「待审核且口令正确」仍抛 {@link DisabledException}，
+     * 不会被凭证过期盖掉，也不会在比对失败时提前抛出。
+     */
+    private static final class PostPasswordAccountStatusCheck implements UserDetailsChecker {
+
+        @Override
+        public void check(UserDetails user) {
+            if (!user.isEnabled()) {
+                throw new DisabledException("User is disabled");
+            }
+            if (!user.isCredentialsNonExpired()) {
+                throw new CredentialsExpiredException("User credentials have expired");
+            }
+        }
     }
 }

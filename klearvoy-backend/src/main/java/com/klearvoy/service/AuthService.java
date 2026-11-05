@@ -295,10 +295,11 @@ public class AuthService {
             recordLoginFailure(ipKey, accountKey);
             throw e;
         } catch (DisabledException e) {
-            // 未启用 / 待审核：DaoAuthenticationProvider 在比对口令之前就抛 DisabledException
-            // （DefaultPreAuthenticationChecks）。正确口令和错误口令都会走到这里。若原样冒泡，
-            // GlobalExceptionHandler 会回 403 ACCOUNT_DISABLED（「账户审核中」），而且失败计数
-            // 不会执行。登录接口不暴露启用状态：与错误口令同一 401，并同样计入 IP 与账号锁定。
+            // 未启用 / 待审核且口令正确：DaoAuthenticationProvider 先 matches，再抛 DisabledException
+            // （未启用检查在口令比对之后）。口令错误走上面的 BadCredentialsException，不会进这里。
+            // 若本异常原样冒泡，GlobalExceptionHandler 会回 403 ACCOUNT_DISABLED（「账户审核中」），
+            // 而且失败计数不会执行。登录接口不暴露启用状态：与错误口令同一 401，并同样计入 IP 与账号锁定。
+            // 成功路径不会执行，因此也不签发 Cookie。
             // 已签发 token 被拒仍走 JwtAuthenticationFilter 的 ACCOUNT_DISABLED，不经过这里。
             recordLoginFailure(ipKey, accountKey);
             throw new BadCredentialsException("Bad credentials");
