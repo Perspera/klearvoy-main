@@ -476,6 +476,7 @@ export default {
     },
     download: 'הורד',
     preview: 'תצוגה מקדימה',
+    closePreview: 'סגור תצוגה מקדימה',
     noResults: 'אין משאבים בקטגוריה זו',
     videos: {
       title: 'משאבי וידאו',

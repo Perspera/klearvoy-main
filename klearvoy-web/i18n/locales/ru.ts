@@ -476,6 +476,7 @@ export default {
     },
     download: 'Скачать',
     preview: 'Предпросмотр',
+    closePreview: 'Закрыть предпросмотр',
     noResults: 'Нет ресурсов в этой категории',
     videos: {
       title: 'Видеоресурсы',

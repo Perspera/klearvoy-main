@@ -476,6 +476,7 @@ export default {
     },
     download: 'Завантажити',
     preview: 'Передперегляд',
+    closePreview: 'Закрити передперегляд',
     noResults: 'Немає ресурсів у цій категорії',
     videos: {
       title: 'Відеоресурси',

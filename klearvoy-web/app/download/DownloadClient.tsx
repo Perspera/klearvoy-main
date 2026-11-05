@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 import EmailCaptureModal from '@/components/EmailCaptureModal';
 import { ArrowRight, DocumentDuplicate, Download, MagnifyingGlass, XMark } from '@/components/icons';
 
@@ -34,6 +35,15 @@ function videoSrc(id: string): string | null {
   return videoFiles[id] ?? null;
 }
 
+/**
+ * 预览弹层与 `<video>` 的可访问名。地址来自 `videoFiles`，标题仍在 `resources` 里，
+ * 两边用同一个 `id` 对齐；对不上时退回「预览」，避免弹层没有名字。
+ */
+function previewTitleKey(src: string): string {
+  const id = Object.keys(videoFiles).find((key) => videoFiles[key] === src);
+  return resources.find((item) => item.id === id)?.titleKey ?? 'download.preview';
+}
+
 export default function DownloadClient() {
   const { t, i18n } = useTranslation();
   // 与 ProductsClient 同一口径：显示名按当前语言取（seriesDisplayName），链接键优先 slug。
@@ -45,6 +55,9 @@ export default function DownloadClient() {
   const [productSeries, setProductSeries] = useState<SeriesItem[]>([]);
   const [productCount, setProductCount] = useState(0);
   const [fetchError, setFetchError] = useState(false);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
+  // 与 EmailCaptureModal / AdminDialog 同一套：打开时焦点进弹层，Tab 不逃出，关闭时还给打开者。
+  useFocusTrap(previewDialogRef, previewVideo !== null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -60,6 +73,16 @@ export default function DownloadClient() {
     };
     fetchData();
   }, []);
+
+  // Escape 不在 useFocusTrap 里：那个原语只负责焦点循环与归还，关不关闭由各弹层自己决定。
+  useEffect(() => {
+    if (!previewVideo) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewVideo(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [previewVideo]);
 
   const handleDownload = useCallback((item: DownloadItem) => {
     if (item.isVideo || !item.fileUrl) return;
@@ -103,6 +126,7 @@ export default function DownloadClient() {
           <div className="relative w-full sm:w-56">
             <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
+              aria-label={t('download.searchPlaceholder')}
               className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm transition-all" />
           </div>
         </div>
@@ -222,10 +246,23 @@ export default function DownloadClient() {
       {/* Modals */}
       <EmailCaptureModal isOpen={emailCapture !== null} resourceName={emailCapture?.name || ''} downloadUrl={emailCapture?.url || ''} onClose={() => setEmailCapture(null)} />
       {previewVideo && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" onClick={() => setPreviewVideo(null)}>
+        <div
+          ref={previewDialogRef}
+          tabIndex={-1}
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t(previewTitleKey(previewVideo))}
+          onClick={() => setPreviewVideo(null)}>
           <div className="relative max-w-4xl w-full bg-black rounded-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
-            <button onClick={() => setPreviewVideo(null)} className="absolute top-4 end-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10"><XMark size={20} /></button>
-            <video src={previewVideo} controls autoPlay className="w-full max-h-[80vh]" />
+            <button
+              type="button"
+              onClick={() => setPreviewVideo(null)}
+              aria-label={t('download.closePreview')}
+              className="absolute top-4 end-4 w-10 h-10 bg-black/50 rounded-full flex items-center justify-center text-white hover:bg-black/70 transition-colors cursor-pointer z-10">
+              <XMark size={20} />
+            </button>
+            <video src={previewVideo} aria-label={t(previewTitleKey(previewVideo))} controls autoPlay className="w-full max-h-[80vh]" />
           </div>
         </div>
       )}
