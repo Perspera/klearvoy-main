@@ -7,6 +7,7 @@ import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { adminDangerText } from '@/lib/admin-theme';
 import {
   AdminBanner,
   AdminEmpty,
@@ -54,6 +55,9 @@ async function loadContacts(page: number, filterStatus: string): Promise<Contact
  * 过去、被后端 `@Pattern` 直接判 400（一个只在数据异常时才出现的、极难复现的保存失败）。
  */
 const STATUS_FALLBACK = 'PENDING';
+
+/** 与 ContactReplyRequest 的 @Size(max = 2000) 一致。列是 text，库里可以比这更长。 */
+const REPLY_MAX = 2000;
 
 type ContactTabKey = 'all' | 'PENDING' | 'PROCESSING' | 'COMPLETED';
 
@@ -142,8 +146,11 @@ export default function AdminContacts() {
     if (dirty && !confirm('有未保存的修改，确定关闭吗？')) return;
     setShowModal(false);
   };
+  const replyTooLong = replyText.length > REPLY_MAX;
   const handleUpdate = async (status: string) => {
     if (!selected || saving) return;
+    // maxLength 拦不住已入库的超长回复，也不能拦住绕过属性的写入。超限只留在字段上，不打接口。
+    if (replyText.length > REPLY_MAX) return;
     setSaving(true);
     try {
       const res = await apiClient.updateContact(selected.id, { status, adminReply: replyText });
@@ -328,7 +335,11 @@ export default function AdminContacts() {
           </>}>
             <div className="mb-4 grid grid-cols-2 gap-3">{(['name','email','phone','company','subject'] as const).map(k => <div key={k}><label className="mb-0.5 block text-xs" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={{ color: 'var(--ink)' }}>{selected[k] || '-'}</p></div>)}<div><label className="mb-0.5 block text-xs" style={sm}>提交时间</label><p className="text-sm" style={ss}>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('zh-CN') : '-'}</p></div></div>
             <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>留言内容</label><p className="rounded-2xl p-3 text-sm" style={{ background: 'var(--surface)', color: 'var(--slate)' }}>{selected.message}</p></div>
-            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>管理员回复</label><textarea value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} className="admin-input resize-none text-sm" /></div>
+            <div className="mb-4">
+              <label htmlFor="admin-reply" className="mb-1 block text-xs" style={sm}>管理员回复</label>
+              <textarea id="admin-reply" value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} maxLength={REPLY_MAX} aria-invalid={replyTooLong || undefined} aria-describedby={replyTooLong ? 'admin-reply-error' : undefined} className="admin-input resize-none text-sm" />
+              {replyTooLong && <p id="admin-reply-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>回复内容不能超过 2000 字</p>}
+            </div>
             <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>状态</label><select value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm"><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
         </AdminDialog>
       )}
