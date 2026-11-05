@@ -27,7 +27,9 @@ public class SystemSettingService {
      *   <li>{@code upload_allowed_types} → {@code FileService} 按业务类型写死的扩展名白名单。
      *       <b>不要</b>把本项接进那个白名单。</li>
      * </ul>
-     * {@code registration_approval} 不在此列：{@code AuthService} 会读它。
+     * {@code registration_approval} 不在此列：注册会读它。{@code AuthService} 用它决定
+     * 新用户是否直接启用；公开受理体的 {@code pendingReview} 也是这一刻的开关，
+     * 新建和撞邮箱回同一个值。
      */
     static final Map<String, String> INEFFECTIVE_NOTES = ineffectiveNotes();
 

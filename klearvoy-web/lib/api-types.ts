@@ -2277,6 +2277,7 @@ export interface components {
             id?: number;
             name?: string;
             phone?: string | null;
+            pendingReview?: boolean;
             position?: string | null;
             role?: string | null;
             sourceChannel?: string | null;

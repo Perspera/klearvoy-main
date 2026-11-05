@@ -134,7 +134,7 @@ public class AuthServiceTest {
 
         UserResponse resp = service().register(registerRequest());
 
-        assertEquals(RegistrationAck.user(), resp,
+        assertEquals(RegistrationAck.user(true), resp,
                 "公开响应必须是不含主键和资料的遮罩，不能把新建用户原样交出去");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
@@ -159,8 +159,8 @@ public class AuthServiceTest {
 
         UserResponse resp = service().register(registerRequest());
 
-        assertEquals(RegistrationAck.user(), resp,
-                "审核关闭时响应仍是待审核遮罩；带回 enabled=true 就能和「邮箱已存在」区分开");
+        assertEquals(RegistrationAck.user(false), resp,
+                "审核关闭时 enabled 仍是遮罩；pendingReview 只反映开关，不能把真实 enabled 交出去");
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
         assertEquals(true, captor.getValue().getEnabled(),
@@ -242,7 +242,7 @@ public class AuthServiceTest {
 
         UserResponse resp = service().register(registerRequest());
 
-        assertEquals(RegistrationAck.user(), resp);
+        assertEquals(RegistrationAck.user(true), resp);
         verify(passwordEncoder).encode("secret123");
         verify(userRepository, never()).save(any(User.class));
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
@@ -251,6 +251,25 @@ public class AuthServiceTest {
         assertTrue(detail.getValue().contains("buyer@example.com"), detail.getValue());
         assertFalse(detail.getValue().contains("secret123"), "明文口令不得进审计");
         assertFalse(detail.getValue().contains("encoded-discarded"), "丢弃的口令哈希不得进审计");
+    }
+
+    @Test
+    @DisplayName("审核关闭且邮箱已存在 → 与新建同一份 pendingReview=false，不暴露旧用户已启用")
+    void register_emailExists_approvalOff_sameAckAsImmediateEnable() {
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("false");
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+
+        UserResponse created = service().register(registerRequest());
+
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(true);
+        UserResponse collision = service().register(registerRequest());
+
+        assertEquals(RegistrationAck.user(false), created);
+        assertEquals(created, collision, "开关关闭时两条路都必须是 pendingReview=false，不能一个 true 一个 false");
+        assertEquals(Boolean.FALSE, collision.getEnabled(), "enabled 仍是遮罩，不能改成库里那一行的真实启用状态");
+        verify(userRepository, times(1)).save(any(User.class));
     }
 
     @Test
@@ -265,7 +284,7 @@ public class AuthServiceTest {
 
         UserResponse resp = service().register(registerRequest());
 
-        assertEquals(RegistrationAck.user(), resp);
+        assertEquals(RegistrationAck.user(true), resp);
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
         verify(logService, times(1)).logAfterCommit(
                 eq("REGISTER"), eq("USER"), nullable(Long.class), nullable(String.class), detail.capture());

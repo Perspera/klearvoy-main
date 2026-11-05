@@ -24,6 +24,8 @@ export default function RegisterPage() {
     name:'',email:'',password:'',confirmPassword:'',phone:'',company:'',country:'',position:'',source:'',
   });
   const [ok, setOk] = useState(false);
+  // 缺省按「要审核」展示。受理体不带 pendingReview（旧后端）时也走这条，避免把未知说成可以登录。
+  const [pendingReview, setPendingReview] = useState(true);
   const [showPw, setShowPw] = useState(false);
 
   const validate = (): boolean => {
@@ -49,7 +51,13 @@ export default function RegisterPage() {
     setIsSubmitting(true);
     try {
       const resp = await apiClient.register({ name:fd.name.trim(), email:fd.email.trim(), password:fd.password, phone:fd.phone.trim()||undefined, company:fd.company.trim(), country:fd.country.trim()||undefined, position:fd.position.trim()||undefined, source:fd.source||undefined });
-      if (resp.success) { setOk(true); trackEvent({ action:'registration_complete', category:'conversion' }); }
+      if (resp.success) {
+        // pendingReview 是当时的审核开关，新建和撞邮箱回同一个值。
+        // 不要读 enabled：受理体里它固定是 false，审核关闭时也会如此。
+        setPendingReview(resp.data?.pendingReview !== false);
+        setOk(true);
+        trackEvent({ action:'registration_complete', category:'conversion' });
+      }
       else setErrors({ general: resp.message || t('auth.registerFailed') });
     } catch (err) { setErrors({ general: err instanceof Error ? err.message : t('auth.registerFailed') }); }
     finally { setIsSubmitting(false); }
@@ -69,10 +77,12 @@ export default function RegisterPage() {
           <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6">
             <Check size={32} className="text-emerald-600" />
           </div>
-          <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t('auth.approvalTitle')}</h2>
-          <p className="text-zinc-500 text-sm mb-4">{t('auth.approvalMessage')}</p>
-          <div className="bg-amber-50 border border-amber-100 rounded-2xl p-4 mb-6 text-start">
-            <p className="text-sm text-amber-700">{t('auth.approvalNotice')}</p>
+          <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t(pendingReview ? 'auth.approvalTitle' : 'auth.readyTitle')}</h2>
+          <p className="text-zinc-500 text-sm mb-4">{t(pendingReview ? 'auth.approvalMessage' : 'auth.readyMessage')}</p>
+          <div className={pendingReview
+            ? 'bg-amber-50 border border-amber-100 rounded-2xl p-4 mb-6 text-start'
+            : 'bg-emerald-50 border border-emerald-100 rounded-2xl p-4 mb-6 text-start'}>
+            <p className={pendingReview ? 'text-sm text-amber-700' : 'text-sm text-emerald-800'}>{t(pendingReview ? 'auth.approvalNotice' : 'auth.readyNotice')}</p>
           </div>
           <Link href="/login" className="btn-primary">{t('nav.login')}</Link>
         </div>

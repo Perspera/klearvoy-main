@@ -445,6 +445,37 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("注册唯一键漏网：请求上的开关快照优先于现查，避免两份受理体形状不同")
+    void emailUniqueViolationOnRegisterUsesStampedPendingReview() {
+        request = new MockHttpServletRequest("POST", "/api/auth/register");
+        request.setAttribute(RegistrationAck.PENDING_REVIEW_REQUEST_ATTR, Boolean.FALSE);
+        GlobalExceptionHandler withLookup = new GlobalExceptionHandler(() -> true);
+
+        ApiResponse<Object> body = withLookup.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement",
+                        new RuntimeException("Duplicate entry 'a@x.com' for key 'users.email'")),
+                request).getBody();
+
+        assertNotNull(body);
+        assertEquals(RegistrationAck.user(false), body.getData());
+    }
+
+    @Test
+    @DisplayName("注册唯一键漏网且没有快照：现查开关为 false 时受理体也是 false")
+    void emailUniqueViolationOnRegisterReadsCurrentSwitch() {
+        request = new MockHttpServletRequest("POST", "/api/auth/register");
+        GlobalExceptionHandler withLookup = new GlobalExceptionHandler(() -> false);
+
+        ApiResponse<Object> body = withLookup.handleDataIntegrity(
+                new DataIntegrityViolationException("could not execute statement",
+                        new RuntimeException("Duplicate entry 'a@x.com' for key 'users.email'")),
+                request).getBody();
+
+        assertNotNull(body);
+        assertEquals(RegistrationAck.user(false), body.getData());
+    }
+
+    @Test
     @DisplayName("users.email 唯一键打在别的接口上 → 泛化数据冲突，仍不点名邮箱已存在")
     void emailUniqueViolationElsewhereStaysGeneric() {
         assertGenericConflict("Duplicate entry 'a@x.com' for key 'users.email'");
@@ -513,7 +544,7 @@ class GlobalExceptionHandlerTest {
         assertEquals(RegistrationAck.MESSAGE, body.getMessage(), sql);
         assertNull(body.getDescription(), sql);
         assertNull(body.getPath(), sql);
-        assertEquals(RegistrationAck.user(), body.getData(), sql);
+        assertEquals(RegistrationAck.user(true), body.getData(), sql);
         assertFalse(String.valueOf(body.getMessage()).contains("EMAIL_ALREADY_EXISTS"), sql);
         assertFalse(String.valueOf(body.getMessage()).contains("已被注册"), sql);
     }
