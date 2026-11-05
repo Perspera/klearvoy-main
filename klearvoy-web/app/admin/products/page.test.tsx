@@ -65,6 +65,7 @@ vi.mock('@/lib/api', () => {
   };
 });
 
+import { PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import AdminProducts from './page';
 
 const ACTIVE = {
@@ -405,5 +406,68 @@ describe('产品确认与图片预览弹层', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(row);
+  });
+});
+
+describe('管理端产品搜索长度', () => {
+  function searchInput() {
+    return screen.getByLabelText('搜索产品') as HTMLInputElement;
+  }
+
+  it('搜索框最多 200 字，工具条旁有上限说明', async () => {
+    await renderList();
+    const input = searchInput();
+    const toolbar = screen.getByRole('toolbar', { name: '产品工具条' });
+
+    expect(input.maxLength).toBe(PRODUCT_SEARCH_MAX_LENGTH);
+    expect(input.getAttribute('aria-describedby')).toBe('admin-product-search-hint');
+    const hint = toolbar.nextElementSibling;
+    expect(hint?.id).toBe('admin-product-search-hint');
+    expect(hint?.textContent).toBe(`最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`);
+  });
+
+  it('按原文长度拦截超长搜索，空格垫长也不先 trim 再请求', async () => {
+    await renderList();
+    const input = searchInput();
+    input.removeAttribute('maxlength');
+    const padded = ` ${'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH)}`;
+    expect(padded.trim().length).toBe(PRODUCT_SEARCH_MAX_LENGTH);
+    const callsBefore = getAdminProductsMock.mock.calls.length;
+
+    fireEvent.change(input, { target: { value: padded } });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(`搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。`);
+    expect(input.value).toBe(padded);
+    expect(screen.getByText('KV-LIVE')).toBeDefined();
+    expect(screen.queryByText('获取产品列表失败')).toBeNull();
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(getAdminProductsMock).toHaveBeenCalledTimes(callsBefore);
+
+    const blanks = ' '.repeat(PRODUCT_SEARCH_MAX_LENGTH + 1);
+    fireEvent.change(input, { target: { value: blanks } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(input.value).toBe(blanks);
+    expect(getAdminProductsMock).toHaveBeenCalledTimes(callsBefore);
+    expect(screen.queryByText('获取产品列表失败')).toBeNull();
+  });
+
+  it('恰好 200 字按原文搜索，不先 trim', async () => {
+    await renderList();
+    const input = searchInput();
+    const raw = ` ${'k'.repeat(PRODUCT_SEARCH_MAX_LENGTH - 1)}`;
+    expect(raw.length).toBe(PRODUCT_SEARCH_MAX_LENGTH);
+    expect(raw.trim()).not.toBe(raw);
+
+    fireEvent.change(input, { target: { value: raw } });
+
+    await waitFor(() => {
+      expect(getAdminProductsMock).toHaveBeenCalledWith(
+        0, 10, raw, 'all', 'createdAt', 'desc', undefined, undefined,
+      );
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('获取产品列表失败')).toBeNull();
   });
 });
