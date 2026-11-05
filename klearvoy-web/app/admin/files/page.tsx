@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiClient, type FileResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
@@ -42,6 +42,7 @@ export default function AdminFiles() {
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [view, setView] = useState<AdminListView>('cards');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -49,15 +50,25 @@ export default function AdminFiles() {
   const [uploading, setUploading] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
 
-  // 取数走 lib/useAdminFetch（OP-12）：页码 / 搜索词 / 类型一变即重新取数，
+  // 输入停 300ms 再发请求，新关键词回到第 1 页。每个按键都放进 useAdminFetch
+  // 的依赖会立刻 setLoading，列表被骨架换掉。setState 在定时器回调里，无需 disable。
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // 取数走 lib/useAdminFetch（OP-12）：页码 / 防抖后的搜索词 / 类型一变即重新取数，
   // effect 里不再直接 setState，也不需要白条 disable。
   const { data, loading, error, setError, reload: fetchFiles } = useAdminFetch(
     async () => {
-      const r = await apiClient.getAllFiles(page, 20, search || undefined, typeFilter || undefined);
+      const r = await apiClient.getAllFiles(page, 20, debouncedSearch || undefined, typeFilter || undefined);
       if (!r.success || !r.data) throw new Error(r.message || '获取文件列表失败');
       return { files: r.data.content || [], totalPages: r.data.totalPages || 0 };
     },
-    [page, search, typeFilter],
+    [page, debouncedSearch, typeFilter],
     '获取文件列表失败',
   );
   const files = data?.files ?? [];
@@ -156,7 +167,7 @@ export default function AdminFiles() {
               className="search"
               type="search"
               value={search}
-              onChange={e => { setSearch(e.target.value); setPage(0); }}
+              onChange={e => setSearch(e.target.value)}
               placeholder="搜索文件名..."
               aria-label="搜索文件"
             />
@@ -189,7 +200,7 @@ export default function AdminFiles() {
         </div>
 
         {loading ? <ListLoading rows={6} /> : files.length === 0 ? (
-          <AdminEmpty icon={<Folder size={20} />} title={search || typeFilter ? '没有匹配的文件' : '暂无文件'} />
+          <AdminEmpty icon={<Folder size={20} />} title={debouncedSearch || typeFilter ? '没有匹配的文件' : '暂无文件'} />
         ) : showTable ? (
           <div className="admin-list-table">
             <table>
