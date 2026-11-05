@@ -379,7 +379,12 @@ export default function AdminProducts() {
     setShowPurgeConfirm(null);
   };
 
-  const retreatIfLastRow = () => setPage(displayProducts.length === 1 && page > 0 ? page - 1 : page);
+  // 状态筛选走客户端分页。退页要用当前 pageIndex，否则删掉本页最后一行会停在空页。
+  const retreatIfLastRow = () => {
+    if (displayProducts.length !== 1 || pageIndex <= 0) return;
+    if (usingClient) setClientPage(pageIndex - 1);
+    else setPage(pageIndex - 1);
+  };
 
   const handleDelete = async (id: number) => {
     try {
@@ -512,11 +517,14 @@ export default function AdminProducts() {
   filterStatus.forEach(value => chips.push({
     key: `status:${value}`,
     label: `状态：${value}`,
-    clear: () => setFilterStatus(prev => {
-      const next = new Set(prev);
-      next.delete(value);
-      return next;
-    }),
+    clear: () => {
+      setFilterStatus(prev => {
+        const next = new Set(prev);
+        next.delete(value);
+        return next;
+      });
+      setClientPage(0);
+    },
   }));
   if (selectedCategory !== 'all') {
     const name = materials.find(item => item.code === selectedCategory)?.name || selectedCategory;
