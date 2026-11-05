@@ -1,6 +1,7 @@
 
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -44,5 +45,15 @@ public class UserResponse {
     @Schema(nullable = true)
     private String role;
     private Boolean enabled;
+    /**
+     * 仅公开注册受理体填写：当时 {@code registration_approval} 是否要求审核。
+     *
+     * <p>不是 {@code users} 的列，也不是这一行的真实 {@code enabled}。新建与邮箱已存在
+     * 回同一个开关快照，不能用来判断邮箱有没有注册。登录、当前用户和后台列表不填，
+     * {@link JsonInclude.Include#NON_NULL} 会把键省掉。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(description = "仅注册受理：当时是否需要审核。不代表邮箱是否已存在，也不是库里的 enabled。")
+    private Boolean pendingReview;
     private LocalDateTime createdAt;
 }
