@@ -734,6 +734,49 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("用户列表搜索：原文超过 255 字符直接 400，不先 trim，也不查库")
+    void getAllUsers_keywordOver255_rejectedBeforeTrim() {
+        String tooLong = "k".repeat(AuthService.MAX_USER_SEARCH_LENGTH + 1);
+        String padded = " " + "k".repeat(AuthService.MAX_USER_SEARCH_LENGTH);
+        String blanks = " ".repeat(AuthService.MAX_USER_SEARCH_LENGTH + 1);
+        assertEquals(AuthService.MAX_USER_SEARCH_LENGTH + 1, padded.length());
+        assertEquals(AuthService.MAX_USER_SEARCH_LENGTH, padded.trim().length());
+
+        for (String keyword : List.of(tooLong, padded, blanks)) {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> service().getAllUsers(0, 10, keyword, "pending"));
+            assertEquals("搜索关键字不能超过 " + AuthService.MAX_USER_SEARCH_LENGTH + " 个字符",
+                    ex.getMessage());
+        }
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    @DisplayName("用户列表搜索：刚好 255 字符仍搜索；刚好 255 个空格仍视为没有关键字")
+    void getAllUsers_keywordAt255_stillAccepted() {
+        String keyword = "K".repeat(AuthService.MAX_USER_SEARCH_LENGTH);
+        when(userRepository.findForAdminList(eq("all"), eq(keyword.toLowerCase()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        service().getAllUsers(0, 10, keyword);
+
+        verify(userRepository).findForAdminList(eq("all"), eq(keyword.toLowerCase()), any(Pageable.class));
+
+        String padded = " " + "k".repeat(AuthService.MAX_USER_SEARCH_LENGTH - 1);
+        assertEquals(AuthService.MAX_USER_SEARCH_LENGTH, padded.length());
+        when(userRepository.findForAdminList(eq("all"), eq(padded.trim()), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+        service().getAllUsers(0, 10, padded);
+        verify(userRepository).findForAdminList(eq("all"), eq(padded.trim()), any(Pageable.class));
+
+        String blanks = " ".repeat(AuthService.MAX_USER_SEARCH_LENGTH);
+        when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+        service().getAllUsers(0, 10, blanks, "all");
+        verify(userRepository).findForAdminList(eq("all"), eq(""), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("用户列表搜索：空白关键字不带 LIKE 模式，状态保持 all")
     void getAllUsers_blankSearchFallsBackToUnfilteredKeyword() {
         when(userRepository.findForAdminList(eq("all"), eq(""), any(Pageable.class)))

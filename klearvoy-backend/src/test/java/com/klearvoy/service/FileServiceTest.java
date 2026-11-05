@@ -267,6 +267,49 @@ public class FileServiceTest {
         assertTrue(exception.getMessage().contains("文件大小超过限制"));
     }
 
+    @Test
+    @DisplayName("原始文件名超过 500 字：在魔数校验之前拒绝，且不写 OSS")
+    void testUploadFile_originalNameLongerThan500RejectedBeforeMagic() throws Exception {
+        // 后缀合法、体积合法、内容却是 PNG 头。若长度检查落在魔数之后，
+        // 抛出的会是「文件内容与扩展名不匹配」，写库时的 varchar(500) 仍会漏网。
+        String name = "a".repeat(497) + ".jpg";
+        assertEquals(501, name.length());
+        MockMultipartFile tooLong = new MockMultipartFile(
+                "test", name, "image/jpeg", pngBytes());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(tooLong, "products", null, null, null, false));
+
+        assertTrue(ex.getMessage().contains("文件名不能超过"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("500"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("不匹配"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("数据冲突"), ex.getMessage());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+        verify(fileRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("原始文件名恰好 500 字仍可上传")
+    void testUploadFile_originalNameAt500Accepted() throws Exception {
+        String name = "a".repeat(496) + ".jpg";
+        assertEquals(500, name.length());
+        MockMultipartFile atLimit = new MockMultipartFile(
+                "test", name, "image/jpeg", jpegBytes());
+
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse response = fileService.uploadFile(atLimit, "products", null, null, null, false);
+
+        assertEquals(name, response.getOriginalName());
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+    }
+
     // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
 
     @Test
@@ -803,5 +846,47 @@ public class FileServiceTest {
 
         assertEquals(1, result.getTotalElements());
         verify(fileRepository).findByBusinessType(eq("products"), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 关键词超过 500 字符 → 400 且不查库（按原始长度，含纯空格垫长）")
+    void testListAllFiles_keywordOver500_rejected() {
+        String tooLong = "a".repeat(501);
+        String padded = " ".repeat(501);
+
+        for (String keyword : List.of(tooLong, padded)) {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> fileService.listAllFiles(0, 20, keyword, "products"));
+            assertEquals("搜索关键字不能超过 500 个字符", ex.getMessage());
+        }
+
+        verify(fileRepository, never()).searchByKeyword(anyString(), any(Pageable.class));
+        verify(fileRepository, never()).searchByBusinessTypeAndKeyword(anyString(), anyString(), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 关键词刚好 500 字符仍搜索；刚好 500 个空格视为没有搜索")
+    void testListAllFiles_keywordAt500_accepted() {
+        String keyword = "A".repeat(500);
+        when(fileRepository.searchByKeyword(eq(keyword.toLowerCase()), any(Pageable.class))).thenReturn(onePage());
+
+        fileService.listAllFiles(0, 20, keyword, null);
+
+        verify(fileRepository).searchByKeyword(eq("a".repeat(500)), any(Pageable.class));
+
+        // 500 个 % 转义后变长，仍按原始长度放行，查询用的是转义后的字面量。
+        String wildcards = "%".repeat(500);
+        String escaped = "!%".repeat(500);
+        when(fileRepository.searchByKeyword(eq(escaped), any(Pageable.class))).thenReturn(onePage());
+        fileService.listAllFiles(0, 20, wildcards, null);
+        verify(fileRepository).searchByKeyword(eq(escaped), any(Pageable.class));
+
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+        Page<FileResponse> blanks = fileService.listAllFiles(0, 20, " ".repeat(500), null);
+        assertEquals(1, blanks.getTotalElements());
+        verify(fileRepository).findAll(any(Pageable.class));
+        verify(fileRepository, never()).searchByKeyword(eq(" ".repeat(500)), any(Pageable.class));
     }
 }

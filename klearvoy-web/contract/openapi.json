@@ -5009,7 +5009,8 @@
           "email": {
             "type": "string",
             "format": "email",
-            "minLength": 1
+            "maxLength": 255,
+            "minLength": 0
           },
           "password": {
             "type": "string",
@@ -6116,6 +6117,7 @@
         "type": "object",
         "properties": {
           "heightMm": {
+            "minimum": 0,
             "type": "number"
           },
           "installMethodCode": {
@@ -6127,6 +6129,7 @@
             "type": "boolean"
           },
           "lengthMm": {
+            "minimum": 0,
             "type": "number"
           },
           "sizeText": {
@@ -6139,6 +6142,7 @@
             "format": "int32"
           },
           "thicknessMm": {
+            "minimum": 0,
             "type": "number"
           },
           "variantCode": {
@@ -6147,6 +6151,7 @@
             "minLength": 0
           },
           "widthMm": {
+            "minimum": 0,
             "type": "number"
           }
         }
