@@ -54,7 +54,8 @@ public class PublicHealthController {
      * 公开 readiness：**只返回聚合状态**，不暴露具体依赖项。
      *
      * <p>响应体（成功）：{@code {"success":true,"message":"ready","data":{"status":"UP"}}}
-     * <br>响应体（失败）：HTTP 503，{@code data={"status":"DOWN"}}、{@code message=NOT_READY}。
+     * <br>响应体（失败）：HTTP 503，{@code data={"status":"DOWN"}}、{@code message=NOT_READY}、
+     * {@code description=依赖未就绪}（不点名数据库或其它依赖）。
      * 需要 DB/OSS 明细请用 {@link #adminReadiness()}。
      */
     @GetMapping("/api/public/health/readiness")
@@ -69,7 +70,7 @@ public class PublicHealthController {
         ApiResponse<Map<String, Object>> body = new ApiResponse<>();
         body.setSuccess(false);
         body.setMessage("NOT_READY");
-        body.setDescription("依赖未就绪：数据库不可用");
+        body.setDescription("依赖未就绪");
         body.setData(data);
         body.setTimestamp(Instant.now().toString());
         body.setPath(request.getRequestURI());
