@@ -50,9 +50,10 @@ import java.util.Set;
 
 /**
  * 产品接口。公开只读端点对外隐藏内部字段（status/creator/remark/version、供应商型号
- * {@code shtModel}、变体的 {@code needsReview}/{@code version}，以及嵌套类目/风格的
- * {@code version}，置 null 且 NON_NULL 序列化 → 不出现在 JSON）；管理端使用
- * /api/products/admin/** 读取完整字段。字典接口本身的 version 不在这里处理。
+ * {@code shtModel}、变体的 {@code needsReview}/{@code version}、嵌套类目/风格的
+ * {@code version}，以及材质/表面处理的导入原词 {@code sourceToken}，置 null 且 NON_NULL
+ * 序列化 → 不出现在 JSON）；管理端使用 /api/products/admin/** 读取完整字段。
+ * 字典接口本身的 version 不在这里处理。
  *
  * <p><b>T03 多维筛选</b>：{@code GET /api/products}（与 {@code /admin/list}）支持 类目 / 风格系列 /
  * 结构系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间 七个维度组合筛选（AND）。多值参数
@@ -413,7 +414,7 @@ public class ProductController {
     /**
      * 公开读接口统一收口：隐藏内部字段（status/creator/remark/version、供应商型号
      * {@code shtModel}、变体 {@code needsReview}/{@code version}、嵌套类目/风格的
-     * {@code version}）+ 只保留已校对译文。
+     * {@code version}、材质/表面处理的 {@code sourceToken}）+ 只保留已校对译文。
      * 管理端不调用本方法——内部字段与草稿翻译都要可见可编辑。
      */
     private void hideInternalForPublic(Page<ProductResponse> page) {
@@ -447,6 +448,28 @@ public class ProductController {
         response.setShtModel(null);
         stripVariantInternals(response);
         stripNestedTaxonomyVersions(response);
+        stripRelationSourceTokens(response);
+    }
+
+    /**
+     * 材质 / 表面处理上的导入原词只给管理端复核。
+     * 公开读置 null，配合字段级 NON_NULL 后键不出现。
+     */
+    private void stripRelationSourceTokens(ProductResponse response) {
+        if (response.getMaterials() != null) {
+            for (ProductMaterialResponse material : response.getMaterials()) {
+                if (material != null) {
+                    material.setSourceToken(null);
+                }
+            }
+        }
+        if (response.getFinishes() != null) {
+            for (ProductFinishResponse finish : response.getFinishes()) {
+                if (finish != null) {
+                    finish.setSourceToken(null);
+                }
+            }
+        }
     }
 
     /**
