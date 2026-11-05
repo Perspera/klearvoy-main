@@ -149,6 +149,13 @@ describe('文件库搜索防抖', () => {
     expect(later.map((call) => call[2])).toEqual(['命中']);
     expect(screen.queryByText('末页文件.pdf')).toBeNull();
   });
+
+  it('搜索框 maxLength 为 500，与 files.original_name 列长一致', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    render(<AdminFiles />);
+    const input = screen.getByRole('searchbox', { name: '搜索文件' }) as HTMLInputElement;
+    expect(input.maxLength).toBe(500);
+  });
 });
 
 /** 与 FileService 文档上限一致：超过即拒，恰好 50MB 仍放行。 */
