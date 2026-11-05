@@ -476,6 +476,7 @@ export default {
     },
     download: 'Preuzmi',
     preview: 'Pregledaj',
+    closePreview: 'Zatvori pregled',
     noResults: 'Nema resursa u ovoj kategoriji',
     videos: {
       title: 'Video resursi',

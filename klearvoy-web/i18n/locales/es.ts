@@ -476,6 +476,7 @@ export default {
     },
     download: 'Descargar',
     preview: 'Vista Previa',
+    closePreview: 'Cerrar vista previa',
     noResults: 'No hay recursos en esta categoría',
     videos: {
       title: 'Recursos de Video',

@@ -476,6 +476,7 @@ export default {
     },
     download: 'Pobierz',
     preview: 'Podgląd',
+    closePreview: 'Zamknij podgląd',
     noResults: 'Brak zasobów w tej kategorii',
     videos: {
       title: 'Zasoby wideo',
