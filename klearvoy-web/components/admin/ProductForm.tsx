@@ -35,6 +35,9 @@ import { QuestionMarkCircle } from '@/components/icons';
  */
 const NUMERIC_SELECT_FIELDS = new Set(['seriesId', 'categoryId', 'styleId']);
 
+/** 与产品创建/更新的 `@Size(max = ContentLimits.TEXT)` 一致。列是 TEXT，库里可以比这更长。 */
+const REMARK_MAX = 16_383;
+
 /**
  * 产品表单模型。
  *
@@ -327,6 +330,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       );
     }
     setErrors(errs);
+    // maxLength 拦不住已入库的超长备注，也不能拦住绕过属性的写入。超限只留在字段上，不打接口。
+    if ((formData.remark ?? '').length > REMARK_MAX) return false;
     return Object.keys(errs).length === 0;
   };
 
@@ -356,6 +361,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   };
 
   const inputStyle = (field: string): React.CSSProperties => ({ background: 'var(--surface-raised)', border: `1px solid ${errors[field] ? 'var(--danger)' : 'var(--border)'}`, color: 'var(--ink)' });
+  const remarkTooLong = (formData.remark ?? '').length > REMARK_MAX;
 
   /** 变体行内的输入框：底色比行底色更浅一层，避免"输入框和行糊在一起"。 */
   const variantInputStyle = (field: string): React.CSSProperties => ({ background: 'var(--admin-bg)', border: `1px solid ${errors[field] ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`, color: 'var(--admin-text)' });
@@ -627,8 +633,10 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         />
         </div>
         <div className="admin-form-span">
-          <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>备注</label>
-          <textarea name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} className="admin-input resize-none text-sm" placeholder="请输入备注信息" disabled={isSubmitting} />
+          <label htmlFor="product-remark" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>备注</label>
+          <textarea id="product-remark" name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} maxLength={REMARK_MAX} aria-invalid={remarkTooLong || undefined} aria-describedby={remarkTooLong ? 'product-remark-hint product-remark-error' : 'product-remark-hint'} className="admin-input resize-none text-sm" placeholder="请输入备注信息" disabled={isSubmitting} />
+          <p id="product-remark-hint" className="mt-1 text-xs" style={adminTextMuted}>最多 {REMARK_MAX} 字</p>
+          {remarkTooLong && <p id="product-remark-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>备注长度不能超过 {REMARK_MAX} 字</p>}
         </div>
         <div className="admin-form-bar admin-form-span">
           <button type="button" onClick={handleCancel} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
