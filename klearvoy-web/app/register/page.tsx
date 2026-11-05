@@ -14,6 +14,9 @@ import { Check } from '@/components/icons';
 import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
 interface FormData { name: string; email: string; password: string; confirmPassword: string; phone: string; company: string; country: string; position: string; source: string; }
+
+/** 与 RegisterRequest @Size、users 列长一致。电话不放进 maxLength，超长只报错。 */
+const REGISTER_LIMITS = { name: 100, email: 255, phone: 20, company: 255, country: 100, position: 100 } as const;
 const countries = ['China','Japan','South Korea','India','Vietnam','Thailand','Malaysia','Indonesia','Philippines','Singapore','Saudi Arabia','UAE','Turkey','United States','Canada','Mexico','Brazil','Colombia','Chile','United Kingdom','Germany','France','Italy','Spain','Netherlands','Poland','Russia','Australia','New Zealand','South Africa','Nigeria','Egypt'];
 const positionKeys = ['buyer','procurement','designer','distributor','other'] as const;
 const sourceKeys = ['cantonfair','google','referral','social','exhibition','other'] as const;
@@ -30,9 +33,18 @@ export default function RegisterPage() {
 
   const validate = (): boolean => {
     const e: FieldErrors = {};
-    if (!fd.name.trim()) e.name = t('auth.nameRequired');
-    if (!fd.email.trim()) e.email = t('auth.emailRequired');
-    else if (!isEmail(fd.email.trim())) e.email = t('auth.emailInvalid');
+    const name = fd.name.trim();
+    const email = fd.email.trim();
+    const phone = fd.phone.trim();
+    const company = fd.company.trim();
+    const country = fd.country.trim();
+    const position = fd.position.trim();
+    if (!name) e.name = t('auth.nameRequired');
+    else if (name.length > REGISTER_LIMITS.name) e.name = t('auth.errors.NAME_TOO_LONG');
+    // 先 trim 再校验：全空白走必填，格式和 255 字上限都看去掉空白后的值。
+    if (!email) e.email = t('auth.emailRequired');
+    else if (!isEmail(email)) e.email = t('auth.emailInvalid');
+    else if (email.length > REGISTER_LIMITS.email) e.email = t('auth.errors.EMAIL_TOO_LONG');
     if (!fd.password) e.password = t('auth.passwordRequired');
     // 最短 12 位与 RegisterRequest @Size(min = 12) 对齐。上限按 UTF-8 字节：
     // 约 25 个汉字就超过 BCrypt 的 72 字节，只数字符会放过去。
@@ -40,7 +52,12 @@ export default function RegisterPage() {
     else if (passwordExceedsBcryptLimit(fd.password)) e.password = t('auth.passwordTooLong');
     if (!fd.confirmPassword) e.confirmPassword = t('auth.confirmPasswordRequired');
     else if (fd.password !== fd.confirmPassword) e.confirmPassword = t('auth.passwordMismatch');
-    if (!fd.company.trim()) e.company = t('auth.companyRequired');
+    if (!company) e.company = t('auth.companyRequired');
+    else if (company.length > REGISTER_LIMITS.company) e.company = t('auth.errors.COMPANY_TOO_LONG');
+    // 电话只报错、不截断。截短的号码是另一个号码，users.phone 仍是 varchar(20)。
+    if (phone.length > REGISTER_LIMITS.phone) e.phone = t('auth.errors.PHONE_TOO_LONG');
+    if (country.length > REGISTER_LIMITS.country) e.country = t('auth.errors.COUNTRY_TOO_LONG');
+    if (position.length > REGISTER_LIMITS.position) e.position = t('auth.errors.POSITION_TOO_LONG');
     setErrors(e);
     return !hasErrors(e);
   };
@@ -102,20 +119,20 @@ export default function RegisterPage() {
           <AuthErrorBanner message={errs.general} />
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <AuthField id="name" label={t('auth.name')} req err={errs.name}><input type="text" id="name" name="name" value={fd.name} onChange={ch} aria-invalid={!!errs.name} aria-describedby={errs.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('auth.namePlaceholder')} disabled={sub} /></AuthField>
-              <AuthField id="company" label={t('auth.company')} req err={errs.company}><input type="text" id="company" name="company" value={fd.company} onChange={ch} aria-invalid={!!errs.company} aria-describedby={errs.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('auth.companyPlaceholder')} disabled={sub} /></AuthField>
+              <AuthField id="name" label={t('auth.name')} req err={errs.name}><input type="text" id="name" name="name" value={fd.name} onChange={ch} maxLength={REGISTER_LIMITS.name} aria-invalid={!!errs.name} aria-describedby={errs.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('auth.namePlaceholder')} disabled={sub} /></AuthField>
+              <AuthField id="company" label={t('auth.company')} req err={errs.company}><input type="text" id="company" name="company" value={fd.company} onChange={ch} maxLength={REGISTER_LIMITS.company} aria-invalid={!!errs.company} aria-describedby={errs.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('auth.companyPlaceholder')} disabled={sub} /></AuthField>
             </div>
-            <AuthField id="email" label={t('auth.email')} req err={errs.email}><input type="email" id="email" name="email" value={fd.email} onChange={ch} autoComplete="email" aria-invalid={!!errs.email} aria-describedby={errs.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} disabled={sub} /></AuthField>
+            <AuthField id="email" label={t('auth.email')} req err={errs.email}><input type="email" id="email" name="email" value={fd.email} onChange={ch} maxLength={REGISTER_LIMITS.email} autoComplete="email" aria-invalid={!!errs.email} aria-describedby={errs.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} disabled={sub} /></AuthField>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <AuthField id="password" label={t('auth.password')} req err={errs.password}><div className="relative"><input type={showPw?'text':'password'} id="password" name="password" value={fd.password} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.password} aria-describedby={errs.password ? 'password-error password-hint' : 'password-hint'} className={ic('password')} placeholder={t('auth.passwordPlaceholder')} disabled={sub} /><button type="button" onClick={()=>setShowPw(!showPw)} aria-label={showPw ? t('auth.hidePassword') : t('auth.showPassword')} aria-pressed={showPw} className="absolute end-3 top-1/2 -translate-y-1/2 text-xs font-medium text-zinc-500 hover:text-zinc-700 cursor-pointer">{showPw?t('auth.hidePassword'):t('auth.showPassword')}</button></div><p id="password-hint" className="mt-1.5 text-xs text-zinc-500">{t('auth.passwordHint')}</p></AuthField>
               <AuthField id="confirmPassword" label={t('auth.confirmPassword')} req err={errs.confirmPassword}><input type="password" id="confirmPassword" name="confirmPassword" value={fd.confirmPassword} onChange={ch} autoComplete="new-password" aria-invalid={!!errs.confirmPassword} aria-describedby={errs.confirmPassword ? 'confirmPassword-error' : undefined} className={ic('confirmPassword')} placeholder={t('auth.confirmPasswordPlaceholder')} disabled={sub} /></AuthField>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <AuthField id="country" label={t('auth.country')}><input type="text" id="country" name="country" value={fd.country} onChange={ch} list="country-list" autoComplete="country-name" className={ic('country')} placeholder={t('auth.countryPlaceholder')} disabled={sub} /><datalist id="country-list">{countries.map(c=><option key={c} value={c}/>)}</datalist></AuthField>
+              <AuthField id="country" label={t('auth.country')} err={errs.country}><input type="text" id="country" name="country" value={fd.country} onChange={ch} maxLength={REGISTER_LIMITS.country} list="country-list" autoComplete="country-name" aria-invalid={!!errs.country} aria-describedby={errs.country ? 'country-error' : undefined} className={ic('country')} placeholder={t('auth.countryPlaceholder')} disabled={sub} /><datalist id="country-list">{countries.map(c=><option key={c} value={c}/>)}</datalist></AuthField>
               <AuthField id="phone" label={t('contact.phoneLabel')} err={errs.phone}><input type="tel" id="phone" name="phone" value={fd.phone} onChange={ch} aria-invalid={!!errs.phone} aria-describedby={errs.phone ? 'phone-error' : undefined} className={ic('phone')} placeholder="+86 138 0000 0000" disabled={sub} /></AuthField>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <AuthField id="position" label={t('auth.position')}><input type="text" id="position" name="position" value={fd.position} onChange={ch} list="position-list" className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></AuthField>
+              <AuthField id="position" label={t('auth.position')} err={errs.position}><input type="text" id="position" name="position" value={fd.position} onChange={ch} maxLength={REGISTER_LIMITS.position} list="position-list" aria-invalid={!!errs.position} aria-describedby={errs.position ? 'position-error' : undefined} className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></AuthField>
               <AuthField id="source" label={t('auth.sourceChannel')}><select id="source" name="source" value={fd.source} onChange={ch} className={ic('source')} disabled={sub} style={{color:fd.source?'var(--admin-text)':'var(--admin-text-muted)'}}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k=><option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select></AuthField>
             </div>
             <button type="submit" disabled={sub} className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">{sub?t('auth.registering'):t('auth.registerButton')}</button>
