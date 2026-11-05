@@ -46,6 +46,7 @@ export interface ServerLabels {
   };
   contact: { title: string; metaDescription: string; subjects: { inquiry: string } };
   download: { title: string; subtitle: string };
+  privacy: { title: string; intro: string };
   auth: { loginTitle: string; registerTitle: string };
   /** 系列落地页（OP-24）：服务端要出 metadata 与可见文案，因此四个 key 都在这里声明。 */
   seriesPage: { metaDescription: string; productCount: string; empty: string; backToAll: string };
