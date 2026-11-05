@@ -308,6 +308,9 @@ export default {
     sizeRangeLabel: 'المقاس (مم)',
     sizeMinPlaceholder: 'الأدنى',
     sizeMaxPlaceholder: 'الأقصى',
+    sizeMinLabel: 'الحد الأدنى للمقاس (مم)',
+    sizeMaxLabel: 'الحد الأقصى للمقاس (مم)',
+    sizeRangeOrder: 'لا يمكن أن يكون الحد الأدنى أكبر من الحد الأقصى.',
     sizeApply: 'تطبيق',
     // 搜索 / 排序 / 分页（列表页服务端化后新增；`truncated` 随 size=500 静默截断一起删除）
     searchLabel: 'بحث',
