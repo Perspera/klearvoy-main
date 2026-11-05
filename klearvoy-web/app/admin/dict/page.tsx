@@ -20,6 +20,7 @@ import { Database, Pencil, Trash } from '@/components/icons';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
   readForm,
+  validateFieldLengths,
   validatePrimary,
   type TranslationFieldSpec,
   type TranslationForm,
@@ -93,7 +94,7 @@ const SHOW_PANEL_TABS: readonly TabKey[] = ['series', 'style', 'category', 'fini
 
 /** 类目 / 表面处理只有「名称」一个可翻译字段（风格系列另有 6 字段规格模块）。 */
 const NAME_FIELDS: readonly TranslationFieldSpec[] = [
-  { key: 'name', label: '名称', control: 'input' },
+  { key: 'name', label: '名称', control: 'input', maxLength: 100 },
 ];
 const NAME_PRIMARY_FIELD = 'name';
 
@@ -297,7 +298,10 @@ export default function AdminDict() {
       return { code: payload.code, translations: payload.translations };
     }
     // 类目 / 表面处理：code + 单字段（名称）
-    const errs = validatePrimary(form.translations, NAME_PRIMARY_FIELD, { zh: '请输入中文名称', en: '请输入英文名称' });
+    const errs = {
+      ...validatePrimary(form.translations, NAME_PRIMARY_FIELD, { zh: '请输入中文名称', en: '请输入英文名称' }),
+      ...validateFieldLengths(form.translations, NAME_FIELDS),
+    };
     if (form.code.trim() === '') errs.code = '请输入编码';
     if (Object.keys(errs).length > 0) { setFormErrors(errs); return null; }
     return { code: form.code.trim(), translations: toNameTranslations(form.translations) };

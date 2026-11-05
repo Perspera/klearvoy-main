@@ -58,7 +58,15 @@ export interface TranslationFieldSpec {
   label: string;
   /** 控件类型：单行输入 / 多行文本。 */
   control: 'input' | 'textarea';
+  /**
+   * 与后端 `@Size(max)` 一致。面板把它交给 input/textarea，挡住更长的输入。
+   * 提交时超长另报错，不把原文截短后再保存。
+   */
+  maxLength?: number;
 }
+
+/** 与后端 `ContentLimits.TEXT` 一致：utf8mb4 下 TEXT 的安全字符上限。 */
+export const TRANSLATION_TEXT_MAX = 16_383;
 
 /** 把字段集折成"全空字符串"的一行（新增语言时用来补齐字段，保证 payload 字段齐全）。 */
 export function emptyLangFields(fields: readonly TranslationFieldSpec[]): LangFields {
@@ -164,6 +172,28 @@ export function validatePrimary(
     if (form[lang] === undefined) continue;
     if (isBlank(form[lang][primaryField]) && errors[`${lang}.${primaryField}`] === undefined) {
       errors[`${lang}.${primaryField}`] = `${messages[lang]}（不可清空）`;
+    }
+  }
+  return errors;
+}
+
+/**
+ * 译文超长校验。按即将提交的原文字数计（不 trim、不截断）。
+ * 空串留给 `validatePrimary`，这里只拦超过 `maxLength` 的值。
+ */
+export function validateFieldLengths(
+  form: TranslationForm,
+  fields: readonly TranslationFieldSpec[],
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const [lang, row] of Object.entries(form)) {
+    for (const field of fields) {
+      const max = field.maxLength;
+      if (max == null) continue;
+      const value = row?.[field.key] ?? '';
+      if (value.length > max) {
+        errors[`${lang}.${field.key}`] = `${field.label}长度不能超过${max}`;
+      }
     }
   }
   return errors;
