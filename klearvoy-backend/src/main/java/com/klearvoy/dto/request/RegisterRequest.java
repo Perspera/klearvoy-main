@@ -1,6 +1,7 @@
 
 package com.klearvoy.dto.request;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,15 @@ public class RegisterRequest {
     @Email(message = "EMAIL_INVALID")
     @Size(max = 255, message = "EMAIL_TOO_LONG")
     private String email;
+
+    /**
+     * 与登录共用 {@link LoginRequest.TrimSurroundingWhitespace}：JSON 先去掉两端空白再交给
+     * {@code @Email}。全空白保持原样，{@code @NotBlank} 的 400 不变。直接 {@code setEmail} 不经过 Jackson。
+     */
+    @JsonDeserialize(converter = LoginRequest.TrimSurroundingWhitespace.class)
+    public void setEmail(String email) {
+        this.email = email;
+    }
 
     @NotBlank(message = "PASSWORD_REQUIRED")
     @Size(min = 12, message = "PASSWORD_TOO_SHORT")
