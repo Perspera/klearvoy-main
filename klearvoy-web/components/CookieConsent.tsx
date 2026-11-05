@@ -41,14 +41,16 @@ export default function CookieConsent() {
   // null = 未做选择 → 显示横幅；'granted'/'denied' → 隐藏
   if (consent !== null) return null;
 
+  // 非模态横幅没有焦点陷阱，不能用 dialog。可访问名指向正文节点，
+  // 不把「隐私政策」链接文案算进去——那是链接自己的名字。
   return (
     <div
-      role="dialog"
-      aria-label={t('cookieConsent.learnMore')}
+      role="region"
+      aria-labelledby="cookie-consent-message"
       className="fixed bottom-4 start-4 end-4 sm:start-6 sm:end-auto sm:max-w-md z-50 rounded-2xl bg-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.25)] border border-zinc-200 p-5"
     >
       <p className="text-sm text-zinc-600 leading-relaxed">
-        {t('cookieConsent.message')}{' '}
+        <span id="cookie-consent-message">{t('cookieConsent.message')}</span>{' '}
         <Link href="/privacy" className="underline text-zinc-900 hover:text-zinc-600">
           {t('cookieConsent.learnMore')}
         </Link>
