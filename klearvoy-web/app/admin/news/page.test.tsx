@@ -190,6 +190,61 @@ describe('新闻已删除', () => {
   });
 });
 
+describe('新闻分类、排序和状态', () => {
+  async function openEditor() {
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await screen.findByRole('dialog', { name: '编辑新闻' });
+  }
+
+  it('分类和排序的标签连到控件，状态单选成一组', async () => {
+    await openEditor();
+
+    const category = screen.getByLabelText('分类') as HTMLSelectElement;
+    expect(category.tagName).toBe('SELECT');
+    expect(category.value).toBe('product');
+
+    const sort = screen.getByLabelText('排序') as HTMLInputElement;
+    expect(sort.type).toBe('number');
+    expect(sort.min).toBe('0');
+    expect(sort.max).toBe('2147483647');
+    expect(sort.value).toBe('1');
+
+    const status = screen.getByRole('group', { name: '状态' });
+    expect(status.contains(screen.getByRole('radio', { name: '已发布' }))).toBe(true);
+    expect(status.contains(screen.getByRole('radio', { name: '草稿' }))).toBe(true);
+  });
+
+  it('清空排序时先保持空白，失焦后才变成 0', async () => {
+    await openEditor();
+    const sort = screen.getByLabelText('排序') as HTMLInputElement;
+
+    fireEvent.change(sort, { target: { value: '' } });
+    expect(sort.value).toBe('');
+
+    fireEvent.blur(sort);
+    expect(sort.value).toBe('0');
+  });
+
+  it('保存时空排序记为 0', async () => {
+    await openEditor();
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    await waitFor(() => expect(updateNewsMock).toHaveBeenCalledWith(7, expect.objectContaining({ sortOrder: 0 })));
+  });
+
+  it('超过 Integer 上限的排序在保存时收成 2147483647', async () => {
+    await openEditor();
+    const sort = screen.getByLabelText('排序') as HTMLInputElement;
+    fireEvent.change(sort, { target: { value: '2147483648' } });
+    expect(sort.value).toBe('2147483648');
+
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(updateNewsMock).toHaveBeenCalledWith(7, expect.objectContaining({ sortOrder: 2147483647 })));
+  });
+});
+
 describe('新闻封面地址长度', () => {
   async function openEditor() {
     await renderList();

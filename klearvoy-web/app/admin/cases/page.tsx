@@ -45,7 +45,8 @@ interface CaseFormState {
   sector: string;
   image: string;
   status: string;
-  sortOrder: number;
+  /** 编辑中可以暂时是空串；失焦或保存时再收成整数。 */
+  sortOrder: number | '';
   version?: number;
   translations: CaseForm;
   sourceTranslations: Translations;
@@ -60,6 +61,23 @@ const REQUIRED_LANGS = ['zh'] as const;
 const PAGE_SIZE = 20;
 /** 与 CaseRequest 的 @Size(max = 500) 一致。列是 varchar(500)。 */
 const COVER_MAX = 500;
+/** 后端 sortOrder 是 Integer。超过这个值 Jackson 直接 400。 */
+const SORT_ORDER_MAX = 2147483647;
+
+/** 输入过程中留着空串。非数字不改当前值。 */
+function draftSortOrder(raw: string): number | '' | null {
+  if (raw === '') return '';
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** 失焦或保存：空串当 0，并收进 0..Integer.MAX_VALUE。 */
+function commitSortOrder(value: number | ''): number {
+  if (value === '' || !Number.isFinite(value) || value <= 0) return 0;
+  const n = Math.trunc(value);
+  return n > SORT_ORDER_MAX ? SORT_ORDER_MAX : n;
+}
 
 export default function AdminCases() {
   const narrow = useAdminNarrow();
@@ -141,6 +159,8 @@ export default function AdminCases() {
 
   const handleSave = async () => {
     if (!editing || saving) return;
+    const sortOrder = commitSortOrder(editing.sortOrder);
+    if (sortOrder !== editing.sortOrder) setEditing((prev) => (prev ? { ...prev, sortOrder } : prev));
     const errs = validateCase(editing.translations);
     // maxLength 拦不住绕过属性写入的超长封面。超限只留在字段下，不打接口。
     if (Object.keys(errs).length > 0 || editing.image.length > COVER_MAX) { setFormErrors(errs); return; }
@@ -153,7 +173,7 @@ export default function AdminCases() {
         sector: editing.sector,
         image: editing.image,
         status: editing.status,
-        sortOrder: editing.sortOrder,
+        sortOrder,
         // 译文经 toPayload 折成契约形状（只带用户碰过的语言）；更新时回传乐观锁版本号。
         ...toPayload(editing.translations),
         ...(editing.id ? { version: editing.version } : {}),
@@ -361,8 +381,8 @@ export default function AdminCases() {
           </>}>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label className={fieldLabel} style={sm}>行业</label>
-              <select value={editing.sector} onChange={e => setEditing({ ...editing, sector: e.target.value })} className="admin-input cursor-pointer text-sm">
+              <label htmlFor="case-sector" className={fieldLabel} style={sm}>行业</label>
+              <select id="case-sector" value={editing.sector} onChange={e => setEditing({ ...editing, sector: e.target.value })} className="admin-input cursor-pointer text-sm">
                 {Object.entries(SECTOR_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
@@ -372,8 +392,8 @@ export default function AdminCases() {
               <p id="case-cover-hint" className="mt-1 text-xs" style={sm}>最多 500 字</p>
               {coverTooLong && <p id="case-cover-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>图片地址不能超过 500 字</p>}
             </div>
-            <div>
-              <label className={fieldLabel} style={sm}>状态</label>
+            <fieldset className="min-w-0">
+              <legend className={fieldLabel} style={sm}>状态</legend>
               <div className="admin-radios">
                 {(['PUBLISHED', 'DRAFT'] as const).map(value => (
                   <label key={value} className="inline-flex items-center gap-2 text-sm" style={adminTextSecondary}>
@@ -388,10 +408,29 @@ export default function AdminCases() {
                   </label>
                 )}
               </div>
-            </div>
+            </fieldset>
             <div>
-              <label className={fieldLabel} style={sm}>排序</label>
-              <input type="number" value={editing.sortOrder} onChange={e => setEditing({ ...editing, sortOrder: parseInt(e.target.value) || 0 })} className="admin-input text-sm" />
+              <label htmlFor="case-sort" className={fieldLabel} style={sm}>排序</label>
+              <input
+                id="case-sort"
+                type="number"
+                min={0}
+                max={SORT_ORDER_MAX}
+                value={editing.sortOrder}
+                onChange={(e) => {
+                  const next = draftSortOrder(e.target.value);
+                  if (next === null) return;
+                  setEditing((prev) => (prev ? { ...prev, sortOrder: next } : prev));
+                }}
+                onBlur={() => {
+                  setEditing((prev) => {
+                    if (!prev) return prev;
+                    const sortOrder = commitSortOrder(prev.sortOrder);
+                    return sortOrder === prev.sortOrder ? prev : { ...prev, sortOrder };
+                  });
+                }}
+                className="admin-input text-sm"
+              />
             </div>
           </div>
 
