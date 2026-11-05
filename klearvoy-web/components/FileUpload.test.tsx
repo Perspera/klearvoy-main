@@ -27,9 +27,15 @@ vi.mock('react-i18next', () => ({
 vi.mock('next/image', () => ({
   default: (props: Record<string, unknown>) => {
     const { fill, unoptimized, quality, sizes, ...rest } = props;
-    void fill; void unoptimized; void quality; void sizes;
-    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身，alt 由被测组件传入
-    return <img {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)} />;
+    void fill; void quality;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text -- next/image 的测试替身，alt 由被测组件传入
+      <img
+        {...(rest as React.ImgHTMLAttributes<HTMLImageElement>)}
+        data-unoptimized={unoptimized ? 'true' : undefined}
+        data-sizes={typeof sizes === 'string' ? sizes : undefined}
+      />
+    );
   },
 }));
 
@@ -56,6 +62,30 @@ afterEach(() => {
 });
 
 describe('FileUpload', () => {
+  it('blob 预览在上传前后都跳过优化，并按 2/3/4 列给出 sizes', async () => {
+    uploadFileMock.mockResolvedValue({ id: 1, fileUrl: 'https://oss.example.com/a.png', originalName: 'a.png' });
+    const ref = createRef<FileUploadRef>();
+    render(
+      <FileUpload ref={ref} businessType="product" autoUpload={false} onUploadSuccess={vi.fn()} onUploadError={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByLabelText('upload.clickToUpload'), {
+      target: { files: [makeFile('a.png')] },
+    });
+
+    const before = await screen.findByRole('img', { name: 'a.png' });
+    expect(before.getAttribute('src')).toBe('blob:preview');
+    expect(before.getAttribute('data-unoptimized')).toBe('true');
+    expect(before.getAttribute('data-sizes')).toBe('(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw');
+
+    await ref.current!.uploadFiles();
+    await waitFor(() => expect(screen.getByText('upload.uploadSuccess')).toBeTruthy());
+
+    // 上传成功后预览仍用本地 blob，不能改走 /_next/image。
+    const after = screen.getByRole('img', { name: 'a.png' });
+    expect(after.getAttribute('src')).toBe('blob:preview');
+    expect(after.getAttribute('data-unoptimized')).toBe('true');
+  });
+
   it('超出 maxFiles 时拒掉多出的文件，只接收上限内的一批', async () => {
     const onUploadError = vi.fn();
     uploadFileMock.mockResolvedValue({ id: 1, fileUrl: '/upload/a.png', originalName: 'a.png' });

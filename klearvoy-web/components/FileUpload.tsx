@@ -385,6 +385,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                     fill
                     className="object-cover"
                     loading="lazy"
+                    // blob: 只存在于浏览器，Next 优化器去拉 /_next/image?url=blob:... 会失败。
+                    // 这里直接跳过优化，不要扩 unoptimizeImage()——它只认 http(s)。
+                    unoptimized={file.preview.startsWith('blob:')}
+                    sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
                   />
                   {file.status === 'uploading' && (
                     <div className="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
