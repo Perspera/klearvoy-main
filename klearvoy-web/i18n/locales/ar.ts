@@ -191,6 +191,8 @@ export default {
   a11y: {
     skipToContent: 'تخطَّ إلى المحتوى',
     backToTop: 'العودة إلى الأعلى',
+    mainNav: 'التنقل الرئيسي',
+    switchLanguage: 'تبديل اللغة',
   },
   home: {
     seriesCount: '{{total}} موديل',
