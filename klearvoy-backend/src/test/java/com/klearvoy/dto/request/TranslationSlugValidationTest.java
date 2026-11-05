@@ -159,6 +159,38 @@ class TranslationSlugValidationTest {
     }
 
     @Test
+    @DisplayName("材质/安装方式：名称上限 100、编码上限 20（不是类目的 50）")
+    void dict_nameAndCodeUseColumnWidthNotCategoryLimit() {
+        DictCreateRequest overName = new DictCreateRequest();
+        overName.setName("名".repeat(101));
+        overName.setCode("AL");
+
+        DictCreateRequest overCode = new DictCreateRequest();
+        overCode.setName("铝合金");
+        overCode.setCode("c".repeat(21));
+
+        DictCreateRequest boundary = new DictCreateRequest();
+        boundary.setName("名".repeat(100));
+        boundary.setCode("c".repeat(20));
+
+        DictUpdateRequest update = new DictUpdateRequest();
+        update.setName("名".repeat(101));
+        update.setCode("c".repeat(50));
+
+        DictUpdateRequest untouched = new DictUpdateRequest();
+
+        assertTrue(violatedFields(overName).contains("name"), "实际：" + violatedFields(overName));
+        assertTrue(violatedFields(overCode).contains("code"), "实际：" + violatedFields(overCode));
+        assertFalse(violatedFields(overCode).contains("name"));
+        assertTrue(violatedFields(boundary).isEmpty(), "恰好 100/20 不是错误；实际：" + violatedFields(boundary));
+        assertTrue(violatedFields(update).contains("name"), "实际：" + violatedFields(update));
+        assertTrue(violatedFields(update).contains("code"),
+                "50 字是类目编码上限，材质/安装方式编码仍应拒绝；实际：" + violatedFields(update));
+        assertTrue(violatedFields(untouched).isEmpty(),
+                "更新时 name/code 为 null 表示不改；实际：" + violatedFields(untouched));
+    }
+
+    @Test
     @DisplayName("材质更新：译文名称超长 → 级联命中 translations[zh].name")
     void dictUpdate_overlongTranslationName_rejected() {
         DictUpdateRequest req = new DictUpdateRequest();
