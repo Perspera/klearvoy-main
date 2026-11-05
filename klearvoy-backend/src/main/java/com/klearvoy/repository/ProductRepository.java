@@ -383,6 +383,20 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                                  Pageable pageable);
 
     /**
+     * 安装方式这一维，公开查询与管理查询共用。
+     *
+     * <p>变体 code 非空 → 用变体；空 → 用产品级 {@code installationMethod}
+     * （表单空选项的文案是「沿用产品安装方式」）。{@code COALESCE(NULLIF(...))}
+     * 把 NULL 和空串都当成「没填」。显式填过的变体不会回落到产品列。
+     * 两条 {@code @Query} 引用这一份，避免公开/管理端各写一份之后又分叉。
+     */
+    String INSTALL_CODES_PREDICATE =
+            "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
+                    + "                     WHERE pv.product = p"
+                    + "                       AND COALESCE(NULLIF(pv.installMethodCode, ''), p.installationMethod)"
+                    + "                           IN :installCodes))";
+
+    /**
      * **多维筛选（公开口径）**：类目 / 风格系列 / 结构系列 / 材质 / 表面处理 / 安装方式 /
      * 尺寸区间 七个维度**可同时生效（AND）**，任一为 {@code null}（或空集合）即忽略该维度。
      *
@@ -412,6 +426,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 表示不按该维度过滤（传空集合语义由调用方保证为"不过滤"，即传 null）；{@code sizeMin} /
      * {@code sizeMax} 按变体的 {@code length_mm}（mm）过滤。
      *
+     * <p><b>安装方式</b>：变体 {@code installMethodCode} 有值时以变体为准；空（NULL 或空串）
+     * 表示表单上的「沿用产品安装方式」，回落到 {@code products.installationMethod}。
+     * 详情读的是产品列上的 {@code installationMethodName}。若筛选只看变体列，只填了产品级
+     * 下拉的产品会从列表里消失。公开查询与管理查询必须用同一段
+     * {@link #INSTALL_CODES_PREDICATE}，不能只改一边。
+     *
      * <p><b>尺寸区间的口径是"同一个变体"</b>（前端筛选条写的也是"按变体长度"）：区间两端必须
      * 由**同一个** {@code ProductVariant} 同时满足，故只用一个 EXISTS 子查询。拆成两个独立
      * EXISTS 会让"有个变体 ≥ min"与"有个变体 ≤ max"来自不同变体，把"最长的比 min 长、最短的比
@@ -433,8 +453,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pm.product = p AND pm.material.code IN :materialCodes))"
             + "   AND (:finishCodes IS NULL OR EXISTS (SELECT 1 FROM ProductFinish pf"
             + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
-            + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
-            + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
+            + INSTALL_CODES_PREDICATE
             // 尺寸区间必须落在**同一个变体**上，故只有一个 EXISTS。
             // 不能拆成两个 EXISTS（一个 >= sizeMin、一个 <= sizeMax）：那样"有个变体 ≥100"
             // 与"有个变体 ≤200"可以是**不同**的变体，两端各自被满足就命中——实测把 12mm/564mm
@@ -487,8 +506,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pm.product = p AND pm.material.code IN :materialCodes))"
             + "   AND (:finishCodes IS NULL OR EXISTS (SELECT 1 FROM ProductFinish pf"
             + "                     WHERE pf.product = p AND pf.finish.code IN :finishCodes))"
-            + "   AND (:installCodes IS NULL OR EXISTS (SELECT 1 FROM ProductVariant pv"
-            + "                     WHERE pv.product = p AND pv.installMethodCode IN :installCodes))"
+            + INSTALL_CODES_PREDICATE
             // 尺寸区间：与 searchByMultiFilters 逐字相同——同一变体 BETWEEN，不拆两个 EXISTS
             // （拆开会让"有个变体 ≥min"与"有个变体 ≤max"落在不同变体上，产生跨变体误命中）。
             + "   AND ((:sizeMin IS NULL AND :sizeMax IS NULL)"

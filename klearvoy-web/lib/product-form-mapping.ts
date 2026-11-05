@@ -134,6 +134,35 @@ export function isBlankVariantRow(row: ProductVariantFormRow): boolean {
  * 规则：**非空行**的 `sizeText` 必填（规格是 SKU 的区分维度）；整表最多一个默认变体。
  * 错误键带行下标，供表单在对应输入框下方显示。
  */
+/**
+ * 产品级安装方式与变体安装方式共用同一套字典。
+ *
+ * 空的变体 code = 「沿用产品安装方式」，不算失效。产品级空值由调用方另判必填，
+ * 这里只拦「填了、但不在当前字典里」——两处文案必须是同一句，不能各写各的。
+ */
+export function validateInstallMethodCodes(
+  productCode: string | undefined | null,
+  rows: readonly ProductVariantFormRow[],
+  knownCodes: readonly string[],
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const known = new Set(knownCodes);
+  const product = (productCode ?? '').trim();
+  if (product !== '' && !known.has(product)) {
+    errors.installationMethod = staleInstallMethodMessage(product);
+  }
+  rows.forEach((row, index) => {
+    const code = (row.installMethodCode ?? '').trim();
+    if (code === '' || known.has(code)) return;
+    errors[`variants.${index}.installMethodCode`] = staleInstallMethodMessage(code);
+  });
+  return errors;
+}
+
+function staleInstallMethodMessage(code: string): string {
+  return `安装方式「${code}」已失效，请重新选择`;
+}
+
 export function validateVariants(rows: readonly ProductVariantFormRow[]): Record<string, string> {
   const errors: Record<string, string> = {};
   rows.forEach((row, index) => {

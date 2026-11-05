@@ -120,6 +120,10 @@ public class ProductServiceTest {
         // 手工 new 不会走 @Value。下面两条必须和本类 purge 用例里的本桶 URL 是同一个 host。
         ReflectionTestUtils.setField(productService, "ossBucketName", PUBLIC_BUCKET);
         ReflectionTestUtils.setField(productService, "ossEndpoint", PUBLIC_ENDPOINT);
+        // 产品级 installationMethod 与变体 installMethodCode 走同一条字典校验。
+        // 既有用例的合法值是 "screw"；不在这条桩里的 code 仍按各用例自己的 stub 处理。
+        lenient().when(installationMethodRepository.findByCode("screw"))
+                .thenReturn(Optional.of(mock(com.klearvoy.entity.InstallationMethod.class)));
     }
 
     /** 与 {@code AliOssUtil#upload} 拼出来的公共读 URL 同一形态。 */
@@ -820,10 +824,70 @@ public class ProductServiceTest {
 
         ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
                 () -> productService.createProduct(req));
-        assertTrue(ex.getMessage().contains("nonexistent"),
-                "应拒绝未知安装方式，实际：" + ex.getMessage());
+        assertEquals("安装方式 not found with code: 'nonexistent'", ex.getMessage(),
+                "变体安装方式的字典错误必须与产品级是同一句");
         // 校验必须在 deleteByProductId 之前：否则旧变体先被删掉、新变体又没插进来。
         verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
+    @DisplayName("创建产品：产品级安装方式不在字典里 → 与变体同一条 404，且不落库")
+    void createProduct_unknownInstallationMethodRejectedLikeVariant() {
+        when(productRepository.existsByCompanyCode("ML-BAD-PIM")).thenReturn(false);
+        when(seriesRepository.findById(5L)).thenReturn(Optional.of(stubSeries(5L)));
+        when(installationMethodRepository.findByCode("ghost")).thenReturn(Optional.empty());
+
+        ProductCreateRequest req = baseCreateRequest("ML-BAD-PIM");
+        req.setInstallationMethod(" ghost ");
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> productService.createProduct(req));
+        assertEquals("安装方式 not found with code: 'ghost'", ex.getMessage(),
+                "产品级安装方式的字典错误必须与变体是同一句");
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：产品级安装方式不在字典里 → 与变体同一条 404，旧值不动")
+    void updateProduct_unknownInstallationMethodRejectedLikeVariant() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setInstallationMethod("screw");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(installationMethodRepository.findByCode("ghost")).thenReturn(Optional.empty());
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setInstallationMethod("ghost");
+
+        ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                () -> productService.updateProduct(1L, req));
+        assertEquals("安装方式 not found with code: 'ghost'", ex.getMessage());
+        assertEquals("screw", p.getInstallationMethod());
+        verify(productRepository, never()).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("更新产品：安装方式去空白后按字典 code 落库")
+    void updateProduct_trimsInstallationMethod() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setInstallationMethod("old");
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setInstallationMethod(" screw ");
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("screw", p.getInstallationMethod());
     }
 
     @Test
