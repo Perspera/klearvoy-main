@@ -222,6 +222,32 @@ describe('字典管理页的写入路径', () => {
     expect((screen.getByLabelText(/名称/) as HTMLInputElement).maxLength).toBe(100);
   });
 
+  it('字典分类是按钮组，系列标识和类目、风格编码的标签连到输入框', () => {
+    render(<AdminDict />);
+    expect(screen.getByRole('group', { name: '字典分类' })).toBeDefined();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('button', { name: '产品系列' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    expect((screen.getByLabelText(/URL 标识/) as HTMLInputElement).id).toBe('dict-slug');
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    expect(createSeriesMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('请输入 URL 标识');
+
+    switchTab('类目');
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    expect((screen.getByLabelText(/编码/) as HTMLInputElement).id).toBe('dict-code');
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    expect(screen.getByRole('alert').textContent).toBe('请输入编码');
+
+    switchTab('风格系列');
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    expect((screen.getByLabelText(/编码/) as HTMLInputElement).id).toBe('dict-code');
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
+    expect(screen.getByRole('alert').textContent).toContain('请输入编码');
+  });
+
   it('系列 URL 标识上限 100，类目编码上限 50', () => {
     render(<AdminDict />);
     fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
