@@ -56,6 +56,11 @@ afterEach(() => {
   cleanup();
 });
 
+/** 搜索框挂载后 300ms 会把页码打回 0。先等它落地，再翻页。 */
+function settleSearchDebounce() {
+  return new Promise((resolve) => setTimeout(resolve, 350));
+}
+
 async function openSecondPage(rows: object[]) {
   getAllFilesMock.mockImplementation(async (page: number) => {
     if (page > 0) return pageOf(rows, 2);
@@ -63,6 +68,7 @@ async function openSecondPage(rows: object[]) {
   });
   render(<AdminFiles />);
   await screen.findByText('首页文件.pdf');
+  await settleSearchDebounce();
   fireEvent.click(screen.getByRole('button', { name: '下一页' }));
   await screen.findByText((rows[0] as { originalName: string }).originalName);
 }
@@ -108,5 +114,37 @@ describe('文件库删除后退页', () => {
     expect(deleteFileMock).not.toHaveBeenCalled();
     expect(getAllFilesMock.mock.calls.length).toBe(before);
     expect(screen.getByText('末页文件.pdf')).toBeTruthy();
+  });
+});
+
+describe('文件库搜索防抖', () => {
+  const hit = file(9, '命中.pdf');
+
+  it('连续输入不立刻取数，停 300ms 后按去掉空白的关键词回到第 1 页', async () => {
+    getAllFilesMock.mockImplementation(async (page: number, _size?: number, search?: string) => {
+      if (search === '命中') return pageOf([hit], 1);
+      if (page > 0) return pageOf([last], 2);
+      return pageOf([first], 2);
+    });
+    render(<AdminFiles />);
+    await screen.findByText('首页文件.pdf');
+    await settleSearchDebounce();
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+    await screen.findByText('末页文件.pdf');
+
+    const before = getAllFilesMock.mock.calls.length;
+    const input = screen.getByRole('searchbox', { name: '搜索文件' });
+    fireEvent.change(input, { target: { value: '  末' } });
+    fireEvent.change(input, { target: { value: '  命中  ' } });
+
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(getAllFilesMock.mock.calls.length).toBe(before);
+    expect(screen.getByText('末页文件.pdf')).toBeTruthy();
+
+    await screen.findByText('命中.pdf');
+    const later = getAllFilesMock.mock.calls.slice(before);
+    expect(later.map((call) => call[0])).toEqual([0]);
+    expect(later.map((call) => call[2])).toEqual(['命中']);
+    expect(screen.queryByText('末页文件.pdf')).toBeNull();
   });
 });
