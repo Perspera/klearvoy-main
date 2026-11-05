@@ -150,6 +150,9 @@ const REQUIRED_PRODUCTS_KEYS = [
   'sizeRangeLabel',
   'sizeMinPlaceholder',
   'sizeMaxPlaceholder',
+  'sizeMinLabel',
+  'sizeMaxLabel',
+  'sizeRangeOrder',
   'sizeApply',
   // 列表页服务端化后新增：搜索 / 排序 / 分页 / 空态（见 lib/products-query.ts 与 ProductsClient）
   'searchLabel',
