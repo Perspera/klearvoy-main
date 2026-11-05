@@ -8,6 +8,7 @@ import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, resolveProductSort } from '@/lib/products-query';
 import { useAdminFetch } from '@/lib/useAdminFetch';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
@@ -68,6 +69,10 @@ export default function AdminProducts() {
   const searchTimer = useRef<number | null>(null);
   const pressRef = useRef<{ timer: number } | null>(null);
   const skipClickRef = useRef(false);
+  const batchDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  const purgeDialogRef = useRef<HTMLDivElement>(null);
+  const previewDialogRef = useRef<HTMLDivElement>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [searchInput, setSearchInput] = useState('');
@@ -95,6 +100,30 @@ export default function AdminProducts() {
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number } | null>(null);
   // 排序：状态存的是白名单键（newest / code），字段名由 lib/products-query 解析。
   const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
+
+  // 确认框继续用 admin-paper，不换成 AdminDialog。补焦点陷阱、Escape 取消和背景滚动锁。
+  useFocusTrap(batchDialogRef, showBatchConfirm);
+  useFocusTrap(deleteDialogRef, showDeleteConfirm !== null);
+  useFocusTrap(purgeDialogRef, showPurgeConfirm !== null);
+  useFocusTrap(previewDialogRef, imagePreview !== null);
+  const confirmOrPreviewOpen = showBatchConfirm || showDeleteConfirm !== null || showPurgeConfirm !== null || imagePreview !== null;
+  useEffect(() => {
+    if (!confirmOrPreviewOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowBatchConfirm(false);
+      setShowDeleteConfirm(null);
+      setShowPurgeConfirm(null);
+      setImagePreview(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previous;
+    };
+  }, [confirmOrPreviewOpen]);
   const { sortBy, sortDir } = resolveProductSort(sortValue);
 
   const loadFailure = showDeleted ? '获取回收站失败' : '获取产品列表失败';
@@ -866,7 +895,7 @@ export default function AdminProducts() {
 
       {showBatchConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowBatchConfirm(false)}>
-          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="batch-title">
+          <div ref={batchDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="batch-title">
             <h2 id="batch-title" className="mb-2 text-lg font-semibold">确认批量删除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>
               已选 {selectedIds.size} 个产品{offPageCount > 0 ? `，其中 ${offPageCount} 个不在当前页（跨页选择）` : '（均在当前页）'}。删除后进入回收站，可以恢复。
@@ -881,8 +910,8 @@ export default function AdminProducts() {
 
       {showDeleteConfirm !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowDeleteConfirm(null)}>
-          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true">
-            <h2 className="mb-2 text-lg font-semibold">确认删除</h2>
+          <div ref={deleteDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-delete-title">
+            <h2 id="product-delete-title" className="mb-2 text-lg font-semibold">确认删除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
@@ -894,8 +923,8 @@ export default function AdminProducts() {
 
       {showPurgeConfirm !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowPurgeConfirm(null)}>
-          <div className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true">
-            <h2 className="mb-2 text-lg font-semibold">彻底清除</h2>
+          <div ref={purgeDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-purge-title">
+            <h2 id="product-purge-title" className="mb-2 text-lg font-semibold">彻底清除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowPurgeConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
@@ -906,7 +935,14 @@ export default function AdminProducts() {
       )}
 
       {imagePreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80" onClick={() => setImagePreview(null)}>
+        <div
+          ref={previewDialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label="图片预览"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"
+          onClick={() => setImagePreview(null)}>
           <button type="button" onClick={() => setImagePreview(null)} className="absolute top-6 end-6 cursor-pointer rounded-full bg-white/10 p-2" aria-label="关闭预览"><XMark size={24} className="text-white" /></button>
           {imagePreview.urls.length > 1 && <button type="button" onClick={() => setImagePreview(prev => prev ? { ...prev, index: prev.index === 0 ? prev.urls.length - 1 : prev.index - 1 } : null)} className="absolute start-6 top-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-white/10 p-2" aria-label="上一张"><ChevronStart size={24} className="text-white" /></button>}
           <img src={imagePreview.urls[imagePreview.index]} alt="" className="max-h-[85vh] max-w-[90vw] rounded-2xl object-contain" onClick={event => event.stopPropagation()} />
