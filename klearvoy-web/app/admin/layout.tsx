@@ -109,6 +109,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <AdminRoute>
       <div className="admin-dark admin-shell flex min-h-dvh">
+        {/* 公开页的跳转链接在 /admin 被拿掉。侧栏在主区前面，键盘要从这里跳过整列。
+            样式用 globals.css 的 .skip-link，不另写焦点样式。
+            id 只挂在这层 main 上，离开后台随壳卸载，不留在公开页节点上。 */}
+        <a
+          href="#admin-main"
+          className="skip-link rounded-2xl bg-white px-4 py-2 text-sm font-medium text-zinc-900 shadow-lg"
+        >
+          跳到主要内容
+        </a>
         {/* 桌面侧栏在文档流里，和主区贴成同一层壳 */}
         <div className="admin-shell-dock hidden lg:block">
           <AdminSidebar isOpen={true} onClose={() => {}} />
@@ -178,7 +187,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </header>
 
-          <main className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">
+          <main id="admin-main" tabIndex={-1} className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">
             {children}
           </main>
         </div>

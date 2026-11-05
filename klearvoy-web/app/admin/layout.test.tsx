@@ -48,6 +48,23 @@ describe('后台壳', () => {
     document.documentElement.dir = '';
   });
 
+  it('跳转链接用现有 skip-link，指向后台主区，并排在桌面侧栏之前', () => {
+    render(<AdminLayout><p>列表</p></AdminLayout>);
+
+    const skip = screen.getByRole('link', { name: '跳到主要内容' });
+    expect(skip.className.split(/\s+/)).toContain('skip-link');
+    expect(skip.getAttribute('href')).toBe('#admin-main');
+
+    const main = screen.getByRole('main');
+    expect(main.id).toBe('admin-main');
+    expect(main.tabIndex).toBe(-1);
+    expect(main.contains(screen.getByText('列表'))).toBe(true);
+
+    const nav = screen.getByRole('navigation', { name: '后台导航' });
+    expect(skip.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('顶栏常显账号和退出，侧栏分成内容与系统', () => {
     render(<AdminLayout><p>列表</p></AdminLayout>);
 
