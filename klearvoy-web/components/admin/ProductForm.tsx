@@ -18,6 +18,7 @@ import {
   toDimensionNumber,
   toForm,
   validate as validateTranslations,
+  validateInstallMethodCodes,
   validateVariants,
   type ProductDimensionForm,
   type ProductForm as ProductTranslationForm,
@@ -304,17 +305,20 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     Object.assign(errs, validateTranslations(formData.translations));
     // T05：变体非空行的规格必填 + 整表最多一个默认变体（错误键 `variants.<i>.sizeText`）。
     Object.assign(errs, validateVariants(formData.variants ?? []));
-    // 后端 create/update 会校验变体 `installMethodCode` 必须是安装方式字典里的 code，
-    // 未知值直接 400。历史脏值（字典项被删/改 code）不能原样再提交，也不能让受控 select
-    // 因为"没有对应 option"而显示空白（看起来像没选）。这里在字典**成功加载**后拦下并指出行号；
-    // 加载失败时不拦——否则一次字典故障会让所有历史变体都变错误，连改个名字都保存不了
+    // 后端 create/update 对产品级 installationMethod 和变体 installMethodCode 用同一条字典校验，
+    // 未知值直接 404。历史脏值（字典项被删/改 code）不能原样再提交，也不能让受控 select
+    // 因为"没有对应 option"而显示空白（看起来像没选）。这里在字典**成功加载**后两处一起拦；
+    // 加载失败时不拦——否则一次字典故障会让所有历史值都变错误，连改个名字都保存不了
     // （页面顶部的加载失败横幅已经说明"不要把已选好的值改掉"）。
     if (optionsReady) {
-      (formData.variants ?? []).forEach((row, index) => {
-        const code = (row.installMethodCode ?? '').trim();
-        if (code === '' || installOptions.some(o => o.code === code)) return;
-        errs[`variants.${index}.installMethodCode`] = `安装方式「${code}」已失效，请重新选择`;
-      });
+      Object.assign(
+        errs,
+        validateInstallMethodCodes(
+          formData.installationMethod,
+          formData.variants ?? [],
+          installOptions.map(o => o.code),
+        ),
+      );
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -414,6 +418,13 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>安装方式 <span style={adminDangerText}>*</span></label>
             <select name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="w-full px-4 py-3 rounded-2xl text-sm transition-all duration-300" style={inputStyle('installationMethod')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
               <option value="" style={adminOptionStyle}>请选择安装方式</option>
+              {/* 与变体下拉同一口径：value 不在 option 里时受控 select 会显示空白，
+                  看起来像没选，但 state 里还带着旧 code。保留这一项并标明来源。 */}
+              {formData.installationMethod && !installOptions.some(o => o.code === formData.installationMethod) && (
+                <option value={formData.installationMethod} style={adminOptionStyle}>
+                  {formData.installationMethod}{optionsReady ? '（已失效，请重新选择）' : '（选项未加载）'}
+                </option>
+              )}
               {installOptions.map(o => <option key={o.code} value={o.code} style={adminOptionStyle}>{o.name} ({o.code})</option>)}
             </select>
             {errors.installationMethod && <p className="mt-1 text-sm" style={adminDangerText}>{errors.installationMethod}</p>}
