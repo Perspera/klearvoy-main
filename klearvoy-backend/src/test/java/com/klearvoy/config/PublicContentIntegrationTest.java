@@ -824,6 +824,55 @@ class PublicContentIntegrationTest {
     // ==================== OP-09：公开单条接口 ====================
 
     @Test
+    @DisplayName("公开新闻/案例：详情与列表不含 status、version；管理端详情仍返回")
+    void publicNewsAndCasesOmitStatusAndVersionWhileAdminKeepsThem() {
+        assertOmitsStatusAndVersion(getJson("/api/public/news/" + newsPublishedId).path("data"), "公开新闻详情");
+        assertOmitsStatusAndVersion(getJson("/api/public/cases/" + casePublishedId).path("data"), "公开案例详情");
+
+        JsonNode newsFromList = null;
+        for (JsonNode node : getJson("/api/public/news").path("data").path("content")) {
+            if (node.path("id").asLong() == newsPublishedId) newsFromList = node;
+        }
+        assertNotNull(newsFromList, "公开新闻列表里应能按 id 找到种下的那条");
+        assertOmitsStatusAndVersion(newsFromList, "公开新闻列表");
+
+        JsonNode caseFromList = null;
+        for (JsonNode node : getJson("/api/public/cases").path("data").path("content")) {
+            if (node.path("id").asLong() == casePublishedId) caseFromList = node;
+        }
+        assertNotNull(caseFromList, "公开案例列表里应能按 id 找到种下的那条");
+        assertOmitsStatusAndVersion(caseFromList, "公开案例列表");
+
+        // 反证：对外字段仍在，否则"整段被抹掉"也能通过上面的断言。
+        JsonNode newsDetail = getJson("/api/public/news/" + newsPublishedId).path("data");
+        assertTrue(newsDetail.has("category") && newsDetail.has("translations"),
+                "公开新闻详情必须保留对外字段：" + newsDetail);
+        JsonNode caseDetail = getJson("/api/public/cases/" + casePublishedId).path("data");
+        assertTrue(caseDetail.has("sector") && caseDetail.has("translations"),
+                "公开案例详情必须保留对外字段：" + caseDetail);
+
+        JsonNode adminNews = adminJson("/api/admin/news/" + newsPublishedId).path("data");
+        assertEquals("PUBLISHED", adminNews.path("status").asText(),
+                "管理端新闻详情必须仍返回 status：" + adminNews);
+        assertTrue(adminNews.has("version") && adminNews.path("version").isNumber(),
+                "管理端新闻详情必须仍返回 version：" + adminNews);
+
+        JsonNode adminCase = adminJson("/api/admin/cases/" + casePublishedId).path("data");
+        assertEquals("PUBLISHED", adminCase.path("status").asText(),
+                "管理端案例详情必须仍返回 status：" + adminCase);
+        assertTrue(adminCase.has("version") && adminCase.path("version").isNumber(),
+                "管理端案例详情必须仍返回 version：" + adminCase);
+    }
+
+    /** 公开读必须隐藏发布状态和乐观锁版本：置 null + NON_NULL → 键直接不出现。 */
+    private static void assertOmitsStatusAndVersion(JsonNode node, String where) {
+        for (String internal : new String[]{"status", "version"}) {
+            assertFalse(node.has(internal),
+                    where + " 不该带 `" + internal + "`，实际响应：" + node);
+        }
+    }
+
+    @Test
     @DisplayName("公开新闻单条：已发布 → 200，且字段集合与列表里的同一条**完全一致**")
     void publicNewsDetailMatchesListShape() {
         JsonNode detail = getJson("/api/public/news/" + newsPublishedId).path("data");

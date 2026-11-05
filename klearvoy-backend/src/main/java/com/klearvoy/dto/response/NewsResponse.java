@@ -1,5 +1,6 @@
 package com.klearvoy.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.klearvoy.entity.NewsEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -23,6 +24,10 @@ import java.util.Map;
  * （一行一语言），由服务层批量装载后注入 {@code translations}。公开读接口只保留
  * {@code review_status='reviewed'} 的行（{@code NewsController.stripUnreviewedTranslations}），
  * 管理端保留全部（草稿要能编辑/校对）。
+ *
+ * <p>{@code status}/{@code version} 库内 NOT NULL，故不标可空。公开读由控制器置 null，
+ * 配合字段级 {@code NON_NULL} 让键不出现；管理端有值时仍序列化。{@code version} 仍是
+ * 管理端乐观锁令牌（回传不一致 → 409）。
  */
 @Data
 @NoArgsConstructor
@@ -37,6 +42,11 @@ public class NewsResponse {
     private String category;
     @Schema(nullable = true)
     private String image;
+    /**
+     * 发布状态。库内 NOT NULL，故不标可空。公开查询已限定 {@code PUBLISHED}，
+     * 公开读置 null 后因 {@code NON_NULL} 不出现；管理端有值时仍返回。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String status;
     private Boolean featured;
     private Integer sortOrder;
@@ -45,7 +55,11 @@ public class NewsResponse {
     private LocalDateTime createdAt;
     @Schema(nullable = true)
     private LocalDateTime updatedAt;
-    /** 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。 */
+    /**
+     * 乐观锁版本号（OP-49 遗留）：后台更新时必须原样回传，服务层比对不一致即 409。
+     * 库内 NOT NULL，故不标可空。公开读置 null 后因 {@code NON_NULL} 不出现在 JSON。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long version;
 
     /** 由实体 + 已装载的译文组装（无译文时 translations 为 {}）。 */

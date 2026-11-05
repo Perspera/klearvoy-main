@@ -31,9 +31,9 @@ import { pickTranslated } from './translations';
  * - **标题/摘要/正文不再是扁平字段**：它们已随 B11 迁到 `news_translations`（一行一语言），
  *   由服务层批量装载后注入 `translations`。取值一律走 `lib/translations.ts#pickTranslated`
  *   （回退链：请求语言 → en → zh），**别再退回 `titleEn || title` 的两列写法**；
- * - **`status` / `version` 不在这个镜像里**。它们确实是后端返回的字段，但公开读接口
- *   只返回 `PUBLISHED`，所以 `status` 恒为同一个值、没有信息量；`version` 是乐观锁令牌、
- *   前台不消费。不声明它们等于声明"前台只消费这些"，后端改它们的名字不会误伤这里。
+ * - **`status` / `version` 不在这个镜像里**。公开读已把这两项置空（键不出现在 JSON）；
+ *   `status` 对已发布列表没有信息量，`version` 是管理端乐观锁令牌。不声明它们等于声明
+ *   "前台只消费这些"。
  * - **可空字段一律 `| null`**（`image`/`publishedAt`/`updatedAt`）：由后端 `@Schema(nullable = true)`
  *   表达，本地不再手写。
  *

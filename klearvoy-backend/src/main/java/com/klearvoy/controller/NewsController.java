@@ -19,8 +19,9 @@ import java.util.Map;
 
 /**
  * 新闻接口。公开读 {@code /api/public/news**} 在既有的 {@code status='PUBLISHED'} 之上**再加一层**
- * {@code review_status='reviewed'} 过滤（draft 机翻对前台视为"不存在" → 前端走回退链）；
- * 管理端 {@code /api/admin/news**} 回全部译文（草稿要能编辑/校对）。
+ * {@code review_status='reviewed'} 过滤（draft 机翻对前台视为"不存在" → 前端走回退链），
+ * 并抹掉响应里的 {@code status}/{@code version}；
+ * 管理端 {@code /api/admin/news**} 回全部译文和这两个字段（草稿要能编辑/校对，乐观锁仍 409）。
  */
 @RestController
 public class NewsController {
@@ -46,6 +47,7 @@ public class NewsController {
             @RequestParam(required = false) String category) {
         Page<NewsResponse> data = newsService.getPublished(page, size, category);
         stripUnreviewedTranslations(data.getContent());
+        stripInternal(data.getContent());
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
@@ -76,6 +78,7 @@ public class NewsController {
     public ResponseEntity<ApiResponse<NewsResponse>> getPublicNewsItem(@PathVariable Long id) {
         NewsResponse data = newsService.getPublishedById(id);
         stripUnreviewedTranslations(data);
+        stripInternal(data);
         return ResponseEntity.ok(ApiResponse.success("查询成功", data));
     }
 
@@ -145,6 +148,19 @@ public class NewsController {
      */
     private void stripUnreviewedTranslations(List<NewsResponse> list) {
         list.forEach(this::stripUnreviewedTranslations);
+    }
+
+    /**
+     * 公开读：隐藏发布状态和乐观锁版本（置 null，配合 {@code NON_NULL} 后不出现在 JSON）。
+     * 管理端不调用本方法——详情仍要带回这两项，旧 version 更新仍 409。
+     */
+    private void stripInternal(List<NewsResponse> list) {
+        list.forEach(this::stripInternal);
+    }
+
+    private void stripInternal(NewsResponse response) {
+        response.setStatus(null);
+        response.setVersion(null);
     }
 
     private void stripUnreviewedTranslations(NewsResponse response) {
