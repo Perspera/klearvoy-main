@@ -62,6 +62,7 @@ function playHotspot(): HTMLButtonElement {
 describe('DownloadClient 视频预览与搜索框', () => {
   afterEach(() => {
     cleanup();
+    document.body.style.overflow = '';
   });
 
   it('搜索框有可访问名称，不只有 placeholder', () => {
@@ -95,6 +96,19 @@ describe('DownloadClient 视频预览与搜索框', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('打开预览时锁住背景滚动，关闭后还原原先的 overflow', async () => {
+    const user = userEvent.setup();
+    document.body.style.overflow = 'auto';
+    render(<DownloadClient />);
+    await user.click(firstPreviewButton());
+
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('auto');
   });
 });
 

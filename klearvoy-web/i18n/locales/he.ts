@@ -15,6 +15,7 @@ export default {
     logout: 'התנתקות',
     admin: 'ניהול',
     welcome: 'ברוך הבא, {{name}}',
+    toggleMenu: 'החלפת תפריט',
   },
   auth: {
     showPassword: "הצג",

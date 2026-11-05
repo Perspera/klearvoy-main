@@ -208,6 +208,32 @@ describe('字典管理页的写入路径', () => {
     expect(createMaterialMock).toHaveBeenCalledWith({ name: '黄铜' });
   });
 
+  it('材质编码和名称有标签，上限分别是 20 和 100（不是类目的 50）', async () => {
+    await openMaterialTab();
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    const code = screen.getByLabelText('编码') as HTMLInputElement;
+    const name = screen.getByLabelText(/名称/) as HTMLInputElement;
+    expect(code.maxLength).toBe(20);
+    expect(name.maxLength).toBe(100);
+
+    switchTab('安装方式');
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    expect((screen.getByLabelText('编码') as HTMLInputElement).maxLength).toBe(20);
+    expect((screen.getByLabelText(/名称/) as HTMLInputElement).maxLength).toBe(100);
+  });
+
+  it('系列 URL 标识上限 100，类目编码上限 50', () => {
+    render(<AdminDict />);
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    const slug = screen.getByPlaceholderText('如 one-bar（小写字母/数字/连字符）') as HTMLInputElement;
+    expect(slug.maxLength).toBe(100);
+
+    switchTab('类目');
+    fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));
+    const categoryCode = screen.getByPlaceholderText('如 handle') as HTMLInputElement;
+    expect(categoryCode.maxLength).toBe(50);
+  });
+
   it('材质：名称为空时拦在本地，不发请求', async () => {
     await openMaterialTab();
     fireEvent.click(screen.getByRole('button', { name: '+ 新增' }));

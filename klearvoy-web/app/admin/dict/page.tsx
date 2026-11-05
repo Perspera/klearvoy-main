@@ -435,6 +435,7 @@ export default function AdminDict() {
                 <input
                   type="text"
                   placeholder="如 one-bar（小写字母/数字/连字符）"
+                  maxLength={100}
                   value={form.slug}
                   onChange={e => setForm({ ...form, slug: e.target.value })}
                   className="admin-input text-sm"
@@ -445,9 +446,16 @@ export default function AdminDict() {
             )}
 
             {(activeTab === 'material' || activeTab === 'install') && (
+              // 编码 varchar(20)、名称 varchar(100)。类目编码才是 50，这里不能套那个上限。
               <div className="flex flex-wrap gap-3">
-                <input type="text" placeholder="编码" value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className="admin-input max-w-xs text-sm" />
-                <input type="text" placeholder="名称" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="admin-input max-w-xs text-sm" />
+                <div className="max-w-xs">
+                  <label htmlFor="dict-code" className="mb-1 block text-xs" style={sm}>编码</label>
+                  <input id="dict-code" type="text" placeholder="编码" maxLength={20} value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} className="admin-input text-sm" />
+                </div>
+                <div className="max-w-xs">
+                  <label htmlFor="dict-name" className="mb-1 block text-xs" style={sm}>名称 <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <input id="dict-name" type="text" placeholder="名称" maxLength={100} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="admin-input text-sm" />
+                </div>
               </div>
             )}
 
@@ -457,6 +465,7 @@ export default function AdminDict() {
                 <input
                   type="text"
                   placeholder={activeTab === 'style' ? '如 modern-minimal' : '如 handle'}
+                  maxLength={50}
                   value={form.code}
                   onChange={e => setForm({ ...form, code: e.target.value })}
                   className="admin-input text-sm"
