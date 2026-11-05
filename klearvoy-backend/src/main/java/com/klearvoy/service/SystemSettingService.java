@@ -19,6 +19,13 @@ public class SystemSettingService {
      *
      * <p>真实来源：
      * <ul>
+     *   <li>{@code site_name} → 导航栏与页脚写死的 {@code KLEARVOY}，
+     *       {@code app/layout.tsx} 的 metadata，以及 {@code app/shared-metadata.ts} 的 {@code siteName}。</li>
+     *   <li>{@code site_description} → 语言包 {@code home.heroSubtitle}、{@code footer.description}、
+     *       各页 {@code metaDescription}；全站默认 SEO 描述写死在 {@code app/layout.tsx}。</li>
+     *   <li>{@code contact_email} / {@code contact_phone} → 页脚、联系页和根布局 JSON-LD 里写死的联系方式。
+     *       邮箱也出现在各语言包的隐私政策正文。</li>
+     *   <li>{@code contact_address} → 语言包 {@code contact.address}；结构化地址写死在根布局 JSON-LD。</li>
      *   <li>{@code jwt_expiration_hours} → {@code application.yml} 的 {@code jwt.expiration}
      *       （{@code JwtUtils} 读取）；绝对会话上限是 {@code jwt.absolute-expiration}。</li>
      *   <li>{@code upload_max_size_mb} → {@code spring.servlet.multipart.max-file-size} /
@@ -27,6 +34,7 @@ public class SystemSettingService {
      *   <li>{@code upload_allowed_types} → {@code FileService} 按业务类型写死的扩展名白名单。
      *       <b>不要</b>把本项接进那个白名单。</li>
      * </ul>
+     * 站点名、描述和联系方式不要改成让公开站读取这些设置。
      * {@code registration_approval} 不在此列：注册会读它。{@code AuthService} 用它决定
      * 新用户是否直接启用；公开受理体的 {@code pendingReview} 也是这一刻的开关，
      * 新建和撞邮箱回同一个值。
@@ -35,6 +43,31 @@ public class SystemSettingService {
 
     private static Map<String, String> ineffectiveNotes() {
         Map<String, String> notes = new LinkedHashMap<>();
+        notes.put("site_name",
+                "只读，运行时不读取。站名写死在导航栏与页脚（KLEARVOY）、"
+                        + "app/layout.tsx 的 metadata（title、applicationName）"
+                        + "和 app/shared-metadata.ts 的 siteName（Klearvoy Hardware）。"
+                        + "这里显示的是设置表里的记录，改它不会改变前台站名。");
+        notes.put("site_description",
+                "只读，运行时不读取。首页副标题与页脚简介来自各语言包"
+                        + "（home.heroSubtitle、footer.description）；"
+                        + "全站 SEO 描述写死在 app/layout.tsx 的 metadata.description，"
+                        + "各页描述来自语言包的 metaDescription。"
+                        + "这里显示的是设置表里的记录，改它不会改变前台文案或 SEO。");
+        notes.put("contact_email",
+                "只读，运行时不读取。联系邮箱写死为 info@klearvoy.com："
+                        + "页脚 components/layout/Footer.tsx、联系页 app/contact/ContactClient.tsx、"
+                        + "根布局 JSON-LD，以及各语言包隐私政策正文。"
+                        + "这里显示的是设置表里的记录，改它不会改变前台邮箱。");
+        notes.put("contact_phone",
+                "只读，运行时不读取。电话与 WhatsApp 写死为 +86 198 7859 9413"
+                        + "（wa.me/8619878599413）：页脚 Footer.tsx、联系页 ContactClient.tsx、"
+                        + "根布局 JSON-LD 的 contactPoint.telephone。"
+                        + "这里显示的是设置表里的记录，改它不会改变前台号码。");
+        notes.put("contact_address",
+                "只读，运行时不读取。联系页与页脚地址来自各语言包的 contact.address；"
+                        + "结构化地址写死在 app/layout.tsx 的 JSON-LD PostalAddress。"
+                        + "这里显示的是设置表里的记录，改它不会改变前台地址。");
         notes.put("jwt_expiration_hours",
                 "只读，运行时不读取。令牌寿命来自 application.yml 的 jwt.expiration"
                         + "（JwtUtils 读取，默认 86400000 毫秒，即 24 小时）；"
@@ -70,12 +103,17 @@ public class SystemSettingService {
 
         List<SystemSetting> defaults = new ArrayList<>();
 
-        // SITE group
-        defaults.add(createSetting("site_name", "Klearvoy", "STRING", "SITE", "网站名称", "前台展示的网站名称"));
-        defaults.add(createSetting("site_description", "高端五金家具制造商", "STRING", "SITE", "网站描述", "SEO 描述和首页副标题"));
-        defaults.add(createSetting("contact_email", "info@klearvoy.com", "STRING", "SITE", "联系邮箱", "显示在联系页面和页脚"));
-        defaults.add(createSetting("contact_phone", "+86 19878599413", "STRING", "SITE", "联系电话", "WhatsApp 号码和联系电话"));
-        defaults.add(createSetting("contact_address", "广东省佛山市", "STRING", "SITE", "公司地址", "显示在联系页面"));
+        // SITE group。这五项没有读取方，描述写明真实来源；batchUpdate 会拒绝写回。
+        defaults.add(createSetting("site_name", "Klearvoy", "STRING", "SITE", "网站名称",
+                INEFFECTIVE_NOTES.get("site_name")));
+        defaults.add(createSetting("site_description", "高端五金家具制造商", "STRING", "SITE", "网站描述",
+                INEFFECTIVE_NOTES.get("site_description")));
+        defaults.add(createSetting("contact_email", "info@klearvoy.com", "STRING", "SITE", "联系邮箱",
+                INEFFECTIVE_NOTES.get("contact_email")));
+        defaults.add(createSetting("contact_phone", "+86 19878599413", "STRING", "SITE", "联系电话",
+                INEFFECTIVE_NOTES.get("contact_phone")));
+        defaults.add(createSetting("contact_address", "广东省佛山市", "STRING", "SITE", "公司地址",
+                INEFFECTIVE_NOTES.get("contact_address")));
 
         // UPLOAD group。这三项没有读取方，描述写明真实来源；batchUpdate 会拒绝写回。
         defaults.add(createSetting("upload_max_size_mb", "500", "NUMBER", "UPLOAD", "最大上传大小(MB)",

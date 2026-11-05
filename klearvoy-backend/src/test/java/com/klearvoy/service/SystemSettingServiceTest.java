@@ -52,8 +52,8 @@ import static org.mockito.Mockito.when;
  *   <li>{@code getAll} 的分组**顺序保真**（容器是 {@code LinkedHashMap}，改成 {@code HashMap} 会静默变序）；</li>
  *   <li>{@code getValue} 的**默认值回落**；</li>
  *   <li>{@code batchUpdate} 对不存在 key 的**静默跳过**（只更新已存在项，不新增、不报错）。</li>
- *   <li>四个没有读取方的种子（JWT 寿命、上传大小、产品图片张数、允许类型）**整批拒绝写回**；
- *       {@code registration_approval} 仍可写。</li>
+ *   <li>九个没有读取方的种子（网站名称、描述、联系邮箱、电话、地址，以及 JWT 寿命、上传大小、
+ *       产品图片张数、允许类型）**整批拒绝写回**；{@code registration_approval} 仍可写。</li>
  *   <li>类型为 BOOLEAN 的项只接受 {@code true}/{@code false}（忽略大小写、允许两端空白），
  *       其它值整批拒绝、不落库。拒绝走 {@code BusinessException}，由全局异常处理映射为 HTTP 400。</li>
  * </ol>
@@ -187,20 +187,20 @@ class SystemSettingServiceTest {
     @DisplayName("getAll：字段映射完整（key/value/type/group/label/description/updatedAt）")
     void getAll_mapsAllFields() {
         LocalDateTime ts = LocalDateTime.of(2026, 1, 2, 3, 4, 5);
-        SystemSetting s = setting("site_name", "Klearvoy", "STRING", "SITE");
-        s.setLabel("网站名称");
-        s.setDescription("前台展示的网站名称");
+        SystemSetting s = setting("announcement", "hello", "STRING", "SITE");
+        s.setLabel("公告");
+        s.setDescription("顶部公告条");
         s.setUpdatedAt(ts);
         when(repository.findBySettingGroup("SITE")).thenReturn(List.of(s));
 
         SettingsResponse.SettingItem item = service().getAll("SITE").getGroups().get("SITE").get(0);
 
-        assertEquals("site_name", item.getKey());
-        assertEquals("Klearvoy", item.getValue());
+        assertEquals("announcement", item.getKey());
+        assertEquals("hello", item.getValue());
         assertEquals("STRING", item.getType());
         assertEquals("SITE", item.getGroup());
-        assertEquals("网站名称", item.getLabel());
-        assertEquals("前台展示的网站名称", item.getDescription());
+        assertEquals("公告", item.getLabel());
+        assertEquals("顶部公告条", item.getDescription());
         assertEquals(ts, item.getUpdatedAt(), "updatedAt 必须透传，否则前端无法展示\"最后修改时间\"");
     }
 
@@ -228,13 +228,13 @@ class SystemSettingServiceTest {
     @Test
     @DisplayName("batchUpdate：只更新已存在 key，不存在的静默跳过（反证：2 个 key 只 save 1 次）")
     void batchUpdate_updatesOnlyExistingKeys() {
-        SystemSetting existing = setting("site_name", "old", "STRING", "SITE");
-        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(existing));
+        SystemSetting existing = setting("announcement", "old", "STRING", "SITE");
+        when(repository.findBySettingKey("announcement")).thenReturn(Optional.of(existing));
         when(repository.findBySettingKey("typo_key")).thenReturn(Optional.empty());
         when(repository.findAll()).thenReturn(List.of(existing));
 
         Map<String, String> updates = new LinkedHashMap<>();
-        updates.put("site_name", "new");
+        updates.put("announcement", "new");
         updates.put("typo_key", "whatever");
 
         SettingsResponse resp = service().batchUpdate(updates);
@@ -264,6 +264,11 @@ class SystemSettingServiceTest {
 
     @ParameterizedTest(name = "batchUpdate 拒绝写回 {0}：点名真实来源，且不读库、不落库、不记审计")
     @ValueSource(strings = {
+            "site_name",
+            "site_description",
+            "contact_email",
+            "contact_phone",
+            "contact_address",
             "jwt_expiration_hours",
             "upload_max_size_mb",
             "product_max_images",
@@ -296,17 +301,21 @@ class SystemSettingServiceTest {
     @Test
     @DisplayName("batchUpdate：不生效项与可编辑项混在一次请求里 → 整批不写（含 registration_approval）")
     void batchUpdate_mixedWithIneffectiveKey_writesNothing() {
-        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting site = setting("announcement", "old", "STRING", "SITE");
         SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
         Map<String, String> updates = new LinkedHashMap<>();
-        updates.put("site_name", "new");
+        updates.put("announcement", "new");
         updates.put("registration_approval", "false");
+        updates.put("site_name", "新站名");
+        updates.put("contact_email", "a@b.c");
         updates.put("upload_allowed_types", "exe");
         updates.put("jwt_expiration_hours", "1");
 
         BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
 
         assertTrue(ex.getMessage().contains("本次未写入任何项"));
+        assertTrue(ex.getMessage().contains("shared-metadata.ts"));
+        assertTrue(ex.getMessage().contains("info@klearvoy.com"));
         assertTrue(ex.getMessage().contains("jwt.expiration"));
         assertTrue(ex.getMessage().contains("不会接入 FileService 白名单"));
         assertEquals("old", site.getSettingValue());
@@ -320,14 +329,14 @@ class SystemSettingServiceTest {
     @DisplayName("batchUpdate：registration_approval 仍可改，并与普通项一起落库")
     void batchUpdate_registrationApprovalRemainsWritable() {
         SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
-        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting site = setting("announcement", "old", "STRING", "SITE");
         when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
-        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findBySettingKey("announcement")).thenReturn(Optional.of(site));
         when(repository.findAll()).thenReturn(List.of(approval, site));
 
         Map<String, String> updates = new LinkedHashMap<>();
         updates.put("registration_approval", "false");
-        updates.put("site_name", "new");
+        updates.put("announcement", "new");
 
         service().batchUpdate(updates);
 
@@ -375,12 +384,12 @@ class SystemSettingServiceTest {
     @Test
     @DisplayName("batchUpdate：非法 BOOLEAN 与合法字符串混在一次请求里 → 整批不写")
     void batchUpdate_invalidBoolean_writesNothing() {
-        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting site = setting("announcement", "old", "STRING", "SITE");
         SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
-        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findBySettingKey("announcement")).thenReturn(Optional.of(site));
         when(repository.findBySettingKey("registration_approval")).thenReturn(Optional.of(approval));
         Map<String, String> updates = new LinkedHashMap<>();
-        updates.put("site_name", "new");
+        updates.put("announcement", "new");
         updates.put("registration_approval", "yes");
 
         BusinessException ex = assertThrows(BusinessException.class, () -> service().batchUpdate(updates));
@@ -441,13 +450,13 @@ class SystemSettingServiceTest {
     @Test
     @DisplayName("batchUpdate：STRING / NUMBER 不受 true/false 限制")
     void batchUpdate_nonBooleanAcceptsArbitraryString() {
-        SystemSetting site = setting("site_name", "old", "STRING", "SITE");
+        SystemSetting site = setting("announcement", "old", "STRING", "SITE");
         SystemSetting quota = setting("quota", "1", "NUMBER", "SITE");
-        when(repository.findBySettingKey("site_name")).thenReturn(Optional.of(site));
+        when(repository.findBySettingKey("announcement")).thenReturn(Optional.of(site));
         when(repository.findBySettingKey("quota")).thenReturn(Optional.of(quota));
         when(repository.findAll()).thenReturn(List.of(site, quota));
         Map<String, String> updates = new LinkedHashMap<>();
-        updates.put("site_name", "yes");
+        updates.put("announcement", "yes");
         updates.put("quota", "12");
 
         service().batchUpdate(updates);
@@ -457,8 +466,18 @@ class SystemSettingServiceTest {
     }
 
     @Test
-    @DisplayName("getAll：四个不生效项的描述换成真实来源，盖过库里的旧文案；registration_approval 原样")
+    @DisplayName("getAll：不生效项的描述换成真实来源，盖过库里的旧文案；registration_approval 原样")
     void getAll_ineffectiveKeysExplainRealSource() {
+        SystemSetting name = setting("site_name", "Klearvoy", "STRING", "SITE");
+        name.setDescription("前台展示的网站名称");
+        SystemSetting description = setting("site_description", "旧描述", "STRING", "SITE");
+        description.setDescription("SEO 描述和首页副标题");
+        SystemSetting email = setting("contact_email", "info@klearvoy.com", "STRING", "SITE");
+        email.setDescription("显示在联系页面和页脚");
+        SystemSetting phone = setting("contact_phone", "+86 19878599413", "STRING", "SITE");
+        phone.setDescription("WhatsApp 号码和联系电话");
+        SystemSetting address = setting("contact_address", "广东省佛山市", "STRING", "SITE");
+        address.setDescription("显示在联系页面");
         SystemSetting jwt = setting("jwt_expiration_hours", "48", "NUMBER", "SECURITY");
         jwt.setDescription("登录令牌的有效时长");
         SystemSetting size = setting("upload_max_size_mb", "500", "NUMBER", "UPLOAD");
@@ -469,12 +488,24 @@ class SystemSettingServiceTest {
         types.setDescription("逗号分隔的扩展名列表");
         SystemSetting approval = setting("registration_approval", "true", "BOOLEAN", "SECURITY");
         approval.setDescription("新用户注册后是否需要管理员审核启用");
-        when(repository.findAll()).thenReturn(List.of(jwt, size, images, types, approval));
+        when(repository.findAll()).thenReturn(List.of(
+                name, description, email, phone, address, jwt, size, images, types, approval));
 
         Map<String, SettingsResponse.SettingItem> byKey = new HashMap<>();
         service().getAll(null).getGroups().values()
                 .forEach(items -> items.forEach(item -> byKey.put(item.getKey(), item)));
 
+        assertEquals("Klearvoy", byKey.get("site_name").getValue(), "表里的记录仍要展示，但不能再冒充运行时值");
+        assertTrue(byKey.get("site_name").getDescription().contains("shared-metadata.ts"));
+        assertFalse(byKey.get("site_name").getDescription().contains("前台展示的网站名称"));
+        assertTrue(byKey.get("site_description").getDescription().contains("footer.description"));
+        assertFalse(byKey.get("site_description").getDescription().contains("SEO 描述和首页副标题"));
+        assertTrue(byKey.get("contact_email").getDescription().contains("info@klearvoy.com"));
+        assertFalse(byKey.get("contact_email").getDescription().contains("显示在联系页面和页脚"));
+        assertTrue(byKey.get("contact_phone").getDescription().contains("8619878599413"));
+        assertFalse(byKey.get("contact_phone").getDescription().contains("WhatsApp 号码和联系电话"));
+        assertTrue(byKey.get("contact_address").getDescription().contains("contact.address"));
+        assertFalse(byKey.get("contact_address").getDescription().contains("显示在联系页面"));
         assertEquals("48", byKey.get("jwt_expiration_hours").getValue(), "表里的记录仍要展示，但不能再冒充运行时值");
         assertTrue(byKey.get("jwt_expiration_hours").getDescription().contains("jwt.expiration"));
         assertFalse(byKey.get("jwt_expiration_hours").getDescription().contains("登录令牌的有效时长"));
@@ -487,7 +518,7 @@ class SystemSettingServiceTest {
     }
 
     @Test
-    @DisplayName("initDefaultSettings：四个不生效项的种子描述就是真实来源，而不是「改这里就会生效」")
+    @DisplayName("initDefaultSettings：不生效项的种子描述就是真实来源，而不是「改这里就会生效」")
     void initDefaultSettings_ineffectiveKeysCarrySourceNotes() {
         when(repository.count()).thenReturn(0L);
 
@@ -497,6 +528,16 @@ class SystemSettingServiceTest {
         Map<String, String> descriptions = new HashMap<>();
         saveAllCaptor.getValue().forEach(s -> descriptions.put(s.getSettingKey(), s.getDescription()));
 
+        assertTrue(descriptions.get("site_name").contains("shared-metadata.ts"));
+        assertFalse(descriptions.get("site_name").contains("前台展示的网站名称"));
+        assertTrue(descriptions.get("site_description").contains("footer.description"));
+        assertFalse(descriptions.get("site_description").contains("SEO 描述和首页副标题"));
+        assertTrue(descriptions.get("contact_email").contains("info@klearvoy.com"));
+        assertFalse(descriptions.get("contact_email").contains("显示在联系页面和页脚"));
+        assertTrue(descriptions.get("contact_phone").contains("8619878599413"));
+        assertFalse(descriptions.get("contact_phone").contains("WhatsApp 号码和联系电话"));
+        assertTrue(descriptions.get("contact_address").contains("contact.address"));
+        assertFalse(descriptions.get("contact_address").contains("显示在联系页面"));
         assertTrue(descriptions.get("jwt_expiration_hours").contains("jwt.expiration"));
         assertTrue(descriptions.get("upload_max_size_mb").contains("max-file-size"));
         assertTrue(descriptions.get("product_max_images").contains("maxFiles"));
@@ -506,6 +547,11 @@ class SystemSettingServiceTest {
 
     private static String sourceMarker(String key) {
         return switch (key) {
+            case "site_name" -> "shared-metadata.ts";
+            case "site_description" -> "footer.description";
+            case "contact_email" -> "info@klearvoy.com";
+            case "contact_phone" -> "8619878599413";
+            case "contact_address" -> "contact.address";
             case "jwt_expiration_hours" -> "jwt.expiration";
             case "upload_max_size_mb" -> "max-file-size";
             case "product_max_images" -> "maxFiles";
