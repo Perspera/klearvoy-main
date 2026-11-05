@@ -79,6 +79,12 @@ export default function AdminContacts() {
   const [page, setPage] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
+  // 保存/删除失败写在当前弹窗里。页面横幅在整屏遮罩后面，焦点出不去。
+  const [dialogError, setDialogError] = useState('');
+  const closeDelete = () => {
+    setDeleteTarget(null);
+    setDialogError('');
+  };
   // 打开详情时的内容快照：点遮罩/按 Esc 关闭前据此判断是否改过。
   const replySnapshotRef = useRef('');
   const statusSnapshotRef = useRef('');
@@ -117,6 +123,7 @@ export default function AdminContacts() {
 
 
   const openDetail = async (c: ContactResponse) => {
+    setDialogError('');
     setSelected(c);
     setReplyText(c.adminReply || '');
     replySnapshotRef.current = c.adminReply || '';
@@ -145,33 +152,36 @@ export default function AdminContacts() {
       || (selected?.status ?? STATUS_FALLBACK) !== statusSnapshotRef.current;
     if (dirty && !confirm('有未保存的修改，确定关闭吗？')) return;
     setShowModal(false);
+    setDialogError('');
   };
   const replyTooLong = replyText.length > REPLY_MAX;
   const handleUpdate = async (status: string) => {
     if (!selected || saving) return;
     // maxLength 拦不住已入库的超长回复，也不能拦住绕过属性的写入。超限只留在字段上，不打接口。
     if (replyText.length > REPLY_MAX) return;
+    setDialogError('');
     setSaving(true);
     try {
       const res = await apiClient.updateContact(selected.id, { status, adminReply: replyText });
       // 200 + success:false 不能关弹窗：否则用户以为保存成功，实际仍是旧状态。
-      if (!res.success) { setError(res.message || '更新失败'); return; }
+      if (!res.success) { setDialogError(res.message || '更新失败'); return; }
       fetchContacts(); setShowModal(false); showMsg('更新成功');
       reloadCounts();
-    } catch { setError('更新失败'); } finally { setSaving(false); }
+    } catch { setDialogError('更新失败'); } finally { setSaving(false); }
   };
   const handleDelete = async (id: number) => {
     // 删除确认已由 AdminDialog 承担（deleteTarget）；这里只负责真正删除。
+    setDialogError('');
     try {
       const res = await apiClient.deleteContact(id);
-      if (!res.success) { setError(res.message || '删除失败'); return; }
-      setDeleteTarget(null);
+      if (!res.success) { setDialogError(res.message || '删除失败'); return; }
+      closeDelete();
       // 删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
       if (contacts.length <= 1 && page > 0) setPage(page - 1);
       else fetchContacts();
       reloadCounts();
       showMsg('删除成功');
-    } catch { setError('删除失败'); }
+    } catch { setDialogError('删除失败'); }
   };
 
   const filtered = contacts;
@@ -202,7 +212,7 @@ export default function AdminContacts() {
   const renderActions = (c: ContactResponse) => (
     <div className="flex items-center justify-end">
       <button type="button" onClick={() => openDetail(c)} className="admin-btn-ghost cursor-pointer text-xs">查看</button>
-      <button type="button" onClick={() => setDeleteTarget(c.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <button type="button" onClick={() => { setDialogError(''); setDeleteTarget(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
   );
 
@@ -326,6 +336,7 @@ export default function AdminContacts() {
         <AdminDialog
           open
           title="联系详情"
+          error={dialogError}
           onClose={closeDetail}
           busy={saving}
           panelClassName="max-w-2xl"
@@ -347,9 +358,10 @@ export default function AdminContacts() {
       <AdminDialog
         open={deleteTarget !== null}
         title="确认删除"
-        onClose={() => setDeleteTarget(null)}
+        error={dialogError}
+        onClose={closeDelete}
         footer={<>
-          <button type="button" onClick={() => setDeleteTarget(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
           <button type="button" onClick={() => deleteTarget !== null && handleDelete(deleteTarget)} className="admin-btn-danger cursor-pointer">确认删除</button>
         </>}>
         <p className="text-sm" style={ss}>确定要删除这条联系记录吗？删除后无法恢复。</p>
