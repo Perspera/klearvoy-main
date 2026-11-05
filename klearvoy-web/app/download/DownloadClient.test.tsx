@@ -42,7 +42,21 @@ vi.mock('@/lib/api', () => ({
 }));
 
 function firstPreviewButton(): HTMLButtonElement {
-  return screen.getAllByRole('button', { name: 'download.preview' })[0] as HTMLButtonElement;
+  // 缩略图热区与这颗按钮同名；这里要的是带可见文案的那颗，焦点陷阱用例才仍打在原来的打开者上。
+  const preview = screen
+    .getAllByRole('button', { name: 'download.preview' })
+    .find((el) => el.textContent?.includes('download.preview'));
+  if (!preview) throw new Error('找不到预览按钮');
+  return preview as HTMLButtonElement;
+}
+
+/** 缩略图上的圆形播放热区。旁边的「预览」按钮是同一名字，但没有这颗圆钮的尺寸。 */
+function playHotspot(): HTMLButtonElement {
+  const hotspot = screen
+    .getAllByRole('button', { name: 'download.preview' })
+    .find((el) => el.className.includes('w-12') && el.className.includes('h-12'));
+  if (!hotspot) throw new Error('找不到视频缩略图播放热区按钮');
+  return hotspot as HTMLButtonElement;
 }
 
 describe('DownloadClient 视频预览与搜索框', () => {
@@ -81,5 +95,48 @@ describe('DownloadClient 视频预览与搜索框', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('下载页视频缩略图播放热区', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('是 type=button，可访问名来自 download.preview，且可聚焦', () => {
+    render(<DownloadClient />);
+
+    const hotspot = playHotspot();
+    expect(hotspot.tagName).toBe('BUTTON');
+    expect(hotspot.getAttribute('type')).toBe('button');
+
+    hotspot.focus();
+    expect(document.activeElement).toBe(hotspot);
+  });
+
+  it('点击、Enter、Space 都打开预览，且不包住旁边的预览按钮', async () => {
+    const user = userEvent.setup();
+    render(<DownloadClient />);
+
+    const hotspot = playHotspot();
+    const preview = screen
+      .getAllByRole('button', { name: 'download.preview' })
+      .find((el) => el !== hotspot && el.textContent?.includes('download.preview'));
+    expect(preview).toBeTruthy();
+    expect(hotspot.contains(preview!)).toBe(false);
+    expect(hotspot.compareDocumentPosition(preview!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(hotspot);
+    expect(screen.getByRole('dialog', { name: 'download.videos.factoryOverview' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    playHotspot().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    playHotspot().focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

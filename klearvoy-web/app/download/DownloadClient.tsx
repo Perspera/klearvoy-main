@@ -145,9 +145,15 @@ export default function DownloadClient() {
                         <Image src={item.thumbnail} alt={t(item.titleKey)} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="208px" quality={85} loading="lazy" />
                         {item.isVideo && (
                           <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform cursor-pointer" onClick={() => setPreviewVideo(videoSrc(item.id))}>
+                            {/* 播放热区是按钮。div+onClick 不进 Tab，也没有按钮角色。
+                                可访问名与旁边的预览按钮同一文案键。弹层焦点陷阱不在这里改。 */}
+                            <button
+                              type="button"
+                              aria-label={t('download.preview')}
+                              onClick={() => setPreviewVideo(videoSrc(item.id))}
+                              className="w-12 h-12 border-0 p-0 bg-white/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform cursor-pointer">
                               <svg className="w-5 h-5 text-zinc-900 ms-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
-                            </div>
+                            </button>
                           </div>
                         )}
                       </div>
