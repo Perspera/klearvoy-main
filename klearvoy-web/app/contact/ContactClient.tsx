@@ -4,7 +4,7 @@ import React, { useState, useCallback } from 'react';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
+import { CONTACT_LIMITS, ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 import { useFormState, fieldClass } from '@/lib/useFormState';
 import AuthField from '@/components/auth/AuthField';
 import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
@@ -50,8 +50,26 @@ const ContactClient: React.FC = () => {
 
   const handleSubjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const key = e.target.value as SubjectKey | ''; setSubjectKey(key);
+    clearFieldError('subject');
     if (key) setValues(prev => ({ ...prev, subject: t(`contact.subjects.${key}`) }));
     else setValues(prev => ({ ...prev, subject: '' }));
+  };
+
+  const fieldErr = (field: 'name' | 'email' | 'phone' | 'company' | 'subject' | 'message'): string | undefined => {
+    const code = errors[field];
+    if (!code) return undefined;
+    if (code === 'required') {
+      if (field === 'name') return t('contact.nameRequired');
+      if (field === 'email') return t('contact.emailRequired');
+      if (field === 'message') return t('contact.messageRequired');
+    }
+    if (code === 'tooShort') {
+      if (field === 'name') return t('contact.nameTooShort');
+      if (field === 'message') return t('contact.messageTooShort');
+    }
+    if (code === 'tooLong') return t(`contact.${field}TooLong`);
+    if (code === 'emailInvalid') return t('contact.emailInvalid');
+    return undefined;
   };
 
   const resetForm = () => { setValues({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
@@ -185,34 +203,32 @@ const ContactClient: React.FC = () => {
                       必填星号随之从 `<span>*</span>` 归一为 AuthField 的 `ms-0.5`（+2px 间距），
                       逻辑属性写法与本仓方向类口径一致，属有意接受。
                     */}
-                    <AuthField id="name" label={t('contact.name')} req err={errors.name ? (errors.name === 'required' ? t('contact.nameRequired') : t('contact.nameTooShort')) : undefined}>
-                      <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('contact.name')} />
+                    <AuthField id="name" label={t('contact.name')} req err={fieldErr('name')}>
+                      <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.name} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('contact.name')} />
                     </AuthField>
-                    <AuthField id="email" label={t('contact.emailLabel')} req err={errors.email ? (errors.email === 'required' ? t('contact.emailRequired') : t('contact.emailInvalid')) : undefined}>
-                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} className={ic('email')} placeholder="your@email.com" />
+                    <AuthField id="email" label={t('contact.emailLabel')} req err={fieldErr('email')}>
+                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.email} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} className={ic('email')} placeholder="your@email.com" />
                     </AuthField>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="phone" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.phoneLabel')}</label>
-                        <input type="tel" id="phone" name="phone" value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all" placeholder="+86 138 0000 0000" />
-                      </div>
-                      <div>
-                        <label htmlFor="company" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.company')}</label>
-                        <input type="text" id="company" name="company" value={formData.company} onChange={handleChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm transition-all" placeholder={t('contact.company')} />
-                      </div>
+                      {/* 电话不设 maxLength：超长给出错误，不把号码截成另一个号码。 */}
+                      <AuthField id="phone" label={t('contact.phoneLabel')} err={fieldErr('phone')}>
+                        <input type="tel" id="phone" name="phone" value={formData.phone} onChange={handleChange} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? 'phone-error' : undefined} className={ic('phone')} placeholder="+86 138 0000 0000" />
+                      </AuthField>
+                      <AuthField id="company" label={t('contact.company')} err={fieldErr('company')}>
+                        <input type="text" id="company" name="company" value={formData.company} onChange={handleChange} maxLength={CONTACT_LIMITS.company} aria-invalid={!!errors.company} aria-describedby={errors.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('contact.company')} />
+                      </AuthField>
                     </div>
-                    <div>
-                      <label htmlFor="subjectSelect" className="block text-sm font-medium text-zinc-700 mb-2">{t('contact.subject')}</label>
+                    <AuthField id="subjectSelect" label={t('contact.subject')} err={fieldErr('subject')}>
                       <div className="relative">
-                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm appearance-none cursor-pointer transition-all" style={{ color: subjectKey ? 'var(--admin-text)' : 'var(--admin-text-muted)' }}>
+                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'subjectSelect-error' : undefined} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm appearance-none cursor-pointer transition-all" style={{ color: subjectKey ? 'var(--admin-text)' : 'var(--admin-text-muted)' }}>
                           <option value="">{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>
                         <ChevronDown size={16} className="absolute end-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                       </div>
-                    </div>
-                    <AuthField id="message" label={t('contact.message')} req err={errors.message ? (errors.message === 'required' ? t('contact.messageRequired') : t('contact.messageTooShort')) : undefined}>
-                      <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'message-error' : undefined} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
+                    </AuthField>
+                    <AuthField id="message" label={t('contact.message')} req err={fieldErr('message')}>
+                      <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.message} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'message-error' : undefined} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
                     </AuthField>
                     <button type="submit" disabled={isSubmitting}
                       className={`btn-primary w-full ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : ''}`}>

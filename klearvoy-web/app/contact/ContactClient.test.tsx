@@ -16,9 +16,12 @@ import ContactClient from './ContactClient';
 
 const { tMock } = vi.hoisted(() => ({ tMock: vi.fn((k: string) => k) }));
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
+const { searchParamsMock } = vi.hoisted(() => ({
+  searchParamsMock: vi.fn(() => new URLSearchParams()),
+}));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: tMock }) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => searchParamsMock() }));
 vi.mock('@/lib/api', () => ({ apiClient: { sendContactForm: sendMock } }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('next/image', () => ({
@@ -33,6 +36,8 @@ vi.mock('next/image', () => ({
 describe('ContactClient 表单校验', () => {
   afterEach(() => {
     cleanup();
+    searchParamsMock.mockReset();
+    searchParamsMock.mockImplementation(() => new URLSearchParams());
     vi.clearAllMocks();
   });
 
@@ -97,5 +102,64 @@ describe('ContactClient 表单校验', () => {
     expect(sendMock).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'John', email: 'john@acme.com', message: 'This is a valid message content' }),
     );
+  });
+
+  it('电话不设 maxLength；超过 50 位报错，原文留在输入框里，且不提交', async () => {
+    const user = userEvent.setup();
+    render(<ContactClient />);
+    const phone = screen.getByLabelText('contact.phoneLabel');
+    expect(phone.getAttribute('maxlength')).toBeNull();
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(phone);
+    await user.paste('1'.repeat(51));
+    await user.click(submitBtn());
+
+    expect(screen.getByText('contact.phoneTooLong')).toBeTruthy();
+    expect((phone as HTMLInputElement).value).toBe('1'.repeat(51));
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('电话恰好 50 位原样提交', async () => {
+    sendMock.mockResolvedValue({ success: true, message: '' });
+    const user = userEvent.setup();
+    render(<ContactClient />);
+    const phone = '9'.repeat(50);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(screen.getByLabelText('contact.phoneLabel'));
+    await user.paste(phone);
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+    expect(sendMock).toHaveBeenCalledWith(expect.objectContaining({ phone }));
+  });
+
+  it('姓名、邮箱、公司、留言的 maxLength 与校验上限一致', () => {
+    render(<ContactClient />);
+    expect(nameInput().getAttribute('maxlength')).toBe('100');
+    expect(emailInput().getAttribute('maxlength')).toBe('200');
+    expect(screen.getByLabelText('contact.company').getAttribute('maxlength')).toBe('200');
+    expect(messageInput().getAttribute('maxlength')).toBe('5000');
+  });
+
+  it('预填主题超过 200 字 → contact.subjectTooLong，且不提交', async () => {
+    searchParamsMock.mockReturnValue(new URLSearchParams({
+      subject: 's'.repeat(201),
+      message: 'This is a valid message content',
+    }));
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.click(submitBtn());
+
+    expect(screen.getByText('contact.subjectTooLong')).toBeTruthy();
+    expect(sendMock).not.toHaveBeenCalled();
   });
 });

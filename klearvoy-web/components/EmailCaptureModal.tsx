@@ -89,18 +89,24 @@ export default function EmailCaptureModal({
     setError('');
 
     try {
+      const emailValue = email.trim();
+      // 公司、主题、留言与姓名一样在提交前截断（200 / 200 / 5000）。
+      // 资源名或公司名一长，就不会把整段留资打成 400。
+      const companyValue = company.trim().slice(0, 200);
       await apiClient.submitContact({
         // OP-37：name 取邮箱本地部分，不再用硬编码假名。
         // contacts.name 上限 100。本地部分更长时截到 100，完整邮箱仍放在 email。
         // 只截姓名不够：Hibernate @Email 会先以本地部分 64 字拒绝，线索照样 400。
         // 公开留资改与 isEmail 同一形态，见 ContactCreateRequest.email。
-        name: (email.trim().split('@')[0] || t('emailCapture.email')).slice(0, 100),
-        email: email.trim(),
-        company: company.trim() || undefined,
-        subject: t('emailCapture.leadSubject', { name: resourceName }),
-        message: company.trim()
-          ? t('emailCapture.leadMessageCompany', { name: resourceName, email: email.trim(), company: company.trim() })
-          : t('emailCapture.leadMessage', { name: resourceName, email: email.trim() }),
+        name: (emailValue.split('@')[0] || t('emailCapture.email')).slice(0, 100),
+        email: emailValue,
+        company: companyValue || undefined,
+        // 主题 / 留言由资源名和公司拼出来，资源名一长就会超过 200 / 5000。
+        subject: t('emailCapture.leadSubject', { name: resourceName }).slice(0, 200),
+        message: (companyValue
+          ? t('emailCapture.leadMessageCompany', { name: resourceName, email: emailValue, company: companyValue })
+          : t('emailCapture.leadMessage', { name: resourceName, email: emailValue })
+        ).slice(0, 5000),
       });
       setSubmitted(true);
       trackEvent({ action: 'email_capture', category: 'lead_gen', label: resourceName });
