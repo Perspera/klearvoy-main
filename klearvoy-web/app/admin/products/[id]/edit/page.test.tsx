@@ -130,6 +130,16 @@ describe('编辑产品：已有 productImages、用户没改图', () => {
     expect(payload.imagePath).toBeUndefined();
   });
 
+  it('回填只有必填材质、关联表为空时，提交把该 code 并进 materialCodes', async () => {
+    await openForm();
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(updateProductMock).toHaveBeenCalledTimes(1));
+    const payload = updateProductMock.mock.calls[0]![1] as ProductUpdateRequest;
+    expect(payload.material).toBe('SS');
+    expect(payload.materialCodes).toEqual(['SS']);
+  });
+
   it('表单里删光再保存，imagePaths 仍是空数组（清空语义保留）', async () => {
     await openForm();
     fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);

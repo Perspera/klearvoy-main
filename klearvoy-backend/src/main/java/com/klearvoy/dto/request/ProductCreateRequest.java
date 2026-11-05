@@ -38,6 +38,10 @@ public class ProductCreateRequest {
     @Size(max = 50, message = "安装方式长度不能超过50")
     private String installationMethod;
 
+    /**
+     * 单值材质 code（后台必填下拉）。公开筛选不读遗留列 {@code products.material}
+     * （该列仍写空串）。{@link #materialCodes} 为空或未传时，服务层把本字段并进关联表。
+     */
     @NotBlank(message = "材质不能为空")
     @Size(max = 50, message = "材质长度不能超过50")
     private String material;
@@ -62,7 +66,8 @@ public class ProductCreateRequest {
 
     /**
      * SPU 级材质 code 列表（多对多）。整组写入：重复 code 自动去重，按列表顺序定 {@code sort_order}。
-     * 不传（null）= 不挂任何材质。
+     * 已有非空白 code 时只认本字段。不传（null）或空列表，且 {@link #material} 有 code 时，
+     * 服务层改用该单值写入关联表（只填必填下拉也能被公开筛选命中）。
      */
     private List<String> materialCodes;
 
