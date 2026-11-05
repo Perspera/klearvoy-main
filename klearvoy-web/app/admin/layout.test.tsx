@@ -2,6 +2,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -42,6 +43,7 @@ describe('后台壳', () => {
   afterEach(() => {
     cleanup();
     logoutMock.mockReset();
+    document.body.style.overflow = '';
   });
 
   it('顶栏常显账号和退出，侧栏分成内容与系统', () => {
@@ -77,5 +79,28 @@ describe('后台壳', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(logoutMock).not.toHaveBeenCalled();
+  });
+
+  it('Escape 等于取消：焦点留在纸面内，背景不滚动，点遮罩不关闭', async () => {
+    const user = userEvent.setup();
+    render(<AdminLayout><p>列表</p></AdminLayout>);
+    const opener = screen.getByRole('button', { name: '退出' });
+    opener.focus();
+    await user.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: '确认退出' });
+    expect(dialog.className).toContain('admin-paper');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    fireEvent.click(dialog.parentElement!);
+    expect(screen.getByRole('dialog', { name: '确认退出' })).toBeTruthy();
+    expect(logoutMock).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(logoutMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(opener);
+    expect(document.body.style.overflow).toBe('');
   });
 });
