@@ -203,8 +203,9 @@ describe('产品列表缩略图', () => {
 
     fireEvent.click(thumb);
     expect(screen.getByText('1 / 2')).toBeDefined();
-    // 预览图 alt 为空（装饰），无障碍树上不是 img；直接看 DOM 上的 src。
-    const preview = document.querySelector('img[alt=""]');
+    // 预览图是产品图，替代文本与列表行标题相同，不能留空。
+    const preview = screen.getByRole('dialog', { name: '图片预览' }).querySelector('img');
+    expect(preview?.getAttribute('alt')).toBe('新品拉手');
     expect(preview?.getAttribute('src')).toBe('/struct/cover.png');
   });
 });
