@@ -18,7 +18,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
@@ -38,11 +37,21 @@ public class ContactService {
     public static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "PROCESSING", "COMPLETED");
 
     /**
-     * 公开提交入口。OP-50：命中蜜罐时**静默丢弃**——返回与成功同形的响应但不落库，
-     * 这样脚本拿不到"被识破"的信号，也不会在后台留垃圾留言；丢弃动作只进服务端日志。
+     * 公开提交入口。OP-50：命中蜜罐时静默丢弃——不落库，只记服务端日志，
+     * 这样脚本拿不到「被识破」的信号，后台也不会留下垃圾留言。
+     *
+     * <p>无论是否落库，都回 {@link #publicAcceptance(ContactCreateRequest)} 这一份受理体。
+     * 不带 {@code id}，也不回传 {@code createdAt}/{@code updatedAt}。真实主键是自增 bigint，
+     * 用当前时间毫秒填一个约 13 位的假 id 时，一次带 {@code website} 的提交就能靠量级判断被丢弃。
+     * 前端 {@code sendContactForm} 只看 {@code success}。
      */
     @Transactional
     public ContactResponse createContact(ContactCreateRequest request) {
+        if (request.isHoneypotTriggered()) {
+            log.warn("联系表单蜜罐命中，已丢弃本次提交（不落库）: email={}", request.getEmail());
+            return publicAcceptance(request);
+        }
+
         Contact contact = new Contact();
         contact.setName(request.getName());
         contact.setEmail(request.getEmail());
@@ -51,21 +60,24 @@ public class ContactService {
         contact.setSubject(request.getSubject());
         contact.setMessage(request.getMessage());
         contact.setStatus("PENDING");
+        contactRepository.save(contact);
+        return publicAcceptance(request);
+    }
 
-        if (request.isHoneypotTriggered()) {
-            log.warn("联系表单蜜罐命中，已丢弃本次提交（不落库）: email={}", request.getEmail());
-            // OP-50：响应必须与真实落库完全同形。未持久化实体直接序列化会让 id/createdAt/
-            // updatedAt 全为 null，脚本据此即可识破蜜罐。这里补上等价的占位值：id 用单调
-            // 递增的时间戳（与数据库自增 id 同为正整数且逐次递增，重复提交不会得到相同 id）。
-            LocalDateTime now = LocalDateTime.now();
-            contact.setId(System.currentTimeMillis());
-            contact.setCreatedAt(now);
-            contact.setUpdatedAt(now);
-            return ContactResponse.fromEntity(contact);
-        }
-
-        Contact saved = contactRepository.save(contact);
-        return ContactResponse.fromEntity(saved);
+    /**
+     * 公开创建的统一受理体。落库与蜜罐丢弃都回这一份：只回显访客已经提交的字段和固定的
+     * {@code PENDING}，主键与两个时间戳留空。管理端列表/详情仍走 {@link ContactResponse#fromEntity}。
+     */
+    private static ContactResponse publicAcceptance(ContactCreateRequest request) {
+        ContactResponse response = new ContactResponse();
+        response.setName(request.getName());
+        response.setEmail(request.getEmail());
+        response.setPhone(request.getPhone());
+        response.setCompany(request.getCompany());
+        response.setSubject(request.getSubject());
+        response.setMessage(request.getMessage());
+        response.setStatus("PENDING");
+        return response;
     }
 
     public Page<ContactResponse> getAllContacts(int page, int size) {

@@ -1,5 +1,8 @@
 package com.klearvoy.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.klearvoy.dto.request.ContactCreateRequest;
 import com.klearvoy.dto.request.ContactReplyRequest;
 import com.klearvoy.dto.response.ContactResponse;
@@ -26,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +47,9 @@ public class ContactServiceTest {
 
     @Mock
     private OperationLogService logService;
+
+    /** 与 Spring MVC 一样注册 JavaTimeModule，否则带时间戳的管理端响应序列化不了。 */
+    private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule());
 
     private ContactService service() {
         return new ContactService(contactRepository, logService);
@@ -64,47 +72,124 @@ public class ContactServiceTest {
         return c;
     }
 
-    @Test
-    @DisplayName("提交联系表单：初始状态为 PENDING")
-    void createContact_savesAsPending() {
-        when(contactRepository.save(any(Contact.class))).thenReturn(savedContact());
+    /** 公开表单填满可选字段，用来核对受理体是否原样回显、且不夹带服务端生成值。 */
+    private ContactCreateRequest filledRequest() {
+        ContactCreateRequest req = createRequest();
+        req.setPhone("13800000000");
+        req.setCompany("示例公司");
+        req.setSubject("报价");
+        return req;
+    }
 
-        ContactResponse resp = service().createContact(createRequest());
+    /**
+     * 仓库返回的行带自增 id 和时间戳。公开受理若直接 {@code fromEntity}，这两个值会漏进响应。
+     */
+    private Contact persistedContact() {
+        Contact c = savedContact();
+        c.setId(3L);
+        c.setPhone("13800000000");
+        c.setCompany("示例公司");
+        c.setSubject("报价");
+        c.setMessage("想了解产品报价");
+        c.setCreatedAt(LocalDateTime.of(2024, 5, 1, 8, 0));
+        c.setUpdatedAt(LocalDateTime.of(2024, 5, 1, 8, 1));
+        return c;
+    }
 
+    private static void assertAcceptedWithoutId(ContactResponse resp) {
         assertNotNull(resp);
         assertEquals("PENDING", resp.getStatus());
-        ArgumentCaptor<Contact> captor = ArgumentCaptor.forClass(Contact.class);
-        verify(contactRepository).save(captor.capture());
-        assertEquals("PENDING", captor.getValue().getStatus());
-        assertEquals("张三", captor.getValue().getName());
+        assertNull(resp.getId(), "公开受理不得带回自增 id，也不得用时间戳冒充");
+        assertNull(resp.getCreatedAt(), "时间戳只在落库行上，不能用来区分蜜罐");
+        assertNull(resp.getUpdatedAt(), "时间戳只在落库行上，不能用来区分蜜罐");
+        assertNull(resp.getAdminReply());
+    }
+
+    private static Set<String> jsonKeys(JsonNode node) {
+        Set<String> names = new TreeSet<>();
+        node.fieldNames().forEachRemaining(names::add);
+        return names;
     }
 
     @Test
-    @DisplayName("OP-50：蜜罐字段非空 → 静默丢弃（不落库），响应形态与成功一致")
+    @DisplayName("提交联系表单：初始状态为 PENDING，公开受理不带回主键和时间戳")
+    void createContact_savesAsPending() {
+        when(contactRepository.save(any(Contact.class))).thenReturn(persistedContact());
+
+        ContactResponse resp = service().createContact(filledRequest());
+
+        assertAcceptedWithoutId(resp);
+        assertEquals("张三", resp.getName());
+        assertEquals("13800000000", resp.getPhone());
+        ArgumentCaptor<Contact> captor = ArgumentCaptor.forClass(Contact.class);
+        verify(contactRepository).save(captor.capture());
+        Contact stored = captor.getValue();
+        assertEquals("PENDING", stored.getStatus());
+        assertEquals("张三", stored.getName());
+        assertNull(stored.getId(), "落库前不得写入伪造 id");
+    }
+
+    @Test
+    @DisplayName("OP-50：蜜罐字段非空 → 静默丢弃（不落库），受理体不含可区分的 id")
     void createContact_honeypotTriggered_silentlyDropped() {
-        ContactCreateRequest req = createRequest();
+        ContactCreateRequest req = filledRequest();
         req.setWebsite("http://spam.example.com");
 
         ContactResponse resp = service().createContact(req);
 
-        assertNotNull(resp);
-        assertEquals("PENDING", resp.getStatus());
-        // 蜜罐响应必须与真实落库完全同形：id/createdAt/updatedAt 缺失即可被脚本识破。
-        assertNotNull(resp.getId(), "蜜罐响应必须带 id");
-        assertNotNull(resp.getCreatedAt(), "蜜罐响应必须带 createdAt");
-        assertNotNull(resp.getUpdatedAt(), "蜜罐响应必须带 updatedAt");
+        assertAcceptedWithoutId(resp);
+        assertEquals("张三", resp.getName());
+        assertEquals("想了解产品报价", resp.getMessage());
         verify(contactRepository, never()).save(any(Contact.class));
+    }
+
+    @Test
+    @DisplayName("公开创建：蜜罐与真实落库的 JSON 键集合一致，且都没有可区分的 id")
+    void createContact_honeypotAndRealShareAcceptanceJson() throws Exception {
+        when(contactRepository.save(any(Contact.class))).thenReturn(persistedContact());
+
+        ContactCreateRequest real = filledRequest();
+        ContactCreateRequest honeypot = filledRequest();
+        honeypot.setWebsite("http://spam.example.com");
+
+        ContactResponse accepted = service().createContact(real);
+        ContactResponse dropped = service().createContact(honeypot);
+
+        assertEquals(accepted, dropped, "同一份提交无论是否落库，受理体必须相同");
+        assertAcceptedWithoutId(accepted);
+        assertAcceptedWithoutId(dropped);
+
+        JsonNode acceptedJson = JSON.valueToTree(accepted);
+        JsonNode droppedJson = JSON.valueToTree(dropped);
+        assertEquals(jsonKeys(acceptedJson), jsonKeys(droppedJson));
+        assertEquals(acceptedJson, droppedJson);
+        assertFalse(acceptedJson.has("id"), acceptedJson.toString());
+        assertFalse(droppedJson.has("id"), droppedJson.toString());
+        assertFalse(jsonKeys(acceptedJson).contains("id"));
+        assertFalse(jsonKeys(droppedJson).contains("id"));
+        verify(contactRepository, times(1)).save(any(Contact.class));
+    }
+
+    @Test
+    @DisplayName("管理端联系详情仍序列化 id：空 id 省略只作用于公开受理")
+    void contactResponse_persistedEntityStillSerializesId() throws Exception {
+        JsonNode json = JSON.valueToTree(ContactResponse.fromEntity(persistedContact()));
+
+        assertEquals(3L, json.get("id").asLong());
+        assertTrue(json.has("createdAt"));
+        assertTrue(json.has("updatedAt"));
     }
 
     @Test
     @DisplayName("OP-50：蜜罐字段为空白（前端占位）不影响正常提交")
     void createContact_blankHoneypot_stillSaved() {
-        ContactCreateRequest req = createRequest();
+        ContactCreateRequest req = filledRequest();
         req.setWebsite("   ");
-        when(contactRepository.save(any(Contact.class))).thenReturn(savedContact());
+        when(contactRepository.save(any(Contact.class))).thenReturn(persistedContact());
 
-        service().createContact(req);
+        ContactResponse resp = service().createContact(req);
 
+        assertAcceptedWithoutId(resp);
         verify(contactRepository).save(any(Contact.class));
     }
 
