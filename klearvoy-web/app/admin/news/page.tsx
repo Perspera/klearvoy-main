@@ -27,7 +27,7 @@ import {
   validate as validateNews,
   type NewsForm,
 } from '@/lib/news-form-mapping';
-import { adminText, adminTextSecondary } from '@/lib/admin-theme';
+import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
 import { Document, Pencil, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
@@ -59,6 +59,8 @@ const CAT_LABELS: Record<string, string> = {
 /** 新闻只有 `zh` 标题必填（后端 `validateForCreate` 只校验 zh）。 */
 const REQUIRED_LANGS = ['zh'] as const;
 const PAGE_SIZE = 20;
+/** 与 NewsRequest 的 @Size(max = 500) 一致。列是 varchar(500)。 */
+const COVER_MAX = 500;
 
 export default function AdminNews() {
   const narrow = useAdminNarrow();
@@ -71,8 +73,14 @@ export default function AdminNews() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  // 保存/删除失败写在当前弹窗里。页面横幅在整屏遮罩后面，焦点出不去。
+  const [dialogError, setDialogError] = useState('');
   // 打开弹窗时的快照：点遮罩 / 按 Esc 关闭前据此判断"是否改过"。
   const formSnapshotRef = useRef('');
+  const closeDelete = () => {
+    setShowDeleteConfirm(null);
+    setDialogError('');
+  };
 
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
@@ -104,6 +112,7 @@ export default function AdminNews() {
       translations: toForm(null), sourceTranslations: undefined,
     };
     setFormErrors({});
+    setDialogError('');
     setEditing(next);
     formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
@@ -115,6 +124,7 @@ export default function AdminNews() {
       translations: toForm(n), sourceTranslations: n.translations,
     };
     setFormErrors({});
+    setDialogError('');
     setEditing(next);
     formSnapshotRef.current = JSON.stringify(next);
     setShowForm(true);
@@ -126,14 +136,17 @@ export default function AdminNews() {
     if (editing && JSON.stringify(editing) !== formSnapshotRef.current
       && !confirm('有未保存的修改，确定关闭吗？')) return;
     setShowForm(false);
+    setDialogError('');
   };
 
   const handleSave = async () => {
     if (!editing || saving) return;
     const errs = validateNews(editing.translations);
-    if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+    // maxLength 拦不住绕过属性写入的超长封面。超限只留在字段下，不打接口。
+    if (Object.keys(errs).length > 0 || editing.image.length > COVER_MAX) { setFormErrors(errs); return; }
     setFormErrors({});
     setError('');
+    setDialogError('');
     setSaving(true);
     try {
       const payload = {
@@ -150,30 +163,31 @@ export default function AdminNews() {
         ? await apiClient.updateNews(editing.id, payload)
         : await apiClient.createNews(payload);
       // 200 + success:false 也算失败：旧写法会照常关弹窗并提示"更新成功"。
-      if (!res.success) { setError(res.message || '保存失败'); return; }
+      if (!res.success) { setDialogError(res.message || '保存失败'); return; }
       msg(editing.id ? '更新成功' : '创建成功');
       setShowForm(false); reload();
     } catch (err) {
       // 409 = 期间已被他人改过，如实显示后端文案（别笼统报"保存失败"）
-      setError(err instanceof Error ? err.message : '保存失败');
+      setDialogError(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const openDeleted = () => { setShowDeleted(true); setPage(0); setShowDeleteConfirm(null); setShowForm(false); };
-  const closeDeleted = () => { setShowDeleted(false); setPage(0); setShowDeleteConfirm(null); };
+  const openDeleted = () => { setShowDeleted(true); setPage(0); closeDelete(); setShowForm(false); };
+  const closeDeleted = () => { setShowDeleted(false); setPage(0); closeDelete(); };
 
   const handleDelete = async (id: number) => {
-      try {
+    setDialogError('');
+    try {
       await apiClient.deleteNews(id);
-      setShowDeleteConfirm(null);
+      closeDelete();
       // C7：删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
       // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
       if (news.length <= 1 && page > 0) setPage(page - 1);
       else reload();
       msg('已移入已删除');
-    } catch { setError('删除失败'); }
+    } catch { setDialogError('删除失败'); }
   };
   const handleRestore = async (id: number) => {
     try {
@@ -185,6 +199,7 @@ export default function AdminNews() {
 
   const fieldLabel = 'mb-1 block text-xs';
   const sm = { color: 'var(--muted)' };
+  const coverTooLong = (editing?.image.length ?? 0) > COVER_MAX;
 
   const renderActions = (n: NewsItem) => (
     showDeleted ? (
@@ -192,7 +207,7 @@ export default function AdminNews() {
     ) : (
       <div className="flex items-center justify-end">
         <button type="button" onClick={() => openEdit(n)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-        <button type="button" onClick={() => setShowDeleteConfirm(n.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(n.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
     )
   );
@@ -316,9 +331,10 @@ export default function AdminNews() {
       <AdminDialog
         open={showDeleteConfirm !== null}
         title="确认删除"
-        onClose={() => setShowDeleteConfirm(null)}
+        error={dialogError}
+        onClose={closeDelete}
         footer={<>
-          <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
           <button type="button" onClick={() => showDeleteConfirm !== null && handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
         </>}>
         <p className="text-sm" style={adminTextSecondary}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
@@ -328,6 +344,7 @@ export default function AdminNews() {
         <AdminDialog
           open
           title={editing.id ? '编辑新闻' : '新建新闻'}
+          error={dialogError}
           onClose={closeForm}
           busy={saving}
           panelClassName="max-w-4xl"
@@ -343,8 +360,10 @@ export default function AdminNews() {
               </select>
             </div>
             <div>
-              <label className={fieldLabel} style={sm}>封面图URL</label>
-              <input value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} className="admin-input text-sm" />
+              <label htmlFor="news-cover" className={fieldLabel} style={sm}>封面图URL</label>
+              <input id="news-cover" value={editing.image} onChange={e => setEditing({ ...editing, image: e.target.value })} maxLength={COVER_MAX} aria-invalid={coverTooLong || undefined} aria-describedby={coverTooLong ? 'news-cover-hint news-cover-error' : 'news-cover-hint'} className="admin-input text-sm" />
+              <p id="news-cover-hint" className="mt-1 text-xs" style={sm}>最多 500 字</p>
+              {coverTooLong && <p id="news-cover-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>图片地址不能超过 500 字</p>}
             </div>
             <div>
               <label className={fieldLabel} style={sm}>状态</label>

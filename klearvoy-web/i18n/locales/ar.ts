@@ -15,6 +15,7 @@ export default {
     logout: 'تسجيل الخروج',
     admin: 'الإدارة',
     welcome: 'مرحباً، {{name}}',
+    toggleMenu: 'تبديل القائمة',
   },
   auth: {
     showPassword: "إظهار",
