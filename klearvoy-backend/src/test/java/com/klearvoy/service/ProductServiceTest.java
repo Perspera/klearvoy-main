@@ -1084,6 +1084,33 @@ public class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("更新产品：省略 imagePaths 与 imagePath（只改状态）→ 不删 product_images")
+    void updateProduct_omittedImagePathsLeavesImages() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        p.setStatus(Product.STATUS_PUBLISHED);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setStatus("停产");
+        // 不 setImagePaths / setImagePath。缺省若被收成 []，replaceImages 会先删后插，图库被清空且无报错。
+        assertNull(req.getImagePaths(), "缺省 imagePaths 必须保持 null，不能收成空列表");
+
+        productService.updateProduct(1L, req);
+
+        assertEquals("停产", p.getStatus());
+        verify(productImageRepository, never()).deleteByProductId(anyLong());
+        verify(productImageRepository, never()).save(any());
+        verify(productImageRepository, never()).flush();
+    }
+
+    @Test
     @DisplayName("更新产品：imagePaths 为空数组 → 清空图片（表单里删光再保存）")
     void updateProduct_emptyImagePathsClearsImages() {
         Product p = new Product();
@@ -1098,6 +1125,7 @@ public class ProductServiceTest {
         ProductUpdateRequest req = new ProductUpdateRequest();
         req.setVersion(0L);
         req.setImagePaths(List.of());
+        assertEquals(List.of(), req.getImagePaths(), "显式空数组必须保持空列表，这才是清空");
 
         productService.updateProduct(1L, req);
 
@@ -1105,6 +1133,34 @@ public class ProductServiceTest {
         verify(productImageRepository, never()).save(any());
         assertNull(p.getImagePath());
         assertNull(p.getImagePaths());
+    }
+
+    @Test
+    @DisplayName("更新产品：旧客户端只传 imagePath → 仍写入单张封面")
+    void updateProduct_legacyImagePathOnlyReplacesCover() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(translationRepository.findByProductIdIn(any())).thenReturn(new ArrayList<>());
+        stubDictMaps();
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setImagePath("https://cdn.example/struct/legacy.png");
+
+        assertEquals(List.of("https://cdn.example/struct/legacy.png"), req.getImagePaths());
+
+        productService.updateProduct(1L, req);
+
+        verify(productImageRepository).deleteByProductId(1L);
+        ArgumentCaptor<ProductImage> saved = ArgumentCaptor.forClass(ProductImage.class);
+        verify(productImageRepository).save(saved.capture());
+        assertEquals("https://cdn.example/struct/legacy.png", saved.getValue().getImagePath());
+        assertEquals(Boolean.TRUE, saved.getValue().getIsCover());
+        assertEquals(0, saved.getValue().getSortOrder());
     }
 
     @Test
