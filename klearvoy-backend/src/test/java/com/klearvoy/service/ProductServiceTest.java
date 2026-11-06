@@ -1200,6 +1200,33 @@ public class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("KV-40：两个 isDefault=true → 400，且旧变体不被删")
+    void updateProduct_multipleDefaultVariantsRejectedBeforeDelete() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductVariantRequest a = new ProductVariantRequest();
+        a.setSizeText("A");
+        a.setIsDefault(true);
+        ProductVariantRequest b = new ProductVariantRequest();
+        b.setSizeText("B");
+        b.setIsDefault(true);
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setVariants(List.of(a, b));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> productService.updateProduct(1L, req));
+        assertTrue(ex.getMessage().contains("默认变体"), "文案要指明原因，实际：" + ex.getMessage());
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
     @DisplayName("创建产品：variants 缺失 → 400 语义拒绝，且不落任何产品行")
     void createProduct_missingVariantsRejectedBeforeSave() {
         when(productRepository.existsByCompanyCode("ML-NO-VAR")).thenReturn(false);

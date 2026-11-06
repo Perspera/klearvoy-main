@@ -11,6 +11,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
+import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.util.AliOssUtil;
 import com.klearvoy.util.FileMagicValidator;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +34,16 @@ import java.util.stream.Collectors;
 public class FileService {
 
     private final FileRepository fileRepository;
+    private final ProductImageRepository productImageRepository;
     private final AliOssUtil aliOssUtil;
     private final OssCleanupService ossCleanupService;
+
+    // 与 ProductService 同一套「本桶对象键」规则（相对键 / 本桶 URL）——
+    // 判断文件是否仍被产品图引用时必须两边收成同一个 key，否则 URL 与相对键会被当成两个对象。
+    @org.springframework.beans.factory.annotation.Value("${aliyun.oss.bucket-name}")
+    private String ossBucketName;
+    @org.springframework.beans.factory.annotation.Value("${aliyun.oss.endpoint}")
+    private String ossEndpoint;
 
     /**
      * 对齐 {@code files.original_name} 的 varchar(500)。按原始字符串计长，不先 trim、
@@ -288,6 +297,22 @@ public class FileService {
     public void deleteFile(Long id) {
         FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
+
+        // KV-27：文件库里的图片可能仍被产品图引用（上传产品图会同时建 files 行 + product_images 行）。
+        // 直接删 files 行 + OSS 对象之后，产品详情/列表图会变成死链，且没有任何提示。
+        // 先按与删除相同的对象键规则比对；仍被引用就 400，让操作者先去产品里移除。
+        String objectKey = ProductService.toPublicBucketObjectKey(file.getFilePath(), ossBucketName, ossEndpoint);
+        if (objectKey != null) {
+            long used = 0;
+            for (String path : productImageRepository.findAllImagePaths()) {
+                if (objectKey.equals(ProductService.toPublicBucketObjectKey(path, ossBucketName, ossEndpoint))) {
+                    used++;
+                }
+            }
+            if (used > 0) {
+                throw new BusinessException("该文件仍被 " + used + " 张产品图引用，请先在对应产品中移除后再删除");
+            }
+        }
 
         // DB 先行：删除失败则整体回滚且不触碰 OSS；成功则在事务提交后再删 OSS 对象
         try {

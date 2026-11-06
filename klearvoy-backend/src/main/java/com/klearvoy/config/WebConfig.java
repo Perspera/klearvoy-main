@@ -80,7 +80,14 @@ public class WebConfig {
                 .toList();
     }
 
+    /**
+     * KV-38：只要列表里**任一**项含 {@code *} 就算通配。
+     *
+     * <p>此前只拒绝「恰好单个 *」，于是 {@code https://klearvoy.com,*} 能通过启动检查，
+     * 而 {@code setAllowedOriginPatterns} 会按通配匹配任意 Origin，且 {@code allowCredentials(true)}
+     * 会把请求 Origin 回显 —— 等于白名单被一个多余星号整体失效。
+     */
     private boolean isWildcard(List<String> patterns) {
-        return patterns.isEmpty() || (patterns.size() == 1 && "*".equals(patterns.get(0)));
+        return patterns.isEmpty() || patterns.stream().anyMatch(p -> p.contains("*"));
     }
 }

@@ -35,4 +35,12 @@ public interface ProductImageRepository extends JpaRepository<ProductImage, Long
      */
     @Query("SELECT i.imagePath FROM ProductImage i WHERE i.product.id <> :productId")
     List<String> findImagePathsByProductIdNot(@Param("productId") Long productId);
+
+    /**
+     * 全部产品图片路径（原样返回，含已软删除、尚未彻底清除的产品）。
+     * 文件库删除前用它判断「这个 OSS 对象是否仍被某张产品图引用」（KV-27）；
+     * 调用方必须走与删除相同的 {@code ProductService.toPublicBucketObjectKey} 再比较。
+     */
+    @Query("SELECT i.imagePath FROM ProductImage i")
+    List<String> findAllImagePaths();
 }

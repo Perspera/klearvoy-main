@@ -14,6 +14,8 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.InstallationMethodRepository;
 import com.klearvoy.repository.InstallationMethodTranslationRepository;
+import com.klearvoy.repository.ProductRepository;
+import com.klearvoy.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -30,13 +32,19 @@ public class InstallationMethodService {
 
     private final InstallationMethodRepository repository;
     private final InstallationMethodTranslationRepository translationRepository;
+    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
     private final OperationLogService logService;
 
     public InstallationMethodService(InstallationMethodRepository repository,
                                      InstallationMethodTranslationRepository translationRepository,
+                                     ProductRepository productRepository,
+                                     ProductVariantRepository productVariantRepository,
                                      OperationLogService logService) {
         this.repository = repository;
         this.translationRepository = translationRepository;
+        this.productRepository = productRepository;
+        this.productVariantRepository = productVariantRepository;
         this.logService = logService;
     }
 
@@ -133,8 +141,15 @@ public class InstallationMethodService {
     }
 
     public void delete(Long id) {
-        if (!repository.existsById(id)) {
-            throw new ResourceNotFoundException("安装方式", "id", id);
+        InstallationMethod method = repository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("安装方式", "id", id));
+        // KV-33：products.installation_method 与 product_variants.install_method_code 都没有外键，
+        // 删除字典不会报错，只会让产品里的 code 变成孤值（名称回退成 code、下拉里选不中）。
+        // 与类目/风格同口径：计数 > 0 直接 400；含软删除行（历史数据不应被静默抹掉）。
+        long used = productRepository.countByInstallationMethod(method.getCode())
+                + productVariantRepository.countByInstallMethodCode(method.getCode());
+        if (used > 0) {
+            throw new BusinessException("安装方式仍被 " + used + " 个产品/规格使用，无法删除");
         }
         // 显式删译文行（同 MaterialService：ddl-auto 不生成 CASCADE，导入数据带译文行）。
         translationRepository.deleteByMethodId(id);
