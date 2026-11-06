@@ -130,7 +130,7 @@ export default function DownloadClient() {
         <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
           <div className="flex flex-wrap gap-2">
             {filters.map(f => (
-              <button key={f.key} onClick={() => setActiveCategory(f.key)}
+              <button key={f.key} type="button" aria-pressed={activeCategory === f.key} onClick={() => setActiveCategory(f.key)}
                 className={`px-4 py-2 text-sm font-medium rounded-2xl transition-all ${activeCategory === f.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{f.label}</button>
             ))}
           </div>
