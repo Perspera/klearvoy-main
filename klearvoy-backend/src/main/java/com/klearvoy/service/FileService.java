@@ -82,6 +82,9 @@ public class FileService {
     private static final Set<String> ALLOWED_BUSINESS_TYPES =
             Set.of("avatar", "products", "videos", "document");
 
+    /** 对齐 {@code files.business_type} 的 varchar(50)，避免超长值进 SQL / 回显。 */
+    private static final int MAX_BUSINESS_TYPE_LENGTH = 50;
+
     // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
     // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
     // 现在的顺序：先传 OSS（无事务）→ repository.save 自带的单条短事务落库 → 落库失败
@@ -328,6 +331,18 @@ public class FileService {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = normalizeSearch(search);
         boolean hasType = type != null && !type.isBlank() && !type.equals("all");
+
+        // KV-01：type 是 businessType 等值查询，不是 MIME 分组。只接受上传时真正会写入的
+        // 四种业务类型；任意串/超长串不进 SQL。页面下拉已与这组值对齐。
+        if (hasType) {
+            if (type.length() > MAX_BUSINESS_TYPE_LENGTH) {
+                throw new BusinessException("业务类型不能超过 " + MAX_BUSINESS_TYPE_LENGTH + " 个字符");
+            }
+            if (!ALLOWED_BUSINESS_TYPES.contains(type)) {
+                throw new BusinessException("不支持的业务类型: " + type
+                        + "，只允许 " + String.join(", ", ALLOWED_BUSINESS_TYPES));
+            }
+        }
 
         // 搜索下沉到 DB（LIKE 分页查询），避免“先取当前页再内存过滤”导致跨页命中丢失、total 失真
         Page<FileRecord> result;

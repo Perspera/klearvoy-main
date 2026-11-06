@@ -18,9 +18,19 @@ import {
 import { InlineError, ListLoading } from '@/components/admin/ListState';
 import { Folder, MagnifyingGlass, Photo, Trash } from '@/components/icons';
 
-const FILE_TYPE_GROUPS: Record<string, string> = {
-  image: '图片', video: '视频', document: '文档',
+/**
+ * 筛选项与后端 businessType 等值查询对齐（KV-01）。
+ * 这里刻意不用 image/video/document——后端按业务类型存 products/avatar/videos/document，
+ * 发 image 只会查到空列表。
+ */
+const BUSINESS_TYPE_GROUPS: Record<string, string> = {
+  products: '产品图', avatar: '头像', videos: '视频', document: '文档',
 };
+
+function businessTypeLabel(type?: string | null): string {
+  if (!type) return '-';
+  return BUSINESS_TYPE_GROUPS[type] ?? type;
+}
 
 function getTypeGroup(mime: string): string {
   if (!mime) return 'other';
@@ -216,12 +226,12 @@ export default function AdminFiles() {
           </div>
           <select
             className="admin-sort cursor-pointer text-sm"
-            aria-label="文件类型"
+            aria-label="业务类型"
             value={typeFilter}
             onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
           >
             <option value="">全部类型</option>
-            {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(BUSINESS_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
@@ -263,7 +273,7 @@ export default function AdminFiles() {
                     </td>
                     <td>{f.suffix?.toUpperCase() || '-'}</td>
                     <td>{formatSize(f.fileSize)}</td>
-                    <td>{f.businessType || '-'}</td>
+                    <td>{businessTypeLabel(f.businessType)}</td>
                     <td>{f.uploaderName || '-'}</td>
                     <td style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
                     <td>{fileActions(f)}</td>
@@ -280,7 +290,7 @@ export default function AdminFiles() {
                   {preview(f)}
                   <div className="min-w-0">
                     <span className="block truncate font-semibold" title={f.originalName}>{f.originalName}</span>
-                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {f.businessType || '-'} · {f.uploaderName || '-'}</span>
+                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {businessTypeLabel(f.businessType)} · {f.uploaderName || '-'}</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
