@@ -869,6 +869,33 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("listAllFiles 类型不是真实业务类型 → 400 且不查库（KV-01）")
+    void testListAllFiles_unknownType_rejected() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.listAllFiles(0, 20, null, "image"));
+        assertTrue(ex.getMessage().contains("不支持的业务类型"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("products"), ex.getMessage());
+
+        BusinessException tooLong = assertThrows(BusinessException.class,
+                () -> fileService.listAllFiles(0, 20, null, "x".repeat(51)));
+        assertTrue(tooLong.getMessage().contains("业务类型不能超过 50"), tooLong.getMessage());
+
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles type=all 视为不筛选")
+    void testListAllFiles_typeAll_meansNoFilter() {
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+
+        fileService.listAllFiles(0, 20, null, "all");
+
+        verify(fileRepository).findAll(any(Pageable.class));
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("listAllFiles 关键词超过 500 字符 → 400 且不查库（按原始长度，含纯空格垫长）")
     void testListAllFiles_keywordOver500_rejected() {
         String tooLong = "a".repeat(501);
