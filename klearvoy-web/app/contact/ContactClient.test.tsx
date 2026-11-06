@@ -147,6 +147,19 @@ describe('ContactClient 表单校验', () => {
     expect(messageInput().getAttribute('maxlength')).toBe('5000');
   });
 
+  it('蜜罐在 aria-hidden 容器里：读屏读序不念 Website，且没有 maxLength', () => {
+    const { container } = render(<ContactClient />);
+    const honeypot = container.querySelector<HTMLInputElement>('#website');
+    const label = container.querySelector('label[for="website"]');
+
+    expect(honeypot).toBeTruthy();
+    expect(label?.textContent).toBe('Website');
+    expect(honeypot!.tabIndex).toBe(-1);
+    expect(honeypot!.getAttribute('maxlength')).toBeNull();
+    expect(honeypot!.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Website' })).toBeNull();
+  });
+
   it('预填主题超过 200 字 → contact.subjectTooLong，且不提交', async () => {
     searchParamsMock.mockReturnValue(new URLSearchParams({
       subject: 's'.repeat(201),
