@@ -89,8 +89,10 @@ export default function AdminProducts() {
   const [pageSize, setPageSize] = useState<number>(10);
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showPurgeConfirm, setShowPurgeConfirm] = useState<number | null>(null);
+  const [purgeError, setPurgeError] = useState('');
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
   const [seriesOptions, setSeriesOptions] = useState<{ id: number; label: string }[]>([]);
   const [categoryOptions, setCategoryOptions] = useState<{ id: number; label: string }[]>([]);
@@ -392,12 +394,13 @@ export default function AdminProducts() {
   const handleDelete = async (id: number) => {
     try {
       await apiClient.deleteProduct(id);
+      setDeleteError('');
       setShowDeleteConfirm(null);
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已移入回收站');
-    } catch { setError('删除产品失败'); }
+    } catch { setDeleteError('删除产品失败'); }
   };
   const handleRestore = async (id: number) => {
     try {
@@ -411,12 +414,13 @@ export default function AdminProducts() {
   const handlePurge = async (id: number) => {
     try {
       await apiClient.purgeProduct(id);
+      setPurgeError('');
       setShowPurgeConfirm(null);
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已彻底清除');
-    } catch { setError('彻底清除失败'); }
+    } catch { setPurgeError('彻底清除失败'); }
   };
   const handleCopy = async (id: number) => {
     try {
@@ -491,7 +495,7 @@ export default function AdminProducts() {
       return (
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => handleRestore(product.id!)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
-          <button type="button" onClick={() => setShowPurgeConfirm(product.id!)} className="admin-btn-ghost cursor-pointer text-xs" style={{ color: 'var(--danger)' }}>彻底清除</button>
+          <button type="button" onClick={() => { setPurgeError(''); setShowPurgeConfirm(product.id!); }} className="admin-btn-ghost cursor-pointer text-xs" style={{ color: 'var(--danger)' }}>彻底清除</button>
         </div>
       );
     }
@@ -499,7 +503,7 @@ export default function AdminProducts() {
       <div className="flex items-center justify-end">
         <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
         <Link href={`/admin/products/${product.id}/edit`} className="admin-icon-btn" aria-label="编辑"><Pencil size={16} /></Link>
-        <button type="button" title="删除" onClick={() => setShowDeleteConfirm(product.id!)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
     );
   };
@@ -933,12 +937,13 @@ export default function AdminProducts() {
       )}
 
       {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowDeleteConfirm(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => { setShowDeleteConfirm(null); setDeleteError(''); }}>
           <div ref={deleteDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-delete-title">
             <h2 id="product-delete-title" className="mb-2 text-lg font-semibold">确认删除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
+            {deleteError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{deleteError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={() => { setShowDeleteConfirm(null); setDeleteError(''); }} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
             </div>
           </div>
@@ -946,12 +951,13 @@ export default function AdminProducts() {
       )}
 
       {showPurgeConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowPurgeConfirm(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => { setShowPurgeConfirm(null); setPurgeError(''); }}>
           <div ref={purgeDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-purge-title">
             <h2 id="product-purge-title" className="mb-2 text-lg font-semibold">彻底清除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
+            {purgeError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{purgeError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowPurgeConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={() => { setShowPurgeConfirm(null); setPurgeError(''); }} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="admin-btn-danger cursor-pointer">确认清除</button>
             </div>
           </div>
