@@ -121,18 +121,31 @@ export default function AdminFiles() {
       window.open(f.fileUrl, '_blank', 'noopener,noreferrer');
       return;
     }
+    // KV-42：必须先同步开窗再 await —— 预签名慢时用户手势已过期，浏览器会拦截新标签页。
+    // 用 about:blank 占位，拿到 URL 后再导航；opener 置空，保持 noopener 的安全属性。
+    const pendingWindow = window.open('about:blank', '_blank');
+    if (pendingWindow) pendingWindow.opener = null;
     try {
       const r = await apiClient.getFileDownloadUrl(f.id);
       if (r.success && r.data?.url) {
-        window.open(r.data.url, '_blank', 'noopener,noreferrer');
+        if (pendingWindow && !pendingWindow.closed) {
+          pendingWindow.location.href = r.data.url;
+        } else {
+          setError('浏览器拦截了新标签页，请允许本站弹窗后重试');
+          return;
+        }
         if (r.data.presigned) {
           const mins = Math.round((r.data.expiresInSeconds ?? 0) / 60);
           showMsg(`已生成限时下载链接（${mins} 分钟内有效）`, 4000);
         }
       } else {
+        if (pendingWindow && !pendingWindow.closed) pendingWindow.close();
         setError('获取下载链接失败');
       }
-    } catch { setError('获取下载链接失败'); }
+    } catch {
+      if (pendingWindow && !pendingWindow.closed) pendingWindow.close();
+      setError('获取下载链接失败');
+    }
   };
 
   /**

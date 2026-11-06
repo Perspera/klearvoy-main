@@ -261,7 +261,14 @@ export default function DownloadClient() {
       </section>
 
       {/* Modals */}
-      <EmailCaptureModal isOpen={emailCapture !== null} resourceName={emailCapture?.name || ''} downloadUrl={emailCapture?.url || ''} onClose={() => setEmailCapture(null)} />
+      {/* KV-28：按资源地址做 key —— 关闭/换资源都会重挂，避免第二次下载直接沿用上次的成功态。 */}
+      <EmailCaptureModal
+        key={emailCapture?.url ?? 'closed'}
+        isOpen={emailCapture !== null}
+        resourceName={emailCapture?.name || ''}
+        downloadUrl={emailCapture?.url || ''}
+        onClose={() => setEmailCapture(null)}
+      />
       {previewVideo && (
         <div
           ref={previewDialogRef}

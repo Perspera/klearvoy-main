@@ -212,7 +212,10 @@ export default function AdminNews() {
   const handleRestore = async (id: number) => {
     try {
       await apiClient.restoreNews(id);
-      reload();
+      // KV-35：与删除同口径——当前页只剩这一条且不在第一页时退回上一页，
+      // 否则列表变空、分页条在 totalPages<=1 时消失，用户会以为回收站已清空。
+      if (news.length <= 1 && page > 0) setPage(page - 1);
+      else reload();
       msg('已恢复');
     } catch { setError('恢复失败'); }
   };
@@ -257,7 +260,7 @@ export default function AdminNews() {
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
-        {pending ? <ListLoading rows={6} /> : news.length === 0 ? (
+        {pending ? <ListLoading rows={6} /> : error && news.length === 0 ? null : news.length === 0 ? (
           <AdminEmpty
             icon={<Document size={20} />}
             title={showDeleted ? '已删除是空的' : '暂无新闻'}

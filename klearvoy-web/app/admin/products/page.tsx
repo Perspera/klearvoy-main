@@ -431,7 +431,11 @@ export default function AdminProducts() {
   /** 导出走 blob 下载：`window.open` 带不上 Bearer 头，ADMIN 端点会 401 且没有任何提示。 */
   const handleExport = async () => {
     try {
-      const { blob, filename } = await apiClient.downloadProductsCsv(searchTerm, selectedCategory);
+      // KV-26：把当前页面的系列 / 类目筛选一并带上；后端按 AND 组合，
+      // 否则「筛选后导出」拿到的集合与页面看到的不一致。
+      const { blob, filename } = await apiClient.downloadProductsCsv(
+        searchTerm, selectedCategory, seriesId || undefined, categoryId || undefined,
+      );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;

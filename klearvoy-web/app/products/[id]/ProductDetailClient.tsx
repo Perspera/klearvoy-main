@@ -32,8 +32,12 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const lang = i18n.language;
   const [activeImage, setActiveImage] = React.useState(0);
   const [zoomed, setZoomed] = React.useState(false);
-  // 变体（SKU）选择器：默认选第 1 个变体（后端按 sort_order 排序，`isDefault` 的排在前面）。
-  const [selectedVariant, setSelectedVariant] = React.useState(0);
+  // KV-32：默认选中 `isDefault` 的变体，而不是固定第 0 个。
+  // 后端只按 sortOrder,id 排序（isDefault 不保证在首位），表单又把行下标写成 sortOrder，
+  // 故「第 2 行勾成默认」时旧写法会展示第 1 行的规格。
+  const variants = product.variants ?? [];
+  const defaultVariantIndex = variants.findIndex((v) => v.isDefault === true);
+  const [selectedVariant, setSelectedVariant] = React.useState(defaultVariantIndex > 0 ? defaultVariantIndex : 0);
 
   const productName = productDisplayName(product, lang);
   // 系列名已迁到翻译表（seriesTranslations）：chip 显示、参数表、询价预填三处共用同一个本地化值。
@@ -57,7 +61,6 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   // 变体选择器：正常情况下后端保证每个产品至少 1 个变体（无规格分化时 = 1 个默认变体）。
   // 但历史零变体数据可能让响应**省略 `variants` 键**（契约与本地类型均为可选，见
   // lib/contract.ts#ProductItem），故这里必须 `?? []` 兜底——否则详情页会直接崩。
-  const variants = product.variants ?? [];
   const safeVariant = variants.length > 0 && selectedVariant < variants.length ? selectedVariant : 0;
   const currentVariant = variants.length > 0 ? variants[safeVariant] : null;
   /** 变体按钮文案：规格原文 → 安装方式代码 → "标准"。 */
