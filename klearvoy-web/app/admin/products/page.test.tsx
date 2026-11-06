@@ -179,6 +179,40 @@ describe('产品回收站', () => {
   });
 });
 
+describe('产品删除失败留在对话框内（KV-02）', () => {
+  it('单条删除失败：对话框不关闭，错误在框内，可原地重试', async () => {
+    deleteProductMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = screen.getByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(alert.textContent).toBe('删除产品失败');
+    expect(deleteProductMock).toHaveBeenCalledTimes(1);
+
+    // 不关框，重试只需再点一次确认。
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(deleteProductMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('彻底清除失败：对话框不关闭，错误在框内', async () => {
+    purgeProductMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+    await waitFor(() => expect(screen.getByText('KV-GONE')).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: '彻底清除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认清除' }));
+
+    const dialog = screen.getByRole('dialog', { name: '彻底清除' });
+    const alert = await screen.findByRole('alert');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(alert.textContent).toBe('彻底清除失败');
+  });
+});
+
 /**
  * 列表缩略图以前只看 imagePath。新产品的图在 productImages，旧列是空的，
  * 格子里就只剩占位图标。缩略图和预览跟前台同一顺序：结构化图（封面在前）优先。
