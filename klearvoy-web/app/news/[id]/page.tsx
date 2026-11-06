@@ -192,7 +192,7 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ id:
         <section className="bg-white">
           <div className="mx-auto max-w-4xl px-6 lg:px-8">
             {/* Breadcrumb — 与上面的 BreadcrumbList JSON-LD 一一对应 */}
-            <nav aria-label="Breadcrumb" className="py-6 text-sm text-zinc-600">
+            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-sm text-zinc-600">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
                   <Link href="/" className="transition-colors hover:text-zinc-900">{dict.nav.home}</Link>
