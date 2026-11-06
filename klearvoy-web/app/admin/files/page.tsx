@@ -102,13 +102,18 @@ export default function AdminFiles() {
     async () => {
       const r = await apiClient.getAllFiles(page, 20, debouncedSearch || undefined, typeFilter || undefined);
       if (!r.success || !r.data) throw new Error(r.message || '获取文件列表失败');
-      return { files: r.data.content || [], totalPages: r.data.totalPages || 0 };
+      return {
+        files: r.data.content || [],
+        totalPages: r.data.totalPages || 0,
+        totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
+      };
     },
     [page, debouncedSearch, typeFilter],
     '获取文件列表失败',
   );
   const files = data?.files ?? [];
   const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
 
   const openDelete = (f: FileResponse) => {
     setDeleteError('');
@@ -318,7 +323,7 @@ export default function AdminFiles() {
           </div>
         )}
 
-        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={20} onPage={setPage} />
       </div>
 
       <AdminDialog

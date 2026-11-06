@@ -44,8 +44,8 @@ const first = file(1, '首页文件.pdf');
 const last = file(21, '末页文件.pdf');
 const lastOther = file(22, '末页另一份.pdf');
 
-function pageOf(rows: object[], totalPages: number) {
-  return { success: true, data: { content: rows, totalPages } };
+function pageOf(rows: object[], totalPages: number, totalElements = rows.length) {
+  return { success: true, data: { content: rows, totalPages, totalElements } };
 }
 
 beforeEach(() => {
@@ -65,8 +65,8 @@ function settleSearchDebounce() {
 
 async function openSecondPage(rows: object[]) {
   getAllFilesMock.mockImplementation(async (page: number) => {
-    if (page > 0) return pageOf(rows, 2);
-    return pageOf([first], 2);
+    if (page > 0) return pageOf(rows, 2, 21);
+    return pageOf([first], 2, 21);
   });
   render(<AdminFiles />);
   await screen.findByText('首页文件.pdf');
@@ -120,6 +120,11 @@ describe('文件库删除后退页', () => {
     expect(deleteFileMock).not.toHaveBeenCalled();
     expect(getAllFilesMock.mock.calls.length).toBe(before);
     expect(screen.getByText('末页文件.pdf')).toBeTruthy();
+  });
+
+  it('分页显示第 a–b 条与总数（KV-12）', async () => {
+    await openSecondPage([last]);
+    expect(screen.getByText('第 21–21 条，共 21 条')).toBeTruthy();
   });
 });
 
