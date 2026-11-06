@@ -85,6 +85,9 @@ public class FileService {
     /** 对齐 {@code files.business_type} 的 varchar(50)，避免超长值进 SQL / 回显。 */
     private static final int MAX_BUSINESS_TYPE_LENGTH = 50;
 
+    /** 对齐 {@code files.business_id} 的 varchar(100)。 */
+    private static final int MAX_BUSINESS_ID_LENGTH = 100;
+
     // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
     // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
     // 现在的顺序：先传 OSS（无事务）→ repository.save 自带的单条短事务落库 → 落库失败
@@ -93,6 +96,11 @@ public class FileService {
                                    Long uploaderId, String uploaderName, boolean sensitive) {
         validateFile(file, businessType);
         validateSensitivity(businessType, sensitive);
+        // KV-04：business_id 是 varchar(100)。超长写入本来就会 400，但会落到「数据冲突」
+        // 的兜底文案；提前拒绝，文案才能说清是哪一项超了。空串维持可空。
+        if (businessId != null && businessId.length() > MAX_BUSINESS_ID_LENGTH) {
+            throw new BusinessException("业务 ID 不能超过 " + MAX_BUSINESS_ID_LENGTH + " 字");
+        }
 
         String originalName = file.getOriginalFilename();
         String suffix = getFileSuffix(originalName);
