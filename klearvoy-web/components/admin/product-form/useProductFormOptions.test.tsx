@@ -18,11 +18,15 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 const { apiMock } = vi.hoisted(() => ({
   apiMock: {
     getSeries: vi.fn(),
+    getSeriesAdmin: vi.fn(),
     getMaterials: vi.fn(),
     getInstallationMethods: vi.fn(),
     getProductCategories: vi.fn(),
+    getProductCategoriesAdmin: vi.fn(),
     getProductStyles: vi.fn(),
+    getProductStylesAdmin: vi.fn(),
     getSurfaceFinishes: vi.fn(),
+    getSurfaceFinishesAdmin: vi.fn(),
   },
 }));
 
@@ -40,19 +44,14 @@ function ok<T>(data: T[]) {
 }
 
 beforeEach(() => {
-  apiMock.getSeries.mockReset();
-  apiMock.getMaterials.mockReset();
-  apiMock.getInstallationMethods.mockReset();
-  apiMock.getProductCategories.mockReset();
-  apiMock.getProductStyles.mockReset();
-  apiMock.getSurfaceFinishes.mockReset();
+  for (const fn of Object.values(apiMock)) fn.mockReset();
 
-  apiMock.getSeries.mockReturnValue(ok([{ id: 7, slug: 'handle', translations: { zh: { name: '拉手', reviewStatus: 'reviewed' } } }]));
+  apiMock.getSeriesAdmin.mockReturnValue(ok([{ id: 7, slug: 'handle', translations: { zh: { name: '拉手', reviewStatus: 'reviewed' } } }]));
   apiMock.getMaterials.mockReturnValue(ok([dictItem('SS', '不锈钢')]));
   apiMock.getInstallationMethods.mockReturnValue(ok([dictItem('SCREW', '螺丝固定')]));
-  apiMock.getProductCategories.mockReturnValue(ok([dictItem('HINGE', '铰链')]));
-  apiMock.getProductStyles.mockReturnValue(ok([dictItem('MODERN', '现代')]));
-  apiMock.getSurfaceFinishes.mockReturnValue(ok([dictItem('BRUSHED', '拉丝')]));
+  apiMock.getProductCategoriesAdmin.mockReturnValue(ok([dictItem('HINGE', '铰链')]));
+  apiMock.getProductStylesAdmin.mockReturnValue(ok([dictItem('MODERN', '现代')]));
+  apiMock.getSurfaceFinishesAdmin.mockReturnValue(ok([dictItem('BRUSHED', '拉丝')]));
 });
 
 afterEach(cleanup);
@@ -71,6 +70,15 @@ describe('产品表单下拉字典', () => {
     expect(result.current.categoryOptions[0]?.label).toBe('铰链');
     expect(result.current.styleOptions[0]?.label).toBe('现代');
     expect(result.current.finishOptions[0]?.label).toBe('拉丝');
+    // KV-06：四个迁移到翻译表的字典走 admin list，公开读会剥掉未校对译文。
+    expect(apiMock.getSeriesAdmin).toHaveBeenCalledTimes(1);
+    expect(apiMock.getProductCategoriesAdmin).toHaveBeenCalledTimes(1);
+    expect(apiMock.getProductStylesAdmin).toHaveBeenCalledTimes(1);
+    expect(apiMock.getSurfaceFinishesAdmin).toHaveBeenCalledTimes(1);
+    expect(apiMock.getSeries).not.toHaveBeenCalled();
+    expect(apiMock.getProductCategories).not.toHaveBeenCalled();
+    expect(apiMock.getProductStyles).not.toHaveBeenCalled();
+    expect(apiMock.getSurfaceFinishes).not.toHaveBeenCalled();
   });
 
   it('一个字典失败：说清是哪个，其余五个照常可用', async () => {
@@ -89,7 +97,7 @@ describe('产品表单下拉字典', () => {
 
   it('多个字典失败：名字都列出来（不是只报第一个）', async () => {
     apiMock.getMaterials.mockReturnValue(Promise.reject(new Error('boom')));
-    apiMock.getSurfaceFinishes.mockReturnValue(Promise.reject(new Error('boom')));
+    apiMock.getSurfaceFinishesAdmin.mockReturnValue(Promise.reject(new Error('boom')));
     const { result } = renderHook(() => useProductFormOptions());
 
     await waitFor(() => expect(result.current.loadingOptions).toBe(false));
@@ -108,7 +116,7 @@ describe('产品表单下拉字典', () => {
   });
 
   it('字典本身就是空数组时不算故障（这是正常空态）', async () => {
-    apiMock.getProductStyles.mockReturnValue(ok([]));
+    apiMock.getProductStylesAdmin.mockReturnValue(ok([]));
     const { result } = renderHook(() => useProductFormOptions());
 
     await waitFor(() => expect(result.current.loadingOptions).toBe(false));
@@ -124,7 +132,7 @@ describe('产品表单下拉字典', () => {
   });
 
   it('系列字典为空时不给默认值（别把 0 当"已选"）', async () => {
-    apiMock.getSeries.mockReturnValue(ok([]));
+    apiMock.getSeriesAdmin.mockReturnValue(ok([]));
     const { result } = renderHook(() => useProductFormOptions());
 
     await waitFor(() => expect(result.current.loadingOptions).toBe(false));

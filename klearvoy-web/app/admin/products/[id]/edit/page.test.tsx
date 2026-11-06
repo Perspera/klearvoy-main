@@ -45,6 +45,7 @@ vi.mock('@/lib/api', () => ({
     getAdminProductById: getAdminProductByIdMock,
     updateProduct: updateProductMock,
     getSeries: getSeriesMock,
+    getSeriesAdmin: getSeriesMock,
     getMaterials: vi.fn().mockResolvedValue({ success: true, data: [] }),
     // 产品级安装方式与变体共用字典校验。字典加载成功后，表单上的 SCREW 必须在列表里，
     // 否则保存会被拦下（本用例要测的是图片，不是失效 code）。
@@ -53,8 +54,11 @@ vi.mock('@/lib/api', () => ({
       data: [{ code: 'SCREW', name: '螺丝固定' }],
     }),
     getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductCategoriesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getProductStyles: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductStylesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getSurfaceFinishes: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getSurfaceFinishesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     checkCompanyCodeExists: vi.fn().mockResolvedValue({ success: true, data: false }),
   },
 }));
