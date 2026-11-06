@@ -339,6 +339,51 @@ describe('产品确认与图片预览弹层', () => {
     expect(document.body.style.overflow).toBe('');
   });
 
+  it('删除失败时错误留在确认弹窗里，可以重试', async () => {
+    deleteProductMock
+      .mockRejectedValueOnce(new Error('nope'))
+      .mockResolvedValue({ success: true, data: null });
+    await renderList();
+    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('删除产品失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('删除产品失败')).toHaveLength(1);
+    expect(deleteProductMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(deleteProductMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('删除产品失败')).toBeNull();
+  });
+
+  it('彻底清除失败时错误留在确认弹窗里，可以重试', async () => {
+    purgeProductMock
+      .mockRejectedValueOnce(new Error('nope'))
+      .mockResolvedValue({ success: true, data: null });
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+    await waitFor(() => expect(screen.getByText('KV-GONE')).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: '彻底清除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认清除' }));
+
+    const dialog = await screen.findByRole('dialog', { name: '彻底清除' });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('彻底清除失败');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(screen.getAllByText('彻底清除失败')).toHaveLength(1);
+    expect(purgeProductMock).toHaveBeenCalledTimes(1);
+    expect(purgeProductMock).toHaveBeenCalledWith(9);
+
+    fireEvent.click(screen.getByRole('button', { name: '确认清除' }));
+    await waitFor(() => expect(purgeProductMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('彻底清除失败')).toBeNull();
+  });
+
   it('彻底清除确认有可访问名，Escape 取消且不清除', async () => {
     const user = userEvent.setup();
     await renderList();
