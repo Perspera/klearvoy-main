@@ -211,6 +211,7 @@ describe('联系弹窗里的保存和删除失败', () => {
 
     await waitFor(() => expect(screen.getByText('导出失败')).toBeDefined());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    // KV-03：页面横幅现在带 role=alert，读屏会在失败时被打断。
+    expect(screen.getByRole('alert').textContent).toContain('导出失败');
   });
 });
