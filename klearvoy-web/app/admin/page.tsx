@@ -251,7 +251,7 @@ export default function AdminDashboard() {
             <p className="mb-4 mt-1 text-caption" style={{ color: 'var(--muted)' }}>
               基于最多最近 {TREND_PRODUCTS_LIMIT} 条产品 / {TREND_CONTACTS_LIMIT} 条联系记录 / {TREND_USERS_LIMIT} 位用户的明细统计（超出部分不计入；「本月新增」同此口径）
             </p>
-            <div className="flex h-32 items-end gap-1" style={{ borderBottom: '1px solid var(--border-soft)' }}>
+            <div className="flex h-32 items-end gap-1" style={{ borderBottom: '1px solid var(--border-soft)' }} aria-hidden="true">
               {trend.map(t => (
                 <div key={t.month} className="flex h-full flex-1 items-end justify-center gap-[2px] pb-0.5">
                   {TREND_SERIES.map(series => (
@@ -280,6 +280,24 @@ export default function AdminDashboard() {
                 </span>
               ))}
             </div>
+            {/* KV-13：柱子只有 title，读屏只能听到月份。补一张仅供读屏的数值表。 */}
+            <table className="sr-only">
+              <caption>近 6 个月每月新增数量</caption>
+              <thead>
+                <tr>
+                  <th scope="col">月份</th>
+                  {TREND_SERIES.map(series => <th key={series.key} scope="col">{series.label}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {trend.map(t => (
+                  <tr key={t.month}>
+                    <th scope="row">{t.month}</th>
+                    {TREND_SERIES.map(series => <td key={series.key}>{t[series.key]}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         )}
 

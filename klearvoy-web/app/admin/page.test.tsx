@@ -97,6 +97,8 @@ describe('管理仪表盘', () => {
     expect(screen.getByRole('link', { name: '添加产品' }).getAttribute('href')).toBe('/admin/products/new');
     expect(screen.getByText(/500 条产品 \/ 200 条联系记录 \/ 500 位用户/)).toBeTruthy();
     expect(screen.getByText('王敏')).toBeTruthy();
+    // KV-13：柱子之外还要有一张可读的数值表。
+    expect(screen.getByRole('table', { name: '近 6 个月每月新增数量' })).toBeTruthy();
   });
 
   it('取数失败时显示破折号和重试，不把失败画成 0', async () => {
