@@ -691,7 +691,18 @@ curl() {
   if [[ "$url" == "$WEB_URL" ]]; then out="$CURL_WEB_CODE"; else out="200"; fi
   printf '%s' "$out"; return 0
 }
-systemctl() { printf 'active'; }
+# cmd_verify 现在先跑 assert_single_instance（单实例前置检查，OP 新增）：
+# 它要求 nginx -T 里 upstream 恰好 1 个 server、systemctl MainPID 非 0 且是 java、pgrep 恰 1 个 jar 进程。
+# 这里按“健康单实例”打桩；缺任一桩，四条正例都会假红。
+have() { return 0; }
+sudo() { shift; "$@"; }
+nginx() { printf 'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n}\n'; }
+systemctl() {
+  if [[ "${1:-}" == "show" ]]; then printf '4242'; return 0; fi
+  printf 'active'
+}
+ps() { printf 'java\n'; }
+pgrep() { printf '4242 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar\n'; }
 pm2_status_of() { printf 'online'; }
 free() { printf '              total        used\nMem:           1.0Gi       0.5Gi'; }
 df() { printf 'Filesystem      Size  Used Avail Use%% Mounted on\n/dev/sda1        40G   20G   20G  50%% /'; }
