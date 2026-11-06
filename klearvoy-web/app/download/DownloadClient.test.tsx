@@ -154,3 +154,22 @@ describe('下载页视频缩略图播放热区', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });
+
+describe('下载页分类筛选的可访问状态（KV-09）', () => {
+  afterEach(cleanup);
+
+  it('当前分类 aria-pressed=true，切换后转移，且都是 type=button', async () => {
+    const user = userEvent.setup();
+    render(<DownloadClient />);
+
+    const all = screen.getByRole('button', { name: 'download.categories.all' });
+    const catalog = screen.getByRole('button', { name: 'download.categories.catalog' });
+    expect(all.getAttribute('type')).toBe('button');
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(catalog.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(catalog);
+    expect(catalog.getAttribute('aria-pressed')).toBe('true');
+    expect(all.getAttribute('aria-pressed')).toBe('false');
+  });
+});
