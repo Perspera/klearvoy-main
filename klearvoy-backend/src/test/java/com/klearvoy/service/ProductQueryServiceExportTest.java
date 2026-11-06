@@ -1,7 +1,9 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ProductQueryLimits;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.entity.Product;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductFinishRepository;
 import com.klearvoy.repository.ProductImageRepository;
@@ -280,6 +282,43 @@ class ProductQueryServiceExportTest {
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.isNull(),
                 any(Pageable.class));
+        assertEquals(2, lines(out.toString(UTF_8)).size(), "表头 + 1 行数据");
+    }
+
+    @Test
+    @DisplayName("搜索关键字超过 200 字：导出在写任何字节之前拒绝（KV-05）")
+    void oversizedSearchRejectedBeforeWriting() {
+        String keyword = "x".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        boolean[] prepared = {false};
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                service().exportProductsCsv(out, keyword, null, os -> prepared[0] = true));
+
+        assertTrue(ex.getMessage().contains("搜索关键字"), ex.getMessage());
+        assertTrue(ex.getMessage().contains(String.valueOf(ProductQueryLimits.MAX_SEARCH_LENGTH)),
+                ex.getMessage());
+        assertEquals(0, out.size(), "超长关键字必须在写任何字节之前拒绝");
+        assertFalse(prepared[0], "超长关键字拒绝时不得写响应头/BOM");
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findAdminActive(any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByKeywordIncludingDrafts(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("搜索关键字恰好 200 字仍可导出")
+    void searchAtLimitAccepted() throws Exception {
+        String keyword = "x".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
+        when(productRepository.searchByKeywordIncludingDrafts(
+                org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(products(1, 1), PageRequest.of(0, 500), 1));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportProductsCsv(out, keyword, null);
+
+        org.mockito.Mockito.verify(productRepository).searchByKeywordIncludingDrafts(
+                org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class));
         assertEquals(2, lines(out.toString(UTF_8)).size(), "表头 + 1 行数据");
     }
 
