@@ -314,6 +314,46 @@ public class FileServiceTest {
         verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
     }
 
+    // ==================== businessId 长度（KV-04） ====================
+
+    @Test
+    @DisplayName("businessId 超过 100 字：上传前拒绝，且不写 OSS")
+    void testUploadFile_businessIdLongerThan100Rejected() throws Exception {
+        MockMultipartFile file = new MockMultipartFile(
+                "test", "a.jpg", "image/jpeg", jpegBytes());
+        String tooLong = "x".repeat(101);
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(file, "products", tooLong, null, null, false));
+
+        assertTrue(ex.getMessage().contains("业务 ID 不能超过"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("100"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("数据冲突"), ex.getMessage());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+        verify(fileRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("businessId 恰好 100 字仍可上传")
+    void testUploadFile_businessIdAt100Accepted() throws Exception {
+        String atLimit = "x".repeat(100);
+        MockMultipartFile file = new MockMultipartFile(
+                "test", "a.jpg", "image/jpeg", jpegBytes());
+
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse response = fileService.uploadFile(file, "products", atLimit, null, null, false);
+
+        assertEquals(atLimit, response.getBusinessId());
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+    }
+
     // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
 
     @Test
