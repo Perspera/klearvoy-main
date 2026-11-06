@@ -1,7 +1,9 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.ProductQueryLimits;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.entity.Product;
+import com.klearvoy.exception.BusinessException;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductFinishRepository;
 import com.klearvoy.repository.ProductImageRepository;
@@ -237,6 +239,48 @@ class ProductQueryServiceExportTest {
         org.mockito.Mockito.verify(productRepository)
                 .searchByKeywordIncludingDrafts(org.mockito.ArgumentMatchers.eq("柜体"), any(Pageable.class));
         assertEquals(4, lines(out.toString(UTF_8)).size());
+    }
+
+    @Test
+    @DisplayName("搜索关键字超过 200 字符：与列表同文案拒绝，且不查库、不写 BOM/CSV")
+    void keywordOverLimitRejectedBeforeAnyBytes() {
+        String tooLong = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        String padded = " ".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+
+        for (String search : List.of(tooLong, padded)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            boolean[] prepared = {false};
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> service().exportProductsCsv(out, search, "STEEL", os -> prepared[0] = true));
+
+            assertEquals("搜索关键字不能超过 " + ProductQueryLimits.MAX_SEARCH_LENGTH + " 个字符",
+                    ex.getMessage());
+            assertEquals(0, out.size(), "超长关键字不得写出任何字节");
+            assertFalse(prepared[0], "超长关键字不得写响应头/BOM");
+        }
+
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByKeywordIncludingDrafts(anyString(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findByMaterial(anyString(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findAdminActive(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("搜索关键字刚好 200 字符仍导出")
+    void keywordAtLimitStillExports() throws Exception {
+        String keyword = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
+        when(productRepository.searchByKeywordIncludingDrafts(anyString(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(products(1, 1), PageRequest.of(0, 500), 1));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportProductsCsv(out, keyword, null);
+
+        org.mockito.Mockito.verify(productRepository)
+                .searchByKeywordIncludingDrafts(org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class));
+        assertEquals(2, lines(out.toString(UTF_8)).size());
     }
 
     @Test

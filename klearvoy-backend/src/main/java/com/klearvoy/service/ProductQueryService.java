@@ -685,6 +685,8 @@ public class ProductQueryService {
 
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
                                   CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        // 与列表搜索同一上限、同一文案。按原文长度计，查库和写 BOM/CSV 之前拒绝。
+        rejectOversizedKeyword(search);
         String escapedSearch = (search != null && !search.isEmpty()) ? LikePattern.escape(search) : null;
         boolean byMaterial = escapedSearch == null && category != null && !category.isEmpty() && !category.equals("all");
 
