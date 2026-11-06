@@ -214,6 +214,8 @@ public class ProductController {
     public void exportProducts(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long seriesId,
+            @RequestParam(required = false) Long categoryId,
             HttpServletResponse response,
             Authentication authentication) throws IOException {
 
@@ -225,7 +227,8 @@ public class ProductController {
 
         // 响应头与 BOM 由服务层在**首块查询成功之后**回调写入：查库失败时响应尚未提交，
         // 异常仍能转成 4xx/5xx（否则客户端只会拿到一份截断 CSV）。
-        productService.exportProductsCsv(response.getOutputStream(), search, category, out -> {
+        productService.exportProductsCsv(response.getOutputStream(), search, category,
+                seriesId, categoryId, out -> {
             response.setContentType("text/csv; charset=UTF-8");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename=products.csv");
