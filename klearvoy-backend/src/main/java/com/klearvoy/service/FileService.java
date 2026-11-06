@@ -54,6 +54,9 @@ public class FileService {
     /** {@code files.original_name} 是 varchar(500)。浏览器文件框限制不了文件名长度。 */
     private static final int MAX_ORIGINAL_NAME_LENGTH = 500;
 
+    /** {@code files.business_id} 是 varchar(100)。null 与空串允许，不放宽列宽。 */
+    private static final int MAX_BUSINESS_ID_LENGTH = 100;
+
     /**
      * 读取文件头的字节数。16 字节足以覆盖本类登记的全部签名
      * （最长的是 WMV 的 ASF GUID，恰好 16 字节）。
@@ -79,6 +82,11 @@ public class FileService {
     // 立即 deleteQuietly 清理已上传对象（无事务可回滚，须显式兜底防孤儿）。
     public FileResponse uploadFile(MultipartFile file, String businessType, String businessId,
                                    Long uploaderId, String uploaderName, boolean sensitive) {
+        // 超长要在 OSS 写入和落库之前拒绝。否则合法文件会先上传，写 business_id 时
+        // 撞上 varchar(100)，对外只剩笼统的数据冲突。
+        if (businessId != null && businessId.length() > MAX_BUSINESS_ID_LENGTH) {
+            throw new BusinessException("业务 ID 不能超过 " + MAX_BUSINESS_ID_LENGTH + " 字");
+        }
         validateFile(file, businessType);
         validateSensitivity(businessType, sensitive);
 

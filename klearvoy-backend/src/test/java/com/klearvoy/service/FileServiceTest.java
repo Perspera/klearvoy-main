@@ -310,6 +310,64 @@ public class FileServiceTest {
         verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
     }
 
+    @Test
+    @DisplayName("业务 ID 超过 100 字：在写入之前拒绝，且不写 OSS")
+    void testUploadFile_businessIdLongerThan100RejectedBeforeWrite() throws Exception {
+        // 文件本身合法。若不在落库前拒绝，mock 会照常 save，超长值要到真实库的
+        // varchar(100) 才会变成笼统的数据冲突。
+        String businessId = "业".repeat(101);
+        assertEquals(101, businessId.length());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(testFile, "products", businessId, null, null, false));
+
+        assertTrue(ex.getMessage().contains("业务 ID 不能超过"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("100"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("数据冲突"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("文件名不能超过"), ex.getMessage());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+        verify(fileRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("业务 ID 恰好 100 字仍可上传")
+    void testUploadFile_businessIdAt100Accepted() throws Exception {
+        String businessId = "业".repeat(100);
+        assertEquals(100, businessId.length());
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse response = fileService.uploadFile(testFile, "products", businessId, null, null, false);
+
+        assertEquals(businessId, response.getBusinessId());
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+        verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    @Test
+    @DisplayName("业务 ID 为空或未传仍可上传")
+    void testUploadFile_blankBusinessIdAccepted() throws Exception {
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse emptyId = fileService.uploadFile(testFile, "products", "", null, null, false);
+        assertEquals("", emptyId.getBusinessId());
+
+        FileResponse nullId = fileService.uploadFile(testFile, "products", null, null, null, false);
+        assertNull(nullId.getBusinessId());
+        verify(fileRepository, times(2)).save(any(FileRecord.class));
+    }
+
     // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
 
     @Test
