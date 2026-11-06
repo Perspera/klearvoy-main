@@ -99,6 +99,8 @@ describe('管理仪表盘', () => {
     expect(screen.getByText('王敏')).toBeTruthy();
     // KV-13：柱子之外还要有一张可读的数值表。
     expect(screen.getByRole('table', { name: '近 6 个月每月新增数量' })).toBeTruthy();
+    // KV-14：联系没有单条路由，整行回联系列表。
+    expect(screen.getByRole('link', { name: /王敏/ }).getAttribute('href')).toBe('/admin/contacts');
   });
 
   it('取数失败时显示破折号和重试，不把失败画成 0', async () => {
