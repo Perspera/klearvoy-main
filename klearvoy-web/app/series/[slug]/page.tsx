@@ -231,7 +231,7 @@ export default async function SeriesPage({
         <section className="bg-white">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             {/* 面包屑 — 与上面输出的 BreadcrumbList JSON-LD 一一对应 */}
-            <nav aria-label="Breadcrumb" className="py-6 text-sm text-zinc-600">
+            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-sm text-zinc-600">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
                   <Link href="/" className="transition-colors hover:text-zinc-900">
