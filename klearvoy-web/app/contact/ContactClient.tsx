@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { CONTACT_LIMITS, ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 import { useFormState, fieldClass } from '@/lib/useFormState';
 import AuthField from '@/components/auth/AuthField';
+import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
 import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
@@ -179,7 +180,8 @@ const ContactClient: React.FC = () => {
                   <h3 className="text-xl font-semibold text-zinc-900 mb-1">{t('contact.sendMessage')}</h3>
                   <p className="text-sm text-zinc-500 mb-6">{t('contact.replyNotice')}</p>
 
-                  {submitStatus === 'error' && <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{statusMessage || t('contact.errorMessage')}</div>}
+                  {/* KV-07：整次提交失败也要 role="alert"（字段错误已走 AuthField）。 */}
+                  {submitStatus === 'error' && <AuthErrorBanner message={statusMessage || t('contact.errorMessage')} />}
                   {isCustomizeRequest && <div className="mb-6 p-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
 
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
