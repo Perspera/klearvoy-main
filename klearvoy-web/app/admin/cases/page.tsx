@@ -211,7 +211,9 @@ export default function AdminCases() {
   const handleRestore = async (id: number) => {
     try {
       await apiClient.restoreCase(id);
-      reload();
+      // KV-35：最后一条且不在第一页时退回上一页（同删除路径）。
+      if (cases.length <= 1 && page > 0) setPage(page - 1);
+      else reload();
       msg('已恢复');
     } catch { setError('恢复失败'); }
   };
@@ -256,7 +258,7 @@ export default function AdminCases() {
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
-        {pending ? <ListLoading rows={6} /> : cases.length === 0 ? (
+        {pending ? <ListLoading rows={6} /> : error && cases.length === 0 ? null : cases.length === 0 ? (
           <AdminEmpty
             icon={<Photo size={20} />}
             title={showDeleted ? '已删除是空的' : '暂无案例'}

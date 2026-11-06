@@ -420,6 +420,12 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * KV-41：会话过期（401）的全局信号。API 层只负责广播，清理登录态由 AuthProvider 接住
+ * （AdminRoute 见 isAuthenticated=false 会自动跳 /login）。集中在一处，避免每个页面各写一遍。
+ */
+export const UNAUTHORIZED_EVENT = 'kv:unauthorized';
+
 class ApiClient {
   private getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {};
@@ -467,6 +473,11 @@ class ApiClient {
       throw new ApiError(this.translateErrorCode('INVALID_RESPONSE'), response.status);
     }
     if (!response.ok) {
+      // KV-41：401 = 会话过期 / 令牌失效。广播给 AuthProvider 清理状态，
+      // 否则长驻标签页只会看到"获取 XX 失败"，必须手动刷新才会被踢回登录页。
+      if (response.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
       const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
       // 顺序：i18n 译文 → 后端 description → 原样 message → REQUEST_FAILED 兜底。
       //
@@ -973,10 +984,13 @@ class ApiClient {
     return this.handleResponse<BatchDeleteResult>(response);
   }
 
-  getExportUrl(search?: string, category?: string): string {
+  getExportUrl(search?: string, category?: string, seriesId?: number, categoryId?: number): string {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
+    // KV-26：导出必须与页面筛选同一口径，否则「按系列/类目筛选后导出」拿到的是别的集合。
+    if (seriesId) params.append('seriesId', String(seriesId));
+    if (categoryId) params.append('categoryId', String(categoryId));
     return `${API_BASE_URL}/api/products/export?${params.toString()}`;
   }
 
@@ -1006,12 +1020,19 @@ class ApiClient {
     return { blob: await response.blob(), filename };
   }
 
-  downloadProductsCsv(search?: string, category?: string): Promise<{ blob: Blob; filename: string }> {
-    return this.downloadFile(this.getExportUrl(search, category), 'products.csv');
+  downloadProductsCsv(search?: string, category?: string, seriesId?: number, categoryId?: number): Promise<{ blob: Blob; filename: string }> {
+    return this.downloadFile(this.getExportUrl(search, category, seriesId, categoryId), 'products.csv');
   }
 
-  downloadContactsCsv(): Promise<{ blob: Blob; filename: string }> {
-    return this.downloadFile(`${API_BASE_URL}/api/contacts/export`, 'contacts.csv');
+  downloadContactsCsv(status?: string): Promise<{ blob: Blob; filename: string }> {
+    // KV-26：导出跟随当前状态标签；'all' / 空值仍导出全量。
+    const params = new URLSearchParams();
+    if (status && status !== 'all') params.append('status', status);
+    const query = params.toString();
+    return this.downloadFile(
+      `${API_BASE_URL}/api/contacts/export${query ? `?${query}` : ''}`,
+      'contacts.csv',
+    );
   }
 
   // ====== 字典管理 ======

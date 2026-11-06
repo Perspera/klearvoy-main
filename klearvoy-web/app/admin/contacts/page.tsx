@@ -188,7 +188,8 @@ export default function AdminContacts() {
   /** 导出走 blob 下载：`window.open` 带不上 Bearer 头，ADMIN 端点会 401 且没有任何提示。 */
   const handleExport = async () => {
     try {
-      const { blob, filename } = await apiClient.downloadContactsCsv();
+      // KV-26：导出跟随当前标签页（待处理/处理中/已完成），不再恒为全量。
+      const { blob, filename } = await apiClient.downloadContactsCsv(filterStatus);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;

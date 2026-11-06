@@ -64,7 +64,9 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
       } catch {}
     };
     fetchCount();
-  }, []);
+    // KV-37：后台布局在路由间不重挂，只挂载时取一次会让待处理徽标永远停在旧数字。
+    // 跟随 pathname 变化重取；联系页处理完记录后切到任何其它页都会刷新。
+  }, [pathname]);
 
   return (
     <aside className="admin-sidebar" data-open={isOpen ? 'true' : 'false'}>
