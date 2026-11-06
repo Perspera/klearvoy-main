@@ -239,6 +239,9 @@ public class ProductService {
             return;
         }
         productMaterialRepository.deleteByProductId(product.getId());
+        // ⚠️ 同 replaceImages：Hibernate 先插后删，不 flush 会让新行先于旧行删除被插入，
+        //    撞唯一键 (product_id, material_id) —— 编辑时原样保存也会失败。
+        productMaterialRepository.flush();
         int order = 0;
         // 唯一键 (product_id, material_id)：同一 code 重复出现只算一条，否则直接撞唯一键 500。
         for (String code : new LinkedHashSet<>(codes)) {
@@ -358,6 +361,8 @@ public class ProductService {
             return;
         }
         productFinishRepository.deleteByProductId(product.getId());
+        // ⚠️ 同 replaceImages：先插后删会撞唯一键 (product_id, finish_id)。
+        productFinishRepository.flush();
         int order = 0;
         for (String code : new LinkedHashSet<>(codes)) {
             String normalized = blankToNull(code);
@@ -406,6 +411,9 @@ public class ProductService {
             validateInstallMethodCodes(validItems);
         }
         productVariantRepository.deleteByProductId(product.getId());
+        // ⚠️ 同 replaceImages：先插后删会撞唯一键 (product_id, size_text)
+        //    （size_text 为 NULL 的行不受该唯一键约束，但非空规格会撞）。
+        productVariantRepository.flush();
         boolean hasExplicitDefault = validItems.stream()
                 .anyMatch(item -> Boolean.TRUE.equals(item.getIsDefault()));
         // 唯一键 (product_id, size_text)：size_text 相同的条目只留第一条；size_text 为空的
