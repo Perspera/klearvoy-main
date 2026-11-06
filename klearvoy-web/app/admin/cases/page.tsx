@@ -113,6 +113,7 @@ export default function AdminCases() {
         mode: showDeleted,
         items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
+        totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
       };
     },
     [page, showDeleted],
@@ -121,6 +122,7 @@ export default function AdminCases() {
   const aligned = data?.mode === showDeleted ? data : null;
   const cases = aligned?.items ?? [];
   const totalPages = aligned?.totalPages ?? 0;
+  const totalElements = aligned?.totalElements ?? 0;
   const pending = loading || (data != null && data.mode !== showDeleted && !error);
   const showTable = !narrow && view === 'table';
 
@@ -354,7 +356,7 @@ export default function AdminCases() {
           </div>
         )}
 
-        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={PAGE_SIZE} onPage={setPage} />
       </div>
 
       <AdminDialog
