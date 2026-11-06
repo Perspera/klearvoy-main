@@ -146,6 +146,8 @@ export default function AdminDashboard() {
           recentContacts = allContacts.slice(0, 5).map(x => ({
             label: x.name || x.email || '-', detail: `${x.company || ''}  ${x.subject || ''}`,
             time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
+            // 联系没有单条路由，整行只能回到列表；不要假装能打开某一条。
+            href: '/admin/contacts',
           }));
         }
         let ut = 0, um = 0;
