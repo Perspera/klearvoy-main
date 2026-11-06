@@ -18,14 +18,20 @@ import LanguageSwitcher from './LanguageSwitcher';
  * <p>用 jsdom 而不是浏览器：这里断言的是 ARIA 属性与焦点归属，不需要真实渲染与样式。
  */
 
-const { changeLanguageMock, hasResourceBundleMock, addResourceBundleMock, loadLocaleMock } = vi.hoisted(
+const { changeLanguageMock, hasResourceBundleMock, addResourceBundleMock, loadLocaleMock, refreshMock } = vi.hoisted(
   () => ({
     changeLanguageMock: vi.fn(),
     hasResourceBundleMock: vi.fn(),
     addResourceBundleMock: vi.fn(),
     loadLocaleMock: vi.fn(),
+    refreshMock: vi.fn(),
   })
 );
+
+// KV-30：切换语言后必须 refresh 服务端组件（cookie 才会随 RSC 请求发出）。
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: refreshMock }),
+}));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -58,6 +64,7 @@ describe('LanguageSwitcher', () => {
   beforeEach(() => {
     changeLanguageMock.mockClear();
     addResourceBundleMock.mockClear();
+    refreshMock.mockClear();
     loadLocaleMock.mockReset();
     // 默认：语言包都已在内存里 → 不触发动态加载（绝大多数用例只关心切换与收起）
     hasResourceBundleMock.mockReset();
@@ -178,6 +185,8 @@ describe('LanguageSwitcher', () => {
     await user.click(screen.getByRole('option', { name: /Русский/ }));
 
     expect(changeLanguageMock).toHaveBeenCalledWith('ru');
+    // KV-30：只改客户端 i18n 不够，必须让服务端组件按新 cookie 重渲染。
+    expect(refreshMock).toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 

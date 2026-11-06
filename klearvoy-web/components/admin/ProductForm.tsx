@@ -104,6 +104,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   // `uploadedImageUrls` 的同步镜像。提交时要拿"上传刚完成、但 state 还没重渲染"的那批地址，
   // 只能读 ref（`handleUploadReady` 每次追加都同步写它）。
   const uploadedImageUrlsRef = useRef<string[]>(existingImages);
+  // KV-31：上传阶段的本地提交锁（父级 isSubmitting 只覆盖 onSubmit 之后的阶段）。
+  const submittingRef = useRef(false);
+  const [uploading, setUploading] = useState(false);
   // 6 个下拉字典（系列 / 材质 / 安装方式 / 类目 / 风格 / 表面处理）连同"加载中/加载失败"
   // 一起由 hook 持有：它们本是同一件事的 6 个实例，摊在这里只会让加字典要改三处。
   const {
@@ -277,6 +280,17 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     }
     setUploadedImageUrls(prev => prev.filter((_, i) => i !== index));
     setUploadedFiles(prev => prev.filter((f) => (f.fileUrl || f.url) !== targetUrl));
+    // KV-29：父级删图后同步 FileUpload 的本地条目，避免它留下一个打不开的成功图块。
+    fileUploadRef.current?.dropFile(targetUrl);
+  };
+
+  /** KV-29：在 FileUpload 图块上删除成功后，父级图库与提交用的 ref 必须同步移除。 */
+  const handleUploadRemove = (file: UploadedFile) => {
+    const url = file.fileUrl || file.url;
+    if (!url) return;
+    uploadedImageUrlsRef.current = uploadedImageUrlsRef.current.filter((u) => u !== url);
+    setUploadedImageUrls(uploadedImageUrlsRef.current);
+    setUploadedFiles(prev => prev.filter((f) => (f.fileUrl || f.url) !== url));
   };
 
   const moveImage = (from: number, to: number) => {
@@ -337,6 +351,11 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); if (!validate()) return;
+    // KV-31：上传阶段父级的 isSubmitting 还没置真，按钮仍可点 —— 这里必须自己加一道闸，
+    // 否则第二次点击会把同一批文件重复上传（或拿上一次的 uploading 快照误报失败）。
+    if (submittingRef.current || isSubmitting) return;
+    submittingRef.current = true;
+    setUploading(true);
     try {
       // T05：新维度先归一（丢空变体行、去重 code、重排 sortOrder）再交给页面拼 payload。
       // 归一放在组件里而不是各页面：两个页面共用本组件，放这里就不会"改一边忘一边"。
@@ -358,6 +377,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       const finalUrls = [...uploadedImageUrlsRef.current];
       await onSubmit(cleaned, finalUrls);
     } catch (err) { setErrors(prev => ({ ...prev, general: err instanceof Error ? err.message : '操作失败' })); }
+    finally { submittingRef.current = false; setUploading(false); }
   };
 
   const inputStyle = (field: string): React.CSSProperties => ({ background: 'var(--surface-raised)', border: `1px solid ${errors[field] ? 'var(--danger)' : 'var(--border)'}`, color: 'var(--ink)' });
@@ -385,7 +405,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         <div className="admin-form-side">
           <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>图库 <span className="font-normal" style={adminTextMuted}>(拖拽排序，第一张为主图。JPG / PNG / WEBP)</span></label>
           {/* 张数写死在 maxFiles。system_settings.product_max_images 不读取，后台该项只读。 */}
-          <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept=".jpg,.jpeg,.png,.gif,.webp" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
+          <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept=".jpg,.jpeg,.png,.gif,.webp" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadRemove={handleUploadRemove} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
           {errors.image && <p className="mt-1 text-sm" style={adminDangerText}>{errors.image}</p>}
           {uploadedImageUrls.length > 0 && (
             <div className="mt-4">
@@ -641,7 +661,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         </div>
         <div className="admin-form-bar admin-form-span">
           <button type="button" onClick={handleCancel} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
-          <button type="submit" disabled={isSubmitting} className="admin-btn-primary cursor-pointer text-sm">{isSubmitting ? '提交中...' : submitLabel}</button>
+          <button type="submit" disabled={isSubmitting || uploading} className="admin-btn-primary cursor-pointer text-sm">{isSubmitting || uploading ? '提交中...' : submitLabel}</button>
         </div>
       </form>
     </div>

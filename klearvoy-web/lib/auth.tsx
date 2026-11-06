@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { apiClient, UserResponse, isLocalAuthMode } from './api';
+import { apiClient, UserResponse, isLocalAuthMode, UNAUTHORIZED_EVENT } from './api';
 
 interface AuthContextType {
   user: UserResponse | null;
@@ -45,6 +45,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem('authUser');
     }
   };
+
+  // KV-41：任何请求收到 401 → 清登录态；AdminRoute 会据此跳转 /login。
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('authUser');
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

@@ -30,6 +30,8 @@ interface FileUploadProps {
   autoUpload?: boolean;
   onUploadSuccess?: (files: UploadedFile[]) => void;
   onUploadError?: (error: string) => void;
+  /** KV-29：本组件内删除成功后通知父级，避免父级图库仍提交已删除的地址。 */
+  onUploadRemove?: (file: UploadedFile) => void;
 }
 
 /**
@@ -51,6 +53,10 @@ export interface FileUploadRef {
    * 避免"图片没传上去，产品却提示保存成功"。
    */
   uploadFiles: () => Promise<UploadFilesResult>;
+  /**
+   * KV-29：父级图库删除后同步本组件的本地条目（不再调用删文件接口 —— 父级已经删过了）。
+   */
+  dropFile: (url: string) => void;
 }
 
 export interface UploadFailure {
@@ -72,6 +78,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
   autoUpload = true,
   onUploadSuccess,
   onUploadError,
+  onUploadRemove,
 }, ref) => {
   const { t } = useTranslation();
   const [files, setFiles] = useState<FileItem[]>([]);
@@ -219,6 +226,19 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       }
 
       return { uploaded, failed };
+    },
+    dropFile: (url: string) => {
+      // 只摘本地条目与 Blob 预览，不再碰服务端（见 FileUploadRef#dropFile）。
+      for (const f of filesRef.current) {
+        if (f.url === url && f.preview) {
+          const index = previewsRef.current.indexOf(f.preview);
+          if (index >= 0) previewsRef.current.splice(index, 1);
+          URL.revokeObjectURL(f.preview);
+        }
+      }
+      const next = filesRef.current.filter(f => f.url !== url);
+      filesRef.current = next;
+      setFiles(next);
     }
   }), [uploadFile]);
 
@@ -315,6 +335,10 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
       URL.revokeObjectURL(target.preview);
     }
     setFiles(prev => prev.filter(f => f.uid !== uid));
+    // KV-29：父级图库是另一套状态，必须同步移除，否则保存时仍会提交这个已删除的地址。
+    if (target?.url) {
+      onUploadRemove?.({ id: fileId, url: target.url, fileUrl: target.url, originalName: target.fileName });
+    }
   };
 
   const handleRetry = (fileItem: FileItem) => {
