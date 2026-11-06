@@ -8,7 +8,8 @@ import { adminErrorStyle } from '@/lib/admin-theme';
 
 export function ListLoading({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="p-4 space-y-3">
+    <div className="p-4 space-y-3" aria-busy="true">
+      <span className="sr-only">加载中</span>
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
@@ -31,6 +32,7 @@ export function InlineError({
 }) {
   return (
     <div
+      role="alert"
       className="p-3 rounded-2xl text-sm flex items-center gap-2"
       style={adminErrorStyle}
     >
