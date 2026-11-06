@@ -13,11 +13,12 @@ import AdminUsers from './page';
  * 首尾空白算进长度，确认和提交都用原始值（与注册/登录一致）。
  */
 
-const { getUsersMock, getPendingUserCountMock, resetUserPasswordMock, updateUserStatusMock } = vi.hoisted(() => ({
+const { getUsersMock, getPendingUserCountMock, resetUserPasswordMock, updateUserStatusMock, updateUserRoleMock } = vi.hoisted(() => ({
   getUsersMock: vi.fn(),
   getPendingUserCountMock: vi.fn(),
   resetUserPasswordMock: vi.fn(),
   updateUserStatusMock: vi.fn(),
+  updateUserRoleMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -26,6 +27,7 @@ vi.mock('@/lib/api', () => ({
     getPendingUserCount: getPendingUserCountMock,
     resetUserPassword: resetUserPasswordMock,
     updateUserStatus: updateUserStatusMock,
+    updateUserRole: updateUserRoleMock,
   },
 }));
 
@@ -304,5 +306,42 @@ describe('用户搜索长度', () => {
     await waitFor(() => {
       expect(getUsersMock).toHaveBeenCalledWith(0, 20, raw.trim(), undefined);
     });
+  });
+});
+
+describe('用户角色变更先确认（KV-18）', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  async function renderRoleUsers() {
+    getUsersMock.mockResolvedValue(usersPage([buyer], 1, 1));
+    getPendingUserCountMock.mockResolvedValue({ success: true, data: 0 });
+    render(<AdminUsers />);
+    await screen.findByText('采购商甲');
+    return screen.getByRole('combobox', { name: '采购商甲 的角色' });
+  }
+
+  it('选择新角色只打开确认框，取消不请求后端', async () => {
+    const select = await renderRoleUsers();
+    fireEvent.change(select, { target: { value: 'ADMIN' } });
+
+    expect(screen.getByRole('dialog', { name: '变更用户角色' })).toBeTruthy();
+    expect(updateUserRoleMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(updateUserRoleMock).not.toHaveBeenCalled();
+  });
+
+  it('确认后才提交，服务端拒绝时错误留在框内', async () => {
+    updateUserRoleMock.mockResolvedValue({ success: false, message: '不能移除最后一个管理员' });
+    const select = await renderRoleUsers();
+    fireEvent.change(select, { target: { value: 'ADMIN' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认变更' }));
+
+    await waitFor(() => expect(updateUserRoleMock).toHaveBeenCalledWith(7, 'ADMIN'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('不能移除最后一个管理员');
+    expect(screen.getByRole('dialog', { name: '变更用户角色' })).toBeTruthy();
   });
 });
