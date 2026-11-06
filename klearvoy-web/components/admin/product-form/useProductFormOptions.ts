@@ -70,6 +70,10 @@ function unwrap<T>(res: ApiResponse<T[]>): T[] {
 /**
  * 每个 loader 返回 `Partial<ProductFormOptionSets>`：**同一个类型**，于是 6 个请求可以
  * 一起交给 `Promise.allSettled` 而不用为它们各写一个分支。
+ *
+ * 系列 / 类目 / 风格 / 表面处理走 **admin list**（KV-06）：公开 `GET` 会剥掉未校对译文，
+ * 在翻译页撤销 zh 校对后，下拉标签会退回 slug/编码，而列表筛选仍显示草稿中文名。
+ * 材质与安装方式另有遗留 `name` 列，公开读仍带可用名称，维持原调用。
  */
 type Loader = { label: string; load: () => Promise<Partial<ProductFormOptionSets>> };
 
@@ -77,7 +81,7 @@ const LOADERS: Loader[] = [
   {
     label: '系列',
     load: async () => {
-      const rows = unwrap(await apiClient.getSeries());
+      const rows = unwrap(await apiClient.getSeriesAdmin());
       // 系列名已迁到翻译表：下拉标签按数据口径取中文名（缺则回退 slug）。
       return { seriesOptions: rows.map((s) => ({ id: s.id, name: translationEntry(s.translations, 'zh')?.name || s.slug })) };
     },
@@ -93,21 +97,21 @@ const LOADERS: Loader[] = [
   {
     label: '类目',
     load: async () => {
-      const rows = unwrap(await apiClient.getProductCategories());
+      const rows = unwrap(await apiClient.getProductCategoriesAdmin());
       return { categoryOptions: rows.map((c) => ({ id: c.id, label: translationEntry(c.translations, 'zh')?.name || c.code })) };
     },
   },
   {
     label: '风格',
     load: async () => {
-      const rows = unwrap(await apiClient.getProductStyles());
+      const rows = unwrap(await apiClient.getProductStylesAdmin());
       return { styleOptions: rows.map((s) => ({ id: s.id, label: translationEntry(s.translations, 'zh')?.name || s.code })) };
     },
   },
   {
     label: '表面处理',
     load: async () => {
-      const rows = unwrap(await apiClient.getSurfaceFinishes());
+      const rows = unwrap(await apiClient.getSurfaceFinishesAdmin());
       return { finishOptions: rows.map((f) => ({ code: f.code, label: translationEntry(f.translations, 'zh')?.name || f.code })) };
     },
   },
