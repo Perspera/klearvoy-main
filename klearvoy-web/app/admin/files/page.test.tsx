@@ -186,6 +186,87 @@ async function submitFile(file: File) {
   fireEvent.click(screen.getByRole('button', { name: '上传' }));
 }
 
+const BUSINESS_TYPES = [
+  { value: 'avatar', label: '头像' },
+  { value: 'products', label: '产品图' },
+  { value: 'videos', label: '视频' },
+  { value: 'document', label: '文档' },
+] as const;
+
+function typedFile(id: number, name: string, businessType: string, suffix: string, mime: string) {
+  return {
+    ...file(id, name),
+    businessType,
+    suffix,
+    fileType: mime,
+    fileUrl: `https://example.com/${id}.${suffix}`,
+  };
+}
+
+describe('文件库业务类型筛选', () => {
+  const documentFile = typedFile(4, '规格.pdf', 'document', 'pdf', 'application/pdf');
+  const rows = [
+    typedFile(1, '头像.png', 'avatar', 'png', 'image/png'),
+    typedFile(2, '门把手.jpg', 'products', 'jpg', 'image/jpeg'),
+    typedFile(3, '产线.mp4', 'videos', 'mp4', 'video/mp4'),
+    documentFile,
+  ];
+
+  it('下拉与列表用同一套中文，值是真实业务类型', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf(rows, 1));
+    render(<AdminFiles />);
+    await screen.findByText('头像.png');
+
+    const select = screen.getByRole('combobox', { name: '文件类型' }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => ({ value: option.value, label: option.label }))).toEqual([
+      { value: '', label: '全部类型' },
+      ...BUSINESS_TYPES.map(({ value, label }) => ({ value, label })),
+    ]);
+
+    for (const { label } of BUSINESS_TYPES) {
+      expect(screen.getByText(`2.0 KB · ${label} · 管理员`)).toBeTruthy();
+    }
+    for (const raw of ['avatar', 'products', 'videos', 'document', 'image', 'video']) {
+      expect(screen.queryByText(raw)).toBeNull();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '表格' }));
+    for (const { label } of BUSINESS_TYPES) {
+      expect(screen.getByRole('cell', { name: label })).toBeTruthy();
+    }
+  });
+
+  it('选择视频后按 videos 查询，没有文件时是空状态', async () => {
+    getAllFilesMock.mockImplementation(async (_page: number, _size?: number, _search?: string, type?: string) => {
+      if (type === 'videos') return pageOf([], 0);
+      return pageOf([documentFile], 1);
+    });
+    render(<AdminFiles />);
+    await screen.findByText('规格.pdf');
+    await settleSearchDebounce();
+
+    fireEvent.change(screen.getByRole('combobox', { name: '文件类型' }), { target: { value: 'videos' } });
+    await screen.findByRole('heading', { name: '没有匹配的文件' });
+    expect(getAllFilesMock.mock.calls.some((call) => call[0] === 0 && call[3] === 'videos')).toBe(true);
+    expect(screen.queryByText('规格.pdf')).toBeNull();
+  });
+
+  it('四种业务类型都会原样传给列表接口', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([documentFile], 1));
+    render(<AdminFiles />);
+    await screen.findByText('规格.pdf');
+    await settleSearchDebounce();
+
+    const select = screen.getByRole('combobox', { name: '文件类型' });
+    for (const { value } of BUSINESS_TYPES) {
+      const before = getAllFilesMock.mock.calls.length;
+      fireEvent.change(select, { target: { value } });
+      await waitFor(() => expect(getAllFilesMock.mock.calls.length).toBeGreaterThan(before));
+      expect(getAllFilesMock.mock.calls.at(-1)?.[3]).toBe(value);
+    }
+  });
+});
+
 describe('文件库上传标签', () => {
   it('「上传文档」连到文件输入', async () => {
     await renderLibrary();

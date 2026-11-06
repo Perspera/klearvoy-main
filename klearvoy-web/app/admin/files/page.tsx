@@ -18,9 +18,19 @@ import {
 import { InlineError, ListLoading } from '@/components/admin/ListState';
 import { Folder, MagnifyingGlass, Photo, Trash } from '@/components/icons';
 
-const FILE_TYPE_GROUPS: Record<string, string> = {
-  image: '图片', video: '视频', document: '文档',
+// 与 FileService 上传白名单一致。筛选值必须是落库的 businessType，
+// 不能用 image/video 这种 MIME 分组（后端按 businessType 等值匹配）。
+const BUSINESS_TYPE_LABELS: Record<string, string> = {
+  avatar: '头像',
+  products: '产品图',
+  videos: '视频',
+  document: '文档',
 };
+
+function businessTypeLabel(code?: string | null): string {
+  if (!code) return '-';
+  return BUSINESS_TYPE_LABELS[code] ?? code;
+}
 
 function getTypeGroup(mime: string): string {
   if (!mime) return 'other';
@@ -208,7 +218,7 @@ export default function AdminFiles() {
             onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
           >
             <option value="">全部类型</option>
-            {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(BUSINESS_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
@@ -250,7 +260,7 @@ export default function AdminFiles() {
                     </td>
                     <td>{f.suffix?.toUpperCase() || '-'}</td>
                     <td>{formatSize(f.fileSize)}</td>
-                    <td>{f.businessType || '-'}</td>
+                    <td>{businessTypeLabel(f.businessType)}</td>
                     <td>{f.uploaderName || '-'}</td>
                     <td style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
                     <td>{fileActions(f)}</td>
@@ -267,7 +277,7 @@ export default function AdminFiles() {
                   {preview(f)}
                   <div className="min-w-0">
                     <span className="block truncate font-semibold" title={f.originalName}>{f.originalName}</span>
-                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {f.businessType || '-'} · {f.uploaderName || '-'}</span>
+                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {businessTypeLabel(f.businessType)} · {f.uploaderName || '-'}</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">

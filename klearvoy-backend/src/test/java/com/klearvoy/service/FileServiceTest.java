@@ -849,6 +849,42 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("listAllFiles 只接受 avatar/products/videos/document；image、video 与其它字符串不进查询")
+    void testListAllFiles_typeWhitelist() {
+        for (String type : List.of("avatar", "products", "videos", "document")) {
+            when(fileRepository.findByBusinessType(eq(type), any(Pageable.class))).thenReturn(onePage());
+            Page<FileResponse> result = fileService.listAllFiles(0, 20, null, type);
+            assertEquals(1, result.getTotalElements(), type);
+            verify(fileRepository).findByBusinessType(eq(type), any(Pageable.class));
+        }
+
+        when(fileRepository.searchByBusinessTypeAndKeyword(eq("document"), eq("spec"), any(Pageable.class)))
+                .thenReturn(onePage());
+        fileService.listAllFiles(0, 20, "spec", "document");
+        verify(fileRepository).searchByBusinessTypeAndKeyword(eq("document"), eq("spec"), any(Pageable.class));
+
+        for (String type : List.of("image", "video", "IMAGE", "other", " products", "document ",
+                "products' OR '1'='1")) {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> fileService.listAllFiles(0, 20, "spec", type), type);
+            assertTrue(ex.getMessage().contains("不支持的业务类型"), type);
+            assertTrue(ex.getMessage().contains(type), type);
+        }
+
+        verify(fileRepository, never()).findByBusinessType(eq("image"), any(Pageable.class));
+        verify(fileRepository, never()).findByBusinessType(eq("video"), any(Pageable.class));
+        verify(fileRepository, never()).searchByBusinessTypeAndKeyword(
+                argThat(value -> value != null && !List.of("avatar", "products", "videos", "document").contains(value)),
+                anyString(), any(Pageable.class));
+
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+        for (String type : new String[] {null, "", "   ", "all"}) {
+            fileService.listAllFiles(0, 20, null, type);
+        }
+        verify(fileRepository, times(4)).findAll(any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("listAllFiles 关键词超过 500 字符 → 400 且不查库（按原始长度，含纯空格垫长）")
     void testListAllFiles_keywordOver500_rejected() {
         String tooLong = "a".repeat(501);

@@ -303,6 +303,12 @@ public class FileService {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = normalizeSearch(search);
         boolean hasType = type != null && !type.isBlank() && !type.equals("all");
+        // 类型筛选按落库的 businessType 等值匹配。只接受上传白名单里的四种；
+        // image/video 这类 MIME 分组以及其它字符串直接拒绝，不进入查询参数。
+        if (hasType && !ALLOWED_BUSINESS_TYPES.contains(type)) {
+            throw new BusinessException("不支持的业务类型: " + type
+                    + "，只允许 " + String.join(", ", ALLOWED_BUSINESS_TYPES));
+        }
 
         // 搜索下沉到 DB（LIKE 分页查询），避免“先取当前页再内存过滤”导致跨页命中丢失、total 失真
         Page<FileRecord> result;
