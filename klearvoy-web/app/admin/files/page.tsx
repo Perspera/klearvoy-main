@@ -7,6 +7,7 @@ import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { adminTextSecondary } from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import AdminDialog from '@/components/admin/AdminDialog';
 import {
   AdminBanner,
   AdminEmpty,
@@ -81,6 +82,8 @@ export default function AdminFiles() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [markSensitive, setMarkSensitive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<FileResponse | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const uploadRef = useRef<HTMLInputElement>(null);
 
   // 输入停 300ms 再发请求，新关键词回到第 1 页。每个按键都放进 useAdminFetch
@@ -107,16 +110,29 @@ export default function AdminFiles() {
   const files = data?.files ?? [];
   const totalPages = data?.totalPages ?? 0;
 
-  const handleDelete = async (f: FileResponse) => {
-    if (!confirm(`确定删除 ${f.originalName}？`)) return;
+  const openDelete = (f: FileResponse) => {
+    setDeleteError('');
+    setPendingDelete(f);
+  };
+  const closeDelete = () => {
+    setPendingDelete(null);
+    setDeleteError('');
+  };
+
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
     try {
-      await apiClient.deleteFile(f.id);
+      await apiClient.deleteFile(pendingDelete.id);
       showMsg('文件已删除');
+      closeDelete();
       // 删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
       // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
       if (files.length <= 1 && page > 0) setPage(page - 1);
       else fetchFiles();
-    } catch { setError('删除失败'); }
+    } catch {
+      // KV-11：失败留在确认框内，页面横幅在遮罩后面看不见。
+      setDeleteError('删除失败');
+    }
   };
 
   /**
@@ -192,7 +208,7 @@ export default function AdminFiles() {
       <button type="button" onClick={() => handleDownload(f)} className="admin-btn-ghost cursor-pointer text-xs" title={f.sensitive ? '获取限时下载链接' : '下载'}>
         {f.sensitive ? '获取链接' : '下载'}
       </button>
-      <button type="button" onClick={() => handleDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <button type="button" onClick={() => openDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
   );
 
@@ -304,6 +320,22 @@ export default function AdminFiles() {
 
         <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
       </div>
+
+      <AdminDialog
+        open={pendingDelete !== null}
+        title="删除文件"
+        onClose={closeDelete}
+        error={deleteError}
+        footer={
+          <>
+            <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+            <button type="button" onClick={handleDelete} className="admin-btn-danger cursor-pointer text-sm">确认删除</button>
+          </>
+        }>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          确定删除 <span className="font-medium" style={{ color: 'var(--ink)' }}>{pendingDelete?.originalName}</span>？删除后无法从文件库恢复；若仍被产品图引用，后端会拒绝并说明引用数量。
+        </p>
+      </AdminDialog>
     </div>
   );
 }

@@ -49,7 +49,6 @@ function pageOf(rows: object[], totalPages: number) {
 }
 
 beforeEach(() => {
-  window.confirm = vi.fn(() => true);
   getAllFilesMock.mockReset();
   deleteFileMock.mockReset().mockResolvedValue({ success: true });
   uploadFileMock.mockReset();
@@ -81,6 +80,7 @@ describe('文件库删除后退页', () => {
     await openSecondPage([last]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(screen.getByText('首页文件.pdf')).toBeTruthy());
     const later = getAllFilesMock.mock.calls.slice(before);
     expect(later.map((call) => call[0])).toEqual([0]);
@@ -92,6 +92,7 @@ describe('文件库删除后退页', () => {
     await openSecondPage([last, lastOther]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => {
       const later = getAllFilesMock.mock.calls.slice(before);
       expect(later.map((call) => call[0])).toEqual([1]);
@@ -105,15 +106,17 @@ describe('文件库删除后退页', () => {
     await screen.findByText('首页文件.pdf');
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(getAllFilesMock.mock.calls.length).toBeGreaterThan(before));
     expect(getAllFilesMock.mock.calls.slice(before).every((call) => call[0] === 0)).toBe(true);
   });
 
   it('取消确认不删除也不翻页', async () => {
-    window.confirm = vi.fn(() => false);
     await openSecondPage([last]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    expect(screen.getByRole('dialog', { name: '删除文件' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(deleteFileMock).not.toHaveBeenCalled();
     expect(getAllFilesMock.mock.calls.length).toBe(before);
     expect(screen.getByText('末页文件.pdf')).toBeTruthy();
@@ -164,6 +167,7 @@ describe('文件库加载与失败提示', () => {
     await screen.findByText('首页文件.pdf');
 
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('删除失败');
   });
