@@ -109,8 +109,6 @@ beforeEach(() => {
     data: [{ id: 11, code: 'SS', name: '不锈钢', version: 1, translations: undefined }],
   });
   getInstallationMethodsAdminMock.mockReset().mockResolvedValue({ success: true, data: [] });
-  // `confirm` 在 jsdom 里没有实现；删除流程靠它挡一道，这里放行。
-  vi.stubGlobal('confirm', () => true);
 });
 
 afterEach(() => {
@@ -273,8 +271,12 @@ describe('字典管理页的写入路径', () => {
     deleteMaterialMock.mockRejectedValue(new Error('该材质被 3 个产品引用'));
     await openMaterialTab();
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    expect(screen.getByRole('dialog', { name: '删除字典项' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
 
     await waitFor(() => expect(screen.getByText('该材质被 3 个产品引用')).toBeDefined());
+    // 失败不关框，运营可原地重试。
+    expect(screen.getByRole('dialog', { name: '删除字典项' })).toBeDefined();
   });
 
   it('删除成功：重新取数，且**不**把正在编辑的面板关掉', async () => {
@@ -285,6 +287,7 @@ describe('字典管理页的写入路径', () => {
     const loadsBefore = getMaterialsAdminMock.mock.calls.length;
 
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
 
     await waitFor(() => expect(deleteMaterialMock).toHaveBeenCalledWith(11));
     // 删除后重新取数（列表要少一行）
