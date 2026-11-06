@@ -272,6 +272,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     long countByStyleId(Long styleId);
 
     /**
+     * 产品级安装方式引用数（含软删除行）。安装方式没有外键（V14 只给译文表建了 FK），
+     * 删除字典不会报错、只会让产品里的 code 变成孤值，故删除前必须显式计数（KV-33）。
+     */
+    long countByInstallationMethod(String installationMethod);
+
+    /**
      * **管理端口径**（不筛 status）：seriesId 维度单查。公开面请用 {@link #findPublishedBySeriesId}。
      *
      * <p>OP-71：详情页"相关产品"此前靠 findAll(size=500) 拉全量再内存按 seriesId 过滤——

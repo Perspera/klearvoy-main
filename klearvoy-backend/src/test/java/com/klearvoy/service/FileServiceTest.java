@@ -8,6 +8,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
+import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.util.AliOssUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,9 @@ public class FileServiceTest {
 
     @Mock
     private FileRepository fileRepository;
+
+    @Mock
+    private ProductImageRepository productImageRepository;
 
     @Mock
     private AliOssUtil aliOssUtil;
@@ -632,6 +636,22 @@ public class FileServiceTest {
         FileResponse response = fileService.getFileById(2L, false);
 
         assertEquals(2L, response.getId());
+    }
+
+    @Test
+    @DisplayName("文件仍被产品图引用 → 拒绝删除（KV-27，不能把产品图变成死链）")
+    void testDeleteFile_referencedByProductImage_isRejected() {
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
+        when(productImageRepository.findAllImagePaths())
+                .thenReturn(List.of(testFileEntity.getFilePath()));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.deleteFile(1L));
+
+        assertTrue(ex.getMessage().contains("产品图"),
+                "文案要说明为什么删不掉，实际：" + ex.getMessage());
+        verify(fileRepository, never()).deleteById(1L);
+        verify(ossCleanupService, never()).afterCommitDelete(anyString(), anyBoolean());
     }
 
     @Test

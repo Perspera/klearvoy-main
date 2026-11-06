@@ -489,6 +489,12 @@ public class AuthService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("用户", "id", id));
 
+        // KV-39：角色没变就是幂等请求（双击/重试）。不写库、不记审计，
+        // 否则 operation_logs 会出现"变更用户角色"却没有实际迁移的记录，复盘时分不清真假。
+        if (role.equals(user.getRole())) {
+            return convertToUserResponse(user);
+        }
+
         // R-04：只有 ADMIN → USER 这个方向会减少管理员；把 ADMIN 再设成 ADMIN 是幂等，不动不变量。
         if ("USER".equals(role) && "ADMIN".equals(user.getRole())) {
             assertNotSelfOperation(callerId, user, "降级");
