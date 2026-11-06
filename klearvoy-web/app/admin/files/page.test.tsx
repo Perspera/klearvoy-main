@@ -50,6 +50,7 @@ function pageOf(rows: object[], totalPages: number) {
 
 beforeEach(() => {
   window.confirm = vi.fn(() => true);
+  getAllFilesMock.mockReset();
   deleteFileMock.mockReset().mockResolvedValue({ success: true });
   uploadFileMock.mockReset();
 });
@@ -116,6 +117,34 @@ describe('文件库删除后退页', () => {
     expect(deleteFileMock).not.toHaveBeenCalled();
     expect(getAllFilesMock.mock.calls.length).toBe(before);
     expect(screen.getByText('末页文件.pdf')).toBeTruthy();
+  });
+});
+
+describe('文件库业务类型筛选（KV-01）', () => {
+  it('下拉值是真实业务类型，选择后按 businessType 查询', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([], 0));
+    render(<AdminFiles />);
+    await screen.findByText('暂无文件');
+    await settleSearchDebounce();
+
+    const select = screen.getByRole('combobox', { name: '业务类型' }) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(['', 'products', 'avatar', 'videos', 'document']);
+    expect([...select.options].map((option) => option.textContent)).toEqual(['全部类型', '产品图', '头像', '视频', '文档']);
+
+    getAllFilesMock.mockClear();
+    fireEvent.change(select, { target: { value: 'products' } });
+    await waitFor(() => expect(getAllFilesMock).toHaveBeenCalled());
+    expect(getAllFilesMock.mock.calls.at(-1)).toEqual([0, 20, undefined, 'products']);
+  });
+
+  it('列表展示业务类型中文名，不直接显示英文码', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    render(<AdminFiles />);
+    await screen.findByText('首页文件.pdf');
+
+    const card = screen.getByText('首页文件.pdf').closest('article');
+    expect(card?.textContent).toContain('文档');
+    expect(card?.textContent).not.toContain('document');
   });
 });
 
