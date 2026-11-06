@@ -176,4 +176,9 @@ describe('ContactClient 表单校验', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('服务不可用');
   });
+
+  it('蜜罐字段对无障碍树隐藏（KV-10）', () => {
+    render(<ContactClient />);
+    expect(screen.getByLabelText('Website').closest('[aria-hidden="true"]')).toBeTruthy();
+  });
 });
