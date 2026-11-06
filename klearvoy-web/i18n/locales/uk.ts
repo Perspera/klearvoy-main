@@ -193,6 +193,7 @@ export default {
     backToTop: 'Повернутися вгору',
     mainNav: 'Головна навігація',
     switchLanguage: 'Змінити мову',
+    breadcrumb: 'Хлібні крихти',
   },
   home: {
     seriesCount: '{{total}} моделей',

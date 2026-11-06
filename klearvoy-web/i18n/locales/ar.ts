@@ -193,6 +193,7 @@ export default {
     backToTop: 'العودة إلى الأعلى',
     mainNav: 'التنقل الرئيسي',
     switchLanguage: 'تبديل اللغة',
+    breadcrumb: 'مسار التنقل',
   },
   home: {
     seriesCount: '{{total}} موديل',

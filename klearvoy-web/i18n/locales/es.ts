@@ -193,6 +193,7 @@ export default {
     backToTop: 'Volver arriba',
     mainNav: 'Navegación principal',
     switchLanguage: 'Cambiar idioma',
+    breadcrumb: 'Migas de pan',
   },
   home: {
     seriesCount: '{{total}} modelos',

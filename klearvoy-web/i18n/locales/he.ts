@@ -193,6 +193,7 @@ export default {
     backToTop: 'חזרה לראש הדף',
     mainNav: 'ניווט ראשי',
     switchLanguage: 'החלפת שפה',
+    breadcrumb: 'פירורי לחם',
   },
   home: {
     seriesCount: '{{total}} דגמים',
