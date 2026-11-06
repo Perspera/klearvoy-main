@@ -1028,9 +1028,10 @@ class ApiClient {
     // KV-26：导出跟随当前状态标签；'all' / 空值仍导出全量。
     const params = new URLSearchParams();
     if (status && status !== 'all') params.append('status', status);
-    const query = params.toString();
+    // 查询串统一拼在 "?" 之后（与产品导出同一形态）：契约守卫会从源码抽取端点字面量，
+    // 把插值紧贴在路径后面会被抽成一个不存在的假端点（注释里也不要写这种模板）。
     return this.downloadFile(
-      `${API_BASE_URL}/api/contacts/export${query ? `?${query}` : ''}`,
+      `${API_BASE_URL}/api/contacts/export?${params.toString()}`,
       'contacts.csv',
     );
   }
