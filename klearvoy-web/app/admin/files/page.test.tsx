@@ -148,6 +148,27 @@ describe('文件库业务类型筛选（KV-01）', () => {
   });
 });
 
+describe('文件库加载与失败提示', () => {
+  it('骨架容器带 aria-busy，并提供读屏「加载中」文案（KV-03）', async () => {
+    getAllFilesMock.mockReturnValue(new Promise(() => {}));
+    render(<AdminFiles />);
+
+    const loadingText = screen.getByText('加载中');
+    expect(loadingText.closest('[aria-busy="true"]')).toBeTruthy();
+  });
+
+  it('列表失败提示使用 role=alert', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    deleteFileMock.mockRejectedValue(new Error('down'));
+    render(<AdminFiles />);
+    await screen.findByText('首页文件.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('删除失败');
+  });
+});
+
 describe('文件库搜索防抖', () => {
   const hit = file(9, '命中.pdf');
 

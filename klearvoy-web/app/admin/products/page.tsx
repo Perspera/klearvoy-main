@@ -12,7 +12,8 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
-import { adminDangerText, adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
+import { AdminBanner } from '@/components/admin/AdminListChrome';
+import { adminDangerText, adminErrorStyle } from '@/lib/admin-theme';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
@@ -595,13 +596,8 @@ export default function AdminProducts() {
 
   return (
     <div>
-      {successMsg && <div className="mb-3 rounded-2xl p-3 text-sm" style={adminSuccessStyle}>{successMsg}</div>}
-      {error && (
-        <div className="mb-3 flex items-center gap-2 rounded-2xl p-3 text-sm" style={adminErrorStyle}>
-          {error}
-          <button type="button" onClick={() => setError('')} className="ms-auto cursor-pointer text-xs underline">关闭</button>
-        </div>
-      )}
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
         eyebrow="产品"

@@ -213,6 +213,25 @@ describe('产品删除失败留在对话框内（KV-02）', () => {
   });
 });
 
+describe('产品页提示条读屏（KV-03）', () => {
+  it('成功提示使用 role=status', async () => {
+    await renderList();
+    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('产品已移入回收站');
+  });
+
+  it('列表级失败提示使用 role=alert', async () => {
+    await renderList();
+    // copyProduct 的 mock 没有返回值 → handleCopy 走 catch，写入页面横幅。
+    fireEvent.click(screen.getByTitle('复制'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('复制失败');
+  });
+});
+
 /**
  * 列表缩略图以前只看 imagePath。新产品的图在 productImages，旧列是空的，
  * 格子里就只剩占位图标。缩略图和预览跟前台同一顺序：结构化图（封面在前）优先。
