@@ -18,9 +18,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -51,22 +55,35 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class, WebConfig.class})
 public class FileControllerTest {
 
+    /**
+     * 应用类上有 {@code @EnableCaching}。Boot 4 的缓存自动配置要等
+     * {@code CacheAspectSupport} 出现才注册 CacheManager，切片里这两步互相等，上下文起不来。
+     * 本类不测缓存，给一个内存实现即可。
+     */
+    @TestConfiguration
+    static class SliceCacheConfig {
+        @Bean
+        CacheManager cacheManager() {
+            return new ConcurrentMapCacheManager();
+        }
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private FileService fileService;
 
-    @MockBean
+    @MockitoBean
     private CustomUserDetailsService userDetailsService;
 
-    @MockBean
+    @MockitoBean
     private JwtUtils jwtUtils;
 
-    @MockBean
+    @MockitoBean
     private RestAuthErrorHandler restAuthErrorHandler;
 
-    @MockBean
+    @MockitoBean
     private IpRateLimiter ipRateLimiter;
 
     /**
@@ -77,7 +94,7 @@ public class FileControllerTest {
      * <p>mock 之后默认放行（{@code void} 方法什么都不做），正好让本类继续只测「文件相关的行为」；
      * 配额本身的边界由 {@code QuotaServiceTest} 负责。
      */
-    @MockBean
+    @MockitoBean
     private QuotaService quotaService;
 
     private FileResponse testFileResponse;

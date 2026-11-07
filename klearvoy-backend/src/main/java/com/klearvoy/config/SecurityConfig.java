@@ -180,8 +180,7 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationProvider authenticationProvider() {
-        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-        authProvider.setUserDetailsService(userDetailsService);
+        DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
         authProvider.setPasswordEncoder(passwordEncoder());
         // 默认登录前检查在 matches 之前就因 enabled=false 抛 DisabledException。
         // 邮箱不存在时 Spring 会做一次假比对，待审核账号却直接返回，耗时就能分辨这个邮箱已注册。
