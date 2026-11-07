@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { QUERY_GUARD_MAX_SIZE, collectPublicPages } from './public-list-pages';
+import { MAX_PUBLIC_LIST_PAGES, QUERY_GUARD_MAX_SIZE, collectPublicPages } from './public-list-pages';
 
 describe('collectPublicPages（按 QueryGuard 单页上限翻页）', () => {
+  it('页数上限提高到 200（10 万条），仍低于后端 MAX_PAGE', () => {
+    expect(MAX_PUBLIC_LIST_PAGES).toBe(200);
+    expect(MAX_PUBLIC_LIST_PAGES).toBeLessThan(10_000);
+  });
   it('满页之后继续要下一页，size 始终是 500', async () => {
     const loadPage = vi.fn(async (page: number, size: number) => {
       if (size !== QUERY_GUARD_MAX_SIZE) return null;

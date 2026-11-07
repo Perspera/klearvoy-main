@@ -82,7 +82,7 @@ class GlobalExceptionHandlerTest {
     // ==================== 4xx 映射 ====================
 
     @Test
-    @DisplayName("ResourceNotFoundException → 404 NOT_FOUND，message 带业务上下文")
+    @DisplayName("ResourceNotFoundException → 404 NOT_FOUND，响应只带固定文案（KV-15）")
     void resourceNotFoundMapsTo404() {
         ResponseEntity<ApiResponse<Object>> resp = handler.handleResourceNotFound(
                 new ResourceNotFoundException("新闻", "id", 42L), request);
@@ -91,8 +91,10 @@ class GlobalExceptionHandlerTest {
         ApiResponse<Object> body = resp.getBody();
         assertNotNull(body);
         assertFalse(body.isSuccess());
-        assertTrue(body.getMessage().contains("新闻"), "message 应保留定位信息，便于前端/日志排查");
+        assertEquals(ErrorCode.NOT_FOUND.getCode(), body.getMessage());
         assertEquals(ErrorCode.NOT_FOUND.getZh(), body.getDescription());
+        assertFalse(String.valueOf(body.getMessage()).contains("新闻"), "具体资源名/英文模板不能进响应");
+        assertFalse(String.valueOf(body.getMessage()).contains("42"), "具体 id 不能进响应");
         assertEquals("/api/news", body.getPath());
     }
 

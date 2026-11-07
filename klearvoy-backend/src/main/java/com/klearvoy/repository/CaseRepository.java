@@ -20,6 +20,20 @@ public interface CaseRepository extends JpaRepository<CaseEntity, Long> {
     @Query("SELECT c FROM CaseEntity c WHERE c.deletedAt IS NULL")
     Page<CaseEntity> findAllByDeletedAtIsNull(Pageable pageable);
 
+    /** KV-17：按已校对标题搜索（任一语言命中即可，EXISTS 避免多语言重复行）。 */
+    @Query("SELECT c FROM CaseEntity c WHERE c.deletedAt IS NULL AND EXISTS ("
+            + "SELECT 1 FROM CaseTranslation t WHERE t.caseEntity = c"
+            + " AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED"
+            + " AND LOWER(t.title) LIKE :keyword ESCAPE '!')")
+    Page<CaseEntity> searchByReviewedTitle(@Param("keyword") String keyword, Pageable pageable);
+
+    /** 已删除列表的关键字搜索（口径同上，只是换成 deletedAt IS NOT NULL）。 */
+    @Query("SELECT c FROM CaseEntity c WHERE c.deletedAt IS NOT NULL AND EXISTS ("
+            + "SELECT 1 FROM CaseTranslation t WHERE t.caseEntity = c"
+            + " AND t.reviewStatus = com.klearvoy.common.ReviewStatus.REVIEWED"
+            + " AND LOWER(t.title) LIKE :keyword ESCAPE '!')")
+    Page<CaseEntity> searchDeletedByReviewedTitle(@Param("keyword") String keyword, Pageable pageable);
+
     /**
      * 管理端「已删除」列表：只含已软删除的记录。排序由调用方的 {@code StableSort} 传入。
      *

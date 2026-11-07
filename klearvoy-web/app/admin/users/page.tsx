@@ -46,6 +46,8 @@ export default function AdminUsers() {
   const [resetError, setResetError] = useState('');
   const [statusUpdating, setStatusUpdating] = useState<number | null>(null);
   const [roleUpdating, setRoleUpdating] = useState<number | null>(null);
+  const [roleTarget, setRoleTarget] = useState<{ user: UserResponse; role: string } | null>(null);
+  const [roleError, setRoleError] = useState('');
 
   // OP-127：待审核总数。这是整条"注册 → 审核"链路上**唯一会主动提示管理员**的数字：
   // 没有它，待审核用户只存在于那张需要主动翻页的列表里，注册量一多就会被忘掉——
@@ -146,22 +148,41 @@ export default function AdminUsers() {
     }
   };
 
-  const changeRole = async (user: UserResponse, role: string) => {
+  /**
+   * KV-18：角色下拉误选一次就会生效。先弹确认框，服务端拒绝时把原因留在框内
+   * （与自己/最后一名管理员相关的拒绝都靠这条文案说明）。
+   */
+  const openRoleDialog = (user: UserResponse, role: string) => {
+    if (roleUpdating !== null || role === (user.role || 'USER')) return;
+    setRoleError('');
+    setRoleTarget({ user, role });
+  };
+
+  const closeRoleDialog = () => {
     if (roleUpdating !== null) return;
-    setRoleUpdating(user.id);
+    setRoleTarget(null);
+    setRoleError('');
+  };
+
+  const submitRoleChange = async () => {
+    if (!roleTarget || roleUpdating !== null) return;
+    setRoleUpdating(roleTarget.user.id);
+    setRoleError('');
     try {
-      const res = await apiClient.updateUserRole(user.id, role);
+      const res = await apiClient.updateUserRole(roleTarget.user.id, roleTarget.role);
       if (res.success) {
+        const { user, role } = roleTarget;
         mutate(prev => ({
           ...prev,
           users: prev.users.map(u => u.id === user.id ? { ...u, role } : u),
         }));
         showSuccess(`已将 ${user.name} 的角色更改为 ${role}`);
+        setRoleTarget(null);
       } else {
-        setError(res.message || '操作失败');
+        setRoleError(res.message || '操作失败');
       }
     } catch {
-      setError('操作失败');
+      setRoleError('操作失败');
     } finally {
       setRoleUpdating(null);
     }
@@ -226,7 +247,7 @@ export default function AdminUsers() {
   const roleSelect = (user: UserResponse) => (
     <select
       value={user.role || 'USER'}
-      onChange={e => changeRole(user, e.target.value)}
+      onChange={e => openRoleDialog(user, e.target.value)}
       disabled={roleUpdating === user.id}
       aria-label={`${user.name} 的角色`}
       className="min-h-11 px-2 rounded-2xl text-xs font-medium cursor-pointer"
@@ -384,6 +405,37 @@ export default function AdminUsers() {
 
         <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={20} onPage={setPage} />
       </div>
+
+      <AdminDialog
+        open={roleTarget !== null}
+        title="变更用户角色"
+        busy={roleUpdating !== null}
+        error={roleError}
+        onClose={closeRoleDialog}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={closeRoleDialog}
+              disabled={roleUpdating !== null}
+              className="admin-btn-ghost cursor-pointer text-sm disabled:cursor-default disabled:opacity-50">
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={submitRoleChange}
+              disabled={roleUpdating !== null}
+              className="admin-btn-primary cursor-pointer text-sm disabled:cursor-default disabled:opacity-50">
+              {roleUpdating !== null ? '变更中...' : '确认变更'}
+            </button>
+          </>
+        }>
+        <p className="text-sm" style={adminTextSecondary}>
+          将 <span className="font-medium" style={adminText}>{roleTarget?.user.name}</span> 的角色从
+          <span className="font-medium" style={adminText}>{roleTarget?.user.role || 'USER'}</span> 改为
+          <span className="font-medium" style={adminText}>{roleTarget?.role}</span>。ADMIN 可进入后台；服务端会拒绝拆掉最后一名管理员。
+        </p>
+      </AdminDialog>
 
       {/* 重置密码弹窗（OP-18）。管理员代重置是采购商忘记密码/账号被锁时的**人工兜底**：
           自助重置（邮件验证码）需要引入邮件服务与可发信域名，属业务决策，暂不做。 */}

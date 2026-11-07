@@ -8,6 +8,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
+import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.util.AliOssUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,6 +39,9 @@ public class FileServiceTest {
 
     @Mock
     private FileRepository fileRepository;
+
+    @Mock
+    private ProductImageRepository productImageRepository;
 
     @Mock
     private AliOssUtil aliOssUtil;
@@ -308,6 +312,67 @@ public class FileServiceTest {
 
         assertEquals(name, response.getOriginalName());
         verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+    }
+
+    // ==================== businessId 长度（KV-04） ====================
+
+    @Test
+    @DisplayName("businessId 超过 100 字：上传前拒绝，且不写 OSS")
+    void testUploadFile_businessIdLongerThan100Rejected() throws Exception {
+        // 按字数计，不按字节。文件本身合法；若不在落库前拒绝，超长值要到
+        // varchar(100) 才会变成笼统的数据冲突。
+        String tooLong = "业".repeat(101);
+        assertEquals(101, tooLong.length());
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                fileService.uploadFile(testFile, "products", tooLong, null, null, false));
+
+        assertTrue(ex.getMessage().contains("业务 ID 不能超过"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("100"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("数据冲突"), ex.getMessage());
+        assertFalse(ex.getMessage().contains("文件名不能超过"), ex.getMessage());
+        verify(aliOssUtil, never()).upload(any(), anyString(), anyBoolean());
+        verify(fileRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("businessId 恰好 100 字仍可上传")
+    void testUploadFile_businessIdAt100Accepted() throws Exception {
+        String atLimit = "业".repeat(100);
+        assertEquals(100, atLimit.length());
+
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse response = fileService.uploadFile(testFile, "products", atLimit, null, null, false);
+
+        assertEquals(atLimit, response.getBusinessId());
+        verify(aliOssUtil, times(1)).upload(any(), eq("products"), anyBoolean());
+        verify(fileRepository, times(1)).save(any(FileRecord.class));
+    }
+
+    @Test
+    @DisplayName("业务 ID 为空或未传仍可上传")
+    void testUploadFile_blankBusinessIdAccepted() throws Exception {
+        when(aliOssUtil.upload(any(), eq("products"), anyBoolean()))
+                .thenReturn(new AliOssUtil.UploadResult("images/products/abc123.jpg", "https://bucket/x.jpg"));
+        when(fileRepository.save(any(FileRecord.class))).thenAnswer(inv -> {
+            FileRecord saved = inv.getArgument(0);
+            saved.setId(1L);
+            return saved;
+        });
+
+        FileResponse emptyId = fileService.uploadFile(testFile, "products", "", null, null, false);
+        assertEquals("", emptyId.getBusinessId());
+
+        FileResponse nullId = fileService.uploadFile(testFile, "products", null, null, null, false);
+        assertNull(nullId.getBusinessId());
+        verify(fileRepository, times(2)).save(any(FileRecord.class));
     }
 
     // ==================== 魔数 / 内容嗅探（OP-48 遗留） ====================
@@ -635,6 +700,23 @@ public class FileServiceTest {
     }
 
     @Test
+    @DisplayName("文件仍被产品图引用 → 拒绝删除（KV-27，不能把产品图变成死链）")
+    void testDeleteFile_referencedByProductImage_isRejected() {
+        when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
+        when(productImageRepository.findImagePathsContaining("abc123.jpg"))
+                .thenReturn(List.of(testFileEntity.getFilePath()));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.deleteFile(1L));
+
+        assertTrue(ex.getMessage().contains("产品图"),
+                "文案要说明为什么删不掉，实际：" + ex.getMessage());
+        verify(fileRepository, never()).deleteById(1L);
+        verify(ossCleanupService, never()).afterCommitDelete(anyString(), anyBoolean());
+        verify(productImageRepository, never()).findAllImagePaths();
+    }
+
+    @Test
     @DisplayName("测试删除文件成功：DB 先行，提交后由清理服务删 OSS")
     void testDeleteFile_Success() {
         when(fileRepository.findById(1L)).thenReturn(Optional.of(testFileEntity));
@@ -882,6 +964,33 @@ public class FileServiceTest {
             fileService.listAllFiles(0, 20, null, type);
         }
         verify(fileRepository, times(4)).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles 类型不是真实业务类型 → 400 且不查库（KV-01）")
+    void testListAllFiles_unknownType_rejected() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> fileService.listAllFiles(0, 20, null, "image"));
+        assertTrue(ex.getMessage().contains("不支持的业务类型"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("products"), ex.getMessage());
+
+        BusinessException tooLong = assertThrows(BusinessException.class,
+                () -> fileService.listAllFiles(0, 20, null, "x".repeat(51)));
+        assertTrue(tooLong.getMessage().contains("业务类型不能超过 50"), tooLong.getMessage());
+
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
+        verify(fileRepository, never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("listAllFiles type=all 视为不筛选")
+    void testListAllFiles_typeAll_meansNoFilter() {
+        when(fileRepository.findAll(any(Pageable.class))).thenReturn(onePage());
+
+        fileService.listAllFiles(0, 20, null, "all");
+
+        verify(fileRepository).findAll(any(Pageable.class));
+        verify(fileRepository, never()).findByBusinessType(anyString(), any(Pageable.class));
     }
 
     @Test

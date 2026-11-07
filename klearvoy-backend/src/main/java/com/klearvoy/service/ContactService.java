@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.ContactCreateRequest;
@@ -35,6 +36,19 @@ public class ContactService {
      * {@code REPLIED}）仍要能被列表/详情读出来，不因枚举收窄而变成读不出来。
      */
     public static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "PROCESSING", "COMPLETED");
+
+    /** KV-17：联系列表按姓名/邮箱/公司搜索；最长列是 email/company 的 varchar(255)。 */
+    private static final int MAX_SEARCH_LENGTH = 255;
+
+    private String normalizeSearch(String search) {
+        if (search != null && search.length() > MAX_SEARCH_LENGTH) {
+            throw new BusinessException("搜索关键字不能超过 " + MAX_SEARCH_LENGTH + " 个字符");
+        }
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        return LikePattern.escape(search.toLowerCase(java.util.Locale.ROOT));
+    }
 
     /**
      * 公开提交入口。OP-50：命中蜜罐时静默丢弃——不落库，只记服务端日志，
@@ -81,8 +95,15 @@ public class ContactService {
     }
 
     public Page<ContactResponse> getAllContacts(int page, int size) {
+        return getAllContacts(page, size, null);
+    }
+
+    public Page<ContactResponse> getAllContacts(int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<Contact> contacts = contactRepository.findAll(pageable);
+        String keyword = normalizeSearch(search);
+        Page<Contact> contacts = keyword == null
+                ? contactRepository.findAll(pageable)
+                : contactRepository.searchByKeyword(keyword, pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
 
@@ -129,8 +150,15 @@ public class ContactService {
     }
 
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {
+        return getContactsByStatus(status, page, size, null);
+    }
+
+    public Page<ContactResponse> getContactsByStatus(String status, int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<Contact> contacts = contactRepository.findByStatus(status, pageable);
+        String keyword = normalizeSearch(search);
+        Page<Contact> contacts = keyword == null
+                ? contactRepository.findByStatus(status, pageable)
+                : contactRepository.searchByStatusAndKeyword(status, keyword, pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
 
@@ -173,14 +201,26 @@ public class ContactService {
      * 首块失败不在此列——那时还没写任何字节，异常照旧向上抛。
      */
     public void exportContactsCsv(java.io.OutputStream outputStream) throws java.io.IOException {
-        exportContactsCsv(outputStream, out -> { });
+        exportContactsCsv(outputStream, null, out -> { });
     }
 
     public void exportContactsCsv(java.io.OutputStream outputStream,
                                   CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        exportContactsCsv(outputStream, null, responsePreparer);
+    }
+
+    /**
+     * 带状态筛选的导出（KV-26）：{@code status} 为空 / {@code all} 时导出全部，
+     * 否则只导出该状态。与页面标签页同一口径 —— 此前导出恒为全量，
+     * 「待处理」标签下点导出拿到的却是全部记录。
+     */
+    public void exportContactsCsv(java.io.OutputStream outputStream, String status,
+                                  CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        String statusFilter = (status == null || status.isBlank() || "all".equalsIgnoreCase(status))
+                ? null : status;
         // 先执行首块查询：查询失败时调用方还没写过任何字节，响应未提交 → 异常仍能变成 4xx/5xx。
         Pageable firstPageable = PageRequest.of(0, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
-        Page<Contact> firstPage = contactRepository.findAll(firstPageable);
+        Page<Contact> firstPage = findByStatus(statusFilter, firstPageable);
         // 首块成功之后才允许写响应头/BOM；这里的回调会提交响应。
         responsePreparer.prepare(outputStream);
 
@@ -217,7 +257,7 @@ public class ContactService {
                 break; // 最后一个不满块：再翻也是空页
             }
             try {
-                page = contactRepository.findAll(
+                page = findByStatus(statusFilter,
                         PageRequest.of(pageIndex + 1, CSV_EXPORT_CHUNK, StableSort.descending("createdAt")));
             } catch (RuntimeException ex) {
                 // 走到这里说明表头和已写数据都已刷进响应流（响应已提交），改不了状态码了。
@@ -239,6 +279,13 @@ public class ContactService {
                     written, total, CSV_EXPORT_MAX_ROWS);
         }
         writer.flush();
+    }
+
+    /** 导出分块取数：statusFilter 为 null 走全量，否则只取该状态（两处翻页必须共用同一判据）。 */
+    private Page<Contact> findByStatus(String statusFilter, Pageable pageable) {
+        return statusFilter == null
+                ? contactRepository.findAll(pageable)
+                : contactRepository.findByStatus(statusFilter, pageable);
     }
 
     /** 当前登录用户 id；无认证上下文（定时任务、脚本）时返回 null。 */

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import AdminDialog from '@/components/admin/AdminDialog';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import {
   AdminBanner,
@@ -28,7 +29,7 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
-import { Document, Pencil, Trash } from '@/components/icons';
+import { Document, MagnifyingGlass, Pencil, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -86,7 +87,11 @@ export default function AdminNews() {
   const [editing, setEditing] = useState<NewsFormState | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
+  // KV-45：未保存关闭改用站内确认弹窗，不再用 window.confirm。
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [view, setView] = useState<AdminListView>('table');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
@@ -100,27 +105,38 @@ export default function AdminNews() {
     setDialogError('');
   };
 
+  // KV-17：输入停 300ms 再搜；关键词变化回到第 1 页。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
   const loadFailure = showDeleted ? '获取已删除新闻失败' : '获取列表失败';
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
       const r = showDeleted
-        ? await apiClient.getDeletedNews(page, PAGE_SIZE)
-        : await apiClient.getNews(page, PAGE_SIZE);
+        ? await apiClient.getDeletedNews(page, PAGE_SIZE, debouncedSearch || undefined)
+        : await apiClient.getNews(page, PAGE_SIZE, debouncedSearch || undefined);
       if (!r.success || !r.data) throw new Error(r.message || loadFailure);
       return {
         mode: showDeleted,
         items: r.data.content ?? [],
         totalPages: r.data.totalPages || 0,
+        totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
       };
     },
-    [page, showDeleted],
+    [page, showDeleted, debouncedSearch],
     loadFailure,
   );
   const aligned = data?.mode === showDeleted ? data : null;
   const news = aligned?.items ?? [];
   const totalPages = aligned?.totalPages ?? 0;
+  const totalElements = aligned?.totalElements ?? 0;
   const pending = loading || (data != null && data.mode !== showDeleted && !error);
   const showTable = !narrow && view === 'table';
 
@@ -151,8 +167,16 @@ export default function AdminNews() {
   /** 关闭表单：改过内容就先确认，避免点遮罩/Esc 把半填的译文静默丢掉。 */
   const closeForm = () => {
     if (saving) return;
-    if (editing && JSON.stringify(editing) !== formSnapshotRef.current
-      && !confirm('有未保存的修改，确定关闭吗？')) return;
+    if (editing && JSON.stringify(editing) !== formSnapshotRef.current) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    closeFormNow();
+  };
+
+  /** 确认放弃（或本来就没有改动）后真正关闭。 */
+  const closeFormNow = () => {
+    setConfirmDiscardOpen(false);
     setShowForm(false);
     setDialogError('');
   };
@@ -212,7 +236,10 @@ export default function AdminNews() {
   const handleRestore = async (id: number) => {
     try {
       await apiClient.restoreNews(id);
-      reload();
+      // KV-35：与删除同口径——当前页只剩这一条且不在第一页时退回上一页，
+      // 否则列表变空、分页条在 totalPages<=1 时消失，用户会以为回收站已清空。
+      if (news.length <= 1 && page > 0) setPage(page - 1);
+      else reload();
       msg('已恢复');
     } catch { setError('恢复失败'); }
   };
@@ -253,15 +280,27 @@ export default function AdminNews() {
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="新闻工具条">
+          <div className="admin-search">
+            <MagnifyingGlass size={16} />
+            <input
+              className="search"
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              maxLength={200}
+              placeholder="搜索已校对标题..."
+              aria-label="搜索新闻标题"
+            />
+          </div>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
-        {pending ? <ListLoading rows={6} /> : news.length === 0 ? (
+        {pending ? <ListLoading rows={6} /> : error && news.length === 0 ? null : news.length === 0 ? (
           <AdminEmpty
             icon={<Document size={20} />}
-            title={showDeleted ? '已删除是空的' : '暂无新闻'}
-            hint={showDeleted ? '已删除的新闻会出现在这里。' : '点击“新建新闻”创建'}
+            title={debouncedSearch ? `没有匹配「${debouncedSearch}」的新闻` : showDeleted ? '已删除是空的' : '暂无新闻'}
+            hint={debouncedSearch ? '搜索只匹配已校对标题。' : showDeleted ? '已删除的新闻会出现在这里。' : '点击“新建新闻”创建'}
           />
         ) : showTable ? (
           <div className={`admin-list-table${showDeleted ? '' : ' is-openable'}`}>
@@ -345,7 +384,7 @@ export default function AdminNews() {
           </div>
         )}
 
-        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={PAGE_SIZE} onPage={setPage} />
       </div>
 
       <AdminDialog
@@ -360,7 +399,7 @@ export default function AdminNews() {
         <p className="text-sm" style={adminTextSecondary}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
       </AdminDialog>
 
-      {showForm && editing && (
+      {showForm && editing && !confirmDiscardOpen && (
         <AdminDialog
           open
           title={editing.id ? '编辑新闻' : '新建新闻'}
@@ -446,6 +485,16 @@ export default function AdminNews() {
           </div>
         </AdminDialog>
       )}
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        title="放弃未保存的修改？"
+        description="关闭后本次填写的内容不会保存。"
+        confirmLabel="放弃修改"
+        danger
+        onConfirm={closeFormNow}
+        onCancel={() => setConfirmDiscardOpen(false)}
+      />
     </div>
   );
 }

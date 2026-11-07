@@ -105,6 +105,9 @@ public class WebConfigCorsTest {
         assertThrows(IllegalStateException.class, () -> filterWithPatterns("*", env));
         assertThrows(IllegalStateException.class, () -> filterWithPatterns("  ", env));
         assertThrows(IllegalStateException.class, () -> filterWithPatterns(null, env));
+        // KV-38：白名单后面误加一个星号同样必须拒绝启动（列表里任一 * 都算通配）。
+        assertThrows(IllegalStateException.class,
+                () -> filterWithPatterns("https://www.klearvoy.com,*", env));
     }
 
     @Test

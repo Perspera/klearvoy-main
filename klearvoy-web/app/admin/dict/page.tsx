@@ -7,6 +7,7 @@ import { invalidateCatalogCache } from '@/lib/catalog';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import TranslationsPanel from '@/components/admin/TranslationsPanel';
+import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import {
   AdminBanner,
@@ -209,6 +210,8 @@ export default function AdminDict() {
   const [adding, setAdding] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [form, setForm] = useState<DictFormState>(emptyForm);
+  const [pendingDelete, setPendingDelete] = useState<DictRow | null>(null);
+  const [deleteError, setDeleteError] = useState('');
 
   // 取数走 lib/useAdminFetch（OP-12）：切 tab 即重新取数，effect 里不再直接 setState。
   const { data, loading, error, setError, reload: fetch } = useAdminFetch(
@@ -331,7 +334,11 @@ export default function AdminDict() {
    * 返回是否成功：**重置表单**留给调用方决定。删除后不该重置——运营可能正编辑着另一行，
    * 关掉面板等于静默丢掉他没保存的改动。
    */
-  const runMutation = async (kind: MutationKind, run: () => Promise<unknown>): Promise<boolean> => {
+  const runMutation = async (
+    kind: MutationKind,
+    run: () => Promise<unknown>,
+    onError?: (message: string) => void,
+  ): Promise<boolean> => {
     try {
       await run();
       fetch();
@@ -341,7 +348,9 @@ export default function AdminDict() {
       showMsg(MUTATION_LABEL[kind].ok);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : MUTATION_LABEL[kind].fail);
+      const message = err instanceof Error ? err.message : MUTATION_LABEL[kind].fail;
+      // KV-11：删除失败要留在确认框里（页面横幅在遮罩后面看不见）。
+      if (onError) onError(message); else setError(message);
       return false;
     }
   };
@@ -365,9 +374,17 @@ export default function AdminDict() {
     if (await runMutation('update', () => writeApi().update(id, { ...payload, version }))) resetForm();
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('确定删除？')) return;
-    await runMutation('remove', () => writeApi().remove(id));
+  const openDelete = (item: DictRow) => {
+    setDeleteError('');
+    setPendingDelete(item);
+  };
+  const closeDelete = () => {
+    setPendingDelete(null);
+    setDeleteError('');
+  };
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
+    if (await runMutation('remove', () => writeApi().remove(pendingDelete.id), setDeleteError)) closeDelete();
   };
 
   const startEdit = (item: DictRow) => {
@@ -397,7 +414,7 @@ export default function AdminDict() {
   const renderActions = (item: DictRow) => (
     <div className="flex items-center justify-end">
       <button type="button" onClick={() => startEdit(item)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-      <button type="button" onClick={() => handleDelete(item.id)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <button type="button" onClick={() => openDelete(item)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
   );
 
@@ -536,6 +553,22 @@ export default function AdminDict() {
           </div>
         )}
       </div>
+
+      <AdminDialog
+        open={pendingDelete !== null}
+        title="删除字典项"
+        onClose={closeDelete}
+        error={deleteError}
+        footer={
+          <>
+            <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+            <button type="button" onClick={handleDelete} className="admin-btn-danger cursor-pointer text-sm">确认删除</button>
+          </>
+        }>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          确定删除 <span className="font-medium" style={{ color: 'var(--ink)' }}>{pendingDelete?.name || pendingDelete?.slug || pendingDelete?.code}</span>？若该项仍被产品引用，后端会拒绝删除并说明引用数量。
+        </p>
+      </AdminDialog>
     </div>
   );
 }
