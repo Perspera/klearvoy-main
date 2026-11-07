@@ -58,7 +58,7 @@
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-jackson</artifactId>
-            <version>0.12.6</version>
+            <version>0.13.0</version>
             <scope>runtime</scope>
         </dependency>
         <dependency>
@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.aliyun.oss</groupId>
             <artifactId>aliyun-sdk-oss</artifactId>
-            <version>3.17.4</version>
+            <version>3.18.5</version>
         </dependency>
         <!-- OP-142：字典缓存换 Caffeine（架构评审 A-34 / P1-17）。
              换之前用的是 Spring Boot 默认的 `ConcurrentMapCacheManager` —— **无 TTL、无上限**，
