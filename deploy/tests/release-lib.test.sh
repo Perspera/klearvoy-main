@@ -1144,6 +1144,58 @@ eq "出路点明『拆开后回滚只需换回旧 jar』这个收益" \
 ge "拒绝信息仍保留原有三条（破坏性/不可整体回滚/加旗标重跑）" \
    "$(_contract_lines | grep -cE 'MySQL 的 DDL 隐式提交|拒绝继续')" "2"
 
+# ── next 版本不一致时自动打开 npm ci ────────────────────────────────────────
+# 默认 FORCE_NPM_CI=0。升 Next 后 lock 已是新版本、node_modules/next 仍是旧的，
+# 新 .next 会报 ensureInstrumentation is not a function。只在本轮资源包带了 lock
+# 且版本对不上时自动开；读不出、或本轮没带 lock，保持关闭。
+eq "deploy_frontend 在 npm ci 之前调用 maybe_force_npm_ci" \
+   "$(fn_code deploy_frontend | grep -c 'maybe_force_npm_ci')" "1"
+eq "仓库 lock 能读出 next 版本" \
+   "$(lockfile_next_version "$HERE/../../klearvoy-web/package-lock.json")" "16.4.3"
+
+_saved_web="$WEB_DIR"
+_saved_staged="$STAGED_ASSETS"
+_saved_force="$FORCE_NPM_CI"
+_NPMROOT="$TMP/npmci"
+mkdir -p "$_NPMROOT/staged" "$_NPMROOT/web/node_modules/next"
+printf '%s\n' '{"packages":{"node_modules/next":{"version":"16.4.3"}}}' > "$_NPMROOT/staged/package-lock.json"
+printf '%s\n' '{"version":"16.2.4"}' > "$_NPMROOT/web/node_modules/next/package.json"
+STAGED_ASSETS="$_NPMROOT/staged"
+WEB_DIR="$_NPMROOT/web"
+FORCE_NPM_CI=0
+maybe_force_npm_ci >/dev/null
+eq "lock 的 next 与已装不一致时自动打开 FORCE_NPM_CI" "$FORCE_NPM_CI" "1"
+
+FORCE_NPM_CI=0
+printf '%s\n' '{"version":"16.4.3"}' > "$_NPMROOT/web/node_modules/next/package.json"
+maybe_force_npm_ci >/dev/null
+eq "版本一致时不自动 npm ci" "$FORCE_NPM_CI" "0"
+
+FORCE_NPM_CI=0
+rm -rf "$_NPMROOT/web/node_modules"
+maybe_force_npm_ci >/dev/null
+eq "未安装 next 时自动 npm ci" "$FORCE_NPM_CI" "1"
+
+FORCE_NPM_CI=0
+mkdir -p "$_NPMROOT/nostage"
+STAGED_ASSETS="$_NPMROOT/nostage"
+maybe_force_npm_ci >/dev/null
+eq "本轮没有 package-lock.json 时不自动 npm ci" "$FORCE_NPM_CI" "0"
+
+FORCE_NPM_CI=0
+STAGED_ASSETS="$_NPMROOT/staged"
+printf '%s\n' 'not-json' > "$_NPMROOT/staged/package-lock.json"
+maybe_force_npm_ci >/dev/null
+eq "lock 读不出 next 版本时不自动 npm ci" "$FORCE_NPM_CI" "0"
+
+FORCE_NPM_CI=1
+maybe_force_npm_ci >/dev/null
+eq "已经打开时保持 FORCE_NPM_CI=1" "$FORCE_NPM_CI" "1"
+
+WEB_DIR="$_saved_web"
+STAGED_ASSETS="$_saved_staged"
+FORCE_NPM_CI="$_saved_force"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"

@@ -23,7 +23,10 @@
 #   --skip-db-backup       跳过数据库备份（**极不推荐**，仅在确认无结构变更时用）
 #   --skip-backend         跳过后端部署
 #   --skip-frontend        跳过前端部署
-#   --force-npm-ci         前端强制重装依赖
+#   --force-npm-ci         前端强制重装依赖（npm ci --omit=dev --legacy-peer-deps）
+#                          默认不跑。升 Next 大/小版本必须显式加上，否则 node_modules/next
+#                          停在旧版，新 .next 会报 ensureInstrumentation is not a function。
+#                          本轮资源包里的 package-lock.json 与已装 next 版本不一致时也会自动打开。
 #   --keep <N>             备份保留份数（默认 10）
 #   --keep-rollback <N>    回滚槽位保留份数（默认 3）：jar / 前端产物的历史副本各留 N 份
 #                          自动回滚只用「上一版」一份，连续两次发布即覆盖；本项决定
@@ -1065,7 +1068,7 @@ sync_web_assets() {
   fi
   if [[ ! -d "$src" ]]; then
     # 不许再静默 return：tar 与目录都没有时，静态资源本轮就是不上线，必须点名。
-    (( DRY_RUN )) || warn "静态资源 ${src}/ 不存在（也没有 $(basename "$tar")）—— i18n/public/package.json 本次不会同步"
+    (( DRY_RUN )) || warn "静态资源 ${src}/ 不存在（也没有 $(basename "$tar")）—— i18n/public/package.json/.npmrc 本次不会同步"
     return 0
   fi
   log "同步静态资源（i18n/ public/，--delete 清理已删除文件）"
@@ -1081,9 +1084,73 @@ sync_web_assets() {
       [[ -d "${src}/${d}" ]] && run cp -r "${src}/${d}/." "${WEB_DIR}/${d}/"
     done
   fi
-  for f in package.json package-lock.json next.config.ts; do
+  # .npmrc 含 legacy-peer-deps=true。线上 npm ci 只读 WEB_DIR：不同步它，
+  # openapi-typescript@7（peer typescript@^5）会对上根上的 TypeScript 6 而 ERESOLVE。
+  for f in package.json package-lock.json next.config.ts .npmrc; do
     [[ -f "${src}/${f}" ]] && run cp -f "${src}/${f}" "${WEB_DIR}/${f}"
   done
+  return 0
+}
+
+# lockfile v2/v3：packages["node_modules/next"].version。读不出就打印空（调用方不因此 npm ci）。
+lockfile_next_version() {
+  local lock="$1"
+  [[ -f "$lock" ]] || return 0
+  python3 - "$lock" <<'PY' | tr -d '\r' || true
+import json, sys
+sys.stdout.reconfigure(newline="\n")
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f)
+except Exception:
+    sys.exit(0)
+pkgs = data.get("packages") or {}
+meta = pkgs.get("node_modules/next") or {}
+ver = meta.get("version") or ""
+if isinstance(ver, str) and ver.strip():
+    print(ver.strip())
+PY
+}
+
+# 已装的 next。目录不存在时打印空，调用方把它当成「未安装」。
+installed_next_version() {
+  local pkg="${WEB_DIR}/node_modules/next/package.json"
+  [[ -f "$pkg" ]] || return 0
+  python3 - "$pkg" <<'PY' | tr -d '\r' || true
+import json, sys
+sys.stdout.reconfigure(newline="\n")
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f)
+except Exception:
+    sys.exit(0)
+ver = data.get("version") or ""
+if isinstance(ver, str) and ver.strip():
+    print(ver.strip())
+PY
+}
+
+# npm ci 默认关着（FORCE_NPM_CI=0）。升 Next 之后若漏了 --force-npm-ci，
+# package.json / lock 已是新版本，node_modules/next 仍是旧的，新 .next 一启动就
+# 找 ensureInstrumentation（旧版没有这个导出）。
+# 只在「本轮资源包里真有 package-lock.json」且 lock 里的 next 与已装版本不一致时自动打开。
+# 读不出版本就不猜：1GB 机器上不该每次发版都 npm ci。升大/小版本仍应显式带旗标
+# （-SkipAssets 时服务器上可能还是上一轮的 lock，自动检测不会开）。
+maybe_force_npm_ci() {
+  (( FORCE_NPM_CI )) && return 0
+  local staged="${STAGED_ASSETS}/package-lock.json"
+  [[ -f "$staged" ]] || return 0
+  local want have
+  want="$(lockfile_next_version "$staged")"
+  if [[ -z "$want" ]]; then
+    warn "本轮同步了 package-lock.json，但读不出 next 版本，不自动 npm ci。升 Next 大/小版本请显式加 --force-npm-ci"
+    return 0
+  fi
+  have="$(installed_next_version)"
+  if [[ "$want" != "$have" ]]; then
+    log "package-lock 里的 next@${want} 与已装 node_modules/next@${have:-未安装} 不一致，自动 npm ci"
+    FORCE_NPM_CI=1
+  fi
   return 0
 }
 
@@ -1132,10 +1199,13 @@ deploy_frontend() {
 
   sync_web_assets
   ensure_web_env
+  maybe_force_npm_ci
 
   if (( FORCE_NPM_CI )); then
-    step "前端：npm ci --omit=dev"
-    ( cd "$WEB_DIR" && run npm ci --omit=dev --no-audit --no-fund )
+    # 双保险：.npmrc 同步到位后 npm 也会读到 legacy-peer-deps；这里仍显式传旗标，
+    # 避免 .npmrc 漏同步时 TS6 peer 把生产安装挡死（装一半则 node_modules/next 停在旧版）。
+    step "前端：npm ci --omit=dev --legacy-peer-deps"
+    ( cd "$WEB_DIR" && run npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund )
   fi
 
   # 原子换入：旧的 mv 走（O(1)），新的 mv 进来
@@ -2057,16 +2127,16 @@ cmd_maintenance() {
 
 # --------------------------- 用法 -------------------------------------------
 usage() {
-  # 2..53 = 文件头部的注释块（含收尾那行 `# ====`，它在第 53 行）；改了头部行数要同步
+  # 2..56 = 文件头部的注释块（含收尾那行 `# ====`，它在第 56 行）；改了头部行数要同步
   # 这里，否则 --help 会截断（deploy/tests/release-lib.test.sh 有一条"防漂移"断言会把
   # 两者对上，改一半会被打红）。
   # ⚠️ 上界取**闭合横幅那一行**、不是它上一行：横幅是这段注释的一部分，漏掉只表现为
   #    `--help` 末尾少一条横线，最难发现（OP-133 时踩过：47→50 改对了数量却错位一行）。
   # ⚠️ 用 `${BASH_SOURCE[0]}` 而不是 `$0`：被 `source` 进来时 `$0` 仍是**调用方**脚本，
-  #    这里会去读调用方的第 2..53 行（deploy/tests/release-lib.test.sh 因此报过假红）。
+  #    这里会去读调用方的第 2..56 行（deploy/tests/release-lib.test.sh 因此报过假红）。
   #    `${BASH_SOURCE[0]}` 在函数内恒为**定义本函数的文件**。
-  sed -n '2,53p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-  # 子命令清单在头部注释块之外追加：头部行数被 usage 的 sed 上界（2,53）锁着，
+  sed -n '2,56p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  # 子命令清单在头部注释块之外追加：头部行数被 usage 的 sed 上界（2,56）锁着，
   # 往里加一行会让 --help 截断错位（deploy/tests 里有一条防漂移断言盯着这个上界）。
   cat <<'PROBE_USAGE'
   probe                 外部依赖自检（OSS PUT/DELETE 探针 + 机翻最小请求；不改业务数据）
