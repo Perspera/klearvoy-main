@@ -634,6 +634,11 @@ public class ProductQueryService {
      */
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable,
                                                        ProductSearchScope scope) {
+        // KV-21：遗留公开端点也走材质 code 长度上限，避免与主列表的 code 口径分叉。
+        if (material != null && material.length() > ProductQueryLimits.MAX_FILTER_CODE_LENGTH) {
+            throw new BusinessException("材质编码不能超过 "
+                    + ProductQueryLimits.MAX_FILTER_CODE_LENGTH + " 个字符");
+        }
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.findByMaterial(material, pageable)
                 : productRepository.findPublishedByMaterial(material, pageable);
