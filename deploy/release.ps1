@@ -61,7 +61,7 @@ param(
     # 这个包有 73MB，实测上行只有 ~14 KB/s，不跳的话一次发版要多花一个多小时。
     # ⚠️ 跳过后远端 `sync_web_assets` 会明确 WARN「本轮不同步」，不是静默跳过。
     [switch]$SkipAssets,
-    [switch]$ForceNpmCi,         # 前端强制 npm ci（默认按 lockfile 时间决定）
+    [switch]$ForceNpmCi,         # 远端强制 npm ci。升 Next 大/小版本必须加；lock 与已装 next 不一致时远端也会自动开
     [switch]$NoUpload,           # 跳过构建与上传，直接用服务器 incoming/ 里已有的产物
     [switch]$DryRun,             # 透传给远端 --dry-run
     [switch]$Yes,                # 透传给远端 --yes
@@ -686,8 +686,9 @@ function New-WebAssets {
             Write-Warn2 "前端没有 $d/ 目录，跳过"
         }
     }
-    # 远端 sync_web_assets 会把这几个文件 cp 到 web 目录（package.json 决定 next 版本）
-    foreach ($f in @('package.json', 'package-lock.json', 'next.config.ts')) {
+    # 远端 sync_web_assets 会把这几个文件 cp 到 web 目录（package.json 决定 next 版本）。
+    # .npmrc 必须在列：生产目录没有它时，npm ci 读不到 legacy-peer-deps=true。
+    foreach ($f in @('package.json', 'package-lock.json', 'next.config.ts', '.npmrc')) {
         $src = Join-Path $WebDir $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force; Write-Log "  + $f" }
     }
@@ -1027,7 +1028,9 @@ Klearvoy 本地上线编排（deploy/release.ps1）
   -SkipTests          跳过测试门禁（后端 test / 前端 tsc+lint+test）
   -SkipBackend        只发前端        -SkipFrontend  只发后端
   -SkipAssets         跳过静态资源包（i18n/ + public/，约 73MB；上行慢或本轮没动静态资源时用）
-  -ForceNpmCi         前端强制重装依赖
+  -ForceNpmCi         前端强制重装依赖。升 Next 大/小版本必须加，否则 node_modules/next
+                      停在旧版，新 .next 报 ensureInstrumentation is not a function。
+                      本轮 package-lock 与已装 next 版本不一致时，服务器也会自动 npm ci
   -NoUpload           跳过构建与上传，直接用服务器 incoming/ 里已有的产物
   -DryRun             远端只打印动作、不做修改
   -Yes                远端所有确认一律通过（init 必加：apt upgrade 的确认会卡住非交互会话）
