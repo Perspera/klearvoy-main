@@ -17,6 +17,9 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         src: '/favicon.ico',
         // 该 ico 是多尺寸容器（16/32/48/256），列全比只写一个 48x48 更贴合实际。
+        // 内嵌 PNG 必须是 8-bit RGBA（color type 6）。RGB（color type 2）会被
+        // Next 16 Turbopack 的 ICO 解码器拒掉：The PNG is not in RGBA format!
+        // 换稿时保留像素、把 alpha 写成不透明即可。守卫：lib/manifest-icons.test.ts。
         sizes: '16x16 32x32 48x48 256x256',
         type: 'image/x-icon',
       },

@@ -22,6 +22,11 @@ import manifest from '../app/manifest';
  * 所以本测试自带一个最小 PNG 解码器（node:zlib，无新依赖），真的把像素读出来量半径。
  * 只断 `purpose: 'maskable'` 的守卫在"图缩得太满被裁"时照样全绿——**那是失效的守卫**。
  *
+ * 另外守一条构建门：`app/favicon.ico` 里每张内嵌 PNG 必须是 8-bit RGBA（color type 6）。
+ * Next 16 默认 Turbopack 用 image crate 解 ICO，规范要求内嵌 PNG 为 32bpp RGBA。
+ * RGB（color type 2）不会让页面报错，但会让 `npm run build` 直接失败：
+ * `Format error decoding Ico: The PNG is not in RGBA format!`。
+ *
  * **覆盖不到的**（别以为这里绿了就万事大吉）：
  *   - 图标**好不好看 / 字认不认得出**（那是设计判断，不是断言）；
  *   - `apple-icon.png` 会被 iOS 怎么裁（iOS 自己加圆角，本测试只量它存在、方形、180x180）；
@@ -248,6 +253,31 @@ function icoEntries(buf: Buffer): { w: number; h: number }[] {
   return out;
 }
 
+/**
+ * 读每个目录项内嵌 PNG 的 IHDR（bit depth / color type）。
+ * 非 PNG（BMP/DIB）直接抛错：本仓 favicon 是 PNG-in-ICO，这条守卫只认这种容器。
+ */
+function icoEmbeddedPngHeaders(buf: Buffer): { w: number; h: number; bitDepth: number; colorType: number }[] {
+  const count = buf.readUInt16LE(4);
+  const out: { w: number; h: number; bitDepth: number; colorType: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const e = 6 + i * 16;
+    const w = buf[e]! || 256;
+    const h = buf[e + 1]! || 256;
+    const size = buf.readUInt32LE(e + 8);
+    const offset = buf.readUInt32LE(e + 12);
+    const chunk = buf.subarray(offset, offset + size);
+    if (!chunk.subarray(0, 8).equals(PNG_SIG)) {
+      throw new Error(`${w}x${h} 不是内嵌 PNG（签名不对）`);
+    }
+    // 签名 8 字节 + chunk 头 8 字节之后是 IHDR：宽 4、高 4、bit depth、color type。
+    const bitDepth = chunk[24]!;
+    const colorType = chunk[25]!;
+    out.push({ w, h, bitDepth, colorType });
+  }
+  return out;
+}
+
 const pngIcons = ICONS.filter((i) => i.src.toLowerCase().endsWith('.png'));
 const maskableIcons = ICONS.filter((i) => i.purpose === 'maskable');
 
@@ -351,6 +381,22 @@ describe('PWA 图标口径（C2：声明尺寸必须与文件相符）', () => {
       `maskable 的规格是"内容收在中心 80% 直径的圆内"，不是"有个 maskable 条目就行"。\n` +
         `超界的那几条，在圆形/异形遮罩下边缘会被切掉：\n${violations.join('\n')}`,
     ).toEqual([]);
+  });
+
+  it('favicon.ico 的内嵌 PNG 都是 8-bit RGBA，Turbopack 才能解码', () => {
+    const file = join(PROJECT_ROOT, 'app', 'favicon.ico');
+    const headers = icoEmbeddedPngHeaders(readFileSync(file));
+    const bad = headers.filter((h) => h.bitDepth !== 8 || h.colorType !== 6);
+    expect(
+      bad.map((h) => `${h.w}x${h.h} bit=${h.bitDepth} colorType=${h.colorType}`),
+      'Next 16 的 `npm run build`（默认 Turbopack）用 image crate 解 app/favicon.ico。' +
+        '内嵌 PNG 必须是 8-bit RGBA（color type 6、bit depth 8）。' +
+        'RGB（color type 2）会报：Format error decoding Ico: The PNG is not in RGBA format! ' +
+        '重编码时保留 RGB 像素，把 alpha 写成 255（不透明）即可，观感不变。',
+    ).toEqual([]);
+    expect(new Set(headers.map((h) => `${h.w}x${h.h}`))).toEqual(
+      new Set(['16x16', '32x32', '48x48', '256x256']),
+    );
   });
 
   it('apple-touch-icon 走文件约定 app/apple-icon.png，且是 180x180 正方形', () => {
