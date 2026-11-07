@@ -125,7 +125,7 @@ describe('案例已删除', () => {
     fireEvent.click(screen.getByRole('button', { name: '已删除' }));
 
     await waitFor(() => expect(screen.getByText('已删案例')).toBeDefined());
-    expect(getDeletedCasesMock).toHaveBeenCalledWith(0, 20);
+    expect(getDeletedCasesMock).toHaveBeenCalledWith(0, 20, undefined);
     expect(screen.queryByText('在售案例')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '恢复' }));
@@ -299,5 +299,19 @@ describe('案例封面地址长度', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(updateCaseMock).toHaveBeenCalledWith(7, expect.objectContaining({ image: cover })));
+  });
+});
+
+describe('案例标题搜索（KV-17）', () => {
+  it('输入停 300ms 后按 trim 的关键词请求，搜索框上限 200', async () => {
+    await renderList();
+    const input = screen.getByRole('searchbox', { name: '搜索案例标题' }) as HTMLInputElement;
+    expect(input.maxLength).toBe(200);
+
+    fireEvent.change(input, { target: { value: '  幕墙  ' } });
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await waitFor(() => expect(
+      getCasesMock.mock.calls.some(call => call[0] === 0 && call[2] === '幕墙'),
+    ).toBe(true));
   });
 });

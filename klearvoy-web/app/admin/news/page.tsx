@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
@@ -28,7 +28,7 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
-import { Document, Pencil, Trash } from '@/components/icons';
+import { Document, MagnifyingGlass, Pencil, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -87,6 +87,8 @@ export default function AdminNews() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [view, setView] = useState<AdminListView>('table');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
@@ -100,14 +102,23 @@ export default function AdminNews() {
     setDialogError('');
   };
 
+  // KV-17：输入停 300ms 再搜；关键词变化回到第 1 页。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
   const loadFailure = showDeleted ? '获取已删除新闻失败' : '获取列表失败';
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
       const r = showDeleted
-        ? await apiClient.getDeletedNews(page, PAGE_SIZE)
-        : await apiClient.getNews(page, PAGE_SIZE);
+        ? await apiClient.getDeletedNews(page, PAGE_SIZE, debouncedSearch || undefined)
+        : await apiClient.getNews(page, PAGE_SIZE, debouncedSearch || undefined);
       if (!r.success || !r.data) throw new Error(r.message || loadFailure);
       return {
         mode: showDeleted,
@@ -116,7 +127,7 @@ export default function AdminNews() {
         totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
       };
     },
-    [page, showDeleted],
+    [page, showDeleted, debouncedSearch],
     loadFailure,
   );
   const aligned = data?.mode === showDeleted ? data : null;
@@ -258,6 +269,18 @@ export default function AdminNews() {
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="新闻工具条">
+          <div className="admin-search">
+            <MagnifyingGlass size={16} />
+            <input
+              className="search"
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              maxLength={200}
+              placeholder="搜索已校对标题..."
+              aria-label="搜索新闻标题"
+            />
+          </div>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
@@ -265,8 +288,8 @@ export default function AdminNews() {
         {pending ? <ListLoading rows={6} /> : error && news.length === 0 ? null : news.length === 0 ? (
           <AdminEmpty
             icon={<Document size={20} />}
-            title={showDeleted ? '已删除是空的' : '暂无新闻'}
-            hint={showDeleted ? '已删除的新闻会出现在这里。' : '点击“新建新闻”创建'}
+            title={debouncedSearch ? `没有匹配「${debouncedSearch}」的新闻` : showDeleted ? '已删除是空的' : '暂无新闻'}
+            hint={debouncedSearch ? '搜索只匹配已校对标题。' : showDeleted ? '已删除的新闻会出现在这里。' : '点击“新建新闻”创建'}
           />
         ) : showTable ? (
           <div className={`admin-list-table${showDeleted ? '' : ' is-openable'}`}>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
@@ -18,7 +18,7 @@ import {
   type AdminListView,
 } from '@/components/admin/AdminListChrome';
 import { ListLoading } from '@/components/admin/ListState';
-import { Download, Envelope, Trash } from '@/components/icons';
+import { Download, Envelope, MagnifyingGlass, Trash } from '@/components/icons';
 
 const PAGE_SIZE = 20;
 
@@ -29,13 +29,16 @@ interface ContactsPage {
   totalElements: number;
 }
 
+/** KV-17：搜索最长列是 email/company 的 varchar(255)。 */
+const SEARCH_MAX = 255;
+
 /** 分页取数：此前固定 `getContacts(0, 100)`，第 101 条起在后台静默不可见。 */
-async function loadContacts(page: number, filterStatus: string): Promise<ContactsPage> {
+async function loadContacts(page: number, filterStatus: string, search?: string): Promise<ContactsPage> {
   // 状态筛选交给服务端（`/api/contacts/status/{status}`），不再对当前页做前端过滤。
   // 「全部」保持两参调用，避免把 undefined 也当成一个筛选条件传下去。
   const r = filterStatus === 'all'
-    ? await apiClient.getContacts(page, PAGE_SIZE)
-    : await apiClient.getContacts(page, PAGE_SIZE, filterStatus);
+    ? await apiClient.getContacts(page, PAGE_SIZE, undefined, search)
+    : await apiClient.getContacts(page, PAGE_SIZE, filterStatus, search);
   if (!r.success || !r.data) throw new Error(r.message || '获取列表失败');
   const d = r.data as { content?: ContactResponse[]; totalPages?: number; totalElements?: number };
   return {
@@ -76,6 +79,8 @@ export default function AdminContacts() {
   const [showModal, setShowModal] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
@@ -89,9 +94,18 @@ export default function AdminContacts() {
   const replySnapshotRef = useRef('');
   const statusSnapshotRef = useRef('');
 
+  // 输入停 300ms 再发请求；关键词变化回到第 1 页。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const { data, loading, error, setError, reload: fetchContacts } = useAdminFetch(
-    () => loadContacts(page, filterStatus),
-    [page, filterStatus],
+    () => loadContacts(page, filterStatus, debouncedSearch || undefined),
+    [page, filterStatus, debouncedSearch],
     '获取列表失败',
   );
   // 各状态的**全局**条数：筛选已经走服务端，当前页里只剩一种状态，没法再用 `contacts.filter` 数。
@@ -251,12 +265,24 @@ export default function AdminContacts() {
         </div>
 
         <div className="admin-toolbar" role="toolbar" aria-label="联系工具条">
+          <div className="admin-search">
+            <MagnifyingGlass size={16} />
+            <input
+              className="search"
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              maxLength={SEARCH_MAX}
+              placeholder="搜索姓名、邮箱或公司..."
+              aria-label="搜索联系记录"
+            />
+          </div>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
         {loading ? <ListLoading rows={6} /> : filtered.length === 0 ? (
-          <AdminEmpty icon={<Envelope size={20} />} title={filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'} />
+          <AdminEmpty icon={<Envelope size={20} />} title={debouncedSearch ? `没有匹配「${debouncedSearch}」的联系记录` : filterStatus === 'all' ? '暂无联系记录' : '该状态下暂无联系记录'} />
         ) : showTable ? (
           <div className="admin-list-table is-openable">
             <table>

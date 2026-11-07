@@ -259,6 +259,36 @@ public class ContactServiceTest {
         assertEquals("张三", page.getContent().get(0).getName());
     }
 
+    @Test
+    @DisplayName("关键词搜索：转义 LIKE 通配符；超长 255 拒绝（KV-17）")
+    void searchContacts_escapesAndRejectsOverlong() {
+        when(contactRepository.searchByKeyword(eq("john!%!_"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.singletonList(savedContact()), PageRequest.of(0, 10), 1));
+
+        var page = service().getAllContacts(0, 10, "John%_");
+
+        assertEquals(1, page.getTotalElements());
+        verify(contactRepository).searchByKeyword(eq("john!%!_"), any(Pageable.class));
+        verify(contactRepository, never()).findAll(any(Pageable.class));
+
+        clearInvocations(contactRepository);
+        assertThrows(com.klearvoy.exception.BusinessException.class,
+                () -> service().getAllContacts(0, 10, "x".repeat(256)));
+        verifyNoInteractions(contactRepository);
+    }
+
+    @Test
+    @DisplayName("状态 + 关键词：走组合查询（KV-17）")
+    void searchContactsByStatus_usesCombinedQuery() {
+        when(contactRepository.searchByStatusAndKeyword(eq("PENDING"), eq("acme"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.singletonList(savedContact()), PageRequest.of(0, 10), 1));
+
+        service().getContactsByStatus("PENDING", 0, 10, "ACME");
+
+        verify(contactRepository).searchByStatusAndKeyword(eq("PENDING"), eq("acme"), any(Pageable.class));
+        verify(contactRepository, never()).findByStatus(anyString(), any(Pageable.class));
+    }
+
     // ==================== CSV 导出：分块 + 行数上限 ====================
 
     @Test

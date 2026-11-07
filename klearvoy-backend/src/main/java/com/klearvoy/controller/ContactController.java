@@ -40,8 +40,9 @@ public class ContactController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getAllContacts(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        Page<ContactResponse> contacts = contactService.getAllContacts(page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        Page<ContactResponse> contacts = contactService.getAllContacts(page, size, search);
         return ResponseEntity.ok(ApiResponse.success("查询成功", contacts));
     }
 
@@ -73,8 +74,9 @@ public class ContactController {
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getContactsByStatus(
             @PathVariable String status,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        Page<ContactResponse> contacts = contactService.getContactsByStatus(status, page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        Page<ContactResponse> contacts = contactService.getContactsByStatus(status, page, size, search);
         return ResponseEntity.ok(ApiResponse.success("查询成功", contacts));
     }
 
