@@ -52,21 +52,12 @@ export default function manifest(): MetadataRoute.Manifest {
     // 而"站点是 RTL"由根布局的 <html dir> 表达。这里写死 ltr 不是漏改。
     lang: 'en',
     dir: 'ltr',
-    // C2 图标现状（2026-09-23 收口，原文是 TODO(等设计资源)，现已落地为**派生兜底**）：
-    //
-    // 之前 icons 把 public/assets/images/hero/office-logo.png 同时声明成 192x192 与 512x512，
-    // 但那个文件其实是 2512x1402 的**横版场景照**（会议室 + 桌上 KLEARVOY 木质铭牌），
-    // 既不是方形也不是 logo——声明与文件对不上，且没有 maskable 变体。
-    //
-    // 现在改用从该素材派生的兜底图（public/assets/images/icons/）：品牌色 #171717 底 +
-    // 黄铜色 #C4A484 的 KLEARVOY 字标（Georgia Bold）。字标排两行（KLEAR / VOY）：
-    // 单行时字标宽高比约 10.9:1，缩进方形画布后字高只有十几 px，小尺寸下认不出。
-    // maskable 变体把内容收在**中心 80% 直径的安全圆**内（实测角点距 176px < 安全半径 205px），
-    // 圆形/异形裁切不会切到字。派生步骤：横版源图 → 取字标字形 → 用品牌色重绘为方形 PNG。
-    //
-    // **它不是设计稿，只是"装得上、不被裁"的兜底。何时替换**：拿到真正的 logo 设计稿后，
-    // 用同名文件覆盖 public/assets/images/icons/ 下这四个 PNG（尺寸保持 192/512）即可，
-    // 本文件无需改动；若设计稿尺寸不同，改这里的 sizes 时 lib/manifest-icons.test.ts 会先红提醒。
+    // C2 图标（2026-11-07）：代码侧可上线正式稿，不是设计师交稿。
+    // 主标 public/assets/images/brand/logo.svg：#171717 底、青瓷 #4F7F72 圆、几何 K。
+    // 同名 PNG / favicon / apple-icon 都从这套几何导出。maskable 内容在中心安全圆内。
+    // 日后换成设计师稿：覆盖 logo.svg 与这四个 PNG（尺寸仍是 192/512）以及
+    // app/favicon.ico、app/apple-icon.png。尺寸不变则本文件不用改；
+    // 改 sizes 时 lib/manifest-icons.test.ts 会先红。
     orientation: 'any',
     prefer_related_applications: false,
   };

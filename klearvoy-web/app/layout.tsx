@@ -138,7 +138,7 @@ export const metadata: Metadata = {
   classification: 'Manufacturing',
 
   // ===== 图标 =====
-  // apple-touch-icon 走 App Router 的文件约定 app/apple-icon.png（180x180，C2 派生图），
+  // apple-touch-icon 走 App Router 的文件约定 app/apple-icon.png（180x180，与 logo.svg 同一套正式稿），
   // 与 app/favicon.ico 是同一套约定。这里**不**再写 icons.apple：那会再生成一条
   // <link rel="apple-touch-icon">，与文件约定抢同一个位置（此前它指向的是横版场景照）。
   icons: {
