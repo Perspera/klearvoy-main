@@ -5,7 +5,6 @@ import com.klearvoy.entity.User;
 import com.klearvoy.repository.EmailOutboxRepository;
 import com.klearvoy.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -34,14 +33,14 @@ public class ReviewMailQueue {
 
     private final EmailOutboxRepository outboxRepository;
     private final UserRepository userRepository;
-    private final String adminRecipients;
+    private final MailRuntimeConfig mailConfig;
 
     public ReviewMailQueue(EmailOutboxRepository outboxRepository,
                            UserRepository userRepository,
-                           @Value("${app.mail.admin-recipients:}") String adminRecipients) {
+                           MailRuntimeConfig mailConfig) {
         this.outboxRepository = outboxRepository;
         this.userRepository = userRepository;
-        this.adminRecipients = adminRecipients;
+        this.mailConfig = mailConfig;
     }
 
     public void enqueuePendingReviewAfterCommit(User user) {
@@ -77,7 +76,7 @@ public class ReviewMailQueue {
         User snapshot = snapshot(userId, name, email, company, country);
         List<String> recipients = resolveAdminRecipients();
         if (recipients.isEmpty()) {
-            log.error("新用户 {} 已落库待审核，但没有收件人：没有已启用的 ADMIN 邮箱，也没有配置 MAIL_ADMIN_RECIPIENTS",
+            log.error("新用户 {} 已落库待审核，但没有收件人：没有已启用的 ADMIN 邮箱，也没有配置管理员收件人",
                     email);
             return;
         }
@@ -135,7 +134,7 @@ public class ReviewMailQueue {
 
     private List<String> resolveAdminRecipients() {
         Set<String> out = new LinkedHashSet<>();
-        String configured = adminRecipients == null ? "" : adminRecipients;
+        String configured = mailConfig.get().adminRecipients();
         if (!configured.isBlank()) {
             for (String part : configured.split(",")) {
                 addRecipient(out, part);

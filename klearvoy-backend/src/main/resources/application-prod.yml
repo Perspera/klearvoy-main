@@ -54,6 +54,7 @@ app:
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS}
   # OP-127：审核邮件。缺省关闭，缺变量不阻断启动。打开后 host/from 为空会在启动时失败。
+  # 可热更项优先读 MAIL_SETTINGS_FILE（后台「系统设置 → 邮件」写入，600）。密码不要进数据库。
   mail:
     enabled: ${MAIL_ENABLED:false}
     from: ${MAIL_FROM:}
@@ -63,6 +64,7 @@ app:
     password: ${MAIL_PASSWORD:}
     starttls: ${MAIL_STARTTLS:true}
     admin-recipients: ${MAIL_ADMIN_RECIPIENTS:}
+    settings-file: ${MAIL_SETTINGS_FILE:/opt/klearvoy/config/mail.env}
 
 # OP-59：契约面在 prod 整体关闭。它是开发/对接用的内部工具，生产环境没有消费方
 # （前端类型生成在构建期读取，走的是本地或 CI 起的实例），却会完整暴露端点清单与字段结构。
