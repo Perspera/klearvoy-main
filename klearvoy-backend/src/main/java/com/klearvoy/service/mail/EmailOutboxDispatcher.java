@@ -4,8 +4,6 @@ import com.klearvoy.common.StableSort;
 import com.klearvoy.entity.EmailOutbox;
 import com.klearvoy.repository.EmailOutboxRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,7 +16,8 @@ import java.util.List;
 /**
  * 把 {@code email_outbox} 里到期的 PENDING 交给 {@link SmtpMailNotifier}。
  *
- * <p>开关关闭时不投递、不把行改成已发送：只在还有待发信时打一条警告，提醒去配 SMTP。
+ * <p>开关、尝试次数和每轮封数每次调度现读，后台保存后下一轮就生效。
+ * 开关关闭时不投递、不把行改成已发送：只在还有待发信时打一条警告。
  * 发信失败只改这一行的次数和下次时间，不抛出去——调度线程挂了，后面的信和别的定时任务一起停。
  */
 @Slf4j
@@ -26,21 +25,15 @@ import java.util.List;
 public class EmailOutboxDispatcher {
 
     private final EmailOutboxRepository repository;
-    private final ObjectProvider<SmtpMailNotifier> smtp;
-    private final boolean enabled;
-    private final int maxAttempts;
-    private final int batchSize;
+    private final SmtpMailNotifier smtp;
+    private final MailRuntimeConfig config;
 
     public EmailOutboxDispatcher(EmailOutboxRepository repository,
-                                 ObjectProvider<SmtpMailNotifier> smtp,
-                                 @Value("${app.mail.enabled:false}") boolean enabled,
-                                 @Value("${app.mail.max-attempts:5}") int maxAttempts,
-                                 @Value("${app.mail.batch-size:20}") int batchSize) {
+                                 SmtpMailNotifier smtp,
+                                 MailRuntimeConfig config) {
         this.repository = repository;
         this.smtp = smtp;
-        this.enabled = enabled;
-        this.maxAttempts = Math.max(1, maxAttempts);
-        this.batchSize = Math.max(1, batchSize);
+        this.config = config;
     }
 
     @Scheduled(
@@ -51,29 +44,27 @@ public class EmailOutboxDispatcher {
     }
 
     void dispatch(LocalDateTime now) {
-        if (!enabled) {
+        MailRuntimeConfig.Values current = config.get();
+        if (!current.enabled()) {
             long waiting = repository.countByStatus(EmailOutbox.PENDING);
             if (waiting > 0) {
-                log.warn("有 {} 封审核邮件待投递，但 app.mail.enabled=false。它们会留在队列里，"
-                        + "配置 MAIL_HOST / MAIL_FROM 并设 MAIL_ENABLED=true 后补发。", waiting);
+                log.warn("有 {} 封审核邮件待投递，但邮件开关是关的。它们会留在队列里，"
+                        + "在后台「系统设置 → 邮件」或环境变量里配好 SMTP 并打开开关后补发。", waiting);
             }
             return;
         }
-        SmtpMailNotifier notifier = smtp.getIfAvailable();
-        if (notifier == null) {
-            log.error("app.mail.enabled=true 但没有 SmtpMailNotifier。本轮不投递，队列保持原样。");
-            return;
-        }
+        int batchSize = Math.max(1, current.batchSize());
         List<EmailOutbox> due = repository.findDue(
                 EmailOutbox.PENDING,
                 now,
                 PageRequest.of(0, batchSize, StableSort.by("id", Sort.Direction.ASC)));
+        int maxAttempts = Math.max(1, current.maxAttempts());
         for (EmailOutbox row : due) {
-            deliver(notifier, row, now);
+            deliver(smtp, row, now, maxAttempts);
         }
     }
 
-    private void deliver(SmtpMailNotifier notifier, EmailOutbox row, LocalDateTime now) {
+    private void deliver(SmtpMailNotifier notifier, EmailOutbox row, LocalDateTime now, int maxAttempts) {
         int attempt = row.getAttempts() + 1;
         row.setAttempts(attempt);
         row.setNextAttemptAt(now.plus(backoff(attempt)));

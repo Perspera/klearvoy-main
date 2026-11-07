@@ -10,15 +10,19 @@ import AdminSettings from './page';
  * （后端会因此整批拒绝）。
  */
 
-const { getSettingsMock, updateSettingsMock } = vi.hoisted(() => ({
+const { getSettingsMock, updateSettingsMock, getMailConfigMock, updateMailConfigMock } = vi.hoisted(() => ({
   getSettingsMock: vi.fn(),
   updateSettingsMock: vi.fn(),
+  getMailConfigMock: vi.fn(),
+  updateMailConfigMock: vi.fn(),
 }));
 
 vi.mock('@/lib/api', () => ({
   apiClient: {
     getSettings: getSettingsMock,
     updateSettings: updateSettingsMock,
+    getMailConfig: getMailConfigMock,
+    updateMailConfig: updateMailConfigMock,
   },
 }));
 
@@ -172,5 +176,92 @@ describe('系统设置只读项', () => {
 
     expect(await screen.findByText(/拒绝写回不生效的设置（本次未写入任何项）/)).toBeTruthy();
     expect(updateSettingsMock).toHaveBeenCalledWith({ registration_approval: 'false' });
+  });
+
+  it('邮件页可改主机和发件地址，密码留空不提交，间隔只读', async () => {
+    const user = userEvent.setup();
+    getMailConfigMock.mockResolvedValue({
+      success: true,
+      data: {
+        enabled: false,
+        host: 'smtp.env.example',
+        port: 587,
+        username: 'env-user',
+        hasPassword: true,
+        passwordMasked: '********',
+        passwordSource: 'env',
+        from: 'from-env@klearvoy.com',
+        starttls: true,
+        adminRecipients: '',
+        maxAttempts: 5,
+        batchSize: 20,
+        dispatchIntervalMs: 60000,
+        dispatchInitialDelayMs: 60000,
+        settingsFile: '/opt/klearvoy/config/mail.env',
+        settingsFileExists: false,
+        settingsFileWritable: true,
+      },
+    });
+    updateMailConfigMock.mockResolvedValue({
+      success: true,
+      data: {
+        enabled: true,
+        host: 'smtp.file.example',
+        port: 587,
+        username: 'env-user',
+        hasPassword: true,
+        passwordMasked: '********',
+        passwordSource: 'file',
+        from: 'from-env@klearvoy.com',
+        starttls: true,
+        adminRecipients: '',
+        maxAttempts: 5,
+        batchSize: 20,
+        dispatchIntervalMs: 60000,
+        dispatchInitialDelayMs: 60000,
+        settingsFile: '/opt/klearvoy/config/mail.env',
+        settingsFileExists: true,
+        settingsFileWritable: true,
+      },
+    });
+    await renderPage();
+    await user.click(screen.getByRole('button', { name: '邮件' }));
+
+    const password = screen.getByLabelText('密码');
+    if (!(password instanceof HTMLInputElement)) throw new Error('密码不是输入框');
+    expect(password.value).toBe('');
+    expect(password.type).toBe('password');
+    expect(screen.getByText(/密码不会回显/)).toBeTruthy();
+    expect(screen.getByText('已设置（来自环境变量），留空表示不修改')).toBeTruthy();
+    expect(screen.queryByDisplayValue('********')).toBeNull();
+    expect(screen.queryByText('SuperSecretValue')).toBeNull();
+
+    const interval = screen.getByLabelText('投递间隔（毫秒）');
+    const initial = screen.getByLabelText('首次等待（毫秒）');
+    if (!(interval instanceof HTMLInputElement) || !(initial instanceof HTMLInputElement)) {
+      throw new Error('间隔不是输入框');
+    }
+    expect(interval.disabled).toBe(true);
+    expect(interval.readOnly).toBe(true);
+    expect(initial.disabled).toBe(true);
+    expect(screen.getByText(/MAIL_DISPATCH_INTERVAL_MS/)).toBeTruthy();
+
+    await user.clear(screen.getByLabelText('SMTP 主机'));
+    await user.type(screen.getByLabelText('SMTP 主机'), 'smtp.file.example');
+    await user.click(screen.getByRole('button', { name: '启用发信' }));
+    await user.click(screen.getByRole('button', { name: '保存邮件配置' }));
+
+    expect(updateMailConfigMock).toHaveBeenCalledTimes(1);
+    const body = updateMailConfigMock.mock.calls[0]![0] as {
+      host: string;
+      enabled: boolean;
+      password?: string;
+      clearPassword?: boolean;
+    };
+    expect(body.host).toBe('smtp.file.example');
+    expect(body.enabled).toBe(true);
+    expect(body.password).toBeUndefined();
+    expect(body.clearPassword).toBeUndefined();
+    expect(await screen.findByText('邮件配置已保存，下一轮投递即生效')).toBeTruthy();
   });
 });

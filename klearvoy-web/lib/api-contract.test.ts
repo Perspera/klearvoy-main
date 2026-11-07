@@ -131,6 +131,19 @@ const REQUIRED_CONTRACT_FIELDS: Record<string, string[]> = {
   ],
   // 自检结果：`ok` 决定成功/失败配色，`message` 直接展示上游原文（401 / 402 的判据都在里面）。
   TranslationConfigTestResponse: ['ok', 'message', 'latencyMs'],
+  // 后台「系统设置 → 邮件」。没有明文密码字段；缺掩码或可写标记会让保存按钮失明。
+  MailConfigResponse: [
+    'enabled',
+    'host',
+    'from',
+    'hasPassword',
+    'passwordMasked',
+    'passwordSource',
+    'settingsFile',
+    'settingsFileWritable',
+    'dispatchIntervalMs',
+    'dispatchInitialDelayMs',
+  ],
 };
 
 /**

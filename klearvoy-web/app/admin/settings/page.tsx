@@ -7,11 +7,13 @@ import { useFlashMessage } from '@/lib/useFlashMessage';
 import { adminText, adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import { AdminBanner, AdminPill } from '@/components/admin/AdminListChrome';
+import { MailSettingsPanel } from '@/components/admin/MailSettingsPanel';
 
 const GROUP_LABELS: Record<string, string> = {
   SITE: '网站信息',
   UPLOAD: '上传设置',
   SECURITY: '安全设置',
+  MAIL: '邮件',
 };
 
 /**
@@ -40,7 +42,7 @@ const READ_ONLY_NOTES: Record<string, string> = {
     '只读，运行时不读取，也不会接入 FileService 白名单。允许的扩展名按业务类型写死在 FileService：图片 jpg、jpeg、png、gif、webp；视频 mp4、avi、mov、wmv、flv；文档 pdf、doc、docx、xls、xlsx、ppt、pptx、txt。这里显示的是设置表里的记录。',
 };
 
-const GROUP_ORDER = ['SITE', 'UPLOAD', 'SECURITY'];
+const GROUP_ORDER = ['SITE', 'UPLOAD', 'SECURITY', 'MAIL'];
 
 export default function AdminSettings() {
   const { message: successMsg, show: showSuccess } = useFlashMessage();
@@ -217,7 +219,7 @@ export default function AdminSettings() {
       <AdminPageHead
         eyebrow="系统"
         title="系统设置"
-        meta="注册审核可改。网站名称、描述和联系方式，以及上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
+        meta="注册审核和审核邮件可改。网站名称、描述和联系方式，以及上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
       />
 
       {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
@@ -244,7 +246,9 @@ export default function AdminSettings() {
             {GROUP_LABELS[activeGroup]}
           </h2>
 
-          {currentItems.length === 0 ? (
+          {activeGroup === 'MAIL' ? (
+            <MailSettingsPanel />
+          ) : currentItems.length === 0 ? (
             <p className="text-sm" style={adminTextMuted}>该分组暂无设置项</p>
           ) : (
             currentItems.map(item => {
@@ -280,15 +284,17 @@ export default function AdminSettings() {
           )}
         </div>
 
-        <div className="admin-sheet-bar">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">
-            {saving ? '保存中...' : '保存设置'}
-          </button>
-        </div>
+        {activeGroup !== 'MAIL' && (
+          <div className="admin-sheet-bar">
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">
+              {saving ? '保存中...' : '保存设置'}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
