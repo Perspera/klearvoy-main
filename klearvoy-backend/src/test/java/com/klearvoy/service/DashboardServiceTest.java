@@ -53,7 +53,7 @@ class DashboardServiceTest {
         assertEquals(5L, summary.getUsers());
         assertEquals(3L, summary.getSeries());
         assertEquals(6, summary.getTrend().size());
-        DashboardSummaryResponse.MonthPoint last = summary.getTrend().get(5);
+        DashboardSummaryResponse.DashboardMonthPoint last = summary.getTrend().get(5);
         assertEquals(current.toString(), last.getMonth());
         assertEquals(2L, summary.getProductsThisMonth());
         assertEquals(1L, summary.getContactsThisMonth());

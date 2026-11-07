@@ -575,8 +575,9 @@ public class ProductQueryService {
         return toResponsePage(page);
     }
 
-    /** KV-19：管理端状态筛选白名单；空白 / {@code all} 视为不筛选。 */
-    private static final Set<String> ALLOWED_STATUSES = Set.of("正常", "测试中", "停产");
+    /** KV-19：管理端状态筛选白名单；空白 / {@code all} 视为不筛选。发布态引用常量，避免字面量漂移。 */
+    private static final Set<String> ALLOWED_STATUSES =
+            Set.of(Product.STATUS_PUBLISHED, "测试中", "停产");
 
     private static String normalizeStatus(String status) {
         if (status == null || status.isBlank() || "all".equals(status)) {

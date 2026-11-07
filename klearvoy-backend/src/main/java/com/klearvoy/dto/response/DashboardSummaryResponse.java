@@ -23,13 +23,13 @@ public class DashboardSummaryResponse {
     private long contactsThisMonth;
     private long usersThisMonth;
 
-    private List<MonthPoint> trend;
+    private List<DashboardMonthPoint> trend;
 
     /** 单月三点；月份用 {@code yyyy-MM}，展示文案由前端本地化。 */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
-    public static class MonthPoint {
+    public static class DashboardMonthPoint {
         private String month;
         private long products;
         private long contacts;
