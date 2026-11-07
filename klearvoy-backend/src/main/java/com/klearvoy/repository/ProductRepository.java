@@ -520,6 +520,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pvSize.product = p"
             + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
             + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))"
+            + "   AND (:status IS NULL OR p.status = :status)"
             + "   AND p.deletedAt IS NULL")
     Page<Product> searchByMultiFiltersIncludingDrafts(@Param("search") String search,
                                                       @Param("categoryId") Long categoryId,
@@ -530,5 +531,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                                       @Param("installCodes") Collection<String> installCodes,
                                                       @Param("sizeMin") BigDecimal sizeMin,
                                                       @Param("sizeMax") BigDecimal sizeMax,
+                                                      @Param("status") String status,
                                                       Pageable pageable);
 }

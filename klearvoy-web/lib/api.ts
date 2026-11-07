@@ -589,12 +589,14 @@ class ApiClient {
     sortDir: string = 'desc',
     seriesId?: number,
     categoryId?: number,
+    status?: string,
   ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size), sortBy, sortDir });
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
     if (seriesId) params.append('seriesId', String(seriesId));
     if (categoryId) params.append('categoryId', String(categoryId));
+    if (status && status !== 'all') params.append('status', status);
     const response = await this.request(`${API_BASE_URL}/api/products/admin/list?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),

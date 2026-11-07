@@ -62,6 +62,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 
 /**
@@ -563,14 +564,28 @@ public class ProductQueryService {
         List<String> materialCodes = normalizeCodes(filter.getMaterialCodes(), "materialCodes");
         List<String> finishCodes = normalizeCodes(filter.getFinishCodes(), "finishCodes");
         List<String> installCodes = normalizeCodes(filter.getInstallCodes(), "installCodes");
+        String status = scope == ProductSearchScope.ADMIN ? normalizeStatus(filter.getStatus()) : null;
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.searchByMultiFiltersIncludingDrafts(search, filter.getCategoryId(),
                         filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
-                        filter.getSizeMin(), filter.getSizeMax(), pageable)
+                        filter.getSizeMin(), filter.getSizeMax(), status, pageable)
                 : productRepository.searchByMultiFilters(search, filter.getCategoryId(),
                         filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
                         filter.getSizeMin(), filter.getSizeMax(), pageable);
         return toResponsePage(page);
+    }
+
+    /** KV-19：管理端状态筛选白名单；空白 / {@code all} 视为不筛选。 */
+    private static final Set<String> ALLOWED_STATUSES = Set.of("正常", "测试中", "停产");
+
+    private static String normalizeStatus(String status) {
+        if (status == null || status.isBlank() || "all".equals(status)) {
+            return null;
+        }
+        if (!ALLOWED_STATUSES.contains(status)) {
+            throw new BusinessException("状态只允许 正常/测试中/停产");
+        }
+        return status;
     }
 
     /** 原始长度超限即 400。空白关键字在各入口仍按原口径处理（专用查询保留、组合/多维视为没有 search）。 */
@@ -794,7 +809,7 @@ public class ProductQueryService {
         if (material != null || seriesId != null || categoryId != null) {
             return productRepository.searchByMultiFiltersIncludingDrafts(escapedSearch, categoryId,
                     null, seriesId, material == null ? null : java.util.List.of(material),
-                    null, null, null, null, pageable);
+                    null, null, null, null, null, pageable);
         }
         if (escapedSearch != null) {
             return productRepository.searchByKeywordIncludingDrafts(escapedSearch, pageable);

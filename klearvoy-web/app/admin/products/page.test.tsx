@@ -517,7 +517,7 @@ describe('管理端产品搜索长度', () => {
 
     await waitFor(() => {
       expect(getAdminProductsMock).toHaveBeenCalledWith(
-        0, 10, raw, 'all', 'createdAt', 'desc', undefined, undefined,
+        0, 10, raw, 'all', 'createdAt', 'desc', undefined, undefined, undefined,
       );
     });
     expect(screen.queryByRole('alert')).toBeNull();
