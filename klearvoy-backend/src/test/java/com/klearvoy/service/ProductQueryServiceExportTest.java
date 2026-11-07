@@ -308,6 +308,36 @@ class ProductQueryServiceExportTest {
     }
 
     @Test
+    @DisplayName("搜索关键字超过 200 字符：与列表同文案拒绝，且不查库、不写 BOM/CSV")
+    void keywordOverLimitRejectedBeforeAnyBytes() {
+        String tooLong = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        String padded = " ".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+
+        for (String search : List.of(tooLong, padded)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            boolean[] prepared = {false};
+
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> service().exportProductsCsv(out, search, "STEEL", os -> prepared[0] = true));
+
+            assertEquals("搜索关键字不能超过 " + ProductQueryLimits.MAX_SEARCH_LENGTH + " 个字符",
+                    ex.getMessage());
+            assertEquals(0, out.size(), "超长关键字不得写出任何字节");
+            assertFalse(prepared[0], "超长关键字不得写响应头/BOM");
+        }
+
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByKeywordIncludingDrafts(anyString(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByMultiFiltersIncludingDrafts(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findByMaterial(anyString(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findAdminActive(any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("搜索关键字恰好 200 字仍可导出")
     void searchAtLimitAccepted() throws Exception {
         String keyword = "x".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
