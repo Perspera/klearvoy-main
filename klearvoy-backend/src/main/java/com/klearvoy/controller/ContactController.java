@@ -40,8 +40,9 @@ public class ContactController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getAllContacts(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        Page<ContactResponse> contacts = contactService.getAllContacts(page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        Page<ContactResponse> contacts = contactService.getAllContacts(page, size, search);
         return ResponseEntity.ok(ApiResponse.success("查询成功", contacts));
     }
 
@@ -73,14 +74,16 @@ public class ContactController {
     public ResponseEntity<ApiResponse<Page<ContactResponse>>> getContactsByStatus(
             @PathVariable String status,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        Page<ContactResponse> contacts = contactService.getContactsByStatus(status, page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search) {
+        Page<ContactResponse> contacts = contactService.getContactsByStatus(status, page, size, search);
         return ResponseEntity.ok(ApiResponse.success("查询成功", contacts));
     }
 
     @GetMapping("/export")
     @PreAuthorize("hasRole('ADMIN')")
-    public void exportContacts(HttpServletResponse response, Authentication authentication) throws IOException {
+    public void exportContacts(@RequestParam(required = false) String status,
+                               HttpServletResponse response, Authentication authentication) throws IOException {
         // R-05 配额。**必须放在任何 response 写入之前**：本方法直接操作 HttpServletResponse，
         // setContentType / 写 BOM 之前必须先把配额检查做完（否则响应已提交，429 变截断 CSV）。
         quotaService.checkExportQuota(currentUserId(authentication));
@@ -88,7 +91,7 @@ public class ContactController {
         // 响应头与 BOM 由服务层在**首块查询成功之后**回调写入：查库失败时响应尚未提交，
         // 异常仍能转成 4xx/5xx（否则客户端只会拿到一份 HTTP 200 的截断 CSV）。
         // 分块查询 + 行数上限在服务内完成；触顶时 CSV 末尾会带一行显式截断提示。
-        contactService.exportContactsCsv(response.getOutputStream(), out -> {
+        contactService.exportContactsCsv(response.getOutputStream(), status, out -> {
             response.setContentType("text/csv; charset=UTF-8");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename=contacts-" + java.time.LocalDate.now() + ".csv");

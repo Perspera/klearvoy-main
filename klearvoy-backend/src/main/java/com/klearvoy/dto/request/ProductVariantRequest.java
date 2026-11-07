@@ -2,6 +2,7 @@ package com.klearvoy.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -72,6 +73,7 @@ public class ProductVariantRequest {
      */
     private Boolean isDefault;
 
-    /** 展示顺序。缺省按列表顺序填。 */
+    /** 展示顺序。缺省按列表顺序填。KV-16：负数会排到最前，禁止写入。 */
+    @Min(value = 0, message = "排序不能小于0")
     private Integer sortOrder;
 }

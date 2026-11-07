@@ -30,6 +30,8 @@ vi.mock('./api', () => ({
     return { getCurrentUser, logout: logoutApi };
   },
   isLocalAuthMode: () => localAuthMode,
+  // KV-41：AuthProvider 监听这个事件名来清理会话（真实值由 lib/api.ts 导出）。
+  UNAUTHORIZED_EVENT: 'kv:unauthorized',
 }));
 
 /** 探针组件：把 AuthProvider 的 context 摊平成可断言的文本。 */
@@ -235,6 +237,19 @@ describe('checkAuth / logout', () => {
     expect(read('user')).toBe('null');
     expect(localStorage.getItem('authToken')).toBeNull();
     expect(localStorage.getItem('authUser')).toBeNull();
+  });
+
+  it('收到 401 广播 → 清空会话（长驻标签页不用手动刷新才会被踢回登录）', async () => {
+    renderAuth();
+    await waitFor(() => expect(read('loading')).toBe('false'));
+    act(() => screen.getByText('login-tok').click());
+    expect(read('authenticated')).toBe('true');
+
+    act(() => { window.dispatchEvent(new Event('kv:unauthorized')); });
+
+    expect(read('authenticated')).toBe('false');
+    expect(read('user')).toBe('null');
+    expect(localStorage.getItem('authToken')).toBeNull();
   });
 
   it('后端 logout 失败也要本地清干净（不能因为网络问题退不出去）', async () => {

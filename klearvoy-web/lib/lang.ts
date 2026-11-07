@@ -58,5 +58,8 @@ export function resolveLang(value: string | undefined | null): SupportedLang {
 export function persistLanguage(code: SupportedLang): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem('language', code);
-  document.cookie = `language=${code};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax`;
+  // KV-46：HTTPS 下补 Secure，与登录 Cookie 同一安全口径；本地 http dev 不加，
+  // 否则浏览器会直接丢弃该 Cookie，SSR 永远读不到语言选择。
+  const secure = window.location.protocol === 'https:' ? ';Secure' : '';
+  document.cookie = `language=${code};path=/;max-age=${60 * 60 * 24 * 365};SameSite=Lax${secure}`;
 }

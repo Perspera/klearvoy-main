@@ -34,6 +34,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
 vi.mock('@/lib/api', () => ({
   isLocalAuthMode: mocks.isLocalAuthMode,
   apiClient: mocks.apiClient,
+  // KV-41：真实 AuthProvider 会 import 它做 401 监听；mock 必须提供同名导出。
+  UNAUTHORIZED_EVENT: 'kv:unauthorized',
 }));
 
 const ADMIN = { id: 1, email: 'admin@klearvoy.test', name: '管理员', role: 'ADMIN' };

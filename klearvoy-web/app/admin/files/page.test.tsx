@@ -44,12 +44,12 @@ const first = file(1, '首页文件.pdf');
 const last = file(21, '末页文件.pdf');
 const lastOther = file(22, '末页另一份.pdf');
 
-function pageOf(rows: object[], totalPages: number) {
-  return { success: true, data: { content: rows, totalPages } };
+function pageOf(rows: object[], totalPages: number, totalElements = rows.length) {
+  return { success: true, data: { content: rows, totalPages, totalElements } };
 }
 
 beforeEach(() => {
-  window.confirm = vi.fn(() => true);
+  getAllFilesMock.mockReset();
   deleteFileMock.mockReset().mockResolvedValue({ success: true });
   uploadFileMock.mockReset();
 });
@@ -65,8 +65,8 @@ function settleSearchDebounce() {
 
 async function openSecondPage(rows: object[]) {
   getAllFilesMock.mockImplementation(async (page: number) => {
-    if (page > 0) return pageOf(rows, 2);
-    return pageOf([first], 2);
+    if (page > 0) return pageOf(rows, 2, 21);
+    return pageOf([first], 2, 21);
   });
   render(<AdminFiles />);
   await screen.findByText('首页文件.pdf');
@@ -80,6 +80,7 @@ describe('文件库删除后退页', () => {
     await openSecondPage([last]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(screen.getByText('首页文件.pdf')).toBeTruthy());
     const later = getAllFilesMock.mock.calls.slice(before);
     expect(later.map((call) => call[0])).toEqual([0]);
@@ -91,6 +92,7 @@ describe('文件库删除后退页', () => {
     await openSecondPage([last, lastOther]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => {
       const later = getAllFilesMock.mock.calls.slice(before);
       expect(later.map((call) => call[0])).toEqual([1]);
@@ -104,18 +106,75 @@ describe('文件库删除后退页', () => {
     await screen.findByText('首页文件.pdf');
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     await waitFor(() => expect(getAllFilesMock.mock.calls.length).toBeGreaterThan(before));
     expect(getAllFilesMock.mock.calls.slice(before).every((call) => call[0] === 0)).toBe(true);
   });
 
   it('取消确认不删除也不翻页', async () => {
-    window.confirm = vi.fn(() => false);
     await openSecondPage([last]);
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    expect(screen.getByRole('dialog', { name: '删除文件' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     expect(deleteFileMock).not.toHaveBeenCalled();
     expect(getAllFilesMock.mock.calls.length).toBe(before);
     expect(screen.getByText('末页文件.pdf')).toBeTruthy();
+  });
+
+  it('分页显示第 a–b 条与总数（KV-12）', async () => {
+    await openSecondPage([last]);
+    expect(screen.getByText('第 21–21 条，共 21 条')).toBeTruthy();
+  });
+});
+
+describe('文件库业务类型筛选（KV-01）', () => {
+  it('下拉值是真实业务类型，选择后按 businessType 查询', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([], 0));
+    render(<AdminFiles />);
+    await screen.findByText('暂无文件');
+    await settleSearchDebounce();
+
+    const select = screen.getByRole('combobox', { name: '业务类型' }) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(['', 'products', 'avatar', 'videos', 'document']);
+    expect([...select.options].map((option) => option.textContent)).toEqual(['全部类型', '产品图', '头像', '视频', '文档']);
+
+    getAllFilesMock.mockClear();
+    fireEvent.change(select, { target: { value: 'products' } });
+    await waitFor(() => expect(getAllFilesMock).toHaveBeenCalled());
+    expect(getAllFilesMock.mock.calls.at(-1)).toEqual([0, 20, undefined, 'products']);
+  });
+
+  it('列表展示业务类型中文名，不直接显示英文码', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    render(<AdminFiles />);
+    await screen.findByText('首页文件.pdf');
+
+    const card = screen.getByText('首页文件.pdf').closest('article');
+    expect(card?.textContent).toContain('文档');
+    expect(card?.textContent).not.toContain('document');
+  });
+});
+
+describe('文件库加载与失败提示', () => {
+  it('骨架容器带 aria-busy，并提供读屏「加载中」文案（KV-03）', async () => {
+    getAllFilesMock.mockReturnValue(new Promise(() => {}));
+    render(<AdminFiles />);
+
+    const loadingText = screen.getByText('加载中');
+    expect(loadingText.closest('[aria-busy="true"]')).toBeTruthy();
+  });
+
+  it('列表失败提示使用 role=alert', async () => {
+    getAllFilesMock.mockResolvedValue(pageOf([first], 1));
+    deleteFileMock.mockRejectedValue(new Error('down'));
+    render(<AdminFiles />);
+    await screen.findByText('首页文件.pdf');
+
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('删除失败');
   });
 });
 

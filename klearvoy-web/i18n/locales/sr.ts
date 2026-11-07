@@ -193,6 +193,7 @@ export default {
     backToTop: 'Nazad na vrh',
     mainNav: 'Glavna navigacija',
     switchLanguage: 'Promeni jezik',
+    breadcrumb: 'Putanja navigacije',
   },
   home: {
     seriesCount: '{{total}} modela',
