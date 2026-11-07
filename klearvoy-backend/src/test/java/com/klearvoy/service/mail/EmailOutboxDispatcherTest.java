@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.LocalDateTime;
 
@@ -30,8 +29,6 @@ class EmailOutboxDispatcherTest {
     @Mock
     private EmailOutboxRepository repository;
     @Mock
-    private ObjectProvider<SmtpMailNotifier> smtp;
-    @Mock
     private SmtpMailNotifier notifier;
 
     @Test
@@ -49,7 +46,7 @@ class EmailOutboxDispatcherTest {
     void disabled_emptyQueue_doesNotSend() {
         when(repository.countByStatus(EmailOutbox.PENDING)).thenReturn(0L);
         dispatcher(false).dispatch(LocalDateTime.now());
-        verify(smtp, never()).getIfAvailable();
+        verify(notifier, never()).send(any(), any(), any());
     }
 
     @Test
@@ -57,7 +54,6 @@ class EmailOutboxDispatcherTest {
     void send_successThenRetryThenGiveUp() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 7, 8, 0);
         EmailOutbox row = due(now);
-        when(smtp.getIfAvailable()).thenReturn(notifier);
         when(repository.findDue(eq(EmailOutbox.PENDING), eq(now), any())).thenReturn(List.of(row));
         when(repository.save(any(EmailOutbox.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -87,15 +83,34 @@ class EmailOutboxDispatcherTest {
     }
 
     @Test
-    @DisplayName("开关开了却没有发送器时不动队列")
-    void enabledWithoutSender_doesNotClaimRows() {
-        when(smtp.getIfAvailable()).thenReturn(null);
-        dispatcher(true).dispatch(LocalDateTime.now());
-        verify(repository, never()).findDue(any(), any(), any());
+    @DisplayName("后台把开关打开后，下一轮就投递，不用新建调度器")
+    void followsRuntimeEnabledFlag() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 7, 9, 0);
+        MailRuntimeConfig config = config(false);
+        when(repository.countByStatus(EmailOutbox.PENDING)).thenReturn(1L);
+        EmailOutboxDispatcher dispatcher = new EmailOutboxDispatcher(repository, notifier, config);
+        dispatcher.dispatch(now);
+        verify(notifier, never()).send(any(), any(), any());
+
+        config.replace(MailRuntimeConfig.values(true, "noreply@klearvoy.com", "smtp.example.com",
+                587, "", "", true, "", 5, 20));
+        EmailOutbox row = due(now);
+        when(repository.findDue(eq(EmailOutbox.PENDING), eq(now), any())).thenReturn(List.of(row));
+        when(repository.save(any(EmailOutbox.class))).thenAnswer(inv -> inv.getArgument(0));
+        dispatcher.dispatch(now);
+        assertEquals(EmailOutbox.SENT, row.getStatus());
+        verify(notifier).send("buyer@example.com", "subject", "body");
     }
 
     private EmailOutboxDispatcher dispatcher(boolean enabled) {
-        return new EmailOutboxDispatcher(repository, smtp, enabled, 5, 20);
+        return new EmailOutboxDispatcher(repository, notifier, config(enabled));
+    }
+
+    private static MailRuntimeConfig config(boolean enabled) {
+        return new MailRuntimeConfig(
+                MailRuntimeConfig.values(enabled, "noreply@klearvoy.com", "smtp.example.com",
+                        587, "", "", true, "", 5, 20),
+                "", 60_000, 60_000);
     }
 
     private static EmailOutbox due(LocalDateTime now) {

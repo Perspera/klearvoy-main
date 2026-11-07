@@ -594,6 +594,53 @@
         ]
       }
     },
+    "/api/admin/mail/config": {
+      "get": {
+        "operationId": "getMailConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMailConfigResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mail-admin-controller"
+        ]
+      },
+      "put": {
+        "operationId": "updateMailConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseMailConfigResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "mail-admin-controller"
+        ]
+      }
+    },
     "/api/admin/settings": {
       "get": {
         "operationId": "getSettings",
@@ -4392,6 +4439,29 @@
           }
         }
       },
+      "ApiResponseMailConfigResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MailConfigResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
+      },
       "ApiResponseSettingsResponse": {
         "type": "object",
         "properties": {
@@ -5041,6 +5111,108 @@
           "email",
           "password"
         ]
+      },
+      "MailConfigRequest": {
+        "type": "object",
+        "properties": {
+          "adminRecipients": {
+            "type": "string"
+          },
+          "batchSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clearPassword": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "password": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "starttls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "MailConfigResponse": {
+        "type": "object",
+        "properties": {
+          "adminRecipients": {
+            "type": "string"
+          },
+          "batchSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dispatchInitialDelayMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dispatchIntervalMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passwordMasked": {
+            "type": "string"
+          },
+          "passwordSource": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "settingsFile": {
+            "type": "string"
+          },
+          "settingsFileExists": {
+            "type": "boolean"
+          },
+          "settingsFileWritable": {
+            "type": "boolean"
+          },
+          "starttls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
       },
       "LoginResponse": {
         "type": "object",

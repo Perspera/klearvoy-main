@@ -150,7 +150,9 @@ translation:
 
 # OP-127：注册审核邮件。默认关闭。
 # 缺 SMTP 时信留在 email_outbox（PENDING），启动不受影响；配好后调度器补发，不重放已 SENT 的。
-# enabled=true 但 host 或 from 为空 → SmtpMailNotifier 构造失败，应用起不来（loud 优于 silent）。
+# enabled=true 但 host 或 from 为空 → 启动失败（MailSettingsService 在读完配置文件之后检查）。
+# 后台「系统设置 → 邮件」把可热更项写到 settings-file，优先于下面的环境变量。密码不进数据库。
+# 投递间隔仍只认环境变量，改完要重启；配置文件里的同名键会被忽略。
 app:
   mail:
     enabled: ${MAIL_ENABLED:false}
@@ -166,3 +168,4 @@ app:
     dispatch-initial-delay-ms: ${MAIL_DISPATCH_INITIAL_DELAY_MS:60000}
     max-attempts: ${MAIL_MAX_ATTEMPTS:5}
     batch-size: ${MAIL_BATCH_SIZE:20}
+    settings-file: ${MAIL_SETTINGS_FILE:/opt/klearvoy/config/mail.env}
