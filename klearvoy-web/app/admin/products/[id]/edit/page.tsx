@@ -9,6 +9,7 @@ import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import { AdminBanner } from '@/components/admin/AdminListChrome';
 import { adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 import { ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
 
@@ -19,13 +20,15 @@ export default function AdminEditProduct() {
   const numericId = parseInt(productId);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // ⚠️ 保存失败必须与「取不到产品」分开：后者要整页错误态，前者必须**保留表单**。
+  //    此前两者共用 fetchError，任何 409/400/网络错误都会把 ProductForm 卸载，用户改了一半的内容全丢。
+  const [saveError, setSaveError] = useState('');
 
   /**
    * 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
    * 表单初值与已有图片都由取数结果派生——旧写法用两个 state 承接，等于把同一份数据存了两遍。
-   * `fetchError` 同时承载"取不到产品"和"保存失败（含 409）"，与旧写法一致。
    */
-  const { data, loading, error: fetchError, setError: setFetchError } = useAdminFetch(
+  const { data, loading, error: fetchError } = useAdminFetch(
     async () => {
       const response = await apiClient.getAdminProductById(numericId);
       if (!response.success || !response.data) throw new Error(response.message || '获取产品信息失败');
@@ -87,11 +90,11 @@ export default function AdminEditProduct() {
     // 乐观锁（OP-49）：必须回传读取时的版本号。取不到就明确失败，而不是发一个
     // 假的版本号——那只会把"读不到版本"变成后端一句难懂的 409。
     if (!product || product.version === undefined) {
-      setFetchError('未取得该产品的版本号，请刷新页面后重试');
+      setSaveError('未取得该产品的版本号，请刷新页面后重试');
       return;
     }
     setIsSubmitting(true);
-    setFetchError('');
+    setSaveError('');
     try {
       // B11：逐字段显式构造（`...data` 会把本地表单模型原样塞进去），译文经 `toPayload`
       // 折成契约形状；`version` 必须回传（乐观锁，缺了后端 409）。
@@ -128,7 +131,7 @@ export default function AdminEditProduct() {
     } catch (err) {
       // 409 = 期间已被他人改过：把后端文案（"内容已被他人修改，请刷新后重试"）如实显示，
       // 不能笼统报"保存失败"——用户会以为是网络问题而反复重试，每次都覆盖回去。
-      setFetchError(err instanceof Error ? err.message : '保存失败');
+      setSaveError(err instanceof Error ? err.message : '保存失败');
     } finally {
       setIsSubmitting(false);
     }
@@ -189,6 +192,12 @@ export default function AdminEditProduct() {
           </button>
         )}
       />
+
+      {saveError && (
+        <div role="alert">
+          <AdminBanner tone="err" onClose={() => setSaveError('')}>{saveError}</AdminBanner>
+        </div>
+      )}
 
       <ProductForm
         key={product.id} // force remount on product change

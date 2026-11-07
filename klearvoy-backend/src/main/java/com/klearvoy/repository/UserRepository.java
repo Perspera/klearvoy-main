@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -46,6 +47,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findForAdminList(@Param("status") String status,
                                 @Param("kw") String keyword,
                                 Pageable pageable);
+
+    /** KV-20：近 N 个月每月新增注册用户。 */
+    @Query("SELECT function('year', u.createdAt), function('month', u.createdAt), COUNT(u) FROM User u"
+            + " WHERE u.createdAt >= :from"
+            + " GROUP BY function('year', u.createdAt), function('month', u.createdAt)")
+    java.util.List<Object[]> countMonthly(@Param("from") java.time.LocalDateTime from);
 
     /**
      * 待审核用户数（OP-127）：{@code enabled=false} 即"注册后还没被启用"。

@@ -87,8 +87,9 @@ public class CaseController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<CaseResponse>>> getAllCases(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getAll(page, size)));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getAll(page, size, search)));
     }
 
     /**
@@ -99,8 +100,9 @@ public class CaseController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Page<CaseResponse>>> getDeletedCases(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getDeleted(page, size)));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.success("查询成功", caseService.getDeleted(page, size, search)));
     }
 
     @GetMapping("/api/admin/cases/{id}")

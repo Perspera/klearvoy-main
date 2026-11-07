@@ -2,6 +2,7 @@ package com.klearvoy.dto.request;
 
 import com.klearvoy.validation.PublicProductImage;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -49,6 +50,8 @@ public class NewsRequest {
 
     private Boolean featured;
 
+    /** KV-16：公开列表按 sortOrder 升序，负数会排到最前；后台表单已限制 min=0。 */
+    @Min(value = 0, message = "排序不能小于0")
     private Integer sortOrder;
 
     /**

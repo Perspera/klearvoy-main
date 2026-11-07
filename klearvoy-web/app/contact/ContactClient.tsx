@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { CONTACT_LIMITS, ContactFormData, FormErrors, validateForm } from '@/lib/contact-form';
 import { useFormState, fieldClass } from '@/lib/useFormState';
 import AuthField from '@/components/auth/AuthField';
+import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
 import { resolveContactPrefillFromSearch } from '@/lib/contact-prefill';
 import { apiClient } from '@/lib/api';
 import { trackEvent } from '@/lib/analytics';
@@ -179,7 +180,8 @@ const ContactClient: React.FC = () => {
                   <h3 className="text-xl font-semibold text-zinc-900 mb-1">{t('contact.sendMessage')}</h3>
                   <p className="text-sm text-zinc-500 mb-6">{t('contact.replyNotice')}</p>
 
-                  {submitStatus === 'error' && <div className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">{statusMessage || t('contact.errorMessage')}</div>}
+                  {/* KV-07：整次提交失败也要 role="alert"（字段错误已走 AuthField）。 */}
+                  {submitStatus === 'error' && <AuthErrorBanner message={statusMessage || t('contact.errorMessage')} />}
                   {isCustomizeRequest && <div className="mb-6 p-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
 
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -190,7 +192,8 @@ const ContactClient: React.FC = () => {
                       移出视口，效果等价，但保持"方向类一律用逻辑属性"的口径，免得下次全量清扫时
                       被当成漏网的物理类（已实测该任意值负向逻辑类在 Tailwind v4 下确实生成）。
                     */}
-                    <div className="absolute -start-[9999px] top-auto h-px w-px overflow-hidden">
+                    {/* KV-10：蜜罐对读屏隐藏；移出视口 + tabIndex=-1 只挡住了键盘。 */}
+                    <div aria-hidden="true" className="absolute -start-[9999px] top-auto h-px w-px overflow-hidden">
                       <label className="sr-only" htmlFor="website">Website</label>
                       <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" value={formData.website ?? ''} onChange={handleChange} />
                     </div>

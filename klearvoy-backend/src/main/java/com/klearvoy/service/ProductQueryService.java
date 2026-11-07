@@ -62,6 +62,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 
 /**
@@ -563,14 +564,29 @@ public class ProductQueryService {
         List<String> materialCodes = normalizeCodes(filter.getMaterialCodes(), "materialCodes");
         List<String> finishCodes = normalizeCodes(filter.getFinishCodes(), "finishCodes");
         List<String> installCodes = normalizeCodes(filter.getInstallCodes(), "installCodes");
+        String status = scope == ProductSearchScope.ADMIN ? normalizeStatus(filter.getStatus()) : null;
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.searchByMultiFiltersIncludingDrafts(search, filter.getCategoryId(),
                         filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
-                        filter.getSizeMin(), filter.getSizeMax(), pageable)
+                        filter.getSizeMin(), filter.getSizeMax(), status, pageable)
                 : productRepository.searchByMultiFilters(search, filter.getCategoryId(),
                         filter.getStyleId(), filter.getSeriesId(), materialCodes, finishCodes, installCodes,
                         filter.getSizeMin(), filter.getSizeMax(), pageable);
         return toResponsePage(page);
+    }
+
+    /** KV-19：管理端状态筛选白名单；空白 / {@code all} 视为不筛选。发布态引用常量，避免字面量漂移。 */
+    private static final Set<String> ALLOWED_STATUSES =
+            Set.of(Product.STATUS_PUBLISHED, "测试中", "停产");
+
+    private static String normalizeStatus(String status) {
+        if (status == null || status.isBlank() || "all".equals(status)) {
+            return null;
+        }
+        if (!ALLOWED_STATUSES.contains(status)) {
+            throw new BusinessException("状态只允许 正常/测试中/停产");
+        }
+        return status;
     }
 
     /** 原始长度超限即 400。空白关键字在各入口仍按原口径处理（专用查询保留、组合/多维视为没有 search）。 */
@@ -619,6 +635,11 @@ public class ProductQueryService {
      */
     public Page<ProductResponse> getProductsByMaterial(String material, Pageable pageable,
                                                        ProductSearchScope scope) {
+        // KV-21：遗留公开端点也走材质 code 长度上限，避免与主列表的 code 口径分叉。
+        if (material != null && material.length() > ProductQueryLimits.MAX_FILTER_CODE_LENGTH) {
+            throw new BusinessException("材质编码不能超过 "
+                    + ProductQueryLimits.MAX_FILTER_CODE_LENGTH + " 个字符");
+        }
         Page<Product> page = scope == ProductSearchScope.ADMIN
                 ? productRepository.findByMaterial(material, pageable)
                 : productRepository.findPublishedByMaterial(material, pageable);
@@ -680,18 +701,39 @@ public class ProductQueryService {
      * 所以提示必须落在文件里；同时记 WARN 日志供运维观察。要全量就用搜索/分类分次导出。
      */
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category) throws java.io.IOException {
-        exportProductsCsv(outputStream, search, category, out -> { });
+        exportProductsCsv(outputStream, search, category, null, null, out -> { });
     }
 
     public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
                                   CsvResponsePreparer responsePreparer) throws java.io.IOException {
-        // 与列表搜索同一上限、同一文案。按原文长度计，查库和写 BOM/CSV 之前拒绝。
+        exportProductsCsv(outputStream, search, category, null, null, responsePreparer);
+    }
+
+    public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
+                                  Long seriesId, Long categoryId) throws java.io.IOException {
+        exportProductsCsv(outputStream, search, category, seriesId, categoryId, out -> { });
+    }
+
+    /**
+     * 带完整筛选维度的导出：{@code search} / 材质 {@code category} / {@code seriesId} /
+     * {@code categoryId} 可同时生效（AND），与后台列表同一口径。
+     *
+     * <p><b>为什么必须补齐这几个参数</b>：此前只有 search / category，且 {@code search} 非空时
+     * 材质被静默丢弃 —— 运营按「系列 + 关键字」筛选后导出，拿到的文件不含系列过滤，
+     * 而文件本身看不出筛选被忽略（KV-26）。
+     */
+    public void exportProductsCsv(java.io.OutputStream outputStream, String search, String category,
+                                  Long seriesId, Long categoryId,
+                                  CsvResponsePreparer responsePreparer) throws java.io.IOException {
+        // 与列表搜索同一上限（KV-05）：超长关键字在写任何字节之前就 400。
         rejectOversizedKeyword(search);
         String escapedSearch = (search != null && !search.isEmpty()) ? LikePattern.escape(search) : null;
-        boolean byMaterial = escapedSearch == null && category != null && !category.isEmpty() && !category.equals("all");
+        String material = (category == null || category.isEmpty() || "all".equals(category)) ? null : category;
+        Long seriesFilter = (seriesId != null && seriesId > 0) ? seriesId : null;
+        Long categoryFilter = (categoryId != null && categoryId > 0) ? categoryId : null;
 
         // 先执行首块查询：查询失败时调用方还没写过任何字节，响应未提交 → 仍可正常返回 4xx/5xx。
-        Page<Product> firstPage = fetchExportChunk(escapedSearch, byMaterial, category, 0);
+        Page<Product> firstPage = fetchExportChunk(escapedSearch, material, seriesFilter, categoryFilter, 0);
         responsePreparer.prepare(outputStream);
 
         java.io.PrintWriter writer = new java.io.PrintWriter(
@@ -703,24 +745,37 @@ public class ProductQueryService {
         int written = 0;
         long total = 0;
         for (int pageIndex = 0; written < CSV_EXPORT_MAX_ROWS; pageIndex++) {
-            Page<Product> page = pageIndex == 0
-                    ? firstPage
-                    : fetchExportChunk(escapedSearch, byMaterial, category, pageIndex);
-            if (pageIndex == 0) {
-                // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
-                total = page.getTotalElements();
+            List<Product> chunk;
+            Map<Long, Map<String, ProductTranslationResponse>> translations;
+            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations;
+            Map<Long, List<ProductMaterialResponse>> materials;
+            try {
+                Page<Product> page = pageIndex == 0
+                        ? firstPage
+                        : fetchExportChunk(escapedSearch, material, seriesFilter, categoryFilter, pageIndex);
+                if (pageIndex == 0) {
+                    // 首页自带真实总行数（不再单独 count 一次），据此判断是否触顶。
+                    total = page.getTotalElements();
+                }
+                chunk = page.getContent();
+                if (chunk.isEmpty()) {
+                    break;
+                }
+                // 逐块批量取译文：每块一次查询，不会退化成逐行查。
+                translations = loadTranslations(chunk);
+                seriesTranslations = loadSeriesTranslations(chunk);
+                // 材质同样逐块批量取：V22 起 CSV 的材质列来自 product_materials，
+                // 不再读 products.material（该列恒为空串；列仍在，删列草稿未入库）。
+                materials = loadMaterials(chunk.stream().map(Product::getId).toList());
+            } catch (RuntimeException ex) {
+                // KV-34：首块成功后响应头/BOM 已提交，后续块失败改不了状态码。
+                // 与联系导出同口径：把"文件不完整"写进文件里，绝不静默产出看似完整的截断 CSV。
+                log.error("产品 CSV 导出中断：已写出 {} 行，第 {} 页（第 {} 行之后）查询失败",
+                        written, pageIndex + 1, written, ex);
+                writer.printf("# 导出中断：已输出 %d 行，第 %d 行之后的数据缺失%n", written, written);
+                writer.flush();
+                return;
             }
-            List<Product> chunk = page.getContent();
-            if (chunk.isEmpty()) {
-                break;
-            }
-            // 逐块批量取译文：每块一次查询，不会退化成逐行查。
-            Map<Long, Map<String, ProductTranslationResponse>> translations = loadTranslations(chunk);
-            Map<Long, Map<String, SeriesTranslationResponse>> seriesTranslations = loadSeriesTranslations(chunk);
-            // 材质同样逐块批量取：V22 起 CSV 的材质列来自 product_materials，
-            // 不再读 products.material（该列恒为空串；列仍在，删列草稿未入库）。
-            Map<Long, List<ProductMaterialResponse>> materials =
-                    loadMaterials(chunk.stream().map(Product::getId).toList());
             for (Product p : chunk) {
                 if (written >= CSV_EXPORT_MAX_ROWS) {
                     break;
@@ -753,13 +808,17 @@ public class ProductQueryService {
      * （{@link StableSort} 的 javadoc 记了实测）——导出文件出现重复行或漏行，运营是拿它跟
      * 线下表格对账的，所以三条分支统一用 {@link StableSort#descending}。
      */
-    private Page<Product> fetchExportChunk(String escapedSearch, boolean byMaterial, String category, int pageIndex) {
+    private Page<Product> fetchExportChunk(String escapedSearch, String material, Long seriesId,
+                                           Long categoryId, int pageIndex) {
         Pageable pageable = PageRequest.of(pageIndex, CSV_EXPORT_CHUNK, StableSort.descending("createdAt"));
+        // 任一维度存在 → 走多维筛选（管理口径），保证 search / 材质 / 系列 / 类目是 AND。
+        if (material != null || seriesId != null || categoryId != null) {
+            return productRepository.searchByMultiFiltersIncludingDrafts(escapedSearch, categoryId,
+                    null, seriesId, material == null ? null : java.util.List.of(material),
+                    null, null, null, null, null, pageable);
+        }
         if (escapedSearch != null) {
             return productRepository.searchByKeywordIncludingDrafts(escapedSearch, pageable);
-        }
-        if (byMaterial) {
-            return productRepository.findByMaterial(category, pageable);
         }
         return productRepository.findAdminActive(pageable);
     }

@@ -420,6 +420,31 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * KV-41：会话过期（401）的全局信号。API 层只负责广播，清理登录态由 AuthProvider 接住
+ * （AdminRoute 见 isAuthenticated=false 会自动跳 /login）。集中在一处，避免每个页面各写一遍。
+ */
+export const UNAUTHORIZED_EVENT = 'kv:unauthorized';
+
+/** KV-20：仪表盘聚合（总数 + 近 6 个月趋势，全部由服务端 count 得出）。 */
+export interface DashboardMonthPoint {
+  month: string;
+  products: number;
+  contacts: number;
+  users: number;
+}
+
+export interface DashboardSummary {
+  products: number;
+  contacts: number;
+  users: number;
+  series: number;
+  productsThisMonth: number;
+  contactsThisMonth: number;
+  usersThisMonth: number;
+  trend: DashboardMonthPoint[];
+}
+
 class ApiClient {
   private getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {};
@@ -467,6 +492,11 @@ class ApiClient {
       throw new ApiError(this.translateErrorCode('INVALID_RESPONSE'), response.status);
     }
     if (!response.ok) {
+      // KV-41：401 = 会话过期 / 令牌失效。广播给 AuthProvider 清理状态，
+      // 否则长驻标签页只会看到"获取 XX 失败"，必须手动刷新才会被踢回登录页。
+      if (response.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
       const body = (data ?? {}) as { message?: string; description?: string; data?: Record<string, string> };
       // 顺序：i18n 译文 → 后端 description → 原样 message → REQUEST_FAILED 兜底。
       //
@@ -578,17 +608,28 @@ class ApiClient {
     sortDir: string = 'desc',
     seriesId?: number,
     categoryId?: number,
+    status?: string,
   ): Promise<ApiResponse<PageResponse<ProductResponse>>> {
     const params = new URLSearchParams({ page: String(page), size: String(size), sortBy, sortDir });
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
     if (seriesId) params.append('seriesId', String(seriesId));
     if (categoryId) params.append('categoryId', String(categoryId));
+    if (status && status !== 'all') params.append('status', status);
     const response = await this.request(`${API_BASE_URL}/api/products/admin/list?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
     return this.handleResponse<PageResponse<ProductResponse>>(response);
+  }
+
+  /** KV-20：管理端仪表盘聚合。 */
+  async getDashboardSummary(): Promise<ApiResponse<DashboardSummary>> {
+    const response = await this.request(`${API_BASE_URL}/api/admin/dashboard/summary`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DashboardSummary>(response);
   }
 
   /** 管理端：产品详情（返回完整字段） */
@@ -672,11 +713,14 @@ class ApiClient {
     page: number = 0,
     size: number = 20,
     status?: string,
+    search?: string,
   ): Promise<ApiResponse<PageResponse<ContactResponse>>> {
     const base = status
       ? `${API_BASE_URL}/api/contacts/status/${encodeURIComponent(status)}`
       : `${API_BASE_URL}/api/contacts`;
-    const response = await this.request(`${base}?page=${page}&size=${size}`, {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const response = await this.request(`${base}?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -973,10 +1017,13 @@ class ApiClient {
     return this.handleResponse<BatchDeleteResult>(response);
   }
 
-  getExportUrl(search?: string, category?: string): string {
+  getExportUrl(search?: string, category?: string, seriesId?: number, categoryId?: number): string {
     const params = new URLSearchParams();
     if (search) params.append('search', search);
     if (category && category !== 'all') params.append('category', category);
+    // KV-26：导出必须与页面筛选同一口径，否则「按系列/类目筛选后导出」拿到的是别的集合。
+    if (seriesId) params.append('seriesId', String(seriesId));
+    if (categoryId) params.append('categoryId', String(categoryId));
     return `${API_BASE_URL}/api/products/export?${params.toString()}`;
   }
 
@@ -1006,12 +1053,20 @@ class ApiClient {
     return { blob: await response.blob(), filename };
   }
 
-  downloadProductsCsv(search?: string, category?: string): Promise<{ blob: Blob; filename: string }> {
-    return this.downloadFile(this.getExportUrl(search, category), 'products.csv');
+  downloadProductsCsv(search?: string, category?: string, seriesId?: number, categoryId?: number): Promise<{ blob: Blob; filename: string }> {
+    return this.downloadFile(this.getExportUrl(search, category, seriesId, categoryId), 'products.csv');
   }
 
-  downloadContactsCsv(): Promise<{ blob: Blob; filename: string }> {
-    return this.downloadFile(`${API_BASE_URL}/api/contacts/export`, 'contacts.csv');
+  downloadContactsCsv(status?: string): Promise<{ blob: Blob; filename: string }> {
+    // KV-26：导出跟随当前状态标签；'all' / 空值仍导出全量。
+    const params = new URLSearchParams();
+    if (status && status !== 'all') params.append('status', status);
+    // 查询串统一拼在 "?" 之后（与产品导出同一形态）：契约守卫会从源码抽取端点字面量，
+    // 把插值紧贴在路径后面会被抽成一个不存在的假端点（注释里也不要写这种模板）。
+    return this.downloadFile(
+      `${API_BASE_URL}/api/contacts/export?${params.toString()}`,
+      'contacts.csv',
+    );
   }
 
   // ====== 字典管理 ======
@@ -1179,8 +1234,10 @@ class ApiClient {
   //    里的 `version` 本身也是可选的，补成必填只会把一处断言推进每个调用方；而漏传时后端
   //    `VersionGuard` 一律 409 并把原因写在 `message` 里（页面如实显示），失败是响亮的。
 
-  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getCases(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<CaseItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<CaseItem>>(r);
   }
   async createCase(data: Schemas['CaseRequest']): Promise<ApiResponse<CaseItem>> {
@@ -1196,8 +1253,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
   /** 管理端「已删除」列表（`GET /api/admin/cases/deleted`）。 */
-  async getDeletedCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/cases/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getDeletedCases(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<CaseItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/deleted?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<CaseItem>>(r);
   }
   /** 从「已删除」恢复（`POST /api/admin/cases/{id}/restore`）。只清 deletedAt。 */
@@ -1206,8 +1265,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
 
-  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getNews(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<NewsItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/news?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<NewsItem>>(r);
   }
   async createNews(data: Schemas['NewsRequest']): Promise<ApiResponse<NewsItem>> {
@@ -1223,8 +1284,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
   /** 管理端「已删除」列表（`GET /api/admin/news/deleted`）。 */
-  async getDeletedNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/news/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getDeletedNews(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<NewsItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/deleted?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<NewsItem>>(r);
   }
   /** 从「已删除」恢复（`POST /api/admin/news/{id}/restore`）。只清 deletedAt。 */

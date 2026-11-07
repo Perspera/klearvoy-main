@@ -60,18 +60,33 @@ export default function DownloadClient() {
   useFocusTrap(previewDialogRef, previewVideo !== null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchData = async () => {
-      try {
-        const [seriesRes, productsRes] = await Promise.all([apiClient.getSeries(), apiClient.getProducts(0, 1)]);
-        if (seriesRes.success && seriesRes.data) setProductSeries(seriesRes.data);
-        if (productsRes.success && productsRes.data) setProductCount((productsRes.data as { totalElements?: number }).totalElements || 0);
-        setFetchError(false);
-      } catch {
-        // OP-54②：此前 catch {} 完全吞错，系列/产品数拉不到时无任何用户可见反馈
-        setFetchError(true);
+      // KV-47：用 allSettled 而不是 all —— 系列或产品数任一失败时，另一个已成功的结果
+      // 也要落地展示；卸载后丢弃迟到的响应，避免对已卸载组件 setState。
+      const [seriesResult, productsResult] = await Promise.allSettled([
+        apiClient.getSeries(),
+        apiClient.getProducts(0, 1),
+      ]);
+      if (cancelled) return;
+      let failed = false;
+      if (seriesResult.status === 'fulfilled' && seriesResult.value.success && seriesResult.value.data) {
+        setProductSeries(seriesResult.value.data);
+      } else {
+        failed = true;
       }
+      if (productsResult.status === 'fulfilled' && productsResult.value.success && productsResult.value.data) {
+        setProductCount((productsResult.value.data as { totalElements?: number }).totalElements || 0);
+      } else {
+        failed = true;
+      }
+      // OP-54②：此前 catch {} 完全吞错，系列/产品数拉不到时无任何用户可见反馈
+      setFetchError(failed);
     };
     fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Escape 不在 useFocusTrap 里：那个原语只负责焦点循环与归还，关不关闭由各弹层自己决定。
@@ -130,7 +145,7 @@ export default function DownloadClient() {
         <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
           <div className="flex flex-wrap gap-2">
             {filters.map(f => (
-              <button key={f.key} onClick={() => setActiveCategory(f.key)}
+              <button key={f.key} type="button" aria-pressed={activeCategory === f.key} onClick={() => setActiveCategory(f.key)}
                 className={`px-4 py-2 text-sm font-medium rounded-2xl transition-all ${activeCategory === f.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{f.label}</button>
             ))}
           </div>
@@ -261,7 +276,14 @@ export default function DownloadClient() {
       </section>
 
       {/* Modals */}
-      <EmailCaptureModal isOpen={emailCapture !== null} resourceName={emailCapture?.name || ''} downloadUrl={emailCapture?.url || ''} onClose={() => setEmailCapture(null)} />
+      {/* KV-28：按资源地址做 key —— 关闭/换资源都会重挂，避免第二次下载直接沿用上次的成功态。 */}
+      <EmailCaptureModal
+        key={emailCapture?.url ?? 'closed'}
+        isOpen={emailCapture !== null}
+        resourceName={emailCapture?.name || ''}
+        downloadUrl={emailCapture?.url || ''}
+        onClose={() => setEmailCapture(null)}
+      />
       {previewVideo && (
         <div
           ref={previewDialogRef}

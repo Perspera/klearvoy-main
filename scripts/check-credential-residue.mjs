@@ -207,6 +207,14 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     value: 'correct-password',
     reason: 'DisabledAccountLoginIntegrationTest 的集成测试登录口令夹具（不是生产口令）',
   },
+  {
+    value: 'original-pass-1',
+    reason: 'RegisterEmailEnumerationIntegrationTest 的集成测试口令夹具（注册枚举测试，不是生产口令）',
+  },
+  {
+    value: 'attacker-pass-1',
+    reason: 'RegisterEmailEnumerationIntegrationTest 的集成测试口令夹具（注册枚举测试，不是生产口令）',
+  },
 ];
 const CREDENTIAL_VALUE_SET = new Set(CREDENTIAL_VALUE_ALLOWLIST.map((v) => v.value));
 

@@ -68,8 +68,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiResponse<Object>> handleResourceNotFound(
             ResourceNotFoundException ex, HttpServletRequest request) {
+        // KV-15：具体 id / 资源名的英文模板只进日志，响应统一用 ErrorCode 文案。
         log.warn("Resource not found: {} [{} {}]", ex.getMessage(), request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, ex.getMessage(), request);
+        return build(ErrorCode.NOT_FOUND, HttpStatus.NOT_FOUND, request);
     }
 
     /**

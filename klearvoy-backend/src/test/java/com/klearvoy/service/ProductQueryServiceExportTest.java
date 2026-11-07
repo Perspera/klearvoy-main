@@ -199,6 +199,26 @@ class ProductQueryServiceExportTest {
     }
 
     @Test
+    @DisplayName("后续分块失败：文件末尾补「导出中断」，不静默产出缺行 CSV（KV-34）")
+    void chunkFailureWritesInterruptionMarker() throws Exception {
+        when(productRepository.findAdminActive(any(Pageable.class))).thenAnswer(invocation -> {
+            Pageable pageable = invocation.getArgument(0);
+            if (pageable.getPageNumber() == 0) {
+                return new PageImpl<>(products(1, 500), pageable, 1000);
+            }
+            throw new RuntimeException("db down");
+        });
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportProductsCsv(out, null, null);
+
+        String csv = out.toString(UTF_8);
+        assertTrue(csv.contains("# 导出中断：已输出 500 行"), "缺行必须在文件里明说，实际末尾："
+                + lines(csv).get(lines(csv).size() - 1));
+        assertFalse(csv.contains("# 已截断"), "中断与触顶是两种结论，不能混用");
+    }
+
+    @Test
     @DisplayName("首块查询失败：不写字节、不写响应头——异常仍能回传，不产出截断 CSV")
     void queryFailureLeavesResponseUntouched() {
         when(productRepository.findAdminActive(any(Pageable.class)))
@@ -242,6 +262,52 @@ class ProductQueryServiceExportTest {
     }
 
     @Test
+    @DisplayName("搜索 + 材质 + 系列 + 类目同时生效（AND），不再因 search 非空丢弃材质")
+    void combinedFiltersUseMultiFilterQuery() throws Exception {
+        when(productRepository.searchByMultiFiltersIncludingDrafts(
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(products(1, 1), PageRequest.of(0, 500), 1));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        service().exportProductsCsv(out, "柜体", "SS", 7L, 3L);
+
+        org.mockito.Mockito.verify(productRepository).searchByMultiFiltersIncludingDrafts(
+                org.mockito.ArgumentMatchers.eq("柜体"),
+                org.mockito.ArgumentMatchers.eq(3L),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(7L),
+                org.mockito.ArgumentMatchers.eq(List.of("SS")),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull(),
+                any(Pageable.class));
+        assertEquals(2, lines(out.toString(UTF_8)).size(), "表头 + 1 行数据");
+    }
+
+    @Test
+    @DisplayName("搜索关键字超过 200 字：导出在写任何字节之前拒绝（KV-05）")
+    void oversizedSearchRejectedBeforeWriting() {
+        String keyword = "x".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        boolean[] prepared = {false};
+
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                service().exportProductsCsv(out, keyword, null, os -> prepared[0] = true));
+
+        assertTrue(ex.getMessage().contains("搜索关键字"), ex.getMessage());
+        assertTrue(ex.getMessage().contains(String.valueOf(ProductQueryLimits.MAX_SEARCH_LENGTH)),
+                ex.getMessage());
+        assertEquals(0, out.size(), "超长关键字必须在写任何字节之前拒绝");
+        assertFalse(prepared[0], "超长关键字拒绝时不得写响应头/BOM");
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .findAdminActive(any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByKeywordIncludingDrafts(anyString(), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("搜索关键字超过 200 字符：与列表同文案拒绝，且不查库、不写 BOM/CSV")
     void keywordOverLimitRejectedBeforeAnyBytes() {
         String tooLong = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH + 1);
@@ -263,24 +329,28 @@ class ProductQueryServiceExportTest {
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
                 .searchByKeywordIncludingDrafts(anyString(), any(Pageable.class));
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
+                .searchByMultiFiltersIncludingDrafts(
+                        any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class));
+        org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
                 .findByMaterial(anyString(), any(Pageable.class));
         org.mockito.Mockito.verify(productRepository, org.mockito.Mockito.never())
                 .findAdminActive(any(Pageable.class));
     }
 
     @Test
-    @DisplayName("搜索关键字刚好 200 字符仍导出")
-    void keywordAtLimitStillExports() throws Exception {
-        String keyword = "k".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
-        when(productRepository.searchByKeywordIncludingDrafts(anyString(), any(Pageable.class)))
+    @DisplayName("搜索关键字恰好 200 字仍可导出")
+    void searchAtLimitAccepted() throws Exception {
+        String keyword = "x".repeat(ProductQueryLimits.MAX_SEARCH_LENGTH);
+        when(productRepository.searchByKeywordIncludingDrafts(
+                org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(products(1, 1), PageRequest.of(0, 500), 1));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         service().exportProductsCsv(out, keyword, null);
 
-        org.mockito.Mockito.verify(productRepository)
-                .searchByKeywordIncludingDrafts(org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class));
-        assertEquals(2, lines(out.toString(UTF_8)).size());
+        org.mockito.Mockito.verify(productRepository).searchByKeywordIncludingDrafts(
+                org.mockito.ArgumentMatchers.eq(keyword), any(Pageable.class));
+        assertEquals(2, lines(out.toString(UTF_8)).size(), "表头 + 1 行数据");
     }
 
     @Test

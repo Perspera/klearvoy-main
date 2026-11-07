@@ -99,7 +99,7 @@ describe('询盘列表分页', () => {
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
     await waitFor(() => expect(screen.getByText('李四')).toBeDefined());
 
-    expect(getContactsMock).toHaveBeenLastCalledWith(1, 20);
+    expect(getContactsMock).toHaveBeenLastCalledWith(1, 20, undefined, undefined);
   });
 });
 
@@ -211,6 +211,23 @@ describe('联系弹窗里的保存和删除失败', () => {
 
     await waitFor(() => expect(screen.getByText('导出失败')).toBeDefined());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    // KV-03：页面横幅现在带 role=alert，读屏会在失败时被打断。
+    expect(screen.getByRole('alert').textContent).toContain('导出失败');
+  });
+});
+
+describe('询盘搜索（KV-17）', () => {
+  it('输入停 300ms 后按 trim 的关键词发请求，搜索框上限 255', async () => {
+    render(<AdminContacts />);
+    await waitFor(() => expect(screen.getByText('张三')).toBeDefined());
+
+    const input = screen.getByRole('searchbox', { name: '搜索联系记录' }) as HTMLInputElement;
+    expect(input.maxLength).toBe(255);
+    fireEvent.change(input, { target: { value: '  张三  ' } });
+
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await waitFor(() => expect(
+      getContactsMock.mock.calls.some(call => call[0] === 0 && call[3] === '张三'),
+    ).toBe(true));
   });
 });
