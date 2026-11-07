@@ -64,6 +64,7 @@ describe('操作日志中文名与页脚', () => {
     expect(cells.getByText('表面处理')).toBeTruthy();
     expect(cells.getByText('机翻配置')).toBeTruthy();
     expect(screen.getByText('第 1–20 条，共 25 条')).toBeTruthy();
+    expect(document.querySelector('.admin-count')?.textContent).toBe('25');
 
     const actions = screen.getByRole('combobox', { name: '动作' });
     const types = screen.getByRole('combobox', { name: '目标类型' });
