@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { apiClient, type ProductResponse } from '@/lib/api';
@@ -12,13 +12,13 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
-import { adminDangerText, adminErrorStyle, adminSuccessStyle } from '@/lib/admin-theme';
+import { AdminBanner } from '@/components/admin/AdminListChrome';
+import { adminDangerText, adminErrorStyle } from '@/lib/admin-theme';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 40] as const;
-/** 状态计数一次最多拉这么多，对齐接口单页上限。超过 500 仍不是全库，不把本页数量说成全库。 */
-const STATUS_SAMPLE = 500;
+/** 状态计数与列表共用同一组其他筛选，size=1 只取 totalElements。 */
 const PRESS_MS = 450;
 
 const STATUS_PUBLISHED = '正常';
@@ -49,19 +49,6 @@ function isControlTarget(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('a,button,input,label,select,textarea');
 }
 
-function countByStatus(rows: ProductResponse[]) {
-  const counts = {
-    [STATUS_PUBLISHED]: 0,
-    [STATUS_TESTING]: 0,
-    [STATUS_RETIRED]: 0,
-  };
-  for (const row of rows) {
-    const key = canonicalStatus(row.status);
-    if (key === STATUS_PUBLISHED || key === STATUS_TESTING || key === STATUS_RETIRED) counts[key] += 1;
-  }
-  return counts;
-}
-
 export default function AdminProducts() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -85,12 +72,13 @@ export default function AdminProducts() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [page, setPage] = useState(0);
-  const [clientPage, setClientPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(10);
   const { message: successMsg, show: showMsg } = useFlashMessage();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showPurgeConfirm, setShowPurgeConfirm] = useState<number | null>(null);
+  const [purgeError, setPurgeError] = useState('');
   const [materials, setMaterials] = useState<{ code: string; name: string }[]>([]);
   const [seriesOptions, setSeriesOptions] = useState<{ id: number; label: string }[]>([]);
   const [categoryOptions, setCategoryOptions] = useState<{ id: number; label: string }[]>([]);
@@ -114,7 +102,9 @@ export default function AdminProducts() {
       if (event.key !== 'Escape') return;
       setShowBatchConfirm(false);
       setShowDeleteConfirm(null);
+      setDeleteError('');
       setShowPurgeConfirm(null);
+      setPurgeError('');
       setImagePreview(null);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -127,6 +117,9 @@ export default function AdminProducts() {
   }, [confirmOrPreviewOpen]);
   const { sortBy, sortDir } = resolveProductSort(sortValue);
 
+  // KV-19：状态筛选走服务端。指标按钮与高级筛选最终都归一到同一个 status 值。
+  const activeStatus = showDeleted ? '' : metric !== 'all' ? metric : filterStatus.size > 0 ? Array.from(filterStatus)[0]! : '';
+
   const loadFailure = showDeleted ? '获取回收站失败' : '获取产品列表失败';
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
@@ -134,7 +127,7 @@ export default function AdminProducts() {
         ? await apiClient.getDeletedProducts(page, pageSize)
         : await apiClient.getAdminProducts(
           page, pageSize, searchTerm || undefined, selectedCategory, sortBy, sortDir,
-          seriesId || undefined, categoryId || undefined,
+          seriesId || undefined, categoryId || undefined, activeStatus || undefined,
         );
       if (!response.success || !response.data) throw new Error(response.message || loadFailure);
       const pageData = response.data;
@@ -145,22 +138,25 @@ export default function AdminProducts() {
         totalElements: pageData.totalElements ?? 0,
       };
     },
-    [page, pageSize, searchTerm, selectedCategory, sortBy, sortDir, showDeleted, seriesId, categoryId],
+    [page, pageSize, searchTerm, selectedCategory, sortBy, sortDir, showDeleted, seriesId, categoryId, activeStatus],
     loadFailure,
   );
 
-  // 状态没有单独的列表参数。计数另拉一页（最多 STATUS_SAMPLE），盖得住才当全库。
-  const stats = useAdminFetch(
+  // KV-19：各状态的全局条数。size=1 只取 totalElements；与列表共用同一组其他筛选条件。
+  const { data: statusCounts, reload: reloadStatusCounts } = useAdminFetch(
     async () => {
-      if (showDeleted) return { rows: [] as ProductResponse[], total: 0, complete: true };
-      const response = await apiClient.getAdminProducts(
-        0, STATUS_SAMPLE, searchTerm || undefined, selectedCategory, sortBy, sortDir,
-        seriesId || undefined, categoryId || undefined,
-      );
-      if (!response.success || !response.data) throw new Error(response.message || '获取产品统计失败');
-      const rows = response.data.content ?? [];
-      const total = response.data.totalElements ?? rows.length;
-      return { rows, total, complete: rows.length >= total };
+      if (showDeleted) return null;
+      const [all, published, testing, retired] = await Promise.all([
+        apiClient.getAdminProducts(0, 1, searchTerm || undefined, selectedCategory, sortBy, sortDir, seriesId || undefined, categoryId || undefined),
+        apiClient.getAdminProducts(0, 1, searchTerm || undefined, selectedCategory, sortBy, sortDir, seriesId || undefined, categoryId || undefined, STATUS_PUBLISHED),
+        apiClient.getAdminProducts(0, 1, searchTerm || undefined, selectedCategory, sortBy, sortDir, seriesId || undefined, categoryId || undefined, STATUS_TESTING),
+        apiClient.getAdminProducts(0, 1, searchTerm || undefined, selectedCategory, sortBy, sortDir, seriesId || undefined, categoryId || undefined, STATUS_RETIRED),
+      ]);
+      const total = (r: { success: boolean; data?: { totalElements?: number }; message?: string }) => {
+        if (!r.success || !r.data) throw new Error(r.message || '获取产品统计失败');
+        return r.data.totalElements ?? 0;
+      };
+      return { all: total(all), [STATUS_PUBLISHED]: total(published), [STATUS_TESTING]: total(testing), [STATUS_RETIRED]: total(retired) };
     },
     [showDeleted, searchTerm, selectedCategory, sortBy, sortDir, seriesId, categoryId],
     '获取产品统计失败',
@@ -171,40 +167,16 @@ export default function AdminProducts() {
   const totalPages = aligned?.totalPages ?? 0;
   const totalElements = aligned?.totalElements ?? 0;
 
-  const statusActive = !showDeleted && (metric !== 'all' || filterStatus.size > 0);
-  const statsReady = !!stats.data?.complete && !showDeleted;
-
-  const matchesStatus = (product: ProductResponse) => {
-    const key = canonicalStatus(product.status);
-    if (metric !== 'all' && key !== metric) return false;
-    if (filterStatus.size > 0 && !filterStatus.has(key)) return false;
-    return true;
-  };
-
-  const clientFiltered = useMemo(() => {
-    if (!statusActive || !stats.data?.complete) return [];
-    return stats.data.rows.filter(product => {
-      const key = canonicalStatus(product.status);
-      if (metric !== 'all' && key !== metric) return false;
-      if (filterStatus.size > 0 && !filterStatus.has(key)) return false;
-      return true;
-    });
-  }, [statusActive, stats.data, metric, filterStatus]);
-
-  const usingClient = statusActive && statsReady;
-  const displayProducts = usingClient
-    ? clientFiltered.slice(clientPage * pageSize, (clientPage + 1) * pageSize)
-    : statusActive
-      ? products.filter(matchesStatus)
-      : products;
-  const pagerTotal = usingClient ? clientFiltered.length : totalElements;
-  const pagerPages = usingClient ? Math.max(1, Math.ceil(clientFiltered.length / pageSize) || 1) : totalPages;
-  const pageIndex = usingClient ? clientPage : page;
+  const statusActive = !showDeleted && activeStatus !== '';
+  const displayProducts = products;
+  const pagerTotal = totalElements;
+  const pagerPages = totalPages;
+  const pageIndex = page;
 
   const offPageCount = Array.from(selectedIds).filter(id => !displayProducts.some(p => p.id === id)).length;
   const showTable = !narrow && view === 'table';
-  const counts = statsReady && stats.data ? countByStatus(stats.data.rows) : null;
-  const countBase = stats.data?.complete ? stats.data.total : totalElements;
+  const counts = statusCounts ?? null;
+  const countBase = statusCounts?.all ?? totalElements;
 
   useEffect(() => {
     apiClient.getMaterials()
@@ -259,10 +231,9 @@ export default function AdminProducts() {
   const resetPaging = () => {
     clearSelection();
     setPage(0);
-    setClientPage(0);
   };
 
-  const refresh = () => { reload(); stats.reload(); };
+  const refresh = () => { reload(); reloadStatusCounts(); };
 
   const applySearch = (value: string) => {
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
@@ -280,8 +251,7 @@ export default function AdminProducts() {
 
   const goToPage = (next: number) => {
     clearSelection();
-    if (usingClient) setClientPage(next);
-    else setPage(next);
+    setPage(next);
   };
 
   const toggleSelect = (id: number) => {
@@ -359,45 +329,54 @@ export default function AdminProducts() {
       const missing = res.data?.missingIds?.length ?? 0;
       clearSelection();
       setPage(0);
-      setClientPage(0);
       refresh();
       invalidateCatalogCache();
       showMsg(missing > 0 ? `${deleted} 个已删除，${missing} 个未找到` : `已将 ${deleted} 个产品移入回收站`);
     } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); }
   };
 
+  const closeDeleteConfirm = () => {
+    setShowDeleteConfirm(null);
+    setDeleteError('');
+  };
+  const closePurgeConfirm = () => {
+    setShowPurgeConfirm(null);
+    setPurgeError('');
+  };
+
   const openDeleted = () => {
     setShowDeleted(true);
     setPage(0);
-    setClientPage(0);
     clearSelection();
-    setShowDeleteConfirm(null);
-    setShowPurgeConfirm(null);
+    closeDeleteConfirm();
+    closePurgeConfirm();
   };
   const closeDeleted = () => {
     setShowDeleted(false);
     setPage(0);
-    setClientPage(0);
     clearSelection();
-    setShowPurgeConfirm(null);
+    closePurgeConfirm();
   };
 
-  // 状态筛选走客户端分页。退页要用当前 pageIndex，否则删掉本页最后一行会停在空页。
+  // 状态筛选走服务端；退页用当前 pageIndex，否则删掉本页最后一行会停在空页。
   const retreatIfLastRow = () => {
     if (displayProducts.length !== 1 || pageIndex <= 0) return;
-    if (usingClient) setClientPage(pageIndex - 1);
-    else setPage(pageIndex - 1);
+    setPage(pageIndex - 1);
   };
 
   const handleDelete = async (id: number) => {
+    setDeleteError('');
     try {
       await apiClient.deleteProduct(id);
-      setShowDeleteConfirm(null);
+      closeDeleteConfirm();
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已移入回收站');
-    } catch { setError('删除产品失败'); }
+    } catch {
+      // 框不关。页面横幅在整屏遮罩后面，焦点出不去，失败只能写在框里，才能再试一次。
+      setDeleteError('删除产品失败');
+    }
   };
   const handleRestore = async (id: number) => {
     try {
@@ -409,14 +388,17 @@ export default function AdminProducts() {
     } catch { setError('恢复产品失败'); }
   };
   const handlePurge = async (id: number) => {
+    setPurgeError('');
     try {
       await apiClient.purgeProduct(id);
-      setShowPurgeConfirm(null);
+      closePurgeConfirm();
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已彻底清除');
-    } catch { setError('彻底清除失败'); }
+    } catch {
+      setPurgeError('彻底清除失败');
+    }
   };
   const handleCopy = async (id: number) => {
     try {
@@ -431,7 +413,11 @@ export default function AdminProducts() {
   /** 导出走 blob 下载：`window.open` 带不上 Bearer 头，ADMIN 端点会 401 且没有任何提示。 */
   const handleExport = async () => {
     try {
-      const { blob, filename } = await apiClient.downloadProductsCsv(searchTerm, selectedCategory);
+      // KV-26：把当前页面的系列 / 类目筛选一并带上；后端按 AND 组合，
+      // 否则「筛选后导出」拿到的集合与页面看到的不一致。
+      const { blob, filename } = await apiClient.downloadProductsCsv(
+        searchTerm, selectedCategory, seriesId || undefined, categoryId || undefined,
+      );
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
@@ -487,7 +473,7 @@ export default function AdminProducts() {
       return (
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => handleRestore(product.id!)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
-          <button type="button" onClick={() => setShowPurgeConfirm(product.id!)} className="admin-btn-ghost cursor-pointer text-xs" style={{ color: 'var(--danger)' }}>彻底清除</button>
+          <button type="button" onClick={() => { setPurgeError(''); setShowPurgeConfirm(product.id!); }} className="admin-btn-ghost cursor-pointer text-xs" style={{ color: 'var(--danger)' }}>彻底清除</button>
         </div>
       );
     }
@@ -495,7 +481,7 @@ export default function AdminProducts() {
       <div className="flex items-center justify-end">
         <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
         <Link href={`/admin/products/${product.id}/edit`} className="admin-icon-btn" aria-label="编辑"><Pencil size={16} /></Link>
-        <button type="button" title="删除" onClick={() => setShowDeleteConfirm(product.id!)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
     );
   };
@@ -516,19 +502,11 @@ export default function AdminProducts() {
   });
 
   const chips: { key: string; label: string; clear: () => void }[] = [];
-  if (metric !== 'all') chips.push({ key: 'metric', label: `指标：${metric}`, clear: () => { setMetric('all'); setClientPage(0); } });
-  filterStatus.forEach(value => chips.push({
-    key: `status:${value}`,
-    label: `状态：${value}`,
-    clear: () => {
-      setFilterStatus(prev => {
-        const next = new Set(prev);
-        next.delete(value);
-        return next;
-      });
-      setClientPage(0);
-    },
-  }));
+  if (metric !== 'all') chips.push({
+    key: 'status',
+    label: `状态：${metric}`,
+    clear: () => { setMetric('all'); setFilterStatus(new Set()); setPage(0); },
+  });
   if (selectedCategory !== 'all') {
     const name = materials.find(item => item.code === selectedCategory)?.name || selectedCategory;
     chips.push({ key: 'material', label: `材质：${name}`, clear: () => { setSelectedCategory('all'); resetPaging(); } });
@@ -549,7 +527,7 @@ export default function AdminProducts() {
       label: '正常',
       icon: <Check size={18} />,
       value: counts ? String(counts[STATUS_PUBLISHED]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_PUBLISHED] / countBase) * 100) : 0}%` : '未完整统计',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_PUBLISHED] / countBase) * 100) : 0}%` : '统计不可用',
       muted: !counts,
     },
     {
@@ -557,7 +535,7 @@ export default function AdminProducts() {
       label: '测试中',
       icon: <Clock size={18} />,
       value: counts ? String(counts[STATUS_TESTING]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_TESTING] / countBase) * 100) : 0}%` : '未完整统计',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_TESTING] / countBase) * 100) : 0}%` : '统计不可用',
       muted: !counts,
     },
     {
@@ -565,7 +543,7 @@ export default function AdminProducts() {
       label: '停产',
       icon: <XMark size={18} />,
       value: counts ? String(counts[STATUS_RETIRED]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_RETIRED] / countBase) * 100) : 0}%` : '未完整统计',
+      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_RETIRED] / countBase) * 100) : 0}%` : '统计不可用',
       muted: !counts,
     },
   ];
@@ -587,13 +565,8 @@ export default function AdminProducts() {
 
   return (
     <div>
-      {successMsg && <div className="mb-3 rounded-2xl p-3 text-sm" style={adminSuccessStyle}>{successMsg}</div>}
-      {error && (
-        <div className="mb-3 flex items-center gap-2 rounded-2xl p-3 text-sm" style={adminErrorStyle}>
-          {error}
-          <button type="button" onClick={() => setError('')} className="ms-auto cursor-pointer text-xs underline">关闭</button>
-        </div>
-      )}
+      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
         eyebrow="产品"
@@ -620,7 +593,12 @@ export default function AdminProducts() {
                 type="button"
                 className="admin-metric cursor-pointer"
                 aria-pressed={metric === item.key}
-                onClick={() => { setMetric(item.key); setClientPage(0); clearSelection(); }}
+                onClick={() => {
+                  setMetric(item.key);
+                  setFilterStatus(item.key === 'all' ? new Set() : new Set([item.key]));
+                  setPage(0);
+                  clearSelection();
+                }}
               >
                 <span className="admin-metric-ico" aria-hidden>{item.icon}</span>
                 <span className="admin-metric-copy">
@@ -703,13 +681,10 @@ export default function AdminProducts() {
                         type="checkbox"
                         checked={filterStatus.has(value)}
                         onChange={() => {
-                          setFilterStatus(prev => {
-                            const next = new Set(prev);
-                            if (next.has(value)) next.delete(value);
-                            else next.add(value);
-                            return next;
-                          });
-                          setClientPage(0);
+                          const next = filterStatus.has(value) ? new Set<string>() : new Set([value]);
+                          setFilterStatus(next);
+                          setMetric(next.size > 0 ? value : 'all');
+                          setPage(0);
                         }}
                       />
                       {value}
@@ -780,8 +755,8 @@ export default function AdminProducts() {
           </div>
         )}
 
-        {statusActive && !statsReady && (
-          <p className="px-3 py-2 text-caption" style={{ color: 'var(--muted)' }}>目录较大或仍在统计，状态筛选先作用于当前页。</p>
+        {statusActive && !counts && (
+          <p className="px-3 py-2 text-caption" style={{ color: 'var(--muted)' }}>状态计数暂时不可用，筛选仍按服务端状态生效。</p>
         )}
 
         <section aria-label="产品列表" onKeyDown={onListKeyDown}>
@@ -929,12 +904,13 @@ export default function AdminProducts() {
       )}
 
       {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowDeleteConfirm(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={closeDeleteConfirm}>
           <div ref={deleteDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-delete-title">
             <h2 id="product-delete-title" className="mb-2 text-lg font-semibold">确认删除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
+            {deleteError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{deleteError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowDeleteConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={closeDeleteConfirm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
             </div>
           </div>
@@ -942,12 +918,13 @@ export default function AdminProducts() {
       )}
 
       {showPurgeConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowPurgeConfirm(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={closePurgeConfirm}>
           <div ref={purgeDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-purge-title">
             <h2 id="product-purge-title" className="mb-2 text-lg font-semibold">彻底清除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
+            {purgeError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{purgeError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowPurgeConfirm(null)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={closePurgeConfirm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="admin-btn-danger cursor-pointer">确认清除</button>
             </div>
           </div>

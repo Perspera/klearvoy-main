@@ -11,6 +11,7 @@ import com.klearvoy.exception.BusinessException;
 import com.klearvoy.exception.OssNotConfiguredException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.FileRepository;
+import com.klearvoy.repository.ProductImageRepository;
 import com.klearvoy.util.AliOssUtil;
 import com.klearvoy.util.FileMagicValidator;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +34,16 @@ import java.util.stream.Collectors;
 public class FileService {
 
     private final FileRepository fileRepository;
+    private final ProductImageRepository productImageRepository;
     private final AliOssUtil aliOssUtil;
     private final OssCleanupService ossCleanupService;
+
+    // 与 ProductService 同一套「本桶对象键」规则（相对键 / 本桶 URL）——
+    // 判断文件是否仍被产品图引用时必须两边收成同一个 key，否则 URL 与相对键会被当成两个对象。
+    @org.springframework.beans.factory.annotation.Value("${aliyun.oss.bucket-name}")
+    private String ossBucketName;
+    @org.springframework.beans.factory.annotation.Value("${aliyun.oss.endpoint}")
+    private String ossEndpoint;
 
     /**
      * 对齐 {@code files.original_name} 的 varchar(500)。按原始字符串计长，不先 trim、
@@ -53,9 +62,6 @@ public class FileService {
 
     /** {@code files.original_name} 是 varchar(500)。浏览器文件框限制不了文件名长度。 */
     private static final int MAX_ORIGINAL_NAME_LENGTH = 500;
-
-    /** {@code files.business_id} 是 varchar(100)。null 与空串允许，不放宽列宽。 */
-    private static final int MAX_BUSINESS_ID_LENGTH = 100;
 
     /**
      * 读取文件头的字节数。16 字节足以覆盖本类登记的全部签名
@@ -76,19 +82,25 @@ public class FileService {
     private static final Set<String> ALLOWED_BUSINESS_TYPES =
             Set.of("avatar", "products", "videos", "document");
 
+    /** 对齐 {@code files.business_type} 的 varchar(50)，避免超长值进 SQL / 回显。 */
+    private static final int MAX_BUSINESS_TYPE_LENGTH = 50;
+
+    /** 对齐 {@code files.business_id} 的 varchar(100)。 */
+    private static final int MAX_BUSINESS_ID_LENGTH = 100;
+
     // OP-35：OSS 上传不再持有 DB 事务——此前 @Transactional 包住整个 putObject（最大 500MB），
     // 大文件上传期间长时间占用 Hikari 连接，3-4 个并发大视频即可拖垮全部 DB 操作。
     // 现在的顺序：先传 OSS（无事务）→ repository.save 自带的单条短事务落库 → 落库失败
     // 立即 deleteQuietly 清理已上传对象（无事务可回滚，须显式兜底防孤儿）。
     public FileResponse uploadFile(MultipartFile file, String businessType, String businessId,
                                    Long uploaderId, String uploaderName, boolean sensitive) {
-        // 超长要在 OSS 写入和落库之前拒绝。否则合法文件会先上传，写 business_id 时
-        // 撞上 varchar(100)，对外只剩笼统的数据冲突。
+        validateFile(file, businessType);
+        validateSensitivity(businessType, sensitive);
+        // KV-04：business_id 是 varchar(100)。超长写入本来就会 400，但会落到「数据冲突」
+        // 的兜底文案；提前拒绝，文案才能说清是哪一项超了。空串维持可空。
         if (businessId != null && businessId.length() > MAX_BUSINESS_ID_LENGTH) {
             throw new BusinessException("业务 ID 不能超过 " + MAX_BUSINESS_ID_LENGTH + " 字");
         }
-        validateFile(file, businessType);
-        validateSensitivity(businessType, sensitive);
 
         String originalName = file.getOriginalFilename();
         String suffix = getFileSuffix(originalName);
@@ -297,6 +309,27 @@ public class FileService {
         FileRecord file = fileRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("文件", "id", id));
 
+        // KV-27：文件库里的图片可能仍被产品图引用（上传产品图会同时建 files 行 + product_images 行）。
+        // 直接删 files 行 + OSS 对象之后，产品详情/列表图会变成死链，且没有任何提示。
+        // 先按与删除相同的对象键规则比对；仍被引用就 400，让操作者先去产品里移除。
+        // KV-44：先按对象键的文件名收窄候选，避免每次删除都把全表 product_images 载入 JVM。
+        String objectKey = ProductService.toPublicBucketObjectKey(file.getFilePath(), ossBucketName, ossEndpoint);
+        if (objectKey != null) {
+            String fileName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
+            List<String> candidatePaths = fileName.isEmpty()
+                    ? productImageRepository.findAllImagePaths()
+                    : productImageRepository.findImagePathsContaining(LikePattern.escape(fileName));
+            long used = 0;
+            for (String path : candidatePaths) {
+                if (objectKey.equals(ProductService.toPublicBucketObjectKey(path, ossBucketName, ossEndpoint))) {
+                    used++;
+                }
+            }
+            if (used > 0) {
+                throw new BusinessException("该文件仍被 " + used + " 张产品图引用，请先在对应产品中移除后再删除");
+            }
+        }
+
         // DB 先行：删除失败则整体回滚且不触碰 OSS；成功则在事务提交后再删 OSS 对象
         try {
             fileRepository.deleteById(id);
@@ -311,6 +344,18 @@ public class FileService {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
         String keyword = normalizeSearch(search);
         boolean hasType = type != null && !type.isBlank() && !type.equals("all");
+
+        // KV-01：type 是 businessType 等值查询，不是 MIME 分组。只接受上传时真正会写入的
+        // 四种业务类型；任意串/超长串不进 SQL。页面下拉已与这组值对齐。
+        if (hasType) {
+            if (type.length() > MAX_BUSINESS_TYPE_LENGTH) {
+                throw new BusinessException("业务类型不能超过 " + MAX_BUSINESS_TYPE_LENGTH + " 个字符");
+            }
+            if (!ALLOWED_BUSINESS_TYPES.contains(type)) {
+                throw new BusinessException("不支持的业务类型: " + type
+                        + "，只允许 " + String.join(", ", ALLOWED_BUSINESS_TYPES));
+            }
+        }
 
         // 搜索下沉到 DB（LIKE 分页查询），避免“先取当前页再内存过滤”导致跨页命中丢失、total 失真
         Page<FileRecord> result;

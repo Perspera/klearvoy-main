@@ -7,6 +7,7 @@ import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { adminTextSecondary } from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import AdminDialog from '@/components/admin/AdminDialog';
 import {
   AdminBanner,
   AdminEmpty,
@@ -18,9 +19,19 @@ import {
 import { InlineError, ListLoading } from '@/components/admin/ListState';
 import { Folder, MagnifyingGlass, Photo, Trash } from '@/components/icons';
 
-const FILE_TYPE_GROUPS: Record<string, string> = {
-  image: '图片', video: '视频', document: '文档',
+/**
+ * 筛选项与后端 businessType 等值查询对齐（KV-01）。
+ * 这里刻意不用 image/video/document——后端按业务类型存 products/avatar/videos/document，
+ * 发 image 只会查到空列表。
+ */
+const BUSINESS_TYPE_GROUPS: Record<string, string> = {
+  products: '产品图', avatar: '头像', videos: '视频', document: '文档',
 };
+
+function businessTypeLabel(type?: string | null): string {
+  if (!type) return '-';
+  return BUSINESS_TYPE_GROUPS[type] ?? type;
+}
 
 function getTypeGroup(mime: string): string {
   if (!mime) return 'other';
@@ -71,6 +82,8 @@ export default function AdminFiles() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [markSensitive, setMarkSensitive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<FileResponse | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const uploadRef = useRef<HTMLInputElement>(null);
 
   // 输入停 300ms 再发请求，新关键词回到第 1 页。每个按键都放进 useAdminFetch
@@ -89,24 +102,42 @@ export default function AdminFiles() {
     async () => {
       const r = await apiClient.getAllFiles(page, 20, debouncedSearch || undefined, typeFilter || undefined);
       if (!r.success || !r.data) throw new Error(r.message || '获取文件列表失败');
-      return { files: r.data.content || [], totalPages: r.data.totalPages || 0 };
+      return {
+        files: r.data.content || [],
+        totalPages: r.data.totalPages || 0,
+        totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
+      };
     },
     [page, debouncedSearch, typeFilter],
     '获取文件列表失败',
   );
   const files = data?.files ?? [];
   const totalPages = data?.totalPages ?? 0;
+  const totalElements = data?.totalElements ?? 0;
 
-  const handleDelete = async (f: FileResponse) => {
-    if (!confirm(`确定删除 ${f.originalName}？`)) return;
+  const openDelete = (f: FileResponse) => {
+    setDeleteError('');
+    setPendingDelete(f);
+  };
+  const closeDelete = () => {
+    setPendingDelete(null);
+    setDeleteError('');
+  };
+
+  const handleDelete = async () => {
+    if (!pendingDelete) return;
     try {
-      await apiClient.deleteFile(f.id);
+      await apiClient.deleteFile(pendingDelete.id);
       showMsg('文件已删除');
+      closeDelete();
       // 删掉当前页最后一条后仍停在本页，就会得到「空列表 + 页码 N」的假空页。
       // 当前页只剩这 1 条且不是第一页时退回上一页（page 变化会触发 refetch）；否则原地刷新。
       if (files.length <= 1 && page > 0) setPage(page - 1);
       else fetchFiles();
-    } catch { setError('删除失败'); }
+    } catch {
+      // KV-11：失败留在确认框内，页面横幅在遮罩后面看不见。
+      setDeleteError('删除失败');
+    }
   };
 
   /**
@@ -121,18 +152,31 @@ export default function AdminFiles() {
       window.open(f.fileUrl, '_blank', 'noopener,noreferrer');
       return;
     }
+    // KV-42：必须先同步开窗再 await —— 预签名慢时用户手势已过期，浏览器会拦截新标签页。
+    // 用 about:blank 占位，拿到 URL 后再导航；opener 置空，保持 noopener 的安全属性。
+    const pendingWindow = window.open('about:blank', '_blank');
+    if (pendingWindow) pendingWindow.opener = null;
     try {
       const r = await apiClient.getFileDownloadUrl(f.id);
       if (r.success && r.data?.url) {
-        window.open(r.data.url, '_blank', 'noopener,noreferrer');
+        if (pendingWindow && !pendingWindow.closed) {
+          pendingWindow.location.href = r.data.url;
+        } else {
+          setError('浏览器拦截了新标签页，请允许本站弹窗后重试');
+          return;
+        }
         if (r.data.presigned) {
           const mins = Math.round((r.data.expiresInSeconds ?? 0) / 60);
           showMsg(`已生成限时下载链接（${mins} 分钟内有效）`, 4000);
         }
       } else {
+        if (pendingWindow && !pendingWindow.closed) pendingWindow.close();
         setError('获取下载链接失败');
       }
-    } catch { setError('获取下载链接失败'); }
+    } catch {
+      if (pendingWindow && !pendingWindow.closed) pendingWindow.close();
+      setError('获取下载链接失败');
+    }
   };
 
   /**
@@ -169,7 +213,7 @@ export default function AdminFiles() {
       <button type="button" onClick={() => handleDownload(f)} className="admin-btn-ghost cursor-pointer text-xs" title={f.sensitive ? '获取限时下载链接' : '下载'}>
         {f.sensitive ? '获取链接' : '下载'}
       </button>
-      <button type="button" onClick={() => handleDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <button type="button" onClick={() => openDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
   );
 
@@ -203,12 +247,12 @@ export default function AdminFiles() {
           </div>
           <select
             className="admin-sort cursor-pointer text-sm"
-            aria-label="文件类型"
+            aria-label="业务类型"
             value={typeFilter}
             onChange={e => { setTypeFilter(e.target.value); setPage(0); }}
           >
             <option value="">全部类型</option>
-            {Object.entries(FILE_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(BUSINESS_TYPE_GROUPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
@@ -250,7 +294,7 @@ export default function AdminFiles() {
                     </td>
                     <td>{f.suffix?.toUpperCase() || '-'}</td>
                     <td>{formatSize(f.fileSize)}</td>
-                    <td>{f.businessType || '-'}</td>
+                    <td>{businessTypeLabel(f.businessType)}</td>
                     <td>{f.uploaderName || '-'}</td>
                     <td style={sm}>{new Date(f.createdAt).toLocaleDateString('zh-CN')}</td>
                     <td>{fileActions(f)}</td>
@@ -267,7 +311,7 @@ export default function AdminFiles() {
                   {preview(f)}
                   <div className="min-w-0">
                     <span className="block truncate font-semibold" title={f.originalName}>{f.originalName}</span>
-                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {f.businessType || '-'} · {f.uploaderName || '-'}</span>
+                    <span className="mt-1 block truncate text-body-sm" style={sm}>{formatSize(f.fileSize)} · {businessTypeLabel(f.businessType)} · {f.uploaderName || '-'}</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-2">
@@ -279,8 +323,24 @@ export default function AdminFiles() {
           </div>
         )}
 
-        <AdminPager page={page} totalPages={totalPages} onPage={setPage} />
+        <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={20} onPage={setPage} />
       </div>
+
+      <AdminDialog
+        open={pendingDelete !== null}
+        title="删除文件"
+        onClose={closeDelete}
+        error={deleteError}
+        footer={
+          <>
+            <button type="button" onClick={closeDelete} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+            <button type="button" onClick={handleDelete} className="admin-btn-danger cursor-pointer text-sm">确认删除</button>
+          </>
+        }>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          确定删除 <span className="font-medium" style={{ color: 'var(--ink)' }}>{pendingDelete?.originalName}</span>？删除后无法从文件库恢复；若仍被产品图引用，后端会拒绝并说明引用数量。
+        </p>
+      </AdminDialog>
     </div>
   );
 }

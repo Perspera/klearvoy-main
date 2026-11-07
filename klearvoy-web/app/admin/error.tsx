@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 
 export default function AdminError({
   error,
@@ -27,7 +28,7 @@ export default function AdminError({
           className="admin-btn-primary cursor-pointer text-sm">
           重试
         </button>
-        <a href="/admin" className="admin-btn-ghost cursor-pointer text-sm">返回仪表盘</a>
+        <Link href="/admin" className="admin-btn-ghost cursor-pointer text-sm">返回仪表盘</Link>
       </div>
     </div>
   );

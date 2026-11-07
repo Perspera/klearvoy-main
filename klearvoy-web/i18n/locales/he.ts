@@ -193,6 +193,7 @@ export default {
     backToTop: 'חזרה לראש הדף',
     mainNav: 'ניווט ראשי',
     switchLanguage: 'החלפת שפה',
+    breadcrumb: 'נתיב ניווט',
   },
   home: {
     seriesCount: '{{total}} דגמים',

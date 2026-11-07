@@ -1,13 +1,17 @@
 package com.klearvoy.service;
 
+import com.klearvoy.entity.InstallationMethod;
 import com.klearvoy.entity.ProductCategory;
 import com.klearvoy.entity.ProductStyle;
 import com.klearvoy.exception.BusinessException;
+import com.klearvoy.repository.InstallationMethodRepository;
+import com.klearvoy.repository.InstallationMethodTranslationRepository;
 import com.klearvoy.repository.ProductCategoryRepository;
 import com.klearvoy.repository.ProductCategoryTranslationRepository;
 import com.klearvoy.repository.ProductRepository;
 import com.klearvoy.repository.ProductStyleRepository;
 import com.klearvoy.repository.ProductStyleTranslationRepository;
+import com.klearvoy.repository.ProductVariantRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +43,9 @@ class TaxonomyDictDeleteGuardTest {
     @Mock private ProductRepository productRepository;
     @Mock private ProductStyleRepository styleRepository;
     @Mock private ProductStyleTranslationRepository styleTranslationRepository;
+    @Mock private InstallationMethodRepository installationMethodRepository;
+    @Mock private InstallationMethodTranslationRepository installationMethodTranslationRepository;
+    @Mock private ProductVariantRepository productVariantRepository;
     @Mock private OperationLogService logService;
 
     private ProductCategoryService categoryService() {
@@ -49,6 +56,12 @@ class TaxonomyDictDeleteGuardTest {
     private ProductStyleService styleService() {
         return new ProductStyleService(styleRepository, styleTranslationRepository,
                 logService, productRepository);
+    }
+
+    private InstallationMethodService installationMethodService() {
+        return new InstallationMethodService(installationMethodRepository,
+                installationMethodTranslationRepository, productRepository,
+                productVariantRepository, logService);
     }
 
     @Test
@@ -77,6 +90,24 @@ class TaxonomyDictDeleteGuardTest {
         assertEquals("风格系列仍被 1 个产品使用，无法删除", ex.getMessage());
         verify(styleTranslationRepository, never()).deleteByStyleId(anyLong());
         verify(styleRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("安装方式仍被产品/变体使用 → 400（没有外键，不拦就会留下孤 code）")
+    void deleteInstallMethodInUse_rejected() {
+        InstallationMethod method = new InstallationMethod();
+        method.setId(11L);
+        method.setCode("SCREW");
+        when(installationMethodRepository.findById(11L)).thenReturn(java.util.Optional.of(method));
+        when(productRepository.countByInstallationMethod("SCREW")).thenReturn(2L);
+        when(productVariantRepository.countByInstallMethodCode("SCREW")).thenReturn(1L);
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> installationMethodService().delete(11L));
+
+        assertEquals("安装方式仍被 3 个产品/规格使用，无法删除", ex.getMessage());
+        verify(installationMethodTranslationRepository, never()).deleteByMethodId(anyLong());
+        verify(installationMethodRepository, never()).deleteById(anyLong());
     }
 
     @Test

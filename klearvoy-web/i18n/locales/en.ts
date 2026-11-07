@@ -189,6 +189,7 @@ export default {
     backToTop: 'Back to top',
     mainNav: 'Main navigation',
     switchLanguage: 'Switch language',
+    breadcrumb: 'Breadcrumb',
   },
   home: {
     seriesCount: '{{total}} models',

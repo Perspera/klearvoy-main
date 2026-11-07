@@ -104,7 +104,11 @@ export function AdminBanner({
   onClose?: () => void;
 }) {
   return (
-    <div className="mb-3 flex items-center gap-2 rounded-2xl p-3 text-sm" style={tone === 'ok' ? adminSuccessStyle : adminErrorStyle}>
+    <div
+      role={tone === 'err' ? 'alert' : 'status'}
+      className="mb-3 flex items-center gap-2 rounded-2xl p-3 text-sm"
+      style={tone === 'ok' ? adminSuccessStyle : adminErrorStyle}
+    >
       <span className="min-w-0 flex-1">{children}</span>
       {onClose ? (
         <button type="button" onClick={onClose} className="cursor-pointer text-xs underline">关闭</button>
