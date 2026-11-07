@@ -38,4 +38,6 @@ public class ProductMultiFilterRequest {
     private List<String> installCodes;
     private BigDecimal sizeMin;
     private BigDecimal sizeMax;
+    /** KV-19：管理端状态筛选（正常 / 测试中 / 停产）；公开端恒为 null。 */
+    private String status;
 }
