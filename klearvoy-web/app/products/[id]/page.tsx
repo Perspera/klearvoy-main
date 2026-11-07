@@ -13,6 +13,19 @@ import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
 
+/**
+ * 路径参数只接受**非零十进制整数**。
+ *
+ * <p>不用 `isNaN(Number(id))`：那会放行 `1.5`、`1e3`、` 1 `、`0x10` 这些形式，它们都会被当成
+ * 有效 id 去请求后端，于是同一产品能在多条不同 URL 上打开（canonical 只指其中一条，等于自造
+ * 重复内容）。与 `app/news/[id]`、`app/cases/[id]` 的 `parseId` 同一口径。
+ */
+function parseId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return id > 0 ? id : null;
+}
+
 async function fetchJson<T>(path: string): Promise<T | null> {
   try {
     const res = await fetchApi(path);
@@ -59,8 +72,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const productId = Number(id);
-  if (isNaN(productId)) return {};
+  const productId = parseId(id);
+  if (productId === null) return {};
 
   const product = await getProduct(productId);
   if (!product) return {};
@@ -97,9 +110,9 @@ export default async function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const productId = Number(id);
+  const productId = parseId(id);
 
-  if (isNaN(productId)) {
+  if (productId === null) {
     notFound();
   }
 
