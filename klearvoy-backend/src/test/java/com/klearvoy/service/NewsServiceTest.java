@@ -213,6 +213,24 @@ class NewsServiceTest {
     }
 
     @Test
+    @DisplayName("标题搜索走已校对 EXISTS 查询；超长 200 拒绝（KV-17）")
+    void getAllSearchUsesReviewedTitleQuery() {
+        NewsEntity entity = news(1L, "DRAFT", null);
+        when(repository.searchByReviewedTitle(eq("铰链"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), PageRequest.of(0, 10), 1));
+        when(translationRepository.findByNewsIdIn(any())).thenReturn(new ArrayList<>());
+
+        Page<NewsResponse> page = service.getAll(0, 10, "铰链");
+
+        assertEquals(1, page.getTotalElements());
+        verify(repository).searchByReviewedTitle(eq("铰链"), any(Pageable.class));
+        verify(repository, never()).findAllByDeletedAtIsNull(any(Pageable.class));
+
+        assertThrows(BusinessException.class, () -> service.getAll(0, 10, "x".repeat(201)));
+        verify(repository, never()).searchByReviewedTitle(eq("x".repeat(201)), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("按 id 取不到时抛 ResourceNotFoundException")
     void getByIdNotFound() {
         when(repository.findById(404L)).thenReturn(Optional.empty());
