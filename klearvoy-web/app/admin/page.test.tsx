@@ -5,15 +5,13 @@ import { cleanup, render, screen } from '@testing-library/react';
 import AdminDashboard from './page';
 
 /**
- * 仪表盘改到纸面上之后，取数口径不能跟着变：
- * 总数用 totalElements，最近产品链到编辑页，趋势文案仍写出抽样上限。
+ * KV-20：仪表盘总数与趋势来自服务端聚合接口；最近列表只拉 5 条。
  */
 
-const { getAdminProductsMock, getSeriesMock, getContactsMock, getUsersMock } = vi.hoisted(() => ({
+const { getDashboardSummaryMock, getAdminProductsMock, getContactsMock } = vi.hoisted(() => ({
+  getDashboardSummaryMock: vi.fn(),
   getAdminProductsMock: vi.fn(),
-  getSeriesMock: vi.fn(),
   getContactsMock: vi.fn(),
-  getUsersMock: vi.fn(),
 }));
 
 vi.mock('next/link', () => ({
@@ -35,10 +33,9 @@ vi.mock('@/lib/api', () => ({
     }
   },
   apiClient: {
+    getDashboardSummary: getDashboardSummaryMock,
     getAdminProducts: getAdminProductsMock,
-    getSeries: getSeriesMock,
     getContacts: getContactsMock,
-    getUsers: getUsersMock,
   },
 }));
 
@@ -48,24 +45,44 @@ function productPage(total: number, content: unknown[]) {
   return { success: true, data: { totalElements: total, content } };
 }
 
+function summary() {
+  const trend = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map((month, i) => ({
+    month,
+    products: i === 5 ? 1 : 0,
+    contacts: i === 5 ? 1 : 0,
+    users: 0,
+  }));
+  return {
+    success: true,
+    data: {
+      products: 5,
+      contacts: 4,
+      users: 8,
+      series: 3,
+      productsThisMonth: 1,
+      contactsThisMonth: 1,
+      usersThisMonth: 0,
+      trend,
+    },
+  };
+}
+
 describe('管理仪表盘', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
   });
 
-  it('用分页总数、本月新增和编辑链接展示本次取数', async () => {
-    getAdminProductsMock
-      .mockResolvedValueOnce(productPage(5, []))
-      .mockResolvedValueOnce(productPage(1, [{
-        id: 9,
-        companyCode: 'KV-9',
-        material: '锌合金',
-        createdAt,
-        translations: { zh: { name: '阻尼铰链' } },
-        seriesTranslations: { zh: { name: '铰链' } },
-      }]));
-    getSeriesMock.mockResolvedValue({ success: true, data: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+  it('用聚合总数、本月新增和最近 5 条展示', async () => {
+    getDashboardSummaryMock.mockResolvedValue(summary());
+    getAdminProductsMock.mockResolvedValue(productPage(5, [{
+      id: 9,
+      companyCode: 'KV-9',
+      material: '锌合金',
+      createdAt,
+      translations: { zh: { name: '阻尼铰链' } },
+      seriesTranslations: { zh: { name: '铰链' } },
+    }]));
     getContactsMock.mockResolvedValue({
       success: true,
       data: {
@@ -73,42 +90,33 @@ describe('管理仪表盘', () => {
         content: [{ name: '王敏', email: 'wang@example.com', company: '甲公司', subject: '询价', createdAt }],
       },
     });
-    getUsersMock.mockResolvedValue({
-      success: true,
-      data: { totalElements: 8, content: [{ createdAt }] },
-    });
 
     render(<AdminDashboard />);
 
     expect(await screen.findByRole('heading', { name: '欢迎回来，林' })).toBeTruthy();
     const metrics = screen.getByLabelText('概览指标');
-    expect(metrics.textContent).toContain('产品总数');
     expect(metrics.textContent).toMatch(/产品总数\s*5/);
-    expect(metrics.textContent).toContain('联系表单');
-    expect(metrics.textContent).toContain('注册用户');
-    expect(metrics.textContent).toContain('产品系列');
-    expect(metrics.textContent).toContain('本月 +1');
     expect(metrics.textContent).toMatch(/产品系列\s*3/);
     expect(metrics.textContent).toMatch(/联系表单\s*4/);
     expect(metrics.textContent).toMatch(/注册用户\s*8/);
+    expect(metrics.textContent).toContain('本月 +1');
 
     const product = screen.getByRole('link', { name: /阻尼铰链/ });
     expect(product.getAttribute('href')).toBe('/admin/products/9/edit');
     expect(screen.getByRole('link', { name: '添加产品' }).getAttribute('href')).toBe('/admin/products/new');
-    expect(screen.getByText(/500 条产品 \/ 200 条联系记录 \/ 500 位用户/)).toBeTruthy();
+    expect(screen.getByText(/总数与近 6 个月新增均由服务端按月统计/)).toBeTruthy();
     expect(screen.getByText('王敏')).toBeTruthy();
-    // KV-13：柱子之外还要有一张可读的数值表。
     expect(screen.getByRole('table', { name: '近 6 个月每月新增数量' })).toBeTruthy();
-    // KV-14：联系没有单条路由，整行回联系列表。
     expect(screen.getByRole('link', { name: /王敏/ }).getAttribute('href')).toBe('/admin/contacts');
+    expect(getAdminProductsMock).toHaveBeenCalledWith(0, 5);
+    expect(getContactsMock).toHaveBeenCalledWith(0, 5);
   });
 
-  it('取数失败时显示破折号和重试，不把失败画成 0', async () => {
+  it('聚合取数失败时显示破折号和重试，不把失败画成 0', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    getAdminProductsMock.mockRejectedValue(new Error('down'));
-    getSeriesMock.mockResolvedValue({ success: false });
-    getContactsMock.mockResolvedValue({ success: false });
-    getUsersMock.mockResolvedValue({ success: false });
+    getDashboardSummaryMock.mockRejectedValue(new Error('down'));
+    getAdminProductsMock.mockResolvedValue(productPage(0, []));
+    getContactsMock.mockResolvedValue({ success: true, data: { totalElements: 0, content: [] } });
 
     render(<AdminDashboard />);
 
