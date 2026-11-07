@@ -187,7 +187,9 @@ const ContactClient: React.FC = () => {
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     {/*
                       OP-50 蜜罐：真实访客看不到它（绝对定位移出视口、tabIndex=-1 不可 Tab 到达），
-                      但批量脚本会把页面上所有 input 一并填上——服务端见其非空即静默丢弃本次提交。
+                      外层 aria-hidden 让读屏读序也不会念出硬编码的 Website。
+                      批量脚本会把页面上所有 input 一并填上——服务端见其非空即静默丢弃本次提交。
+                      诱饵文案不翻译，这里也不加 maxLength：超长 website 仍由服务端返回受理同形体。
                       用 -start-[9999px]（= inset-inline-start）而非物理 -left-[9999px]：两个方向都是
                       移出视口，效果等价，但保持"方向类一律用逻辑属性"的口径，免得下次全量清扫时
                       被当成漏网的物理类（已实测该任意值负向逻辑类在 Tailwind v4 下确实生成）。
