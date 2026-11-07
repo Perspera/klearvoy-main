@@ -569,3 +569,42 @@ describe('管理端产品搜索长度', () => {
     expect(screen.queryByText('获取产品列表失败')).toBeNull();
   });
 });
+
+describe('产品指标与页题计数', () => {
+  function totals(status?: string) {
+    if (status === '正常') return 96;
+    if (status === '测试中') return 18;
+    if (status === '停产') return 14;
+    return 128;
+  }
+
+  it('点状态筛选后「全部」仍是目录合计，页题计数改成当前结果', async () => {
+    getAdminProductsMock.mockImplementation((...args: unknown[]) => {
+      const size = args[1] as number;
+      const status = args[8] as string | undefined;
+      const total = totals(status);
+      return Promise.resolve({
+        success: true,
+        data: {
+          content: size === 1 ? [] : [ACTIVE],
+          totalPages: 1,
+          totalElements: total,
+        },
+      });
+    });
+
+    render(<AdminProducts />);
+    const all = await screen.findByRole('button', { name: /全部产品/ });
+    await waitFor(() => expect(all.textContent).toContain('128'));
+    expect(document.querySelector('.admin-count')?.textContent).toBe('128');
+
+    fireEvent.click(screen.getByRole('button', { name: /^正常/ }));
+
+    await waitFor(() => expect(document.querySelector('.admin-count')?.textContent).toBe('96'));
+    expect(screen.getByRole('button', { name: /全部产品/ }).textContent).toContain('128');
+    expect(screen.getByRole('button', { name: /^正常/ }).textContent).toContain('96');
+    expect(getAdminProductsMock).toHaveBeenCalledWith(
+      0, 10, undefined, 'all', 'createdAt', 'desc', undefined, undefined, '正常',
+    );
+  });
+});

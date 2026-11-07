@@ -229,7 +229,12 @@ export default function AdminFiles() {
       {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={() => { setError(''); fetchFiles(); }} />}
 
-      <AdminPageHead eyebrow="文件" title="文件库" meta="图片、视频和文档。敏感文档只生成限时链接。" />
+      <AdminPageHead
+        eyebrow="文件"
+        title="文件库"
+        count={data ? totalElements : undefined}
+        meta="图片、视频和文档。敏感文档只生成限时链接。"
+      />
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="文件工具条">

@@ -29,7 +29,7 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
-import { Document, MagnifyingGlass, Pencil, Trash } from '@/components/icons';
+import { Document, MagnifyingGlass, Pencil, Photo, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -267,6 +267,7 @@ export default function AdminNews() {
       <AdminPageHead
         eyebrow="新闻"
         title={showDeleted ? '已删除' : '新闻管理'}
+        count={aligned ? totalElements : undefined}
         meta={showDeleted ? '已删除的新闻可以恢复。' : '单击一行打开编辑'}
         actions={showDeleted ? (
           <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>
@@ -332,7 +333,14 @@ export default function AdminNews() {
                         }
                       }}
                     >
-                      <td><span className="block truncate font-semibold">{title}</span></td>
+                      <td>
+                        <span className="flex min-w-0 items-center gap-3">
+                          {n.image
+                            ? <img src={n.image} alt={title || '新闻封面'} className="admin-thumb" />
+                            : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
+                          <span className="block truncate font-semibold">{title}</span>
+                        </span>
+                      </td>
                       <td>{CAT_LABELS[n.category] || n.category}</td>
                       <td>{n.featured ? <AdminPill>精选</AdminPill> : <span style={sm}>-</span>}</td>
                       <td><AdminPill tone={published ? 'on' : 'draft'}>{published ? '已发布' : '草稿'}</AdminPill></td>
@@ -353,7 +361,8 @@ export default function AdminNews() {
               return (
                 <article
                   key={n.id}
-                  className={`admin-list-card${showDeleted ? '' : ' is-openable'}`}
+                  className="admin-product-card"
+                  style={showDeleted ? { cursor: 'default' } : undefined}
                   tabIndex={showDeleted ? undefined : 0}
                   onClick={showDeleted ? undefined : (event) => {
                     if (isAdminControlTarget(event.target)) return;
@@ -367,13 +376,19 @@ export default function AdminNews() {
                     }
                   }}
                 >
-                  <div className="min-w-0">
-                    <span className="block truncate font-semibold">{title || '未命名新闻'}</span>
-                    <span className="mt-1 block truncate text-body-sm" style={sm}>
-                      {CAT_LABELS[n.category] || n.category} · 排序 {n.sortOrder} · {n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}
-                    </span>
+                  <div className="admin-card-media">
+                    {n.image
+                      ? <img src={n.image} alt={title || '新闻封面'} />
+                      : <span className="absolute inset-0 flex items-center justify-center"><Photo size={16} /></span>}
                   </div>
-                  <div className="flex flex-col items-end gap-2">
+                  <div className="admin-card-body">
+                    <span className="truncate font-semibold">{title || '未命名新闻'}</span>
+                    <span className="truncate text-body-sm" style={sm}>
+                      {CAT_LABELS[n.category] || n.category} · 排序 {n.sortOrder}
+                    </span>
+                    <span className="text-body-sm" style={sm}>{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString('zh-CN') : '-'}</span>
+                  </div>
+                  <div className="admin-card-side">
                     <AdminPill tone={published ? 'on' : 'draft'}>{published ? '已发布' : '草稿'}</AdminPill>
                     {n.featured ? <AdminPill>精选</AdminPill> : null}
                     {renderActions(n)}

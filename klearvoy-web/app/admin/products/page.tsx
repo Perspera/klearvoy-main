@@ -177,6 +177,9 @@ export default function AdminProducts() {
   const showTable = !narrow && view === 'table';
   const counts = statusCounts ?? null;
   const countBase = statusCounts?.all ?? totalElements;
+  // 样卡指标是目录分桶，页题计数才是当前结果。状态按钮不能把「全部」缩成这一档的条数。
+  // 计数还没回来、又没按状态筛时，列表总数和「全部」是同一次查询，可以先顶上。
+  const catalogTotal = counts ? counts.all : (activeStatus === '' ? totalElements : null);
 
   useEffect(() => {
     apiClient.getMaterials()
@@ -521,7 +524,14 @@ export default function AdminProducts() {
   }
 
   const metricButtons: { key: string; label: string; icon: React.ReactNode; value: string; hint: string; muted?: boolean }[] = [
-    { key: 'all', label: '全部产品', icon: <Cube size={18} />, value: String(totalElements), hint: '目录合计', muted: true },
+    {
+      key: 'all',
+      label: '全部产品',
+      icon: <Cube size={18} />,
+      value: catalogTotal == null ? '—' : String(catalogTotal),
+      hint: catalogTotal == null ? '统计不可用' : '目录合计',
+      muted: true,
+    },
     {
       key: STATUS_PUBLISHED,
       label: '正常',

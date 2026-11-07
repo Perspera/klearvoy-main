@@ -104,6 +104,7 @@ describe('文件库删除后退页', () => {
     getAllFilesMock.mockResolvedValue(pageOf([first], 1));
     render(<AdminFiles />);
     await screen.findByText('首页文件.pdf');
+    expect(document.querySelector('.admin-count')?.textContent).toBe('1');
     const before = getAllFilesMock.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
     fireEvent.click(screen.getByRole('button', { name: '确认删除' }));

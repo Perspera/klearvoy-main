@@ -265,6 +265,7 @@ export default function AdminCases() {
       <AdminPageHead
         eyebrow="案例"
         title={showDeleted ? '已删除' : '案例管理'}
+        count={aligned ? totalElements : undefined}
         meta={showDeleted ? '已删除的案例可以恢复。' : '单击一行打开编辑'}
         actions={showDeleted ? (
           <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>

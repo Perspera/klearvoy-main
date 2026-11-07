@@ -77,7 +77,12 @@ export default function AdminLogs() {
     <div>
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}
 
-      <AdminPageHead eyebrow="日志" title="操作日志" meta="管理员操作记录。日志只读，没有打开或批量操作。" />
+      <AdminPageHead
+        eyebrow="日志"
+        title="操作日志"
+        count={data ? totalElements : undefined}
+        meta="管理员操作记录。日志只读，没有打开或批量操作。"
+      />
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="日志筛选">
