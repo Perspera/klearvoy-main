@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -266,7 +267,8 @@ class GlobalExceptionHandlerTest {
     @DisplayName("Malformed body → 400 BAD_REQUEST（不回显解析器原文）")
     void messageNotReadableMapsTo400() {
         ResponseEntity<ApiResponse<Object>> resp = handler.handleMessageNotReadable(
-                new HttpMessageNotReadableException("JSON parse error: Unexpected character"), request);
+                new HttpMessageNotReadableException(
+                        "JSON parse error: Unexpected character", (HttpInputMessage) null), request);
 
         assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
         ApiResponse<Object> body = resp.getBody();
@@ -324,7 +326,7 @@ class GlobalExceptionHandlerTest {
     @DisplayName("未映射路径 → 404 NOT_FOUND（此前落兜底 Exception → 500，OP-91）")
     void noResourceFoundMapsTo404() {
         ResponseEntity<ApiResponse<Object>> resp = handler.handleNoResourceFound(
-                new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path"), request);
+                new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path", "/api/definitely-not-a-real-path"), request);
 
         assertEquals(HttpStatus.NOT_FOUND, resp.getStatusCode());
         ApiResponse<Object> body = resp.getBody();
@@ -342,7 +344,7 @@ class GlobalExceptionHandlerTest {
         logger.addAppender(appender);
         try {
             handler.handleNoResourceFound(
-                    new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path"), request);
+                    new NoResourceFoundException(HttpMethod.GET, "/api/definitely-not-a-real-path", "/api/definitely-not-a-real-path"), request);
 
             boolean sawWarn = appender.list.stream().anyMatch(e -> e.getLevel() == Level.WARN);
             boolean sawError = appender.list.stream().anyMatch(e -> e.getLevel() == Level.ERROR);

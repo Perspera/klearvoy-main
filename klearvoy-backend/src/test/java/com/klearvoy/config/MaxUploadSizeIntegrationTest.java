@@ -5,7 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
@@ -29,7 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * 上传/请求体超限必须是 **413 PAYLOAD_TOO_LARGE**，不能落兜底 500。
+ * 上传/请求体超限必须是 **413**，不能落兜底 500。
+ * Spring 7 的客户端按状态码解析，413 对应 {@code HttpStatus.CONTENT_TOO_LARGE}
+ * （handler 仍返回同码的 {@code PAYLOAD_TOO_LARGE}）。
  *
  * <p>此前 {@code MaxUploadSizeExceededException} 没有专门 handler，落到 {@code Exception} 兜底 →
  * **500 + log.error**。后果与 OP-85/OP-91 同构：明明是"你发的东西太大"（客户端错误），
@@ -53,6 +56,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  * 但这是全仓第一个"同库双上下文互清"的隐患——所以本类用独立库名，
  * **别为了"复用上下文缓存"把它改回 {@code klearvoy_cors}**，那正是踩坑的方向。
  */
+@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
         "jwt.secret=test-secret-key-at-least-32-bytes-long-for-hs256!!",
@@ -108,9 +112,10 @@ class MaxUploadSizeIntegrationTest {
 
         ResponseEntity<Map<String, Object>> resp = postMultipart("/api/files/upload", form);
 
-        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, resp.getStatusCode(),
-                "上传超限是客户端问题，必须 4xx。落 500 会被报成'服务器内部错误'，"
-                        + "而 5xx 是告警输入——正常用户传个大文件就灌噪声、淹掉真实的 500。");
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, resp.getStatusCode(),
+                "上传超限是客户端问题，必须 413。落 500 会被报成'服务器内部错误'，"
+                        + "而 5xx 是告警输入——正常用户传个大文件就灌噪声、淹掉真实的 500。"
+                        + "Spring 7 起客户端按状态码解析 413 得到 CONTENT_TOO_LARGE。");
         Map<String, Object> body = resp.getBody();
         assertNotNull(body);
         assertEquals(Boolean.FALSE, body.get("success"));
@@ -133,7 +138,7 @@ class MaxUploadSizeIntegrationTest {
 
         ResponseEntity<Map<String, Object>> resp = postMultipart("/api/files/batch-upload", form);
 
-        assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, resp.getStatusCode(),
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, resp.getStatusCode(),
                 "总请求体超限与单文件超限走同一个 MaxUploadSizeExceededException，应同样 413");
     }
 }
