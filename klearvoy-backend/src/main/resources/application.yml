@@ -9,6 +9,12 @@ server:
   address: ${SERVER_ADDRESS:127.0.0.1}
 
 spring:
+  # Boot 4 默认用 Jackson 3 做 HTTP JSON。登录/注册的邮箱 trim 写在 Jackson 2 的
+  # @JsonDeserialize 上，Jackson 3 不认，带空格的邮箱会在归一化之前被 @Email 打成 400。
+  # jackson2 模块还在，HTTP 继续用它，JSON 形状和校验顺序与 Boot 3 一致。
+  http:
+    converters:
+      preferred-json-mapper: jackson2
   profiles:
     active: dev
   # 本机真实 dev 配置放在仓库 config/application-dev.yml（gitignore，且文件内声明
