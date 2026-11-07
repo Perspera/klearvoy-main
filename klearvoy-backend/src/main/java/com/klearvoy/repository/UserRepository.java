@@ -83,6 +83,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByRoleAndEnabledTrue(String role);
 
     /**
+     * 已启用的指定角色用户（OP-127 审核邮件的默认收件人）。
+     *
+     * <p>与 {@link #countByRoleAndEnabledTrue(String)} 同一口径：{@code enabled} 不是 true
+     * 的管理员登不进来，不该再收到「有人等你审核」的信。
+     */
+    List<User> findByRoleAndEnabledTrue(String role);
+
+    /**
      * 悲观写锁：锁住全部指定角色的用户行（含已禁用的），用于"最后一个可用管理员"不变量。
      *
      * <p><b>为什么需要锁而不是只 COUNT</b>：{@code countByRoleAndEnabledTrue} 是普通读，

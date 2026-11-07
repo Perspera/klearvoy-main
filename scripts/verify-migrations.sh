@@ -8,10 +8,11 @@
 # `@TestPropertySource`：`spring.flyway.enabled=false`），所以迁移 SQL 不在单测里跑
 # —— 真实 MySQL 上"迁移跑得通、且跑完与实体一致"由本脚本补上。
 # 它建全的是 `db/migration/` 里现有的全部脚本（**按目录扫描，不维护版本清单**；
-# 当前 25 个，新增 `V{n}__*.sql` 无需到本文件登记）。
+# 当前 26 个，新增 `V{n}__*.sql` 无需到本文件登记）。
 # 文件头曾经写「只到 V1~V11」、后又写「V1~V24，V25 未纳入」，那是脚本维护时点留下的范围
 # 描述，不是天花板——扫描逻辑本身没有「已知最大版本」这一说。
-# 当前 25 个里的 V25 是 V25__add_contact_version.sql（只给 contacts 加 version）。
+# 当前 26 个里的 V25 是 V25__add_contact_version.sql（只给 contacts 加 version）。
+# V26 是 V26__create_email_outbox.sql（审核邮件队列，新增 1 张表）。
 # 删 products.material / image_path / image_paths 的草稿不在本目录
 # （deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql），
 # 扫描不会把它算进来；不要把它复制进 db/migration/（版本号已与联系人脚本撞车）。
@@ -63,8 +64,9 @@
 #   MIGRATION_DIR          迁移目录（默认仓库内 db/migration）。**指向别处时**会显式把
 #                          `spring.flyway.locations` 切到 `filesystem:<dir>`（变异测试用）。
 #   MIN_MIGRATIONS         防空转下限（默认 24）。**只是下限，不是版本上限**——脚本按目录
-#                          扫描，当前仓库 25 个脚本；扫到的数量低于该值即拒绝通过。
-#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 28：V22 的 operation_logs_archive 计入，该表无 @Entity；V24/V25 均不新增表）。
+#                          扫描，当前仓库 26 个脚本；扫到的数量低于该值即拒绝通过。
+#   EXPECTED_BUSINESS_TABLES  期望业务表数（默认 29：V22 的 operation_logs_archive 计入，该表无 @Entity；
+#                          V26 的 email_outbox 有实体。V24/V25 不新增表）。
 #                          新增表时**请更新**——它红了是在提醒你确认。
 #   APP_START_TIMEOUT      等待应用启动的秒数（默认 150）。
 #   MYSQL_BIN/MYSQL_HOST/MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD  连接参数
@@ -114,7 +116,7 @@ MIGRATION_DIR_IS_OVERRIDE=0
 [ "$MIGRATION_DIR" != "$DEFAULT_MIGRATION_DIR" ] && MIGRATION_DIR_IS_OVERRIDE=1
 
 MIN_MIGRATIONS="${MIN_MIGRATIONS:-24}"
-EXPECTED_BUSINESS_TABLES="${EXPECTED_BUSINESS_TABLES:-28}"
+EXPECTED_BUSINESS_TABLES="${EXPECTED_BUSINESS_TABLES:-29}"
 APP_START_TIMEOUT="${APP_START_TIMEOUT:-150}"
 
 MYSQL_HOST="${MYSQL_HOST:-127.0.0.1}"
