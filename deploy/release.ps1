@@ -686,8 +686,9 @@ function New-WebAssets {
             Write-Warn2 "前端没有 $d/ 目录，跳过"
         }
     }
-    # 远端 sync_web_assets 会把这几个文件 cp 到 web 目录（package.json 决定 next 版本）
-    foreach ($f in @('package.json', 'package-lock.json', 'next.config.ts')) {
+    # 远端 sync_web_assets 会把这几个文件 cp 到 web 目录（package.json 决定 next 版本）。
+    # .npmrc 必须在列：生产目录没有它时，npm ci 读不到 legacy-peer-deps=true。
+    foreach ($f in @('package.json', 'package-lock.json', 'next.config.ts', '.npmrc')) {
         $src = Join-Path $WebDir $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force; Write-Log "  + $f" }
     }

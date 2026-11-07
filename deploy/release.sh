@@ -1065,7 +1065,7 @@ sync_web_assets() {
   fi
   if [[ ! -d "$src" ]]; then
     # 不许再静默 return：tar 与目录都没有时，静态资源本轮就是不上线，必须点名。
-    (( DRY_RUN )) || warn "静态资源 ${src}/ 不存在（也没有 $(basename "$tar")）—— i18n/public/package.json 本次不会同步"
+    (( DRY_RUN )) || warn "静态资源 ${src}/ 不存在（也没有 $(basename "$tar")）—— i18n/public/package.json/.npmrc 本次不会同步"
     return 0
   fi
   log "同步静态资源（i18n/ public/，--delete 清理已删除文件）"
@@ -1081,7 +1081,9 @@ sync_web_assets() {
       [[ -d "${src}/${d}" ]] && run cp -r "${src}/${d}/." "${WEB_DIR}/${d}/"
     done
   fi
-  for f in package.json package-lock.json next.config.ts; do
+  # .npmrc 含 legacy-peer-deps=true。线上 npm ci 只读 WEB_DIR：不同步它，
+  # openapi-typescript@7（peer typescript@^5）会对上根上的 TypeScript 6 而 ERESOLVE。
+  for f in package.json package-lock.json next.config.ts .npmrc; do
     [[ -f "${src}/${f}" ]] && run cp -f "${src}/${f}" "${WEB_DIR}/${f}"
   done
   return 0
@@ -1134,8 +1136,10 @@ deploy_frontend() {
   ensure_web_env
 
   if (( FORCE_NPM_CI )); then
-    step "前端：npm ci --omit=dev"
-    ( cd "$WEB_DIR" && run npm ci --omit=dev --no-audit --no-fund )
+    # 双保险：.npmrc 同步到位后 npm 也会读到 legacy-peer-deps；这里仍显式传旗标，
+    # 避免 .npmrc 漏同步时 TS6 peer 把生产安装挡死（装一半则 node_modules/next 停在旧版）。
+    step "前端：npm ci --omit=dev --legacy-peer-deps"
+    ( cd "$WEB_DIR" && run npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund )
   fi
 
   # 原子换入：旧的 mv 走（O(1)），新的 mv 进来
