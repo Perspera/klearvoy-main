@@ -102,7 +102,9 @@ export default function AdminProducts() {
       if (event.key !== 'Escape') return;
       setShowBatchConfirm(false);
       setShowDeleteConfirm(null);
+      setDeleteError('');
       setShowPurgeConfirm(null);
+      setPurgeError('');
       setImagePreview(null);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -333,18 +335,27 @@ export default function AdminProducts() {
     } catch { setError('批量删除失败'); } finally { setBatchDeleting(false); }
   };
 
+  const closeDeleteConfirm = () => {
+    setShowDeleteConfirm(null);
+    setDeleteError('');
+  };
+  const closePurgeConfirm = () => {
+    setShowPurgeConfirm(null);
+    setPurgeError('');
+  };
+
   const openDeleted = () => {
     setShowDeleted(true);
     setPage(0);
     clearSelection();
-    setShowDeleteConfirm(null);
-    setShowPurgeConfirm(null);
+    closeDeleteConfirm();
+    closePurgeConfirm();
   };
   const closeDeleted = () => {
     setShowDeleted(false);
     setPage(0);
     clearSelection();
-    setShowPurgeConfirm(null);
+    closePurgeConfirm();
   };
 
   // 状态筛选走服务端；退页用当前 pageIndex，否则删掉本页最后一行会停在空页。
@@ -354,15 +365,18 @@ export default function AdminProducts() {
   };
 
   const handleDelete = async (id: number) => {
+    setDeleteError('');
     try {
       await apiClient.deleteProduct(id);
-      setDeleteError('');
-      setShowDeleteConfirm(null);
+      closeDeleteConfirm();
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已移入回收站');
-    } catch { setDeleteError('删除产品失败'); }
+    } catch {
+      // 框不关。页面横幅在整屏遮罩后面，焦点出不去，失败只能写在框里，才能再试一次。
+      setDeleteError('删除产品失败');
+    }
   };
   const handleRestore = async (id: number) => {
     try {
@@ -374,15 +388,17 @@ export default function AdminProducts() {
     } catch { setError('恢复产品失败'); }
   };
   const handlePurge = async (id: number) => {
+    setPurgeError('');
     try {
       await apiClient.purgeProduct(id);
-      setPurgeError('');
-      setShowPurgeConfirm(null);
+      closePurgeConfirm();
       retreatIfLastRow();
       refresh();
       invalidateCatalogCache();
       showMsg('产品已彻底清除');
-    } catch { setPurgeError('彻底清除失败'); }
+    } catch {
+      setPurgeError('彻底清除失败');
+    }
   };
   const handleCopy = async (id: number) => {
     try {
@@ -888,13 +904,13 @@ export default function AdminProducts() {
       )}
 
       {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => { setShowDeleteConfirm(null); setDeleteError(''); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={closeDeleteConfirm}>
           <div ref={deleteDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-delete-title">
             <h2 id="product-delete-title" className="mb-2 text-lg font-semibold">确认删除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>确定要删除这个产品吗？删除后进入回收站，可以恢复。</p>
             {deleteError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{deleteError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setShowDeleteConfirm(null); setDeleteError(''); }} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={closeDeleteConfirm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handleDelete(showDeleteConfirm)} className="admin-btn-danger cursor-pointer">确认删除</button>
             </div>
           </div>
@@ -902,13 +918,13 @@ export default function AdminProducts() {
       )}
 
       {showPurgeConfirm !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => { setShowPurgeConfirm(null); setPurgeError(''); }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={closePurgeConfirm}>
           <div ref={purgeDialogRef} tabIndex={-1} className="admin-paper mx-4 w-full max-w-sm p-5" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="product-purge-title">
             <h2 id="product-purge-title" className="mb-2 text-lg font-semibold">彻底清除</h2>
             <p className="mb-4 text-sm" style={{ color: 'var(--muted)' }}>彻底清除后无法恢复。产品、译文、规格和图片都会被永久删除。</p>
             {purgeError ? <p role="alert" className="mb-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{purgeError}</p> : null}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => { setShowPurgeConfirm(null); setPurgeError(''); }} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={closePurgeConfirm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={() => handlePurge(showPurgeConfirm)} className="admin-btn-danger cursor-pointer">确认清除</button>
             </div>
           </div>
