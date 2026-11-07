@@ -9,9 +9,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,8 +141,12 @@ class MailSettingsServiceTest {
     }
 
     @Test
-    @DisplayName("保存后的文件只有属主可读写")
+    @DisplayName("保存后的文件只有属主可读写（POSIX 环境）")
     void savedFileIsOwnerOnly() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                "非 POSIX 文件系统，跳过权限断言");
+
         Path file = tempDir.resolve("nested/mail.env");
         MailSettingsService service = service(envConfig(), file);
         service.load();
@@ -149,11 +154,9 @@ class MailSettingsServiceTest {
         request.setHost("smtp.env.example");
         service.update(request);
 
-        Set<PosixFilePermission> perms = Files.getPosixFilePermissions(file);
-        assertTrue(perms.contains(PosixFilePermission.OWNER_READ));
-        assertTrue(perms.contains(PosixFilePermission.OWNER_WRITE));
-        assertFalse(perms.contains(PosixFilePermission.GROUP_READ));
-        assertFalse(perms.contains(PosixFilePermission.OTHERS_READ));
+        Set<java.nio.file.attribute.PosixFilePermission> perms = Files.getPosixFilePermissions(file);
+        assertEquals(PosixFilePermissions.fromString("rw-------"), perms,
+                "配置文件必须是 600，否则同机其它用户可读到密码");
     }
 
     private MailSettingsService service(MailRuntimeConfig config, Path file) {
