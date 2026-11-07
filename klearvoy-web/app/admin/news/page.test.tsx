@@ -92,6 +92,31 @@ async function renderList() {
   await waitFor(() => expect(screen.getByText('在售新闻')).toBeDefined());
 }
 
+describe('新闻列表封面与计数', () => {
+  it('表格和卡片用封面，页题计数是当前结果', async () => {
+    getNewsMock.mockResolvedValue(pageOf({ ...ACTIVE, image: '/news/cover.png' }));
+    const view = render(<AdminNews />);
+    const thumb = await waitFor(() => screen.getByRole('img', { name: '在售新闻' }));
+    expect(thumb.getAttribute('src')).toBe('/news/cover.png');
+    expect(document.querySelector('.admin-count')?.textContent).toBe('1');
+
+    fireEvent.click(screen.getByRole('button', { name: '卡片' }));
+    const card = screen.getByRole('img', { name: '在售新闻' });
+    expect(card.getAttribute('src')).toBe('/news/cover.png');
+    expect(card.closest('article')?.className).toContain('admin-product-card');
+
+    view.unmount();
+    getNewsMock.mockResolvedValue(pageOf({
+      ...ACTIVE,
+      image: '/news/blank.png',
+      translations: { zh: { title: '' } },
+    }));
+    render(<AdminNews />);
+    const fallback = await waitFor(() => screen.getByRole('img', { name: '新闻封面' }));
+    expect(fallback.getAttribute('src')).toBe('/news/blank.png');
+  });
+});
+
 describe('新闻已删除', () => {
   it('删除确认说明移入已删除后可以恢复', async () => {
     await renderList();
