@@ -265,7 +265,7 @@ class ProductQueryServiceExportTest {
     @DisplayName("搜索 + 材质 + 系列 + 类目同时生效（AND），不再因 search 非空丢弃材质")
     void combinedFiltersUseMultiFilterQuery() throws Exception {
         when(productRepository.searchByMultiFiltersIncludingDrafts(
-                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
+                any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(products(1, 1), PageRequest.of(0, 500), 1));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -277,6 +277,7 @@ class ProductQueryServiceExportTest {
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.eq(7L),
                 org.mockito.ArgumentMatchers.eq(List.of("SS")),
+                org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.isNull(),
