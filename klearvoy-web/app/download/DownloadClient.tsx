@@ -60,18 +60,33 @@ export default function DownloadClient() {
   useFocusTrap(previewDialogRef, previewVideo !== null);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchData = async () => {
-      try {
-        const [seriesRes, productsRes] = await Promise.all([apiClient.getSeries(), apiClient.getProducts(0, 1)]);
-        if (seriesRes.success && seriesRes.data) setProductSeries(seriesRes.data);
-        if (productsRes.success && productsRes.data) setProductCount((productsRes.data as { totalElements?: number }).totalElements || 0);
-        setFetchError(false);
-      } catch {
-        // OP-54②：此前 catch {} 完全吞错，系列/产品数拉不到时无任何用户可见反馈
-        setFetchError(true);
+      // KV-47：用 allSettled 而不是 all —— 系列或产品数任一失败时，另一个已成功的结果
+      // 也要落地展示；卸载后丢弃迟到的响应，避免对已卸载组件 setState。
+      const [seriesResult, productsResult] = await Promise.allSettled([
+        apiClient.getSeries(),
+        apiClient.getProducts(0, 1),
+      ]);
+      if (cancelled) return;
+      let failed = false;
+      if (seriesResult.status === 'fulfilled' && seriesResult.value.success && seriesResult.value.data) {
+        setProductSeries(seriesResult.value.data);
+      } else {
+        failed = true;
       }
+      if (productsResult.status === 'fulfilled' && productsResult.value.success && productsResult.value.data) {
+        setProductCount((productsResult.value.data as { totalElements?: number }).totalElements || 0);
+      } else {
+        failed = true;
+      }
+      // OP-54②：此前 catch {} 完全吞错，系列/产品数拉不到时无任何用户可见反馈
+      setFetchError(failed);
     };
     fetchData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Escape 不在 useFocusTrap 里：那个原语只负责焦点循环与归还，关不关闭由各弹层自己决定。

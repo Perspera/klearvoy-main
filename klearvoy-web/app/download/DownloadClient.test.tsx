@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DownloadClient from './DownloadClient';
+import { apiClient } from '@/lib/api';
+import type { SeriesItem } from '@/lib/catalog';
 
 /**
  * 下载页视频预览弹层的键盘与命名。
@@ -109,6 +111,20 @@ describe('DownloadClient 视频预览与搜索框', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('auto');
+  });
+
+  it('产品数请求失败不影响已成功的系列入口，同时给出可见提示（KV-47）', async () => {
+    vi.mocked(apiClient.getProducts).mockRejectedValueOnce(new Error('boom'));
+    vi.mocked(apiClient.getSeries).mockResolvedValueOnce({
+      success: true,
+      message: '',
+      data: [{ id: 1, slug: 'one-bar', translations: { en: { name: 'One Bar', reviewStatus: 'reviewed' } } } as SeriesItem],
+    });
+
+    render(<DownloadClient />);
+
+    expect(await screen.findByText('One Bar')).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
   });
 });
 
