@@ -274,6 +274,26 @@
         ]
       }
     },
+    "/api/admin/dashboard/summary": {
+      "get": {
+        "operationId": "summary",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseDashboardSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "dashboard-controller"
+        ]
+      }
+    },
     "/api/admin/logs": {
       "get": {
         "operationId": "getLogs",
@@ -6745,6 +6765,88 @@
         "required": [
           "enabled"
         ]
+      },
+      "DashboardSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "products": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "series": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "productsThisMonth": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contactsThisMonth": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "usersThisMonth": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMonthPoint"
+            }
+          }
+        }
+      },
+      "DashboardMonthPoint": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ApiResponseDashboardSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DashboardSummaryResponse"
+          },
+          "description": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {

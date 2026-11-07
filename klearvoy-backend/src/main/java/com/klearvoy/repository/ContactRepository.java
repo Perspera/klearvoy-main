@@ -30,4 +30,10 @@ public interface ContactRepository extends JpaRepository<Contact, Long> {
     Page<Contact> searchByStatusAndKeyword(@Param("status") String status,
                                            @Param("keyword") String keyword,
                                            Pageable pageable);
+
+    /** KV-20：近 N 个月每月新增联系记录。 */
+    @Query("SELECT function('year', c.createdAt), function('month', c.createdAt), COUNT(c) FROM Contact c"
+            + " WHERE c.createdAt >= :from"
+            + " GROUP BY function('year', c.createdAt), function('month', c.createdAt)")
+    java.util.List<Object[]> countMonthly(@Param("from") java.time.LocalDateTime from);
 }

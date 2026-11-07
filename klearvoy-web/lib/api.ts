@@ -426,6 +426,25 @@ export class ApiError extends Error {
  */
 export const UNAUTHORIZED_EVENT = 'kv:unauthorized';
 
+/** KV-20：仪表盘聚合（总数 + 近 6 个月趋势，全部由服务端 count 得出）。 */
+export interface DashboardMonthPoint {
+  month: string;
+  products: number;
+  contacts: number;
+  users: number;
+}
+
+export interface DashboardSummary {
+  products: number;
+  contacts: number;
+  users: number;
+  series: number;
+  productsThisMonth: number;
+  contactsThisMonth: number;
+  usersThisMonth: number;
+  trend: DashboardMonthPoint[];
+}
+
 class ApiClient {
   private getHeaders(): Record<string, string> {
     const headers: Record<string, string> = {};
@@ -602,6 +621,15 @@ class ApiClient {
       headers: this.getHeaders(),
     });
     return this.handleResponse<PageResponse<ProductResponse>>(response);
+  }
+
+  /** KV-20：管理端仪表盘聚合。 */
+  async getDashboardSummary(): Promise<ApiResponse<DashboardSummary>> {
+    const response = await this.request(`${API_BASE_URL}/api/admin/dashboard/summary`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<DashboardSummary>(response);
   }
 
   /** 管理端：产品详情（返回完整字段） */
