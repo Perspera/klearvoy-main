@@ -39,15 +39,15 @@ public class DashboardService {
         collect(contactRepository.countMonthly(from), byMonth, 1);
         collect(userRepository.countMonthly(from), byMonth, 2);
 
-        List<DashboardSummaryResponse.MonthPoint> trend = new ArrayList<>();
+        List<DashboardSummaryResponse.DashboardMonthPoint> trend = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             YearMonth ym = first.plusMonths(i);
             long[] counts = byMonth.getOrDefault(ym.toString(), new long[3]);
-            trend.add(new DashboardSummaryResponse.MonthPoint(
+            trend.add(new DashboardSummaryResponse.DashboardMonthPoint(
                     ym.toString(), counts[0], counts[1], counts[2]));
         }
 
-        DashboardSummaryResponse.MonthPoint thisMonth = trend.get(trend.size() - 1);
+        DashboardSummaryResponse.DashboardMonthPoint thisMonth = trend.get(trend.size() - 1);
         DashboardSummaryResponse response = new DashboardSummaryResponse();
         response.setProducts(productRepository.countActive());
         response.setContacts(contactRepository.count());
