@@ -155,7 +155,7 @@ class ProductSoftDeleteVisibilityIntegrationTest {
 
     private boolean adminMultiFilterHits(Long seriesId) {
         return productRepository.searchByMultiFiltersIncludingDrafts(
-                        CODE, null, null, seriesId, null, null, null, null, null, PageRequest.of(0, 50))
+                        CODE, null, null, seriesId, null, null, null, null, null, null, PageRequest.of(0, 50))
                 .getContent().stream().anyMatch(p -> CODE.equals(p.getCompanyCode()));
     }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { persistLanguage, resolveLang } from '@/lib/lang';
 import { loadLocale } from '@/i18n/loadLocale';
@@ -126,6 +127,7 @@ interface LanguageSwitcherProps {
 
 const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' }) => {
   const { i18n, t } = useTranslation();
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -179,6 +181,9 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
     i18n.changeLanguage(target);
     // localStorage 给客户端 i18n，cookie 给 SSR（见 lib/lang.ts 的 persistLanguage 注释）
     persistLanguage(target);
+    // KV-30：服务端组件（新闻/案例详情、系列页、首页最新动态）用的是请求里的 cookie。
+    // 只改客户端 i18n 不会让它们重渲染 —— 必须 refresh 一次，否则正文/H1/面包屑停在旧语言。
+    router.refresh();
     setIsOpen(false);
   };
 

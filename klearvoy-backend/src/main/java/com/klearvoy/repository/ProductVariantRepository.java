@@ -24,4 +24,7 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     /** 删除某产品的全部变体（改产品时重建；测试用的 create-drop 不生成 CASCADE，须显式删）。 */
     void deleteByProductId(Long productId);
+
+    /** 变体级安装方式引用数（含软删除产品的变体）。与产品级计数一起构成删除守卫（KV-33）。 */
+    long countByInstallMethodCode(String installMethodCode);
 }

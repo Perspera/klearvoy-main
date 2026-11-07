@@ -88,6 +88,35 @@ describe('ContactClient 表单校验', () => {
     expect(emailInput().getAttribute('aria-describedby')).toBe(alert.id);
   });
 
+  it('接口返回失败 → 整单错误条 role=alert，文案是接口消息', async () => {
+    sendMock.mockResolvedValue({ success: false, message: 'contact.serverDown' });
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('contact.serverDown');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('请求抛错 → 整单错误条 role=alert，文案回落到 contact.errorMessage', async () => {
+    sendMock.mockRejectedValue(new Error('network'));
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('contact.errorMessage');
+  });
+
   it('合法提交 → sendContactForm 被调用一次', async () => {
     sendMock.mockResolvedValue({ success: true, message: '' });
     const user = userEvent.setup();
@@ -174,5 +203,24 @@ describe('ContactClient 表单校验', () => {
 
     expect(screen.getByText('contact.subjectTooLong')).toBeTruthy();
     expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('整次提交失败 → 错误条 role=alert（KV-07）', async () => {
+    sendMock.mockResolvedValue({ success: false, message: '服务不可用' });
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('服务不可用');
+  });
+
+  it('蜜罐字段对无障碍树隐藏（KV-10）', () => {
+    render(<ContactClient />);
+    expect(screen.getByLabelText('Website').closest('[aria-hidden="true"]')).toBeTruthy();
   });
 });

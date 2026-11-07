@@ -21,6 +21,7 @@ import uk from '../i18n/locales/uk';
 
 export interface ServerLabels {
   nav: { home: string; products: string; cases: string; news: string };
+  a11y: { breadcrumb: string };
   productDetail: { home: string; customizationDescription: string };
   about: { title: string; heroSubtitle: string; storyDescription2: string };
   products: { title: string; metaDescription: string };

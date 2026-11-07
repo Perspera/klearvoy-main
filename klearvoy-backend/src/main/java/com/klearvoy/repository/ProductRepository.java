@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -104,6 +105,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @EntityGraph(attributePaths = {"series", "category", "style"})
     @Query("SELECT p FROM Product p WHERE p.deletedAt IS NULL")
     Page<Product> findAdminActive(Pageable pageable);
+
+    /** KV-20：仪表盘总数，只算未软删除的产品。 */
+    @Query("SELECT COUNT(p) FROM Product p WHERE p.deletedAt IS NULL")
+    long countActive();
+
+    /** KV-20：近 N 个月每月新增，按年/月分组（H2 与 MySQL 都支持 YEAR()/MONTH()）。 */
+    @Query("SELECT function('year', p.createdAt), function('month', p.createdAt), COUNT(p) FROM Product p"
+            + " WHERE p.deletedAt IS NULL AND p.createdAt >= :from"
+            + " GROUP BY function('year', p.createdAt), function('month', p.createdAt)")
+    List<Object[]> countMonthlyActive(@Param("from") LocalDateTime from);
 
     /**
      * **回收站**：只看已软删除的记录，按删除时间倒序（最近删的在最前，符合"刚删错了"的使用场景）。
@@ -270,6 +281,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     long countByCategoryId(Long categoryId);
 
     long countByStyleId(Long styleId);
+
+    /**
+     * 产品级安装方式引用数（含软删除行）。安装方式没有外键（V14 只给译文表建了 FK），
+     * 删除字典不会报错、只会让产品里的 code 变成孤值，故删除前必须显式计数（KV-33）。
+     */
+    long countByInstallationMethod(String installationMethod);
 
     /**
      * **管理端口径**（不筛 status）：seriesId 维度单查。公开面请用 {@link #findPublishedBySeriesId}。
@@ -514,6 +531,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "                     WHERE pvSize.product = p"
             + "                       AND (:sizeMin IS NULL OR pvSize.lengthMm >= :sizeMin)"
             + "                       AND (:sizeMax IS NULL OR pvSize.lengthMm <= :sizeMax)))"
+            + "   AND (:status IS NULL OR p.status = :status)"
             + "   AND p.deletedAt IS NULL")
     Page<Product> searchByMultiFiltersIncludingDrafts(@Param("search") String search,
                                                       @Param("categoryId") Long categoryId,
@@ -524,5 +542,6 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
                                                       @Param("installCodes") Collection<String> installCodes,
                                                       @Param("sizeMin") BigDecimal sizeMin,
                                                       @Param("sizeMax") BigDecimal sizeMax,
+                                                      @Param("status") String status,
                                                       Pageable pageable);
 }

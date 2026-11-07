@@ -103,7 +103,7 @@ public class ProductController {
 
         Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category,
                 categoryId, styleId, seriesId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax,
-                ProductSearchScope.PUBLIC);
+                null, ProductSearchScope.PUBLIC);
         hideInternalForPublic(response);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
@@ -214,6 +214,8 @@ public class ProductController {
     public void exportProducts(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long seriesId,
+            @RequestParam(required = false) Long categoryId,
             HttpServletResponse response,
             Authentication authentication) throws IOException {
 
@@ -225,7 +227,8 @@ public class ProductController {
 
         // 响应头与 BOM 由服务层在**首块查询成功之后**回调写入：查库失败时响应尚未提交，
         // 异常仍能转成 4xx/5xx（否则客户端只会拿到一份截断 CSV）。
-        productService.exportProductsCsv(response.getOutputStream(), search, category, out -> {
+        productService.exportProductsCsv(response.getOutputStream(), search, category,
+                seriesId, categoryId, out -> {
             response.setContentType("text/csv; charset=UTF-8");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename=products.csv");
@@ -253,11 +256,12 @@ public class ProductController {
             @RequestParam(required = false) List<String> finishCodes,
             @RequestParam(required = false) List<String> installCodes,
             @RequestParam(required = false) BigDecimal sizeMin,
-            @RequestParam(required = false) BigDecimal sizeMax) {
+            @RequestParam(required = false) BigDecimal sizeMax,
+            @RequestParam(required = false) String status) {
 
         Page<ProductResponse> response = queryProducts(page, size, sortBy, sortDir, search, category,
                 categoryId, styleId, seriesId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax,
-                ProductSearchScope.ADMIN);
+                status, ProductSearchScope.ADMIN);
         return ResponseEntity.ok(ApiResponse.success("查询成功", response));
     }
 
@@ -355,14 +359,14 @@ public class ProductController {
                                                 String search, String category, Long categoryId, Long styleId,
                                                 Long seriesId, List<String> materialCodes, List<String> finishCodes,
                                                 List<String> installCodes, BigDecimal sizeMin, BigDecimal sizeMax,
-                                                ProductSearchScope scope) {
+                                                String status, ProductSearchScope scope) {
         // 排序内联成 stableSort(...)：口径守卫（PaginationSortConventionTest）按字面扫描
         // PageRequest.of 的第三个实参，先赋给局部变量会让"这个分页排序到底稳不稳"需要数据流分析才看得出。
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size),
                 stableSort(sortBy, sortDir));
 
         // 新维度优先：只要出现一个，就走多维查询（EXISTS 子查询，分页留在 DB）。
-        if (hasNewDimensions(categoryId, styleId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax)) {
+        if (hasNewDimensions(categoryId, styleId, materialCodes, finishCodes, installCodes, sizeMin, sizeMax, status)) {
             ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
             filter.setSearch(search);
             filter.setCategoryId(categoryId);
@@ -373,6 +377,7 @@ public class ProductController {
             filter.setInstallCodes(installCodes);
             filter.setSizeMin(sizeMin);
             filter.setSizeMax(sizeMax);
+            filter.setStatus(status);
             return productQueryService.searchProducts(filter, pageable, scope);
         }
 
@@ -401,10 +406,11 @@ public class ProductController {
     /** 是否出现任一"新"维度（非空即算；多值参数只要有一个非空白元素即算）。 */
     private static boolean hasNewDimensions(Long categoryId, Long styleId, List<String> materialCodes,
                                             List<String> finishCodes, List<String> installCodes,
-                                            BigDecimal sizeMin, BigDecimal sizeMax) {
+                                            BigDecimal sizeMin, BigDecimal sizeMax, String status) {
         return categoryId != null || styleId != null
                 || hasValues(materialCodes) || hasValues(finishCodes) || hasValues(installCodes)
-                || sizeMin != null || sizeMax != null;
+                || sizeMin != null || sizeMax != null
+                || (status != null && !status.isBlank() && !"all".equals(status));
     }
 
     private static boolean hasValues(List<String> values) {

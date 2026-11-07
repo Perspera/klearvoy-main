@@ -1200,6 +1200,33 @@ public class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("KV-40：两个 isDefault=true → 400，且旧变体不被删")
+    void updateProduct_multipleDefaultVariantsRejectedBeforeDelete() {
+        Product p = new Product();
+        p.setId(1L);
+        p.setVersion(0L);
+        p.setSeries(stubSeries(5L));
+        when(productRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductVariantRequest a = new ProductVariantRequest();
+        a.setSizeText("A");
+        a.setIsDefault(true);
+        ProductVariantRequest b = new ProductVariantRequest();
+        b.setSizeText("B");
+        b.setIsDefault(true);
+
+        ProductUpdateRequest req = new ProductUpdateRequest();
+        req.setVersion(0L);
+        req.setVariants(List.of(a, b));
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> productService.updateProduct(1L, req));
+        assertTrue(ex.getMessage().contains("默认变体"), "文案要指明原因，实际：" + ex.getMessage());
+        verify(productVariantRepository, never()).deleteByProductId(anyLong());
+    }
+
+    @Test
     @DisplayName("创建产品：variants 缺失 → 400 语义拒绝，且不落任何产品行")
     void createProduct_missingVariantsRejectedBeforeSave() {
         when(productRepository.existsByCompanyCode("ML-NO-VAR")).thenReturn(false);
@@ -1753,6 +1780,29 @@ public class ProductServiceTest {
     }
 
     @Test
+    @DisplayName("KV-19：管理端 status 白名单过滤；非法状态 400 且不查库")
+    void adminStatusFilterPassesWhitelistAndRejectsUnknown() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(productRepository.searchByMultiFiltersIncludingDrafts(
+                null, null, null, null, null, null, null, null, null, "正常", pageable))
+                .thenReturn(emptyPage(pageable));
+        stubDictMaps();
+
+        ProductMultiFilterRequest filter = new ProductMultiFilterRequest();
+        filter.setStatus("正常");
+        productQueryService.searchProducts(filter, pageable, ProductSearchScope.ADMIN);
+
+        verify(productRepository).searchByMultiFiltersIncludingDrafts(
+                null, null, null, null, null, null, null, null, null, "正常", pageable);
+
+        ProductMultiFilterRequest invalid = new ProductMultiFilterRequest();
+        invalid.setStatus("已下架");
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+                productQueryService.searchProducts(invalid, pageable, ProductSearchScope.ADMIN));
+        assertTrue(ex.getMessage().contains("状态只允许"));
+    }
+
+    @Test
     @DisplayName("多值筛选：单个 code 超过 50 字符 → 400，且不查库；刚好 50 个字符仍放行")
     void multiFilter_codeLengthCap() {
         String tooLong = "A".repeat(ProductQueryLimits.MAX_FILTER_CODE_LENGTH + 1);
@@ -1868,6 +1918,7 @@ public class ProductServiceTest {
         verify(productRepository, never()).searchByMultiFiltersIncludingDrafts(
                 nullable(String.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 nullable(Collection.class), nullable(Collection.class), nullable(Collection.class),
-                nullable(BigDecimal.class), nullable(BigDecimal.class), nullable(Pageable.class));
+                nullable(BigDecimal.class), nullable(BigDecimal.class), nullable(String.class),
+                nullable(Pageable.class));
     }
 }

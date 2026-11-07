@@ -198,6 +198,23 @@ class CaseServiceTest {
     }
 
     @Test
+    @DisplayName("标题搜索走已校对 EXISTS 查询；超长 200 拒绝（KV-17）")
+    void getAllSearchUsesReviewedTitleQuery() {
+        when(repository.searchByReviewedTitle(eq("幕墙"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(caseEntity(1L, "DRAFT")), PageRequest.of(0, 10), 1));
+        when(translationRepository.findByCaseIdIn(any())).thenReturn(new ArrayList<>());
+
+        Page<CaseResponse> page = service.getAll(0, 10, "幕墙");
+
+        assertEquals(1, page.getTotalElements());
+        verify(repository).searchByReviewedTitle(eq("幕墙"), any(Pageable.class));
+        verify(repository, never()).findAllByDeletedAtIsNull(any(Pageable.class));
+
+        assertThrows(BusinessException.class, () -> service.getAll(0, 10, "x".repeat(201)));
+        verify(repository, never()).searchByReviewedTitle(eq("x".repeat(201)), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("按 id 取不到时抛 ResourceNotFoundException")
     void getByIdNotFound() {
         when(repository.findById(404L)).thenReturn(Optional.empty());

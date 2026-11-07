@@ -1,6 +1,7 @@
 package com.klearvoy.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -30,7 +31,8 @@ public class TaxonomyDictRequest {
     @Size(max = 50, message = "编码长度不能超过50")
     private String code;
 
-    /** 展示顺序；为 null 表示不改（创建时默认 0）。 */
+    /** 展示顺序；为 null 表示不改（创建时默认 0）。KV-16：负数会排到最前，禁止写入。 */
+    @Min(value = 0, message = "排序不能小于0")
     private Integer sortOrder;
 
     /**

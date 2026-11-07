@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DownloadClient from './DownloadClient';
+import { apiClient } from '@/lib/api';
+import type { SeriesItem } from '@/lib/catalog';
 
 /**
  * 下载页视频预览弹层的键盘与命名。
@@ -110,6 +112,20 @@ describe('DownloadClient 视频预览与搜索框', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.body.style.overflow).toBe('auto');
   });
+
+  it('产品数请求失败不影响已成功的系列入口，同时给出可见提示（KV-47）', async () => {
+    vi.mocked(apiClient.getProducts).mockRejectedValueOnce(new Error('boom'));
+    vi.mocked(apiClient.getSeries).mockResolvedValueOnce({
+      success: true,
+      message: '',
+      data: [{ id: 1, slug: 'one-bar', translations: { en: { name: 'One Bar', reviewStatus: 'reviewed' } } } as SeriesItem],
+    });
+
+    render(<DownloadClient />);
+
+    expect(await screen.findByText('One Bar')).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
 });
 
 describe('下载页视频缩略图播放热区', () => {
@@ -152,5 +168,24 @@ describe('下载页视频缩略图播放热区', () => {
     playHotspot().focus();
     await user.keyboard(' ');
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('下载页分类筛选的可访问状态（KV-09）', () => {
+  afterEach(cleanup);
+
+  it('当前分类 aria-pressed=true，切换后转移，且都是 type=button', async () => {
+    const user = userEvent.setup();
+    render(<DownloadClient />);
+
+    const all = screen.getByRole('button', { name: 'download.categories.all' });
+    const catalog = screen.getByRole('button', { name: 'download.categories.catalog' });
+    expect(all.getAttribute('type')).toBe('button');
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    expect(catalog.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(catalog);
+    expect(catalog.getAttribute('aria-pressed')).toBe('true');
+    expect(all.getAttribute('aria-pressed')).toBe('false');
   });
 });
