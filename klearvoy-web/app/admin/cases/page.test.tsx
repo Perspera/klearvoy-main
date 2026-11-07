@@ -92,6 +92,7 @@ describe('案例列表封面', () => {
     const view = render(<AdminCases />);
     const thumb = await waitFor(() => screen.getByRole('img', { name: '在售案例' }));
     expect(thumb.getAttribute('src')).toBe('/cases/cover.png');
+    expect(document.querySelector('.admin-count')?.textContent).toBe('1');
 
     fireEvent.click(screen.getByRole('button', { name: '卡片' }));
     expect(screen.getByRole('img', { name: '在售案例' }).getAttribute('src')).toBe('/cases/cover.png');
