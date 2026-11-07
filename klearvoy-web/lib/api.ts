@@ -683,11 +683,14 @@ class ApiClient {
     page: number = 0,
     size: number = 20,
     status?: string,
+    search?: string,
   ): Promise<ApiResponse<PageResponse<ContactResponse>>> {
     const base = status
       ? `${API_BASE_URL}/api/contacts/status/${encodeURIComponent(status)}`
       : `${API_BASE_URL}/api/contacts`;
-    const response = await this.request(`${base}?page=${page}&size=${size}`, {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const response = await this.request(`${base}?${params.toString()}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -1201,8 +1204,10 @@ class ApiClient {
   //    里的 `version` 本身也是可选的，补成必填只会把一处断言推进每个调用方；而漏传时后端
   //    `VersionGuard` 一律 409 并把原因写在 `message` 里（页面如实显示），失败是响亮的。
 
-  async getCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/cases?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getCases(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<CaseItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<CaseItem>>(r);
   }
   async createCase(data: Schemas['CaseRequest']): Promise<ApiResponse<CaseItem>> {
@@ -1218,8 +1223,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
   /** 管理端「已删除」列表（`GET /api/admin/cases/deleted`）。 */
-  async getDeletedCases(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<CaseItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/cases/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getDeletedCases(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<CaseItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/cases/deleted?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<CaseItem>>(r);
   }
   /** 从「已删除」恢复（`POST /api/admin/cases/{id}/restore`）。只清 deletedAt。 */
@@ -1228,8 +1235,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
 
-  async getNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/news?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getNews(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<NewsItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/news?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<NewsItem>>(r);
   }
   async createNews(data: Schemas['NewsRequest']): Promise<ApiResponse<NewsItem>> {
@@ -1245,8 +1254,10 @@ class ApiClient {
     return this.handleResponse(r);
   }
   /** 管理端「已删除」列表（`GET /api/admin/news/deleted`）。 */
-  async getDeletedNews(page: number = 0, size: number = 20): Promise<ApiResponse<PageResponse<NewsItem>>> {
-    const r = await this.request(`${API_BASE_URL}/api/admin/news/deleted?page=${page}&size=${size}`, { method: 'GET', headers: this.getHeaders() });
+  async getDeletedNews(page: number = 0, size: number = 20, search?: string): Promise<ApiResponse<PageResponse<NewsItem>>> {
+    const params = new URLSearchParams({ page: String(page), size: String(size) });
+    if (search) params.append('search', search);
+    const r = await this.request(`${API_BASE_URL}/api/admin/news/deleted?${params.toString()}`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse<PageResponse<NewsItem>>(r);
   }
   /** 从「已删除」恢复（`POST /api/admin/news/{id}/restore`）。只清 deletedAt。 */

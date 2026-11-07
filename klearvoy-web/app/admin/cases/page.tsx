@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { apiClient } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
@@ -28,7 +28,7 @@ import {
   type CaseForm,
 } from '@/lib/case-form-mapping';
 import { adminDangerText, adminTextSecondary } from '@/lib/admin-theme';
-import { Pencil, Photo, Trash } from '@/components/icons';
+import { MagnifyingGlass, Pencil, Photo, Trash } from '@/components/icons';
 import type { CaseItem } from '@/lib/contract';
 
 /**
@@ -86,6 +86,8 @@ export default function AdminCases() {
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [view, setView] = useState<AdminListView>('table');
   const [showDeleted, setShowDeleted] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
@@ -99,6 +101,15 @@ export default function AdminCases() {
     setDialogError('');
   };
 
+  // KV-17：输入停 300ms 再搜；关键词变化回到第 1 页。
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   // 取数走 lib/useAdminFetch（OP-12）：effect 里不再直接 setState，也不需要白条 disable。
   // 页码变化即重新取数，并由 hook 丢弃过期响应（旧写法连点翻页时会被慢响应覆盖）。
   // mode 对上当前视图，避免切到「已删除」失败时把在售行画成「恢复」。
@@ -106,8 +117,8 @@ export default function AdminCases() {
   const { data, loading, error, setError, reload } = useAdminFetch(
     async () => {
       const r = showDeleted
-        ? await apiClient.getDeletedCases(page, PAGE_SIZE)
-        : await apiClient.getCases(page, PAGE_SIZE);
+        ? await apiClient.getDeletedCases(page, PAGE_SIZE, debouncedSearch || undefined)
+        : await apiClient.getCases(page, PAGE_SIZE, debouncedSearch || undefined);
       if (!r.success || !r.data) throw new Error(r.message || loadFailure);
       return {
         mode: showDeleted,
@@ -116,7 +127,7 @@ export default function AdminCases() {
         totalElements: r.data.totalElements ?? (r.data.content?.length ?? 0),
       };
     },
-    [page, showDeleted],
+    [page, showDeleted, debouncedSearch],
     loadFailure,
   );
   const aligned = data?.mode === showDeleted ? data : null;
@@ -256,6 +267,18 @@ export default function AdminCases() {
 
       <div className="admin-paper">
         <div className="admin-toolbar" role="toolbar" aria-label="案例工具条">
+          <div className="admin-search">
+            <MagnifyingGlass size={16} />
+            <input
+              className="search"
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              maxLength={200}
+              placeholder="搜索已校对标题..."
+              aria-label="搜索案例标题"
+            />
+          </div>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
@@ -263,8 +286,8 @@ export default function AdminCases() {
         {pending ? <ListLoading rows={6} /> : error && cases.length === 0 ? null : cases.length === 0 ? (
           <AdminEmpty
             icon={<Photo size={20} />}
-            title={showDeleted ? '已删除是空的' : '暂无案例'}
-            hint={showDeleted ? '已删除的案例会出现在这里。' : '点击“新建案例”创建'}
+            title={debouncedSearch ? `没有匹配「${debouncedSearch}」的案例` : showDeleted ? '已删除是空的' : '暂无案例'}
+            hint={debouncedSearch ? '搜索只匹配已校对标题。' : showDeleted ? '已删除的案例会出现在这里。' : '点击“新建案例”创建'}
           />
         ) : showTable ? (
           <div className={`admin-list-table${showDeleted ? '' : ' is-openable'}`}>

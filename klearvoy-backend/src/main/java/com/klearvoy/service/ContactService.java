@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.StableSort;
 import com.klearvoy.dto.request.ContactCreateRequest;
@@ -35,6 +36,19 @@ public class ContactService {
      * {@code REPLIED}）仍要能被列表/详情读出来，不因枚举收窄而变成读不出来。
      */
     public static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "PROCESSING", "COMPLETED");
+
+    /** KV-17：联系列表按姓名/邮箱/公司搜索；最长列是 email/company 的 varchar(255)。 */
+    private static final int MAX_SEARCH_LENGTH = 255;
+
+    private String normalizeSearch(String search) {
+        if (search != null && search.length() > MAX_SEARCH_LENGTH) {
+            throw new BusinessException("搜索关键字不能超过 " + MAX_SEARCH_LENGTH + " 个字符");
+        }
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        return LikePattern.escape(search.toLowerCase(java.util.Locale.ROOT));
+    }
 
     /**
      * 公开提交入口。OP-50：命中蜜罐时静默丢弃——不落库，只记服务端日志，
@@ -81,8 +95,15 @@ public class ContactService {
     }
 
     public Page<ContactResponse> getAllContacts(int page, int size) {
+        return getAllContacts(page, size, null);
+    }
+
+    public Page<ContactResponse> getAllContacts(int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<Contact> contacts = contactRepository.findAll(pageable);
+        String keyword = normalizeSearch(search);
+        Page<Contact> contacts = keyword == null
+                ? contactRepository.findAll(pageable)
+                : contactRepository.searchByKeyword(keyword, pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
 
@@ -129,8 +150,15 @@ public class ContactService {
     }
 
     public Page<ContactResponse> getContactsByStatus(String status, int page, int size) {
+        return getContactsByStatus(status, page, size, null);
+    }
+
+    public Page<ContactResponse> getContactsByStatus(String status, int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<Contact> contacts = contactRepository.findByStatus(status, pageable);
+        String keyword = normalizeSearch(search);
+        Page<Contact> contacts = keyword == null
+                ? contactRepository.findByStatus(status, pageable)
+                : contactRepository.searchByStatusAndKeyword(status, keyword, pageable);
         return contacts.map(ContactResponse::fromEntity);
     }
 
