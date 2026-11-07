@@ -215,6 +215,14 @@ const CREDENTIAL_VALUE_ALLOWLIST = [
     value: 'attacker-pass-1',
     reason: 'RegisterEmailEnumerationIntegrationTest 的集成测试口令夹具（注册枚举测试，不是生产口令）',
   },
+  {
+    value: 'MAIL_PASSWORD',
+    reason: 'MailSettingsService 的 KEY_PASSWORD 常量值是环境变量名，不是口令本身',
+  },
+  {
+    value: 'SuperSecretValue',
+    reason: 'MailSettingsServiceTest 的测试口令夹具（只用于证明响应不回明文，不是生产口令）',
+  },
 ];
 const CREDENTIAL_VALUE_SET = new Set(CREDENTIAL_VALUE_ALLOWLIST.map((v) => v.value));
 
