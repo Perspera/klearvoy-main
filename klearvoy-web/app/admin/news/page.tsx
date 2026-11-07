@@ -6,6 +6,7 @@ import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import AdminDialog from '@/components/admin/AdminDialog';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import {
   AdminBanner,
@@ -86,6 +87,8 @@ export default function AdminNews() {
   const [editing, setEditing] = useState<NewsFormState | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [showForm, setShowForm] = useState(false);
+  // KV-45：未保存关闭改用站内确认弹窗，不再用 window.confirm。
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -164,8 +167,16 @@ export default function AdminNews() {
   /** 关闭表单：改过内容就先确认，避免点遮罩/Esc 把半填的译文静默丢掉。 */
   const closeForm = () => {
     if (saving) return;
-    if (editing && JSON.stringify(editing) !== formSnapshotRef.current
-      && !confirm('有未保存的修改，确定关闭吗？')) return;
+    if (editing && JSON.stringify(editing) !== formSnapshotRef.current) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
+    closeFormNow();
+  };
+
+  /** 确认放弃（或本来就没有改动）后真正关闭。 */
+  const closeFormNow = () => {
+    setConfirmDiscardOpen(false);
     setShowForm(false);
     setDialogError('');
   };
@@ -388,7 +399,7 @@ export default function AdminNews() {
         <p className="text-sm" style={adminTextSecondary}>确定要删除这条新闻吗？删除后移入已删除，可以恢复。</p>
       </AdminDialog>
 
-      {showForm && editing && (
+      {showForm && editing && !confirmDiscardOpen && (
         <AdminDialog
           open
           title={editing.id ? '编辑新闻' : '新建新闻'}
@@ -474,6 +485,16 @@ export default function AdminNews() {
           </div>
         </AdminDialog>
       )}
+
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        title="放弃未保存的修改？"
+        description="关闭后本次填写的内容不会保存。"
+        confirmLabel="放弃修改"
+        danger
+        onConfirm={closeFormNow}
+        onCancel={() => setConfirmDiscardOpen(false)}
+      />
     </div>
   );
 }

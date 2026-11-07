@@ -13,6 +13,7 @@ import { translationEntry, type TranslatableField, type Translations } from '@/l
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
 import { adminDangerText, adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { Globe } from '@/components/icons';
 import { QUERY_GUARD_MAX_SIZE } from '@/lib/public-list-pages';
 
@@ -246,6 +247,10 @@ export default function AdminTranslations() {
   const [savingConfig, setSavingConfig] = useState(false);
   const [testingConfig, setTestingConfig] = useState(false);
   const [configMsg, setConfigMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  // KV-45：清除 key / 强制重译改用站内确认弹窗，不再用 window.confirm。
+  const [confirmAction, setConfirmAction] = useState<
+    { kind: 'clear' } | { kind: 'force'; row: TranslationRow } | null
+  >(null);
 
   const cfg = config.data;
   // 与设置页同一套派生写法：草稿为空时以服务端值为基线，保存成功后清空草稿即回到新基线。
@@ -315,8 +320,12 @@ export default function AdminTranslations() {
   };
 
   /** 清除 key：必须同时关闭启用，否则后端会拒绝（启用状态没 key，重启起不来）。 */
-  const clearKey = async () => {
-    if (!confirm('清除后机翻会立即停用，且必须重新填写 key 才能再次启用。确定清除？')) return;
+  const clearKey = () => {
+    setConfirmAction({ kind: 'clear' });
+  };
+
+  const performClearKey = async () => {
+    setConfirmAction(null);
     setSavingConfig(true);
     setConfigMsg(null);
     try {
@@ -335,7 +344,14 @@ export default function AdminTranslations() {
   };
 
   const runGenerate = async (row: TranslationRow, force: boolean) => {
-    if (force && !confirm(`强制重译会覆盖「${row.label}」已有的草稿译文（已校对的不会动）。确定继续？`)) return;
+    if (force) {
+      setConfirmAction({ kind: 'force', row });
+      return;
+    }
+    await performGenerate(row, false);
+  };
+
+  const performGenerate = async (row: TranslationRow, force: boolean) => {
     setActionError('');
     setGenResult(null);
     setBusy(`gen-${row.id}`);
@@ -659,6 +675,24 @@ export default function AdminTranslations() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={confirmAction?.kind === 'force' ? '强制重译' : '清除机翻 key'}
+        danger
+        description={
+          confirmAction?.kind === 'force'
+            ? `强制重译会覆盖「${confirmAction.row.label}」已有的草稿译文（已校对的不会动）。`
+            : '清除后机翻会立即停用，且必须重新填写 key 才能再次启用。'
+        }
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          if (action?.kind === 'clear') void performClearKey();
+          else if (action?.kind === 'force') void performGenerate(action.row, true);
+        }}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }
