@@ -312,10 +312,15 @@ public class FileService {
         // KV-27：文件库里的图片可能仍被产品图引用（上传产品图会同时建 files 行 + product_images 行）。
         // 直接删 files 行 + OSS 对象之后，产品详情/列表图会变成死链，且没有任何提示。
         // 先按与删除相同的对象键规则比对；仍被引用就 400，让操作者先去产品里移除。
+        // KV-44：先按对象键的文件名收窄候选，避免每次删除都把全表 product_images 载入 JVM。
         String objectKey = ProductService.toPublicBucketObjectKey(file.getFilePath(), ossBucketName, ossEndpoint);
         if (objectKey != null) {
+            String fileName = objectKey.substring(objectKey.lastIndexOf('/') + 1);
+            List<String> candidatePaths = fileName.isEmpty()
+                    ? productImageRepository.findAllImagePaths()
+                    : productImageRepository.findImagePathsContaining(LikePattern.escape(fileName));
             long used = 0;
-            for (String path : productImageRepository.findAllImagePaths()) {
+            for (String path : candidatePaths) {
                 if (objectKey.equals(ProductService.toPublicBucketObjectKey(path, ossBucketName, ossEndpoint))) {
                     used++;
                 }
