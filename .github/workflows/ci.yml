@@ -27,7 +27,7 @@ jobs:
       run:
         working-directory: klearvoy-backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 JDK 21
         uses: actions/setup-java@v6
@@ -65,7 +65,7 @@ jobs:
       run:
         working-directory: klearvoy-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # jsdom 30 依赖 undici 8，undici 8 要求 Node >= 22.19（用到 worker_threads.markAsUncloneable）。
       # Node 20 上 Vitest 会在用例全过后抛 unhandled TypeError，整步变红。
@@ -144,7 +144,7 @@ jobs:
       run:
         working-directory: klearvoy-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 Node 20
         uses: actions/setup-node@v6
@@ -218,7 +218,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 扫描全部历史，防止旧凭据通过新分支回归
           fetch-depth: 0
@@ -241,7 +241,7 @@ jobs:
     name: 文档表格检查 (docs + CODE_WIKI)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 Node 20
         uses: actions/setup-node@v6
@@ -293,7 +293,7 @@ jobs:
     name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 八个静态守卫)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # scripts/verify-migrations.sh 是本 job 之外**唯一**会被执行的 shell 入口：
       # .github/workflows/migration-verify.yml 用它空库建全仓库里的 V1~V25 + `ddl-auto=validate`。
