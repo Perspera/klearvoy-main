@@ -12,6 +12,7 @@ import com.klearvoy.exception.RateLimitException;
 import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.repository.UserRepository;
 import com.klearvoy.security.LoginRateLimiter;
+import com.klearvoy.service.mail.ReviewMailQueue;
 import com.klearvoy.util.JwtUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +43,9 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.*;
 
@@ -64,6 +67,8 @@ public class AuthServiceTest {
     private LoginRateLimiter rateLimiter;
     @Mock
     private SystemSettingService systemSettingService;
+    @Mock
+    private ReviewMailQueue reviewMailQueue;
 
     private AuthService service() {
         return service(false);
@@ -75,7 +80,7 @@ public class AuthServiceTest {
      */
     private AuthService service(boolean cookieSecure) {
         AuthService svc = new AuthService(userRepository, passwordEncoder, jwtUtils,
-                authenticationManager, logService, rateLimiter, systemSettingService);
+                authenticationManager, logService, rateLimiter, systemSettingService, reviewMailQueue);
         try {
             var field = AuthService.class.getDeclaredField("cookieSecure");
             field.setAccessible(true);
@@ -904,6 +909,69 @@ public class AuthServiceTest {
 
         assertEquals(3L, service().getPendingApprovalCount());
         verify(userRepository).countPendingApproval();
+    }
+
+    @Test
+    @DisplayName("OP-127 邮件：待审核的新注册通知管理员，审核关闭则不发")
+    void register_pendingReview_enqueuesAdminMail() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+
+        service().register(registerRequest());
+
+        ArgumentCaptor<User> mailed = ArgumentCaptor.forClass(User.class);
+        verify(reviewMailQueue).enqueuePendingReviewAfterCommit(mailed.capture());
+        assertEquals(1L, mailed.getValue().getId());
+        assertEquals("buyer@example.com", mailed.getValue().getEmail());
+    }
+
+    @Test
+    @DisplayName("OP-127 邮件：审核开关关闭时不入队（用户已经能登录，没有待办）")
+    void register_approvalOff_doesNotEnqueueMail() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(userRepository.save(any(User.class))).thenReturn(savedUser());
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("false");
+
+        service().register(registerRequest());
+
+        verify(reviewMailQueue, never()).enqueuePendingReviewAfterCommit(any());
+    }
+
+    @Test
+    @DisplayName("OP-127 邮件：撞邮箱伪成功不入队（没有新建用户）")
+    void register_duplicateEmail_doesNotEnqueueMail() {
+        when(userRepository.existsByEmail("buyer@example.com")).thenReturn(true);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded");
+        when(systemSettingService.getValue("registration_approval", "true")).thenReturn("true");
+
+        service().register(registerRequest());
+
+        verify(reviewMailQueue, never()).enqueuePendingReviewAfterCommit(any());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("OP-127 邮件：启用与停用各通知用户一次；状态没变则不发")
+    void updateUserStatus_realTransition_enqueuesUserMail() {
+        User pending = savedUser();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(pending));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service().updateUserStatus(1L, true, 2L);
+        verify(reviewMailQueue).enqueueStatusChangeAfterCommit(pending, true);
+
+        User enabled = savedUser();
+        enabled.setEnabled(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(enabled));
+        service().updateUserStatus(1L, false, 2L);
+        verify(reviewMailQueue).enqueueStatusChangeAfterCommit(enabled, false);
+
+        clearInvocations(reviewMailQueue);
+        service().updateUserStatus(1L, false, 2L);
+        verify(reviewMailQueue, never()).enqueueStatusChangeAfterCommit(any(), anyBoolean());
     }
 
     @Test

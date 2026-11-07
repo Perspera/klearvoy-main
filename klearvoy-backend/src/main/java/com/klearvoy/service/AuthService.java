@@ -19,6 +19,7 @@ import com.klearvoy.exception.ResourceNotFoundException;
 import com.klearvoy.security.BcryptPasswordLimit;
 import com.klearvoy.repository.UserRepository;
 import com.klearvoy.security.LoginRateLimiter;
+import com.klearvoy.service.mail.ReviewMailQueue;
 import com.klearvoy.util.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,11 +79,12 @@ public class AuthService {
     private final OperationLogService logService;
     private final LoginRateLimiter rateLimiter;
     private final SystemSettingService systemSettingService;
+    private final ReviewMailQueue reviewMailQueue;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
                       JwtUtils jwtUtils, AuthenticationManager authenticationManager,
                       OperationLogService logService, LoginRateLimiter rateLimiter,
-                      SystemSettingService systemSettingService) {
+                      SystemSettingService systemSettingService, ReviewMailQueue reviewMailQueue) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
@@ -90,6 +92,7 @@ public class AuthService {
         this.logService = logService;
         this.rateLimiter = rateLimiter;
         this.systemSettingService = systemSettingService;
+        this.reviewMailQueue = reviewMailQueue;
     }
 
     /**
@@ -167,6 +170,11 @@ public class AuthService {
                 "新用户注册：" + savedUser.getEmail()
                         + "；注册审核开关=" + needsApproval
                         + "（" + (needsApproval ? "落库为待审核，需管理员在用户列表启用" : "已直接启用，注册即可登录") + "）");
+        // 只在「真的新建、且要等审核」时通知管理员。审核关闭时用户已经能登录，没有待办可通知。
+        // 撞邮箱的两条路不进这里。入队失败不得影响上面已经成功的注册。
+        if (needsApproval) {
+            reviewMailQueue.enqueuePendingReviewAfterCommit(savedUser);
+        }
         // 不回 savedUser：主键、创建时间、真实 enabled 都能把「新建」和「邮箱已存在」分开。
         return RegistrationAck.user(needsApproval);
     }
@@ -460,6 +468,9 @@ public class AuthService {
         User saved = userRepository.save(user);
         logService.logAfterCommit("UPDATE", "USER", saved.getId(), saved.getName(),
                 (target ? "启用" : "禁用") + "用户：" + saved.getName() + " (" + saved.getEmail() + ")");
+        // 驳回 == 禁用：没有单独的拒绝动作。只有状态真的变了才发信（上面的幂等分支已经返回）。
+        // 启用 → 用户收到「已通过」；停用 → 用户收到「已停用」。事务回滚则 afterCommit 不跑。
+        reviewMailQueue.enqueueStatusChangeAfterCommit(saved, target);
         return convertToUserResponse(saved);
     }
 

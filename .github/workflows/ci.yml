@@ -53,8 +53,8 @@ jobs:
   # GitHub 的 paths 过滤器是工作流级的：写在这里会让没改迁移的 PR 把其余 job 一起跳过。
   # 那个工作流：push 到 main 每次都跑；pull_request 只在改了
   # klearvoy-backend/src/main/resources/db/migration/**（或 verify-migrations.sh / 该工作流）时跑。
-  # 它空库建全的是仓库里的 V1~V25（V22 软删除 / 归档表，V23 精度、排序规则与 creator_id，
-  # V24 删冗余索引并改两处外键，V25 只给 contacts 加 version、不删列）。
+  # 它空库建全的是仓库里的 V1~V26（V22 软删除 / 归档表，V23 精度、排序规则与 creator_id，
+  # V24 删冗余索引并改两处外键，V25 只给 contacts 加 version、不删列，V26 建 email_outbox）。
   # 删 products.material / image_path / image_paths 的草稿仍在 deliverables/，未纳入，不要执行。
   # smoke 仍只在 push 到 main（见下；额度裁剪 2026-10-29，不扩到每个前端 PR）。
 
@@ -296,7 +296,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # scripts/verify-migrations.sh 是本 job 之外**唯一**会被执行的 shell 入口：
-      # .github/workflows/migration-verify.yml 用它空库建全仓库里的 V1~V25 + `ddl-auto=validate`。
+      # .github/workflows/migration-verify.yml 用它空库建全仓库里的 V1~V26 + `ddl-auto=validate`。
       # V25 只给 contacts 加 version。删产品遗留列的草稿不在 db/migration/，本工作流不会跑它。
       # 但它此前从未被 `bash -n` 或 shellcheck 看过
       # —— 真出语法/引号类错误的唯一暴露时机就是「上线前那次迁移窗口」，而那正是最不该出错的时刻。
