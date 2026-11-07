@@ -27,10 +27,10 @@ jobs:
       run:
         working-directory: klearvoy-backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -43,7 +43,7 @@ jobs:
 
       - name: 上传测试报告
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-surefire-reports
           path: klearvoy-backend/target/surefire-reports/
@@ -65,12 +65,12 @@ jobs:
       run:
         working-directory: klearvoy-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # jsdom 30 依赖 undici 8，undici 8 要求 Node >= 22.19（用到 worker_threads.markAsUncloneable）。
       # Node 20 上 Vitest 会在用例全过后抛 unhandled TypeError，整步变红。
       - name: 安装 Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
@@ -144,10 +144,10 @@ jobs:
       run:
         working-directory: klearvoy-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 Node 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '20'
           cache: npm
@@ -218,7 +218,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 扫描全部历史，防止旧凭据通过新分支回归
           fetch-depth: 0
@@ -231,7 +231,7 @@ jobs:
       #    2026-10-27 从 job 日志查明；本地 `gitleaks detect` 全历史扫出 8 条历史命中，
       #    那是另一件事（旧提交里的测试夹具/备份 JSON），不在本 job 的判定范围内。
       - name: gitleaks
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: .gitleaks.toml
@@ -241,10 +241,10 @@ jobs:
     name: 文档表格检查 (docs + CODE_WIKI)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 安装 Node 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '20'
 
@@ -293,7 +293,7 @@ jobs:
     name: 部署脚本门禁 (bash -n + shellcheck + 纯逻辑单测 + 八个静态守卫)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # scripts/verify-migrations.sh 是本 job 之外**唯一**会被执行的 shell 入口：
       # .github/workflows/migration-verify.yml 用它空库建全仓库里的 V1~V25 + `ddl-auto=validate`。
@@ -368,7 +368,7 @@ jobs:
 
       # 本 job 里唯一的 node 步骤就是下面那个守卫：把版本显式钉住，不去赌 runner 镜像
       # 恰好预装了 node（`web` / `docs` 两个 job 也是这个写法）。
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '20'
 
