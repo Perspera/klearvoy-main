@@ -45,6 +45,7 @@ vi.mock('@/lib/api', () => ({
     getAdminProductById: getAdminProductByIdMock,
     updateProduct: updateProductMock,
     getSeries: getSeriesMock,
+    getSeriesAdmin: getSeriesMock,
     getMaterials: vi.fn().mockResolvedValue({ success: true, data: [] }),
     // 产品级安装方式与变体共用字典校验。字典加载成功后，表单上的 SCREW 必须在列表里，
     // 否则保存会被拦下（本用例要测的是图片，不是失效 code）。
@@ -53,8 +54,11 @@ vi.mock('@/lib/api', () => ({
       data: [{ code: 'SCREW', name: '螺丝固定' }],
     }),
     getProductCategories: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductCategoriesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getProductStyles: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getProductStylesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     getSurfaceFinishes: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    getSurfaceFinishesAdmin: vi.fn().mockResolvedValue({ success: true, data: [] }),
     checkCompanyCodeExists: vi.fn().mockResolvedValue({ success: true, data: false }),
   },
 }));
@@ -171,6 +175,20 @@ describe('编辑产品：没有结构系列', () => {
   });
 });
 
+describe('编辑产品：保存失败', () => {
+  it('保存失败时保留表单、显示错误（不卸载成「取数失败」页）', async () => {
+    updateProductMock.mockRejectedValueOnce(new Error('内容已被他人修改，请刷新后重试'));
+
+    await openForm();
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+
+    await waitFor(() => expect(screen.getByText('内容已被他人修改，请刷新后重试')).toBeDefined());
+    // 表单必须还在：保存失败的下一步是原地重试，而不是回列表。
+    expect(screen.getByRole('button', { name: '保存修改' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: '返回产品列表' })).toBeNull();
+  });
+});
+
 describe('编辑产品：状态', () => {
   it('状态只有正常、测试中、停产，用单选而不是下拉', async () => {
     await openForm();
@@ -206,8 +224,10 @@ describe('编辑产品：已有 productImages、用户没改图', () => {
 
   it('表单里删光再保存，imagePaths 仍是空数组（清空语义保留）', async () => {
     await openForm();
-    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
-    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]!);
+    // 图库按钮的可访问名是「删除第 N 张图片」（#146 补的 aria-label），
+    // 不能再按可见文字「删除」精确匹配 —— 否则这条会长期假红。
+    fireEvent.click(screen.getAllByRole('button', { name: /^删除第 \d+ 张图片$/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^删除第 \d+ 张图片$/ })[0]!);
     await waitFor(() => expect(screen.queryByRole('img', { name: /^图片 / })).toBeNull());
 
     fireEvent.click(screen.getByRole('button', { name: '保存修改' }));

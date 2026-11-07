@@ -193,6 +193,7 @@ export default {
     backToTop: 'Voltar ao topo',
     mainNav: 'Navegação principal',
     switchLanguage: 'Mudar idioma',
+    breadcrumb: 'Navegação estrutural',
   },
   home: {
     seriesCount: '{{total}} modelos',

@@ -839,6 +839,20 @@ public class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("KV-39：角色没变 → 不落库、不记账（重复提交不留假审计）")
+    void updateUserRole_sameRole_isNoOp() {
+        User u = savedUser();
+        u.setRole("USER");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(u));
+
+        UserResponse resp = service().updateUserRole(1L, "USER", 2L);
+
+        assertEquals("USER", resp.getRole());
+        verify(userRepository, never()).save(any(User.class));
+        verify(logService, never()).logAfterCommit(eq("UPDATE"), eq("USER"), any(), any(), anyString());
+    }
+
+    @Test
     @DisplayName("OP-127 幂等：已启用的用户再启用 → 不落库、不记账（重复点击不留假审计）")
     void updateUserStatus_alreadyEnabled_isNoOp() {
         User u = savedUser();

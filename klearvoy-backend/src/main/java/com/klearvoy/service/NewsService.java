@@ -1,5 +1,6 @@
 package com.klearvoy.service;
 
+import com.klearvoy.common.LikePattern;
 import com.klearvoy.common.QueryGuard;
 import com.klearvoy.common.ReviewStatus;
 import com.klearvoy.common.StableSort;
@@ -125,8 +126,15 @@ public class NewsService {
      * 已删记录走 {@link #getDeleted}；{@link #getById} 仍能按 id 读到，恢复前可以打开。
      */
     public Page<NewsResponse> getAll(int page, int size) {
+        return getAll(page, size, null);
+    }
+
+    public Page<NewsResponse> getAll(int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("createdAt")) /* OP-44 / OP-95 */;
-        Page<NewsEntity> entities = repository.findAllByDeletedAtIsNull(pageable);
+        String keyword = normalizeSearch(search);
+        Page<NewsEntity> entities = keyword == null
+                ? repository.findAllByDeletedAtIsNull(pageable)
+                : repository.searchByReviewedTitle(keyword, pageable);
         Map<Long, Map<String, NewsTranslationResponse>> translations = loadTranslations(entities.getContent());
         return entities.map(n -> NewsResponse.fromEntity(n, translations.getOrDefault(n.getId(), Collections.emptyMap())));
     }
@@ -137,10 +145,30 @@ public class NewsService {
      * <p>不按发布状态过滤。草稿和已发布删过都要能在这里找到，再经 {@link #restore} 清掉 {@code deletedAt}。
      */
     public Page<NewsResponse> getDeleted(int page, int size) {
+        return getDeleted(page, size, null);
+    }
+
+    public Page<NewsResponse> getDeleted(int page, int size, String search) {
         Pageable pageable = PageRequest.of(QueryGuard.page(page), QueryGuard.size(size), StableSort.descending("deletedAt")) /* OP-44 / OP-95 */;
-        Page<NewsEntity> entities = repository.findAllByDeletedAtIsNotNull(pageable);
+        String keyword = normalizeSearch(search);
+        Page<NewsEntity> entities = keyword == null
+                ? repository.findAllByDeletedAtIsNotNull(pageable)
+                : repository.searchDeletedByReviewedTitle(keyword, pageable);
         Map<Long, Map<String, NewsTranslationResponse>> translations = loadTranslations(entities.getContent());
         return entities.map(n -> NewsResponse.fromEntity(n, translations.getOrDefault(n.getId(), Collections.emptyMap())));
+    }
+
+    /** KV-17：新闻按已校对标题搜索；标题列是 varchar(200)。 */
+    private static final int MAX_SEARCH_LENGTH = 200;
+
+    private String normalizeSearch(String search) {
+        if (search != null && search.length() > MAX_SEARCH_LENGTH) {
+            throw new BusinessException("搜索关键字不能超过 " + MAX_SEARCH_LENGTH + " 个字符");
+        }
+        if (search == null || search.isBlank()) {
+            return null;
+        }
+        return LikePattern.escape(search.toLowerCase(java.util.Locale.ROOT));
     }
 
     public NewsResponse getById(Long id) {

@@ -191,4 +191,23 @@ describe('ContactClient 表单校验', () => {
     expect(screen.getByText('contact.subjectTooLong')).toBeTruthy();
     expect(sendMock).not.toHaveBeenCalled();
   });
+
+  it('整次提交失败 → 错误条 role=alert（KV-07）', async () => {
+    sendMock.mockResolvedValue({ success: false, message: '服务不可用' });
+    const user = userEvent.setup();
+    render(<ContactClient />);
+
+    await user.type(nameInput(), 'John');
+    await user.type(emailInput(), 'john@acme.com');
+    await user.type(messageInput(), 'This is a valid message content');
+    await user.click(submitBtn());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('服务不可用');
+  });
+
+  it('蜜罐字段对无障碍树隐藏（KV-10）', () => {
+    render(<ContactClient />);
+    expect(screen.getByLabelText('Website').closest('[aria-hidden="true"]')).toBeTruthy();
+  });
 });

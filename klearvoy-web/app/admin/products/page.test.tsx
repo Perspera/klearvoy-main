@@ -179,6 +179,59 @@ describe('产品回收站', () => {
   });
 });
 
+describe('产品删除失败留在对话框内（KV-02）', () => {
+  it('单条删除失败：对话框不关闭，错误在框内，可原地重试', async () => {
+    deleteProductMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const dialog = screen.getByRole('dialog', { name: '确认删除' });
+    const alert = await screen.findByRole('alert');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(alert.textContent).toBe('删除产品失败');
+    expect(deleteProductMock).toHaveBeenCalledTimes(1);
+
+    // 不关框，重试只需再点一次确认。
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(deleteProductMock).toHaveBeenCalledTimes(2));
+  });
+
+  it('彻底清除失败：对话框不关闭，错误在框内', async () => {
+    purgeProductMock.mockRejectedValue(new Error('down'));
+    await renderList();
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+    await waitFor(() => expect(screen.getByText('KV-GONE')).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: '彻底清除' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认清除' }));
+
+    const dialog = screen.getByRole('dialog', { name: '彻底清除' });
+    const alert = await screen.findByRole('alert');
+    expect(dialog.contains(alert)).toBe(true);
+    expect(alert.textContent).toBe('彻底清除失败');
+  });
+});
+
+describe('产品页提示条读屏（KV-03）', () => {
+  it('成功提示使用 role=status', async () => {
+    await renderList();
+    fireEvent.click(screen.getByTitle('删除'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('产品已移入回收站');
+  });
+
+  it('列表级失败提示使用 role=alert', async () => {
+    await renderList();
+    // copyProduct 的 mock 没有返回值 → handleCopy 走 catch，写入页面横幅。
+    fireEvent.click(screen.getByTitle('复制'));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('复制失败');
+  });
+});
+
 /**
  * 列表缩略图以前只看 imagePath。新产品的图在 productImages，旧列是空的，
  * 格子里就只剩占位图标。缩略图和预览跟前台同一顺序：结构化图（封面在前）优先。
@@ -464,7 +517,7 @@ describe('管理端产品搜索长度', () => {
 
     await waitFor(() => {
       expect(getAdminProductsMock).toHaveBeenCalledWith(
-        0, 10, raw, 'all', 'createdAt', 'desc', undefined, undefined,
+        0, 10, raw, 'all', 'createdAt', 'desc', undefined, undefined, undefined,
       );
     });
     expect(screen.queryByRole('alert')).toBeNull();

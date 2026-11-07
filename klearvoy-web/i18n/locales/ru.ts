@@ -193,6 +193,7 @@ export default {
     backToTop: 'Вернуться наверх',
     mainNav: 'Основная навигация',
     switchLanguage: 'Сменить язык',
+    breadcrumb: 'Навигационная цепочка',
   },
   home: {
     seriesCount: '{{total}} моделей',

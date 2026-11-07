@@ -90,6 +90,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/dashboard/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/logs": {
         parameters: {
             query?: never;
@@ -2288,6 +2304,40 @@ export interface components {
         UserStatusRequest: {
             enabled: boolean;
         };
+        DashboardSummaryResponse: {
+            /** Format: int64 */
+            products?: number;
+            /** Format: int64 */
+            contacts?: number;
+            /** Format: int64 */
+            users?: number;
+            /** Format: int64 */
+            series?: number;
+            /** Format: int64 */
+            productsThisMonth?: number;
+            /** Format: int64 */
+            contactsThisMonth?: number;
+            /** Format: int64 */
+            usersThisMonth?: number;
+            trend?: components["schemas"]["DashboardMonthPoint"][];
+        };
+        DashboardMonthPoint: {
+            month?: string;
+            /** Format: int64 */
+            products?: number;
+            /** Format: int64 */
+            contacts?: number;
+            /** Format: int64 */
+            users?: number;
+        };
+        ApiResponseDashboardSummaryResponse: {
+            data?: components["schemas"]["DashboardSummaryResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -2475,6 +2525,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseMapStringObject"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseDashboardSummaryResponse"];
                 };
             };
         };

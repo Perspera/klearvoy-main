@@ -112,6 +112,12 @@ export function fixtureFor(url) {
     const product = { id: 1, companyCode: 'K-001', installationMethod: 'i', installationMethodName: '安装A', material: 'm', materialName: '材质A', seriesId: 1, seriesSlug: 'series-a', seriesTranslations: { zh: { name: '系列A' } }, subtype: 's', status: '正常', imagePath: '', images: [], materials: [], finishes: [], variants: [], productImages: [], createdAt: NOW, updatedAt: NOW, version: 0, translations: { zh: { name: '产品详情', description: '' }, en: { name: 'prod', description: '' } } };
     return product;
   }
+  // ⚠️ 必须排在下面的 `/api/admin/users` 之前：`pending-count` 是数值端点
+  // （`getPendingUserCount(): ApiResponse<number>`），被宽匹配吞成 Page 对象后，
+  // 用户页把 `{content,totalElements,totalPages}` 直接渲染成 child → React error #31。
+  if (url.includes('/api/admin/users/pending-count')) {
+    return 1;
+  }
   if (url.includes('/api/admin/users')) {
     /** @type {UserResponse[]} */
     const rows = [{ id: 1, email: 'u@b.com', name: t('用户'), company: 'ACME', country: 'CN', role: 'USER', enabled: true, createdAt: NOW }];
@@ -126,7 +132,9 @@ export function fixtureFor(url) {
   }
   if (url.includes('/api/series/admin/list')) {
     /** @type {AdminSeriesItem[]} */
-    const rows = [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: t('系列'), description: 'd', reviewStatus: 'reviewed' }, ru: { name: 'Серия', description: 'd', reviewStatus: 'draft' } } }];
+    // 字典页现在读 admin/list（公开读会剥未校对译文）；冒烟断言的是「系列A」，
+    // 管理端 fixture 的 zh 名必须与之一致，否则页面渲染成功也会被判“找不到文本”。
+    const rows = [{ id: 1, slug: 'series-a', version: 0, translations: { zh: { name: '系列A', description: 'd', reviewStatus: 'reviewed' }, ru: { name: 'Серия', description: 'd', reviewStatus: 'draft' } } }];
     return rows;
   }
   if (url.includes('/api/series')) {
