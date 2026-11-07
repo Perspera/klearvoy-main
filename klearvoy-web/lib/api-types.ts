@@ -186,6 +186,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/mail/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMailConfig"];
+        put: operations["updateMailConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/settings": {
         parameters: {
             query?: never;
@@ -1516,6 +1532,14 @@ export interface components {
             success?: boolean;
             timestamp?: string;
         };
+        ApiResponseMailConfigResponse: {
+            data?: components["schemas"]["MailConfigResponse"];
+            description?: string;
+            message?: string;
+            path?: string;
+            success?: boolean;
+            timestamp?: string;
+        };
         ApiResponseSettingsResponse: {
             data?: components["schemas"]["SettingsResponse"];
             description?: string;
@@ -1726,6 +1750,46 @@ export interface components {
             /** Format: email */
             email: string;
             password: string;
+        };
+        MailConfigRequest: {
+            adminRecipients?: string;
+            /** Format: int32 */
+            batchSize?: number;
+            clearPassword?: boolean;
+            enabled?: boolean;
+            from?: string;
+            host?: string;
+            /** Format: int32 */
+            maxAttempts?: number;
+            password?: string;
+            /** Format: int32 */
+            port?: number;
+            starttls?: boolean;
+            username?: string;
+        };
+        MailConfigResponse: {
+            adminRecipients?: string;
+            /** Format: int32 */
+            batchSize?: number;
+            /** Format: int64 */
+            dispatchInitialDelayMs?: number;
+            /** Format: int64 */
+            dispatchIntervalMs?: number;
+            enabled?: boolean;
+            from?: string;
+            hasPassword?: boolean;
+            host?: string;
+            /** Format: int32 */
+            maxAttempts?: number;
+            passwordMasked?: string;
+            passwordSource?: string;
+            /** Format: int32 */
+            port?: number;
+            settingsFile?: string;
+            settingsFileExists?: boolean;
+            settingsFileWritable?: boolean;
+            starttls?: boolean;
+            username?: string;
         };
         LoginResponse: {
             accessToken?: string;
@@ -2732,6 +2796,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMailConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMailConfigResponse"];
+                };
+            };
+        };
+    };
+    updateMailConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MailConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiResponseMailConfigResponse"];
                 };
             };
         };

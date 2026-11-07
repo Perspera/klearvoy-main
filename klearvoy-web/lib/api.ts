@@ -375,6 +375,50 @@ export interface TranslationConfigUpdate {
   baseUrl?: string;
 }
 
+/**
+ * 审核邮件配置（`GET /api/admin/mail/config`）。
+ *
+ * 没有明文密码。`passwordMasked` 在已设置时固定是 8 个星号。
+ * `dispatchIntervalMs` / `dispatchInitialDelayMs` 只读，改环境变量后要重启。
+ */
+export interface MailConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  username: string;
+  hasPassword: boolean;
+  passwordMasked: string;
+  /** `file` / `env` / `none` */
+  passwordSource: string;
+  from: string;
+  starttls: boolean;
+  adminRecipients: string;
+  maxAttempts: number;
+  batchSize: number;
+  dispatchIntervalMs: number;
+  dispatchInitialDelayMs: number;
+  settingsFile: string;
+  settingsFileExists: boolean;
+  settingsFileWritable: boolean;
+}
+
+/**
+ * 修改审核邮件配置。`null` 不改。密码留空不改；清除要 `clearPassword: true`。
+ */
+export interface MailConfigUpdate {
+  enabled?: boolean;
+  host?: string;
+  port?: number;
+  username?: string;
+  password?: string;
+  clearPassword?: boolean;
+  from?: string;
+  starttls?: boolean;
+  adminRecipients?: string;
+  maxAttempts?: number;
+  batchSize?: number;
+}
+
 /** 连通性自检结果。失败也是 HTTP 200，`ok=false` + 上游原文。 */
 export interface TranslationConfigTestResult {
   ok: boolean;
@@ -1211,6 +1255,28 @@ class ApiClient {
   async getPublicSettings(): Promise<ApiResponse<SettingsResponse>> {
     const r = await this.request(`${API_BASE_URL}/api/public/settings`, { method: 'GET', headers: this.getHeaders() });
     return this.handleResponse(r);
+  }
+
+  /**
+   * 审核邮件配置。密码只回掩码，不会带回明文。
+   * 同时回配置文件是否可写，页面据此提前提示保存会失败。
+   */
+  async getMailConfig(): Promise<ApiResponse<MailConfig>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/mail/config`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    return this.handleResponse<MailConfig>(r);
+  }
+
+  /** 写入本机配置文件并立即进入内存。空白密码不会被当成新密码。 */
+  async updateMailConfig(body: MailConfigUpdate): Promise<ApiResponse<MailConfig>> {
+    const r = await this.request(`${API_BASE_URL}/api/admin/mail/config`, {
+      method: 'PUT',
+      headers: this.getJsonHeaders(),
+      body: JSON.stringify(body),
+    });
+    return this.handleResponse<MailConfig>(r);
   }
 
   // ====== 操作日志 ======

@@ -141,7 +141,10 @@ class ReviewMailQueueTest {
     }
 
     private ReviewMailQueue queue(String recipients) {
-        return new ReviewMailQueue(outboxRepository, userRepository, recipients);
+        MailRuntimeConfig config = new MailRuntimeConfig(
+                MailRuntimeConfig.values(false, "", "", 587, "", "", true, recipients, 5, 20),
+                "", 60_000, 60_000);
+        return new ReviewMailQueue(outboxRepository, userRepository, config);
     }
 
     private static User applicant() {
