@@ -40,7 +40,8 @@ spring:
       # 2026-10-05：现网核验已通过 —— 发版跑到 `V21`（`flyway_schema_history` 21 条全 `success=1`、
       # 表数 27+1），随后重启切 `validate`，日志 `Successfully validated 22 migrations`、无
       # `SchemaManagementException`（见 docs/handbook/Flyway现网核验与ddl-auto切换手顺.md §五）。
-      # 仓库脚本现已到 V25。V25__add_contact_version 只给 contacts 加 version，不删列、不新增表。
+      # 仓库脚本现已到 V26。V25__add_contact_version 只给 contacts 加 version，不删列、不新增表。
+      # V26__create_email_outbox 新增 email_outbox（审核邮件队列），不含 DROP / DELETE。
       # V24 含 DROP INDEX / DROP FOREIGN KEY，不删列；发版需 --allow-destructive。
       # 删 products.material / image_path / image_paths 的草稿仍在
       # deliverables/db-migration-V22-V25/，未进 db/migration/，不要执行、不要复制进去
@@ -69,8 +70,9 @@ spring:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 1
-  # 定时任务线程池：默认只有 1 个线程，03:30 产品清理、04:00 审计归档与每 10 分钟的
-  # 限流桶清理会互相排队——长清理会把短清理顺延到"过期数据多留一会儿"。
+  # 定时任务线程池：默认只有 1 个线程，03:30 产品清理、04:00 审计归档、每 10 分钟的
+  # 限流桶清理，以及审核邮件投递（默认每 60 秒；开关关闭时只数待发件数、不连 SMTP）
+  # 会互相排队——长清理会把短清理顺延到"过期数据多留一会儿"。
   # 取 2 就够了：两个长任务（清理 / 归档）本来就按 cron 错开，多开的线程只会空转。
   # 重入性：Spring 保证同一个 @Scheduled 方法不会与自身并发执行（任务级串行重调度），
   # 跨实例重入由 release.sh 的单实例断言拦截，故不需要额外的分布式锁。
@@ -145,3 +147,22 @@ translation:
   # 密钥落库等于随每份备份散播；放文件里它只存在于本机（与 /etc/klearvoy/env 同级别）。
   # 为什么不是 /etc/klearvoy/env：那是 root:root 600，后端以 klearvoy 运行、写不了。
   settings-file: ${TRANSLATION_SETTINGS_FILE:/opt/klearvoy/config/translation.env}
+
+# OP-127：注册审核邮件。默认关闭。
+# 缺 SMTP 时信留在 email_outbox（PENDING），启动不受影响；配好后调度器补发，不重放已 SENT 的。
+# enabled=true 但 host 或 from 为空 → SmtpMailNotifier 构造失败，应用起不来（loud 优于 silent）。
+app:
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:}
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    starttls: ${MAIL_STARTTLS:true}
+    # 逗号分隔。留空则发给所有已启用的 ADMIN。写了就只发给这份名单，不再查用户表。
+    admin-recipients: ${MAIL_ADMIN_RECIPIENTS:}
+    dispatch-interval-ms: ${MAIL_DISPATCH_INTERVAL_MS:60000}
+    dispatch-initial-delay-ms: ${MAIL_DISPATCH_INITIAL_DELAY_MS:60000}
+    max-attempts: ${MAIL_MAX_ATTEMPTS:5}
+    batch-size: ${MAIL_BATCH_SIZE:20}

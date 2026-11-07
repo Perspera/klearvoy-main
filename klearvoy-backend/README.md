@@ -27,7 +27,7 @@
 | **JJWT** | 0.12.6 | JWT HMAC-SHA256 签发 / 验证 |
 | **Spring Validation** | — | `@Valid` 参数校验 |
 | **MySQL Connector/J** | 8.x | JDBC 驱动 |
-| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V25。V25 只给 contacts 加 version，不删列。删 products.material / image_path / image_paths 的草稿未入库，不要执行。V24 含 DROP INDEX / DROP FOREIGN KEY，不删列） |
+| **Flyway** | — | 数据库结构迁移（`db/migration`，当前 V1~V26。V25 只给 contacts 加 version，不删列。V26 建 email_outbox。删 products.material / image_path / image_paths 的草稿未入库，不要执行。V24 含 DROP INDEX / DROP FOREIGN KEY，不删列） |
 | **springdoc-openapi** | 2.8.17 | OpenAPI 契约（`/v3/api-docs`，ADMIN + prod 关闭） |
 | **Lombok** | — | `@Data @Builder @RequiredArgsConstructor` 减少样板 |
 | **阿里云 OSS SDK** | 3.17.4 | 对象存储 / 预签名下载（私有桶） |
@@ -126,8 +126,8 @@ logging:
 -- 1. 创建数据库
 CREATE DATABASE klearvoy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V25；V25 只给 contacts 加 version，不删产品遗留列。删列草稿未入库，不要执行），**不需要手工建表**：
---    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V25（含 4 张翻译表 + 8 张产品字典/译文表 + 3 张关系表，另加 V22 的 operation_logs_archive，最终 28 张业务表；V25 不新增表）；
+-- 2. 表结构由 Flyway 自动建 / 迁移（db/migration/，当前 V1~V26；V25 只给 contacts 加 version，V26 建 email_outbox，不删产品遗留列。删列草稿未入库，不要执行），**不需要手工建表**：
+--    全新空库首次启动依次执行 V1__baseline.sql（12 张表）+ V2 ~ V26（含 4 张翻译表 + 8 张产品字典/译文表 + 3 张关系表，另加 V22 的 operation_logs_archive 与 V26 的 email_outbox，最终 29 张业务表；V25 不新增表）；
 --    已有库首次启动自动 baseline（写 flyway_schema_history）后再补齐尚未应用的版本。
 --    ⚠️ V24 含 DROP INDEX / DROP FOREIGN KEY（不删列、不删行），release.sh 会要求 --allow-destructive。
 --    Hibernate ddl-auto 默认已是 validate（2026-10-05 起），不要依赖它建表。
@@ -183,7 +183,7 @@ curl http://localhost:8080/api/auth/me
 
 ## 🗃️ 数据库初始化
 
-- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V25`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive` → **最终 28 张业务表**。已入库的 **`V25` 只给 `contacts` 加 `version`，不删列、不新增表**。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/`，**不要执行、不要移入 migration**）。全新空库首次启动依次执行 V1~V25 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐尚未应用的版本。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。`V22`（软删除 / 联系人回复 / 归档表）与 `V23`（时间精度、排序规则、`creator_id`）脚本头声明不含 `DROP`/`DELETE`。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行），`release.sh` 仍会要求 `--allow-destructive`。
+- **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V26`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive`，`V26` 再建 `email_outbox` → **最终 29 张业务表**。已入库的 **`V25` 只给 `contacts` 加 `version`，不删列、不新增表**。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/`，**不要执行、不要移入 migration**）。全新空库首次启动依次执行 V1~V26 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐尚未应用的版本。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。`V22`（软删除 / 联系人回复 / 归档表）与 `V23`（时间精度、排序规则、`creator_id`）脚本头声明不含 `DROP`/`DELETE`。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行），`release.sh` 仍会要求 `--allow-destructive`。
 - **Hibernate 的角色**：`application.yml` 的 `ddl-auto` 默认已是 `validate`（2026-10-05 起），Hibernate 不再改表。手工快照 `schema.sql` 已移除。prod profile 下若有人把 `JPA_DDL_AUTO` 设回非 `validate`，启动自检 `DdlAutoProductionCheck` 会打一条 ERROR（见 P3 表该行）。
 - **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）
@@ -533,7 +533,7 @@ src/main/java/com/klearvoy/
 │   ├── SystemSettingRepository.java
 │   └── UserRepository.java
 │
-├── entity/                                # JPA 实体（27 个实体类；全量空库 28 张业务表，多出的 operation_logs_archive 无实体）
+├── entity/                                # JPA 实体（28 个实体类；全量空库 29 张业务表，多出的 operation_logs_archive 无实体）
 │   ├── User.java                         # 用户（email/password/name/phone/company/role/enabled）
 │   ├── Product.java                      # 产品（companyCode/shtModel/material/series/category/style/status/needsReview/images）
 │   ├── ProductTranslation.java           # 产品多语言译文（product_translations）

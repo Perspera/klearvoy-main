@@ -38,11 +38,12 @@ jobs:
   # @SpringBootTest 的 @TestPropertySource），所以迁移 SQL 在单测里不跑
   # —— 真实 MySQL 上「迁移跑得通、且跑完与实体一致」只在本 job 有自动化证据。而漂移只会在
   # **下次部署启动时**才暴露，那时是生产。本 job 起一个真 MySQL（service container），
-  # 跑 `scripts/verify-migrations.sh`：空库建全仓库里的全部 `V*__*.sql`（当前 25 个；
+  # 跑 `scripts/verify-migrations.sh`：空库建全仓库里的全部 `V*__*.sql`（当前 26 个；
   # 脚本按目录扫描、不维护版本清单，新增迁移无需在此登记）+ `ddl-auto=validate`。
   # 例如 V22 软删除 / 联系人回复 / operation_logs_archive，V23 统一精度、排序规则与 creator_id，
-  # V24 删冗余索引并改两处外键，V25 给 contacts 加 version（不删列、不新增表）。
-  # 删 products.material / image_path / image_paths 的草稿不在这 25 个里
+  # V24 删冗余索引并改两处外键，V25 给 contacts 加 version（不删列、不新增表），
+  # V26 建 email_outbox（审核邮件队列）。
+  # 删 products.material / image_path / image_paths 的草稿不在这 26 个里
   # （仍在 deliverables/db-migration-V22-V25/，文件名虽以 V25 开头，但与已入库的
   # contacts.version 脚本撞号）。不要把那份草稿移入 db/migration/ 或拿去执行。
   #

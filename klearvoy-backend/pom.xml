@@ -64,6 +64,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
+        <!-- OP-127：审核通知走真实 SMTP（JavaMailSender）。
+             默认 MAIL_ENABLED=false：没配主机也不创建发送器，缺凭据不阻断启动。
+             打开开关却没配 host/from 时由 SmtpMailNotifier 启动失败，避免「开关开了信却静默丢失」。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
         <!-- OP-59：让 API 契约可被机器读取（/v3/api-docs），终结"前端 lib/api.ts 的请求/响应类型
              靠手工跟随后端改动"的漂移——OP-49 加 version 字段时同一份契约要在 DTO、README、
              api.ts、跟踪表四处同步，漏一处就是静默不一致。
