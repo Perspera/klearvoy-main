@@ -702,6 +702,45 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* KV-13：趋势柱只有 title，月份标签不含数量。这张表把每月产品/联系/用户写出来。 */
+.admin-trend-values {
+  margin-top: 14px;
+  overflow-x: auto;
+}
+
+.admin-trend-values table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-trend-values caption {
+  margin-bottom: 6px;
+  caption-side: top;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: start;
+}
+
+.admin-trend-values th,
+.admin-trend-values td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: start;
+  font-weight: 500;
+}
+
+.admin-trend-values thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.admin-trend-values tbody th {
+  color: var(--muted);
+}
+
 .admin-trend h2,
 .admin-feed-head h2 {
   margin: 0;
