@@ -1151,7 +1151,7 @@ ge "拒绝信息仍保留原有三条（破坏性/不可整体回滚/加旗标�
 eq "deploy_frontend 在 npm ci 之前调用 maybe_force_npm_ci" \
    "$(fn_code deploy_frontend | grep -c 'maybe_force_npm_ci')" "1"
 eq "仓库 lock 能读出 next 版本" \
-   "$(lockfile_next_version "$HERE/../../klearvoy-web/package-lock.json")" "16.4.3"
+   "$(lockfile_next_version "$HERE/../../klearvoy-web/package-lock.json")" "16.4.5"
 
 _saved_web="$WEB_DIR"
 _saved_staged="$STAGED_ASSETS"
