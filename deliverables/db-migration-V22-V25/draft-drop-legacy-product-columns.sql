@@ -1,12 +1,13 @@
--- V25__drop_legacy_product_columns.sql
+-- draft-drop-legacy-product-columns.sql
+-- 原文件名 V25__drop_legacy_product_columns.sql 已改掉，不再落在 Flyway 的 Vnn__ 模式上。
 --
--- ⚠️ 不要执行本文件，不要把它复制进 db/migration/。
--- 文件名里的 V25 是起草时的版本号，已经和已入库的
+-- ⚠️ 不要执行本文件，不要把它复制进 db/migration/，也不要改回 Vnn__ 文件名。
+-- 原文件名里的 V25 是起草时的版本号，已经和已入库的
 -- klearvoy-backend/src/main/resources/db/migration/V25__add_contact_version.sql 撞号。
 -- 那份已入库脚本只给 contacts 加 version，不会删下面这些列。
 -- Product 实体仍保留 material / imagePath / imagePaths，列也还在。
--- 下面的 ALTER 是未获准的草稿，不是当前要跑的迁移。下一个空号至少是 V26，
--- 而且必须与「实体删字段」同批另开，不在本次。
+-- 下面的 ALTER 已整句注释，是未获准的草稿，不是当前要跑的迁移。下一个空号至少是 V27，
+-- 而且必须与「实体删字段」同批另开，不在本次。不要把它放进 db/migration/ 当成 V26 或 V27。
 --
 -- 目的（草稿，未执行）：删除 V14 起被新结构取代的三个遗留列（material / image_path / image_paths），
 --   并把 users.password 重命名为 password_hash（它存的是 BCrypt 哈希，原名有误导性）。
@@ -60,11 +61,11 @@
 -- material：单值兼容列。当前应用只写空串占位，不再写材质码
 --   （ProductService#replaceMaterials）。删除后材质唯一事实源 = product_materials。
 --   注：该列上的 idx_products_material 随列一并删除，无需单独 DROP INDEX。
-ALTER TABLE `products` DROP COLUMN `material`;
+-- ALTER TABLE `products` DROP COLUMN `material`;
 
 -- image_path / image_paths：图片唯一事实源 = product_images（V14 已把 208 张浮动图迁入）。
-ALTER TABLE `products` DROP COLUMN `image_path`;
-ALTER TABLE `products` DROP COLUMN `image_paths`;
+-- ALTER TABLE `products` DROP COLUMN `image_path`;
+-- ALTER TABLE `products` DROP COLUMN `image_paths`;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2) users.password → password_hash
@@ -73,7 +74,7 @@ ALTER TABLE `products` DROP COLUMN `image_paths`;
 -- ⚠️ 本句不含 DROP，不触发 release.sh 判据，但同样会让旧 jar 启动失败
 --   （旧实体按 `password` 找列），故放在本次「不可回滚」发布里。
 -- 配套：User 实体 `@Column(name = "password_hash")`，见清单 §5。
-ALTER TABLE `users` RENAME COLUMN `password` TO `password_hash`;
+-- ALTER TABLE `users` RENAME COLUMN `password` TO `password_hash`;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 回滚：**没有自动回滚**。

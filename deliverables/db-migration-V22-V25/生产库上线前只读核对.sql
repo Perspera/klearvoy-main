@@ -1,7 +1,7 @@
 -- 生产库上线前只读核对（V22/V23 第 1 次发布用；V24 的前置也一并列出）
 -- 第 4 节是删产品遗留列草稿的只读核对，不是「去跑 V25」。
 -- 已入库的 V25__add_contact_version.sql 只给 contacts 加 version，不会删这些列。
--- 不要 source 同目录的 V25__drop_legacy_product_columns.sql。
+-- 不要 source 同目录的 draft-drop-legacy-product-columns.sql，也不要把它改回 Vnn__ 再执行。
 -- 用途：在**生产库**执行，确认「存量数据不会让迁移失败 / 不会让产品消失」。
 -- 跑法：mysql -uroot -p --default-character-set=utf8mb4 <生产库名> < 本文件
 -- ⚠️ 只读：全部 SELECT，不含任何写操作。
