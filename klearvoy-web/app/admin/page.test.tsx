@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import AdminDashboard from './page';
 
 /**
@@ -106,7 +106,19 @@ describe('管理仪表盘', () => {
     expect(screen.getByRole('link', { name: '添加产品' }).getAttribute('href')).toBe('/admin/products/new');
     expect(screen.getByText(/总数与近 6 个月新增均由服务端按月统计/)).toBeTruthy();
     expect(screen.getByText('王敏')).toBeTruthy();
-    expect(screen.getByRole('table', { name: '近 6 个月每月新增数量' })).toBeTruthy();
+    const trendTable = screen.getByRole('table', { name: '近 6 个月每月新增数量' });
+    expect(trendTable.className).not.toContain('sr-only');
+    expect(trendTable.closest('.sr-only')).toBeNull();
+    expect(within(trendTable).getAllByRole('columnheader').map(el => el.textContent)).toEqual([
+      '月份', '产品', '联系', '用户',
+    ]);
+    const counts = (month: string) => {
+      const row = within(trendTable).getByRole('rowheader', { name: month }).closest('tr');
+      return within(row!).getAllByRole('cell').map(el => el.textContent);
+    };
+    expect(counts('6月')).toEqual(['0', '0', '0']);
+    expect(counts('11月')).toEqual(['1', '1', '0']);
+    expect(document.querySelector('.admin-trend [aria-hidden="true"]')).toBeTruthy();
     expect(screen.getByRole('link', { name: /王敏/ }).getAttribute('href')).toBe('/admin/contacts');
     expect(getAdminProductsMock).toHaveBeenCalledWith(0, 5);
     expect(getContactsMock).toHaveBeenCalledWith(0, 5);
