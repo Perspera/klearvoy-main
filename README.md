@@ -2,9 +2,9 @@
 
 <div align="center">
 
-![Next.js](https://img.shields.io/badge/Next.js-16.2.4-000000?style=flat-square&logo=next.js&logoColor=white)
-![React](https://img.shields.io/badge/React-19.2.4-61DAFB?style=flat-square&logo=react&logoColor=black)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.16-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16.4.5-000000?style=flat-square&logo=next.js&logoColor=white)
+![React](https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-6DB33F?style=flat-square&logo=spring-boot&logoColor=white)
 ![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.x-4479A1?style=flat-square&logo=mysql&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white)
@@ -19,7 +19,7 @@
 
 ## ✨ 项目特性
 
-- **前后端分离**：Next.js 16 (SSR/SSG) + Spring Boot 3 REST API
+- **前后端分离**：Next.js 16 (SSR/SSG) + Spring Boot 4 REST API
 - **10 语言国际化**：中文 / English / Русский / Español / Português / العربية / Polski / Українська / Српски / עברית，Cookie + localStorage 持久化
 - **SEO 友好**：App Router SSR 渲染、动态 Metadata、JSON-LD 结构化数据、sitemap.xml、robots.txt
 - **产品中心**：系列 / 材质 / 安装方式多维筛选、关键词搜索、产品详情画廊
@@ -53,7 +53,7 @@
           └──────────┬──────────┘
                      │  /api/*
           ┌──────────▼──────────┐
-          │  Spring Boot 3 后端  │  端口 8080
+          │  Spring Boot 4 后端  │  端口 8080
           └──────────┬──────────┘
                      │
         ┌────────────▼────────────┐
@@ -70,8 +70,8 @@
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| **Next.js** | 16.2.4 (Turbopack) | 前端框架，App Router + SSR/SSG |
-| **React** | 19.2.4 | UI 组件库 |
+| **Next.js** | 16.4.5 (Turbopack) | 前端框架，App Router + SSR/SSG |
+| **React** | 19.3.1 | UI 组件库 |
 | **TypeScript** | 5+ | 类型安全 |
 | **Tailwind CSS** | 4+ | CSS 框架，零配置 @theme |
 | **Framer Motion** | 12.38 | 页面动效与过渡动画 |
@@ -83,12 +83,12 @@
 
 | 技术 | 版本 | 用途 |
 |------|------|------|
-| **Spring Boot** | 3.5.16 | 后端 REST 框架 |
+| **Spring Boot** | 4.1.2 | 后端 REST 框架 |
 | **Java** | 21 | 运行环境 (LTS) |
 | **Spring Data JPA** | — | ORM 持久层 |
 | **Hibernate** | 6.x | JPA 实现 |
 | **Spring Security** | 6.x | 认证与授权 |
-| **JJWT** | 0.12.3 | JWT Token 签发 / 验证 |
+| **JJWT** | 0.13.0 | JWT Token 签发 / 验证 |
 | **MySQL** | 8.x | 关系型数据库 |
 | **Bean Validation** | — | 参数校验 (@Valid) |
 | **Lombok** | — | 减少样板代码 |
@@ -133,7 +133,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V25**，共 25 个脚本；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再加审计归档表 `operation_logs_archive` → **全量空库 28 张业务表**。已入库的 **`V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表**）。全新空库首次启动依次执行 V1~V25；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐尚未应用的版本。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（`application.yml` 默认已是 `validate`，2026-10-05 起）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。`V22` 是软删除 / 联系人回复 / 归档表（纯扩，脚本头声明不含 `DROP`/`DELETE`），`V23` 统一时间精度、排序规则与 `products.creator_id`（同样不含 `DROP`/`DELETE`）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行，不新增表），发版仍需 `--allow-destructive`。2026-10-05 的现网读数停在 `V21`，那是当天的库，不是仓库天花板。删 `products.material` / `image_path` / `image_paths`（及 `users.password` 改名）的草稿仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`，**未进 `db/migration/`，不要执行、不要复制进去**——文件名里的 V25 已与已入库的联系人脚本撞号，`Product` 的三个字段仍在。下一个新脚本从 **V26** 起。`migration-verify` 在 `.github/workflows/migration-verify.yml`：push 到 main 每次跑，改了迁移目录、`verify-migrations.sh` 或该工作流的 PR 也会跑。
+**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V26**，共 26 个脚本；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再加审计归档表 `operation_logs_archive`，`V26` 再建 `email_outbox` → **全量空库 29 张业务表**。已入库的 **`V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表**；`V26__create_email_outbox.sql` 只建审核邮件队列表）。全新空库首次启动依次执行 V1~V26；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐尚未应用的版本。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（`application.yml` 默认已是 `validate`，2026-10-05 起）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。`V22` 是软删除 / 联系人回复 / 归档表（纯扩，脚本头声明不含 `DROP`/`DELETE`），`V23` 统一时间精度、排序规则与 `products.creator_id`（同样不含 `DROP`/`DELETE`）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行，不新增表），发版仍需 `--allow-destructive`。2026-10-05 的现网读数停在 `V21`，那是当天的库，不是仓库天花板。删 `products.material` / `image_path` / `image_paths`（及 `users.password` 改名）的草稿仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`，**未进 `db/migration/`，不要执行、不要复制进去**——文件名里的 V25 已与已入库的联系人脚本撞号，`Product` 的三个字段仍在。下一个新脚本从 **V27** 起。`migration-verify` 在 `.github/workflows/migration-verify.yml`：push 到 main 每次跑，改了迁移目录、`verify-migrations.sh` 或该工作流的 PR 也会跑。
 
 **默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
@@ -191,7 +191,7 @@ klearvoy-main/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V25（V25 只给 contacts 加 version，不删列；删 material/image_path/image_paths 的草稿未入库，不要执行。V22 软删除/归档表，V23 类型与排序规则，V24 删索引/改外键 → 全量空库 28 张业务表；V8~V11 破坏性删列，V21 删数据）
+│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V26（V25 只给 contacts 加 version，不删列；V26 建 email_outbox。删 material/image_path/image_paths 的草稿未入库，不要执行。V22 软删除/归档表，V23 类型与排序规则，V24 删索引/改外键 → 全量空库 29 张业务表；V8~V11 破坏性删列，V21 删数据）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档

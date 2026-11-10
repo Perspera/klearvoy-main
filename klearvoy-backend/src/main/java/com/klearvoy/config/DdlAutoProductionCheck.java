@@ -9,12 +9,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * 生产启动自检：{@code prod} profile 下若 Hibernate 仍能改表结构
- * （{@code spring.jpa.hibernate.ddl-auto} 不是 {@code validate}）就打一条 ERROR。
+ * （{@code spring.jpa.hibernate.ddl-auto} 不是 {@code validate}）就打一条 ERROR 并中止启动。
  *
- * <p><b>为什么需要它</b>：{@code application.yml} 里该项是 {@code ${JPA_DDL_AUTO:update}}。默认值必须保守
- * ——新 clone 的仓库、CI、任何没配环境变量的环境都要能起来——代价是"忘了在服务器上设环境变量"会
- * <b>静默</b>退回"Hibernate 可以改生产表结构"：Flyway 与 Hibernate 双轨演进，库会被改成迁移脚本里
- * 没有的样子，而这件事直到下次部署做 schema 校验时才在启动阶段炸出来。这里把那个静默失败变成可见。
+ * <p><b>为什么需要它</b>：{@code application.yml} 里该项是 {@code ${JPA_DDL_AUTO:validate}}。
+ * 漏配环境变量时默认已经是 {@code validate}。若有人在 prod 把 {@code JPA_DDL_AUTO} 设成
+ * {@code update}、{@code none} 或 {@code create-drop}，Hibernate 会改生产表或跳过校验，
+ * 与 Flyway 双轨。这里在 prod profile 下发现不是 {@code validate} 就先打 ERROR，
+ * 再抛出 {@link IllegalStateException}，让启动失败。
  *
  * <p><b>为什么现在 fail-fast（OP-135，2026-10-07 拍板）</b>：原先这里只打 ERROR 不中断——理由是
  * "一个环境变量把线上服务拒之门外，比让它在响亮告警下多跑一会儿更糟"。但"Hibernate 仍在改生产表结构"
@@ -60,7 +61,7 @@ public class DdlAutoProductionCheck implements CommandLineRunner {
         if (REQUIRED_DDL_AUTO.equalsIgnoreCase(actual)) {
             return;
         }
-        // fail-fast（OP-135）：忘了在 prod 设 JPA_DDL_AUTO=validate 是"配置错误"而非"可容忍的降级"——
+        // fail-fast（OP-135）：prod 上 ddl-auto 不是 validate 是"配置错误"而非"可容忍的降级"——
         // Hibernate 改生产表结构是数据损坏风险，比"启动即崩、由部署门禁拦下"更糟。ERROR 日志先落盘
         // （进 klearvoy-backend-error.log，运维的日志监控能捞到），再抛出让应用启动失败；
         // release.sh 的 readiness 门禁会因此判定失败、中止本次发布，不会把错配的服务放上线。

@@ -75,7 +75,7 @@ spring:
     active: dev          # 默认启用 dev profile
   jpa:
     hibernate:
-      ddl-auto: ${JPA_DDL_AUTO:update}   # 过渡期兜底；建表唯一真相是 Flyway（见「数据库初始化」）
+      ddl-auto: ${JPA_DDL_AUTO:validate}   # 与 application.yml 一致；prod 下非 validate 会中止启动
     show-sql: false
     properties:
       hibernate:
@@ -184,7 +184,7 @@ curl http://localhost:8080/api/auth/me
 ## 🗃️ 数据库初始化
 
 - **建表方式（唯一真相）**：**Flyway 迁移**，脚本位于 `src/main/resources/db/migration/`（当前 **`V1 ~ V26`**；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再建 `operation_logs_archive`，`V26` 再建 `email_outbox` → **最终 29 张业务表**。已入库的 **`V25` 只给 `contacts` 加 `version`，不删列、不新增表**。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/`，**不要执行、不要移入 migration**）。全新空库首次启动依次执行 V1~V26 建表；已有库首次启动自动 baseline（写 `flyway_schema_history` 后跳过 V1）再补齐尚未应用的版本。**后续结构变更一律新增 `V{n}__*.sql`**。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**——在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2 与《Flyway 现网核验与 ddl-auto 切换手顺》。**`V21` 会删数据**（非 DDL）。`V22`（软删除 / 联系人回复 / 归档表）与 `V23`（时间精度、排序规则、`creator_id`）脚本头声明不含 `DROP`/`DELETE`。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行），`release.sh` 仍会要求 `--allow-destructive`。
-- **Hibernate 的角色**：`application.yml` 的 `ddl-auto` 默认已是 `validate`（2026-10-05 起），Hibernate 不再改表。手工快照 `schema.sql` 已移除。prod profile 下若有人把 `JPA_DDL_AUTO` 设回非 `validate`，启动自检 `DdlAutoProductionCheck` 会打一条 ERROR（见 P3 表该行）。
+- **Hibernate 的角色**：`application.yml` 的 `ddl-auto` 默认已是 `validate`（2026-10-05 起），Hibernate 不再改表。手工快照 `schema.sql` 已移除。prod profile 下若有人把 `JPA_DDL_AUTO` 设回非 `validate`，启动自检 `DdlAutoProductionCheck` 会打一条 ERROR 并抛 `IllegalStateException`、中止启动（见 P3 表该行）。
 - **`data.sql`**（可选）：初始字典与演示数据（不含任何账号；MySQL 等非内嵌库默认不自动执行，需要时手动导入或设 `spring.sql.init.mode=always`）
   - 系列字典（Series）
   - 材质字典（Material）：ZA / SS / AL / BR 等
@@ -717,7 +717,7 @@ location /api/ {
 
 | 项 | 内容 |
 |---|---|
-| `ddl-auto` 切 `validate` | ✅ **已于 2026-10-05 实际切换完成**（现网 `JPA_DDL_AUTO=validate`，启动日志 `Successfully validated 22 migrations`）——执行记录与操作包合并见 `deliverables/gstack/Klearvoy-A5发版-现网V13V21与ddl-auto切换-2026-10-05.md`。**以下为原方案描述，保留作背景**：仓库侧默认值仍有意保持保守 `${JPA_DDL_AUTO:update}`（新 clone、CI、任何没配环境变量的环境都要能起来），代价是"忘了在服务器上设环境变量"会**静默**退回"Hibernate 可以改生产表结构"。为堵这个静默口加了启动自检 `DdlAutoProductionCheck`：**prod profile 下若 `spring.jpa.hibernate.ddl-auto` 不是 `validate` 就打一条 ERROR**（prod 下会同时进 `logs/klearvoy-backend-error.log`），把"忘了切"从静默变成可见；**只报错、不中断启动**（漏设一个环境变量不该把线上服务拒之门外，而"实体与库不一致"这种真正该 fail-fast 的错由 `validate` 自己负责）。该自检在切完之后**仍保留**，成为"有人把 `JPA_DDL_AUTO` 设回 `update`/`none`"的常驻守卫。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`，否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2）。⚠️ **2026-10-04 现状**（时点，不是当前天花板）：迁移当时到 **`V1 ~ V21`**（21 条）、业务表 **27 张**（`SHOW TABLES` 28 行）；文中"11 条 / 16 张 / v11"是 2026-09-22 那次 R5 的实测值，保留不改。**2026-10-31：仓库脚本已到 `V1 ~ V24`**（`V22` 增 `operation_logs_archive`，全量空库 **28** 张业务表 + 1 记账 = `SHOW TABLES` 29 行；`V24` 删索引并改外键，不新增表。**V25 未纳入**——这是 2026-10-31 当天的说法）。**2026-11-04：** 已入库的 `V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/`，**不要执行、不要复制进 migration**（文件名里的 V25 已撞号）。`Product` 三个字段仍在。后续每次新增 `V{n}` 都应重跑一遍（用 `scripts/verify-migrations.sh` 一条命令）。 |
+| `ddl-auto` 切 `validate` | ✅ **已于 2026-10-05 实际切换完成**（现网 `JPA_DDL_AUTO=validate`，启动日志 `Successfully validated 22 migrations`）——执行记录与操作包合并见 `deliverables/gstack/Klearvoy-A5发版-现网V13V21与ddl-auto切换-2026-10-05.md`。**原方案里「默认保持 `${JPA_DDL_AUTO:update}`、自检只打 ERROR 不中断启动」已作废。** 仓库默认现为 `${JPA_DDL_AUTO:validate}`，漏配不会退回 `update`。`DdlAutoProductionCheck` 在 prod profile 下若不是 `validate`，先打一条 ERROR（进 `logs/klearvoy-backend-error.log`），再抛 `IllegalStateException` 中止启动。⚠️ 切完之后**迁移脚本与实体必须严格对应**——每次新增 `V{n}__*.sql` 都应重跑一遍空库建全 + `validate`，否则漂移会在**下次部署启动时**才暴露；另注意 **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上必须先备份（《部署手顺》§5.2）。⚠️ **2026-10-04 现状**（时点，不是当前天花板）：迁移当时到 **`V1 ~ V21`**（21 条）、业务表 **27 张**（`SHOW TABLES` 28 行）；文中"11 条 / 16 张 / v11"是 2026-09-22 那次 R5 的实测值，保留不改。**2026-10-31：仓库脚本已到 `V1 ~ V24`**（`V22` 增 `operation_logs_archive`，全量空库 **28** 张业务表 + 1 记账 = `SHOW TABLES` 29 行；`V24` 删索引并改外键，不新增表。**V25 未纳入**——这是 2026-10-31 当天的说法）。**2026-11-04：** 已入库的 `V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表（当天说法，不是当前天花板）。删 `products.material` / `image_path` / `image_paths` 的草稿仍在 `deliverables/db-migration-V22-V25/`，**不要执行、不要复制进 migration**（文件名里的 V25 已撞号）。`Product` 三个字段仍在。**当前仓库是 `V1 ~ V26`（26 个脚本）：** `V26__create_email_outbox.sql` 建 `email_outbox`，全量空库 **29** 张业务表；`EXPECTED_BUSINESS_TABLES` 默认 29。下一个新脚本从 **V27** 起。后续每次新增 `V{n}` 都应重跑一遍（用 `scripts/verify-migrations.sh` 一条命令）。 |
 | 测试覆盖 | `test/java` 现为 **67 个类 / 526 用例**（2026-10-04 实测，`mvn -B test` 全绿），各 service 已有针对性用例（`ProductServiceTest` / `CaseServiceTest` / `NewsServiceTest` / `ContactServiceTest` / `MaterialServiceTest` / `SeriesServiceTest` 等），并有真实容器的接线测试（`PublicContentIntegrationTest` / `CorsPreflightIntegrationTest` / `RequestShapeIntegrationTest`）。（`SystemSettingService` 的针对性用例已补：`SystemSettingServiceTest`） |
 
 ---
