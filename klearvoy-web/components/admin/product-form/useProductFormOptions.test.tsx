@@ -81,6 +81,43 @@ describe('产品表单下拉字典', () => {
     expect(apiMock.getSurfaceFinishes).not.toHaveBeenCalled();
   });
 
+  it('撤销 zh 校对后仍显示草稿中文名，不回退 slug/编码', async () => {
+    // 翻译页把 zh 撤成 draft 后，admin list 仍带回该译文；表单只要 id + 中文名，version 不进选项。
+    apiMock.getSeriesAdmin.mockReturnValue(ok([{
+      id: 7,
+      slug: 'handle',
+      version: 4,
+      translations: { zh: { name: '拉手', reviewStatus: 'draft' } },
+    }]));
+    apiMock.getProductCategoriesAdmin.mockReturnValue(ok([{
+      id: 3,
+      code: 'HINGE',
+      version: 2,
+      translations: { zh: { name: '铰链', reviewStatus: 'draft' } },
+    }]));
+    apiMock.getProductStylesAdmin.mockReturnValue(ok([{
+      id: 4,
+      code: 'MODERN',
+      version: 2,
+      translations: { zh: { name: '现代', reviewStatus: 'draft' } },
+    }]));
+    apiMock.getSurfaceFinishesAdmin.mockReturnValue(ok([{
+      id: 5,
+      code: 'BRUSHED',
+      version: 2,
+      translations: { zh: { name: '拉丝', reviewStatus: 'draft' } },
+    }]));
+
+    const { result } = renderHook(() => useProductFormOptions());
+    await waitFor(() => expect(result.current.loadingOptions).toBe(false));
+
+    expect(result.current.optionsError).toBe('');
+    expect(result.current.seriesOptions).toEqual([{ id: 7, name: '拉手' }]);
+    expect(result.current.categoryOptions).toEqual([{ id: 3, label: '铰链' }]);
+    expect(result.current.styleOptions).toEqual([{ id: 4, label: '现代' }]);
+    expect(result.current.finishOptions).toEqual([{ code: 'BRUSHED', label: '拉丝' }]);
+  });
+
   it('一个字典失败：说清是哪个，其余五个照常可用', async () => {
     apiMock.getMaterials.mockReturnValue(Promise.reject(new Error('boom')));
     const { result } = renderHook(() => useProductFormOptions());
