@@ -238,24 +238,26 @@ export default function AdminDashboard() {
                 </span>
               ))}
             </div>
-            {/* KV-13：柱子只有 title，读屏只能听到月份。补一张仅供读屏的数值表。 */}
-            <table className="sr-only">
-              <caption>近 6 个月每月新增数量</caption>
-              <thead>
-                <tr>
-                  <th scope="col">月份</th>
-                  {TREND_SERIES.map(series => <th key={series.key} scope="col">{series.label}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {trend.map(t => (
-                  <tr key={t.month}>
-                    <th scope="row">{t.month}</th>
-                    {TREND_SERIES.map(series => <td key={series.key}>{t[series.key]}</td>)}
+            {/* KV-13：柱子只有 title，读屏只能听到月份。数值表跟颜色柱一起显示，看屏幕和读屏都能读到数字。 */}
+            <div className="admin-trend-values">
+              <table>
+                <caption>近 6 个月每月新增数量</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">月份</th>
+                    {TREND_SERIES.map(series => <th key={series.key} scope="col">{series.label}</th>)}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {trend.map(t => (
+                    <tr key={t.month}>
+                      <th scope="row">{t.month}</th>
+                      {TREND_SERIES.map(series => <td key={series.key}>{t[series.key]}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
 
