@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import { seriesDisplayName, type HomeShowcaseGroup } from '../../lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
+import { productCardGridClassName } from '@/components/products/product-card-grid';
 
 /**
  * 首页「Featured Products」网格。
@@ -63,36 +64,36 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
   const tiles = [...seriesTiles, ...fillerTiles];
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className={productCardGridClassName}>
       {tiles.map((tile, i) => (
         <motion.div
           key={i}
           data-reveal
+          className="h-full"
           initial={reduceMotion ? false : { opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-40px' }}
           transition={reduceMotion ? { duration: 0 } : { delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
           <Link
             href={tile.href}
-            className="group flex flex-col sm:flex-row gap-6 bg-white rounded-2xl border border-zinc-100 p-4 hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
-            <div className="sm:w-48 h-48 sm:h-auto shrink-0 rounded-2xl overflow-hidden bg-zinc-100">
+            className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2">
+            <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[var(--surface)]">
               <Image
                 src={tile.image}
                 alt={tile.title}
-                width={200}
-                height={200}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                sizes="200px"
+                fill
+                className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                 quality={85}
                 loading="lazy"
                 unoptimized={tile.unoptimized}
               />
             </div>
-            <div className="flex flex-col justify-center py-2">
-              <h3 className="text-lg font-semibold text-zinc-900 mb-1">{tile.title}</h3>
-              <p className="text-sm text-zinc-500 leading-relaxed line-clamp-2">{tile.meta}</p>
-              <span className="inline-flex items-center text-sm font-medium text-zinc-900 mt-3 group-hover:underline">
-                {t('products.viewDetails')} &rarr;
+            <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
+              <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">{tile.title}</h3>
+              <p className="line-clamp-2 text-[13px] leading-relaxed text-[var(--muted)]">{tile.meta}</p>
+              <span className="mt-auto inline-flex min-h-11 items-center pt-3.5 font-display text-xs font-semibold text-accent-deep">
+                {t('products.viewDetails')}
               </span>
             </div>
           </Link>

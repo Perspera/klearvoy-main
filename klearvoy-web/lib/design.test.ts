@@ -174,12 +174,12 @@ const ZINC_400_ON_DARK_BG: Record<string, { count: number; why: string }> = {
     why: '左栏底色是内联 style 的 #18181b（zinc-900）',
   },
   'components/layout/Footer.tsx': {
-    count: 10,
-    why: '页脚根容器是 bg-zinc-900 text-white',
+    count: 7,
+    why: '页脚根容器是 bg-ink text-white',
   },
   'components/layout/Navbar.tsx': {
     count: 2,
-    why: 'solid 态底色是 bg-primary/95（--primary 即 Ink）；另一处在移动菜单里',
+    why: 'solid 态底色是 bg-ink；另一处在移动菜单里',
   },
 };
 
