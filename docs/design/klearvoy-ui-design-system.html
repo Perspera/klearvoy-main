@@ -1,0 +1,1703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Klearvoy · 青砚 Celadon Ink · Website Preview v4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #12161A;
+    --ink-soft: #1E262D;
+    --slate: #3A4550;
+    --muted: #6B7785;
+    --border: #D5DCE3;
+    --border-soft: #E8EEF2;
+    --surface: #F3F6F8;
+    --surface-raised: #FFFFFF;
+    --surface-tint: #E8F0ED;
+    --accent: #4F7F72;
+    --accent-hover: #3F6A5F;
+    --accent-soft: #D9E8E3;
+    --accent-deep: #2F5249;
+    --danger: #B42318;
+    --danger-soft: #FEE4E2;
+    --success: #067647;
+    --success-soft: #DCFAE6;
+    --focus: #4F7F72;
+    --shadow-sm: 0 1px 2px rgba(18, 22, 26, 0.06);
+    --shadow-md: 0 8px 24px rgba(18, 22, 26, 0.08);
+    --shadow-lg: 0 16px 48px rgba(18, 22, 26, 0.14);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+    --font-display: "Sora", "Noto Sans SC", system-ui, sans-serif;
+    --font-body: "Noto Sans SC", "Sora", system-ui, sans-serif;
+    --site-max: 1200px;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: #E6EBEE;
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; }
+  a { color: inherit; text-decoration: none; }
+  img { max-width: 100%; display: block; }
+
+  /* ===== Studio chrome (outside the site mocks) ===== */
+  .studio {
+    min-height: 100vh;
+  }
+  .studio-bar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(18, 22, 26, 0.94);
+    backdrop-filter: blur(12px);
+    color: #E8EEF2;
+    border-bottom: 1px solid rgba(79, 127, 114, 0.35);
+  }
+  .studio-bar-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 12px 20px 0;
+  }
+  .studio-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .studio-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .studio-brand .mark {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-deep));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15);
+  }
+  .studio-brand h1 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .studio-brand p {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #9AA7B2;
+  }
+  .studio-note-toggle {
+    appearance: none;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.06);
+    color: #D5DCE3;
+    border-radius: var(--radius-pill);
+    padding: 6px 14px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .studio-note-toggle:hover { background: rgba(255,255,255,0.1); }
+  .studio-tabs {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding-bottom: 0;
+    scrollbar-width: none;
+  }
+  .studio-tabs::-webkit-scrollbar { display: none; }
+  .studio-tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: #9AA7B2;
+    padding: 10px 16px 12px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: color .15s, border-color .15s;
+  }
+  .studio-tab:hover { color: #E8EEF2; }
+  .studio-tab.active {
+    color: #fff;
+    border-bottom-color: var(--accent);
+  }
+
+  .studio-notes {
+    display: none;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 16px 20px;
+    background: var(--ink-soft);
+    color: #C5CED6;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .studio-notes.open { display: block; }
+  .studio-notes strong { color: #E8EEF2; }
+  .studio-notes ul { margin: 8px 0 0; padding-left: 18px; }
+  .studio-notes li { margin: 4px 0; }
+  .token-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .token-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 10px; border-radius: var(--radius-pill);
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    font-family: var(--font-display); font-size: 11px; color: #D5DCE3;
+  }
+  .token-chip i {
+    width: 12px; height: 12px; border-radius: 3px; display: inline-block;
+  }
+
+  .studio-stage {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 24px 20px 48px;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .preview-frame {
+    background: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border);
+  }
+  .preview-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-soft);
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .preview-label strong { color: var(--ink); font-weight: 600; }
+  .preview-label .url {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--slate);
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+  }
+
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1fr 390px;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .stage-grid { grid-template-columns: 1fr; }
+  }
+
+  .phone-wrap {
+    position: sticky;
+    top: 88px;
+  }
+  .phone-chrome {
+    width: 375px;
+    max-width: 100%;
+    margin: 0 auto;
+    background: var(--ink);
+    border-radius: 28px;
+    padding: 12px 10px 18px;
+    box-shadow: var(--shadow-lg);
+  }
+  .phone-notch {
+    width: 110px; height: 6px; border-radius: 4px;
+    background: #2A323A; margin: 0 auto 10px;
+  }
+  .phone-screen {
+    height: 720px;
+    overflow: auto;
+    border-radius: 18px;
+    background: #000;
+    scrollbar-width: thin;
+  }
+  .phone-caption {
+    text-align: center;
+    margin-top: 12px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ===== Shared site chrome ===== */
+  .site-nav {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 40px;
+    color: #fff;
+  }
+  .site-nav.solid {
+    position: relative;
+    background: var(--ink);
+    color: #fff;
+  }
+  .logo {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .nav-links a {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.82);
+    padding-bottom: 4px;
+    border-bottom: 2px solid transparent;
+  }
+  .nav-links a:hover { color: #fff; }
+  .nav-links a.active {
+    color: #fff;
+    border-bottom-color: var(--accent);
+  }
+  .lang {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.9);
+  }
+  .lang .flag {
+    width: 18px; height: 12px; border-radius: 2px;
+    background: linear-gradient(180deg, #012169 33%, #fff 33% 66%, #C8102E 66%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.25);
+  }
+  .hamburger {
+    display: none;
+    width: 28px; height: 20px;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .hamburger span {
+    display: block; height: 2px; background: #fff; border-radius: 1px;
+  }
+
+  .site-hero {
+    position: relative;
+    min-height: 520px;
+    display: flex;
+    align-items: center;
+    color: #fff;
+    overflow: hidden;
+    background:
+      linear-gradient(105deg, rgba(18,22,26,0.78) 0%, rgba(18,22,26,0.45) 55%, rgba(18,22,26,0.55) 100%),
+      var(--hero-img, linear-gradient(135deg, #1a2228, #2a3d38)) center/cover no-repeat;
+  }
+  .site-hero.products {
+    min-height: 340px;
+    --hero-img: url("https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=1600&q=80");
+  }
+  .site-hero.home {
+    --hero-img: url("https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=1600&q=80");
+  }
+  .hero-inner {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: var(--site-max);
+    margin: 0 auto;
+    padding: 120px 40px 80px;
+  }
+  .celadon-rule {
+    width: 36px; height: 3px;
+    background: var(--accent);
+    border-radius: 2px;
+    margin-bottom: 18px;
+  }
+  .site-hero h2 {
+    margin: 0 0 14px;
+    font-family: var(--font-display);
+    font-size: clamp(36px, 5vw, 52px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .site-hero .lead {
+    margin: 0 0 28px;
+    max-width: 48ch;
+    color: rgba(255,255,255,0.78);
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: var(--radius-md);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s, transform .1s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: #fff;
+    color: var(--ink);
+  }
+  .btn-primary:hover { background: #F3F6F8; }
+  .btn-ink {
+    background: var(--ink);
+    color: #fff;
+  }
+  .btn-ink:hover { background: var(--ink-soft); }
+  .btn-ghost {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255,255,255,0.55);
+  }
+  .btn-ghost:hover { border-color: #fff; background: rgba(255,255,255,0.06); }
+  .btn-accent {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-accent:hover { background: var(--accent-hover); }
+  .btn-block { width: 100%; }
+
+  .site-section {
+    padding: 64px 40px;
+    background: #fff;
+  }
+  .site-section.tint { background: var(--surface); }
+  .section-inner {
+    max-width: var(--site-max);
+    margin: 0 auto;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  .section-head h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .section-head p {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .product-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 900px) {
+    .product-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .product-card {
+    background: #fff;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: box-shadow .2s, border-color .2s;
+  }
+  .product-card:hover {
+    border-color: var(--border);
+    box-shadow: var(--shadow-md);
+  }
+  .product-card .thumb {
+    aspect-ratio: 4/3;
+    background: var(--surface) center/cover no-repeat;
+    position: relative;
+  }
+  .product-card .thumb .badge {
+    position: absolute;
+    top: 12px; left: 12px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(18,22,26,0.78);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .product-card .body {
+    padding: 16px 18px 20px;
+  }
+  .product-card .sku {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .product-card h4 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .product-card p {
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .product-card .meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--slate);
+  }
+  .link-more {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-deep);
+  }
+  .link-more:hover { color: var(--accent); }
+
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 40px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .filter-bar .left, .filter-bar .right {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .chip-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--slate);
+    border-radius: var(--radius-md);
+    padding: 8px 14px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .chip-btn.active {
+    border-color: var(--accent);
+    color: var(--accent-deep);
+    background: var(--accent-soft);
+  }
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .search-box label {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .search-input {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 8px 14px;
+    min-width: 240px;
+  }
+  .search-input input {
+    border: 0; outline: 0; width: 100%;
+    background: transparent; color: var(--ink);
+  }
+  .search-input input::placeholder { color: #9AA7B2; }
+
+  .site-footer {
+    background: var(--ink);
+    color: rgba(255,255,255,0.72);
+    padding: 48px 40px 28px;
+  }
+  .footer-inner {
+    max-width: var(--site-max);
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr 1fr;
+    gap: 32px;
+  }
+  .site-footer h5 {
+    margin: 0 0 14px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .site-footer .logo { margin-bottom: 12px; color: #fff; }
+  .site-footer p { margin: 0; font-size: 13px; max-width: 36ch; }
+  .site-footer ul { list-style: none; margin: 0; padding: 0; }
+  .site-footer li { margin: 8px 0; }
+  .site-footer a:hover { color: #fff; }
+  .footer-bottom {
+    max-width: var(--site-max);
+    margin: 32px auto 0;
+    padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: rgba(255,255,255,0.45);
+  }
+  .footer-accent {
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    margin-bottom: 28px;
+    max-width: var(--site-max);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Product detail */
+  .detail-layout {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 40px;
+    align-items: start;
+  }
+  @media (max-width: 800px) {
+    .detail-layout { grid-template-columns: 1fr; }
+  }
+  .gallery-main {
+    aspect-ratio: 1;
+    border-radius: var(--radius-lg);
+    background: var(--surface) center/cover no-repeat;
+    border: 1px solid var(--border-soft);
+  }
+  .gallery-thumbs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .gallery-thumbs div {
+    aspect-ratio: 1;
+    border-radius: var(--radius-sm);
+    background: var(--surface) center/cover no-repeat;
+    border: 2px solid transparent;
+    cursor: pointer;
+  }
+  .gallery-thumbs div.on { border-color: var(--accent); }
+  .detail-info .sku {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .detail-info h2 {
+    margin: 8px 0 12px;
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 600;
+  }
+  .detail-info .desc {
+    color: var(--muted);
+    margin: 0 0 20px;
+  }
+  .spec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 24px;
+  }
+  .spec-table th, .spec-table td {
+    text-align: left;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .spec-table th {
+    width: 38%;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .tag {
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-tint);
+    color: var(--accent-deep);
+    font-size: 11px;
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+
+  /* Login */
+  .login-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 640px;
+  }
+  @media (max-width: 800px) {
+    .login-split { grid-template-columns: 1fr; }
+    .login-brand { min-height: 200px; }
+  }
+  .login-form-pane {
+    background: #fff;
+    padding: 48px 56px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+  }
+  .login-form-pane .lang-float {
+    position: absolute;
+    top: 24px; right: 28px;
+    color: var(--slate);
+  }
+  .login-form-pane .lang-float .flag {
+    background: linear-gradient(180deg, #012169 33%, #C8102E 33% 66%, #fff 66%);
+  }
+  .login-form-pane h2 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 600;
+  }
+  .login-form-pane .sub {
+    margin: 0 0 28px;
+    color: var(--muted);
+  }
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--slate);
+    font-weight: 500;
+  }
+  .field-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field-control:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,127,114,0.18);
+  }
+  .field-control input {
+    border: 0; outline: 0; width: 100%; background: transparent;
+  }
+  .field-control .icon { color: var(--muted); font-size: 14px; width: 18px; text-align: center; }
+  .field-control .show {
+    border: 0; background: transparent; color: var(--muted);
+    font-size: 12px; cursor: pointer; font-family: var(--font-display);
+  }
+  .login-brand {
+    background:
+      linear-gradient(160deg, rgba(18,22,26,0.92), rgba(47,82,73,0.85)),
+      url("https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=1200&q=70") center/cover;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px;
+    position: relative;
+  }
+  .login-brand::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 20%; bottom: 20%;
+    width: 3px;
+    background: var(--accent);
+  }
+  .login-brand-inner { text-align: center; max-width: 320px; }
+  .login-brand .eyebrow {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: #A8C4BB;
+    margin-bottom: 16px;
+  }
+  .login-brand h3 {
+    margin: 0 0 12px;
+    font-family: var(--font-display);
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .login-brand p { margin: 0; color: rgba(255,255,255,0.7); font-size: 14px; }
+
+  /* Admin */
+  .admin-shell {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    min-height: 700px;
+    background: var(--surface);
+  }
+  @media (max-width: 800px) {
+    .admin-shell { grid-template-columns: 1fr; }
+    .admin-side { display: none; }
+  }
+  .admin-side {
+    background: var(--ink);
+    color: rgba(255,255,255,0.78);
+    padding: 24px 16px;
+  }
+  .admin-side .logo {
+    padding: 8px 12px 24px;
+    color: #fff;
+    font-size: 15px;
+  }
+  .admin-side .side-label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #6B7785;
+    padding: 0 12px 8px;
+    font-family: var(--font-display);
+  }
+  .admin-nav { list-style: none; margin: 0; padding: 0; }
+  .admin-nav a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.7);
+    margin-bottom: 2px;
+  }
+  .admin-nav a:hover { background: rgba(255,255,255,0.06); color: #fff; }
+  .admin-nav a.active {
+    background: rgba(79,127,114,0.22);
+    color: #fff;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .admin-main { padding: 24px 28px; }
+  .admin-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .admin-top h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .admin-top p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .admin-card {
+    background: #fff;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .admin-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-soft);
+    flex-wrap: wrap;
+  }
+  table.data {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  table.data th {
+    text-align: left;
+    padding: 12px 16px;
+    background: var(--surface);
+    color: var(--muted);
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  table.data td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: middle;
+  }
+  table.data tr:last-child td { border-bottom: 0; }
+  table.data tr:hover td { background: #FAFCFB; }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+    font-family: var(--font-display);
+    font-weight: 600;
+  }
+  .status::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  }
+  .status.pub { background: var(--success-soft); color: var(--success); }
+  .status.draft { background: var(--warning-soft); color: var(--warning); }
+  .status.off { background: var(--danger-soft); color: var(--danger); }
+  .row-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: #fff;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    color: var(--slate);
+    cursor: pointer;
+    font-family: var(--font-display);
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent-deep); }
+  .thumb-sm {
+    width: 40px; height: 40px; border-radius: 6px;
+    background: var(--surface) center/cover; border: 1px solid var(--border-soft);
+  }
+
+  /* Features strip on home */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 900px) {
+    .features { grid-template-columns: repeat(2, 1fr); }
+  }
+  .feature {
+    padding: 20px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-lg);
+    background: #fff;
+  }
+  .feature .ico {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent-deep);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; margin-bottom: 12px;
+  }
+  .feature h4 {
+    margin: 0 0 6px;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .feature p { margin: 0; color: var(--muted); font-size: 12px; }
+
+  /* CTA band */
+  .cta-band {
+    background: linear-gradient(120deg, var(--ink) 0%, #1C2A27 60%, var(--accent-deep) 100%);
+    color: #fff;
+    padding: 56px 40px;
+  }
+  .cta-band .section-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .cta-band h3 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 600;
+  }
+  .cta-band p { margin: 0; color: rgba(255,255,255,0.7); max-width: 48ch; }
+
+  /* Mobile site overrides (inside phone) */
+  .mobile-site .site-nav {
+    padding: 16px 18px;
+  }
+  .mobile-site .nav-links,
+  .mobile-site .lang { display: none; }
+  .mobile-site .hamburger { display: flex; }
+  .mobile-site .hero-inner {
+    padding: 100px 20px 48px;
+  }
+  .mobile-site .site-hero {
+    min-height: 560px;
+  }
+  .mobile-site .site-hero h2 { font-size: 32px; }
+  .mobile-site .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mobile-site .btn { width: 100%; }
+  .mobile-site .site-section { padding: 36px 18px; }
+  .mobile-site .product-grid { grid-template-columns: 1fr; }
+  .mobile-site .features { grid-template-columns: 1fr; }
+  .mobile-site .footer-inner { grid-template-columns: 1fr; gap: 20px; }
+  .mobile-site .site-footer { padding: 36px 18px 20px; }
+  .mobile-site .cta-band { padding: 36px 18px; }
+  .mobile-site .section-head h3 { font-size: 20px; }
+
+  .breadcrumb {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .breadcrumb span { color: var(--ink); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="studio">
+  <header class="studio-bar">
+    <div class="studio-bar-inner">
+      <div class="studio-top">
+        <div class="studio-brand">
+          <div class="mark"></div>
+          <div>
+            <h1>Klearvoy · 青砚 Celadon Ink · Website Preview</h1>
+            <p>v4 · Full-page site mocks — not a component wall. Open in browser to click tabs.</p>
+          </div>
+        </div>
+        <button type="button" class="studio-note-toggle" id="noteToggle" aria-expanded="false">设计说明 ▾</button>
+      </div>
+      <nav class="studio-tabs" role="tablist">
+        <button type="button" class="studio-tab active" data-panel="home" role="tab" aria-selected="true">首页 Home</button>
+        <button type="button" class="studio-tab" data-panel="products" role="tab">产品列表 Products</button>
+        <button type="button" class="studio-tab" data-panel="detail" role="tab">产品详情 Detail</button>
+        <button type="button" class="studio-tab" data-panel="login" role="tab">登录 Login</button>
+        <button type="button" class="studio-tab" data-panel="admin" role="tab">后台产品 Admin</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="studio-notes" id="studioNotes">
+    <strong>青砚 Celadon Ink</strong> — 本文件是「优化后样式在网站里的效果」预览样卡：每一屏是完整站点页面（顶栏 + 内容 + 页脚），假数据、无后端。默认打开即首页整页。
+    <div class="token-row">
+      <span class="token-chip"><i style="background:#12161A"></i> Ink #12161A</span>
+      <span class="token-chip"><i style="background:#4F7F72"></i> Celadon #4F7F72</span>
+      <span class="token-chip"><i style="background:#F3F6F8;border:1px solid #D5DCE3"></i> Surface #F3F6F8</span>
+      <span class="token-chip"><i style="background:#B42318"></i> Danger #B42318</span>
+      <span class="token-chip">Sora + Noto Sans SC</span>
+      <span class="token-chip">导航下划线 / 刻线 = Celadon · 主 CTA = Ink</span>
+    </div>
+    <ul>
+      <li>布局对齐 www.klearvoy.com（导航结构、Hero、产品网格、登录左右分栏），视觉套青砚精致化。</li>
+      <li>右侧 375 窄屏框（至少首页）展示汉堡菜单与 CTA 竖向叠放。</li>
+      <li>与旧版区别：旧版是设计系统说明书/组件墙；本版是可切换的整站页面效果预览。</li>
+    </ul>
+  </div>
+
+  <main class="studio-stage">
+
+    <!-- ========== HOME ========== -->
+    <div class="panel active" id="panel-home" role="tabpanel">
+      <div class="stage-grid">
+        <div>
+          <div class="preview-frame">
+            <div class="preview-label">
+              <strong>Desktop · Home</strong>
+              <span class="url">https://www.klearvoy.com/</span>
+            </div>
+            <div class="site-page">
+              <section class="site-hero home">
+                <nav class="site-nav">
+                  <div class="logo">Klearvoy</div>
+                  <ul class="nav-links">
+                    <li><a class="active" href="#">Home</a></li>
+                    <li><a href="#">About</a></li>
+                    <li><a href="#">Products</a></li>
+                    <li><a href="#">Cases</a></li>
+                    <li><a href="#">News</a></li>
+                    <li><a href="#">Contact</a></li>
+                    <li><a href="#">Downloads</a></li>
+                  </ul>
+                  <div class="lang"><span class="flag"></span> EN ▾</div>
+                </nav>
+                <div class="hero-inner">
+                  <div class="celadon-rule"></div>
+                  <h2>Crafted for Quality</h2>
+                  <p class="lead">Premium hardware furniture solutions designed for durability and modern living</p>
+                  <div class="hero-actions">
+                    <a class="btn btn-primary" href="#">Explore Products →</a>
+                    <a class="btn btn-ghost" href="#">Contact Us</a>
+                  </div>
+                </div>
+              </section>
+
+              <section class="site-section">
+                <div class="section-inner">
+                  <div class="features">
+                    <div class="feature">
+                      <div class="ico">◇</div>
+                      <h4>Factory Direct</h4>
+                      <p>OEM / ODM programs with consistent QC for global buyers.</p>
+                    </div>
+                    <div class="feature">
+                      <div class="ico">▣</div>
+                      <h4>Finish Options</h4>
+                      <p>Chrome, brushed nickel, matte black, and custom plating.</p>
+                    </div>
+                    <div class="feature">
+                      <div class="ico">◎</div>
+                      <h4>Project Ready</h4>
+                      <p>Hinges, slides, handles and wardrobe fittings in one catalog.</p>
+                    </div>
+                    <div class="feature">
+                      <div class="ico">✦</div>
+                      <h4>Trade Pricing</h4>
+                      <p>Registered buyers get volume quotes and sample support.</p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="site-section tint">
+                <div class="section-inner">
+                  <div class="section-head">
+                    <div>
+                      <h3>Featured Products</h3>
+                      <p>Selected hardware for furniture &amp; interior projects</p>
+                    </div>
+                    <a class="link-more" href="#">View all products →</a>
+                  </div>
+                  <div class="product-grid">
+                    <article class="product-card">
+                      <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=600&q=70')"><span class="badge">New</span></div>
+                      <div class="body">
+                        <div class="sku">KV-HS-320</div>
+                        <h4>Soft-Close Drawer Slide</h4>
+                        <p>Full-extension ball bearing slide, 45kg load rating for kitchen drawers.</p>
+                        <div class="meta"><span>Zinc alloy · Soft-close</span><a class="link-more" href="#">Details</a></div>
+                      </div>
+                    </article>
+                    <article class="product-card">
+                      <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=600&q=70')"></div>
+                      <div class="body">
+                        <div class="sku">KV-HG-118</div>
+                        <h4>Concealed Cabinet Hinge</h4>
+                        <p>3D adjustable clip-on hinge with damping for frameless cabinets.</p>
+                        <div class="meta"><span>Steel · Clip-on</span><a class="link-more" href="#">Details</a></div>
+                      </div>
+                    </article>
+                    <article class="product-card">
+                      <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=600&q=70')"></div>
+                      <div class="body">
+                        <div class="sku">KV-HD-245</div>
+                        <h4>Brushed Handle Bar</h4>
+                        <p>Minimalist aluminum pull handle, 160–320mm centers, matte finish.</p>
+                        <div class="meta"><span>Aluminum · Matte</span><a class="link-more" href="#">Details</a></div>
+                      </div>
+                    </article>
+                  </div>
+                </div>
+              </section>
+
+              <section class="cta-band">
+                <div class="section-inner">
+                  <div>
+                    <h3>Looking for a trade partnership?</h3>
+                    <p>Tell us your project volume — we respond with samples, lead times, and factory pricing.</p>
+                  </div>
+                  <div class="hero-actions">
+                    <a class="btn btn-primary" href="#">Request a Quote</a>
+                    <a class="btn btn-ghost" href="#">Buyer Login</a>
+                  </div>
+                </div>
+              </section>
+
+              <footer class="site-footer">
+                <div class="footer-accent"></div>
+                <div class="footer-inner">
+                  <div>
+                    <div class="logo">Klearvoy</div>
+                    <p>Premium furniture hardware from factory floor to global interiors. Hinges, slides, handles &amp; wardrobe systems.</p>
+                  </div>
+                  <div>
+                    <h5>Explore</h5>
+                    <ul>
+                      <li><a href="#">Products</a></li>
+                      <li><a href="#">Cases</a></li>
+                      <li><a href="#">Downloads</a></li>
+                    </ul>
+                  </div>
+                  <div>
+                    <h5>Company</h5>
+                    <ul>
+                      <li><a href="#">About</a></li>
+                      <li><a href="#">News</a></li>
+                      <li><a href="#">Contact</a></li>
+                    </ul>
+                  </div>
+                  <div>
+                    <h5>Trade</h5>
+                    <ul>
+                      <li><a href="#">Buyer Login</a></li>
+                      <li><a href="#">Sample Request</a></li>
+                      <li><a href="#">OEM / ODM</a></li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="footer-bottom">
+                  <span>© 2026 Klearvoy. All rights reserved.</span>
+                  <span>www.klearvoy.com</span>
+                </div>
+              </footer>
+            </div>
+          </div>
+        </div>
+
+        <aside class="phone-wrap">
+          <div class="phone-chrome">
+            <div class="phone-notch"></div>
+            <div class="phone-screen">
+              <div class="mobile-site">
+                <section class="site-hero home" style="min-height:560px">
+                  <nav class="site-nav">
+                    <div class="logo">Klearvoy</div>
+                    <div class="hamburger" aria-label="Menu"><span></span><span></span><span></span></div>
+                  </nav>
+                  <div class="hero-inner">
+                    <div class="celadon-rule"></div>
+                    <h2>Crafted for Quality</h2>
+                    <p class="lead">Premium hardware furniture solutions designed for durability and modern living</p>
+                    <div class="hero-actions">
+                      <a class="btn btn-primary" href="#">Explore Products →</a>
+                      <a class="btn btn-ghost" href="#">Contact Us</a>
+                    </div>
+                  </div>
+                </section>
+                <section class="site-section">
+                  <div class="section-head">
+                    <div>
+                      <h3>Featured</h3>
+                      <p>Hardware for modern interiors</p>
+                    </div>
+                  </div>
+                  <div class="product-grid">
+                    <article class="product-card">
+                      <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=400&q=70')"></div>
+                      <div class="body">
+                        <div class="sku">KV-HS-320</div>
+                        <h4>Soft-Close Drawer Slide</h4>
+                        <p>Full-extension, 45kg rating.</p>
+                      </div>
+                    </article>
+                  </div>
+                </section>
+                <footer class="site-footer">
+                  <div class="footer-inner">
+                    <div>
+                      <div class="logo">Klearvoy</div>
+                      <p>Furniture hardware · Global trade</p>
+                    </div>
+                  </div>
+                  <div class="footer-bottom"><span>© 2026 Klearvoy</span></div>
+                </footer>
+              </div>
+            </div>
+          </div>
+          <p class="phone-caption">375px · Home · hamburger + stacked CTAs</p>
+        </aside>
+      </div>
+    </div>
+
+    <!-- ========== PRODUCTS ========== -->
+    <div class="panel" id="panel-products" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>Desktop · Products</strong>
+          <span class="url">https://www.klearvoy.com/products</span>
+        </div>
+        <div class="site-page">
+          <section class="site-hero products">
+            <nav class="site-nav">
+              <div class="logo">Klearvoy</div>
+              <ul class="nav-links">
+                <li><a href="#">Home</a></li>
+                <li><a href="#">About</a></li>
+                <li><a class="active" href="#">Products</a></li>
+                <li><a href="#">Cases</a></li>
+                <li><a href="#">News</a></li>
+                <li><a href="#">Contact</a></li>
+                <li><a href="#">Downloads</a></li>
+              </ul>
+              <div class="lang"><span class="flag"></span> EN ▾</div>
+            </nav>
+            <div class="hero-inner" style="padding-bottom:56px">
+              <div class="celadon-rule"></div>
+              <h2>Our Products</h2>
+              <p class="lead">Hardware solutions for furniture and interior design projects — hinges, handles, drawer slides and wardrobe fittings from Klearvoy, with custom finishes.</p>
+            </div>
+          </section>
+
+          <div class="filter-bar">
+            <div class="left">
+              <button type="button" class="chip-btn active">All</button>
+              <button type="button" class="chip-btn">Hinges</button>
+              <button type="button" class="chip-btn">Slides</button>
+              <button type="button" class="chip-btn">Handles</button>
+              <button type="button" class="chip-btn">Wardrobe</button>
+              <button type="button" class="chip-btn">More Filters ▾</button>
+            </div>
+            <div class="right search-box">
+              <label>SEARCH</label>
+              <div class="search-input">
+                <span style="color:var(--muted)">⌕</span>
+                <input type="search" placeholder="Search by name or code…" />
+              </div>
+              <button type="button" class="btn btn-ink" style="padding:8px 16px;border-radius:999px;text-transform:none;letter-spacing:0">Search</button>
+            </div>
+          </div>
+
+          <section class="site-section">
+            <div class="section-inner">
+              <div class="section-head">
+                <div>
+                  <h3>Premium Hardware Solutions</h3>
+                  <p>12 products · factory catalog preview</p>
+                </div>
+              </div>
+              <div class="product-grid">
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=600&q=70')"><span class="badge">Best seller</span></div>
+                  <div class="body">
+                    <div class="sku">KV-HS-320</div>
+                    <h4>Soft-Close Drawer Slide</h4>
+                    <p>Full-extension ball bearing, 45kg, 300–550mm lengths.</p>
+                    <div class="meta"><span>Slides</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-HG-118</div>
+                    <h4>Concealed Cabinet Hinge</h4>
+                    <p>Clip-on, 3D adjustable, soft-close damper integrated.</p>
+                    <div class="meta"><span>Hinges</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-HD-245</div>
+                    <h4>Brushed Handle Bar</h4>
+                    <p>Aluminum pull, matte / brushed nickel, 160–320mm.</p>
+                    <div class="meta"><span>Handles</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-WD-090</div>
+                    <h4>Wardrobe Lift System</h4>
+                    <p>Soft-down pantograph for hanging rails, 10–15kg.</p>
+                    <div class="meta"><span>Wardrobe</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-LK-055</div>
+                    <h4>Push-to-Open Latch</h4>
+                    <p>Handleless cabinet latch, magnetic tip, adjustable force.</p>
+                    <div class="meta"><span>Accessories</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-HG-210</div>
+                    <h4>Wide-Angle Door Hinge</h4>
+                    <p>165° opening for corner cabinets and pantry units.</p>
+                    <div class="meta"><span>Hinges</span><a class="link-more" href="#">Details</a></div>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <footer class="site-footer">
+            <div class="footer-accent"></div>
+            <div class="footer-inner">
+              <div>
+                <div class="logo">Klearvoy</div>
+                <p>Premium furniture hardware for global trade buyers.</p>
+              </div>
+              <div><h5>Explore</h5><ul><li><a href="#">Products</a></li><li><a href="#">Cases</a></li></ul></div>
+              <div><h5>Company</h5><ul><li><a href="#">About</a></li><li><a href="#">Contact</a></li></ul></div>
+              <div><h5>Trade</h5><ul><li><a href="#">Buyer Login</a></li><li><a href="#">OEM / ODM</a></li></ul></div>
+            </div>
+            <div class="footer-bottom"><span>© 2026 Klearvoy</span><span>www.klearvoy.com</span></div>
+          </footer>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== DETAIL ========== -->
+    <div class="panel" id="panel-detail" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>Desktop · Product Detail</strong>
+          <span class="url">https://www.klearvoy.com/products/kv-hs-320</span>
+        </div>
+        <div class="site-page">
+          <nav class="site-nav solid">
+            <div class="logo">Klearvoy</div>
+            <ul class="nav-links">
+              <li><a href="#">Home</a></li>
+              <li><a href="#">About</a></li>
+              <li><a class="active" href="#">Products</a></li>
+              <li><a href="#">Cases</a></li>
+              <li><a href="#">News</a></li>
+              <li><a href="#">Contact</a></li>
+              <li><a href="#">Downloads</a></li>
+            </ul>
+            <div class="lang"><span class="flag"></span> EN ▾</div>
+          </nav>
+
+          <section class="site-section">
+            <div class="section-inner">
+              <div class="breadcrumb">Products / Slides / <span>KV-HS-320 Soft-Close Drawer Slide</span></div>
+              <div class="detail-layout">
+                <div>
+                  <div class="gallery-main" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=900&q=80')"></div>
+                  <div class="gallery-thumbs">
+                    <div class="on" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=200&q=70')"></div>
+                    <div style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=200&q=70')"></div>
+                    <div style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=200&q=70')"></div>
+                    <div style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=200&q=70')"></div>
+                  </div>
+                </div>
+                <div class="detail-info">
+                  <div class="sku">KV-HS-320</div>
+                  <h2>Soft-Close Drawer Slide</h2>
+                  <p class="desc">Full-extension ball bearing drawer slide engineered for kitchen and wardrobe drawers. Integrated damper, quiet close, and 45kg dynamic load for daily trade use.</p>
+                  <div class="tag-row">
+                    <span class="tag">Soft-close</span>
+                    <span class="tag">Full extension</span>
+                    <span class="tag">45kg</span>
+                    <span class="tag">Zinc + steel</span>
+                  </div>
+                  <table class="spec-table">
+                    <tr><th>Length options</th><td>300 / 350 / 400 / 450 / 500 / 550 mm</td></tr>
+                    <tr><th>Load rating</th><td>45 kg dynamic</td></tr>
+                    <tr><th>Finish</th><td>Zinc plated · optional black</td></tr>
+                    <tr><th>MOQ</th><td>500 pairs (sample available)</td></tr>
+                    <tr><th>Lead time</th><td>15–25 days after deposit</td></tr>
+                  </table>
+                  <div class="hero-actions">
+                    <a class="btn btn-ink" href="#">Request Quote</a>
+                    <a class="btn btn-accent" href="#">Download Spec PDF</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="site-section tint">
+            <div class="section-inner">
+              <div class="section-head">
+                <div>
+                  <h3>Related products</h3>
+                  <p>Often specified together</p>
+                </div>
+              </div>
+              <div class="product-grid">
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-HG-118</div>
+                    <h4>Concealed Cabinet Hinge</h4>
+                    <p>Clip-on soft-close hinge for frameless cabinets.</p>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-HD-245</div>
+                    <h4>Brushed Handle Bar</h4>
+                    <p>Matte aluminum pull for modern kitchens.</p>
+                  </div>
+                </article>
+                <article class="product-card">
+                  <div class="thumb" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=600&q=70')"></div>
+                  <div class="body">
+                    <div class="sku">KV-LK-055</div>
+                    <h4>Push-to-Open Latch</h4>
+                    <p>Handleless cabinet solution with magnetic tip.</p>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <footer class="site-footer">
+            <div class="footer-accent"></div>
+            <div class="footer-inner">
+              <div><div class="logo">Klearvoy</div><p>Factory-direct furniture hardware.</p></div>
+              <div><h5>Explore</h5><ul><li><a href="#">Products</a></li></ul></div>
+              <div><h5>Company</h5><ul><li><a href="#">Contact</a></li></ul></div>
+              <div><h5>Trade</h5><ul><li><a href="#">Buyer Login</a></li></ul></div>
+            </div>
+            <div class="footer-bottom"><span>© 2026 Klearvoy</span><span>www.klearvoy.com</span></div>
+          </footer>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== LOGIN ========== -->
+    <div class="panel" id="panel-login" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>Desktop · Trade Buyer Login</strong>
+          <span class="url">https://www.klearvoy.com/login</span>
+        </div>
+        <div class="login-split">
+          <div class="login-form-pane">
+            <div class="lang lang-float"><span class="flag"></span> EN ▾</div>
+            <h2>Trade Buyer Login</h2>
+            <p class="sub">Sign in to your trade buyer account.</p>
+            <form onsubmit="return false">
+              <div class="field">
+                <label for="email">Email</label>
+                <div class="field-control">
+                  <span class="icon">✉</span>
+                  <input id="email" type="email" placeholder="your@email.com" autocomplete="username" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="password">Password</label>
+                <div class="field-control">
+                  <span class="icon">🔒</span>
+                  <input id="password" type="password" placeholder="Enter your password" autocomplete="current-password" />
+                  <button type="button" class="show">Show</button>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-ink btn-block" style="margin-top:8px;padding:14px;text-transform:none;letter-spacing:0;font-size:14px">Sign In</button>
+            </form>
+            <p style="margin:20px 0 0;font-size:12px;color:var(--muted)">Need an account? <a href="#" style="color:var(--accent-deep);text-decoration:underline">Contact sales</a> for trade access.</p>
+          </div>
+          <div class="login-brand">
+            <div class="login-brand-inner">
+              <div class="eyebrow">ADMIN CONSOLE</div>
+              <h3>KLEARVOY</h3>
+              <p>Factory-direct pricing for registered buyers</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== ADMIN ========== -->
+    <div class="panel" id="panel-admin" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>Desktop · Admin · Products</strong>
+          <span class="url">https://www.klearvoy.com/admin/products</span>
+        </div>
+        <div class="admin-shell">
+          <aside class="admin-side">
+            <div class="logo">Klearvoy</div>
+            <div class="side-label">Console</div>
+            <ul class="admin-nav">
+              <li><a href="#">Overview</a></li>
+              <li><a class="active" href="#">Products</a></li>
+              <li><a href="#">Categories</a></li>
+              <li><a href="#">Inquiries</a></li>
+              <li><a href="#">Buyers</a></li>
+              <li><a href="#">Settings</a></li>
+            </ul>
+          </aside>
+          <div class="admin-main">
+            <div class="admin-top">
+              <div>
+                <h2>Products</h2>
+                <p>Manage catalog · Celadon Ink admin chrome</p>
+              </div>
+              <button type="button" class="btn btn-ink" style="text-transform:none;letter-spacing:0">+ Add Product</button>
+            </div>
+            <div class="admin-card">
+              <div class="admin-toolbar">
+                <div class="search-input" style="min-width:220px">
+                  <span style="color:var(--muted)">⌕</span>
+                  <input type="search" placeholder="Filter by SKU or name…" />
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button type="button" class="chip-btn active">All</button>
+                  <button type="button" class="chip-btn">Published</button>
+                  <button type="button" class="chip-btn">Draft</button>
+                </div>
+              </div>
+              <table class="data">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th>SKU</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Updated</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&q=60')"></div></td>
+                    <td style="font-family:var(--font-display);font-weight:600">KV-HS-320</td>
+                    <td>Soft-Close Drawer Slide</td>
+                    <td>Slides</td>
+                    <td><span class="status pub">Published</span></td>
+                    <td style="color:var(--muted)">2026-11-02</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn">Edit</button><button type="button" class="icon-btn">⋯</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&q=60')"></div></td>
+                    <td style="font-family:var(--font-display);font-weight:600">KV-HG-118</td>
+                    <td>Concealed Cabinet Hinge</td>
+                    <td>Hinges</td>
+                    <td><span class="status pub">Published</span></td>
+                    <td style="color:var(--muted)">2026-11-01</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn">Edit</button><button type="button" class="icon-btn">⋯</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&q=60')"></div></td>
+                    <td style="font-family:var(--font-display);font-weight:600">KV-HD-245</td>
+                    <td>Brushed Handle Bar</td>
+                    <td>Handles</td>
+                    <td><span class="status draft">Draft</span></td>
+                    <td style="color:var(--muted)">2026-10-28</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn">Edit</button><button type="button" class="icon-btn">⋯</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&q=60')"></div></td>
+                    <td style="font-family:var(--font-display);font-weight:600">KV-WD-090</td>
+                    <td>Wardrobe Lift System</td>
+                    <td>Wardrobe</td>
+                    <td><span class="status pub">Published</span></td>
+                    <td style="color:var(--muted)">2026-10-22</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn">Edit</button><button type="button" class="icon-btn">⋯</button></div></td>
+                  </tr>
+                  <tr>
+                    <td><div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&q=60')"></div></td>
+                    <td style="font-family:var(--font-display);font-weight:600">KV-LK-055</td>
+                    <td>Push-to-Open Latch</td>
+                    <td>Accessories</td>
+                    <td><span class="status off">Archived</span></td>
+                    <td style="color:var(--muted)">2026-09-14</td>
+                    <td><div class="row-actions"><button type="button" class="icon-btn">Edit</button><button type="button" class="icon-btn">⋯</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+  (function () {
+    var tabs = document.querySelectorAll(".studio-tab");
+    var panels = document.querySelectorAll(".panel");
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        var id = tab.getAttribute("data-panel");
+        tabs.forEach(function (t) {
+          t.classList.toggle("active", t === tab);
+          t.setAttribute("aria-selected", t === tab ? "true" : "false");
+        });
+        panels.forEach(function (p) {
+          p.classList.toggle("active", p.id === "panel-" + id);
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+    var noteToggle = document.getElementById("noteToggle");
+    var notes = document.getElementById("studioNotes");
+    noteToggle.addEventListener("click", function () {
+      var open = notes.classList.toggle("open");
+      noteToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      noteToggle.textContent = open ? "设计说明 ▴" : "设计说明 ▾";
+    });
+  })();
+</script>
+</body>
+</html>
