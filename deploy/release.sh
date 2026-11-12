@@ -1305,8 +1305,11 @@ print(next((x["pm2_env"]["status"] for x in data if x["name"] == name), "未找�
 #   不满足前提的环境按「无法确认」处理（fail-closed）：宁可中止发版，也不要带着多实例上线。
 # 只读：不 reload、不 restart、不改配置、不写文件。
 # 返回：三条全部满足 → 0；任一不满足或无法确认 → 1（调用方决定是中止还是记失败）。
+# 副作用：SINGLE_INSTANCE_OK=1 表示本次通过，0 表示未通过。
+#   cmd_rollback 会把 cmd_verify 的返回码按 OP-110 吞掉，但仍要单独看见这一项。
 assert_single_instance() {
   local failed=0
+  SINGLE_INSTANCE_OK=0
 
   # ① nginx 实际加载的配置（`nginx -T` 的运行态输出，不是磁盘上的模板文件）
   local nginx_conf="" upstream_block="" server_count=""
@@ -1383,7 +1386,66 @@ assert_single_instance() {
     fi
   fi
 
+  if (( failed == 0 )); then
+    SINGLE_INSTANCE_OK=1
+  fi
   return "$failed"
+}
+
+# 回滚前用的窄检查：只回答「已经能确认是多实例吗」。
+# 为什么不直接用 assert_single_instance：那条是发版门禁，服务没起、读不到 nginx、
+#   java 进程数为 0 都返回失败。回滚常常就是在服务起不来时做的，用同一条门禁会把恢复路径拦住。
+# 确认多实例的两条（任一即真）：
+#   ① upstream klearvoy_backend 的 server 多于 1 个；
+#   ② 跑该 jar 的 java 进程多于 1 个。
+# 读不到配置、没有 nginx / pgrep、进程数为 0：只警告，返回 0，让回滚继续。
+# 返回：已确认多实例 → 1；否则 → 0。不改配置、不重启。
+confirmed_multi_instance() {
+  local multi=0
+
+  local nginx_conf="" upstream_block="" server_count=""
+  if ! have nginx; then
+    warn "  回滚前单实例检查：找不到 nginx，无法确认 upstream 节点数，不因此中止回滚"
+  elif (( EUID != 0 )) && ! have sudo; then
+    warn "  回滚前单实例检查：非 root 且无 sudo，读不到 nginx 运行配置，不因此中止回滚"
+  else
+    if (( EUID == 0 )); then
+      nginx_conf="$(nginx -T 2>&1 || true)"
+    else
+      nginx_conf="$(sudo -n nginx -T 2>&1 || true)"
+    fi
+    if [[ -z "$nginx_conf" ]]; then
+      warn "  回滚前单实例检查：nginx -T 没有输出，无法确认 upstream 节点数，不因此中止回滚"
+    else
+      upstream_block="$(awk '/^[[:space:]]*upstream[[:space:]]+klearvoy_backend[[:space:]]*\{/{f=1} f{print} f&&/^[[:space:]]*\}/{exit}' <<<"$nginx_conf")"
+      if [[ -z "$upstream_block" ]]; then
+        warn "  回滚前单实例检查：没有 upstream klearvoy_backend，无法确认节点数，不因此中止回滚"
+      else
+        server_count="$(grep -cE '^[[:space:]]*server[[:space:]]+' <<<"$upstream_block" || true)"
+        if (( server_count > 1 )); then
+          err "  回滚前单实例检查：upstream klearvoy_backend 有 ${server_count} 个 server，已确认多实例"
+          multi=1
+        fi
+      fi
+    fi
+  fi
+
+  if ! have pgrep; then
+    warn "  回滚前单实例检查：找不到 pgrep，无法确认 java 进程数，不因此中止回滚"
+  else
+    local java_lines="" java_count=""
+    java_lines="$(pgrep -af 'java .*klearvoy-backend.*\.jar' 2>/dev/null || true)"
+    java_count="$(printf '%s\n' "$java_lines" | awk -v self="$$" -v parent="$PPID" 'NF && $1 != self && $1 != parent' | wc -l | tr -d '[:space:]')"
+    if (( java_count > 1 )); then
+      err "  回滚前单实例检查：跑该 jar 的 java 进程有 ${java_count} 个，已确认多实例"
+      printf '%s\n' "$java_lines" | awk -v self="$$" -v parent="$PPID" 'NF && $1 != self && $1 != parent' | sed 's/^/      /'
+      multi=1
+    elif (( java_count == 0 )); then
+      warn "  回滚前单实例检查：没有匹配的 java 进程（服务可能未起），不因此中止回滚"
+    fi
+  fi
+
+  return "$multi"
 }
 
 cmd_verify() {
@@ -2024,14 +2086,26 @@ cmd_rollback() {
   step "回滚"
   (( EUID == 0 )) || die "rollback 需要 root"
   confirm "确认回滚到上一次备份的 jar / .next？" || die "已取消"
+  # 已确认多实例时，换回旧 jar 不会让限流/配额重新变成全局一份。
+  # 必须排在 rollback_backend / rollback_frontend 之前：失败时文件还没换。
+  # --skip-backend 不动后端进程，不跑这道检查。
+  # 服务没起或读不到 nginx 不在这里中止，见 confirmed_multi_instance。
+  if (( ! SKIP_BACKEND )); then
+    step "回滚前单实例检查"
+    confirmed_multi_instance || die "已确认多实例 —— 中止回滚（尚未换回 jar / 前端）"
+  fi
   local rc=0
   if (( ! SKIP_BACKEND )); then rollback_backend || rc=1; fi
   if (( ! SKIP_FRONTEND )); then rollback_frontend || rc=1; fi
   if (( rc == 0 )); then
     log "回滚完成"
-    # OP-110：同上，核验失败**不**让 rollback 整体判失败（回滚动作本身已成功；
-    # 核验只提供"回滚后服务通不通"的信息）。显式 `|| true` 防 set -e 冒泡。
+    # OP-110：readiness / 前端首页失败不把已成功的回滚判成失败。
+    # 显式 `|| true` 防 set -e 冒泡。单实例结果另看 SINGLE_INSTANCE_OK，不跟这一行一起吞。
     cmd_verify || true
+    if (( ! SKIP_BACKEND )) && [[ "${SINGLE_INSTANCE_OK:-0}" != "1" ]]; then
+      err "回滚已完成，但单实例检查未通过。jar / 前端已经换回，本次不会再换回去。"
+      rc=1
+    fi
   else
     err "回滚过程中有失败项，请对照上面日志人工处理"
   fi
