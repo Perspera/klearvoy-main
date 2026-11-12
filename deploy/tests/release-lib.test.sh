@@ -1196,6 +1196,90 @@ WEB_DIR="$_saved_web"
 STAGED_ASSETS="$_saved_staged"
 FORCE_NPM_CI="$_saved_force"
 
+# =============================================================================
+# 回滚与单实例（已确认多实例才在换回文件前拦住）
+# =============================================================================
+echo
+echo "== 回滚前只拦截已确认的多实例 =="
+
+rb_code="$(fn_code cmd_rollback)"
+pre_line="$(printf '%s\n' "$rb_code" | grep -n 'confirmed_multi_instance || die' | head -1 | cut -d: -f1)"
+swap_line="$(printf '%s\n' "$rb_code" | grep -n 'rollback_backend || rc=1' | head -1 | cut -d: -f1)"
+if [[ "$pre_line" =~ ^[0-9]+$ && "$swap_line" =~ ^[0-9]+$ ]] && (( pre_line < swap_line )); then
+  eq "回滚前检查出现在换回后端之前" "yes" "yes"
+else
+  eq "回滚前检查出现在换回后端之前" "pre=${pre_line:-空} swap=${swap_line:-空}" "yes"
+fi
+eq "已确认多实例时中止，且尚未换回文件" \
+   "$(printf '%s\n' "$rb_code" | grep -c '尚未换回 jar / 前端')" "1"
+eq "回滚成功后单实例失败写明已完成且不再换回" \
+   "$(printf '%s\n' "$rb_code" | grep -c '回滚已完成，但单实例检查未通过')" "1"
+eq "cmd_verify 的返回码仍按 OP-110 显式吞掉" \
+   "$(printf '%s\n' "$rb_code" | grep -c 'cmd_verify || true')" "1"
+
+# 行为用例。本段重定义 have/nginx/pgrep/sudo/systemctl/ps，放在文件末尾，后面不再用真命令。
+have() {
+  case "$1" in
+    nginx) [[ "${FAKE_HAVE_NGINX:-1}" == "1" ]] ;;
+    pgrep) [[ "${FAKE_HAVE_PGREP:-1}" == "1" ]] ;;
+    sudo) [[ "${FAKE_HAVE_SUDO:-1}" == "1" ]] ;;
+    systemctl) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+sudo() { shift; "$@"; }
+nginx() { printf '%s\n' "$FAKE_NGINX"; }
+pgrep() { printf '%s\n' "$FAKE_PGREP"; }
+systemctl() {
+  if [[ "${1:-}" == "show" ]]; then printf '4242'; return 0; fi
+  printf 'active'
+}
+ps() { printf 'java\n'; }
+
+multi_rc() {
+  local rc=0
+  confirmed_multi_instance >/dev/null 2>&1 || rc=$?
+  printf '%s' "$rc"
+}
+
+FAKE_HAVE_NGINX=1
+FAKE_HAVE_PGREP=1
+FAKE_HAVE_SUDO=1
+FAKE_NGINX=$'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n}'
+FAKE_PGREP='4242 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar'
+eq "单节点且单进程 → 不拦截（0）" "$(multi_rc)" "0"
+
+FAKE_NGINX=$'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n    server 127.0.0.1:8081;\n}'
+eq "upstream 两个 server → 拦截（1）" "$(multi_rc)" "1"
+
+FAKE_NGINX=$'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n}'
+FAKE_PGREP=$'4242 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar\n4243 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar'
+eq "两个 java 进程 → 拦截（1）" "$(multi_rc)" "1"
+
+FAKE_PGREP=''
+eq "没有 java 进程 → 不拦截（服务可能未起）" "$(multi_rc)" "0"
+
+FAKE_HAVE_NGINX=0
+FAKE_PGREP='4242 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar'
+eq "没有 nginx 且只有一个 java → 不拦截" "$(multi_rc)" "0"
+
+FAKE_HAVE_NGINX=1
+FAKE_NGINX='events { worker_connections 1024; }'
+eq "读不到 upstream 且单进程 → 不拦截" "$(multi_rc)" "0"
+
+FAKE_HAVE_SUDO=0
+eq "非 root 且无 sudo、单进程 → 不拦截" "$(multi_rc)" "0"
+
+FAKE_HAVE_SUDO=1
+FAKE_NGINX=$'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n}'
+FAKE_PGREP='4242 java -jar /opt/klearvoy/klearvoy-backend-1.0.0.jar'
+assert_single_instance >/dev/null 2>&1
+eq "完整断言通过时 SINGLE_INSTANCE_OK=1" "${SINGLE_INSTANCE_OK:-}" "1"
+
+FAKE_NGINX=$'upstream klearvoy_backend {\n    server 127.0.0.1:8080;\n    server 127.0.0.1:8081;\n}'
+assert_single_instance >/dev/null 2>&1 || true
+eq "完整断言失败时 SINGLE_INSTANCE_OK=0" "${SINGLE_INSTANCE_OK:-}" "0"
+
 echo
 if (( fail == 0 )); then
   echo "✓ release.sh 纯逻辑单测全部通过"
