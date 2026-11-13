@@ -35,10 +35,6 @@ import { ArrowRight, DocumentDuplicate, Warning } from '@/components/icons';
  * 而分页后只拿得到当前页 —— 若逐页判断，翻到第 2 页时精选位会凭空消失（版式跳变）。
  * 把它钉在第 1 页，语义仍是"最新一篇精选"，且与筛选态互斥（筛"公司新闻"时顶部挂一条产品新闻
  * 自相矛盾）。
- *
- * 历史沿革（保留）：整页曾在 useEffect 里取数（首屏只有 spinner）、报错文案硬编码中文、
- * 无筛选时**就地排序了 state 数组**（丢掉了后台 sortOrder 排序权）、卡片曾是带 onClick 的 `<div>`、
- * 分类徽章配色无兜底、日期只用 zh-CN/en-US、三种空态混同 —— 均已修。
  */
 
 export type { NewsArticle };

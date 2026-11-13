@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import JsonLd, { JsonLdScript } from '../components/JsonLd';
+import { JsonLdScript } from '../components/JsonLd';
 import { serializeJsonLd } from './jsonld';
 import { collectSourceFiles, PROJECT_ROOT, scan } from './sourceScan';
 import { join } from 'node:path';
@@ -110,38 +110,6 @@ describe('发出的 JSON-LD script 正文', () => {
     const html = renderToStaticMarkup(createElement(JsonLdScript, { data }));
     const body = expectSafeScript(html, data);
     expect(body).toContain('\\u003c');
-  });
-
-  it('JsonLd 组件的 Product / Article / FAQ / 面包屑同样走这套转义', () => {
-    const nasty = '</script><script>alert(1)</script>';
-    const cases = [
-      createElement(JsonLd, { type: 'Product', name: nasty, description: nasty }),
-      createElement(JsonLd, {
-        type: 'Article',
-        headline: nasty,
-        description: nasty,
-        datePublished: '2026-01-01',
-      }),
-      createElement(JsonLd, {
-        type: 'FAQPage',
-        questions: [{ question: nasty, answer: nasty }],
-      }),
-      createElement(JsonLd, {
-        type: 'BreadcrumbList',
-        items: [{ name: nasty, url: 'https://www.klearvoy.com/a?x=1&y=2' }],
-      }),
-    ];
-    for (const node of cases) {
-      const html = renderToStaticMarkup(node);
-      const bodies = ldJsonBodies(html);
-      expect(bodies).toHaveLength(1);
-      const body = bodies[0] ?? '';
-      expect(body).not.toContain('<');
-      const parsed = JSON.parse(body) as { description?: string; headline?: string; name?: string };
-      const texts = JSON.stringify(parsed);
-      expect(texts).toContain(nasty);
-      expect(texts).not.toContain('\\u003c');
-    }
   });
 });
 

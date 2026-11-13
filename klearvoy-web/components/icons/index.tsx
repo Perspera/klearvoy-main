@@ -1,7 +1,5 @@
 import type { SVGProps } from 'react';
 import {
-  ArrowDown as PhArrowDown,
-  ArrowLeft as PhArrowLeft,
   ArrowRight as PhArrowRight,
   ArrowUp as PhArrowUp,
   ArrowsClockwise as PhArrowsClockwise,
@@ -27,10 +25,8 @@ import {
   Globe as PhGlobe,
   House as PhHouse,
   Image as PhImage,
-  Lightning as PhLightning,
   LinkedinLogo as PhLinkedinLogo,
   List as PhList,
-  ListDashes as PhListDashes,
   Lock as PhLock,
   MagnifyingGlass as PhMagnifyingGlass,
   MagnifyingGlassMinus as PhMagnifyingGlassMinus,
@@ -118,11 +114,6 @@ export function ArrowRight({ className, ...rest }: IconProps) {
   return <PhArrowRight {...common({ className: mirror(className), ...rest })} />;
 }
 
-/** 指向行首的箭头（LTR 下即左箭头，用于"返回"）—— 出现 3 处。 */
-export function ArrowLeft({ className, ...rest }: IconProps) {
-  return <PhArrowLeft {...common({ className: mirror(className), ...rest })} />;
-}
-
 /** 指向行首的尖角 —— 出现 2 处。 */
 export function ChevronStart({ className, ...rest }: IconProps) {
   return <PhCaretLeft {...common({ className: mirror(className), ...rest })} />;
@@ -141,16 +132,8 @@ export function Archive(props: IconProps) {
   return <PhArchive {...common(props)} />;
 }
 
-export function ArrowDown(props: IconProps) {
-  return <PhArrowDown {...common(props)} />;
-}
-
 export function ArrowUp(props: IconProps) {
   return <PhArrowUp {...common(props)} />;
-}
-
-export function Bolt(props: IconProps) {
-  return <PhLightning {...common(props)} />;
 }
 
 export function ChartPie(props: IconProps) {
@@ -233,10 +216,6 @@ export function GridView(props: IconProps) {
 
 export function Home(props: IconProps) {
   return <PhHouse {...common(props)} />;
-}
-
-export function ListView(props: IconProps) {
-  return <PhListDashes {...common(props)} />;
 }
 
 export function Lock(props: IconProps) {
