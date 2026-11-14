@@ -160,21 +160,21 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
       <JsonLdScript data={breadcrumbJsonLd} />
       <JsonLdScript data={articleJsonLd} />
 
-      <div className="min-h-dvh bg-white">
+      <div className="min-h-dvh bg-[var(--surface)]">
         <section className="bg-white">
           <div className="mx-auto max-w-4xl px-6 lg:px-8">
             {/* Breadcrumb — 与上面的 BreadcrumbList JSON-LD 一一对应 */}
-            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-sm text-zinc-600">
+            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-body-sm text-zinc-600">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
-                  <Link href="/" className="transition-colors hover:text-zinc-900">{dict.nav.home}</Link>
+                  <Link href="/" className="transition-colors hover:text-ink">{dict.nav.home}</Link>
                 </li>
                 <li aria-hidden="true" className="text-zinc-300">/</li>
                 <li>
-                  <Link href="/cases" className="transition-colors hover:text-zinc-900">{dict.nav.cases}</Link>
+                  <Link href="/cases" className="transition-colors hover:text-ink">{dict.nav.cases}</Link>
                 </li>
                 <li aria-hidden="true" className="text-zinc-300">/</li>
-                <li aria-current="page" className="text-zinc-900">{title}</li>
+                <li aria-current="page" className="text-ink">{title}</li>
               </ol>
             </nav>
 
@@ -185,11 +185,12 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
                     {sectorName}
                   </span>
                 )}
-                <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 md:text-4xl">{title}</h1>
+                <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
+                <h1 className="text-h2 text-ink md:text-h2-lg">{title}</h1>
               </header>
 
               {hasImage && (
-                <div className="relative mb-10 h-64 overflow-hidden rounded-2xl bg-zinc-50 md:h-96">
+                <div className="relative mb-10 h-64 overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] md:h-96">
                   <Image
                     src={item.image as string}
                     alt={title}
@@ -204,9 +205,9 @@ export default async function CaseDetailPage({ params }: { params: Promise<{ id:
                 </div>
               )}
 
-              {description && <div className="whitespace-pre-line text-base leading-relaxed text-zinc-600">{description}</div>}
+              {description && <div className="whitespace-pre-line text-body leading-relaxed text-zinc-600">{description}</div>}
 
-              <footer className="mt-12 flex flex-col-reverse gap-3 border-t border-zinc-100 pt-8 sm:flex-row sm:items-center sm:justify-between">
+              <footer className="mt-12 flex flex-col-reverse gap-3 border-t border-[var(--border-soft)] pt-8 sm:flex-row sm:items-center sm:justify-between">
                 <Link href="/cases" className="btn-secondary">{dict.cases.backToList}</Link>
                 {/* type=project 让联系表单把"咨询类型"预选为产品咨询。
                     此前这条预填只存在于列表页的弹窗里，现在弹窗已删，入口落在详情页上。

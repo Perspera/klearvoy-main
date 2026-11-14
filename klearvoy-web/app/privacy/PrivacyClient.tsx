@@ -21,26 +21,29 @@ export default function PrivacyClient() {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#f9fafb]">
+    <div className="min-h-dvh bg-[var(--surface)]">
       {/* 顶部让位由 ClientLayout 的 <main> 统一负责（本页无深色 hero，导航栏是实底 fixed），
           这里只留底部内边距，否则会叠出两倍空隙。 */}
-      <div className="max-w-3xl mx-auto px-6 pb-20 lg:pb-28">
-        <p className="text-xs font-medium uppercase tracking-[0.25em] text-zinc-500 mb-4">
+      <div className="mx-auto max-w-3xl px-6 pb-20 lg:pb-28">
+        <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
+        <p className="mb-4 text-caption font-medium uppercase tracking-[0.25em] text-zinc-500">
           Klearvoy
         </p>
-        <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-zinc-900">
+        <h1 className="text-h1 text-ink">
           {t('privacy.title')}
         </h1>
-        <p className="text-sm text-zinc-500 mt-3">{t('privacy.updated')}</p>
-        <p className="text-zinc-600 mt-8 leading-relaxed">{t('privacy.intro')}</p>
+        <p className="mt-3 text-body-sm text-zinc-500">{t('privacy.updated')}</p>
 
-        <div className="mt-12 space-y-10">
-          {sections.map((s) => (
-            <section key={s.title}>
-              <h2 className="text-lg font-semibold text-zinc-900 mb-3">{s.title}</h2>
-              <p className="text-zinc-600 leading-relaxed">{s.body}</p>
-            </section>
-          ))}
+        <div className="mt-10 rounded-2xl border border-[var(--border-soft)] bg-white p-8 md:p-10">
+          <p className="leading-relaxed text-zinc-600">{t('privacy.intro')}</p>
+          <div className="mt-10 space-y-10">
+            {sections.map((s) => (
+              <section key={s.title}>
+                <h2 className="mb-3 text-h4 text-ink">{s.title}</h2>
+                <p className="leading-relaxed text-zinc-600">{s.body}</p>
+              </section>
+            ))}
+          </div>
         </div>
       </div>
     </div>

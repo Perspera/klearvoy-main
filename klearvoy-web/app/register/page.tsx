@@ -89,13 +89,13 @@ export default function RegisterPage() {
 
   if (ok) {
     return (
-      <div className="min-h-dvh flex items-center justify-center bg-[#f9fafb] p-6">
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--surface)] p-6">
         <div className="max-w-sm text-center">
-          <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
             <Check size={32} className="text-emerald-600" />
           </div>
-          <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t(pendingReview ? 'auth.approvalTitle' : 'auth.readyTitle')}</h2>
-          <p className="text-zinc-500 text-sm mb-4">{t(pendingReview ? 'auth.approvalMessage' : 'auth.readyMessage')}</p>
+          <h2 className="mb-3 text-h2 text-ink">{t(pendingReview ? 'auth.approvalTitle' : 'auth.readyTitle')}</h2>
+          <p className="mb-4 text-body-sm text-zinc-600">{t(pendingReview ? 'auth.approvalMessage' : 'auth.readyMessage')}</p>
           <div className={pendingReview
             ? 'bg-amber-50 border border-amber-100 rounded-2xl p-4 mb-6 text-start'
             : 'bg-emerald-50 border border-emerald-100 rounded-2xl p-4 mb-6 text-start'}>
@@ -108,13 +108,13 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-dvh flex bg-[#f9fafb]">
-      <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-lg">
-          <div className="flex justify-end mb-4"><LanguageSwitcher variant="light" /></div>
+    <div className="flex min-h-dvh bg-white">
+      <div className="relative flex flex-1 items-center justify-center px-6 py-12 lg:px-14">
+        <div className="absolute end-6 top-6 lg:end-7 lg:top-6"><LanguageSwitcher variant="light" /></div>
+        <div className="w-full max-w-lg pt-10">
           <div className="mb-8">
-            <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{t('auth.registerTitle')}</h1>
-            <p className="text-sm text-zinc-500 mt-2">{t('auth.registerDescription')}</p>
+            <h1 className="text-h2 text-ink md:text-h2-lg">{t('auth.registerTitle')}</h1>
+            <p className="mt-2 text-body-sm text-[var(--muted)]">{t('auth.registerDescription')}</p>
           </div>
           <AuthErrorBanner message={errs.general} />
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -133,7 +133,7 @@ export default function RegisterPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <AuthField id="position" label={t('auth.position')} err={errs.position}><input type="text" id="position" name="position" value={fd.position} onChange={ch} maxLength={REGISTER_LIMITS.position} list="position-list" aria-invalid={!!errs.position} aria-describedby={errs.position ? 'position-error' : undefined} className={ic('position')} placeholder={t('auth.positionPlaceholder')} disabled={sub} /><datalist id="position-list">{positionKeys.map(k=><option key={k} value={t(`auth.positions.${k}`)}/>)}</datalist></AuthField>
-              <AuthField id="source" label={t('auth.sourceChannel')}><select id="source" name="source" value={fd.source} onChange={ch} className={ic('source')} disabled={sub} style={{color:fd.source?'var(--admin-text)':'var(--admin-text-muted)'}}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k=><option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select></AuthField>
+              <AuthField id="source" label={t('auth.sourceChannel')}><select id="source" name="source" value={fd.source} onChange={ch} className={ic('source')} disabled={sub} style={{color:fd.source?'var(--ink)':'var(--muted)'}}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k=><option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select></AuthField>
             </div>
             <button type="submit" disabled={sub} className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">{sub?t('auth.registering'):t('auth.registerButton')}</button>
           </form>
@@ -142,7 +142,7 @@ export default function RegisterPage() {
             {t('auth.privacyNotice')}{' '}
             <Link href="/privacy" className="underline hover:text-zinc-600">{t('footer.privacyPolicy')}</Link>
           </p>
-          <p className="mt-6 text-center text-sm text-zinc-500">{t('auth.haveAccount')} <Link href="/login" className="text-zinc-900 font-medium hover:underline">{t('auth.loginNow')}</Link></p>
+          <p className="mt-6 text-center text-body-sm text-zinc-600">{t('auth.haveAccount')} <Link href="/login" className="font-medium text-ink hover:underline">{t('auth.loginNow')}</Link></p>
         </div>
       </div>
       <AuthBrandPanel eyebrow="Trade Account" title="KLEARVOY" subtitle={t('auth.registerSubtitle')} />
