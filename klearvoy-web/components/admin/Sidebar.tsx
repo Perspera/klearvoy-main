@@ -43,7 +43,7 @@ interface Props {
 }
 
 /**
- * 固定 200px 的浅色侧栏，和主区同一层壳。
+ * 240px 的 Ink 侧栏（样卡 v4）。导航仍是现有的「内容 / 系统」，不按样卡英文项删减。
  * 不再悬停展开/收起：那会让壳看起来像一块单独的浮板。
  */
 export default function AdminSidebar({ isOpen, onClose }: Props) {
@@ -70,31 +70,27 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
 
   return (
     <aside className="admin-sidebar" data-open={isOpen ? 'true' : 'false'}>
-      <div className="px-3 pb-2 pt-4">
-        <p className="font-display text-[11px] font-bold tracking-[0.2em]" style={{ color: 'var(--ink)' }}>KLEARVOY</p>
-        <div className="my-2 h-0.5 w-5 rounded-full" style={{ background: 'var(--accent)' }} aria-hidden />
-        <p className="text-caption" style={{ color: 'var(--muted)' }}>管理后台</p>
+      <div className="admin-brand-block">
+        <p className="admin-brand">Klearvoy</p>
+        <p className="admin-brand-sub">管理后台</p>
       </div>
 
-      <nav aria-label="后台导航" className="flex-1 overflow-y-auto px-2.5 py-2">
+      <nav aria-label="后台导航" className="admin-nav">
         {menuGroups.map((group, groupIndex) => (
-          <div key={group.label} className={groupIndex > 0 ? 'mt-3' : undefined}>
-            <p className="mb-1 px-2.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--muted)' }}>
-              {group.label}
-            </p>
-            <ul className="space-y-0.5">
+          <div key={group.label} className={groupIndex > 0 ? 'admin-nav-group' : undefined}>
+            <p className="admin-side-label">{group.label}</p>
+            <ul>
               {group.items.map((item) => {
                 const isActive = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(item.href));
                 return (
                   <li key={item.href}>
                     <Link href={item.href} onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative flex min-h-9 items-center gap-2 rounded-2xl px-2.5 text-body-sm transition-colors ${isActive ? 'admin-nav-current' : ''}`}
-                      style={isActive ? undefined : { color: 'var(--slate)' }}>
-                      <span>{item.icon}</span>
+                      className={`admin-nav-link rounded-2xl${isActive ? ' admin-nav-current' : ''}`}>
+                      <span className="admin-nav-ico">{item.icon}</span>
                       <span>{item.label}</span>
                       {item.hasBadge && pendingCount > 0 && (
-                        <span className="ms-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold" style={{ background: 'var(--danger)', color: '#fff' }}>{pendingCount}</span>
+                        <span className="admin-nav-badge">{pendingCount}</span>
                       )}
                     </Link>
                   </li>
@@ -105,8 +101,8 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
         ))}
       </nav>
 
-      <div className="px-3 py-3" style={{ borderTop: '1px solid var(--border-soft)' }}>
-        <Link href="/" className="text-caption" style={{ color: 'var(--muted)' }}>返回网站</Link>
+      <div className="admin-side-foot">
+        <Link href="/">返回网站</Link>
       </div>
     </aside>
   );

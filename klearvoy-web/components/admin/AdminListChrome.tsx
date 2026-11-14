@@ -27,6 +27,40 @@ export function adminRowOpenProps(onOpen: () => void) {
   };
 }
 
+/** 样卡工具条右侧的状态芯片。计数留在按钮里，筛选仍走原来的服务端参数。 */
+export function AdminStatusChips({
+  label,
+  options,
+}: {
+  label: string;
+  options: {
+    key: string;
+    label: string;
+    count?: number | string | null;
+    pressed: boolean;
+    onClick: () => void;
+  }[];
+}) {
+  return (
+    <div className="admin-seg" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.key}
+          type="button"
+          className="cursor-pointer"
+          aria-pressed={option.pressed}
+          onClick={option.onClick}
+        >
+          {option.label}
+          {option.count !== undefined && option.count !== null && option.count !== '' ? (
+            <span className="admin-status-count">{option.count}</span>
+          ) : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AdminViewSeg({
   view,
   narrow,

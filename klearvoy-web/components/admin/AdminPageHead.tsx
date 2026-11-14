@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** 后台页题：眉题 + 标题 + 计数，和样卡同一行节奏。 */
+/** 后台页题：标题 + 说明 + 主操作，对齐样卡 v4 的 admin-top。眉题留下作分区，不再用青瓷刻线。 */
 export function AdminPageHead({
   eyebrow,
   title,
@@ -15,16 +15,16 @@ export function AdminPageHead({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <div className="admin-top">
       <div className="min-w-0">
         <p className="admin-eyebrow">{eyebrow}</p>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="admin-top-title">
           <h1 className="m-0 text-h3 font-bold">{title}</h1>
           {count !== undefined && count !== '' && <span className="admin-count">{count}</span>}
         </div>
-        {meta ? <p className="mt-1.5 text-body-sm" style={{ color: 'var(--muted)' }}>{meta}</p> : null}
+        {meta ? <p className="admin-top-meta">{meta}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="admin-top-actions">{actions}</div> : null}
     </div>
   );
 }

@@ -18,11 +18,12 @@ import {
   AdminEmpty,
   AdminPager,
   AdminPill,
+  AdminStatusChips,
   AdminViewSeg,
   type AdminListView,
 } from '@/components/admin/AdminListChrome';
 import { ListLoading } from '@/components/admin/ListState';
-import { Clock, MagnifyingGlass, Users } from '@/components/icons';
+import { MagnifyingGlass, Users } from '@/components/icons';
 
 /** 对齐 users.email / users.company 的 varchar(255)。按输入原文长度计，不先 trim。 */
 const USER_SEARCH_MAX_LENGTH = 255;
@@ -299,25 +300,6 @@ export default function AdminUsers() {
       />
 
       <div className="admin-paper">
-        <div className="admin-metrics" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }} aria-label="用户筛选">
-          <button type="button" className="admin-metric cursor-pointer" aria-pressed={!pendingOnly} onClick={() => { setPendingOnly(false); setPage(0); }}>
-            <span className="admin-metric-ico" aria-hidden><Users size={18} /></span>
-            <span className="admin-metric-copy">
-              <span className="admin-metric-k">全部用户</span>
-              <span className="admin-metric-v">{pendingOnly ? '—' : totalElements}</span>
-              <span className="admin-metric-d is-muted">{pendingOnly ? '已切到待审核' : '当前结果'}</span>
-            </span>
-          </button>
-          <button type="button" className="admin-metric cursor-pointer" aria-pressed={pendingOnly} onClick={() => { setPendingOnly(true); setPage(0); }}>
-            <span className="admin-metric-ico" aria-hidden><Clock size={18} /></span>
-            <span className="admin-metric-copy">
-              <span className="admin-metric-k">待审核</span>
-              <span className="admin-metric-v">{pendingData ? pendingCount : '—'}</span>
-              <span className="admin-metric-d is-muted">{pendingError ? '计数失败' : '服务端按启用状态过滤'}</span>
-            </span>
-          </button>
-        </div>
-
         <div className="admin-toolbar" role="toolbar" aria-label="用户工具条">
           <div className="admin-search">
             <MagnifyingGlass size={16} />
@@ -331,7 +313,25 @@ export default function AdminUsers() {
               aria-label="搜索用户"
             />
           </div>
-          <span className="flex-1" />
+          <AdminStatusChips
+            label="用户筛选"
+            options={[
+              {
+                key: 'all',
+                label: '全部用户',
+                count: pendingOnly ? '—' : totalElements,
+                pressed: !pendingOnly,
+                onClick: () => { setPendingOnly(false); setPage(0); },
+              },
+              {
+                key: 'pending',
+                label: '待审核',
+                count: pendingError ? '—' : (pendingData ? pendingCount : '—'),
+                pressed: pendingOnly,
+                onClick: () => { setPendingOnly(true); setPage(0); },
+              },
+            ]}
+          />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
