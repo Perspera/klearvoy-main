@@ -103,27 +103,27 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
       <section className="bg-white">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           {/* Breadcrumb — 与 page.tsx 输出的 BreadcrumbList JSON-LD 一一对应 */}
-          <nav aria-label={t('a11y.breadcrumb')} className="py-6 text-sm text-zinc-600">
+          <nav aria-label={t('a11y.breadcrumb')} className="py-6 text-sm text-[var(--muted)]">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <li>
-                <Link href="/" className="transition-colors hover:text-zinc-900">{t('productDetail.home')}</Link>
+                <Link href="/" className="transition-colors hover:text-ink">{t('productDetail.home')}</Link>
               </li>
-              <li aria-hidden="true" className="text-zinc-300">/</li>
+              <li aria-hidden="true">/</li>
               <li>
-                <Link href="/products" className="transition-colors hover:text-zinc-900">{t('nav.products')}</Link>
+                <Link href="/products" className="transition-colors hover:text-ink">{t('nav.products')}</Link>
               </li>
-              <li aria-hidden="true" className="text-zinc-300">/</li>
-              <li aria-current="page" className="text-zinc-900">{productName}</li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page" className="font-medium text-ink">{productName}</li>
             </ol>
           </nav>
 
-          <div className="grid grid-cols-1 gap-12 pb-16 lg:grid-cols-5">
+          <div className="grid grid-cols-1 items-start gap-10 pb-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
             {/* Gallery — 3/5 on desktop */}
-            <div className="lg:sticky lg:top-24 lg:col-span-3 lg:self-start">
+            <div className="lg:sticky lg:top-24 lg:self-start">
               <div
                 role="group"
                 aria-label={t('productDetail.gallery')}
-                className="relative mb-4 aspect-square overflow-hidden rounded-2xl bg-zinc-50">
+                className="relative mb-4 aspect-square overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)]">
                 {hasImages ? (
                   <>
                     <Image
@@ -182,7 +182,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               </div>
 
               {showPager && (
-                <ul className="flex gap-2 overflow-x-auto pb-2">
+                <ul className="grid grid-cols-4 gap-2.5 overflow-x-auto pb-2 sm:grid-cols-4">
                   {allImages.map((url, i) => (
                     <li key={`${url}-${i}`} className="shrink-0">
                       <button
@@ -190,7 +190,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         onClick={() => goTo(i)}
                         aria-current={i === safeIndex ? 'true' : undefined}
                         aria-label={t('productDetail.imageN', { name: productName, index: i + 1 })}
-                        className={`relative block h-16 w-16 cursor-pointer overflow-hidden rounded-2xl transition-all ${i === safeIndex ? 'ring-2 ring-zinc-900 ring-offset-2' : 'opacity-60 hover:opacity-100'}`}>
+                        className={`relative block aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-2 transition-all ${i === safeIndex ? 'border-accent opacity-100' : 'border-transparent opacity-60 hover:opacity-100'}`}>
                         <Image src={url} alt="" fill className="object-cover" sizes="64px" unoptimized={unoptimizeImage(url)} />
                       </button>
                     </li>
@@ -200,17 +200,17 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             </div>
 
             {/* Info — 2/5 on desktop */}
-            <div className="flex flex-col lg:col-span-2">
+            <div className="flex flex-col">
               {(categoryLabel !== '' || styleLabel !== '' || seriesLabel !== '') && (
                 <div className="mb-4 flex flex-wrap items-center gap-2">
                   {/* 类目 / 风格系列：SPU 级静态属性，只展示（筛选入口在列表页筛选条）。 */}
                   {categoryLabel !== '' && (
-                    <span className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700">
+                    <span className="inline-flex min-h-11 items-center rounded-full bg-[var(--surface-tint)] px-3 font-display text-[11px] font-medium text-accent-deep">
                       {categoryLabel}
                     </span>
                   )}
                   {styleLabel !== '' && (
-                    <span className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700">
+                    <span className="inline-flex min-h-11 items-center rounded-full bg-[var(--surface-tint)] px-3 font-display text-[11px] font-medium text-accent-deep">
                       {styleLabel}
                     </span>
                   )}
@@ -219,14 +219,14 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       <Link
                         // URL 用系列的 slug（各语言一致）；旧数据没有 slug 时回退中文名
                         href={`/series/${encodeURIComponent(seriesKey)}`}
-                        className="inline-flex min-h-11 items-center rounded-2xl bg-zinc-100 px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200">
+                        className="inline-flex min-h-11 items-center rounded-full bg-[var(--surface-tint)] px-3 font-display text-[11px] font-medium text-accent-deep transition-colors hover:bg-accent-soft">
                         {seriesLabel}
                       </Link>
                       {/* 系列 chip 只负责"看该系列的产品"，这里补一条"直接问该系列"——
                           两条路紧挨着，访客不必先跳到列表页再找联系方式。 */}
                       <Link
                         href={seriesInquiryHref}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-zinc-200 px-3 text-xs font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:text-zinc-900">
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] px-3 font-display text-[11px] font-medium text-[var(--slate)] transition-colors hover:border-accent hover:text-accent-deep">
                         <Envelope size={14} />
                         {t('productDetail.inquireSeries')}
                       </Link>
@@ -234,23 +234,25 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   )}
                 </div>
               )}
-              <h1 className="mb-2 text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{productName}</h1>
-              <p className="mb-8 text-sm text-zinc-600">{t('productDetail.code')}: <span className="tabular-nums text-zinc-900">{product.companyCode}</span></p>
+              {(product.companyCode || '').trim() !== '' && (
+                <p className="mb-2 font-display text-xs font-semibold uppercase tracking-[0.1em] text-accent">{product.companyCode}</p>
+              )}
+              <h1 className="mb-3 text-2xl font-semibold tracking-tight text-ink md:text-3xl">{productName}</h1>
 
               {/* 正文描述（B11）：非空才渲染。样式沿用同文件既有段落（text-sm / text-zinc-700），不引入新档位。 */}
               {description !== '' && (
-                <p className="mb-8 text-sm leading-relaxed text-zinc-700">{description}</p>
+                <p className="mb-8 text-sm leading-relaxed text-[var(--muted)]">{description}</p>
               )}
 
               {/* Specs */}
               {specs.length > 0 && (
                 <div className="mb-8">
                   <h2 className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-zinc-500">{t('productDetail.specsTitle')}</h2>
-                  <dl className="grid grid-cols-2 gap-3">
+                  <dl className="mb-0">
                     {specs.map((spec) => (
-                      <div key={spec.key} className="rounded-2xl bg-zinc-50 p-4">
-                        <dt className="mb-1 text-xs text-zinc-600">{spec.label}</dt>
-                        <dd className="text-sm font-semibold tabular-nums text-zinc-800">{spec.value}</dd>
+                      <div key={spec.key} className="grid grid-cols-[38%_1fr] gap-4 border-b border-[var(--border-soft)] py-2.5 last:border-b-0">
+                        <dt className="text-sm font-medium text-[var(--muted)]">{spec.label}</dt>
+                        <dd className="text-sm tabular-nums text-ink">{spec.value}</dd>
                       </div>
                     ))}
                   </dl>
@@ -271,7 +273,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         type="button"
                         onClick={() => setSelectedVariant(i)}
                         aria-pressed={i === safeVariant}
-                        className={`min-h-11 rounded-2xl px-4 text-sm font-medium transition-colors ${i === safeVariant ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'}`}>
+                        className={`min-h-11 rounded-2xl border px-4 font-display text-sm font-medium transition-colors ${i === safeVariant ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>
                         {variantLabel(variant)}
                       </button>
                     ))}
@@ -297,7 +299,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <div className="mt-auto flex flex-col gap-3 sm:flex-row">
                 <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
                 <button type="button" onClick={handleCustomize} className={`${secondaryButton} bg-white`}>{t('products.customize')}</button>
-                <Link href="/download" className={`${secondaryButton} bg-white`}>
+                <Link href="/download" className="btn-accent flex-1">
                   <Download size={16} />
                   {t('productDetail.downloads')}
                 </Link>
@@ -309,11 +311,11 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
       {/* Related Products */}
       {relatedProducts.length > 0 && (
-        <section className="bg-zinc-50 py-24">
+        <section className="bg-[var(--surface)] py-24">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <div className="mb-12">
-              <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 md:text-3xl">{t('products.relatedProducts')}</h2>
-              <p className="mt-2 text-sm text-zinc-600">{t('productDetail.relatedHint')}</p>
+              <h2 className="text-h2 text-ink md:text-h2-lg">{t('products.relatedProducts')}</h2>
+              <p className="mt-2 text-sm text-[var(--muted)]">{t('productDetail.relatedHint')}</p>
             </div>
             {/* 与列表页同一套竖卡网格，避免相关推荐再退回横卡多列。 */}
             <div className={productCardGridClassName}>

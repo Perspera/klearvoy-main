@@ -198,7 +198,9 @@
 @layer components {
   .btn-primary,
   .btn-secondary,
-  .btn-ghost-dark {
+  .btn-ghost-dark,
+  .btn-accent,
+  .btn-on-ink {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -238,19 +240,42 @@
      zinc-950 hero 上会抢走主 CTA 的注意力。 */
   .btn-ghost-dark {
     background: transparent;
-    border: 1px solid #52525b;
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
     color: #ffffff;
   }
 
   .btn-ghost-dark:hover {
-    background: rgba(255, 255, 255, 0.05);
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  /* 深色底上的主 CTA：白底墨字（样卡 v4 hero / CTA 带上的 Explore / Quote） */
+  .btn-on-ink {
+    background: #ffffff;
+    color: var(--ink);
+  }
+
+  .btn-on-ink:hover {
+    background: var(--surface);
+  }
+
+  /* 浅底次要强调：青瓷填白字，约 4.55:1。不用于主操作（主操作走 Ink）。 */
+  .btn-accent {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
+  .btn-accent:hover {
+    background: var(--accent-hover);
   }
 
   /* 按压反馈与焦点环：此前散落在各调用点，且大量缺失（33 处主 CTA 没有焦点环）。
      写在这里后新增按钮自动获得。深色底上的焦点环用白色，否则在 zinc-950 上看不见。 */
   .btn-primary:active,
   .btn-secondary:active,
-  .btn-ghost-dark:active {
+  .btn-ghost-dark:active,
+  .btn-accent:active,
+  .btn-on-ink:active {
     transform: scale(0.98);
   }
 
@@ -266,6 +291,24 @@
   .btn-ghost-dark:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px #09090b, 0 0 0 4px rgba(255, 255, 255, 0.7);
+  }
+
+  .btn-on-ink:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #ffffff;
+  }
+
+  .btn-accent:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--accent-deep);
+  }
+}
+
+/* 深色 CTA 带：首页 / 产品列表页共用。色停只用已有 token，不另写字面量。 */
+@layer components {
+  .cta-band {
+    background: linear-gradient(120deg, var(--ink) 0%, var(--ink-soft) 55%, var(--accent-deep) 100%);
+    color: #ffffff;
   }
 }
 

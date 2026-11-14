@@ -69,31 +69,31 @@ const Navbar: React.FC = () => {
   return (
     <nav aria-label={t('a11y.mainNav')} className={`font-display fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
       solid
-        ? 'bg-primary/95 backdrop-blur-md shadow-lg py-3'
+        ? 'bg-ink py-3 shadow-[var(--shadow-sm)]'
         : 'bg-transparent py-5'
     }`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex justify-between items-center h-14">
-          <Link href="/" className="text-xl font-bold tracking-widest transition-colors duration-300 text-white">
+          <Link href="/" className="text-lg font-bold uppercase tracking-[0.08em] text-white transition-colors duration-300">
             KLEARVOY
           </Link>
 
-          <div className="hidden lg:flex items-center gap-8">
+          <div className="hidden lg:flex items-center gap-7">
             {navLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
                 aria-current={isActive(link.href) ? 'page' : undefined}
-                className={`text-body-sm font-medium tracking-wider transition-all duration-300 relative group cursor-pointer ${
+                className={`relative cursor-pointer font-display text-[13px] font-medium tracking-wider transition-all duration-300 group ${
                   isActive(link.href)
                     ? 'text-white'
                     : solid
                       ? 'text-zinc-300 hover:text-white'
-                      : 'text-white/90 hover:text-white'
+                      : 'text-white/80 hover:text-white'
                 }`}
               >
                 {link.name}
-                <span aria-hidden="true" className={`absolute -bottom-1 start-0 h-0.5 transition-all duration-300 bg-accent ${
+                <span aria-hidden="true" className={`absolute -bottom-1 start-0 h-0.5 bg-accent transition-all duration-300 ${
                   isActive(link.href) ? 'w-full' : 'w-0 group-hover:w-full'
                 }`}></span>
               </Link>
@@ -155,7 +155,7 @@ const Navbar: React.FC = () => {
         </button>
 
         {isMenuOpen && (
-          <div id="mobile-menu" className="lg:hidden bg-primary/98 backdrop-blur-lg border-t border-white/10">
+          <div id="mobile-menu" className="lg:hidden border-t border-white/10 bg-ink">
             <div className="px-4 py-6">
               {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
                   此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}

@@ -21,6 +21,7 @@ import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, isInvertedSizeRange } from '@/lib/products-query';
 import { formatCount } from '@/lib/format';
 import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
+import CtaBand from '@/components/layout/CtaBand';
 import Pagination from '@/components/list/Pagination';
 import { ChevronDown, Cube, MagnifyingGlass, Sliders, Warning, XMark } from '@/components/icons';
 
@@ -225,10 +226,10 @@ export default function ProductsClient({
   const showNoResults = !fetchError && !searchTooLong && products.length === 0 && hasFilters;
   const showEmpty = !fetchError && !searchTooLong && products.length === 0 && !hasFilters;
 
-  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors';
-  const chipOn = 'bg-zinc-900 text-white';
+  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
+  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
   // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
-  const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
+  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
 
   // 已选值 → 显示名（用于"分项清除"区）。
   const labelFor = (chips: { key: string; label: string }[], key: string) =>
@@ -247,23 +248,26 @@ export default function ProductsClient({
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero — left aligned */}
-      <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
+      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {/* 纯装饰：标题已在 <h1> 里，alt 留空避免读屏重复念一遍。 */}
           <Image src="/assets/images/products/engineering-solution-scene.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={85} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
         <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="text-h1 text-white">{t('products.title')}</h1>
-          <p className="mt-4 max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('products.metaDescription')}</p>
+          <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('products.metaDescription')}</p>
         </div>
       </section>
 
       {/* Filter bar：类目导航 + 更多筛选。
           top-20（80px）= 滚动后 Navbar 的实际高度（py-3 + h-14）；此前是 top-16（64px），
           筛选条会被压到固定导航栏下面。搜索与排序已挪到结果区，这里只留导航。 */}
-      <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
+      <section className="sticky top-20 z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
         <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1 space-y-3">
           {/* 类目 chips（来自 GET /api/product-categories）*/}
           {categoryChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.category')}>
@@ -281,13 +285,13 @@ export default function ProductsClient({
 
           {/* "更多筛选" 折叠开关：结构系列 / 风格系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间。
               有激活的次要筛选时按钮带徽标，让用户知道"里面有东西在筛"。 */}
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
               onClick={() => setUserToggledMoreFilters(!showMoreFilters)}
               aria-expanded={showMoreFilters}
               aria-controls={MORE_FILTERS_PANEL_ID}
-              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-zinc-200 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-50"
+              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-2.5 font-display text-xs font-medium text-[var(--slate)] transition-colors hover:border-accent hover:text-accent-deep"
             >
               <Sliders size={16} />
               {t('products.moreFilters')}
@@ -298,6 +302,28 @@ export default function ProductsClient({
               )}
               <ChevronDown size={14} className={`transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
             </button>
+          </div>
+          </div>
+
+              <form role="search" onSubmit={submitSearch} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:max-w-xl lg:shrink-0">
+                <label htmlFor="products-search" className="font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+                  {t('products.searchLabel')}
+                </label>
+                <div className="relative min-w-0 flex-1">
+                  <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    key={search}
+                    id="products-search"
+                    name="search"
+                    type="search"
+                    defaultValue={search}
+                    maxLength={PRODUCT_SEARCH_MAX_LENGTH}
+                    placeholder={t('products.searchPlaceholder')}
+                    className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500"
+                  />
+                </div>
+                <button type="submit" className="btn-primary shrink-0 rounded-full">{t('products.searchSubmit')}</button>
+              </form>
           </div>
 
           {showMoreFilters && (
@@ -422,34 +448,10 @@ export default function ProductsClient({
       {/* 产品竖卡网格：手机 1 列、窄屏 2 列、桌面 3 列（样卡 v4）。横卡再排多列会把图和文案挤在一起。 */}
       <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          {/* 标题行：左标题，右侧"搜索 + 显示 X/Y 款 + 排序"。
-              搜索框**不受 `products.length > 0` 约束**：搜不到结果时用户正是要靠它改词，
-              与"显示 X/Y 款"一起藏起来会让人只能改地址栏才能恢复。 */}
-          <div className="mb-8 flex flex-col gap-4 border-b border-zinc-100 pb-6 lg:flex-row lg:items-end lg:justify-between">
-            <h2 className="text-h2 md:text-h2-lg text-zinc-900">{t('products.heading')}</h2>
+          {/* 标题行：左标题，右侧"显示 X/Y 款 + 排序"。搜索已放在筛选条，空结果时仍可用。 */}
+          <div className="mb-8 flex flex-col gap-4 border-b border-[var(--border-soft)] pb-6 lg:flex-row lg:items-end lg:justify-between">
+            <h2 className="text-h2 text-ink md:text-h2-lg">{t('products.heading')}</h2>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-              {/* 搜索。图标与 placeholder 取 zinc-500 而非 zinc-400：两者都压在 `bg-white` 的输入框上，
-                  zinc-400 落白底只有 2.56:1（低于 WCAG AA 文本 4.5:1）。v2.15 修 DownloadClient
-                  同类问题时漏了这一处，现由 lib/design.test.ts 的「浅底不用 zinc-400」守卫兜住。 */}
-              <form role="search" onSubmit={submitSearch} className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-                <label htmlFor="products-search" className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
-                  {t('products.searchLabel')}
-                </label>
-                <div className="relative flex-1">
-                  <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                  <input
-                    key={search}
-                    id="products-search"
-                    name="search"
-                    type="search"
-                    defaultValue={search}
-                    maxLength={PRODUCT_SEARCH_MAX_LENGTH}
-                    placeholder={t('products.searchPlaceholder')}
-                    className="min-h-11 w-full rounded-2xl border border-zinc-200 bg-white ps-9 pe-3 text-sm text-zinc-900 placeholder:text-zinc-500"
-                  />
-                </div>
-                <button type="submit" className="btn-primary shrink-0">{t('products.searchSubmit')}</button>
-              </form>
               {products.length > 0 && (
                 <div className="flex shrink-0 flex-wrap items-center gap-3">
                   <p aria-live="polite" className="text-sm tabular-nums text-zinc-600">
@@ -598,13 +600,9 @@ export default function ProductsClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-section">
-        <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
-          <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('home.contactCTA.title')}</h2>
-          <p className="mb-8 text-zinc-600">{t('home.contactCTA.subtitle')}</p>
-          <Link href="/contact" className="btn-primary">{t('home.contactCTA.button')}</Link>
-        </div>
-      </section>
+      <CtaBand title={t('home.contactCTA.title')} subtitle={t('home.contactCTA.subtitle')}>
+        <Link href="/contact" className="btn-on-ink">{t('home.contactCTA.button')}</Link>
+      </CtaBand>
     </div>
   );
 }

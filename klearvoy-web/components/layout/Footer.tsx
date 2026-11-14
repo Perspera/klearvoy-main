@@ -47,11 +47,12 @@ const Footer: React.FC = () => {
   const productLinks = seriesLinks.length > 0 ? seriesLinks : [{ name: t('nav.products'), href: '/products' }];
 
   return (
-    <footer className="bg-zinc-900 text-white">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-        <div className="py-block grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
+    <footer className="bg-ink text-white">
+      <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        <div className="h-0.5 max-w-7xl bg-gradient-to-r from-accent to-transparent" />
+        <div className="grid grid-cols-1 gap-12 py-block md:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-1">
-            <Link href="/" className="text-2xl font-bold tracking-widest mb-6 inline-block">
+            <Link href="/" className="mb-6 inline-block text-lg font-bold uppercase tracking-[0.08em]">
               KLEARVOY
             </Link>
             <p className="text-body-sm text-zinc-400 mb-6">
@@ -72,7 +73,7 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.quickLinks')}</h2>
+            <h2 className="mb-6 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">{t('footer.quickLinks')}</h2>
             <ul className="space-y-3">
               {quickLinks.map((link) => (
                 <li key={link.name}>
@@ -88,7 +89,7 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('nav.products')}</h2>
+            <h2 className="mb-6 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">{t('nav.products')}</h2>
             <ul className="space-y-3">
               {productLinks.map((link) => (
                 <li key={link.name}>
@@ -104,7 +105,7 @@ const Footer: React.FC = () => {
           </div>
 
           <div>
-            <h2 className="text-caption font-semibold tracking-wider mb-6 text-zinc-400 uppercase">{t('footer.contactInfo').toUpperCase()}</h2>
+            <h2 className="mb-6 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">{t('footer.contactInfo').toUpperCase()}</h2>
             <ul className="space-y-4 text-body-sm text-zinc-400">
               <li className="flex items-start gap-3">
                 <MapPin size={20} className="text-accent-soft mt-0.5 flex-shrink-0" />
@@ -132,7 +133,7 @@ const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="border-t border-zinc-800 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row">
           <p className="text-caption text-zinc-500">{t('footer.copyright')}</p>
           <div className="flex items-center gap-6">
             <Link href="/download" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">

@@ -10,6 +10,7 @@ import Image from 'next/image';
 import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
+import CtaBand from '../components/layout/CtaBand';
 import type { HomeShowcaseGroup } from '@/lib/catalog';
 import { ArrowRight } from '@/components/icons';
 
@@ -149,20 +150,20 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
   return (
     <div className="min-h-dvh bg-white">
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative min-h-dvh flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative flex min-h-[560px] items-center overflow-hidden bg-ink lg:min-h-[520px]">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/80 to-zinc-950/30" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/70 to-ink/45" />
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
           <div className="max-w-2xl">
             <motion.div data-reveal initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
               {/* 青瓷刻度线：全页 eyebrow 体系的起点 */}
-              <span aria-hidden="true" className="block h-[3px] w-12 bg-accent mb-8" />
+              <span aria-hidden="true" className="mb-8 block h-[3px] w-9 rounded-full bg-accent" />
               <h1 className="text-h1 text-white mb-4">{t('home.heroTitle')}</h1>
               <p className="text-body text-zinc-400 mb-8 max-w-lg">{t('home.heroSubtitle')}</p>
               <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
-                <Link href="/products" className="btn-secondary">
+                <Link href="/products" className="btn-on-ink">
                   {t('home.exploreProducts')}
                   <ArrowRight size={16} />
                 </Link>
@@ -207,7 +208,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
       </section>
 
       {/* ===== Products — Zig-zag asymmetric (taste-skill: NO 3-column grid) ===== */}
-      <section className="py-section bg-zinc-50">
+      <section className="bg-[var(--surface)] py-section">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
@@ -218,7 +219,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-4">{t('home.featuredProducts')}</h2>
               <p className="text-zinc-500 leading-relaxed">{t('home.featuredProductsDesc')}</p>
             </div>
-            <Link href="/products" className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors group shrink-0">
+            <Link href="/products" className="inline-flex shrink-0 items-center gap-2 font-display text-xs font-semibold text-accent-deep transition-colors group hover:text-accent">
               {t('home.viewAll')}
               <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
             </Link>
@@ -320,24 +321,13 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
       </section>
 
       {/* ===== CTA ===== */}
-      <section className="py-section bg-white">
-        <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <p className="flex items-center justify-center gap-3 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">
-            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-            {t('home.contactCTA.tagline')}
-            <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-          </p>
-          <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-4">{t('home.contactCTA.title')}</h2>
-          <p className="text-zinc-500 leading-relaxed mb-8">{t('home.contactCTA.subtitle')}</p>
-          <div className="flex flex-col gap-4 justify-center sm:flex-row sm:flex-wrap">
-            <Link href="/contact" className="btn-primary">
-              {t('home.contactCTA.button')}
-              <ArrowRight size={16} />
-            </Link>
-            <Link href="/download" className="btn-secondary">{t('home.downloadCatalog')}</Link>
-          </div>
-        </div>
-      </section>
+      <CtaBand title={t('home.contactCTA.title')} subtitle={t('home.contactCTA.subtitle')}>
+        <Link href="/contact" className="btn-on-ink">
+          {t('home.contactCTA.button')}
+          <ArrowRight size={16} />
+        </Link>
+        <Link href="/download" className="btn-ghost-dark">{t('home.downloadCatalog')}</Link>
+      </CtaBand>
     </div>
   );
 };

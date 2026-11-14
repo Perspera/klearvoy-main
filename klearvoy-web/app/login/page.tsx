@@ -64,17 +64,16 @@ const LoginPage: React.FC = () => {
     fieldClass(!!errors[name], { disabled: isSubmitting, extra: 'ps-10 pe-4' });
 
   return (
-    <div className="min-h-dvh flex bg-[#f9fafb]">
+    <div className="grid min-h-dvh grid-cols-1 bg-white lg:grid-cols-2">
       {/* Left — form */}
-      <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-md">
-          <div className="flex justify-end mb-6">
-            <LanguageSwitcher variant="light" />
-          </div>
-
+      <div className="relative flex items-center justify-center px-6 py-12 lg:px-14">
+        <div className="absolute end-6 top-6 lg:end-7 lg:top-6">
+          <LanguageSwitcher variant="light" />
+        </div>
+        <div className="w-full max-w-md pt-10">
           <div className="mb-10">
-            <h1 className="text-3xl font-semibold tracking-tight text-zinc-900">{t('auth.loginTitle')}</h1>
-            <p className="text-sm text-zinc-500 mt-2">{t('auth.loginDescription')}</p>
+            <h1 className="text-3xl font-semibold tracking-tight text-ink">{t('auth.loginTitle')}</h1>
+            <p className="mt-2 text-sm text-[var(--muted)]">{t('auth.loginDescription')}</p>
           </div>
 
           <AuthErrorBanner message={errors.general} />
@@ -110,7 +109,7 @@ const LoginPage: React.FC = () => {
             </AuthField>
 
             <button type="submit" disabled={isSubmitting}
-              className="btn-primary w-full mt-2 disabled:cursor-not-allowed disabled:opacity-60">
+              className="btn-primary mt-2 w-full disabled:cursor-not-allowed disabled:opacity-60">
               {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
             </button>
           </form>
@@ -122,7 +121,7 @@ const LoginPage: React.FC = () => {
       </div>
 
       {/* Right — brand panel (50% on desktop) */}
-      <AuthBrandPanel eyebrow="Admin Console" title="KLEARVOY" subtitle={t('auth.loginSubtitle')} />
+      <AuthBrandPanel variant="celadon" eyebrow="Admin Console" title="KLEARVOY" subtitle={t('auth.loginSubtitle')} />
     </div>
   );
 };
