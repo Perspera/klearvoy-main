@@ -92,7 +92,8 @@
   --type-body-sm: 0.875rem;
   --type-caption: 0.75rem;
 
-  /* 样卡 6/10/16/pill。类名仍只用 pill 与 lg（见 lib/design.ts）。
+  /* 样卡 6/10/16/pill。前台类名仍只用 pill 与 lg（见 lib/design.ts）。
+     后台控件在 .admin-* 里用满四档：导航/缩略图/行内小按钮 sm，按钮与输入 md，纸面 lg。
      不用 `--radius-sm/md/lg`：Tailwind v4 的 rounded-* 已经占用这组变量名，
      写在 :root 上会把全站 rounded-lg 从 8px 改成 16px。 */
   --kv-radius-sm: 6px;
@@ -503,8 +504,9 @@
    侧栏是 Ink，当前项用青瓷 22% 底加 3px 刻线。主区是 Surface。
    列表页把工具条 / 筛选 / 表格或卡片收进 `.admin-paper`。
    `.admin-list-table` 与产品表同一套行距；只有 `.is-openable` 才显示可点光标。
-   色值只引用已有青砚 token。圆角仍是两档：容器与控件 --kv-radius-lg，胶囊 999px。
-   不抄样卡的 6px / 10px。 */
+   色值只引用已有青砚 token。圆角按样卡四档：
+   sm 6px 导航链接、缩略图、行内小按钮；md 10px 按钮、筛选芯片、输入；
+   lg 16px 只给纸面和卡片；胶囊仍是 999px。 */
 
 .admin-shell {
   background: var(--surface);
@@ -587,6 +589,7 @@
   gap: 10px;
   min-height: 40px;
   padding: 8px 12px;
+  border-radius: var(--kv-radius-sm);
   color: rgba(255, 255, 255, 0.7);
   font-family: var(--font-display);
   font-size: var(--type-body-sm);
@@ -712,7 +715,7 @@
   gap: 8px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--surface-raised);
   color: var(--slate);
 }
@@ -736,7 +739,7 @@
   gap: 8px;
   padding: 0 18px;
   border: 0;
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--ink);
   color: #fff;
   font-weight: 600;
@@ -759,7 +762,7 @@
   min-height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--danger);
   color: #fff;
   font-size: 12px;
@@ -1023,7 +1026,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 16px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -1096,7 +1099,7 @@
   min-height: 32px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--surface-raised);
   color: var(--slate);
   font-family: var(--font-display);
@@ -1293,7 +1296,7 @@
 .admin-product-table td,
 .admin-list-table th,
 .admin-list-table td {
-  padding: 16px;
+  padding: 14px 16px;
   border-bottom: 1px solid var(--border-soft);
   text-align: start;
   vertical-align: middle;
@@ -1301,6 +1304,7 @@
 
 .admin-product-table th,
 .admin-list-table th {
+  padding: 12px 16px;
   background: var(--surface);
   color: var(--muted);
   font-family: var(--font-display);
@@ -1342,7 +1346,7 @@
   height: 40px;
   flex: none;
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-sm);
   object-fit: cover;
   background: var(--surface);
 }
@@ -1360,7 +1364,7 @@
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-sm);
   background: var(--surface-raised);
   color: var(--slate);
   font-family: var(--font-display);
@@ -1380,7 +1384,7 @@
   height: 32px;
   place-items: center;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-sm);
   background: var(--surface-raised);
   color: var(--slate);
 }
@@ -1482,7 +1486,7 @@
   height: 48px;
   margin: 0 auto 12px;
   place-items: center;
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-raised));
   color: var(--accent-deep);
 }
@@ -1517,7 +1521,7 @@
   min-height: 32px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--surface-raised);
   color: var(--slate);
 }
@@ -1568,9 +1572,21 @@
   min-height: 36px;
   padding: 8px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-lg);
+  border-radius: var(--kv-radius-md);
   background: var(--surface-raised);
   color: var(--ink);
+}
+
+/* 页面里仍写 rounded-2xl 的后台按钮和输入，收到样卡的 10px。
+   纸面、提示条、骨架是 div，不在这条里，继续 16px。
+   导航链接是 6px，见 .admin-nav-link，不要跟按钮混。 */
+.admin-dark :is(button, input, select, textarea).rounded-2xl,
+.admin-dark a.rounded-2xl:not(.admin-nav-link) {
+  border-radius: var(--kv-radius-md);
+}
+
+.admin-radius-sm {
+  border-radius: var(--kv-radius-sm);
 }
 
 .admin-radios {

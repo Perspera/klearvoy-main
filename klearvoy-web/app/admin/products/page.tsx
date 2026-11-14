@@ -579,8 +579,8 @@ export default function AdminProducts() {
       />
 
       <div className="admin-paper">
-        {!showDeleted && (
-          <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
+        <div className="admin-toolbar" role="toolbar" aria-label={showDeleted ? '列表工具' : '产品工具条'}>
+          {!showDeleted && (
             <form className="contents" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
               <div className="admin-search">
                 <MagnifyingGlass size={16} />
@@ -599,6 +599,8 @@ export default function AdminProducts() {
                 <span className="admin-kbd">⌘ K</span>
               </div>
             </form>
+          )}
+          {!showDeleted && (
             <AdminStatusChips
               label="状态"
               options={metricButtons.map(item => ({
@@ -614,21 +616,7 @@ export default function AdminProducts() {
                 },
               }))}
             />
-          </div>
-        )}
-
-        {!showDeleted && (
-          <p
-            id="admin-product-search-hint"
-            role={searchTooLong ? 'alert' : undefined}
-            className="px-3 py-2 text-caption"
-            style={searchTooLong ? adminDangerText : { color: 'var(--muted)' }}
-          >
-            {searchTooLong ? `搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。` : `最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`}
-          </p>
-        )}
-
-        <div className="admin-toolbar" role="toolbar" aria-label="列表工具">
+          )}
           {!showDeleted && (
             <button type="button" className="admin-btn-ghost cursor-pointer text-sm" aria-expanded={filterOpen} aria-controls="product-filters" onClick={() => setFilterOpen(open => !open)}>
               <Sliders size={16} />筛选 <span className="admin-badge">{filterCount}</span>
@@ -653,6 +641,17 @@ export default function AdminProducts() {
             </select>
           )}
         </div>
+
+        {!showDeleted && (
+          <p
+            id="admin-product-search-hint"
+            role={searchTooLong ? 'alert' : undefined}
+            className="px-3 py-2 text-caption"
+            style={searchTooLong ? adminDangerText : { color: 'var(--muted)' }}
+          >
+            {searchTooLong ? `搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。` : `最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`}
+          </p>
+        )}
 
         {filterOpen && !showDeleted && (
           <div className="admin-filter" id="product-filters">

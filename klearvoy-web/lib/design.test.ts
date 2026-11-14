@@ -7,7 +7,8 @@ import { BADGE_STYLE, CELADON_INK, RADIUS, SPACING, TYPE_SCALE } from './design'
 /**
  * 设计口径守卫（E 组设计统一批，2026-09-16）。
  *
- * **守的是什么**：全站只有一条灰阶色带（zinc）、只有两档圆角（full / 2xl）、
+ * **守的是什么**：全站只有一条灰阶色带（zinc）、圆角类名只有两档（full / 2xl；
+ * 后台控件的 6 / 10 / 16 走 CSS 变量，不另开 rounded-sm / rounded-md）、
  * 只有一种图标字重（在 components/icons 内统一决定，调用点不得自传 weight）、只有一种标题字重（600）、
  * 以及青瓷填充上不出现 zinc-900（对比度不达标）、删了 outline 必须给焦点环
  * （非后台）/ 后台一律不许删 outline（焦点环由一条作用域规则统一提供）。
@@ -30,7 +31,8 @@ const COLD_GRAY = /\bgray-\d{2,3}\b/g;
 /**
  * 非档位圆角。
  *
- * 档位只有 `rounded-full`（胶囊/圆形/徽章）与 `rounded-2xl`（容器与控件）两个。
+ * 类名档位只有 `rounded-full`（胶囊/圆形/徽章）与 `rounded-2xl`（前台容器与控件）两个。
+ * 后台 6px / 10px 用 `--kv-radius-sm` / `--kv-radius-md`，不要写成 `rounded-sm` / `rounded-md`。
  * `rounded-l` / `rounded-t` 这类**方向性**圆角不在这里管——它们是 RTL 守卫的职责。
  */
 const OFF_TIER_RADIUS = /\brounded-(?:xl|lg|sm|md|3xl|none)\b(?![\w-])|\brounded\b(?![-=])/g;
@@ -499,7 +501,22 @@ describe('设计口径守卫', () => {
     expect(css).toContain('--space-shell: var(--space-6);');
     expect(css).toContain('--space-section: var(--space-24);');
     expect(css).toContain('border-radius: var(--kv-radius-lg)');
+    expect(css).toContain('border-radius: var(--kv-radius-md)');
+    expect(css).toContain('border-radius: var(--kv-radius-sm)');
     expect(css).not.toMatch(/border-radius:\s*20px/);
+    expect(css).not.toContain('不抄样卡');
+    const block = (selector: string) => {
+      const start = css.indexOf(selector);
+      expect(start, `globals.css 缺少 ${selector}`).toBeGreaterThanOrEqual(0);
+      return css.slice(start, css.indexOf('}', start));
+    };
+    expect(block('.admin-nav-link {')).toContain('border-radius: var(--kv-radius-sm)');
+    expect(block('.admin-btn-primary {')).toContain('border-radius: var(--kv-radius-md)');
+    expect(block('.admin-thumb {')).toContain('border-radius: var(--kv-radius-sm)');
+    expect(block('.admin-paper {')).toContain('border-radius: var(--kv-radius-lg)');
+    expect(block('.admin-toolbar {')).toContain('padding: 14px 16px');
+    expect(block('.admin-product-table td,')).toContain('padding: 14px 16px');
+    expect(block('.admin-list-table th {')).toContain('padding: 12px 16px');
     // Tailwind 的 rounded-* 占用 --radius-sm/md/lg，不能在 :root 上覆盖。
     expect(css).not.toMatch(/^\s*--radius-(?:sm|md|lg|pill):/m);
   });

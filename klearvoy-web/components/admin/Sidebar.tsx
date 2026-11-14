@@ -86,7 +86,7 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
                   <li key={item.href}>
                     <Link href={item.href} onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`admin-nav-link rounded-2xl${isActive ? ' admin-nav-current' : ''}`}>
+                      className={`admin-nav-link${isActive ? ' admin-nav-current' : ''}`}>
                       <span className="admin-nav-ico">{item.icon}</span>
                       <span>{item.label}</span>
                       {item.hasBadge && pendingCount > 0 && (

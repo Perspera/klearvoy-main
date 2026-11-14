@@ -261,9 +261,6 @@ export default function AdminFiles() {
           </select>
           <span className="flex-1" />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
-        </div>
-
-        <div className="admin-toolbar" aria-label="上传文档">
           <label htmlFor="file-upload" className="text-xs font-medium" style={adminTextSecondary}>上传文档</label>
           <input id="file-upload" ref={uploadRef} type="file" accept={DOCUMENT_ACCEPT}
             onChange={e => setPendingFile(e.target.files?.[0] ?? null)}

@@ -415,7 +415,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                     draggable onDragStart={e => e.dataTransfer.setData('text/plain', String(i))}
                     onDragOver={e => e.preventDefault()}
                     onDrop={e => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain')); if (from !== i) moveImage(from, i); }}>
-                    <div className="h-24 w-24 overflow-hidden rounded-2xl"
+                    <div className="admin-radius-sm h-24 w-24 overflow-hidden"
                       style={{ border: '1px solid var(--admin-border)', boxShadow: i === 0 ? '0 0 0 2px var(--accent)' : undefined }}>
                       <img src={url} alt={`图片 ${i + 1}`} className="w-full h-full object-cover cursor-grab active:cursor-grabbing" loading="lazy" />
                     </div>
@@ -424,9 +424,9 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         换成 start-1/2 后 RTL 会变成 right:50% 再向左平移自身宽度，
                         结果偏掉半个元素宽——方向类全量清扫时别把它一起改了。 */}
                     {i === 0 && <div className="absolute -top-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: 'var(--accent)' }}>主图</div>}
-                    <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 rounded-2xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
-                      {i > 0 && <button type="button" aria-label={`将第 ${i + 1} 张图片设为主图`} title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--ink)', color: '#fff' }}>主图</button>}
-                      <button type="button" aria-label={`删除第 ${i + 1} 张图片`} title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>删除</button>
+                    <div className="admin-radius-sm absolute inset-0 flex items-center justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100" style={{ background: 'rgba(0,0,0,0.5)' }}>
+                      {i > 0 && <button type="button" aria-label={`将第 ${i + 1} 张图片设为主图`} title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="admin-radius-sm px-1.5 py-0.5 text-[10px] font-medium cursor-pointer" style={{ background: 'var(--ink)', color: '#fff' }}>主图</button>}
+                      <button type="button" aria-label={`删除第 ${i + 1} 张图片`} title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="admin-radius-sm px-1.5 py-0.5 text-[10px] font-medium cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>删除</button>
                     </div>
                   </div>
                 ))}

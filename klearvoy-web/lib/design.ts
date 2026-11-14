@@ -77,7 +77,8 @@ export const TYPE_SCALE = {
 } as const;
 
 /**
- * 样卡圆角四档。页面类名仍然只用两档（见下），数值对上样卡的 lg 与 pill。
+ * 样卡圆角四档：sm 6 / md 10 / lg 16 / pill。
+ * 前台类名仍只用 pill 与 lg。后台控件按这四档用 CSS 变量，见 globals.css 的 `.admin-*`。
  */
 export const RADIUS = {
   sm: '6px',
@@ -93,16 +94,21 @@ export const RADIUS = {
  * 这个文件是**档位的单一事实源**。档位本身写在注释里（它们是约定，不是运行期常量），
  * 但凡是"多处复用、抄一遍就会漂移"的取值，都以常量形式落在这里，由 `lib/design.test.ts` 守。
  *
- * ## 圆角：类名两档，数值对样卡
- * 样卡写出 6 / 10 / 16 / pill。全站类名不跟着拆成四档——拆开会把卡片、按钮、输入框
- * 一起改圆，这一批不做整站视觉重写。类名规则仍是：
+ * ## 圆角：前台类名两档，后台按样卡四档
+ * 样卡写出 6 / 10 / 16 / pill。前台类名不跟着拆成四档——那会把公开页的卡片、按钮、输入框
+ * 一起改圆。前台类名规则仍是：
  * - `rounded-full` —— 胶囊与圆形：pill 按钮、头像、图标圆底、徽章 / chip、小色块（= `--kv-radius-pill`）
  * - `rounded-2xl`  —— 容器与控件：卡片、面板、输入框、按钮、缩略图（= `--kv-radius-lg`，16px）
  *
+ * 后台不沿用「控件一律 16px」。`.admin-*` 按样卡：
+ * - `--kv-radius-sm`（6）导航链接、缩略图、行内小按钮
+ * - `--kv-radius-md`（10）按钮、筛选芯片、输入
+ * - `--kv-radius-lg`（16）只给纸面和卡片（`.admin-paper` / `.admin-card`）
+ * - `--kv-radius-pill` 搜索框、状态胶囊
+ *
  * 变量名带 `kv-`：Tailwind v4 的 `rounded-*` 已经占用 `--radius-sm/md/lg`，
  * 写进 `:root` 会把那些工具类的半径一起改掉。
- * `--kv-radius-sm`（6）与 `--kv-radius-md`（10）只作为命名档存在，新代码不要再发明 20px 一类的圆角。
- * 后台 `.admin-card` 原先的 20px 收到 `--kv-radius-lg`。
+ * 不要再发明 20px 一类的圆角。后台 `.admin-card` 原先的 20px 收到 `--kv-radius-lg`。
  *
  * 此前是 5 档混用（xl×115 / 2xl×82 / lg×78 / full×67 / sm×13），没有任何规则。
  * 收敛时的一个实现细节：对很小的元素（如 20×14 的旗帜、10×10 的图例点、32×32 的分页页码），
