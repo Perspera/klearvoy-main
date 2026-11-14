@@ -12,10 +12,10 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
-import { AdminBanner } from '@/components/admin/AdminListChrome';
+import { AdminBanner, AdminStatusChips } from '@/components/admin/AdminListChrome';
 import { adminDangerText, adminErrorStyle } from '@/lib/admin-theme';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
-import { Check, ChevronEnd, ChevronStart, Clock, Copy, Cube, Download, MagnifyingGlass, Pencil, Photo, Sliders, Trash, XMark } from '@/components/icons';
+import { ChevronEnd, ChevronStart, Copy, Download, MagnifyingGlass, Photo, Sliders, Trash, XMark } from '@/components/icons';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 40] as const;
 /** 状态计数与列表共用同一组其他筛选，size=1 只取 totalElements。 */
@@ -43,6 +43,19 @@ function statusTone(status?: string | null): { label: string; tone: Tone } {
   if (key === STATUS_RETIRED) return { label: STATUS_RETIRED, tone: 'off' };
   if (key === STATUS_PUBLISHED) return { label: status && status !== 'ACTIVE' ? status : STATUS_PUBLISHED, tone: 'on' };
   return { label: key, tone: 'off' };
+}
+
+function productPillClass(tone: Tone): string {
+  if (tone === 'draft') return 'admin-pill is-draft';
+  if (tone === 'off') return 'admin-pill is-danger';
+  return 'admin-pill';
+}
+
+function formatDay(value?: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('zh-CN');
 }
 
 function isControlTarget(target: EventTarget | null): boolean {
@@ -176,8 +189,7 @@ export default function AdminProducts() {
   const offPageCount = Array.from(selectedIds).filter(id => !displayProducts.some(p => p.id === id)).length;
   const showTable = !narrow && view === 'table';
   const counts = statusCounts ?? null;
-  const countBase = statusCounts?.all ?? totalElements;
-  // 样卡指标是目录分桶，页题计数才是当前结果。状态按钮不能把「全部」缩成这一档的条数。
+  // 样卡芯片是目录分桶，页题计数才是当前结果。状态按钮不能把「全部」缩成这一档的条数。
   // 计数还没回来、又没按状态筛时，列表总数和「全部」是同一次查询，可以先顶上。
   const catalogTotal = counts ? counts.all : (activeStatus === '' ? totalElements : null);
 
@@ -467,8 +479,8 @@ export default function AdminProducts() {
       ? (translationEntry(product.style.translations, 'zh')?.name || product.style.code || '')
       : '';
     const material = materialText(product);
-    const sub = [category !== '-' ? category : '', style, material].filter(Boolean).join(' · ');
-    return { urls, cover: urls[0], zhName, enName, series, sub, status: statusTone(product.status) };
+    const extra = [series !== '-' ? series : '', style, material].filter(Boolean).join(' · ');
+    return { urls, cover: urls[0], zhName, enName, series, category, extra, status: statusTone(product.status), updated: formatDay(product.updatedAt || product.createdAt) };
   };
 
   const renderActions = (product: ProductResponse) => {
@@ -481,9 +493,9 @@ export default function AdminProducts() {
       );
     }
     return (
-      <div className="flex items-center justify-end">
+      <div className="admin-row-actions">
+        <Link href={`/admin/products/${product.id}/edit`} className="admin-row-btn" aria-label="编辑">编辑</Link>
         <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
-        <Link href={`/admin/products/${product.id}/edit`} className="admin-icon-btn" aria-label="编辑"><Pencil size={16} /></Link>
         <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
     );
@@ -523,39 +535,11 @@ export default function AdminProducts() {
     chips.push({ key: 'category', label: `类目：${name}`, clear: () => { setCategoryId(0); resetPaging(); } });
   }
 
-  const metricButtons: { key: string; label: string; icon: React.ReactNode; value: string; hint: string; muted?: boolean }[] = [
-    {
-      key: 'all',
-      label: '全部产品',
-      icon: <Cube size={18} />,
-      value: catalogTotal == null ? '—' : String(catalogTotal),
-      hint: catalogTotal == null ? '统计不可用' : '目录合计',
-      muted: true,
-    },
-    {
-      key: STATUS_PUBLISHED,
-      label: '正常',
-      icon: <Check size={18} />,
-      value: counts ? String(counts[STATUS_PUBLISHED]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_PUBLISHED] / countBase) * 100) : 0}%` : '统计不可用',
-      muted: !counts,
-    },
-    {
-      key: STATUS_TESTING,
-      label: '测试中',
-      icon: <Clock size={18} />,
-      value: counts ? String(counts[STATUS_TESTING]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_TESTING] / countBase) * 100) : 0}%` : '统计不可用',
-      muted: !counts,
-    },
-    {
-      key: STATUS_RETIRED,
-      label: '停产',
-      icon: <XMark size={18} />,
-      value: counts ? String(counts[STATUS_RETIRED]) : '—',
-      hint: counts ? `占 ${countBase ? Math.round((counts[STATUS_RETIRED] / countBase) * 100) : 0}%` : '统计不可用',
-      muted: !counts,
-    },
+  const metricButtons: { key: string; label: string; value: string }[] = [
+    { key: 'all', label: '全部', value: catalogTotal == null ? '—' : String(catalogTotal) },
+    { key: STATUS_PUBLISHED, label: '正常', value: counts ? String(counts[STATUS_PUBLISHED]) : '—' },
+    { key: STATUS_TESTING, label: '测试中', value: counts ? String(counts[STATUS_TESTING]) : '—' },
+    { key: STATUS_RETIRED, label: '停产', value: counts ? String(counts[STATUS_RETIRED]) : '—' },
   ];
 
   if (loading || (data?.mode !== showDeleted && !error)) {
@@ -582,7 +566,7 @@ export default function AdminProducts() {
         eyebrow="产品"
         title={showDeleted ? '回收站' : '产品管理'}
         count={showDeleted ? undefined : totalElements}
-        meta={showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : '单击打开，长按进入多选'}
+        meta={showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : '管理产品目录。单击打开，长按进入多选。'}
         actions={showDeleted ? (
           <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>
         ) : (
@@ -596,33 +580,7 @@ export default function AdminProducts() {
 
       <div className="admin-paper">
         {!showDeleted && (
-          <div className="admin-metrics" aria-label="概览筛选">
-            {metricButtons.map(item => (
-              <button
-                key={item.key}
-                type="button"
-                className="admin-metric cursor-pointer"
-                aria-pressed={metric === item.key}
-                onClick={() => {
-                  setMetric(item.key);
-                  setFilterStatus(item.key === 'all' ? new Set() : new Set([item.key]));
-                  setPage(0);
-                  clearSelection();
-                }}
-              >
-                <span className="admin-metric-ico" aria-hidden>{item.icon}</span>
-                <span className="admin-metric-copy">
-                  <span className="admin-metric-k">{item.label}</span>
-                  <span className="admin-metric-v">{item.value}</span>
-                  <span className={`admin-metric-d${item.muted ? ' is-muted' : ''}`}>{item.hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
-          {!showDeleted && (
+          <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
             <form className="contents" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
               <div className="admin-search">
                 <MagnifyingGlass size={16} />
@@ -633,7 +591,7 @@ export default function AdminProducts() {
                   value={searchInput}
                   onChange={event => onSearchInput(event.target.value)}
                   maxLength={PRODUCT_SEARCH_MAX_LENGTH}
-                  placeholder="搜索产品名称 / 编码…"
+                  placeholder="按编码或名称筛选…"
                   aria-label="搜索产品"
                   aria-invalid={searchTooLong || undefined}
                   aria-describedby="admin-product-search-hint"
@@ -641,7 +599,36 @@ export default function AdminProducts() {
                 <span className="admin-kbd">⌘ K</span>
               </div>
             </form>
-          )}
+            <AdminStatusChips
+              label="状态"
+              options={metricButtons.map(item => ({
+                key: item.key,
+                label: item.label,
+                count: item.value,
+                pressed: metric === item.key,
+                onClick: () => {
+                  setMetric(item.key);
+                  setFilterStatus(item.key === 'all' ? new Set() : new Set([item.key]));
+                  setPage(0);
+                  clearSelection();
+                },
+              }))}
+            />
+          </div>
+        )}
+
+        {!showDeleted && (
+          <p
+            id="admin-product-search-hint"
+            role={searchTooLong ? 'alert' : undefined}
+            className="px-3 py-2 text-caption"
+            style={searchTooLong ? adminDangerText : { color: 'var(--muted)' }}
+          >
+            {searchTooLong ? `搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。` : `最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`}
+          </p>
+        )}
+
+        <div className="admin-toolbar" role="toolbar" aria-label="列表工具">
           {!showDeleted && (
             <button type="button" className="admin-btn-ghost cursor-pointer text-sm" aria-expanded={filterOpen} aria-controls="product-filters" onClick={() => setFilterOpen(open => !open)}>
               <Sliders size={16} />筛选 <span className="admin-badge">{filterCount}</span>
@@ -666,17 +653,6 @@ export default function AdminProducts() {
             </select>
           )}
         </div>
-
-        {!showDeleted && (
-          <p
-            id="admin-product-search-hint"
-            role={searchTooLong ? 'alert' : undefined}
-            className="px-3 py-2 text-caption"
-            style={searchTooLong ? adminDangerText : { color: 'var(--muted)' }}
-          >
-            {searchTooLong ? `搜索关键字不能超过 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符。` : `最多 ${PRODUCT_SEARCH_MAX_LENGTH} 个字符`}
-          </p>
-        )}
 
         {filterOpen && !showDeleted && (
           <div className="admin-filter" id="product-filters">
@@ -781,10 +757,12 @@ export default function AdminProducts() {
               <table>
                 <thead>
                   <tr>
-                    <th>产品</th>
+                    <th><span className="sr-only">图片</span></th>
                     <th>编码</th>
-                    <th>系列 / 类目</th>
+                    <th>名称</th>
+                    <th>类目</th>
                     <th>状态</th>
+                    <th>更新</th>
                     <th className="text-end">操作</th>
                   </tr>
                 </thead>
@@ -802,22 +780,21 @@ export default function AdminProducts() {
                         {...rowProps(product.id!, selected)}
                       >
                         <td>
-                          <span className="flex min-w-0 items-center gap-3">
-                            {viewModel.cover
-                              ? <img src={viewModel.cover} alt={title} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
-                              : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
-                            <span className="min-w-0">
-                              <span className="block truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{title}</span>
-                              {viewModel.enName ? <span className="mt-0.5 block truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.enName}</span> : null}
-                            </span>
-                          </span>
+                          {viewModel.cover
+                            ? <img src={viewModel.cover} alt={title} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
+                            : <span className="admin-thumb flex items-center justify-center"><Photo size={16} /></span>}
                         </td>
-                        <td><span className="font-display text-body-sm tabular-nums" style={{ color: 'var(--muted)' }}>{product.companyCode}</span></td>
+                        <td><span className="font-display font-semibold">{product.companyCode}</span></td>
                         <td>
-                          <span className="block font-medium">{viewModel.series}</span>
-                          {viewModel.sub ? <span className="mt-0.5 block text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.sub}</span> : null}
+                          <span className="block truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{title}</span>
+                          {viewModel.enName ? <span className="mt-0.5 block truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.enName}</span> : null}
                         </td>
-                        <td><span className={`admin-pill${viewModel.status.tone === 'on' ? '' : viewModel.status.tone === 'draft' ? ' is-draft' : ' is-off'}`}>{viewModel.status.label}</span></td>
+                        <td>
+                          <span className="block font-medium">{viewModel.category}</span>
+                          {viewModel.extra ? <span className="mt-0.5 block text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.extra}</span> : null}
+                        </td>
+                        <td><span className={productPillClass(viewModel.status.tone)}>{viewModel.status.label}</span></td>
+                        <td><span style={{ color: 'var(--muted)' }}>{viewModel.updated}</span></td>
                         <td>{renderActions(product)}</td>
                       </tr>
                     );
@@ -846,10 +823,10 @@ export default function AdminProducts() {
                     <div className="admin-card-body">
                       <span className="truncate font-semibold" style={{ color: selected ? 'var(--accent-deep)' : 'var(--ink)' }}>{title}</span>
                       <span className="font-display text-body-sm tabular-nums" style={{ color: 'var(--muted)' }}>{product.companyCode}</span>
-                      <span className="truncate text-body-sm" style={{ color: 'var(--muted)' }}>{viewModel.series}{viewModel.sub ? ` · ${viewModel.sub}` : ''}</span>
+                      <span className="truncate text-body-sm" style={{ color: 'var(--muted)' }}>{[viewModel.category, viewModel.extra, viewModel.updated].filter(part => part && part !== '-').join(' · ')}</span>
                     </div>
                     <div className="admin-card-side">
-                      <span className={`admin-pill${viewModel.status.tone === 'on' ? '' : viewModel.status.tone === 'draft' ? ' is-draft' : ' is-off'}`}>{viewModel.status.label}</span>
+                      <span className={productPillClass(viewModel.status.tone)}>{viewModel.status.label}</span>
                       {renderActions(product)}
                     </div>
                   </article>

@@ -14,6 +14,7 @@ import {
   AdminEmpty,
   AdminPager,
   AdminPill,
+  AdminStatusChips,
   AdminViewSeg,
   isAdminControlTarget,
   type AdminListView,
@@ -256,25 +257,6 @@ export default function AdminContacts() {
       />
 
       <div className="admin-paper">
-        <div className="admin-metrics" aria-label="状态筛选">
-          {CONTACT_TABS.map(t => (
-            <button
-              key={t.k}
-              type="button"
-              className="admin-metric cursor-pointer"
-              aria-pressed={filterStatus === t.k}
-              onClick={() => { setFilterStatus(t.k); setPage(0); }}
-            >
-              <span className="admin-metric-ico" aria-hidden><Envelope size={18} /></span>
-              <span className="admin-metric-copy">
-                <span className="admin-metric-k">{t.l}</span>
-                <span className="admin-metric-v">{statusCount(t.k) ?? '—'}</span>
-                <span className="admin-metric-d is-muted">服务端筛选</span>
-              </span>
-            </button>
-          ))}
-        </div>
-
         <div className="admin-toolbar" role="toolbar" aria-label="联系工具条">
           <div className="admin-search">
             <MagnifyingGlass size={16} />
@@ -288,7 +270,16 @@ export default function AdminContacts() {
               aria-label="搜索联系记录"
             />
           </div>
-          <span className="flex-1" />
+          <AdminStatusChips
+            label="状态筛选"
+            options={CONTACT_TABS.map(t => ({
+              key: t.k,
+              label: t.l,
+              count: statusCount(t.k) ?? '—',
+              pressed: filterStatus === t.k,
+              onClick: () => { setFilterStatus(t.k); setPage(0); },
+            }))}
+          />
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 

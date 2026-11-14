@@ -594,14 +594,14 @@ describe('产品指标与页题计数', () => {
     });
 
     render(<AdminProducts />);
-    const all = await screen.findByRole('button', { name: /全部产品/ });
+    const all = await screen.findByRole('button', { name: /^全部/ });
     await waitFor(() => expect(all.textContent).toContain('128'));
     expect(document.querySelector('.admin-count')?.textContent).toBe('128');
 
     fireEvent.click(screen.getByRole('button', { name: /^正常/ }));
 
     await waitFor(() => expect(document.querySelector('.admin-count')?.textContent).toBe('96'));
-    expect(screen.getByRole('button', { name: /全部产品/ }).textContent).toContain('128');
+    expect(screen.getByRole('button', { name: /^全部/ }).textContent).toContain('128');
     expect(screen.getByRole('button', { name: /^正常/ }).textContent).toContain('96');
     expect(getAdminProductsMock).toHaveBeenCalledWith(
       0, 10, undefined, 'all', 'createdAt', 'desc', undefined, undefined, '正常',
