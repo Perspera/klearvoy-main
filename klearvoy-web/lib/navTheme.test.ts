@@ -16,8 +16,8 @@ import { DARK_HERO_ROUTES, hasDarkHero, NAV_OFFSET_CLASS } from './navTheme';
  * 名单是**静态**的，所以静态检查就能盯住它。
  *
  * **两个方向都守**：
- * - 登记为"深色"的页面，源码里必须真的有 `bg-zinc-950`（否则 hero 被删了、名单残留 → 导航栏隐形）；
- * - 登记为"浅色"的页面，源码里必须真的没有（否则新加了深色 hero 却没登记 → 实底导航栏压住 hero 一截）。
+ * - 登记为"深色"的页面，源码里必须真的有 `bg-zinc-950` 或 `bg-ink`（否则 hero 被删了、名单残留 → 导航栏隐形）；
+ * - 登记为"浅色"的页面，源码里必须真的没有这两种深色底（否则新加了深色 hero 却没登记 → 实底导航栏压住 hero 一截）。
  */
 
 /**
@@ -38,9 +38,13 @@ const ROUTES: Record<string, { file: string; dark: boolean }> = {
   '/products/[id]': { file: 'app/products/[id]/ProductDetailClient.tsx', dark: false },
 };
 
-const DARK_HERO_MARKER = 'bg-zinc-950';
+/** 深色 hero 的两种底：旧版 zinc-950，以及青砚 v4 的 Ink。首页/产品列表在 #186 合并前仍是前者。 */
+const DARK_HERO_MARKERS = ['bg-zinc-950', 'bg-ink'] as const;
 
 const read = (rel: string) => readFileSync(join(PROJECT_ROOT, rel), 'utf8');
+
+const hasDarkHeroMarker = (source: string) =>
+  DARK_HERO_MARKERS.some((marker) => source.includes(marker));
 
 describe('导航栏主题（OP-10 守卫）', () => {
   it('名单与页面源码的"深色 hero"集合一致', () => {
@@ -55,11 +59,11 @@ describe('导航栏主题（OP-10 守卫）', () => {
     ).toEqual([...DARK_HERO_ROUTES].sort());
   });
 
-  it('登记为深色 hero 的页面，源码里确实有 bg-zinc-950', () => {
+  it('登记为深色 hero 的页面，源码里确实有 bg-zinc-950 或 bg-ink', () => {
     const offenders = Object.entries(ROUTES)
       .filter(([, v]) => v.dark)
-      .filter(([, v]) => !read(v.file).includes(DARK_HERO_MARKER))
-      .map(([route, v]) => `${route} → ${v.file}（找不到 ${DARK_HERO_MARKER}）`);
+      .filter(([, v]) => !hasDarkHeroMarker(read(v.file)))
+      .map(([route, v]) => `${route} → ${v.file}（找不到 ${DARK_HERO_MARKERS.join(' / ')}）`);
     expect(
       offenders,
       '这些页面登记为"顶部有深色 hero"，但源码里已经没有深色 hero 了。\n' +
@@ -69,10 +73,10 @@ describe('导航栏主题（OP-10 守卫）', () => {
     ).toEqual([]);
   });
 
-  it('登记为浅色的页面，源码里确实没有 bg-zinc-950（有的话该登记进名单）', () => {
+  it('登记为浅色的页面，源码里确实没有深色 hero 底（有的话该登记进名单）', () => {
     const offenders = Object.entries(ROUTES)
       .filter(([, v]) => !v.dark)
-      .filter(([, v]) => read(v.file).includes(DARK_HERO_MARKER))
+      .filter(([, v]) => hasDarkHeroMarker(read(v.file)))
       .map(([route, v]) => `${route} → ${v.file}`);
     expect(
       offenders,

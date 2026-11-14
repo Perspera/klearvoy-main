@@ -22,19 +22,20 @@ export default function RouteError({
   }, [error]);
 
   return (
-    <div className="min-h-dvh bg-[#f9fafb] flex items-center justify-center">
-      <div className="text-center px-6">
-        <h1 className="text-8xl md:text-9xl font-semibold text-zinc-200 select-none">
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--surface)]">
+      <div className="px-6 text-center">
+        <h1 className="select-none font-display text-8xl font-semibold text-[var(--border)] md:text-9xl">
           500
         </h1>
         <div className="-mt-12 mb-8">
-          <h2 className="text-2xl md:text-3xl font-semibold text-zinc-900 mb-4">
+          <span aria-hidden="true" className="mx-auto mb-6 block h-[3px] w-9 rounded-full bg-accent" />
+          <h2 className="mb-4 text-h2 text-ink md:text-h2-lg">
             {t('error.title')}
           </h2>
-          <p className="text-zinc-500 max-w-md mx-auto mb-8">
+          <p className="mx-auto mb-8 max-w-md text-zinc-600">
             {t('error.description')}
           </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <button
               onClick={reset}
               className="btn-primary"

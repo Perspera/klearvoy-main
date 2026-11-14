@@ -129,42 +129,44 @@ export default function DownloadClient() {
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
-          <h1 className="text-4xl md:text-5xl font-semibold text-white tracking-tight mb-4">{t('download.title')}</h1>
-          <p className="text-zinc-400 text-lg max-w-xl">{t('download.subtitle')}</p>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
+          <h1 className="mb-4 text-h1 text-white">{t('download.title')}</h1>
+          <p className="max-w-xl text-body text-zinc-400">{t('download.subtitle')}</p>
         </div>
       </section>
 
       {/* Filter + Search */}
-      <section className="py-6 bg-white sticky top-16 z-20 border-b border-zinc-100">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+      {/* top-20 = 滚动后实底导航高度。top-16 会把筛选条压到导航下面。 */}
+      <section className="sticky top-20 z-20 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-6 sm:flex-row sm:items-center lg:px-8">
           <div className="flex flex-wrap gap-2">
             {filters.map(f => (
               <button key={f.key} type="button" aria-pressed={activeCategory === f.key} onClick={() => setActiveCategory(f.key)}
-                className={`px-4 py-2 text-sm font-medium rounded-2xl transition-all ${activeCategory === f.key ? 'bg-zinc-900 text-white' : 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100'}`}>{f.label}</button>
+                className={`inline-flex min-h-11 cursor-pointer items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</button>
             ))}
           </div>
           <div className="relative w-full sm:w-56">
-            <MagnifyingGlass size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
               aria-label={t('download.searchPlaceholder')}
-              className="w-full ps-10 pe-4 py-2.5 bg-zinc-50 border border-zinc-200 rounded-2xl text-sm transition-all" />
+              className="min-h-11 w-full rounded-2xl border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500" />
           </div>
         </div>
       </section>
 
       {/* Grid — 2-col zig-zag */}
-      <section className="py-20 bg-white">
+      <section className="bg-white py-section-list">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           {filteredResources.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {filteredResources.map(item => (
-                <div key={item.id} className="group bg-white rounded-2xl border border-zinc-100 overflow-hidden hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)] transition-all duration-300">
+                <div key={item.id} className="group overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
                   <div className="flex flex-col sm:flex-row">
                     {item.thumbnail && (
                       <div className="sm:w-52 h-48 sm:h-auto shrink-0 relative bg-zinc-50 overflow-hidden">
@@ -186,11 +188,11 @@ export default function DownloadClient() {
                     )}
                     <div className="flex flex-col justify-center p-5 flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs font-medium text-zinc-500 uppercase">{t(`download.categories.${item.category}`)}</span>
-                        {item.fileFormat && <span className="text-xs text-zinc-300">{item.fileFormat}</span>}
-                        {item.fileSize && <span className="text-xs text-zinc-300">{item.fileSize}</span>}
+                        <span className="font-display text-caption font-semibold uppercase tracking-[0.08em] text-accent">{t(`download.categories.${item.category}`)}</span>
+                        {item.fileFormat && <span className="text-caption text-zinc-500">{item.fileFormat}</span>}
+                        {item.fileSize && <span className="text-caption text-zinc-500">{item.fileSize}</span>}
                       </div>
-                      <h3 className="text-base font-semibold text-zinc-900 mb-1">{t(item.titleKey)}</h3>
+                      <h3 className="mb-1 text-h4 text-ink">{t(item.titleKey)}</h3>
                       <p className="text-sm text-zinc-500 leading-relaxed line-clamp-2 mb-4">{t(item.descKey)}</p>
                       <div>
                         {item.isVideo ? (
@@ -216,7 +218,7 @@ export default function DownloadClient() {
             <div className="text-center py-20">
               <DocumentDuplicate size={64} className="text-zinc-200 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('download.noResults')}</h3>
-              <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="text-zinc-900 font-medium hover:underline cursor-pointer">{t('download.viewAllResources')}</button>
+              <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="cursor-pointer font-medium text-ink hover:underline">{t('download.viewAllResources')}</button>
             </div>
           )}
         </div>
@@ -237,8 +239,9 @@ export default function DownloadClient() {
         <section className="py-16 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
             <div className="mb-8">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-2">{t('download.productResources')}</p>
-              <h2 className="text-2xl font-semibold tracking-tight text-zinc-900">{t('download.browseProducts', { count: productCount })}</h2>
+              <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
+              <p className="mb-2 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('download.productResources')}</p>
+              <h2 className="text-h2 text-ink">{t('download.browseProducts', { count: productCount })}</h2>
             </div>
             {/* 按系列列出入口：每个系列链到该系列的落地页（独立路径 + 自己的 metadata）。
                 此前这里是一排都指向 `/products`（未筛选）的按钮——点了"1条形"却落到全部产品，
@@ -251,9 +254,9 @@ export default function DownloadClient() {
                 <Link
                   key={s.id}
                   href={`/series/${encodeURIComponent(seriesKeyFromGroup(s))}`}
-                  className="group flex items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-5 py-4 transition-colors hover:border-zinc-300 hover:bg-zinc-100">
-                  <span className="text-sm font-medium text-zinc-900">{seriesDisplayName(s, lang)}</span>
-                  <ArrowRight size={16} className="shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5" />
+                  className="group flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-[var(--border-soft)] bg-white px-5 py-4 transition-colors hover:border-accent">
+                  <span className="text-body-sm font-medium text-ink">{seriesDisplayName(s, lang)}</span>
+                  <ArrowRight size={16} className="shrink-0 text-accent-deep transition-transform group-hover:translate-x-0.5" />
                 </Link>
               ))}
             </div>
@@ -265,13 +268,15 @@ export default function DownloadClient() {
       )}
 
       {/* CTA */}
-      <section className="py-24 bg-white">
-        <div className="max-w-2xl mx-auto px-6 lg:px-8 text-center">
-          <h3 className="text-2xl font-semibold tracking-tight text-zinc-900 mb-3">{t('download.contactForMore')}</h3>
-          <p className="text-zinc-500 mb-8">{t('download.contactCTA')}</p>
+      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
+          <div>
+            <h2 className="mb-2 text-h2 text-white">{t('download.contactForMore')}</h2>
+            <p className="max-w-xl text-white/70">{t('download.contactCTA')}</p>
+          </div>
           {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
               联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
-          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-primary">{t('download.requestCustom')} <ArrowRight size={16} /></Link>
+          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-secondary w-full sm:w-auto">{t('download.requestCustom')} <ArrowRight size={16} /></Link>
         </div>
       </section>
 

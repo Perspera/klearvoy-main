@@ -91,74 +91,76 @@ const ContactClient: React.FC = () => {
 
   // 传组件引用而不是 SVG 路径字符串：换图标库时只改 import，调用点一行不动。
   const infoIcon = (Icon: React.ComponentType<IconProps>) => (
-    <div className="w-11 h-11 bg-zinc-50 rounded-2xl flex items-center justify-center shrink-0">
-      <Icon size={20} className="text-zinc-500" />
+    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-soft)]">
+      <Icon size={20} className="text-accent-deep" />
     </div>
   );
 
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative min-h-[40vh] flex items-center bg-zinc-950 overflow-hidden">
+      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {/* 同 about：618px 竖版图铺 100vw 会放大近 3 倍，改用现有横版 home-banner-bg.png */}
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 w-full py-24">
-          <h1 className="text-4xl md:text-5xl font-semibold text-white tracking-tight">{t('contact.title')}</h1>
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+          <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
+          <h1 className="text-h1 text-white">{t('contact.title')}</h1>
         </div>
       </section>
 
       {/* Content */}
-      <section className="py-24 bg-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-16">
+      <section className="bg-white py-section">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8">
+          <div className="grid grid-cols-1 gap-16 lg:grid-cols-5">
             {/* Left — contact info (2/5) */}
             <div className="lg:col-span-2">
-              <p className="text-xs font-medium uppercase tracking-[0.2em] text-zinc-500 mb-4">{t('contact.getInTouch')}</p>
-              <h2 className="text-3xl font-semibold tracking-tight text-zinc-900 mb-10">{t('contact.letsDiscuss')}</h2>
+              <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
+              <p className="mb-4 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('contact.getInTouch')}</p>
+              <h2 className="mb-10 text-h2 text-ink">{t('contact.letsDiscuss')}</h2>
               <div className="space-y-8">
                 {/* Address */}
                 <div className="flex items-start gap-4">
                   {infoIcon(MapPin)}
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 mb-1">{t('contact.factoryAddress')}</h3>
+                    <h3 className="mb-1 text-body-sm font-semibold text-ink">{t('contact.factoryAddress')}</h3>
                     {/* ⚠️ `dangerouslySetInnerHTML` 保留，但**只允许**受控的静态文案：
                         源是 `i18n/locales/*.ts` 里的 `contact.address`（各语言手写、随发布走代码评审），
                         其中只用到 `<br />` 换行；**不来自后台字典 / 系统设置 / 任何用户输入**，
                         也没有读取 `settings` 的分支。若要改成后台可配，必须同时换成纯文本渲染
                         （或先做 HTML 白名单），不能直接把这个入口接到可写数据上。 */}
                     <p className="text-sm text-zinc-500 leading-relaxed" dangerouslySetInnerHTML={{ __html: t('contact.address') }} />
-                    <a href="https://maps.google.com/?q=Block+B+No.168+Yihe+Industrial+Zone+Lishui+Town+Nanhai+Foshan" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-zinc-900 transition-colors mt-2">{t('contact.viewOnMap')} &rarr;</a>
+                    <a href="https://maps.google.com/?q=Block+B+No.168+Yihe+Industrial+Zone+Lishui+Town+Nanhai+Foshan" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-caption font-medium text-accent-deep transition-colors hover:text-accent">{t('contact.viewOnMap')} &rarr;</a>
                   </div>
                 </div>
                 {/* Phone */}
                 <div className="flex items-start gap-4">
                   {infoIcon(Phone)}
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 mb-1">{t('contact.phone')}</h3>
-                    <a href="tel:+8619878599413" className="text-sm text-zinc-500 hover:text-zinc-900 transition-colors">+86 198 7859 9413</a>
+                    <h3 className="mb-1 text-body-sm font-semibold text-ink">{t('contact.phone')}</h3>
+                    <a href="tel:+8619878599413" className="text-body-sm text-zinc-600 transition-colors hover:text-ink">+86 198 7859 9413</a>
                   </div>
                 </div>
                 {/* Email */}
                 <div className="flex items-start gap-4">
                   {infoIcon(Envelope)}
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 mb-1">{t('contact.email')}</h3>
-                    <a href="mailto:info@klearvoy.com" className="text-sm text-zinc-500 hover:text-zinc-900 transition-colors">info@klearvoy.com</a>
+                    <h3 className="mb-1 text-body-sm font-semibold text-ink">{t('contact.email')}</h3>
+                    <a href="mailto:info@klearvoy.com" className="text-body-sm text-zinc-600 transition-colors hover:text-ink">info@klearvoy.com</a>
                   </div>
                 </div>
                 {/* WhatsApp */}
                 <div className="flex items-start gap-4">
                   {infoIcon(WhatsappLogo)}
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 mb-3">{t('contact.whatsapp')}</h3>
+                    <h3 className="mb-3 text-body-sm font-semibold text-ink">{t('contact.whatsapp')}</h3>
                     <div className="flex items-start gap-4">
-                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt={t('contact.whatsappScan')} width={100} height={100} className="rounded-2xl border border-zinc-100" loading="lazy" />
-                      <div className="text-sm text-zinc-500 space-y-1">
+                      <Image src="/assets/images/contact/whatsapp-qr-code.jpg" alt={t('contact.whatsappScan')} width={100} height={100} className="rounded-2xl border border-[var(--border-soft)]" loading="lazy" />
+                      <div className="space-y-1 text-body-sm text-zinc-600">
                         <p>{t('contact.whatsappScan')}</p>
-                        <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-900 transition-colors">{t('contact.openWhatsapp')} &rarr;</a>
+                        <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-caption font-medium text-accent-deep transition-colors hover:text-accent">{t('contact.openWhatsapp')} &rarr;</a>
                       </div>
                     </div>
                   </div>
@@ -169,16 +171,16 @@ const ContactClient: React.FC = () => {
             {/* Right — form (3/5) */}
             <div className="lg:col-span-3">
               {submitStatus === 'success' ? (
-                <div className="bg-zinc-50 p-10 rounded-2xl text-center">
-                  <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-6"><CheckCircle size={32} className="text-emerald-600" /></div>
-                  <h3 className="text-2xl font-semibold text-zinc-900 mb-3">{t('contact.successTitle')}</h3>
-                  <p className="text-zinc-500 mb-8">{t('contact.successMessage')}</p>
+                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] p-10 text-center">
+                  <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50"><CheckCircle size={32} className="text-emerald-600" /></div>
+                  <h3 className="mb-3 text-h2 text-ink">{t('contact.successTitle')}</h3>
+                  <p className="mb-8 text-zinc-600">{t('contact.successMessage')}</p>
                   <button onClick={resetForm} className="btn-primary">{t('contact.sendAnother')}</button>
                 </div>
               ) : (
-                <div className="bg-zinc-50 p-8 lg:p-10 rounded-2xl">
-                  <h3 className="text-xl font-semibold text-zinc-900 mb-1">{t('contact.sendMessage')}</h3>
-                  <p className="text-sm text-zinc-500 mb-6">{t('contact.replyNotice')}</p>
+                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] p-8 lg:p-10">
+                  <h3 className="mb-1 text-h4 text-ink">{t('contact.sendMessage')}</h3>
+                  <p className="mb-6 text-body-sm text-zinc-600">{t('contact.replyNotice')}</p>
 
                   {/* KV-07：整次提交失败也要 role="alert"（字段错误已走 AuthField）。 */}
                   {submitStatus === 'error' && <AuthErrorBanner message={statusMessage || t('contact.errorMessage')} />}
@@ -225,7 +227,7 @@ const ContactClient: React.FC = () => {
                     </div>
                     <AuthField id="subjectSelect" label={t('contact.subject')} err={fieldErr('subject')}>
                       <div className="relative">
-                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'subjectSelect-error' : undefined} className="w-full px-4 py-3 bg-white border border-zinc-200 rounded-2xl text-sm appearance-none cursor-pointer transition-all" style={{ color: subjectKey ? 'var(--admin-text)' : 'var(--admin-text-muted)' }}>
+                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'subjectSelect-error' : undefined} className="w-full cursor-pointer appearance-none rounded-2xl border border-[var(--border)] bg-white px-4 py-3 text-body-sm transition-all" style={{ color: subjectKey ? 'var(--ink)' : 'var(--muted)' }}>
                           <option value="">{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>

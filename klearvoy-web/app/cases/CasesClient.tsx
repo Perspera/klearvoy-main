@@ -67,21 +67,22 @@ export default function CasesClient({
   const hasCases = cases.length > 0;
   const hasFilter = activeSector !== null;
 
-  const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
-  const chipOn = 'bg-zinc-900 text-white';
-  const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
+  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
+  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
+  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
 
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
+      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           <Image src="/assets/images/team/global-sales-team.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
         <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
-          <h1 className="mb-4 text-h1 text-white">{t('cases.title')}</h1>
-          <p className="max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('cases.heroSubtitle')}</p>
+          <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
+          <h1 className="text-h1 text-white">{t('cases.title')}</h1>
+          <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('cases.heroSubtitle')}</p>
         </div>
       </section>
 
@@ -90,7 +91,7 @@ export default function CasesClient({
           否则从"第 3 页"切到另一个行业会落在新结果集的第 3 页，多数情况下是空页。
           top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16 会被压在固定导航栏下面。 */}
       {hasCases && (
-        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
+        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('cases.filterLabel')}>
               <Link
@@ -129,13 +130,14 @@ export default function CasesClient({
       <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
+            <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
               {hasCases && (
                 <p className="text-xs tabular-nums text-zinc-500">{t('cases.caseCount', { count: formatCount(totalElements, lang) })}</p>
               )}
             </div>
-            <h2 className="text-h2 md:text-h2-lg text-zinc-900">{t('cases.heading')}</h2>
+            <h2 className="text-h2 text-ink md:text-h2-lg">{t('cases.heading')}</h2>
           </div>
 
           {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载。 */}
@@ -181,7 +183,7 @@ export default function CasesClient({
                 const name = caseTitle(c, lang);
                 const desc = caseDescription(c, lang);
                 return (
-                  <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+                  <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
                     {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
                         这里**没有** aria-haspopup：它是指向详情页的导航，不是弹窗触发器。
                         这个"覆盖式而非包住内容"的形状由 lib/a11y.test.ts 与
@@ -215,9 +217,9 @@ export default function CasesClient({
                         </div>
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col justify-center p-6">
-                        <h3 className="mb-2 text-lg font-semibold text-zinc-900">{name}</h3>
-                        {desc && <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-zinc-600">{desc}</p>}
-                        <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
+                        <h3 className="mb-2 text-h4 text-ink">{name}</h3>
+                        {desc && <p className="mb-4 line-clamp-3 text-body-sm leading-relaxed text-zinc-600">{desc}</p>}
+                        <span className="inline-flex items-center gap-1 text-body-sm font-medium text-accent-deep transition-colors group-hover:text-accent">
                           {t('cases.viewDetails')}
                           <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                         </span>
@@ -243,13 +245,15 @@ export default function CasesClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-section">
-        <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
-          <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('cases.ctaTitle')}</h2>
-          <p className="mb-8 text-zinc-600">{t('cases.ctaDescription')}</p>
-          <div className="flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/contact" className="btn-primary">{t('cases.contactUs')} <ArrowRight size={16} /></Link>
-            <Link href="/products" className="btn-secondary">{t('cases.browseProducts')}</Link>
+      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
+          <div>
+            <h2 className="mb-2 text-h2 text-white md:text-h2-lg">{t('cases.ctaTitle')}</h2>
+            <p className="max-w-xl text-white/70">{t('cases.ctaDescription')}</p>
+          </div>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link href="/contact" className="btn-secondary w-full sm:w-auto">{t('cases.contactUs')} <ArrowRight size={16} /></Link>
+            <Link href="/products" className="btn-ghost-dark w-full sm:w-auto">{t('cases.browseProducts')}</Link>
           </div>
         </div>
       </section>

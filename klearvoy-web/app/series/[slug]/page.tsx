@@ -227,14 +227,14 @@ export default async function SeriesPage({
       <JsonLdScript data={breadcrumbJsonLd} />
       {itemListJsonLd && <JsonLdScript data={itemListJsonLd} />}
 
-      <div className="min-h-dvh bg-white">
+      <div className="min-h-dvh bg-[var(--surface)]">
         <section className="bg-white">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             {/* 面包屑 — 与上面输出的 BreadcrumbList JSON-LD 一一对应 */}
-            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-sm text-zinc-600">
+            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-body-sm text-zinc-600">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
-                  <Link href="/" className="transition-colors hover:text-zinc-900">
+                  <Link href="/" className="transition-colors hover:text-ink">
                     {dict.productDetail.home}
                   </Link>
                 </li>
@@ -242,24 +242,25 @@ export default async function SeriesPage({
                   /
                 </li>
                 <li>
-                  <Link href="/products" className="transition-colors hover:text-zinc-900">
+                  <Link href="/products" className="transition-colors hover:text-ink">
                     {dict.nav.products}
                   </Link>
                 </li>
                 <li aria-hidden="true" className="text-zinc-300">
                   /
                 </li>
-                <li aria-current="page" className="text-zinc-900">
+                <li aria-current="page" className="text-ink">
                   {name}
                 </li>
               </ol>
             </nav>
 
             <header className="pb-10">
-              <h1 className="mb-3 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl">
+              <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
+              <h1 className="mb-3 text-h1 text-ink">
                 {name}
               </h1>
-              <p className="max-w-2xl text-zinc-600">{description}</p>
+              <p className="max-w-2xl text-body text-zinc-600">{description}</p>
               {count > 0 && (
                 <p className="mt-4 text-sm text-zinc-500">
                   {dict.seriesPage.productCount.replace('{{count}}', String(count))}
@@ -279,7 +280,7 @@ export default async function SeriesPage({
               </div>
             ) : (
               <div className="pb-16 text-center">
-                <h2 className="mb-3 text-lg font-medium text-zinc-700">{dict.seriesPage.empty}</h2>
+                <h2 className="mb-3 text-h4 text-ink">{dict.seriesPage.empty}</h2>
                 <Link href="/products" className="btn-primary">
                   {dict.seriesPage.backToAll}
                 </Link>
@@ -289,13 +290,15 @@ export default async function SeriesPage({
         </section>
 
         {/* 与 /products 同一套收尾 CTA：系列页也是"看货"页面，看完了就该有下一步 */}
-        <section className="bg-zinc-50 py-24">
-          <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
-            <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">
-              {dict.home.contactCTA.title}
-            </h2>
-            <p className="mb-8 text-zinc-600">{dict.home.contactCTA.subtitle}</p>
-            <Link href="/contact" className="btn-primary">
+        <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
+            <div>
+              <h2 className="mb-2 text-h2 text-white md:text-h2-lg">
+                {dict.home.contactCTA.title}
+              </h2>
+              <p className="max-w-xl text-white/70">{dict.home.contactCTA.subtitle}</p>
+            </div>
+            <Link href="/contact" className="btn-secondary w-full sm:w-auto">
               {dict.home.contactCTA.button}
             </Link>
           </div>

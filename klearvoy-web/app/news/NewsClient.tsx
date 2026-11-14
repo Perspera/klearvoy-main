@@ -106,22 +106,23 @@ export default function NewsClient({
     );
   };
 
-  const chipBase = 'min-h-11 rounded-2xl px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer';
-  const chipOn = 'bg-zinc-900 text-white';
-  const chipOff = 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200';
+  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
+  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
+  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
 
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[50vh] items-center overflow-hidden bg-zinc-950">
+      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {/* 装饰图（标题已经在正文里，alt 留空，避免读屏重复播报） */}
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-zinc-950 via-zinc-950/60 to-zinc-950/20" />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
         <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
-          <h1 className="mb-4 text-h1 text-white">{t('news.title')}</h1>
-          <p className="max-w-2xl text-body-sm text-zinc-300 md:text-body">{t('news.heroSubtitle')}</p>
+          <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
+          <h1 className="text-h1 text-white">{t('news.title')}</h1>
+          <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('news.heroSubtitle')}</p>
         </div>
       </section>
 
@@ -129,7 +130,7 @@ export default function NewsClient({
       {featured && (
         <section className="bg-white py-block">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
-            <article className="group relative overflow-hidden rounded-2xl border border-zinc-100 transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+            <article className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
               {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
                   为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
                   于是标题层级与"整卡可点"两者都要不到。覆盖式链接让 <h2> 保持真标题。 */}
@@ -157,17 +158,17 @@ export default function NewsClient({
                     </div>
                   )}
                   <div className="absolute start-4 top-4">
-                    <span className="rounded-full bg-zinc-900 px-3 py-1 text-xs font-medium text-white">{t('news.featured')}</span>
+                    <span className="rounded-full bg-ink px-3 py-1 font-display text-xs font-medium text-white">{t('news.featured')}</span>
                   </div>
                 </div>
-                <div className="flex flex-col justify-center bg-zinc-50 p-8 lg:p-12">
+                <div className="flex flex-col justify-center bg-[var(--surface)] p-8 lg:p-12">
                   <div className="mb-3 flex flex-wrap items-center gap-3">
                     {renderBadge(featured)}
                     {renderDate(featured)}
                   </div>
-                  <h2 className="mb-4 text-h2 md:text-h2-lg text-zinc-900">{articleTitle(featured, lang)}</h2>
+                  <h2 className="mb-4 text-h2 text-ink md:text-h2-lg">{articleTitle(featured, lang)}</h2>
                   <p className="mb-6 leading-relaxed text-zinc-600 line-clamp-3">{articleSummary(featured, lang)}</p>
-                  <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700">
+                  <span className="inline-flex items-center gap-1 text-body-sm font-medium text-accent-deep">
                     {t('news.readFullArticle')}
                     <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                   </span>
@@ -182,7 +183,7 @@ export default function NewsClient({
           每项都是 <Link>：改 URL → 服务端重新取数，可外链、可后退。换筛选时回到第 1 页。
           top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16（64px）会被压在导航栏下面。 */}
       {hasArticles && !fetchError && (
-        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-zinc-100 bg-white py-6">
+        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('news.filterLabel')}>
               <Link
@@ -220,12 +221,13 @@ export default function NewsClient({
       <section className="bg-white py-section-list">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
+            <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
             {hasArticles && (
-              <p className="mb-3 text-xs tabular-nums text-zinc-500">
+              <p className="mb-3 text-caption tabular-nums text-zinc-500">
                 {t('news.articleCount', { count: formatCount(totalElements, lang) })}
               </p>
             )}
-            <h2 id="news-list-title" className="text-h2 md:text-h2-lg text-zinc-900">
+            <h2 id="news-list-title" className="text-h2 text-ink md:text-h2-lg">
               {t('news.heading')}
             </h2>
           </div>
@@ -273,7 +275,7 @@ export default function NewsClient({
                 const name = articleTitle(article, lang);
                 const summary = articleSummary(article, lang);
                 return (
-                  <article key={article.id} className="group relative overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]">
+                  <article key={article.id} className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
                     {/* 覆盖式链接：键盘可达、命中区整卡，且标题仍是真标题 */}
                     <Link
                       href={newsDetailPath(article.id)}
@@ -304,12 +306,12 @@ export default function NewsClient({
                         <div className="mb-2 flex flex-wrap items-center gap-3">
                           {renderDate(article)}
                           {Boolean(article.featured) && (
-                            <span className="rounded-full bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white">{t('news.featured')}</span>
+                            <span className="rounded-full bg-ink px-2.5 py-1 font-display text-xs font-medium text-white">{t('news.featured')}</span>
                           )}
                         </div>
-                        <h3 className="mb-2 text-lg font-semibold text-zinc-900 line-clamp-2">{name}</h3>
-                        {summary && <p className="mb-3 text-sm leading-relaxed text-zinc-600 line-clamp-2">{summary}</p>}
-                        <span className="inline-flex items-center gap-1 text-sm font-medium text-zinc-700 transition-colors group-hover:text-zinc-900">
+                        <h3 className="mb-2 line-clamp-2 text-h4 text-ink">{name}</h3>
+                        {summary && <p className="mb-3 line-clamp-2 text-body-sm leading-relaxed text-zinc-600">{summary}</p>}
+                        <span className="inline-flex items-center gap-1 text-body-sm font-medium text-accent-deep transition-colors group-hover:text-accent">
                           {t('news.readMore')}
                           <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
                         </span>
@@ -336,11 +338,13 @@ export default function NewsClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-zinc-50 py-section">
-        <div className="mx-auto max-w-2xl px-6 text-center lg:px-8">
-          <h2 className="mb-4 text-3xl font-semibold tracking-tight text-zinc-900">{t('news.ctaTitle')}</h2>
-          <p className="mb-8 text-zinc-600">{t('news.ctaDescription')}</p>
-          <Link href="/contact" className="btn-primary">
+      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
+          <div>
+            <h2 className="mb-2 text-h2 text-white md:text-h2-lg">{t('news.ctaTitle')}</h2>
+            <p className="max-w-xl text-white/70">{t('news.ctaDescription')}</p>
+          </div>
+          <Link href="/contact" className="btn-secondary w-full sm:w-auto">
             {t('news.contactUs')}
             <ArrowRight size={16} />
           </Link>
