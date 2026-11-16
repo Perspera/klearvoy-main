@@ -51,7 +51,7 @@ interface Props {
 }
 
 /**
- * 240px 的 Ink 侧栏（青砚工作台样卡）。分组是内容 / 运营 / 系统。
+ * 248px 的浅色侧栏（浅色工作台样卡）。分组是内容 / 运营 / 系统。
  * 账号和退出在底部。不再悬停展开/收起。
  */
 export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onLogout }: Props) {

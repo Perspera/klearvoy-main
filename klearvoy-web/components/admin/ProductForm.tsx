@@ -425,7 +425,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         结果偏掉半个元素宽——方向类全量清扫时别把它一起改了。 */}
                     {i === 0 && <div className="absolute -top-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: 'var(--accent)' }}>主图</div>}
                     <div className="absolute inset-0 flex items-center justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 rounded-2xl" style={{ background: 'rgba(0,0,0,0.5)' }}>
-                      {i > 0 && <button type="button" aria-label={`将第 ${i + 1} 张图片设为主图`} title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--ink)', color: '#fff' }}>主图</button>}
+                      {i > 0 && <button type="button" aria-label={`将第 ${i + 1} 张图片设为主图`} title={`将第 ${i + 1} 张图片设为主图`} onClick={(e) => { e.stopPropagation(); setPrimary(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--accent)', color: '#fff' }}>主图</button>}
                       <button type="button" aria-label={`删除第 ${i + 1} 张图片`} title={`删除第 ${i + 1} 张图片`} onClick={(e) => { e.stopPropagation(); removeImage(i); }} className="px-1.5 py-0.5 text-[10px] font-medium rounded-2xl cursor-pointer" style={{ background: 'var(--danger)', color: '#fff' }}>删除</button>
                     </div>
                   </div>
@@ -537,7 +537,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                   return (
                     <button key={o.code} type="button" aria-pressed={active} disabled={isSubmitting} onClick={() => toggleCode('materialCodes', o.code)}
                       className="px-3 py-1.5 text-xs font-medium rounded-2xl transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      style={active ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
+                      style={active ? { background: 'var(--accent-soft)', color: 'var(--accent-deep)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                       {o.name} ({o.code})
                     </button>
                   );
@@ -554,7 +554,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                   return (
                     <button key={o.code} type="button" aria-pressed={active} disabled={isSubmitting} onClick={() => toggleCode('finishCodes', o.code)}
                       className="px-3 py-1.5 text-xs font-medium rounded-2xl transition-colors cursor-pointer disabled:cursor-not-allowed"
-                      style={active ? { background: 'var(--ink)', color: '#fff' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
+                      style={active ? { background: 'var(--accent-soft)', color: 'var(--accent-deep)' } : { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
                       {o.label} ({o.code})
                     </button>
                   );
