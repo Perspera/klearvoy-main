@@ -13,6 +13,8 @@
   --surface: #F3F6F8;
   --surface-raised: #FFFFFF;
   --surface-tint: #E8F0ED;
+  /* 样卡 table.data 行悬停。白底上几乎看不出的青，不是边框灰。 */
+  --surface-hover: #FAFCFB;
   --accent: #4F7F72;
   --accent-hover: #3F6A5F;
   --accent-soft: #D9E8E3;
@@ -21,6 +23,9 @@
   --danger-soft: #FEE4E2;
   --success: #067647;
   --success-soft: #DCFAE6;
+  /* 样卡 .status.draft 引用了这两个变量，但样卡 :root 没写数值。
+     与同卡的 success / danger 是同一组状态色，警告取 #B54708 / #FEF0C7。
+     不要退回 Tailwind 琥珀 #b45309 / rgba(245,158,11,…)。 */
   --warning: #B54708;
   --warning-soft: #FEF0C7;
   --focus: #4F7F72;
@@ -347,7 +352,7 @@
    需要不同悬停色的行（如待处理行的琥珀底）仍可挂工具类覆盖——utilities 层在后，会赢。 */
 @layer components {
   .admin-dark tbody tr:hover {
-    background: var(--admin-bg-hover);
+    background: var(--surface-hover);
   }
 }
 
@@ -465,7 +470,8 @@
 
 .admin-card {
   background: var(--admin-bg-card);
-  border: 1px solid var(--admin-border);
+  /* 样卡 .admin-card 用 --border-soft，输入框才用更深的 --border。 */
+  border: 1px solid var(--border-soft);
   /* 原先 20px，不在 6/10/16 里。容器档就是 --kv-radius-lg。 */
   border-radius: var(--kv-radius-lg);
   box-shadow: 0 2px 8px -2px rgba(0,0,0,0.04), 0 12px 24px -8px rgba(0,0,0,0.04);
@@ -1042,9 +1048,10 @@
 }
 
 .admin-search:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  /* 样卡 .field-control:focus-within：整段青瓷描边 + 18% 青瓷环。 */
+  border-color: var(--accent);
   background: var(--surface-raised);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .admin-search input {
@@ -1316,8 +1323,7 @@
 
 .admin-dark .admin-product-table tbody tr:hover,
 .admin-dark .admin-list-table tbody tr:hover {
-  /* 样卡行悬停 #FAFCFB。不另写色值，白底掺一点青瓷。 */
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface-raised));
+  background: var(--surface-hover);
 }
 
 .admin-dark .admin-product-table tbody tr.admin-row-selected,
@@ -1386,8 +1392,8 @@
 }
 
 .admin-icon-btn:hover {
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
-  background: var(--accent-soft);
+  /* 样卡 .icon-btn:hover：青瓷描边 + 深青字，底仍是白。 */
+  border-color: var(--accent);
   color: var(--accent-deep);
 }
 

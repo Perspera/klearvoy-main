@@ -77,8 +77,15 @@ const GRADIENT_RESIDUE = /#(?:06d6f0|a855f7)\b/gi;
  */
 const ACCENT_FILL_DARK_TEXT = /[^\n]*(?:bg-accent[^\n]*text-zinc-900|text-zinc-900[^\n]*bg-accent)[^\n]*/g;
 
-/** 品牌主色不得退回黄铜，也不得再写一套蓝色主色字面量。 */
-const RETIRED_BRAND_HEX = /#(?:C4A484|2563eb|fca5a5|f87171|111118|ef4444)\b/gi;
+/**
+ * 品牌主色不得退回黄铜或蓝色主色字面量。
+ * 后台状态色也不得退回 Tailwind 琥珀 / 红 / 翠绿
+ * （`#b45309` / `#b91c1c` / `#047857`），那三支和样卡的警告 / 危险 / 成功不是同一组数。
+ */
+const RETIRED_BRAND_HEX = /#(?:C4A484|2563eb|fca5a5|f87171|111118|ef4444|b45309|b91c1c|047857)\b/gi;
+
+/** Tailwind 红-500 / 琥珀-500 的 rgba 写法。状态色改走 `--danger` / `--warning`。 */
+const TAILWIND_STATUS_RGBA = /rgba\(\s*239\s*,\s*68\s*,\s*68|rgba\(\s*245\s*,\s*158\s*,\s*11/gi;
 
 /**
  * `focus:outline-none` 必须配焦点环。
@@ -535,6 +542,7 @@ describe('设计口径守卫', () => {
       '--border': CELADON_INK.border,
       '--surface': CELADON_INK.surface,
       '--surface-raised': CELADON_INK.surfaceRaised,
+      '--surface-hover': CELADON_INK.surfaceHover,
       '--accent': CELADON_INK.accent,
       '--accent-hover': CELADON_INK.accentHover,
       '--accent-deep': CELADON_INK.accentDeep,
@@ -555,9 +563,19 @@ describe('设计口径守卫', () => {
     const offenders = scan(RETIRED_BRAND_HEX);
     expect(
       offenders,
-      `这些 hex 已退出产品代码：黄铜、蓝色主色、浅粉错误、深色 option。` +
-        `改用 globals.css 的 token 或 lib/admin-theme.ts：\n${offenders.join('\n')}`,
+      `这些 hex 已退出产品代码：黄铜、蓝色主色、浅粉错误、深色 option，` +
+        `以及 Tailwind 琥珀/红/翠绿状态色。改用 globals.css 的 token 或 lib/admin-theme.ts：\n${offenders.join('\n')}`,
     ).toEqual([]);
+  });
+
+  it('状态色不退回 Tailwind 红/琥珀的 rgba 字面量', () => {
+    const offenders = scan(TAILWIND_STATUS_RGBA);
+    expect(
+      offenders,
+      `rgba(239,68,68) / rgba(245,158,11) 是 Tailwind 红与琥珀，不是样卡的危险 / 警告。` +
+        `改用 var(--danger) / var(--warning) 或 lib/admin-theme.ts：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+    expect(readFileSync(join(PROJECT_ROOT, 'components/FileUpload.tsx'), 'utf8')).not.toMatch(/bg-red-\d{3}/);
   });
 
   it('徽章配色是中性单色（案例行业 / 新闻分类共用同一常量）', () => {
@@ -623,6 +641,17 @@ describe('设计口径守卫', () => {
       '#C4A484',
       '#2563eb',
     ]);
+    expect(tokens(RETIRED_BRAND_HEX, 'color: #b45309; color: #b91c1c; color: #047857')).toEqual([
+      '#b45309',
+      '#b91c1c',
+      '#047857',
+    ]);
+    expect(tokens(RETIRED_BRAND_HEX, 'color: var(--danger) var(--warning) var(--success)')).toEqual([]);
+    expect(tokens(TAILWIND_STATUS_RGBA, 'background: rgba(239,68,68,0.08); color: rgba(245, 158, 11, 0.12)')).toEqual([
+      'rgba(239,68,68',
+      'rgba(245, 158, 11',
+    ]);
+    expect(tokens(TAILWIND_STATUS_RGBA, 'color: var(--danger)')).toEqual([]);
     expect(tokens(RETIRED_BRAND_HEX, 'color: var(--accent)')).toEqual([]);
 
     // 焦点环：删了 outline 有 ring 才放过；只 hover 出现环不算焦点指示

@@ -11,7 +11,16 @@ import {
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { translationEntry, type TranslatableField, type Translations } from '@/lib/translations';
 import { LANG_LABELS, SUPPORTED_LANGS } from '@/lib/lang';
-import { adminDangerText, adminInputStyle, adminText, adminTextMuted } from '@/lib/admin-theme';
+import {
+  adminDangerBadgeStyle,
+  adminDangerText,
+  adminErrorStyle,
+  adminInputStyle,
+  adminSuccessText,
+  adminText,
+  adminTextMuted,
+  adminWarningBadgeStyle,
+} from '@/lib/admin-theme';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
 import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import { Globe } from '@/components/icons';
@@ -186,7 +195,7 @@ async function loadRows(type: TranslationEntityType): Promise<TranslationRow[]> 
 
 const STATUS_STYLE: Record<LangStatus, { label: string; style: React.CSSProperties }> = {
   reviewed: { label: '已校对', style: { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' } },
-  draft: { label: '草稿', style: { background: 'rgba(245,158,11,0.12)', color: '#b45309' } },
+  draft: { label: '草稿', style: adminWarningBadgeStyle },
   empty: { label: '未填写', style: { background: 'var(--admin-bg-hover)', color: 'var(--admin-text-muted)' } },
 };
 
@@ -400,7 +409,7 @@ export default function AdminTranslations() {
           {providers.loading ? (
             <span className="text-sm" style={adminTextMuted}>加载中…</span>
           ) : providers.error ? (
-            <span className="text-sm" style={{ color: '#b91c1c' }}>{providers.error}</span>
+            <span className="text-sm" style={adminDangerText}>{providers.error}</span>
           ) : enabled ? (
             <>
               <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'var(--admin-green-bg)', color: 'var(--admin-green)' }}>已启用</span>
@@ -409,7 +418,7 @@ export default function AdminTranslations() {
               </span>
             </>
           ) : (
-            <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: 'rgba(245,158,11,0.12)', color: '#b45309' }}>
+            <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={adminWarningBadgeStyle}>
               {cfg?.hasApiKey
                 ? '已保存 key，但未启用（勾选「启用机翻」并保存即可）'
                 : '机翻未配置（TRANSLATION_NOT_CONFIGURED）：填写 API key 并启用即可'}
@@ -428,7 +437,7 @@ export default function AdminTranslations() {
             {config.loading ? (
               <p className="text-sm" style={adminTextMuted}>加载配置…</p>
             ) : config.error ? (
-              <p className="text-sm" style={{ color: '#b91c1c' }}>{config.error}</p>
+              <p className="text-sm" style={adminDangerText}>{config.error}</p>
             ) : (
               <>
                 <label className="flex items-center gap-2 text-sm cursor-pointer" style={adminText}>
@@ -530,7 +539,7 @@ export default function AdminTranslations() {
                       onClick={clearKey}
                       disabled={savingConfig}
                       className="px-3 py-1.5 text-xs rounded-2xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      style={{ background: 'rgba(239,68,68,0.08)', color: '#b91c1c' }}>
+                      style={adminDangerBadgeStyle}>
                       清除 key
                     </button>
                   )}
@@ -540,17 +549,17 @@ export default function AdminTranslations() {
                 </div>
 
                 {cfg && !cfg.settingsFileWritable && (
-                  <p className="text-xs" style={{ color: '#b91c1c' }}>
+                  <p className="text-xs" style={adminDangerText}>
                     配置文件当前不可写，保存会失败：请让运维给应用用户加该目录的写权限。
                   </p>
                 )}
                 {cfg?.mockProvider && (
-                  <p className="text-xs" style={{ color: '#b91c1c' }}>
+                  <p className="text-xs" style={adminDangerText}>
                     ⚠️ 当前是 mock provider（产出带 [MOCK] 前缀的假译文），不能用于生产。
                   </p>
                 )}
                 {configMsg && (
-                  <p className="text-xs break-all" style={{ color: configMsg.type === 'ok' ? '#047857' : '#b91c1c' }}>
+                  <p className="text-xs break-all" style={configMsg.type === 'ok' ? adminSuccessText : adminDangerText}>
                     {configMsg.text}
                   </p>
                 )}
@@ -574,7 +583,7 @@ export default function AdminTranslations() {
       </div>
 
       {actionError && (
-        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={{ background: 'rgba(239,68,68,0.08)', color: '#b91c1c' }}>
+        <div className="p-3 rounded-2xl text-sm flex items-center gap-2" style={adminErrorStyle}>
           <span>{actionError}</span>
           <button onClick={() => setActionError('')} className="ms-auto text-xs underline cursor-pointer">关闭</button>
         </div>
@@ -607,7 +616,7 @@ export default function AdminTranslations() {
         {list.loading ? (
           <p className="text-sm py-12 text-center" style={adminTextMuted}>加载中...</p>
         ) : list.error ? (
-          <p className="text-sm py-12 text-center" style={{ color: '#b91c1c' }}>{list.error}</p>
+          <p className="text-sm py-12 text-center" style={adminDangerText}>{list.error}</p>
         ) : rows.length === 0 ? (
           <p className="text-sm py-12 text-center" style={adminTextMuted}>暂无数据</p>
         ) : (

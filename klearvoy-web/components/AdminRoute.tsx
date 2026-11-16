@@ -49,10 +49,8 @@ export default function AdminRoute({ children }: AdminRouteProps) {
           <p className="mb-6" style={{ color: 'var(--admin-text-secondary)' }}>您没有权限访问此页面</p>
           <button
             onClick={logout}
-            className="px-6 py-3 rounded-full transition-all duration-300 cursor-pointer"
-            style={{ background: 'rgba(239,68,68,0.8)', color: '#fff' }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,1)'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(239,68,68,0.8)'; }}
+            className="px-6 py-3 rounded-full cursor-pointer text-white"
+            style={{ background: 'var(--danger)' }}
           >
             退出登录
           </button>

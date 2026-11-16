@@ -11,6 +11,8 @@ export const CELADON_INK = {
   border: '#D5DCE3',
   surface: '#F3F6F8',
   surfaceRaised: '#FFFFFF',
+  /** 样卡 `table.data tr:hover` 的行底。不在 :root 色板名单里，但是后台表格的指定悬停色。 */
+  surfaceHover: '#FAFCFB',
   accent: '#4F7F72',
   accentHover: '#3F6A5F',
   accentSoft: '#D9E8E3',
@@ -19,6 +21,12 @@ export const CELADON_INK = {
   dangerSoft: '#FEE4E2',
   success: '#067647',
   successSoft: '#DCFAE6',
+  /**
+   * 样卡 `.status.draft` 用了 `var(--warning)` / `var(--warning-soft)`，
+   * 但样卡 `:root` 没有写出这两个值。成功 / 危险在样卡里是
+   * `#067647`/`#DCFAE6` 与 `#B42318`/`#FEE4E2`，警告沿用同一组状态色的
+   * `#B54708` / `#FEF0C7`，不要退回 Tailwind 琥珀（`#b45309`）。
+   */
   warning: '#B54708',
   warningSoft: '#FEF0C7',
 } as const;

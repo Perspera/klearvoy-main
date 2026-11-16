@@ -7,8 +7,29 @@ export const adminText: CSSProperties = { color: 'var(--admin-text)' };
 export const adminTextSecondary: CSSProperties = { color: 'var(--admin-text-secondary)' };
 export const adminTextMuted: CSSProperties = { color: 'var(--admin-text-muted)' };
 
-/** 必填星号与单行错误字。浅粉底上不要再写 #fca5a5 / #f87171。 */
+/** 必填星号与单行错误字。浅粉底上不要再写 #fca5a5 / #f87171 / #b91c1c。 */
 export const adminDangerText: CSSProperties = { color: 'var(--danger)' };
+
+/** 单行成功字。不要再写 Tailwind 翠绿 `#047857`。 */
+export const adminSuccessText: CSSProperties = { color: 'var(--success)' };
+
+/** 单行警告字。不要再写 Tailwind 琥珀 `#b45309`。 */
+export const adminWarningText: CSSProperties = { color: 'var(--warning)' };
+
+/**
+ * 草稿 / 警告徽章。样卡 `.status.draft`：字 `--warning`，底 `--warning-soft`。
+ * 不要再写 `rgba(245,158,11,0.12)` + `#b45309`。
+ */
+export const adminWarningBadgeStyle: CSSProperties = {
+  background: 'var(--warning-soft)',
+  color: 'var(--warning)',
+};
+
+/** 危险软底（清除、下架一类操作）。样卡 `.status.off`：字 `--danger`，底 `--danger-soft`。 */
+export const adminDangerBadgeStyle: CSSProperties = {
+  background: 'var(--danger-soft)',
+  color: 'var(--danger)',
+};
 
 /**
  * 浅色后台的 `<option>`。原生下拉面板会画出这里的底色；
