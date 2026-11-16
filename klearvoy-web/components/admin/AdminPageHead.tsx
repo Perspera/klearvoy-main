@@ -19,7 +19,7 @@ export function AdminPageHead({
       <div className="min-w-0">
         <p className="admin-eyebrow">{eyebrow}</p>
         <div className="admin-top-title">
-          <h1 className="m-0 text-h3 font-bold">{title}</h1>
+          <h1 className="m-0 text-h3">{title}</h1>
           {count !== undefined && count !== '' && <span className="admin-count">{count}</span>}
         </div>
         {meta ? <p className="admin-top-meta">{meta}</p> : null}

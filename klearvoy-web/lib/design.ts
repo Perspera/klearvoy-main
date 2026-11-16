@@ -11,6 +11,7 @@ export const CELADON_INK = {
   border: '#D5DCE3',
   surface: '#F3F6F8',
   surfaceRaised: '#FFFFFF',
+  surfaceHover: '#FAFCFB',
   accent: '#4F7F72',
   accentHover: '#3F6A5F',
   accentSoft: '#D9E8E3',

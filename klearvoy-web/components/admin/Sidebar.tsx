@@ -12,27 +12,32 @@ interface MenuItem {
   hasBadge?: boolean;
 }
 
-/** 内容是日常运营入口；系统是账号、字典、配置和审计。 */
+/** 样卡分组：内容 / 运营 / 系统。文案用短名，路由仍是现有页面。 */
 const menuGroups: { label: string; items: MenuItem[] }[] = [
   {
     label: '内容',
     items: [
-      { label: '仪表盘', href: '/admin', icon: <Home size={18} /> },
-      { label: '产品管理', href: '/admin/products', icon: <Cube size={18} /> },
-      { label: '案例管理', href: '/admin/cases', icon: <Archive size={18} /> },
-      { label: '新闻管理', href: '/admin/news', icon: <DocumentDuplicate size={18} /> },
-      { label: '联系表单', href: '/admin/contacts', hasBadge: true, icon: <Envelope size={18} /> },
-      { label: '翻译管理', href: '/admin/translations', icon: <Globe size={18} /> },
-      { label: '文件库', href: '/admin/files', icon: <Folder size={18} /> },
+      { label: '总览', href: '/admin', icon: <Home size={16} /> },
+      { label: '产品', href: '/admin/products', icon: <Cube size={16} /> },
+      { label: '文件', href: '/admin/files', icon: <Folder size={16} /> },
+      { label: '案例', href: '/admin/cases', icon: <Archive size={16} /> },
+      { label: '新闻', href: '/admin/news', icon: <DocumentDuplicate size={16} /> },
+    ],
+  },
+  {
+    label: '运营',
+    items: [
+      { label: '联系', href: '/admin/contacts', hasBadge: true, icon: <Envelope size={16} /> },
+      { label: '翻译', href: '/admin/translations', icon: <Globe size={16} /> },
+      { label: '用户', href: '/admin/users', icon: <Users size={16} /> },
     ],
   },
   {
     label: '系统',
     items: [
-      { label: '用户管理', href: '/admin/users', icon: <Users size={18} /> },
-      { label: '字典管理', href: '/admin/dict', icon: <Database size={18} /> },
-      { label: '系统设置', href: '/admin/settings', icon: <Gear size={18} /> },
-      { label: '操作日志', href: '/admin/logs', icon: <Clock size={18} /> },
+      { label: '字典', href: '/admin/dict', icon: <Database size={16} /> },
+      { label: '日志', href: '/admin/logs', icon: <Clock size={16} /> },
+      { label: '设置', href: '/admin/settings', icon: <Gear size={16} /> },
     ],
   },
 ];
@@ -40,13 +45,16 @@ const menuGroups: { label: string; items: MenuItem[] }[] = [
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  userName?: string;
+  roleLabel?: string;
+  onLogout?: () => void;
 }
 
 /**
- * 240px 的 Ink 侧栏（样卡 v4）。导航仍是现有的「内容 / 系统」，不按样卡英文项删减。
- * 不再悬停展开/收起：那会让壳看起来像一块单独的浮板。
+ * 240px 的 Ink 侧栏（青砚工作台样卡）。分组是内容 / 运营 / 系统。
+ * 账号和退出在底部。不再悬停展开/收起。
  */
-export default function AdminSidebar({ isOpen, onClose }: Props) {
+export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onLogout }: Props) {
   const pathname = usePathname();
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -71,8 +79,11 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
   return (
     <aside className="admin-sidebar" data-open={isOpen ? 'true' : 'false'}>
       <div className="admin-brand-block">
-        <p className="admin-brand">Klearvoy</p>
-        <p className="admin-brand-sub">管理后台</p>
+        <div className="admin-mark" aria-hidden="true" />
+        <div>
+          <p className="admin-brand">Klearvoy</p>
+          <p className="admin-brand-sub">工作台</p>
+        </div>
       </div>
 
       <nav aria-label="后台导航" className="admin-nav">
@@ -86,7 +97,7 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
                   <li key={item.href}>
                     <Link href={item.href} onClick={onClose}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`admin-nav-link rounded-2xl${isActive ? ' admin-nav-current' : ''}`}>
+                      className={`admin-nav-link${isActive ? ' admin-nav-current' : ''}`}>
                       <span className="admin-nav-ico">{item.icon}</span>
                       <span>{item.label}</span>
                       {item.hasBadge && pendingCount > 0 && (
@@ -102,7 +113,14 @@ export default function AdminSidebar({ isOpen, onClose }: Props) {
       </nav>
 
       <div className="admin-side-foot">
-        <Link href="/">返回网站</Link>
+        <span className="admin-avatar" aria-hidden>{(userName?.[0] ?? 'A').toUpperCase()}</span>
+        <div className="admin-side-who">
+          <strong>{userName || '管理员'}</strong>
+          <span>{roleLabel || '管理员'}</span>
+        </div>
+        {onLogout ? (
+          <button type="button" onClick={onLogout}>退出</button>
+        ) : null}
       </div>
     </aside>
   );

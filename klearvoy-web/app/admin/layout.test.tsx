@@ -65,21 +65,22 @@ describe('后台壳', () => {
     expect(nav.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('顶栏常显账号和退出，侧栏分成内容与系统', () => {
+  it('侧栏底部常显账号和退出，并分成内容、运营、系统', () => {
     render(<AdminLayout><p>列表</p></AdminLayout>);
-
-    const header = screen.getByRole('banner');
-    const logout = within(header).getByRole('button', { name: '退出' });
-    expect(logout.className.split(/\s+/)).not.toContain('hidden');
-    expect(within(header).getByText('青砚').className.split(/\s+/)).not.toContain('hidden');
 
     const nav = screen.getByRole('navigation', { name: '后台导航' });
     const text = nav.textContent ?? '';
+    expect(nav.closest('aside')?.textContent).toContain('工作台');
     expect(text).toContain('内容');
+    expect(text).toContain('运营');
     expect(text).toContain('系统');
-    expect(text.indexOf('内容')).toBeLessThan(text.indexOf('产品管理'));
-    expect(text.indexOf('产品管理')).toBeLessThan(text.indexOf('系统'));
-    expect(text.indexOf('系统')).toBeLessThan(text.indexOf('用户管理'));
+    expect(text.indexOf('内容')).toBeLessThan(text.indexOf('产品'));
+    expect(text.indexOf('产品')).toBeLessThan(text.indexOf('运营'));
+    expect(text.indexOf('运营')).toBeLessThan(text.indexOf('用户'));
+    expect(text.indexOf('用户')).toBeLessThan(text.indexOf('系统'));
+    expect(text.indexOf('系统')).toBeLessThan(text.indexOf('字典'));
+    expect(screen.getByText('青砚')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '退出' })).toBeTruthy();
     expect(screen.queryByText('Menu')).toBeNull();
   });
 

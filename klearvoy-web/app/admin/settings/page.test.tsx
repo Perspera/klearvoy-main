@@ -75,7 +75,7 @@ describe('系统设置只读项', () => {
   async function renderPage() {
     getSettingsMock.mockResolvedValue({ success: true, data: payload });
     render(<AdminSettings />);
-    await screen.findByRole('heading', { name: '系统设置' });
+    await screen.findByRole('heading', { name: '设置' });
   }
 
   it('网站名称、描述和联系方式只读，文案指向语言包和写死的联系信息，保存不提交', async () => {

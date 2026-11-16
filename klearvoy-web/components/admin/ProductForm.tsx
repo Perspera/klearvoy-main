@@ -380,11 +380,11 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     finally { submittingRef.current = false; setUploading(false); }
   };
 
-  const inputStyle = (field: string): React.CSSProperties => ({ background: 'var(--surface-raised)', border: `1px solid ${errors[field] ? 'var(--danger)' : 'var(--border)'}`, color: 'var(--ink)' });
+  const invalid = (field: string) => (errors[field] ? true : undefined);
   const remarkTooLong = (formData.remark ?? '').length > REMARK_MAX;
 
   /** 变体行内的输入框：底色比行底色更浅一层，避免"输入框和行糊在一起"。 */
-  const variantInputStyle = (field: string): React.CSSProperties => ({ background: 'var(--admin-bg)', border: `1px solid ${errors[field] ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}`, color: 'var(--admin-text)' });
+  const variantInvalid = (field: string) => (errors[field] ? true : undefined);
 
   return (
     <div className="admin-paper">
@@ -403,7 +403,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       <form onSubmit={handleSubmit} className="admin-form">
         {/* 图库在右侧，和样卡的编辑表单同一栏。拖拽排序与主图逻辑不变。 */}
         <div className="admin-form-side">
-          <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>图库 <span className="font-normal" style={adminTextMuted}>(拖拽排序，第一张为主图。JPG / PNG / WEBP)</span></label>
+          <h3 className="admin-section-title">图片</h3><label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>图库 <span className="font-normal" style={adminTextMuted}>(拖拽排序，第一张为主图。JPG / PNG / WEBP)</span></label>
           {/* 张数写死在 maxFiles。system_settings.product_max_images 不读取，后台该项只读。 */}
           <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept=".jpg,.jpeg,.png,.gif,.webp" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadRemove={handleUploadRemove} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
           {errors.image && <p className="mt-1 text-sm" style={adminDangerText}>{errors.image}</p>}
@@ -437,19 +437,20 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
         {/* 左侧主字段。名称在下方的译文面板里（10 语言），不在这里再做一份扁平输入。 */}
         <div className="admin-form-main grid grid-cols-1 gap-4">
+          <h3 className="admin-section-title">基本信息</h3>
           <div>
             <label htmlFor="product-company-code" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品编码 <span style={adminDangerText}>*</span></label>
-            <input id="product-company-code" type="text" name="companyCode" value={formData.companyCode} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.companyCode} className="admin-input text-sm" style={inputStyle('companyCode')} placeholder="请输入产品编码" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => { handleCompanyCodeBlur(); e.currentTarget.style.borderColor = errors.companyCode ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'; }} />
+            <input id="product-company-code" type="text" name="companyCode" value={formData.companyCode} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.companyCode} className="admin-input text-sm" aria-invalid={invalid('companyCode')} placeholder="请输入产品编码" disabled={isSubmitting} onBlur={handleCompanyCodeBlur} />
             {errors.companyCode && <p className="mt-1 text-sm" style={adminDangerText}>{errors.companyCode}</p>}
           </div>
           <div>
             <label htmlFor="product-sht-model" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>尚宏堂型号</label>
-            <input id="product-sht-model" type="text" name="shtModel" value={formData.shtModel ?? ''} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.shtModel} className="admin-input text-sm" style={inputStyle('shtModel')} placeholder="供应商型号（可空，如 Q-139）" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.shtModel ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
+            <input id="product-sht-model" type="text" name="shtModel" value={formData.shtModel ?? ''} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.shtModel} className="admin-input text-sm" aria-invalid={invalid('shtModel')} placeholder="供应商型号（可空，如 Q-139）" disabled={isSubmitting} />
             {errors.shtModel && <p className="mt-1 text-sm" style={adminDangerText}>{errors.shtModel}</p>}
           </div>
           <div>
             <label htmlFor="product-installation-method" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>安装方式 <span style={adminDangerText}>*</span></label>
-            <select id="product-installation-method" name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="admin-input text-sm" style={inputStyle('installationMethod')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.installationMethod ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select id="product-installation-method" name="installationMethod" value={formData.installationMethod} onChange={handleChange} className="admin-input text-sm" aria-invalid={invalid('installationMethod')} disabled={isSubmitting}>
               <option value="" style={adminOptionStyle}>请选择安装方式</option>
               {/* 与变体下拉同一口径：value 不在 option 里时受控 select 会显示空白，
                   看起来像没选，但 state 里还带着旧 code。保留这一项并标明来源。 */}
@@ -464,7 +465,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           </div>
           <div>
             <label htmlFor="product-material" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>材质 <span style={adminDangerText}>*</span></label>
-            <select id="product-material" name="material" value={formData.material} onChange={handleChange} className="admin-input text-sm" style={inputStyle('material')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.material ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select id="product-material" name="material" value={formData.material} onChange={handleChange} className="admin-input text-sm" aria-invalid={invalid('material')} disabled={isSubmitting}>
               <option value="" style={adminOptionStyle}>请选择材质</option>
               {materialOptions.map(o => <option key={o.code} value={o.code} style={adminOptionStyle}>{o.name} ({o.code})</option>)}
             </select>
@@ -474,7 +475,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           <div>
             <label htmlFor="product-series" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品系列{isCreate && <> <span style={adminDangerText}>*</span></>}</label>
             {/* 0 与空字符串都是「未选择」。直接把 0 绑到 value 上对不上 value="" 的占位项，下拉会看起来像选中了某一条。 */}
-            <select id="product-series" name="seriesId" value={formData.seriesId || ''} onChange={handleChange} className="admin-input text-sm" style={inputStyle('seriesId')} disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.seriesId ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'}>
+            <select id="product-series" name="seriesId" value={formData.seriesId || ''} onChange={handleChange} className="admin-input text-sm" aria-invalid={invalid('seriesId')} disabled={isSubmitting}>
               <option value="" style={adminOptionStyle}>请选择产品系列</option>
               {seriesOptions.map(o => <option key={o.id} value={o.id} style={adminOptionStyle}>{o.name}</option>)}
             </select>
@@ -482,14 +483,14 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           </div>
           <div>
             <label htmlFor="product-category" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品类目</label>
-            <select id="product-category" name="categoryId" value={formData.categoryId ?? NO_TAXONOMY_ID} onChange={handleChange} className="admin-input text-sm" style={inputStyle('categoryId')} disabled={isSubmitting}>
+            <select id="product-category" name="categoryId" value={formData.categoryId ?? NO_TAXONOMY_ID} onChange={handleChange} className="admin-input text-sm" aria-invalid={invalid('categoryId')} disabled={isSubmitting}>
               <option value={NO_TAXONOMY_ID} style={adminOptionStyle}>未选择</option>
               {categoryOptions.map(o => <option key={o.id} value={o.id} style={adminOptionStyle}>{o.label}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="product-style" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>风格系列</label>
-            <select id="product-style" name="styleId" value={formData.styleId ?? NO_TAXONOMY_ID} onChange={handleChange} className="admin-input text-sm" style={inputStyle('styleId')} disabled={isSubmitting}>
+            <select id="product-style" name="styleId" value={formData.styleId ?? NO_TAXONOMY_ID} onChange={handleChange} className="admin-input text-sm" aria-invalid={invalid('styleId')} disabled={isSubmitting}>
               <option value={NO_TAXONOMY_ID} style={adminOptionStyle}>未选择</option>
               {styleOptions.map(o => <option key={o.id} value={o.id} style={adminOptionStyle}>{o.label}</option>)}
             </select>
@@ -499,7 +500,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           </div>
           <div>
             <label htmlFor="product-subtype" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>子类型</label>
-            <input id="product-subtype" type="text" name="subtype" value={formData.subtype} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.subtype} className="admin-input text-sm" style={inputStyle('subtype')} placeholder="请输入子类型" disabled={isSubmitting} onFocus={e => e.currentTarget.style.borderColor = 'var(--accent)'} onBlur={e => e.currentTarget.style.borderColor = errors.subtype ? 'rgba(239,68,68,0.4)' : 'var(--admin-border)'} />
+            <input id="product-subtype" type="text" name="subtype" value={formData.subtype} onChange={handleChange} maxLength={PRODUCT_SCALAR_LIMITS.subtype} className="admin-input text-sm" aria-invalid={invalid('subtype')} placeholder="请输入子类型" disabled={isSubmitting} />
             {errors.subtype && <p className="mt-1 text-sm" style={adminDangerText}>{errors.subtype}</p>}
           </div>
           <fieldset className="min-w-0">
@@ -565,6 +566,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         {/* 规格变体（SKU）：维度 = 规格/尺寸 × 安装方式。材质与表面处理**不下沉**到 SKU
             （源数据没有"哪些规格×颜色是有效组合"的信息，强行展开等于造数据）。 */}
         <div className="admin-form-span">
+          <h3 className="admin-section-title">规格</h3>
           <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-medium" style={adminTextSecondary}>规格变体（SKU）</label>
             <button type="button" onClick={addVariantRow} disabled={isSubmitting}
@@ -587,7 +589,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         <label htmlFor={`product-variant-${index}-code`} className="text-xs block mb-1" style={adminTextMuted}>变体编码</label>
                         <input id={`product-variant-${index}-code`} type="text" value={row.variantCode ?? ''} onChange={e => updateVariantRow(index, { variantCode: e.target.value })}
                           maxLength={PRODUCT_SCALAR_LIMITS.variantCode}
-                          className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.variantCode`)}
+                          className="admin-input is-inset text-sm" aria-invalid={variantInvalid(`variants.${index}.variantCode`)}
                           placeholder="如 SKU-1" disabled={isSubmitting} />
                         {errors[`variants.${index}.variantCode`] && <p className="mt-1 text-xs" style={adminDangerText}>{errors[`variants.${index}.variantCode`]}</p>}
                       </div>
@@ -595,7 +597,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         <label htmlFor={`product-variant-${index}-spec`} className="text-xs block mb-1" style={adminTextMuted}>规格 <span style={adminDangerText}>*</span></label>
                         <input id={`product-variant-${index}-spec`} type="text" value={row.sizeText ?? ''} onChange={e => updateVariantRow(index, { sizeText: e.target.value })}
                           maxLength={PRODUCT_SCALAR_LIMITS.sizeText}
-                          className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.sizeText`)}
+                          className="admin-input is-inset text-sm" aria-invalid={variantInvalid(`variants.${index}.sizeText`)}
                           placeholder="如 2.4M" disabled={isSubmitting} />
                         {errors[`variants.${index}.sizeText`] && <p className="mt-1 text-xs" style={adminDangerText}>{errors[`variants.${index}.sizeText`]}</p>}
                       </div>
@@ -604,14 +606,14 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                           <label htmlFor={`product-variant-${index}-${slug}`} className="text-xs block mb-1" style={adminTextMuted}>{label}</label>
                           {/* min 挡不住粘贴。这里只标 decimal(10,2) 的上界，不把负数或超范围收成合法值。 */}
                           <input id={`product-variant-${index}-${slug}`} type="number" min={0} max="99999999.99" value={row[field] ?? ''} onChange={e => updateVariantRow(index, { [field]: toDimensionNumber(e.target.value) })}
-                            className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.${field}`)}
+                            className="admin-input is-inset text-sm" aria-invalid={variantInvalid(`variants.${index}.${field}`)}
                             placeholder="可空" disabled={isSubmitting} />
                         </div>
                       ))}
                       <div className="col-span-2">
                         <label htmlFor={`product-variant-${index}-install`} className="text-xs block mb-1" style={adminTextMuted}>安装方式</label>
                         <select id={`product-variant-${index}-install`} value={row.installMethodCode ?? ''} onChange={e => updateVariantRow(index, { installMethodCode: e.target.value })}
-                          className="w-full px-3 py-2 rounded-2xl text-sm" style={variantInputStyle(`variants.${index}.installMethodCode`)} disabled={isSubmitting}>
+                          className="admin-input is-inset text-sm" aria-invalid={variantInvalid(`variants.${index}.installMethodCode`)} disabled={isSubmitting}>
                           <option value="" style={adminOptionStyle}>沿用产品安装方式</option>
                           {/* 脏值兜底：受控 select 的 value 不在 option 列表里时会显示空白，
                               看起来像"没选"，但 state 里其实还带着旧 code（提交会 400）。
@@ -632,7 +634,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
                         默认变体
                       </label>
                       <button type="button" onClick={() => removeVariantRow(index)} disabled={isSubmitting}
-                        className="ms-auto px-2.5 py-1 text-xs rounded-2xl cursor-pointer hover:bg-[rgba(239,68,68,0.08)] hover:text-[var(--danger)] text-[var(--admin-text-muted)]">删除该规格</button>
+                        className="ms-auto cursor-pointer rounded-2xl px-2.5 py-1 text-xs text-[var(--admin-text-muted)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]">删除该规格</button>
                     </div>
                   </div>
                 ))}

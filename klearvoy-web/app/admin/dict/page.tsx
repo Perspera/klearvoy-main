@@ -424,8 +424,8 @@ export default function AdminDict() {
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="字典"
-        title="字典管理"
+        eyebrow="系统"
+        title="字典"
         count={items.length}
         meta="单击一行开始编辑"
       />

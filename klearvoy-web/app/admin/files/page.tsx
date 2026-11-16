@@ -230,8 +230,8 @@ export default function AdminFiles() {
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={() => { setError(''); fetchFiles(); }} />}
 
       <AdminPageHead
-        eyebrow="文件"
-        title="文件库"
+        eyebrow="内容"
+        title="文件"
         count={data ? totalElements : undefined}
         meta="图片、视频和文档。敏感文档只生成限时链接。"
       />

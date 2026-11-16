@@ -1,43 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
 import { Menu, XMark } from '@/components/icons';
-
-const CONTENT_CRUMBS: Record<string, string> = {
-  '/admin/products': '产品管理',
-  '/admin/cases': '案例管理',
-  '/admin/news': '新闻管理',
-  '/admin/contacts': '联系表单',
-  '/admin/translations': '翻译管理',
-  '/admin/files': '文件库',
-};
-
-const SYSTEM_CRUMBS: Record<string, string> = {
-  '/admin/users': '用户管理',
-  '/admin/dict': '字典管理',
-  '/admin/settings': '系统设置',
-  '/admin/logs': '操作日志',
-};
-
-function crumbTrail(pathname: string): { section: string; here: string } {
-  if (pathname === '/admin') return { section: '内容', here: '仪表盘' };
-  const product = pathname.startsWith('/admin/products');
-  if (product && pathname.endsWith('/new')) return { section: '内容', here: '新建产品' };
-  if (product && pathname.endsWith('/edit')) return { section: '内容', here: '编辑产品' };
-  for (const [href, label] of Object.entries(CONTENT_CRUMBS)) {
-    if (pathname === href || pathname.startsWith(`${href}/`)) return { section: '内容', here: label };
-  }
-  for (const [href, label] of Object.entries(SYSTEM_CRUMBS)) {
-    if (pathname === href || pathname.startsWith(`${href}/`)) return { section: '系统', here: label };
-  }
-  return { section: '后台', here: '管理' };
-}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -46,7 +15,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const drawerRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const crumbs = crumbTrail(pathname);
+  const isLogin = pathname === '/admin/login';
+  const roleLabel = user?.role === 'ADMIN' ? '管理员' : '用户';
 
   // 纸面壳保持不变（不改成 AdminDialog，避免点遮罩就能退出）。
   // Escape 与「取消」同一条路；焦点和背景滚动跟其它后台弹层对齐。
@@ -106,6 +76,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     };
   }, []);
 
+  if (isLogin) {
+    return <>{children}</>;
+  }
+
   return (
     <AdminRoute>
       <div className="admin-dark admin-shell flex min-h-dvh">
@@ -120,7 +94,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </a>
         {/* 桌面侧栏在文档流里，和主区贴成同一层壳 */}
         <div className="admin-shell-dock hidden lg:block">
-          <AdminSidebar isOpen={true} onClose={() => {}} />
+          <AdminSidebar
+            isOpen={true}
+            onClose={() => {}}
+            userName={user?.name}
+            roleLabel={roleLabel}
+            onLogout={() => setConfirmLogout(true)}
+          />
         </div>
 
         {/* 窄屏侧栏盖在内容上 */}
@@ -143,48 +123,30 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 style={{ color: 'var(--slate)', border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
                 <XMark size={20} />
               </button>
-              <AdminSidebar isOpen={true} onClose={() => setSidebarOpen(false)} />
+              <AdminSidebar
+                isOpen={true}
+                onClose={() => setSidebarOpen(false)}
+                userName={user?.name}
+                roleLabel={roleLabel}
+                onLogout={() => { setSidebarOpen(false); setConfirmLogout(true); }}
+              />
             </div>
           </>
         )}
 
         <div className="admin-shell-main flex min-w-0 flex-1 flex-col">
-          <header className="admin-topbar sticky top-0 z-40 shrink-0">
+          <header className="admin-topbar sticky top-0 z-40 shrink-0 lg:hidden">
             <button
               type="button"
               aria-label="打开导航"
               aria-expanded={sidebarOpen}
               aria-controls="admin-nav-drawer"
               onClick={() => setSidebarOpen(true)}
-              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl lg:hidden"
+              className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-2xl"
               style={{ color: 'var(--slate)', border: '1px solid var(--border)', background: 'var(--surface-raised)' }}>
               <Menu size={20} />
             </button>
-
-            <nav className="admin-crumbs" aria-label="面包屑">
-              <Link href="/admin">首页</Link>
-              <span aria-hidden>/</span>
-              <span>{crumbs.section}</span>
-              <span aria-hidden>/</span>
-              <span className="here truncate">{crumbs.here}</span>
-            </nav>
-
-            {/* 账号与退出在窄屏也常显。以前 `hidden sm:` 把它们藏掉，手机上只能看到头像。 */}
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-              <span className="admin-avatar" aria-hidden>
-                {(user?.name?.[0] ?? 'A').toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <p className="max-w-[7.5rem] truncate text-sm font-medium leading-tight sm:max-w-[12rem]" style={{ color: 'var(--ink)' }}>{user?.name || '管理员'}</p>
-                <p className="hidden truncate text-xs sm:block" style={{ color: 'var(--muted)' }}>{user?.role === 'ADMIN' ? '管理员' : '用户'}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setConfirmLogout(true)}
-                className="admin-logout shrink-0 cursor-pointer text-xs font-medium">
-                退出
-              </button>
-            </div>
+            <span className="font-display text-sm font-semibold" style={{ color: 'var(--ink)' }}>工作台</span>
           </header>
 
           <main id="admin-main" tabIndex={-1} className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">

@@ -265,8 +265,8 @@ export default function AdminNews() {
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="新闻"
-        title={showDeleted ? '已删除' : '新闻管理'}
+        eyebrow="内容"
+        title={showDeleted ? '已删除' : '新闻'}
         count={aligned ? totalElements : undefined}
         meta={showDeleted ? '已删除的新闻可以恢复。' : '单击一行打开编辑'}
         actions={showDeleted ? (

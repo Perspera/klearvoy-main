@@ -563,17 +563,17 @@ export default function AdminProducts() {
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="产品"
-        title={showDeleted ? '回收站' : '产品管理'}
+        eyebrow="内容"
+        title={showDeleted ? '回收站' : '产品'}
         count={showDeleted ? undefined : totalElements}
-        meta={showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : '管理产品目录。单击打开，长按进入多选。'}
+        meta={showDeleted ? '已删除的产品可以恢复；彻底清除后无法恢复。' : '管理目录、状态与规格。单击打开，长按进入多选。'}
         actions={showDeleted ? (
           <button type="button" onClick={closeDeleted} className="admin-btn-ghost cursor-pointer text-sm">返回列表</button>
         ) : (
           <>
             <button type="button" onClick={openDeleted} className="admin-btn-ghost cursor-pointer text-sm">回收站</button>
             <button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>
-            <Link href="/admin/products/new" className="admin-btn-primary text-sm">+ 新建产品</Link>
+            <Link href="/admin/products/new" className="admin-btn-primary text-sm">新增产品</Link>
           </>
         )}
       />
