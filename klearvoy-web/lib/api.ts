@@ -444,7 +444,7 @@ export type TranslationEntityType = 'product' | 'series' | 'news' | 'case';
  * 但裸 `Error` **不携带状态码**，于是调用方无法区分「会话过期（401）」「乐观锁冲突（409）」
  * 「字段校验失败（400）」。`lib/useAdminFetch.ts` 接住后只能统一换成一句"获取某某失败"，
  * 全站因此**没有一处 401 分支**：cookie 到期后用户看到的是"获取失败"，而不是"登录已过期，
- * 请重新登录"——他得自己想到刷新页面才会被踢到 `/login`。
+ * 请重新登录"——他得自己想到刷新页面才会被踢到 `/admin/login`。
  *
  * 只**加维度**、不改语义：`message` 仍是那条已翻译的文案（保持 `Error` 的既有契约），
  * 状态码另走 `status`。这样 10 语言站点不会因为后端 `description` 是英文而语言回退，
@@ -466,7 +466,7 @@ export class ApiError extends Error {
 
 /**
  * KV-41：会话过期（401）的全局信号。API 层只负责广播，清理登录态由 AuthProvider 接住
- * （AdminRoute 见 isAuthenticated=false 会自动跳 /login）。集中在一处，避免每个页面各写一遍。
+ * （AdminRoute 见 isAuthenticated=false 会自动跳 /admin/login）。集中在一处，避免每个页面各写一遍。
  */
 export const UNAUTHORIZED_EVENT = 'kv:unauthorized';
 

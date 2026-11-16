@@ -183,7 +183,7 @@ export default function AdminEditProduct() {
   return (
     <div>
       <AdminPageHead
-        eyebrow="产品"
+        eyebrow={`产品${product.companyCode ? ` / ${product.companyCode}` : ''}`}
         title="编辑产品"
         meta={`${zhName || '未命名'}${enName ? ` / ${enName}` : ''} · ${product.companyCode}`}
         actions={(

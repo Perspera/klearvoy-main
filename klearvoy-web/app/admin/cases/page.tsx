@@ -263,8 +263,8 @@ export default function AdminCases() {
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="案例"
-        title={showDeleted ? '已删除' : '案例管理'}
+        eyebrow="内容"
+        title={showDeleted ? '已删除' : '案例'}
         count={aligned ? totalElements : undefined}
         meta={showDeleted ? '已删除的案例可以恢复。' : '单击一行打开编辑'}
         actions={showDeleted ? (

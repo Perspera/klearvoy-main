@@ -78,8 +78,8 @@ export default function AdminLogs() {
       {error && <InlineError message={error} onClose={() => setError('')} onRetry={reload} />}
 
       <AdminPageHead
-        eyebrow="日志"
-        title="操作日志"
+        eyebrow="系统"
+        title="日志"
         count={data ? totalElements : undefined}
         meta="管理员操作记录。日志只读，没有打开或批量操作。"
       />

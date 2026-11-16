@@ -535,6 +535,7 @@ describe('设计口径守卫', () => {
       '--border': CELADON_INK.border,
       '--surface': CELADON_INK.surface,
       '--surface-raised': CELADON_INK.surfaceRaised,
+      '--surface-hover': CELADON_INK.surfaceHover,
       '--accent': CELADON_INK.accent,
       '--accent-hover': CELADON_INK.accentHover,
       '--accent-deep': CELADON_INK.accentDeep,

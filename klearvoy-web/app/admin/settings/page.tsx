@@ -218,7 +218,7 @@ export default function AdminSettings() {
     <div>
       <AdminPageHead
         eyebrow="系统"
-        title="系统设置"
+        title="设置"
         meta="注册审核和审核邮件可改。网站名称、描述和联系方式，以及上传限制、允许的文件类型和令牌寿命为只读，实际来源写在对应项下面。"
       />
 

@@ -18,7 +18,7 @@ import AdminRoute from './AdminRoute';
  * **一次跳转都没发生**，而不是"没跳去某个地址"。
  *
  * <p>两条反证不能省：只断言"不许踢人"的话，一个干脆不做判定的实现也能通过。所以另配
- * "会话确实无效 → 必须 push('/login')"与"已登录但不是管理员 → 必须 push('/')"。
+ * "会话确实无效 → 必须 push('/admin/login?next=…')"与"已登录但不是管理员 → 必须 push('/')"。
  *
  * <p>`isLocalAuthMode` 默认给 `false`（生产同域 Cookie）——OP-80 就是在这条路径上炸的；本地跨端口
  * 那条同步恢复的路径另有单独用例，两条分支都不能只靠另一条来代表。
@@ -30,7 +30,10 @@ const mocks = vi.hoisted(() => ({
   apiClient: { getCurrentUser: vi.fn(), logout: vi.fn() },
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => mocks.router,
+  usePathname: () => '/admin/products',
+}));
 vi.mock('@/lib/api', () => ({
   isLocalAuthMode: mocks.isLocalAuthMode,
   apiClient: mocks.apiClient,
@@ -104,7 +107,7 @@ describe('AdminRoute 水合时序（OP-80）', () => {
     expect(screen.queryByText('正在验证权限...')).toBeNull();
   });
 
-  it('反证：会话确实无效时必须踢回 /login（否则"干脆不判定"也能骗过上面两条）', async () => {
+  it('反证：会话确实无效时必须踢回 /admin/login（否则"干脆不判定"也能骗过上面两条）', async () => {
     const boot = deferred<never>();
     mocks.apiClient.getCurrentUser.mockReturnValue(boot.promise);
     renderAdmin();
@@ -113,7 +116,7 @@ describe('AdminRoute 水合时序（OP-80）', () => {
       boot.reject(new Error('401'));
     });
 
-    expect(mocks.router.push).toHaveBeenCalledWith('/login');
+    expect(mocks.router.push).toHaveBeenCalledWith('/admin/login?next=%2Fadmin%2Fproducts');
     expect(screen.queryByText('后台内容')).toBeNull();
   });
 
@@ -127,7 +130,7 @@ describe('AdminRoute 水合时序（OP-80）', () => {
     });
 
     expect(mocks.router.push).toHaveBeenCalledWith('/');
-    expect(mocks.router.push).not.toHaveBeenCalledWith('/login');
+    expect(mocks.router.push).not.toHaveBeenCalledWith('/admin/login');
     expect(screen.getByText('权限不足')).toBeTruthy();
     expect(screen.queryByText('后台内容')).toBeNull();
   });

@@ -251,12 +251,7 @@ export default function AdminUsers() {
       onChange={e => openRoleDialog(user, e.target.value)}
       disabled={roleUpdating === user.id}
       aria-label={`${user.name} 的角色`}
-      className="min-h-11 px-2 rounded-2xl text-xs font-medium cursor-pointer"
-      style={{
-        background: user.role === 'ADMIN' ? 'var(--admin-purple-bg)' : 'var(--accent-soft)',
-        color: user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent-deep)',
-        border: `1px solid ${user.role === 'ADMIN' ? 'var(--admin-purple)' : 'var(--accent)'}`,
-      }}>
+      className="admin-input cursor-pointer text-xs">
       {/* 原生下拉的选项面板由操作系统绘制，必须显式给色：此前是深色后台的
           #111118 + 浅字，在浅色后台里会变成"深底浅字"的孤岛。 */}
       <option value="USER" style={{ background: 'var(--admin-bg-card)', color: 'var(--admin-text)' }}>USER</option>
@@ -288,8 +283,8 @@ export default function AdminUsers() {
       {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="用户"
-        title="用户管理"
+        eyebrow="运营"
+        title="用户"
         count={totalElements}
         meta="审核启用、变更角色、重置密码。搜索在服务端。"
         actions={pendingError ? (

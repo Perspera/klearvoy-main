@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // KV-41：任何请求收到 401 → 清登录态；AdminRoute 会据此跳转 /login。
+  // KV-41：任何请求收到 401 → 清登录态；AdminRoute 会据此跳转 /admin/login。
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onUnauthorized = () => {

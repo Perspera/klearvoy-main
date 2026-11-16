@@ -249,8 +249,8 @@ export default function AdminContacts() {
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
-        eyebrow="联系"
-        title="联系表单"
+        eyebrow="运营"
+        title="联系"
         count={totalElements}
         meta="单击一行打开详情。待处理的记录打开后会自动进入处理中。"
         actions={<button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>}

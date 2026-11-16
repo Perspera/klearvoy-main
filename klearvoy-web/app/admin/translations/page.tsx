@@ -387,8 +387,8 @@ export default function AdminTranslations() {
   return (
     <div>
       <AdminPageHead
-        eyebrow="翻译"
-        title="翻译管理"
+        eyebrow="运营"
+        title="翻译"
         meta="机翻生成草稿，再逐语言校对。校对格是语言状态，不是行选择。"
       />
 

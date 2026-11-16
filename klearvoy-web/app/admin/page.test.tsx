@@ -83,27 +83,41 @@ describe('管理仪表盘', () => {
       translations: { zh: { name: '阻尼铰链' } },
       seriesTranslations: { zh: { name: '铰链' } },
     }]));
-    getContactsMock.mockResolvedValue({
-      success: true,
-      data: {
-        totalElements: 4,
-        content: [{ name: '王敏', email: 'wang@example.com', company: '甲公司', subject: '询价', createdAt }],
-      },
+    getContactsMock.mockImplementation((_page: number, _size: number, status?: string) => {
+      if (status === 'PENDING') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            totalElements: 2,
+            content: [{ name: '周宁', email: 'zhou@example.com', company: '乙公司', subject: '样品', status: 'PENDING', createdAt }],
+          },
+        });
+      }
+      return Promise.resolve({
+        success: true,
+        data: {
+          totalElements: 4,
+          content: [{ name: '王敏', email: 'wang@example.com', company: '甲公司', subject: '询价', createdAt }],
+        },
+      });
     });
 
     render(<AdminDashboard />);
 
-    expect(await screen.findByRole('heading', { name: '欢迎回来，林' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '总览' })).toBeTruthy();
     const metrics = screen.getByLabelText('概览指标');
-    expect(metrics.textContent).toMatch(/产品总数\s*5/);
-    expect(metrics.textContent).toMatch(/产品系列\s*3/);
-    expect(metrics.textContent).toMatch(/联系表单\s*4/);
-    expect(metrics.textContent).toMatch(/注册用户\s*8/);
+    expect(metrics.textContent).toMatch(/产品\s*5/);
+    expect(metrics.textContent).toMatch(/系列\s*3/);
+    expect(metrics.textContent).toMatch(/待处理联系\s*2/);
+    expect(metrics.textContent).toMatch(/用户\s*8/);
     expect(metrics.textContent).toContain('本月 +1');
+    expect(metrics.textContent).toContain('本月无变化');
+    expect(metrics.textContent).not.toContain('本周');
 
     const product = screen.getByRole('link', { name: /阻尼铰链/ });
     expect(product.getAttribute('href')).toBe('/admin/products/9/edit');
-    expect(screen.getByRole('link', { name: '添加产品' }).getAttribute('href')).toBe('/admin/products/new');
+    expect(screen.getByRole('link', { name: '新增产品' }).getAttribute('href')).toBe('/admin/products/new');
+    expect(screen.getByText('周宁')).toBeTruthy();
     expect(screen.getByText(/总数与近 6 个月新增均由服务端按月统计/)).toBeTruthy();
     expect(screen.getByText('王敏')).toBeTruthy();
     const trendTable = screen.getByRole('table', { name: '近 6 个月每月新增数量' });
@@ -122,6 +136,7 @@ describe('管理仪表盘', () => {
     expect(screen.getByRole('link', { name: /王敏/ }).getAttribute('href')).toBe('/admin/contacts');
     expect(getAdminProductsMock).toHaveBeenCalledWith(0, 5);
     expect(getContactsMock).toHaveBeenCalledWith(0, 5);
+    expect(getContactsMock).toHaveBeenCalledWith(0, 5, 'PENDING');
   });
 
   it('聚合取数失败时显示破折号和重试，不把失败画成 0', async () => {
@@ -136,7 +151,7 @@ describe('管理仪表盘', () => {
     expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
     const metrics = screen.getByLabelText('概览指标');
     expect(metrics.textContent).toContain('—');
-    expect(metrics.textContent).not.toMatch(/产品总数\s*0/);
+    expect(metrics.textContent).not.toMatch(/产品\s*0/);
     errorSpy.mockRestore();
   });
 });
