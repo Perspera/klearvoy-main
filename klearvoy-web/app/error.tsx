@@ -5,9 +5,7 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 
 // 路由级 error boundary（app/error.tsx）。组件原名 GlobalError，与根级 app/global-error.tsx
-// （本仓不存在）易混淆，改名 RouteError。样式此前是 #0a0a0f 底 + 青紫渐变按钮
-// （linear-gradient(#06d6f0, #a855f7)）的另一套主题残留，与全站 zinc + 黄铜语言割裂（OP-40），
-// 现对齐 not-found.tsx 的 zinc 写法；文案此前整页硬编码英文，现接入 i18n（error.* ×10 语言）。
+// （本仓不存在）易混淆，改名 RouteError。文案接入 i18n（error.*）。
 export default function RouteError({
   error,
   reset,

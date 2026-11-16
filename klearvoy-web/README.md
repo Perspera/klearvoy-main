@@ -140,12 +140,12 @@ npm run lint -- --fix
 
 | 路径 | 页面 | 说明 |
 |------|------|------|
-| `/` | 首页 | Hero Banner + 产品精选 + 公司介绍 + 案例预览 |
-| `/products` | 产品中心 | 系列 / 材质筛选（客户端，状态同步到地址栏 `?series=` / `?category=`，可分享可后退）；无搜索、无排序 |
+| `/` | 首页 | Hero Banner + 产品精选 + 公司介绍 |
+| `/products` | 产品中心 | 系列 / 材质筛选、搜索与排序（地址栏 `?series=` / `?category=` / `?search=` / `?sort=`，可分享可后退） |
 | `/products/[id]` | 产品详情 | 多图画廊（含缩放）、参数表、系列/材质/安装方式、同系列相关推荐 |
-| `/cases` | 案例展示 | 服务端取数；按行业 sector 筛选（客户端）、弹窗看详情 |
-| `/news` | 新闻动态 | 服务端取数；按分类筛选（客户端）、弹窗读全文（日期按当前语言本地化） |
-| `/about` | 关于我们 | 公司介绍、团队、设备、视频 |
+| `/cases` | 案例展示 | 服务端分页；按行业 sector 筛选（地址栏），链接到 `/cases/[id]` |
+| `/news` | 新闻动态 | 服务端分页；按分类筛选（地址栏），链接到 `/news/[id]`（日期按当前语言本地化） |
+| `/about` | 关于我们 | 公司介绍、设备 |
 | `/contact` | 联系我们 | 公司地图、电话、邮箱、在线留言表单 |
 | `/download` | 资料下载 | PDF 产品目录等文件下载 |
 | `/login` | 登录 | 邮箱 + 密码 |
@@ -194,23 +194,23 @@ npm run lint -- --fix
 用户访问
   │
   ▼
-Providers.tsx (根布局挂载)
-  ├── i18n/index.ts 初始化 i18next
-  │     ├── 读取 Cookie: i18next
-  │     ├── 或读取 localStorage: lang
-  │     ├── 或浏览器 Accept-Language 检测
-  │     └── 回落到 zh (中文)
-  │
-  └── <LanguageSwitcher /> 组件（Navbar 中）
-           └── 切换 → 写 Cookie + localStorage + i18next.changeLanguage()
-                  → 整站立即重渲染
+根布局 app/layout.tsx
+  ├── 读取 Cookie: language（缺失或未知回落 en）
+  ├── i18n/loadLocale.ts 只加载当前语言 + en
+  └── Providers 用这两份资源初始化 i18next（fallbackLng: en）
+        │
+        └── <LanguageSwitcher />（Navbar 中）
+              └── 切到尚未加载的语言 → loadLocale 按需加载
+                     → i18next.changeLanguage()
+                     → 写 Cookie language + localStorage language
+                     → router.refresh()
 ```
 
 ### 添加新语言
 
 1. 复制 `i18n/locales/en.ts` → `i18n/locales/xx.ts`
 2. 翻译所有 key 的值
-3. 在 `i18n/index.ts` 的 `resources` 中注册新语言
+3. 在 `i18n/loadLocale.ts` 的 `loaders` 中注册新语言
 4. 在 `LanguageSwitcher.tsx` 的下拉选项中加入新语言条目
 
 ### 开发使用
@@ -288,7 +288,6 @@ klearvoy-web/
 │   ├── products/
 │   │   ├── page.tsx                           # /products 列表页（客户端组件 ProductsClient.tsx）
 │   │   ├── ProductsClient.tsx                 # 搜索/筛选/排序（客户端状态）
-│   │   ├── data.ts                            # 静态兜底数据
 │   │   └── [id]/
 │   │       ├── page.tsx                       # /products/[id] 详情页（SSR）
 │   │       ├── ProductDetailClient.tsx        # 画廊/参数（客户端交互）
@@ -318,7 +317,6 @@ klearvoy-web/
 │   ├── FileUpload.tsx                         # 文件上传组件（OSS 预签名直传）
 │   ├── JsonLd.tsx                             # JSON-LD 结构化数据（SEO）
 │   ├── LanguageSwitcher.tsx                   # 10 语言切换器
-│   ├── LazyLoad.tsx                           # 懒加载包装器
 │   │
 │   ├── layout/
 │   │   ├── Navbar.tsx                         # 顶部导航（登录状态 + 语言切换 + 后台入口）
@@ -330,7 +328,8 @@ klearvoy-web/
 │       └── ProductForm.tsx                    # 产品新建/编辑通用表单
 │
 ├── i18n/
-│   ├── index.ts                               # i18next 初始化（语言检测/持久化/错误码翻译）
+│   ├── index.ts                               # i18next 初始化（fallbackLng: en）
+│   ├── loadLocale.ts                          # 按语言动态加载语言包
 │   └── locales/                               # 10 种语言翻译文件
 │       ├── zh.ts / en.ts / ru.ts / es.ts
 │       ├── pt.ts / ar.ts / pl.ts / uk.ts
@@ -350,17 +349,14 @@ klearvoy-web/
 │   └── admin-theme.ts                         # 后台主题配置常量
 │
 ├── public/
-│   ├── assets/
-│   │   ├── images/                            # 本地图片资源
-│   │   │   ├── hero/                          # 首页 Banner
-│   │   │   ├── products/                      # 产品示例
-│   │   │   ├── company/                       # 公司/设备
-│   │   │   ├── team/                          # 团队
-│   │   │   └── contact/                       # 联系页二维码
-│   │   └── videos/                            # 工厂展示 MP4 视频
-│   ├── file.svg / globe.svg / ...             # 通用 SVG 图标
-│   ├── next.svg / vercel.svg
-│   └── window.svg
+│   └── assets/
+│       ├── images/                            # 本地图片资源
+│       │   ├── hero/                          # 首页 Banner
+│       │   ├── products/                      # 产品示例
+│       │   ├── company/                       # 公司/设备
+│       │   ├── team/                          # 团队
+│       │   └── contact/                       # 联系页二维码
+│       └── videos/                            # 工厂展示 MP4 视频
 │
 ├── next.config.ts                             # Next.js 配置（压缩/图片/CSS 优化/删 console）
 ├── postcss.config.mjs                         # Tailwind 4 PostCSS 插件

@@ -3,7 +3,6 @@ import { describe, expect, it, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { Check as PhCheck } from '@phosphor-icons/react/dist/ssr';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   ChevronEnd,
@@ -24,7 +23,6 @@ import {
 
 const DIRECTIONS = [
   ['ArrowRight', ArrowRight],
-  ['ArrowLeft', ArrowLeft],
   ['ChevronStart', ChevronStart],
   ['ChevronEnd', ChevronEnd],
 ] as const;

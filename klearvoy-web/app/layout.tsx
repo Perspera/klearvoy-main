@@ -146,13 +146,6 @@ export const metadata: Metadata = {
     shortcut: '/favicon.ico',
   },
 
-  // ===== 验证 =====
-  verification: {
-    // 用户可在此添加 Google Search Console / Bing 等验证码
-    // google: 'your-google-verification-code',
-    // yandex: 'your-yandex-code',
-  },
-
   // ===== 其他 meta =====
   other: {
     'format-detection': 'telephone=yes',
