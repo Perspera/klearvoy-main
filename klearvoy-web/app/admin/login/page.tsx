@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { apiClient } from '@/lib/api';
@@ -120,7 +121,7 @@ function AdminLoginForm() {
           </button>
         </form>
         <p className="admin-login-foot">
-          返回官网请走<a href="/">前台入口</a>。需要开通账号时，请联系系统管理员。
+          返回官网请走<Link href="/">前台入口</Link>。需要开通账号时，请联系系统管理员。
         </p>
       </section>
     </div>
