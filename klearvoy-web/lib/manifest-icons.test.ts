@@ -12,7 +12,8 @@ import manifest from '../app/manifest';
  * 一致；且必须存在 maskable 变体，其内容真的收在 maskable 规范的中心 80% 安全圆内。
  *
  * **为什么值得一个测试**：C2 之前没人守这条，于是 `icons` 把
- * `public/assets/images/hero/office-logo.png`（**2512x1402 的横版场景照**）同时声明成
+ * `public/assets/images/hero/office-logo.png`（**2512x1402 的横版场景照**，不是标；
+ * 已从 manifest 撤下，文件也已从仓库删除）同时声明成
  * `192x192` 与 `512x512`。浏览器按声明取图 → 拿到尺寸对不上的资源；`purpose` 一个都没有。
  * 这类缺陷**不会让页面报错**：manifest 照样是合法 JSON，装到桌面才发现图标是糊的。
  * 光看代码也看不出来——得真去量文件。

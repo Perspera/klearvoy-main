@@ -6,7 +6,7 @@
  * `check-added-large-files`（>2MB）、`detect-private-key`、`end-of-file-fixer`、
  * `trailing-whitespace`。但 pre-commit **只对装了它的机器生效**：CI 从来不跑它，
  * 没装 pre-commit 的同事也从来不跑它。于是这条防线在事实上是敞开的——本仓库已经有
- * 7 个 >2MB 的文件被跟踪（含 32MB 的 mp4），而这些文件一旦入仓就很难干净移除，
+ * 6 个 >2MB 的文件被跟踪（含 32MB 的 mp4），而这些文件一旦入仓就很难干净移除，
  * 因为历史里还在，删除只是让 HEAD 变干净。
  *
  * 本脚本把这四类检查搬进 CI，判据与 pre-commit 的同类钩子一致：
@@ -40,7 +40,6 @@ const ALLOWLIST = [
   'klearvoy-web/public/assets/catalogs/closet-accessories.pdf',
   'klearvoy-web/public/assets/catalogs/new-klearvoy-catalog-2026.pdf',
   'klearvoy-web/public/assets/images/products/premium-board-materials.png',
-  'klearvoy-web/public/assets/images/hero/office-logo.png',
 ];
 
 /** 二进制/免检扩展名：行尾空白与末尾换行对它们没有意义。 */

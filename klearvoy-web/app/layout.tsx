@@ -194,7 +194,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             '@id': `${SITE_URL}/#organization`,
             name: 'Klearvoy',
             url: SITE_URL,
-            logo: `${SITE_URL}/assets/images/hero/office-logo.png`,
+            // 用 manifest 已发布的正方形标，不再把会议室场景照当成组织 logo。
+            logo: `${SITE_URL}/assets/images/icons/icon-512.png`,
             description:
               'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
             foundingDate: '2010',
