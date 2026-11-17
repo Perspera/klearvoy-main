@@ -71,6 +71,7 @@ function AdminLoginForm() {
           <div className="admin-login-mark" aria-hidden="true" />
           <div className="eyebrow">ADMIN WORKBENCH</div>
           <h1>KLEARVOY</h1>
+          <p className="cn">青砚</p>
           <p>管理后台工作台。使用管理员账号登录，管理产品、内容和询盘。</p>
         </div>
       </section>

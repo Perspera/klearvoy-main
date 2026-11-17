@@ -252,7 +252,7 @@ export default function AdminNews() {
     showDeleted ? (
       <button type="button" onClick={() => handleRestore(n.id)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
     ) : (
-      <div className="flex items-center justify-end">
+      <div className="admin-row-actions">
         <button type="button" onClick={() => openEdit(n)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
         <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(n.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
       </div>
@@ -417,6 +417,7 @@ export default function AdminNews() {
       {showForm && editing && !confirmDiscardOpen && (
         <AdminDialog
           open
+          placement="end"
           title={editing.id ? '编辑新闻' : '新建新闻'}
           error={dialogError}
           onClose={closeForm}

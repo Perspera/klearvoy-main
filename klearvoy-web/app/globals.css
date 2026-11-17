@@ -550,10 +550,107 @@
 .drawer-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(2px);
+  background: rgba(36, 48, 44, 0.16);
   z-index: 45;
   animation: fade-in 0.2s ease;
+}
+
+/* 新建 / 编辑：右侧滑出。列表留在浅遮罩后面。窄屏铺满。 */
+.admin-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.admin-drawer-overlay {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(36, 48, 44, 0.16);
+  cursor: pointer;
+}
+
+.admin-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  display: flex;
+  width: min(520px, 100%);
+  max-width: 100%;
+  flex-direction: column;
+  background: #fff;
+  border-inline-start: 1px solid var(--border);
+  box-shadow: -16px 0 40px rgba(36, 48, 44, 0.1);
+}
+
+.admin-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.admin-drawer-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-drawer-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 72px;
+}
+
+/* 表单自己的保存条留在表单里（提交按钮必须在 form 内），钉在抽屉底，不跟正文滚走。 */
+.admin-drawer .admin-form-bar {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  z-index: 3;
+  margin: 0;
+  background: #F8FBFA;
+}
+
+.admin-drawer .admin-form,
+.admin-drawer .admin-form-main,
+.admin-drawer .admin-form-side {
+  grid-template-columns: 1fr;
+}
+
+.admin-drawer .admin-form-main,
+.admin-drawer .admin-form-side,
+.admin-drawer .admin-form-span {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+.admin-drawer-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-soft);
+  background: #F8FBFA;
+}
+
+@media (max-width: 640px) {
+  .admin-drawer { width: 100%; }
 }
 
 /* 旧深色后台的装饰类已清理（全仓 0 引用）：.admin-glass-card、.admin-glow-cyan/
@@ -577,8 +674,14 @@
   color: var(--ink);
 }
 
+/* p-shell 仍写在壳上，给源码守卫用。工作台页头自己留白，主区不再再垫一层。 */
+.admin-workspace {
+  max-width: none;
+  padding: 0;
+}
+
 .admin-shell-dock {
-  width: 248px;
+  width: 224px;
   flex: none;
 }
 
@@ -594,7 +697,7 @@
   max-height: 100vh;
   flex-direction: column;
   overflow: auto;
-  padding: 20px 14px 16px;
+  padding: 16px 10px 12px;
   background: var(--admin-sidebar);
   color: var(--slate);
   border-inline-end: 1px solid var(--admin-sidebar-border);
@@ -666,9 +769,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
-  padding: 8px 12px;
-  border-radius: var(--kv-radius-sm);
+  min-height: 32px;
+  margin-bottom: 1px;
+  padding: 6px 10px;
+  border-radius: 7px;
   color: var(--slate);
   font-family: var(--font-display);
   font-size: 13px;
@@ -686,17 +790,29 @@
   flex: none;
 }
 
+/* 选中项是浅青底加一条直的 3px 色条。色条不跟着圆角走，所以左侧半径是 0。 */
 .admin-nav-current,
 .admin-nav-current:hover {
+  position: relative;
   background: var(--accent-soft);
   color: var(--accent-deep);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: 7px;
+  border-end-end-radius: 7px;
 }
 
-[dir="rtl"] .admin-nav-current,
-[dir="rtl"] .admin-nav-current:hover {
-  box-shadow: inset -3px 0 0 var(--accent);
+.admin-nav-current::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
 }
 
 .admin-nav-badge {
@@ -899,10 +1015,24 @@
 .admin-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 14px 20px 12px;
+}
+
+.admin-page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 
 .admin-top-title {
@@ -940,16 +1070,25 @@
 .admin-count {
   color: var(--muted);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .admin-paper {
+  display: flex;
+  flex-direction: column;
+  margin: 0 16px 14px;
   background: var(--surface-raised);
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-lg);
+  border-radius: 12px;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+}
+
+.admin-paper:has(.admin-list-table),
+.admin-paper:has(.admin-product-table),
+.admin-paper:has(.admin-cards) {
+  max-height: calc(100dvh - 76px);
 }
 
 /* 仪表盘指标不是筛选，悬停不要做成可点。 */
@@ -957,9 +1096,9 @@
 .admin-metric.is-static:hover {
   display: block;
   min-height: 0;
-  padding: 18px 18px 16px;
+  padding: 12px 14px 10px;
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-lg);
+  border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-sm);
   cursor: default;
@@ -976,8 +1115,9 @@
 }
 
 .admin-trend {
-  padding: 16px 14px 18px;
-  border-bottom: 1px solid var(--border-soft);
+  margin: 12px 16px 16px;
+  padding: 0 0 14px;
+  border-bottom: 0;
 }
 
 /* KV-13：趋势柱只有 title，月份标签不含数量。这张表把每月产品/联系/用户写出来。 */
@@ -1079,8 +1219,8 @@
 .admin-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin: 0 16px 12px;
 }
 
 .admin-metric {
@@ -1134,10 +1274,10 @@
 }
 
 .admin-metric-v {
-  margin: 8px 0 6px;
+  margin: 6px 0 4px;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -1164,23 +1304,44 @@
 
 .admin-toolbar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 16px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-raised);
+}
+
+.admin-toolbar-filters,
+.admin-toolbar-bulk {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-bulk-count {
+  color: var(--accent-deep);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .admin-search {
   display: flex;
-  flex: 1 1 220px;
+  flex: 0 1 200px;
   align-items: center;
   gap: 8px;
-  min-width: 220px;
-  min-height: 36px;
-  padding: 8px 12px;
+  width: 200px;
+  min-width: 160px;
+  height: 30px;
+  min-height: 30px;
+  padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-md);
+  border-radius: 8px;
   background: var(--surface-raised);
   color: var(--slate);
 }
@@ -1197,6 +1358,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
+  font-size: 12px;
 }
 
 .admin-search input::placeholder {
@@ -1237,10 +1399,11 @@
 .admin-seg a {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding: 6px 12px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-md);
+  border-radius: 999px;
   background: var(--surface-raised);
   color: var(--slate);
   font-family: var(--font-display);
@@ -1300,6 +1463,15 @@
 
 .admin-check {
   accent-color: var(--accent);
+}
+
+.admin-chk input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+  cursor: pointer;
 }
 
 .admin-chips {
@@ -1430,8 +1602,11 @@
 }
 
 .admin-product-table,
-.admin-list-table {
-  overflow-x: auto;
+.admin-list-table,
+.admin-cards {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .admin-product-table table,
@@ -1445,7 +1620,8 @@
 .admin-product-table td,
 .admin-list-table th,
 .admin-list-table td {
-  padding: 12px 16px;
+  height: 44px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border-soft);
   text-align: start;
   vertical-align: middle;
@@ -1453,7 +1629,11 @@
 
 .admin-product-table th,
 .admin-list-table th {
-  padding-block: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: auto;
+  padding-block: 7px;
   background: var(--surface-muted);
   color: var(--muted);
   font-family: var(--font-display);
@@ -1461,6 +1641,11 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.admin-chk {
+  width: 36px;
+  padding-inline-end: 0;
 }
 
 .admin-product-table tr:last-child td,
@@ -1474,14 +1659,10 @@
 }
 
 .admin-dark .admin-product-table tbody tr.admin-row-selected,
-.admin-dark .admin-product-table tbody tr.admin-row-selected:hover {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-[dir="rtl"] .admin-dark .admin-product-table tbody tr.admin-row-selected,
-[dir="rtl"] .admin-dark .admin-product-table tbody tr.admin-row-selected:hover {
-  box-shadow: inset -3px 0 0 var(--accent);
+.admin-dark .admin-product-table tbody tr.admin-row-selected:hover,
+.admin-dark .admin-list-table tbody tr.admin-row-selected,
+.admin-dark .admin-list-table tbody tr.admin-row-selected:hover {
+  background: var(--accent-soft);
 }
 
 .admin-product-table tbody tr,
@@ -1491,11 +1672,11 @@
 }
 
 .admin-thumb {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-sm);
+  border-radius: 7px;
   object-fit: cover;
   background: var(--surface);
 }
@@ -1504,7 +1685,24 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.admin-product-table tbody tr:hover .admin-row-actions,
+.admin-product-table tbody tr:focus-within .admin-row-actions,
+.admin-list-table tbody tr:hover .admin-row-actions,
+.admin-list-table tbody tr:focus-within .admin-row-actions,
+.admin-list-card:hover .admin-row-actions,
+.admin-list-card:focus-within .admin-row-actions,
+.admin-product-card:hover .admin-row-actions,
+.admin-product-card:focus-within .admin-row-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .admin-row-actions { opacity: 1; }
 }
 
 .admin-row-btn {
@@ -1654,12 +1852,15 @@
 
 .admin-pager {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border-soft);
+  background: var(--surface-raised);
+  z-index: 2;
 }
 
 .admin-pager button,
@@ -1846,22 +2047,24 @@
 
 .admin-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 0 16px;
 }
 
 .admin-card-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 16px 18px 0;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .admin-card-head h2 {
   margin: 0;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1875,22 +2078,25 @@
 .admin-activity,
 .admin-todo {
   margin: 0;
-  padding: 8px 0 12px;
+  padding: 4px 0;
   list-style: none;
 }
 
 .admin-activity li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 8px;
   align-items: start;
-  padding: 10px 18px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
+.admin-activity li:last-child { border-bottom: 0; }
+
 .admin-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -1920,15 +2126,15 @@
 }
 
 .admin-todo {
-  padding: 8px 18px 16px;
+  padding: 0;
 }
 
 .admin-todo li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 10px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -1990,14 +2196,14 @@
 .admin-login-mark {
   width: 40px;
   height: 40px;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
   border-radius: 12px;
   background: linear-gradient(135deg, #4AA790, var(--accent));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 .admin-login-brand .eyebrow {
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   color: var(--accent);
   font-family: var(--font-display);
   font-size: 11px;
@@ -2006,12 +2212,20 @@
 }
 
 .admin-login-brand h1 {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 36px;
+  font-size: 34px;
   font-weight: 700;
   letter-spacing: 0.04em;
+}
+
+.admin-login-brand .cn {
+  margin: 4px 0 12px;
+  color: var(--accent-deep);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
 }
 
 .admin-login-brand p {
@@ -2025,22 +2239,22 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 56px 64px;
+  padding: 48px 56px;
   background: #fff;
   border-inline-start: 1px solid var(--border-soft);
 }
 
 .admin-login-pane h2 {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
 }
 
 .admin-login-pane .sub {
-  margin: 0 0 28px;
+  margin: 0 0 24px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .admin-login .field { margin-bottom: 16px; }

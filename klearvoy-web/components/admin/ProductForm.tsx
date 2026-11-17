@@ -74,9 +74,11 @@ interface Props {
   onSubmit: (data: ProductFormData, uploadedUrls: string[]) => Promise<void>;
   isSubmitting?: boolean;
   submitLabel?: string;
+  /** 抽屉里取消应关掉面板。不传时仍走浏览器返回。 */
+  onCancel?: () => void;
 }
 
-export default function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存' }: Props) {
+export default function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存', onCancel }: Props) {
   const fileUploadRef = useRef<FileUploadRef>(null);
   const [formData, setFormData] = useState<ProductFormData>(() => alignMaterialSelection(initialData || {
     companyCode: '', installationMethod: '', material: '', seriesId: 0, subtype: '',
@@ -99,7 +101,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     JSON.stringify({ form: formData, images: uploadedImageUrls }) !== initialSnapshotRef.current;
   const handleCancel = () => {
     if (isDirty() && !confirm('有未保存的修改，确定放弃并返回吗？')) return;
-    window.history.back();
+    if (onCancel) onCancel();
+    else window.history.back();
   };
   // `uploadedImageUrls` 的同步镜像。提交时要拿"上传刚完成、但 state 还没重渲染"的那批地址，
   // 只能读 ref（`handleUploadReady` 每次追加都同步写它）。

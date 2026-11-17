@@ -91,18 +91,18 @@ async function waitForServer(url, timeoutMs) {
 const EDIT_PRODUCT_ID = process.env.SMOKE_ADMIN_PRODUCT_ID || '5';
 
 const PAGES = [
-  { path: '/admin', name: '仪表盘', expect: '概览', liveExpect: '概览', list: false, paged: false },
+  { path: '/admin', name: '仪表盘', expect: '总览', liveExpect: '总览', list: false, paged: false },
   { path: '/admin/products', name: '产品管理', expect: 'P1-产品', liveExpect: null, list: true, paged: true },
   { path: '/admin/products?created=1', name: '产品管理（创建成功提示）', expect: '产品创建成功', liveExpect: '产品创建成功', list: false, paged: false },
   { path: `/admin/products/${EDIT_PRODUCT_ID}/edit`, name: '产品编辑', expect: '产品详情', liveExpect: '编辑产品', list: false, paged: false },
   // OP-77 顺带修掉的一处：这一页的 `creator` 缺失时会走新增的显式中断分支（见该页注释），
   // 页面上多了一条错误横幅 —— 加进页表是为了让"这页还渲染得出来"有回归。
-  { path: '/admin/products/new', name: '产品新增', expect: '添加产品', liveExpect: '添加产品', list: false, paged: false },
+  { path: '/admin/products/new', name: '产品新增', expect: '新增产品', liveExpect: '新增产品', list: false, paged: false },
   { path: '/admin/cases', name: '案例管理', expect: 'P1-案例', liveExpect: null, list: true, paged: true },
   { path: '/admin/news', name: '新闻管理', expect: 'P1-新闻', liveExpect: null, list: true, paged: true },
   // 本页的行渲染在 `<div className="space-y-4">` 内（不是 `<table>`），默认选择器 `tbody tr` 恒命中 0
   // → 联调模式会假报「列表页既没有数据行、也没有空态文案」。与 /admin/files 同样用 listSelector 覆盖。
-  { path: '/admin/translations', name: '翻译管理', expect: '翻译管理', liveExpect: '翻译管理', list: true, listSelector: '[class*="space-y-4"] > div', paged: false },
+  { path: '/admin/translations', name: '翻译管理', expect: '翻译', liveExpect: '翻译', list: true, listSelector: '[class*="space-y-4"] > div', paged: false },
   { path: '/admin/contacts', name: '联系表单', expect: 'P1-张三', liveExpect: null, list: true, paged: false },
   { path: '/admin/dict', name: '字典管理', expect: '系列A', liveExpect: null, list: true, paged: false },
   { path: '/admin/files', name: '文件库', expect: 'P1-文档.pdf', liveExpect: null, list: true, listSelector: '[class*="grid-cols-2"] > div', paged: true },

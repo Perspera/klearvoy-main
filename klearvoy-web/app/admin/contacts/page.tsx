@@ -237,7 +237,7 @@ export default function AdminContacts() {
   const sm = { color: 'var(--muted)' };
 
   const renderActions = (c: ContactResponse) => (
-    <div className="flex items-center justify-end">
+    <div className="admin-row-actions">
       <button type="button" onClick={() => openDetail(c)} className="admin-btn-ghost cursor-pointer text-xs">查看</button>
       <button type="button" onClick={() => { setDialogError(''); setDeleteTarget(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
@@ -364,6 +364,7 @@ export default function AdminContacts() {
       {showModal && selected && !confirmDiscardOpen && (
         <AdminDialog
           open
+          placement="end"
           title="联系详情"
           error={dialogError}
           onClose={closeDetail}

@@ -149,7 +149,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span className="font-display text-sm font-semibold" style={{ color: 'var(--ink)' }}>工作台</span>
           </header>
 
-          <main id="admin-main" tabIndex={-1} className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">
+          <main id="admin-main" tabIndex={-1} className="admin-workspace w-full flex-1 p-shell lg:p-shell-lg">
             {children}
           </main>
         </div>

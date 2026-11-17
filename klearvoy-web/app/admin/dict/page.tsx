@@ -412,7 +412,7 @@ export default function AdminDict() {
   const showDescription = isSeries || activeTab === 'style';
 
   const renderActions = (item: DictRow) => (
-    <div className="flex items-center justify-end">
+    <div className="admin-row-actions">
       <button type="button" onClick={() => startEdit(item)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
       <button type="button" onClick={() => openDelete(item)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
     </div>
@@ -444,8 +444,19 @@ export default function AdminDict() {
           <AdminViewSeg view={view} narrow={narrow} onChange={setView} />
         </div>
 
-        {(adding || editing) && (
-          <div className="space-y-4 border-b p-4" style={{ borderColor: 'var(--border-soft)' }}>
+        <AdminDialog
+          open={adding || editing !== null}
+          placement="end"
+          title={editing ? '编辑字典' : '新增字典'}
+          onClose={resetForm}
+          footer={
+            <>
+              <button type="button" onClick={resetForm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={editing ? handleUpdate : handleCreate} className="admin-btn-primary cursor-pointer text-sm">{editing ? '保存' : '创建'}</button>
+            </>
+          }
+        >
+          <div className="space-y-4 py-3">
             {isSeries && (
               <div className="max-w-md">
                 <label htmlFor="dict-slug" className="mb-1 block text-xs" style={sm}>URL 标识 <span style={{ color: 'var(--danger)' }}>*</span></label>
@@ -506,12 +517,8 @@ export default function AdminDict() {
               />
             )}
 
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={editing ? handleUpdate : handleCreate} className="admin-btn-primary cursor-pointer text-sm">{editing ? '保存' : '创建'}</button>
-              <button type="button" onClick={resetForm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
-            </div>
           </div>
-        )}
+        </AdminDialog>
 
         {loading ? <ListLoading rows={5} /> : items.length === 0 ? (
           <AdminEmpty icon={<Database size={20} />} title="暂无数据" />

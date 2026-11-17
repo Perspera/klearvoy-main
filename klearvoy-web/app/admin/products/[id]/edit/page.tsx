@@ -8,16 +8,21 @@ import { translationEntry } from '@/lib/translations';
 import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
-import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminBanner } from '@/components/admin/AdminListChrome';
 import { adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
 import { ExclamationCircle, QuestionMarkCircle } from '@/components/icons';
 
-export default function AdminEditProduct() {
-  const router = useRouter();
-  const params = useParams();
-  const productId = params.id as string;
-  const numericId = parseInt(productId);
+export function ProductEditPanel({
+  productId,
+  onDone,
+  onCancel,
+}: {
+  productId: number;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const numericId = productId;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   // ⚠️ 保存失败必须与「取不到产品」分开：后者要整页错误态，前者必须**保留表单**。
@@ -126,7 +131,7 @@ export default function AdminEditProduct() {
       const response = await apiClient.updateProduct(numericId, payload);
       if (response.success) {
         invalidateCatalogCache();
-        router.push('/admin/products?updated=1');
+        onDone();
       }
     } catch (err) {
       // 409 = 期间已被他人改过：把后端文案（"内容已被他人修改，请刷新后重试"）如实显示，
@@ -144,7 +149,7 @@ export default function AdminEditProduct() {
         <ExclamationCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>无效的产品 ID</h3>
         <p className="mb-6" style={adminTextMuted}>请通过产品列表访问编辑页面</p>
-        <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-primary cursor-pointer text-sm">
+        <button type="button" onClick={onCancel} className="admin-btn-primary cursor-pointer text-sm">
           返回产品列表
         </button>
       </div>
@@ -171,7 +176,7 @@ export default function AdminEditProduct() {
       <div className="text-center py-20">
         <QuestionMarkCircle size={64} className="mx-auto mb-4" style={adminTextMuted} />
         <h3 className="text-lg font-medium mb-2" style={adminTextSecondary}>{fetchError || '产品不存在'}</h3>
-        <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-primary mt-4 cursor-pointer text-sm">
+        <button type="button" onClick={onCancel} className="admin-btn-primary mt-4 cursor-pointer text-sm">
           返回产品列表
         </button>
       </div>
@@ -182,16 +187,9 @@ export default function AdminEditProduct() {
   const enName = translationEntry(product.translations, 'en')?.name;
   return (
     <div>
-      <AdminPageHead
-        eyebrow={`产品${product.companyCode ? ` / ${product.companyCode}` : ''}`}
-        title="编辑产品"
-        meta={`${zhName || '未命名'}${enName ? ` / ${enName}` : ''} · ${product.companyCode}`}
-        actions={(
-          <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-ghost cursor-pointer text-sm">
-            返回列表
-          </button>
-        )}
-      />
+      <p className="mb-3 text-xs" style={{ color: 'var(--muted)' }}>
+        {`${zhName || '未命名'}${enName ? ` / ${enName}` : ''} · ${product.companyCode}`}
+      </p>
 
       {saveError && (
         <div role="alert">
@@ -207,7 +205,24 @@ export default function AdminEditProduct() {
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}
         submitLabel="保存修改"
+        onCancel={onCancel}
       />
     </div>
+  );
+}
+
+export default function AdminEditProduct() {
+  const router = useRouter();
+  const params = useParams();
+  const productId = parseInt(params.id as string);
+  const close = () => router.push('/admin/products');
+  return (
+    <AdminDialog open placement="end" title="编辑产品" onClose={close}>
+      <ProductEditPanel
+        productId={productId}
+        onDone={() => router.push('/admin/products?updated=1')}
+        onCancel={close}
+      />
+    </AdminDialog>
   );
 }

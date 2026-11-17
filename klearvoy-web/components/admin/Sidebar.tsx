@@ -51,7 +51,7 @@ interface Props {
 }
 
 /**
- * 248px 的浅色侧栏（浅色工作台样卡）。分组是内容 / 运营 / 系统。
+ * 224px 的浅色侧栏（现代工作台样卡）。分组是内容 / 运营 / 系统。
  * 账号和退出在底部。不再悬停展开/收起。
  */
 export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onLogout }: Props) {
@@ -81,8 +81,8 @@ export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onL
       <div className="admin-brand-block">
         <div className="admin-mark" aria-hidden="true" />
         <div>
-          <p className="admin-brand">Klearvoy</p>
-          <p className="admin-brand-sub">工作台</p>
+          <p className="admin-brand">青砚</p>
+          <p className="admin-brand-sub">Klearvoy 工作台</p>
         </div>
       </div>
 

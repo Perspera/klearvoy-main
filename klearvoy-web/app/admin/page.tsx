@@ -170,7 +170,29 @@ export default function AdminDashboard() {
       <div className="admin-split">
         <section className="admin-card">
           <div className="admin-card-head">
-            <h2>最近动态</h2>
+            <h2>待处理询盘</h2>
+            <Link href="/admin/contacts">去联系</Link>
+          </div>
+          {pending.length === 0 ? (
+            <AdminEmpty title="没有待处理的询盘" />
+          ) : (
+            <ul className="admin-todo">
+              {pending.map((item, index) => (
+                <li key={`${item.label}-${index}`}>
+                  <Link href={item.href}>
+                    <strong>{item.label}</strong>
+                    <span className="sub">{item.detail}</span>
+                  </Link>
+                  <span className="admin-pill is-draft">待处理</span>
+                  <time>{item.time}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="admin-card">
+          <div className="admin-card-head">
+            <h2>最近内容</h2>
             <Link href="/admin/logs">全部日志</Link>
           </div>
           {recent.length === 0 ? (
@@ -190,31 +212,10 @@ export default function AdminDashboard() {
             </ul>
           )}
         </section>
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>待处理</h2>
-            <Link href="/admin/contacts">去联系</Link>
-          </div>
-          {pending.length === 0 ? (
-            <AdminEmpty title="没有待处理的询盘" />
-          ) : (
-            <ul className="admin-todo">
-              {pending.map((item, index) => (
-                <li key={`${item.label}-${index}`}>
-                  <Link href={item.href}>
-                    <strong>{item.label}</strong>
-                    <span className="sub">{item.detail}</span>
-                  </Link>
-                  <span className="admin-pill is-draft">待处理</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
 
       {trend.length > 0 && (
-        <section className="admin-card admin-trend mt-4" aria-label="近 6 个月趋势">
+        <section className="admin-card admin-trend" aria-label="近 6 个月趋势">
           <div className="admin-card-head">
             <h2>近 6 个月趋势</h2>
           </div>

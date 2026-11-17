@@ -209,7 +209,7 @@ export default function AdminFiles() {
   const sm = { color: 'var(--muted)' };
 
   const fileActions = (f: FileResponse) => (
-    <div className="flex items-center justify-end">
+    <div className="admin-row-actions">
       <button type="button" onClick={() => handleDownload(f)} className="admin-btn-ghost cursor-pointer text-xs" title={f.sensitive ? '获取限时下载链接' : '下载'}>
         {f.sensitive ? '获取链接' : '下载'}
       </button>

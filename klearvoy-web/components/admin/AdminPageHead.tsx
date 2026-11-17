@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 
-/** 后台页题：标题 + 说明 + 主操作，对齐样卡 v4 的 admin-top。眉题留下作分区，不再用青瓷刻线。 */
+/**
+ * 后台页题：一行标题、计数和右侧操作。
+ * eyebrow / meta 仍可传入，避免各页一起改调用；现代工作台样卡不再把它们画成眉题和导语。
+ */
 export function AdminPageHead({
-  eyebrow,
   title,
   count,
-  meta,
   actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   count?: number | string;
   meta?: ReactNode;
@@ -16,14 +17,10 @@ export function AdminPageHead({
 }) {
   return (
     <div className="admin-top">
-      <div className="min-w-0">
-        <p className="admin-eyebrow">{eyebrow}</p>
-        <div className="admin-top-title">
-          <h1 className="m-0 text-h3">{title}</h1>
-          {count !== undefined && count !== '' && <span className="admin-count">{count}</span>}
-        </div>
-        {meta ? <p className="admin-top-meta">{meta}</p> : null}
-      </div>
+      <h1 className="admin-page-title">
+        {title}
+        {count !== undefined && count !== '' && <span className="admin-count">{count}</span>}
+      </h1>
       {actions ? <div className="admin-top-actions">{actions}</div> : null}
     </div>
   );
