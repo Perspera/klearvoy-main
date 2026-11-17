@@ -36,11 +36,16 @@ interface AdminDialogProps {
    * 页面横幅在整屏遮罩后面，焦点出不去，失败时不能只写到横幅上。
    */
   error?: string;
-  /** 面板宽度类。默认 `max-w-md`；宽表单（案例 / 新闻的多语言译文面板）传 `max-w-4xl`。 */
+  /** 面板宽度类。居中对话框默认 `max-w-md`。右侧抽屉固定约 520px，忽略这个宽度。 */
   panelClassName?: string;
+  /**
+   * `center` 是确认框。`end` 是新建/编辑：右侧滑出，列表留在浅遮罩后面。
+   * 窄屏抽屉铺满。关闭仍是 ×、取消、点遮罩、Escape。
+   */
+  placement?: 'center' | 'end';
 }
 
-export default function AdminDialog({ open, title, onClose, children, footer, busy = false, panelClassName = 'max-w-md', error = '' }: AdminDialogProps) {
+export default function AdminDialog({ open, title, onClose, children, footer, busy = false, panelClassName = 'max-w-md', error = '', placement = 'center' }: AdminDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -67,10 +72,57 @@ export default function AdminDialog({ open, title, onClose, children, footer, bu
 
   if (!open) return null;
 
+  const closeButton = (
+    <button
+      type="button"
+      onClick={onClose}
+      disabled={busy}
+      aria-label="关闭"
+      className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40"
+      style={{ color: 'var(--muted)' }}>
+      <XMark size={18} />
+    </button>
+  );
+
+  if (placement === 'end') {
+    return (
+      <div className="admin-drawer-root">
+        <button
+          type="button"
+          className="admin-drawer-overlay"
+          aria-label="关闭面板"
+          disabled={busy}
+          onClick={() => {
+            if (!busy) onClose();
+          }}
+        />
+        <div
+          ref={panelRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          className="admin-drawer">
+          <div className="admin-drawer-head">
+            <h2 id={titleId}>{title}</h2>
+            {closeButton}
+          </div>
+          <div className="admin-drawer-body">
+            {children}
+            {error ? (
+              <p role="alert" className="mt-4 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{error}</p>
+            ) : null}
+          </div>
+          {footer ? <div className="admin-drawer-foot">{footer}</div> : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.3)', backdropFilter: 'blur(2px)' }}
+      style={{ background: 'rgba(36, 48, 44, 0.16)' }}
       onClick={() => {
         if (!busy) onClose();
       }}>
@@ -86,15 +138,7 @@ export default function AdminDialog({ open, title, onClose, children, footer, bu
           <h2 id={titleId} className="text-lg font-semibold" style={adminText}>
             {title}
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="关闭"
-            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40"
-            style={{ background: 'var(--admin-bg-hover)', color: 'var(--admin-text-secondary)' }}>
-            <XMark size={18} />
-          </button>
+          {closeButton}
         </div>
 
         {children}

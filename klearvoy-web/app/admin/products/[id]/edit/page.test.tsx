@@ -116,7 +116,11 @@ afterEach(cleanup);
 async function openForm() {
   render(<AdminEditProduct />);
   await waitFor(() => expect(screen.getByRole('button', { name: '保存修改' })).toBeDefined());
-  await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 / })).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByRole('img', { name: /^图片 /, hidden: true })).toHaveLength(2));
+}
+
+function showImages() {
+  fireEvent.click(screen.getByRole('tab', { name: '图片' }));
 }
 
 describe('编辑产品：没有结构系列', () => {
@@ -201,6 +205,7 @@ describe('编辑产品：状态', () => {
 describe('编辑产品：已有 productImages、用户没改图', () => {
   it('提交的 imagePaths 是这些地址（封面在前），不写回旧列 imagePath', async () => {
     await openForm();
+    showImages();
     expect(screen.getByRole('img', { name: '图片 1' }).getAttribute('src')).toBe(COVER);
     expect(screen.getByRole('img', { name: '图片 2' }).getAttribute('src')).toBe(SIDE);
 
@@ -224,6 +229,7 @@ describe('编辑产品：已有 productImages、用户没改图', () => {
 
   it('表单里删光再保存，imagePaths 仍是空数组（清空语义保留）', async () => {
     await openForm();
+    showImages();
     // 图库按钮的可访问名是「删除第 N 张图片」（#146 补的 aria-label），
     // 不能再按可见文字「删除」精确匹配 —— 否则这条会长期假红。
     fireEvent.click(screen.getAllByRole('button', { name: /^删除第 \d+ 张图片$/ })[0]!);

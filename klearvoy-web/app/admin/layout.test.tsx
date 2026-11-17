@@ -79,7 +79,8 @@ describe('后台壳', () => {
     expect(text.indexOf('运营')).toBeLessThan(text.indexOf('用户'));
     expect(text.indexOf('用户')).toBeLessThan(text.indexOf('系统'));
     expect(text.indexOf('系统')).toBeLessThan(text.indexOf('字典'));
-    expect(screen.getByText('青砚')).toBeTruthy();
+    expect(screen.getAllByText('青砚').length).toBeGreaterThan(0);
+    expect(screen.getByText('Klearvoy 工作台')).toBeTruthy();
     expect(screen.getByRole('button', { name: '退出' })).toBeTruthy();
     expect(screen.queryByText('Menu')).toBeNull();
   });

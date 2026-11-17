@@ -436,6 +436,7 @@ export default function AdminUsers() {
           自助重置（邮件验证码）需要引入邮件服务与可发信域名，属业务决策，暂不做。 */}
       <AdminDialog
         open={resetTarget !== null}
+        placement="end"
         title="重置密码"
         busy={resetting}
         error={resetError}

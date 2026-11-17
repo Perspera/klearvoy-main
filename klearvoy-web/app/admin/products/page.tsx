@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { apiClient, type ProductResponse } from '@/lib/api';
 import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
@@ -12,7 +11,11 @@ import { useFocusTrap } from '@/lib/useFocusTrap';
 import { useFlashMessage } from '@/lib/useFlashMessage';
 import { useAdminNarrow } from '@/lib/useAdminNarrow';
 import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminBanner, AdminStatusChips } from '@/components/admin/AdminListChrome';
+import { ProductCreatePanel } from '@/app/admin/products/new/page';
+import { ProductEditPanel } from '@/app/admin/products/[id]/edit/page';
+import type { ProductFormHandle } from '@/components/admin/ProductForm';
 import { adminDangerText, adminErrorStyle } from '@/lib/admin-theme';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { ChevronEnd, ChevronStart, Copy, Download, MagnifyingGlass, Photo, Sliders, Trash, XMark } from '@/components/icons';
@@ -63,7 +66,6 @@ function isControlTarget(target: EventTarget | null): boolean {
 }
 
 export default function AdminProducts() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const narrow = useAdminNarrow();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -98,7 +100,13 @@ export default function AdminProducts() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [multiMode, setMultiMode] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchStatus, setBatchStatus] = useState<string | null>(null);
   const [showBatchConfirm, setShowBatchConfirm] = useState(false);
+  const editParam = searchParams.get('edit');
+  const [editor, setEditor] = useState<null | { mode: 'create' } | { mode: 'edit'; id: number }>(
+    editParam && /^\d+$/.test(editParam) ? { mode: 'edit', id: Number(editParam) } : null,
+  );
+  const formRef = useRef<ProductFormHandle>(null);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number; alt: string } | null>(null);
   // 排序：状态存的是白名单键（newest / code），字段名由 lib/products-query 解析。
   const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
@@ -219,7 +227,7 @@ export default function AdminProducts() {
 
   useEffect(() => {
     const flag = searchParams.get('created') === '1' ? '产品创建成功'
-      : searchParams.get('updated') === '1' ? '产品更新成功' : '';
+      : searchParams.get('updated') === '1' ? '产品已保存' : '';
     if (flag) showMsg(flag);
   }, [searchParams, showMsg]);
 
@@ -309,7 +317,50 @@ export default function AdminProducts() {
   };
 
   const openProduct = (id: number) => {
-    router.push(`/admin/products/${id}/edit`);
+    setEditor({ mode: 'edit', id });
+  };
+
+  const visibleIds = displayProducts.map(p => p.id).filter((id): id is number => id != null);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIds.has(id));
+  const someVisibleSelected = visibleIds.some(id => selectedIds.has(id));
+
+  const toggleVisible = () => {
+    const next = new Set(selectedIds);
+    if (allVisibleSelected) visibleIds.forEach(id => next.delete(id));
+    else visibleIds.forEach(id => next.add(id));
+    setSelectedIds(next);
+    setMultiMode(next.size > 0);
+  };
+
+  const handleBulkStatus = async (status: '正常' | '停产') => {
+    setBatchStatus(status);
+    setError('');
+    try {
+      const ids = Array.from(selectedIds);
+      let failed = 0;
+      for (const id of ids) {
+        const current = displayProducts.find(item => item.id === id);
+        let version = current?.version;
+        if (version == null) {
+          const loaded = await apiClient.getAdminProductById(id);
+          version = loaded.data?.version;
+        }
+        if (version == null) {
+          failed += 1;
+          continue;
+        }
+        const res = await apiClient.updateProduct(id, { status, version });
+        if (!res.success) failed += 1;
+      }
+      clearSelection();
+      refresh();
+      invalidateCatalogCache();
+      showMsg(failed > 0 ? `${ids.length - failed} 个已设为${status}，${failed} 个失败` : `已将 ${ids.length} 个产品设为${status}`);
+    } catch {
+      setError('批量更新状态失败');
+    } finally {
+      setBatchStatus(null);
+    }
   };
 
   const onRowClick = (event: React.MouseEvent, id: number) => {
@@ -421,7 +472,7 @@ export default function AdminProducts() {
       if (!res.success || !res.data) { setError(res.message || '复制失败'); return; }
       showMsg('产品复制成功');
       invalidateCatalogCache();
-      router.push(`/admin/products/${res.data.id}/edit`);
+      if (res.data.id != null) setEditor({ mode: 'edit', id: res.data.id });
     } catch { setError('复制失败'); }
   };
 
@@ -494,9 +545,12 @@ export default function AdminProducts() {
     }
     return (
       <div className="admin-row-actions">
-        <Link href={`/admin/products/${product.id}/edit`} className="admin-row-btn" aria-label="编辑">编辑</Link>
-        <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
-        <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" onClick={() => openProduct(product.id!)} className="admin-row-btn cursor-pointer" aria-label="编辑">编辑</button>
+        <span className="admin-row-more">
+          <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多" title="更多">⋯</button>
+          <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
+          <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        </span>
       </div>
     );
   };
@@ -559,7 +613,7 @@ export default function AdminProducts() {
 
   return (
     <div>
-      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {successMsg && <div className="admin-toast" role="status">{successMsg}</div>}
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
@@ -572,15 +626,16 @@ export default function AdminProducts() {
         ) : (
           <>
             <button type="button" onClick={openDeleted} className="admin-btn-ghost cursor-pointer text-sm">回收站</button>
-            <button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>
-            <Link href="/admin/products/new" className="admin-btn-primary text-sm">新增产品</Link>
+            <button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出</button>
+            <button type="button" onClick={() => setEditor({ mode: 'create' })} className="admin-btn-primary cursor-pointer text-sm">新增产品</button>
           </>
         )}
       />
 
-      <div className="admin-paper">
+      <div className={`admin-paper${selectedIds.size > 0 && !showDeleted ? ' is-bulk' : ''}`}>
         {!showDeleted && (
           <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
+            <div className="admin-toolbar-filters">
             <form className="contents" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
               <div className="admin-search">
                 <MagnifyingGlass size={16} />
@@ -614,6 +669,7 @@ export default function AdminProducts() {
                 },
               }))}
             />
+            </div>
           </div>
         )}
 
@@ -638,7 +694,6 @@ export default function AdminProducts() {
           <div className="admin-seg" role="group" aria-label="视图">
             <button type="button" className="hide-sm cursor-pointer" aria-pressed={!narrow && view === 'table'} onClick={() => setView('table')}>表格</button>
             <button type="button" className="cursor-pointer" aria-pressed={narrow || view === 'cards'} onClick={() => setView('cards')}>卡片</button>
-            {!showDeleted && <Link href="/admin/products/new">表单</Link>}
           </div>
           {!showDeleted && (
             <select
@@ -757,6 +812,17 @@ export default function AdminProducts() {
               <table>
                 <thead>
                   <tr>
+                    {!showDeleted && (
+                      <th className="admin-chk">
+                        <input
+                          type="checkbox"
+                          aria-label="全选本页"
+                          checked={allVisibleSelected}
+                          ref={(node) => { if (node) node.indeterminate = someVisibleSelected && !allVisibleSelected; }}
+                          onChange={toggleVisible}
+                        />
+                      </th>
+                    )}
                     <th><span className="sr-only">图片</span></th>
                     <th>编码</th>
                     <th>名称</th>
@@ -779,6 +845,16 @@ export default function AdminProducts() {
                         tabIndex={0}
                         {...rowProps(product.id!, selected)}
                       >
+                        {!showDeleted && (
+                          <td className="admin-chk" onClick={event => event.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`选择 ${title || product.companyCode || '产品'}`}
+                              checked={selected}
+                              onChange={() => toggleSelect(product.id!)}
+                            />
+                          </td>
+                        )}
                         <td>
                           {viewModel.cover
                             ? <img src={viewModel.cover} alt={title} className="admin-thumb cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
@@ -811,10 +887,20 @@ export default function AdminProducts() {
                 return (
                   <article
                     key={product.id}
-                    className={`admin-product-card${selected ? ' is-selected' : ''}`}
+                    className={`admin-product-card relative${selected ? ' is-selected' : ''}`}
                     tabIndex={0}
                     {...rowProps(product.id!, selected)}
                   >
+                    {!showDeleted && (
+                      <label className="absolute start-2 top-2 z-10" onClick={event => event.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`选择 ${title || product.companyCode || '产品'}`}
+                          checked={selected}
+                          onChange={() => toggleSelect(product.id!)}
+                        />
+                      </label>
+                    )}
                     <div className="admin-card-media">
                       {viewModel.cover
                         ? <img src={viewModel.cover} alt={title} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setImagePreview({ urls: viewModel.urls, index: 0, alt: title }); }} loading="lazy" />
@@ -861,19 +947,22 @@ export default function AdminProducts() {
             </div>
           )}
         </section>
+        {selectedIds.size > 0 && !showDeleted && (
+          <div className="admin-bulk is-show" role="region" aria-label="批量操作">
+            <span className="admin-bulk-count">已选 {selectedIds.size} 项</span>
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('正常')}>
+              {batchStatus === '正常' ? '上架中…' : '上架'}
+            </button>
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('停产')}>
+              {batchStatus === '停产' ? '下架中…' : '下架'}
+            </button>
+            <button type="button" className="admin-btn-danger cursor-pointer text-sm" aria-label="批量删除" disabled={batchDeleting} onClick={() => setShowBatchConfirm(true)}>
+              {batchDeleting ? '删除中...' : '删除'}
+            </button>
+            <button type="button" className="admin-icon-btn cursor-pointer" aria-label="取消选择" onClick={clearSelection}>×</button>
+          </div>
+        )}
       </div>
-
-      {selectedIds.size > 0 && !showDeleted && (
-        <div className="admin-bulk is-show" role="region" aria-label="批量操作">
-          <span className="count-txt">已选 {selectedIds.size}</span>
-          <span className="admin-bulk-sep" aria-hidden />
-          <button type="button" className="admin-btn-danger cursor-pointer" aria-label="批量删除" disabled={batchDeleting} onClick={() => setShowBatchConfirm(true)}>
-            <Trash size={14} />{batchDeleting ? '删除中...' : '删除'}
-          </button>
-          <span className="admin-bulk-sep" aria-hidden />
-          <button type="button" className="admin-btn-ghost cursor-pointer" aria-label="取消选择" onClick={clearSelection}><XMark size={14} /></button>
-        </div>
-      )}
 
       {showBatchConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(12,16,19,0.5)' }} onClick={() => setShowBatchConfirm(false)}>
@@ -934,6 +1023,31 @@ export default function AdminProducts() {
           {imagePreview.urls.length > 1 && <div className="absolute bottom-6 rounded-full bg-black/50 px-3 py-1.5 text-sm text-white">{imagePreview.index + 1} / {imagePreview.urls.length}</div>}
         </div>
       )}
+
+      <AdminDialog
+        open={editor !== null}
+        placement="end"
+        title={editor?.mode === 'create' ? '新增产品' : '编辑产品'}
+        onClose={() => {
+          if (formRef.current) formRef.current.requestClose();
+          else setEditor(null);
+        }}
+      >
+        {editor?.mode === 'create' ? (
+          <ProductCreatePanel
+            formRef={formRef}
+            onCancel={() => setEditor(null)}
+            onDone={() => { setEditor(null); refresh(); showMsg('产品已保存'); }}
+          />
+        ) : editor?.mode === 'edit' ? (
+          <ProductEditPanel
+            formRef={formRef}
+            productId={editor.id}
+            onCancel={() => setEditor(null)}
+            onDone={() => { setEditor(null); refresh(); showMsg('产品已保存'); }}
+          />
+        ) : null}
+      </AdminDialog>
     </div>
   );
 }

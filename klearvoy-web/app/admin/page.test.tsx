@@ -115,7 +115,7 @@ describe('管理仪表盘', () => {
     expect(metrics.textContent).not.toContain('本周');
 
     const product = screen.getByRole('link', { name: /阻尼铰链/ });
-    expect(product.getAttribute('href')).toBe('/admin/products/9/edit');
+    expect(product.getAttribute('href')).toBe('/admin/products?edit=9');
     expect(screen.getByRole('link', { name: '新增产品' }).getAttribute('href')).toBe('/admin/products/new');
     expect(screen.getByText('周宁')).toBeTruthy();
     expect(screen.getByText(/总数与近 6 个月新增均由服务端按月统计/)).toBeTruthy();

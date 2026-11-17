@@ -35,6 +35,11 @@ vi.mock('@/lib/api', () => {
   };
 });
 
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
 import AdminContacts from './page';
 
 const PENDING = {
@@ -128,7 +133,7 @@ describe('管理员回复长度', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('回复内容不能超过 2000 字');
     expect((screen.getByLabelText('管理员回复') as HTMLTextAreaElement).value).toBe('回'.repeat(2001));
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(screen.getByRole('button', { name: '发送回复' }));
     expect(updateContactMock).not.toHaveBeenCalled();
   });
 
@@ -138,7 +143,7 @@ describe('管理员回复长度', () => {
     fireEvent.change(box, { target: { value: '回'.repeat(2001) } });
 
     expect(screen.getByRole('alert').textContent).toBe('回复内容不能超过 2000 字');
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(screen.getByRole('button', { name: '发送回复' }));
     expect(updateContactMock).not.toHaveBeenCalled();
   });
 
@@ -149,7 +154,7 @@ describe('管理员回复长度', () => {
     fireEvent.change(box, { target: { value: reply } });
 
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(screen.getByRole('button', { name: '发送回复' }));
     await waitFor(() => expect(updateContactMock).toHaveBeenCalledWith(1, { status: 'COMPLETED', adminReply: reply }));
   });
 });
@@ -163,14 +168,14 @@ describe('联系弹窗里的保存和删除失败', () => {
     render(<AdminContacts />);
     await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: '查看' }));
-    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    fireEvent.click(await screen.findByRole('button', { name: '发送回复' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '联系详情' });
+    const dialog = await screen.findByRole('dialog', { name: '张三' });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('状态不能这样改');
     expect(dialog.contains(alert)).toBe(true);
     expect(screen.getAllByText('状态不能这样改')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '保存' })).toBeDefined();
+    expect(screen.getByRole('button', { name: '发送回复' })).toBeDefined();
   });
 
   it('保存请求抛错时，详情弹窗仍打开并显示更新失败', async () => {
@@ -179,9 +184,9 @@ describe('联系弹窗里的保存和删除失败', () => {
     render(<AdminContacts />);
     await waitFor(() => expect(screen.getByRole('button', { name: '查看' })).toBeDefined());
     fireEvent.click(screen.getByRole('button', { name: '查看' }));
-    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    fireEvent.click(await screen.findByRole('button', { name: '发送回复' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '联系详情' });
+    const dialog = await screen.findByRole('dialog', { name: '张三' });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('更新失败');
     expect(dialog.contains(alert)).toBe(true);

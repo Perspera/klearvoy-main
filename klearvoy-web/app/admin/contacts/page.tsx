@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { apiClient, ContactResponse } from '@/lib/api';
 import { useAdminFetch } from '@/lib/useAdminFetch';
 import { useFlashMessage } from '@/lib/useFlashMessage';
@@ -74,6 +75,7 @@ const CONTACT_TABS: { k: ContactTabKey; l: string }[] = [
 ];
 
 export default function AdminContacts() {
+  const searchParams = useSearchParams();
   const narrow = useAdminNarrow();
   const [view, setView] = useState<AdminListView>('table');
   const { message: successMsg, show: showMsg } = useFlashMessage();
@@ -82,12 +84,17 @@ export default function AdminContacts() {
   // KV-45：未保存关闭改用站内确认弹窗，不再用 window.confirm。
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all');
+  const initialStatus = searchParams.get('status');
+  const [filterStatus, setFilterStatus] = useState(
+    initialStatus === 'PENDING' || initialStatus === 'PROCESSING' || initialStatus === 'COMPLETED' ? initialStatus : 'all',
+  );
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkDelete, setBulkDelete] = useState(false);
   // 保存/删除失败写在当前弹窗里。页面横幅在整屏遮罩后面，焦点出不去。
   const [dialogError, setDialogError] = useState('');
   const closeDelete = () => {
@@ -135,34 +142,50 @@ export default function AdminContacts() {
     '获取联系统计失败',
   );
   const contacts = data?.contacts ?? [];
+  const openParam = searchParams.get('open');
+  const [handledOpen, setHandledOpen] = useState<string | null>(null);
+  if (openParam && openParam !== handledOpen) {
+    const found = contacts.find(item => String(item.id) === openParam);
+    if (found) {
+      setHandledOpen(openParam);
+      setDialogError('');
+      setSelected(found);
+      setReplyText(found.adminReply || '');
+      setShowModal(true);
+    }
+  }
   const totalPages = data?.totalPages ?? 0;
   const totalElements = data?.totalElements ?? 0;
   const statusCount = (key: ContactTabKey) => (key === 'all' ? statusCounts?.all : statusCounts?.[key]);
 
 
-  const openDetail = async (c: ContactResponse) => {
+  const openDetail = (c: ContactResponse) => {
     setDialogError('');
     setSelected(c);
     setReplyText(c.adminReply || '');
     replySnapshotRef.current = c.adminReply || '';
     statusSnapshotRef.current = c.status ?? STATUS_FALLBACK;
     setShowModal(true);
-    if (c.status !== 'PENDING') return;
-    try {
-      const res = await apiClient.updateContact(c.id, { status: 'PROCESSING' });
-      // 以服务端返回的最新对象为准。否则弹窗仍持有 PENDING 快照：用户不改状态下拉
-      // 直接点保存，会把刚自动置为 PROCESSING 的记录又退回 PENDING。
-      const updated = res.success ? res.data : undefined;
-      if (updated) {
-        setSelected(prev => (prev && prev.id === c.id ? updated : prev));
+  };
+  useEffect(() => {
+    if (!showModal || !selected || selected.status !== 'PENDING') return;
+    const id = selected.id;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiClient.updateContact(id, { status: 'PROCESSING' });
+        if (cancelled || !res.success || !res.data) return;
+        const updated = res.data;
+        setSelected(prev => (prev && prev.id === id ? updated : prev));
         // 自动置 PROCESSING 不是用户编辑：同步快照，否则"什么都没改"也会被当成脏值。
         replySnapshotRef.current = updated.adminReply || '';
         statusSnapshotRef.current = updated.status ?? STATUS_FALLBACK;
-      }
-      fetchContacts();
-      reloadCounts();
-    } catch { console.error('Failed to auto-update contact status:', c.id); }
-  };
+        fetchContacts();
+        reloadCounts();
+      } catch { console.error('Failed to auto-update contact status:', id); }
+    })();
+    return () => { cancelled = true; };
+  }, [showModal, selected, fetchContacts, reloadCounts]);
   const closeDetail = () => {
     if (saving) return;
     // 只有用户真的动过回复或状态才二次确认；自动置 PROCESSING 不算。
@@ -236,10 +259,64 @@ export default function AdminContacts() {
   const ss = { color: 'var(--admin-text-secondary)' };
   const sm = { color: 'var(--muted)' };
 
+  const visibleIds = contacts.map(c => c.id);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selectedIds.has(id));
+  const toggleVisible = () => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allVisibleSelected) visibleIds.forEach(id => next.delete(id));
+      else visibleIds.forEach(id => next.add(id));
+      return next;
+    });
+  };
+  const toggleOne = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const markSelectedDone = async () => {
+    const ids = Array.from(selectedIds);
+    setSaving(true);
+    try {
+      await Promise.all(ids.map(id => apiClient.updateContact(id, { status: 'COMPLETED' })));
+      setSelectedIds(new Set());
+      fetchContacts();
+      reloadCounts();
+      showMsg('已标为已处理');
+    } catch {
+      setError('批量更新失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const deleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    setDialogError('');
+    try {
+      for (const id of ids) {
+        const res = await apiClient.deleteContact(id);
+        if (!res.success) throw new Error(res.message || '删除失败');
+      }
+      setBulkDelete(false);
+      setSelectedIds(new Set());
+      fetchContacts();
+      reloadCounts();
+      showMsg('删除成功');
+    } catch {
+      setDialogError('删除失败');
+    }
+  };
+
   const renderActions = (c: ContactResponse) => (
-    <div className="flex items-center justify-end">
-      <button type="button" onClick={() => openDetail(c)} className="admin-btn-ghost cursor-pointer text-xs">查看</button>
-      <button type="button" onClick={() => { setDialogError(''); setDeleteTarget(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+    <div className="admin-row-actions">
+      <button type="button" onClick={() => openDetail(c)} className="admin-row-btn cursor-pointer">查看</button>
+      <span className="admin-row-more">
+        <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多">⋯</button>
+        <button type="button" onClick={() => { setDialogError(''); setDeleteTarget(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      </span>
     </div>
   );
 
@@ -256,7 +333,7 @@ export default function AdminContacts() {
         actions={<button type="button" onClick={handleExport} className="admin-btn-ghost cursor-pointer text-sm"><Download size={16} />导出 CSV</button>}
       />
 
-      <div className="admin-paper">
+      <div className={`admin-paper${selectedIds.size > 0 ? ' is-bulk' : ''}`}>
         <div className="admin-toolbar" role="toolbar" aria-label="联系工具条">
           <div className="admin-search">
             <MagnifyingGlass size={16} />
@@ -290,7 +367,10 @@ export default function AdminContacts() {
             <table>
               <thead>
                 <tr>
-                  {['姓名', '邮箱', '公司', '主题', '状态', '时间', '操作'].map(h => (
+                  <th className="admin-chk">
+                    <input type="checkbox" aria-label="全选本页" checked={allVisibleSelected} onChange={toggleVisible} />
+                  </th>
+                  {['公司', '主题', '状态', '时间', '操作'].map(h => (
                     <th key={h} className={h === '操作' ? 'text-end' : undefined}>{h}</th>
                   ))}
                 </tr>
@@ -312,9 +392,13 @@ export default function AdminContacts() {
                       }
                     }}
                   >
-                    <td><span className="block truncate font-semibold">{c.name}</span></td>
-                    <td>{c.email}</td>
-                    <td>{c.company || '-'}</td>
+                    <td className="admin-chk" onClick={event => event.stopPropagation()}>
+                      <input type="checkbox" aria-label={`选择 ${c.company || c.name || '询盘'}`} checked={selectedIds.has(c.id)} onChange={() => toggleOne(c.id)} />
+                    </td>
+                    <td>
+                      <span className="block truncate font-semibold">{c.company || c.name || '-'}</span>
+                      <span className="block truncate text-xs" style={sm}>{c.company ? (c.name || c.email) : (c.email || '')}</span>
+                    </td>
                     <td>{c.subject || '-'}</td>
                     <td><AdminPill tone={stTone(c.status)}>{stLabel(c.status)}</AdminPill></td>
                     <td style={sm}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('zh-CN') : '-'}</td>
@@ -358,31 +442,64 @@ export default function AdminContacts() {
         )}
 
         <AdminPager page={page} totalPages={totalPages} totalElements={totalElements} pageSize={PAGE_SIZE} onPage={setPage} />
+        {selectedIds.size > 0 && (
+          <div className="admin-bulk is-show" role="region" aria-label="批量操作">
+            <span className="admin-bulk-count">已选 {selectedIds.size} 项</span>
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={saving} onClick={markSelectedDone}>标为已处理</button>
+            <button type="button" className="admin-btn-danger cursor-pointer text-sm" onClick={() => setBulkDelete(true)}>删除</button>
+            <button type="button" className="admin-icon-btn cursor-pointer" aria-label="取消选择" onClick={() => setSelectedIds(new Set())}>×</button>
+          </div>
+        )}
       </div>
 
       {/* Modal */}
       {showModal && selected && !confirmDiscardOpen && (
         <AdminDialog
           open
-          title="联系详情"
+          placement="end"
+          title={selected.company || selected.name || '联系详情'}
           error={dialogError}
           onClose={closeDetail}
           busy={saving}
-          panelClassName="max-w-2xl"
           footer={<>
-            <button type="button" onClick={closeDetail} disabled={saving} className="admin-btn-ghost cursor-pointer text-sm disabled:opacity-50">取消</button>
-            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">{saving ? '保存中...' : '保存'}</button>
+            <span className="hint">回复会记在这条询盘上</span>
+            <button type="button" onClick={() => handleUpdate('COMPLETED')} disabled={saving} className="admin-btn-ghost cursor-pointer text-sm disabled:opacity-50">标为已处理</button>
+            <button type="button" onClick={() => handleUpdate(selected.status ?? STATUS_FALLBACK)} disabled={saving} className="admin-btn-primary cursor-pointer text-sm disabled:opacity-50">{saving ? '发送中...' : '发送回复'}</button>
           </>}>
-            <div className="mb-4 grid grid-cols-2 gap-3">{(['name','email','phone','company','subject'] as const).map(k => <div key={k}><label className="mb-0.5 block text-xs" style={sm}>{({name:'姓名',email:'邮箱',phone:'电话',company:'公司',subject:'主题'} as Record<string, string>)[k]}</label><p className="text-sm" style={{ color: 'var(--ink)' }}>{selected[k] || '-'}</p></div>)}<div><label className="mb-0.5 block text-xs" style={sm}>提交时间</label><p className="text-sm" style={ss}>{selected.createdAt ? new Date(selected.createdAt).toLocaleString('zh-CN') : '-'}</p></div></div>
-            <div className="mb-4"><label className="mb-1 block text-xs" style={sm}>留言内容</label><p className="rounded-2xl p-3 text-sm" style={{ background: 'var(--surface)', color: 'var(--slate)' }}>{selected.message}</p></div>
-            <div className="mb-4">
+            <div className="admin-inquiry">
+              <div className="row"><span className="k">状态</span><span><AdminPill tone={stTone(selected.status)}>{stLabel(selected.status)}</AdminPill></span></div>
+              <div className="row"><span className="k">联系人</span><span>{selected.name || '-'}</span></div>
+              <div className="row"><span className="k">邮箱</span><span>{selected.email || '-'}</span></div>
+              <div className="row"><span className="k">主题</span><span>{selected.subject || '-'}</span></div>
+              <div className="row">
+                <span className="k">改状态</span>
+                <select id="contact-status" aria-label="状态" value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm">
+                  <option value="PENDING">待处理</option>
+                  <option value="PROCESSING">处理中</option>
+                  <option value="COMPLETED">已完成</option>
+                </select>
+              </div>
+            </div>
+            <p className="admin-inquiry-body mt-4">{selected.message}</p>
+            <div className="mt-4">
               <label htmlFor="admin-reply" className="mb-1 block text-xs" style={sm}>管理员回复</label>
-              <textarea id="admin-reply" value={replyText} onChange={e => setReplyText(e.target.value)} rows={3} maxLength={REPLY_MAX} aria-invalid={replyTooLong || undefined} aria-describedby={replyTooLong ? 'admin-reply-error' : undefined} className="admin-input resize-none text-sm" />
+              <textarea id="admin-reply" value={replyText} onChange={e => setReplyText(e.target.value)} rows={4} maxLength={REPLY_MAX} placeholder="输入回复内容…" aria-invalid={replyTooLong || undefined} aria-describedby={replyTooLong ? 'admin-reply-error' : undefined} className="admin-input resize-none text-sm" />
               {replyTooLong && <p id="admin-reply-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>回复内容不能超过 2000 字</p>}
             </div>
-            <div className="mb-4"><label htmlFor="contact-status" className="mb-1 block text-xs" style={sm}>状态</label><select id="contact-status" value={selected.status ?? STATUS_FALLBACK} onChange={e => setSelected({ ...selected, status: e.target.value })} className="admin-input cursor-pointer text-sm"><option value="PENDING">待处理</option><option value="PROCESSING">处理中</option><option value="COMPLETED">已完成</option></select></div>
         </AdminDialog>
       )}
+
+      <AdminDialog
+        open={bulkDelete}
+        title="删除询盘"
+        error={dialogError}
+        onClose={() => { setBulkDelete(false); setDialogError(''); }}
+        footer={<>
+          <button type="button" onClick={() => setBulkDelete(false)} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={deleteSelected} className="admin-btn-danger cursor-pointer">确认删除</button>
+        </>}>
+        <p className="text-sm" style={ss}>确定删除已选的 {selectedIds.size} 条询盘？删除后无法恢复。</p>
+      </AdminDialog>
 
       <AdminDialog
         open={deleteTarget !== null}

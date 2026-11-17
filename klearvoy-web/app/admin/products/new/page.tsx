@@ -1,17 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { invalidateCatalogCache } from '@/lib/catalog';
 import { useAuth } from '@/lib/auth';
 import { toPayload } from '@/lib/product-form-mapping';
-import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
-import { AdminPageHead } from '@/components/admin/AdminPageHead';
+import ProductForm, { ProductFormData, type ProductFormHandle } from '@/components/admin/ProductForm';
+import AdminDialog from '@/components/admin/AdminDialog';
 import { adminErrorStyle } from '@/lib/admin-theme';
 
-export default function AdminAddProduct() {
-  const router = useRouter();
+export function ProductCreatePanel({
+  onDone,
+  onCancel,
+  formRef,
+}: {
+  onDone: () => void;
+  onCancel: () => void;
+  formRef?: Ref<ProductFormHandle>;
+}) {
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +69,7 @@ export default function AdminAddProduct() {
       const response = await apiClient.createProduct(payload);
       if (response.success) {
         invalidateCatalogCache();
-        router.push('/admin/products?created=1');
+        onDone();
       }
     } finally {
       setIsSubmitting(false);
@@ -71,24 +78,31 @@ export default function AdminAddProduct() {
 
   return (
     <div>
-      <AdminPageHead
-        eyebrow="产品"
-        title="新建产品"
-        meta="填写编码、系列和译文后保存。取消会回到上一页。"
-        actions={(
-          <button type="button" onClick={() => router.push('/admin/products')} className="admin-btn-ghost cursor-pointer text-sm">
-            返回列表
-          </button>
-        )}
-      />
-
+      <p className="mb-3 text-xs" style={{ color: 'var(--muted)' }}>填写基本信息后保存。创建后会出现在产品列表中。</p>
       {error && <div className="mb-3 rounded-2xl p-3 text-sm" style={adminErrorStyle}>{error}</div>}
 
       <ProductForm
         onSubmit={handleSubmit}
         isSubmitting={isSubmitting}
-        submitLabel="添加产品"
+        submitLabel="保存"
+        onCancel={onCancel}
+        ref={formRef}
       />
     </div>
+  );
+}
+
+export default function AdminAddProduct() {
+  const router = useRouter();
+  const formRef = useRef<ProductFormHandle>(null);
+  const close = () => router.push('/admin/products');
+  const requestClose = () => {
+    if (formRef.current) formRef.current.requestClose();
+    else close();
+  };
+  return (
+    <AdminDialog open placement="end" title="新增产品" onClose={requestClose}>
+      <ProductCreatePanel onDone={() => router.push('/admin/products?created=1')} onCancel={close} formRef={formRef} />
+    </AdminDialog>
   );
 }

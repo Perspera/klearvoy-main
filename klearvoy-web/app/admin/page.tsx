@@ -61,7 +61,7 @@ export default function AdminDashboard() {
           label: translationEntry(p.translations, 'zh')?.name || translationEntry(p.translations, 'en')?.name || p.companyCode || '未命名',
           detail: `${translationEntry(p.seriesTranslations, 'zh')?.name || ''}  ${p.material || ''}`.trim(),
           time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
-          href: `/admin/products/${p.id}/edit`,
+          href: `/admin/products?edit=${p.id}`,
         }));
         const recentContacts: FeedItem[] = (contactsRes.success ? contactsRes.data?.content ?? [] : []).map(x => ({
           label: x.name || x.email || '-',
@@ -74,7 +74,7 @@ export default function AdminDashboard() {
           label: x.name || x.email || '-',
           detail: x.company || x.subject || '待回复',
           time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
-          href: '/admin/contacts',
+          href: x.id ? `/admin/contacts?open=${x.id}` : '/admin/contacts',
           pending: true,
         }));
 
@@ -159,18 +159,44 @@ export default function AdminDashboard() {
 
       <div className="admin-metrics" aria-label="概览指标">
         {cards.map(card => (
-          <div key={card.key} className="admin-metric is-static">
+          <Link
+            key={card.key}
+            href={card.key === 'products' ? '/admin/products' : card.key === 'pending' ? '/admin/contacts?status=PENDING' : card.key === 'users' ? '/admin/users' : '/admin/dict'}
+            className="admin-metric is-static is-link"
+          >
             <p className="admin-metric-k">{card.label}</p>
             <p className="admin-metric-v">{card.value}</p>
             {card.delta ? <p className={`admin-metric-d is-${card.delta.tone}`}>{card.delta.text}</p> : null}
-          </div>
+          </Link>
         ))}
       </div>
 
       <div className="admin-split">
         <section className="admin-card">
           <div className="admin-card-head">
-            <h2>最近动态</h2>
+            <h2>待处理询盘</h2>
+            <Link href="/admin/contacts">去联系</Link>
+          </div>
+          {pending.length === 0 ? (
+            <AdminEmpty title="没有待处理的询盘" />
+          ) : (
+            <ul className="admin-todo">
+              {pending.map((item, index) => (
+                <li key={`${item.label}-${index}`}>
+                  <Link href={item.href}>
+                    <strong>{item.label}</strong>
+                    <span className="sub">{item.detail}</span>
+                  </Link>
+                  <span className="admin-pill is-draft">待处理</span>
+                  <time>{item.time}</time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="admin-card">
+          <div className="admin-card-head">
+            <h2>最近内容</h2>
             <Link href="/admin/logs">全部日志</Link>
           </div>
           {recent.length === 0 ? (
@@ -190,31 +216,10 @@ export default function AdminDashboard() {
             </ul>
           )}
         </section>
-        <section className="admin-card">
-          <div className="admin-card-head">
-            <h2>待处理</h2>
-            <Link href="/admin/contacts">去联系</Link>
-          </div>
-          {pending.length === 0 ? (
-            <AdminEmpty title="没有待处理的询盘" />
-          ) : (
-            <ul className="admin-todo">
-              {pending.map((item, index) => (
-                <li key={`${item.label}-${index}`}>
-                  <Link href={item.href}>
-                    <strong>{item.label}</strong>
-                    <span className="sub">{item.detail}</span>
-                  </Link>
-                  <span className="admin-pill is-draft">待处理</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
 
       {trend.length > 0 && (
-        <section className="admin-card admin-trend mt-4" aria-label="近 6 个月趋势">
+        <section className="admin-card admin-trend" aria-label="近 6 个月趋势">
           <div className="admin-card-head">
             <h2>近 6 个月趋势</h2>
           </div>

@@ -6,11 +6,14 @@ import { useAuth } from '@/lib/auth';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import AdminRoute from '@/components/AdminRoute';
 import AdminSidebar from '@/components/admin/Sidebar';
+import AdminCommandPalette from '@/components/admin/AdminCommandPalette';
 import { Menu, XMark } from '@/components/icons';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchSession, setSearchSession] = useState(0);
   const logoutDialogRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuth();
@@ -100,6 +103,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             userName={user?.name}
             roleLabel={roleLabel}
             onLogout={() => setConfirmLogout(true)}
+            onOpenSearch={() => { setSearchSession(session => session + 1); setSearchOpen(true); }}
           />
         </div>
 
@@ -129,6 +133,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 userName={user?.name}
                 roleLabel={roleLabel}
                 onLogout={() => { setSidebarOpen(false); setConfirmLogout(true); }}
+                onOpenSearch={() => { setSidebarOpen(false); setSearchSession(session => session + 1); setSearchOpen(true); }}
               />
             </div>
           </>
@@ -149,9 +154,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <span className="font-display text-sm font-semibold" style={{ color: 'var(--ink)' }}>工作台</span>
           </header>
 
-          <main id="admin-main" tabIndex={-1} className="w-full max-w-7xl flex-1 animate-pageEnter p-shell lg:p-shell-lg">
+          <main id="admin-main" tabIndex={-1} className="admin-workspace w-full flex-1 p-shell lg:p-shell-lg">
             {children}
           </main>
+          <AdminCommandPalette
+            key={searchSession}
+            open={searchOpen}
+            onOpen={() => { setSearchSession(session => session + 1); setSearchOpen(true); }}
+            onClose={() => setSearchOpen(false)}
+          />
         </div>
 
         {/* Logout confirm modal. 纸面与主/次按钮跟产品表单、设置页同一套；

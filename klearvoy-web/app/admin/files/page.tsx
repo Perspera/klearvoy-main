@@ -209,11 +209,13 @@ export default function AdminFiles() {
   const sm = { color: 'var(--muted)' };
 
   const fileActions = (f: FileResponse) => (
-    <div className="flex items-center justify-end">
-      <button type="button" onClick={() => handleDownload(f)} className="admin-btn-ghost cursor-pointer text-xs" title={f.sensitive ? '获取限时下载链接' : '下载'}>
+    <div className="admin-row-actions">
+      <button type="button" onClick={() => handleDownload(f)} className="admin-row-btn cursor-pointer" title={f.sensitive ? '获取限时下载链接' : '下载'}>
         {f.sensitive ? '获取链接' : '下载'}
       </button>
-      <button type="button" onClick={() => openDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <span className="admin-row-more">
+        <button type="button" onClick={() => openDelete(f)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      </span>
     </div>
   );
 

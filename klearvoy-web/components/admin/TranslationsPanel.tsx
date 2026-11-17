@@ -42,7 +42,7 @@ const PROTECTED_LANGS: readonly string[] = ['zh', 'en'];
 function inputStyle(hasError: boolean): React.CSSProperties {
   return {
     background: 'var(--admin-bg)',
-    border: `1px solid ${hasError ? 'rgba(239,68,68,0.6)' : 'var(--admin-border)'}`,
+    border: `1px solid ${hasError ? 'var(--danger)' : 'var(--admin-border)'}`,
     color: 'var(--admin-text)',
   };
 }
@@ -56,7 +56,7 @@ function ReviewBadge({ hasRow, reviewStatus }: { hasRow: boolean; reviewStatus: 
   };
   if (hasRow && reviewStatus === 'draft') {
     label = '草稿';
-    style = { background: 'rgba(245,158,11,0.12)', color: '#b45309' };
+    style = { background: 'var(--warning-soft)', color: 'var(--warning)' };
   } else if (hasRow) {
     label = '已校对';
     style = { background: 'var(--admin-green-bg)', color: 'var(--admin-green)' };
@@ -200,7 +200,7 @@ export default function TranslationsPanel({
                         />
                       )}
                       {error && (
-                        <p className="mt-1 text-xs" style={{ color: '#b91c1c' }}>
+                        <p className="mt-1 text-xs" style={{ color: 'var(--danger)' }}>
                           {error}
                         </p>
                       )}
@@ -210,7 +210,7 @@ export default function TranslationsPanel({
               </div>
 
               {willDelete && (
-                <p className="mt-2 text-xs" style={{ color: '#b45309' }}>
+                <p className="mt-2 text-xs" style={{ color: 'var(--warning)' }}>
                   保存后将删除该语言的译文
                 </p>
               )}

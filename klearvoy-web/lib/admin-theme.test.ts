@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { adminErrorStyle, adminSuccessStyle } from './admin-theme';
+import { PROJECT_ROOT } from './sourceScan';
 
 /**
  * 后台反馈条的对比度守卫。
@@ -78,8 +81,36 @@ describe('后台反馈条对比度（浅色后台）', () => {
     expect(feedbackContrast({ background: 'rgba(239,68,68,0.1)', color: '#fca5a5' })).toBeLessThan(2);
     expect(feedbackContrast({ background: 'rgba(16,185,129,0.1)', color: '#6ee7b7' })).toBeLessThan(2);
     // 合成函数本身也要可信：不合成的话 rgba 背景会被当成黑色，数字完全不同。
-    expect(contrast('#B42318', '#FEE4E2')).toBeGreaterThan(5);
-    expect(adminErrorStyle.color).toBe('#B42318');
-    expect(adminSuccessStyle.color).toBe('#067647');
+    expect(contrast('#C63B32', '#FDECEC')).toBeGreaterThanOrEqual(4.5);
+    expect(contrast('#1B7A4A', '#E5F7EC')).toBeGreaterThanOrEqual(4.5);
+    expect(adminErrorStyle.color).toBe('#C63B32');
+    expect(adminSuccessStyle.color).toBe('#1B7A4A');
+  });
+});
+
+describe('后台浅色工作台不回退深色 Ink', () => {
+  const css = readFileSync(join(PROJECT_ROOT, 'app/globals.css'), 'utf8');
+  const admin = css.slice(css.indexOf('后台浅色工作台'));
+
+  it('样卡色写在 .admin-dark 上，前台 :root 的 Ink 主按钮还在', () => {
+    expect(admin).toContain('--surface: #F3F6F4');
+    expect(admin).toContain('--admin-sidebar: #F8FBFA');
+    expect(admin).toContain('--accent: #2F8A76');
+    expect(admin).toContain('--ink: #24302C');
+    expect(css).toMatch(/\.btn-primary\s*\{[^}]*background:\s*var\(--ink\)/);
+    expect(css).toMatch(/--ink:\s*#12161A/);
+  });
+
+  it('侧栏、主按钮、筛选和分页选中不再用 Ink 填充', () => {
+    expect(admin).toMatch(/\.admin-sidebar\s*\{[^}]*background:\s*var\(--admin-sidebar\)/);
+    expect(admin).toMatch(/\.admin-btn-primary\s*\{[^}]*background:\s*var\(--accent\)/);
+    expect(admin).toMatch(/\.admin-seg button\[aria-pressed="true"\][\s\S]*?background:\s*var\(--accent-soft\)/);
+    expect(admin).toMatch(/\.admin-pager button\[aria-current="page"\]\s*\{[^}]*background:\s*var\(--accent\)/);
+    expect(admin).not.toMatch(/#12161a/i);
+  });
+
+  it('登录左栏是浅青雾面', () => {
+    expect(admin).toContain('linear-gradient(165deg, #F7FBFA 0%, #EAF5F1 58%, #DCEFE9 100%)');
+    expect(admin).not.toContain('#1c2a27');
   });
 });

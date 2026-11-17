@@ -83,6 +83,7 @@ afterEach(cleanup);
 describe('产品表单：必填材质下拉并进公开多选', () => {
   it('打开时只有下拉 code、多选为空，对应芯片已经选中', () => {
     render(<ProductForm initialData={readyForm({ material: 'zinc', materialCodes: [] })} onSubmit={vi.fn()} />);
+    fireEvent.click(screen.getByRole('tab', { name: '规格' }));
     expect(materialSelect().value).toBe('zinc');
     expect(screen.getByRole('button', { name: '锌合金 (zinc)', pressed: true })).toBeDefined();
   });
@@ -92,6 +93,7 @@ describe('产品表单：必填材质下拉并进公开多选', () => {
     render(<ProductForm initialData={readyForm()} onSubmit={onSubmit} />);
 
     fireEvent.change(materialSelect(), { target: { value: 'zinc' } });
+    fireEvent.click(screen.getByRole('tab', { name: '规格' }));
 
     expect(materialSelect().value).toBe('zinc');
     expect(screen.getByRole('button', { name: '锌合金 (zinc)', pressed: true })).toBeDefined();
@@ -110,6 +112,7 @@ describe('产品表单：必填材质下拉并进公开多选', () => {
     render(<ProductForm initialData={readyForm()} onSubmit={onSubmit} />);
 
     fireEvent.change(materialSelect(), { target: { value: 'zinc' } });
+    fireEvent.click(screen.getByRole('tab', { name: '规格' }));
     fireEvent.click(screen.getByRole('button', { name: '钢 (steel)' }));
 
     expect(materialSelect().value).toBe('zinc');

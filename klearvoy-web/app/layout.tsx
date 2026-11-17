@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
-import { Inter, Noto_Sans_SC, Sora } from 'next/font/google';
+import { Inter, Noto_Sans_SC, Plus_Jakarta_Sans, Sora } from 'next/font/google';
 import './globals.css';
 import { Providers } from '../components/Providers';
 import { loadLocale } from '../i18n/loadLocale';
@@ -34,6 +34,16 @@ const notoSansSC = Noto_Sans_SC({
 const inter = Inter({
   subsets: ['latin', 'latin-ext', 'cyrillic'],
   variable: '--font-inter',
+  display: 'swap',
+  preload: false,
+});
+
+// 只给后台工作台用。前台展示仍走 Sora，这里不改 --font-display / --font-body。
+// preload 关掉，公开页不引用这个家族，就不会抢首屏下载。
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin', 'latin-ext'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-jakarta',
   display: 'swap',
   preload: false,
 });
@@ -170,7 +180,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     // dir 属性（OP-29）：ar/he 用户此前看到的是 LTR 布局下的 RTL 文字。
     // SSR 按 cookie 输出，客户端切换由 Providers 的 languageChanged 监听同步。
-    <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={`${sora.variable} ${notoSansSC.variable} ${inter.variable}`} suppressHydrationWarning>
+    <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={`${sora.variable} ${notoSansSC.variable} ${inter.variable} ${jakarta.variable}`} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
         {/* OP-39：GA 注入改由 CookieConsent 同意门控（此前页面加载即注入、无同意机制） */}

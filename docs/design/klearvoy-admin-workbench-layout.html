@@ -1,0 +1,3480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Klearvoy · 现代工作台 · 后台布局与交互样卡</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #F3F6F4;
+    --sidebar: #F8FBFA;
+    --sidebar-border: #E3EBE6;
+    --surface: #FFFFFF;
+    --surface-muted: #F0F5F2;
+    --text: #24302C;
+    --text-2: #55635E;
+    --muted: #7A8A85;
+    --border: #E1EAE5;
+    --border-soft: #EDF3F0;
+    --accent: #2F8A76;
+    --accent-hover: #267566;
+    --accent-soft: #E6F4F0;
+    --accent-ink: #1F5F52;
+    --danger: #C63B32;
+    --danger-soft: #FDECEC;
+    --success: #1B7A4A;
+    --success-soft: #E5F7EC;
+    --warning: #B86A00;
+    --warning-soft: #FFF4D6;
+    --shadow-sm: 0 1px 2px rgba(36, 48, 44, 0.04);
+    --shadow-md: 0 8px 24px rgba(36, 48, 44, 0.06);
+    --shadow-lg: 0 18px 48px rgba(36, 48, 44, 0.08);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+    --font-display: "Plus Jakarta Sans", "Noto Sans SC", system-ui, sans-serif;
+    --font-body: "Noto Sans SC", "Plus Jakarta Sans", system-ui, sans-serif;
+    --side-width: 224px;
+    --overlay: rgba(36, 48, 44, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    color: var(--text);
+    background: var(--bg);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font: inherit; }
+  a { color: inherit; text-decoration: none; }
+  img { max-width: 100%; display: block; }
+
+  /* Studio chrome */
+  .studio { min-height: 100vh; }
+  .studio-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(255,255,255,0.9);
+    backdrop-filter: blur(14px);
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+  }
+  .studio-bar-inner { max-width: 1440px; margin: 0 auto; padding: 12px 20px 0; }
+  .studio-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .studio-brand { display: flex; align-items: center; gap: 12px; }
+  .studio-brand .mark,
+  .side-brand .mark,
+  .login-mark {
+    width: 28px; height: 28px; border-radius: 9px; flex: none;
+    background: linear-gradient(135deg, #4AA790, var(--accent));
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28);
+  }
+  .studio-brand h1 {
+    margin: 0; font-family: var(--font-display);
+    font-size: 14px; font-weight: 600;
+  }
+  .studio-brand p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+  .studio-note-toggle {
+    appearance: none; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-2);
+    border-radius: var(--radius-pill); padding: 6px 14px;
+    font-family: var(--font-display); font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .studio-note-toggle:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .studio-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .studio-tabs::-webkit-scrollbar { display: none; }
+  .studio-tab {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    padding: 10px 16px 12px; font-family: var(--font-display);
+    font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    border-bottom: 2px solid transparent;
+  }
+  .studio-tab:hover { color: var(--text); }
+  .studio-tab.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+  .studio-notes {
+    display: none; max-width: 1440px; margin: 0 auto; padding: 16px 20px 20px;
+    background: var(--surface); color: var(--text-2); font-size: 13px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .studio-notes.open { display: block; }
+  .studio-notes strong { color: var(--text); }
+  .studio-notes ul { margin: 8px 0 0; padding-left: 18px; }
+  .studio-notes li { margin: 4px 0; }
+  .studio-notes li ul { margin: 4px 0 6px; padding-left: 18px; }
+  .studio-notes code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; background: var(--surface-muted);
+    border-radius: 4px; padding: 0 4px;
+  }
+  .token-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .token-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 10px; border-radius: var(--radius-pill);
+    background: var(--surface-muted); border: 1px solid var(--border);
+    font-family: var(--font-display); font-size: 11px; color: var(--text-2);
+  }
+  .token-chip i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid rgba(36,48,44,0.08); }
+
+  .studio-stage { max-width: 1440px; margin: 0 auto; padding: 24px 20px 48px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .preview-frame {
+    background: #fff; border-radius: 16px; overflow: hidden;
+    box-shadow: var(--shadow-lg); border: 1px solid var(--border);
+  }
+  .preview-label {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 10px 16px; background: var(--surface);
+    border-bottom: 1px solid var(--border-soft);
+    font-family: var(--font-display); font-size: 12px; color: var(--muted);
+  }
+  .preview-label strong { color: var(--text); font-weight: 600; }
+  .preview-label .url {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; color: var(--text-2); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; border-radius: 10px; height: 36px;
+    font-family: var(--font-display); font-size: 13px; font-weight: 600;
+    border: 1px solid transparent; cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-ghost {
+    background: #fff; color: var(--text); border-color: var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .btn-danger-soft { background: var(--danger-soft); color: var(--danger); }
+  .btn-danger-soft:hover { background: #F8D4D2; }
+  .btn-block { width: 100%; padding: 12px 16px; height: 44px; }
+  .btn-sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .icon-btn {
+    appearance: none; border: 1px solid var(--border); background: #fff;
+    border-radius: 7px; padding: 0 7px; height: 26px; font-size: 11px;
+    color: var(--text-2); cursor: pointer; font-family: var(--font-display);
+    font-weight: 500; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .icon-btn.ghost {
+    border-color: transparent; background: transparent; color: var(--muted);
+    width: 28px; height: 28px; font-size: 16px; line-height: 1;
+  }
+  .icon-btn.ghost:hover { background: var(--surface-muted); color: var(--text); border-color: transparent; }
+
+  /* Login — approved light celadon-mist left + white form right */
+  .login-split { display: grid; grid-template-columns: 1.05fr 1fr; min-height: 680px; }
+  @media (max-width: 800px) {
+    .login-split { grid-template-columns: 1fr; }
+    .login-brand { min-height: 220px; }
+  }
+  .login-brand {
+    background:
+      radial-gradient(900px 420px at 10% 0%, rgba(47,138,118,0.10), transparent 60%),
+      radial-gradient(600px 380px at 90% 100%, rgba(74,167,144,0.16), transparent 55%),
+      linear-gradient(165deg, #F7FBFA 0%, #EAF5F1 58%, #DCEFE9 100%);
+    color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+    padding: 48px 44px; position: relative; overflow: hidden;
+  }
+  .login-brand::before,
+  .login-brand::after {
+    content: ""; position: absolute; border-radius: 50%;
+    border: 1px solid rgba(47,138,118,0.16); pointer-events: none;
+  }
+  .login-brand::before { width: 320px; height: 320px; right: -80px; top: -60px; }
+  .login-brand::after { width: 220px; height: 220px; left: -40px; bottom: -40px; background: rgba(47,138,118,0.05); }
+  .login-brand-inner { max-width: 380px; position: relative; }
+  .login-mark { width: 40px; height: 40px; border-radius: 12px; margin-bottom: 24px; }
+  .login-brand .eyebrow {
+    font-family: var(--font-display); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.16em; color: var(--accent); margin-bottom: 10px;
+  }
+  .login-brand h3 {
+    margin: 0; font-family: var(--font-display);
+    font-size: 34px; font-weight: 700; letter-spacing: 0.04em; color: var(--text);
+  }
+  .login-brand .cn {
+    margin: 4px 0 12px; font-size: 15px; font-weight: 600; color: var(--accent-ink);
+    letter-spacing: 0.18em;
+  }
+  .login-brand p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.7; }
+  .login-form-pane {
+    background: #fff; padding: 48px 56px; display: flex;
+    flex-direction: column; justify-content: center;
+    border-left: 1px solid var(--border-soft);
+  }
+  .login-form-pane h2 {
+    margin: 0 0 6px; font-family: var(--font-display);
+    font-size: 24px; font-weight: 600;
+  }
+  .login-form-pane .sub { margin: 0 0 24px; color: var(--muted); font-size: 13px; }
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block; margin-bottom: 5px; font-size: 12px;
+    color: var(--text-2); font-weight: 500;
+  }
+  .field .hint { margin: 5px 0 0; font-size: 12px; color: var(--muted); }
+  .field.error label { color: var(--danger); }
+  .field-control {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 12px; background: #fff;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field-control:focus-within,
+  .field-control.is-focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(47,138,118,0.16);
+  }
+  .field.error .field-control {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(198,59,50,0.12);
+  }
+  .field-control input, .field-control textarea, .field-control select {
+    border: 0; outline: 0; width: 100%; background: transparent; color: var(--text);
+  }
+  .field-control input::placeholder,
+  .field-control textarea::placeholder { color: var(--muted); }
+  .field-control textarea { resize: vertical; min-height: 68px; line-height: 1.55; }
+  .login-foot { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+  .login-foot a { color: var(--accent-ink); text-decoration: underline; }
+
+  /* Admin shell */
+  .admin-shell {
+    display: grid; grid-template-columns: var(--side-width) 1fr;
+    height: 880px; min-height: 800px; background: var(--bg);
+    position: relative; overflow: hidden;
+  }
+  @media (max-width: 800px) {
+    .admin-shell { grid-template-columns: 1fr; height: auto; min-height: 800px; }
+    .admin-side { display: none; }
+    .drawer { width: 100% !important; max-width: 100%; }
+  }
+  .admin-side {
+    background: var(--sidebar);
+    color: var(--text-2);
+    padding: 16px 10px 12px;
+    display: flex; flex-direction: column;
+    border-right: 1px solid var(--sidebar-border);
+    min-height: 0;
+  }
+  .side-brand {
+    display: flex; align-items: center; gap: 10px;
+    padding: 4px 10px 16px;
+  }
+  .side-brand strong {
+    display: block; color: var(--text); font-family: var(--font-display);
+    font-size: 14px; font-weight: 700; letter-spacing: 0.02em;
+  }
+  .side-brand span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .side-label {
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--muted); padding: 12px 12px 4px; font-family: var(--font-display);
+  }
+  .admin-nav { list-style: none; margin: 0; padding: 0; }
+  .admin-nav a {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 10px; border-radius: 7px;
+    font-family: var(--font-display); font-size: 13px; font-weight: 500;
+    color: var(--text-2); margin-bottom: 1px;
+  }
+  .admin-nav a:hover { background: #fff; color: var(--text); }
+  .admin-nav a.active {
+    position: relative;
+    background: var(--accent-soft); color: var(--accent-ink);
+    border-radius: 0 7px 7px 0;
+    font-weight: 600;
+  }
+  .admin-nav a.active::before {
+    content: "";
+    position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: var(--accent); border-radius: 0;
+  }
+  .side-foot {
+    margin-top: auto; padding: 12px 8px 4px;
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .avatar {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    background: var(--accent-soft); color: var(--accent-ink);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-size: 11px; font-weight: 600;
+  }
+  .side-foot .who { flex: 1; min-width: 0; }
+  .side-foot .who strong { display: block; color: var(--text); font-size: 12px; font-weight: 600; }
+  .side-foot .who span { display: block; font-size: 11px; color: var(--muted); }
+  .side-foot button {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    font-size: 11px; cursor: pointer; font-family: var(--font-display);
+  }
+  .side-foot button:hover { color: var(--accent-ink); }
+
+  .admin-main {
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    overflow: hidden; position: relative;
+  }
+  .page-head {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+    padding: 14px 20px 12px;
+    background: var(--bg);
+  }
+  .page-head h2 {
+    margin: 0; font-family: var(--font-display);
+    font-size: 16px; font-weight: 600; letter-spacing: -0.01em;
+    display: flex; align-items: baseline; gap: 8px;
+  }
+  .page-head .count-meta { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .page-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .admin-card {
+    background: #fff; border: 1px solid var(--border-soft);
+    border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);
+  }
+  .list-workspace {
+    flex: 1; min-height: 0;
+    display: flex; flex-direction: column;
+    margin: 0 16px 14px;
+    background: #fff; border: 1px solid var(--border-soft);
+    border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);
+  }
+
+  /* Sticky filter / bulk bar */
+  .admin-toolbar {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border-soft);
+    background: #fff; z-index: 3; flex-wrap: wrap; min-height: 48px;
+  }
+  .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bulk-count { font-size: 12px; color: var(--accent-ink); font-weight: 600; }
+  .bulk-count strong { font-family: var(--font-display); }
+  .search-input {
+    display: flex; align-items: center; gap: 8px; width: 200px;
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 5px 10px; background: #fff; height: 30px;
+  }
+  .search-input:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(47,138,118,0.16);
+  }
+  .search-input input { border: 0; outline: 0; width: 100%; background: transparent; font-size: 12px; }
+  .search-input input::placeholder { color: var(--muted); }
+  .chip-btn {
+    appearance: none; border: 1px solid var(--border); background: #fff;
+    border-radius: var(--radius-pill); padding: 0 10px; height: 26px; font-size: 12px;
+    font-family: var(--font-display); font-weight: 500; color: var(--text-2); cursor: pointer;
+    display: inline-flex; align-items: center;
+  }
+  .chip-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .chip-btn.active { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+  .select-sm {
+    appearance: none; border: 1px solid var(--border); background: #fff;
+    border-radius: 8px; padding: 0 24px 0 10px; height: 30px;
+    font-size: 12px; color: var(--text-2); cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='%237A8A85' d='M1 1l4 4 4-4'/></svg>");
+    background-repeat: no-repeat; background-position: right 8px center;
+  }
+  .select-sm:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47,138,118,0.16); }
+  .count-meta { font-size: 12px; color: var(--muted); padding-left: 4px; white-space: nowrap; }
+
+  /* Dense table */
+  .table-scroll { flex: 1; min-height: 0; overflow: auto; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th {
+    text-align: left; padding: 7px 12px; background: var(--surface-muted);
+    color: var(--muted); font-family: var(--font-display); font-size: 11px;
+    font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border-soft);
+    position: sticky; top: 0; z-index: 1;
+  }
+  table.data th.chk, table.data td.chk { width: 36px; padding-left: 12px; padding-right: 0; }
+  table.data td {
+    padding: 7px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle;
+    height: 44px;
+  }
+  table.data tbody tr { cursor: pointer; }
+  table.data tbody tr:hover td { background: #F8FBFA; }
+  table.data tbody tr.is-selected td { background: var(--accent-soft); }
+  .sku { font-family: var(--font-display); font-weight: 600; font-size: 12px; color: var(--text); }
+  .thumb-sm {
+    width: 32px; height: 32px; border-radius: 7px; flex: none;
+    background: var(--surface-muted) center/cover; border: 1px solid var(--border-soft);
+  }
+  .name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .name-cell .meta { min-width: 0; }
+  .name-cell .meta strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .name-cell .meta span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .data td .meta strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .data td .meta span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .status {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 1px 8px; border-radius: var(--radius-pill);
+    font-size: 11px; font-family: var(--font-display); font-weight: 600; white-space: nowrap;
+  }
+  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .status.pub { background: var(--success-soft); color: var(--success); }
+  .status.draft { background: var(--warning-soft); color: var(--warning); }
+  .status.off { background: var(--danger-soft); color: var(--danger); }
+  .status.idle { background: var(--surface-muted); color: var(--text-2); border: 1px solid var(--border-soft); }
+  .lang { font-family: var(--font-display); font-size: 11px; color: var(--text-2); white-space: nowrap; letter-spacing: 0.02em; }
+  .lang .ok { color: var(--accent-ink); font-weight: 600; }
+  .lang .miss { color: var(--muted); }
+  .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+  .muted { color: var(--muted); }
+  .num { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+  input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none;
+    width: 14px; height: 14px; margin: 0; vertical-align: middle;
+    border: 1px solid var(--border); border-radius: 4px; background: #fff;
+    cursor: pointer; display: inline-grid; place-content: center;
+  }
+  input[type="checkbox"]:hover { border-color: var(--accent); }
+  input[type="checkbox"]:checked {
+    background: var(--accent); border-color: var(--accent);
+  }
+  input[type="checkbox"]:checked::after,
+  input[type="checkbox"]:indeterminate::after {
+    content: ""; width: 8px; height: 5px;
+    border: 1.5px solid #fff; border-top: 0; border-right: 0;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+  input[type="checkbox"]:indeterminate {
+    background: var(--accent); border-color: var(--accent);
+  }
+  input[type="checkbox"]:indeterminate::after {
+    width: 8px; height: 0; border-left: 0; border-bottom-width: 1.5px;
+    transform: none; margin-top: 1px;
+  }
+  input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .table-foot {
+    flex: none;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; border-top: 1px solid var(--border-soft);
+    color: var(--muted); font-size: 12px; background: #fff; z-index: 2;
+  }
+  .pager { display: flex; gap: 4px; }
+  .pager button {
+    appearance: none; border: 1px solid var(--border); background: #fff;
+    border-radius: 7px; min-width: 26px; height: 26px; cursor: pointer;
+    font-family: var(--font-display); font-size: 12px; color: var(--text-2);
+  }
+  .pager button:hover { border-color: var(--accent); color: var(--accent-ink); }
+  .pager button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* Overview */
+  .overview-body {
+    flex: 1; min-height: 0; overflow: auto;
+    padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  @media (max-width: 1000px) { .metric-grid { grid-template-columns: repeat(2, 1fr); } }
+  .metric {
+    background: #fff; border: 1px solid var(--border-soft); border-radius: 12px;
+    padding: 12px 14px 10px; box-shadow: var(--shadow-sm);
+  }
+  .metric .label { margin: 0; font-size: 11px; color: var(--muted); font-weight: 500; }
+  .metric .value {
+    margin: 6px 0 4px; font-family: var(--font-display);
+    font-size: 22px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: var(--text);
+  }
+  .metric .delta { margin: 0; font-size: 11px; font-weight: 500; }
+  .delta.up { color: var(--success); }
+  .delta.down { color: var(--danger); }
+  .delta.flat { color: var(--muted); }
+
+  .split-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; flex: 1; }
+  @media (max-width: 1000px) { .split-2 { grid-template-columns: 1fr; } }
+  .work-card {
+    background: #fff; border: 1px solid var(--border-soft); border-radius: 12px;
+    overflow: hidden; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; min-height: 0;
+  }
+  .card-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 10px 14px 8px; border-bottom: 1px solid var(--border-soft); flex: none;
+  }
+  .card-head h3 {
+    margin: 0; font-family: var(--font-display); font-size: 13px; font-weight: 600;
+  }
+  .card-head a { font-size: 12px; color: var(--accent-ink); font-weight: 500; }
+  .dense-list { list-style: none; margin: 0; padding: 4px 0; }
+  .dense-list li {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+    padding: 8px 14px; border-bottom: 1px solid var(--border-soft);
+  }
+  .dense-list li:last-child { border-bottom: 0; }
+  .dense-list li:hover { background: #F8FBFA; }
+  .dense-list p { margin: 0; font-size: 13px; line-height: 1.35; min-width: 0; }
+  .dense-list p span { color: var(--muted); font-size: 12px; }
+  .dense-list time, .dense-list .when { font-size: 11px; color: var(--muted); white-space: nowrap; font-family: var(--font-display); }
+  .activity { list-style: none; margin: 0; padding: 4px 0; }
+  .activity li {
+    display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: start;
+    padding: 8px 14px; border-bottom: 1px solid var(--border-soft);
+  }
+  .activity li:last-child { border-bottom: 0; }
+  .activity li:hover { background: #F8FBFA; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; background: var(--accent); }
+  .dot.warn { background: var(--warning); }
+  .dot.danger { background: var(--danger); }
+  .activity p { margin: 0; font-size: 13px; line-height: 1.4; }
+  .activity p span { color: var(--muted); }
+  .activity time { font-size: 11px; color: var(--muted); white-space: nowrap; font-family: var(--font-display); }
+
+  /* Drawer */
+  .drawer-overlay {
+    position: absolute; inset: 0; background: var(--overlay);
+    border: 0; padding: 0; margin: 0; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 20;
+  }
+  .admin-shell.drawer-open .drawer-overlay { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: 520px; max-width: 100%;
+    background: #fff; z-index: 21;
+    display: flex; flex-direction: column;
+    box-shadow: -16px 0 40px rgba(36, 48, 44, 0.10);
+    border-left: 1px solid var(--border);
+    transform: translateX(100%);
+    transition: transform .22s cubic-bezier(.2,.8,.2,1);
+    pointer-events: none;
+  }
+  .admin-shell.drawer-open .drawer { transform: translateX(0); pointer-events: auto; }
+  .drawer-head {
+    flex: none;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 12px; padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .drawer-head h3 {
+    margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 600;
+  }
+  .drawer-head p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+  .drawer-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 20px; }
+  .form-section { padding: 12px 0 4px; }
+  .form-section + .form-section { border-top: 1px solid var(--border-soft); }
+  .form-section h4 {
+    margin: 0 0 12px; font-family: var(--font-display);
+    font-size: 12px; font-weight: 600; color: var(--text);
+    letter-spacing: 0.04em;
+  }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 12px; }
+  .form-grid .span-2 { grid-column: 1 / -1; }
+  .thumb-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .thumb-add {
+    width: 64px; height: 64px; border-radius: 8px; border: 1px dashed var(--border);
+    background: var(--surface-muted); color: var(--muted); display: flex;
+    align-items: center; justify-content: center; font-size: 12px; cursor: pointer;
+  }
+  .thumb-add:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .thumb-lg { width: 64px; height: 64px; border-radius: 8px; }
+  .i18n-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid var(--border-soft);
+  }
+  .i18n-row:last-child { border-bottom: 0; }
+  .i18n-row strong { font-size: 13px; font-weight: 600; }
+  .i18n-row span { font-size: 12px; color: var(--muted); }
+  .drawer-foot {
+    flex: none;
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 10px 16px; border-top: 1px solid var(--border-soft); background: #F8FBFA;
+  }
+  .drawer-foot .hint { margin-right: auto; font-size: 12px; color: var(--muted); }
+
+  /* Toast + dialog */
+  .toast-stack {
+    position: absolute; right: 16px; top: 16px; z-index: 40;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    display: flex; align-items: flex-start; gap: 10px;
+    min-width: 240px; max-width: 320px;
+    background: #fff; border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px;
+    box-shadow: var(--shadow-md); font-size: 13px;
+    animation: toast-in .2s ease;
+  }
+  .toast.success { border-color: #CDEBD8; background: var(--success-soft); }
+  .toast.error { border-color: #F4C7C4; background: var(--danger-soft); }
+  .toast b { display: block; font-size: 13px; font-weight: 600; margin-bottom: 1px; }
+  .toast p { margin: 0; font-size: 12px; color: var(--text-2); }
+  .toast.success b { color: var(--success); }
+  .toast.error b { color: var(--danger); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+  .modal-root {
+    position: absolute; inset: 0; z-index: 50;
+    display: none; align-items: center; justify-content: center;
+    background: var(--overlay);
+  }
+  .modal-root.open { display: flex; }
+  .dialog {
+    width: 360px; max-width: calc(100% - 32px);
+    background: #fff; border-radius: 14px; border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg); padding: 18px 18px 16px;
+  }
+  .dialog h3 { margin: 0 0 6px; font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+  .dialog p { margin: 0 0 16px; font-size: 13px; color: var(--text-2); line-height: 1.6; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* Specimens */
+  .spec-stage { background: var(--bg); padding: 20px; display: grid; gap: 14px; }
+  .spec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (max-width: 800px) { .spec-grid { grid-template-columns: 1fr; } }
+  .spec-block { background: #fff; border: 1px solid var(--border-soft); border-radius: 12px; padding: 16px; }
+  .spec-block.span-2 { grid-column: 1 / -1; }
+  .spec-block h3 { margin: 0 0 12px; font-family: var(--font-display); font-size: 13px; font-weight: 600; }
+  .spec-block .note { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .btn-row, .swatch-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .empty { text-align: center; padding: 36px 20px; color: var(--muted); }
+  .empty strong { display: block; color: var(--text); font-size: 14px; margin: 0 0 4px; }
+  .drawer-mock {
+    width: 100%; max-width: 420px; margin: 0 auto;
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    background: #fff; box-shadow: var(--shadow-md);
+  }
+  .drawer-mock .drawer-head { padding: 12px 14px; }
+  .drawer-mock .drawer-body { padding: 8px 14px 14px; max-height: none; overflow: visible; }
+  .drawer-mock .drawer-foot { padding: 10px 14px; }
+  .anatomy {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px;
+    font-size: 11px; color: var(--muted); font-family: var(--font-display);
+  }
+  .anatomy b { color: var(--text-2); font-weight: 600; }
+
+  /* Nav badge + quick jump */
+  .nav-badge {
+    margin-left: auto;
+    min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent-ink);
+    font-family: var(--font-display); font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    letter-spacing: 0;
+  }
+  .admin-nav a.active .nav-badge { background: #fff; }
+  .side-search {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 4px 8px; padding: 6px 8px; width: calc(100% - 8px);
+    border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--muted); cursor: pointer;
+    font-family: var(--font-display); font-size: 12px; text-align: left; flex: none;
+  }
+  .side-search:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .side-search svg { flex: none; }
+  .side-search span.label { flex: 1; min-width: 0; }
+  .kbd {
+    font-family: var(--font-display); font-size: 10px; font-weight: 600;
+    color: var(--muted); border: 1px solid var(--border);
+    background: var(--surface-muted); border-radius: 4px;
+    padding: 0 5px; height: 18px; display: inline-flex; align-items: center;
+    line-height: 1; flex: none;
+  }
+
+  /* Bottom floating bulk bar — filters stay put */
+  .list-workspace { position: relative; }
+  .bulk-float {
+    display: none; position: absolute; left: 50%; bottom: 8px;
+    transform: translateX(-50%);
+    z-index: 8; align-items: center; gap: 8px;
+    padding: 7px 8px 7px 14px;
+    background: #fff; border: 1px solid var(--border);
+    border-radius: 999px; box-shadow: var(--shadow-md);
+    white-space: nowrap; max-width: calc(100% - 24px);
+  }
+  .list-workspace.is-bulk .bulk-float { display: flex; }
+  .list-workspace.is-bulk .table-scroll { padding-bottom: 56px; }
+
+  /* Persistent row edit */
+  .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+  .row-actions [data-more] { opacity: 0; transition: opacity .12s; }
+  table.data tbody tr:hover .row-actions [data-more],
+  table.data tbody tr:focus-within .row-actions [data-more] { opacity: 1; }
+  .icon-btn.persist {
+    border-color: transparent; background: transparent; color: var(--text-2);
+  }
+  table.data tbody tr:hover .icon-btn.persist,
+  table.data tbody tr:focus-within .icon-btn.persist {
+    border-color: var(--border); background: #fff; color: var(--accent-ink);
+  }
+
+  /* Drawer tabs */
+  .drawer-tabs {
+    flex: none; display: flex; gap: 0; padding: 0 12px;
+    border-bottom: 1px solid var(--border-soft); background: #fff;
+  }
+  .drawer-tab {
+    appearance: none; border: 0; background: transparent;
+    padding: 8px 10px 9px; font-size: 12px;
+    font-family: var(--font-display); font-weight: 500;
+    color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .drawer-tab:hover { color: var(--text); }
+  .drawer-tab.active { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .err-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--danger); display: none; flex: none;
+  }
+  .err-dot.show { display: inline-block; }
+  .drawer-pane { display: none; }
+  .drawer-pane.active { display: block; }
+  .drawer-body { padding: 12px 16px 20px; }
+  .drawer-pane .form-section { padding: 0; border-top: 0; }
+  .drawer-pane .form-section h4 { display: none; }
+
+  /* Inquiry drawer */
+  .inquiry-meta { display: grid; gap: 10px; margin-bottom: 16px; }
+  .inquiry-meta .row {
+    display: grid; grid-template-columns: 64px 1fr; gap: 8px;
+    font-size: 13px; align-items: start;
+  }
+  .inquiry-meta .k { color: var(--muted); font-size: 12px; padding-top: 1px; }
+  .inquiry-body {
+    background: var(--surface-muted); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.65; color: var(--text);
+  }
+  .reply-box { margin-top: 16px; }
+  .reply-box label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--text-2); font-weight: 500; }
+
+  /* Clickable metrics */
+  .metric.is-link { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .metric.is-link:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+  .metric.is-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dense-list li.is-link { cursor: pointer; }
+
+  /* Command palette */
+  .cmd-root {
+    position: fixed; inset: 0; z-index: 200;
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 16vh 16px 16px; background: var(--overlay);
+  }
+  .cmd-root.open { display: flex; }
+  .cmd-dialog {
+    width: 540px; max-width: 100%; max-height: 70vh;
+    background: #fff; border-radius: 14px; border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .cmd-search {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; border-bottom: 1px solid var(--border-soft); flex: none;
+  }
+  .cmd-search svg { color: var(--muted); flex: none; }
+  .cmd-search input {
+    border: 0; outline: 0; flex: 1; min-width: 0;
+    font-size: 14px; background: transparent; color: var(--text);
+  }
+  .cmd-search input::placeholder { color: var(--muted); }
+  .cmd-results { overflow: auto; padding: 8px; }
+  .cmd-group-label {
+    padding: 8px 10px 4px; font-size: 11px; font-weight: 600;
+    color: var(--muted); font-family: var(--font-display);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .cmd-item {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; border: 0; background: transparent;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; color: var(--text);
+  }
+  .cmd-item:hover, .cmd-item.is-active { background: var(--accent-soft); }
+  .cmd-item .ttl { flex: 1; min-width: 0; }
+  .cmd-item .ttl b { display: block; font-size: 13px; font-weight: 600; }
+  .cmd-item .ttl span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .cmd-item .kind { font-size: 11px; color: var(--muted); font-family: var(--font-display); }
+  .cmd-empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  /* Overview boards fill */
+  .work-card .dense-list, .work-card .activity { flex: 1; overflow: auto; }
+
+  /* Specimen helpers */
+  .cmd-mock { pointer-events: none; position: static; display: block; padding: 0; background: transparent; }
+  .cmd-mock .cmd-dialog { max-height: none; box-shadow: var(--shadow-md); }
+
+  .spec-block .bulk-float, .bulk-float.is-demo {
+    position: static; transform: none; display: inline-flex;
+    bottom: auto; left: auto; margin: 0; max-width: 100%; flex-wrap: wrap;
+  }
+
+</style>
+</head>
+<body>
+<div class="studio">
+  <header class="studio-bar">
+    <div class="studio-bar-inner">
+      <div class="studio-top">
+        <div class="studio-brand">
+          <div class="mark" aria-hidden="true"></div>
+          <div>
+            <h1>Klearvoy · 现代工作台 · 后台布局与交互样卡</h1>
+            <p>在上一版布局上补充快捷查找、底部批量栏和面板分节等</p>
+          </div>
+        </div>
+        <button type="button" class="studio-note-toggle" id="noteToggle" aria-expanded="true">设计说明 ▴</button>
+      </div>
+      <div class="studio-tabs" role="tablist">
+        <button type="button" class="studio-tab active" data-panel="login" role="tab" aria-selected="true">后台登录</button>
+        <button type="button" class="studio-tab" data-panel="overview" role="tab" aria-selected="false">总览</button>
+        <button type="button" class="studio-tab" data-panel="products" role="tab" aria-selected="false">产品列表</button>
+        <button type="button" class="studio-tab" data-panel="edit" role="tab" aria-selected="false">产品编辑</button>
+        <button type="button" class="studio-tab" data-panel="contacts" role="tab" aria-selected="false">联系</button>
+        <button type="button" class="studio-tab" data-panel="spec" role="tab" aria-selected="false">组件标本</button>
+      </div>
+    </div>
+        <div class="studio-notes open" id="studioNotes">
+      <strong>这是布局和交互样卡，不是已上线页面。</strong>
+      <ul>
+        <li>配色沿用已确认的浅色工作台：页面底、侧栏、文字和青色点缀都保持不变。前台官网先不动。</li>
+        <li>上一版已经确定的用法仍然保留：列表更紧凑，筛选条固定，新建和编辑用右侧滑出面板，不再进入整页表单。</li>
+        <li>相对上一版布局样卡，这轮又补了这些交互：
+          <ul>
+            <li>侧栏「联系」旁显示待处理数量。</li>
+            <li>可用 ⌘K 或 Ctrl+K 打开快速查找，搜索页面、产品或询盘；在输入框外按 / 会聚焦列表筛选。</li>
+            <li>勾选列表后，筛选条保持不动，底部出现批量操作条。</li>
+            <li>「编辑」按钮始终可见，不再只在悬停时出现。</li>
+            <li>产品编辑面板改成「基本信息 / 图片 / 规格 / 翻译」分节，表头和底栏仍固定。</li>
+            <li>面板有未保存更改时，关闭会先确认；保存成功后出现「产品已保存」提示。</li>
+            <li>总览里的指标可以点进对应列表；待处理询盘可以打开联系面板。</li>
+            <li>新增「联系」页签，用同一套列表 + 侧滑面板处理询盘，说明这套交互不只用于产品。</li>
+          </ul>
+        </li>
+        <li>信息架构不变：内容（总览、产品、文件、案例、新闻），运营（联系、翻译、用户），系统（字典、日志、设置）。</li>
+        <li>这版还没有做到产品里，仅供确认布局和交互。</li>
+      </ul>
+      <div class="token-row">
+        <span class="token-chip"><i style="background:#F3F6F4"></i>Canvas #F3F6F4</span>
+        <span class="token-chip"><i style="background:#F8FBFA"></i>Sidebar #F8FBFA</span>
+        <span class="token-chip"><i style="background:#FFFFFF;border:1px solid #E1EAE5"></i>Surface #FFFFFF</span>
+        <span class="token-chip"><i style="background:#24302C"></i>Text #24302C</span>
+        <span class="token-chip"><i style="background:#2F8A76"></i>Accent #2F8A76</span>
+        <span class="token-chip"><i style="background:#E6F4F0"></i>Accent soft #E6F4F0</span>
+        <span class="token-chip"><i style="background:#1B7A4A"></i>Success #1B7A4A</span>
+        <span class="token-chip"><i style="background:#B86A00"></i>Warning #B86A00</span>
+        <span class="token-chip"><i style="background:#C63B32"></i>Danger #C63B32</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="studio-stage">
+    <div class="panel active" id="panel-login" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台登录</strong>
+          <span class="url">https://www.klearvoy.com/admin/login</span>
+        </div>
+        <div class="login-split">
+          <div class="login-brand">
+            <div class="login-brand-inner">
+              <div class="login-mark" aria-hidden="true"></div>
+              <div class="eyebrow">ADMIN WORKBENCH</div>
+              <h3>KLEARVOY</h3>
+              <div class="cn">青砚</div>
+              <p>管理后台工作台。使用管理员账号登录，管理产品、内容和询盘。</p>
+            </div>
+          </div>
+          <div class="login-form-pane">
+            <h2>登录管理后台</h2>
+            <p class="sub">请使用管理员账号进入工作台。</p>
+            <form onsubmit="return false">
+              <div class="field">
+                <label for="email">邮箱</label>
+                <div class="field-control">
+                  <input id="email" type="email" placeholder="admin@klearvoy.com" autocomplete="username" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="password">密码</label>
+                <div class="field-control">
+                  <input id="password" type="password" placeholder="请输入密码" autocomplete="current-password" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" style="margin-top:4px">登录</button>
+            </form>
+            <p class="login-foot">返回官网请走<a href="#">前台入口</a>。需要开通账号时，请联系系统管理员。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-overview" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台 · 总览</strong>
+          <span class="url">https://www.klearvoy.com/admin</span>
+        </div>
+        <div class="admin-shell" data-shell="overview">
+          <aside class="admin-side">
+            <div class="side-brand">
+              <div class="mark" aria-hidden="true"></div>
+              <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
+            </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
+            <div class="side-label">内容</div>
+            <ul class="admin-nav">
+              <li><a class="active" href="#" data-go="overview">总览</a></li>
+              <li><a href="#" data-go="products">产品</a></li>
+              <li><a href="#">文件</a></li>
+              <li><a href="#">案例</a></li>
+              <li><a href="#">新闻</a></li>
+            </ul>
+            <div class="side-label">运营</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
+              <li><a href="#">翻译</a></li>
+              <li><a href="#">用户</a></li>
+            </ul>
+            <div class="side-label">系统</div>
+            <ul class="admin-nav">
+              <li><a href="#">字典</a></li>
+              <li><a href="#">日志</a></li>
+              <li><a href="#">设置</a></li>
+            </ul>
+            <div class="side-foot">
+              <div class="avatar">B</div>
+              <div class="who"><strong>BOXUE</strong><span>管理员</span></div>
+              <button type="button">退出</button>
+            </div>
+          </aside>
+          <div class="admin-main">
+            <div class="page-head">
+              <h2>总览</h2>
+              <div class="page-head-actions">
+                <button type="button" class="btn btn-ghost btn-sm">查看日志</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-create>新增产品</button>
+              </div>
+            </div>
+            <div class="overview-body">
+              <div class="metric-grid">
+                <div class="metric is-link" data-go-metric="products" role="link" tabindex="0"><p class="label">产品</p><p class="value">128</p><p class="delta up">本周 +6</p></div>
+                <div class="metric is-link" data-go-metric="contacts" role="link" tabindex="0"><p class="label">待处理联系</p><p class="value">9</p><p class="delta down">较昨日 +3</p></div>
+                <div class="metric"><p class="label">用户</p><p class="value">46</p><p class="delta flat">本周无变化</p></div>
+                <div class="metric"><p class="label">系列</p><p class="value">12</p><p class="delta up">本月 +1</p></div>
+              </div>
+              <div class="split-2">
+                <div class="work-card">
+                  <div class="card-head"><h3>待处理询盘</h3><a href="#" data-go="contacts">去联系</a></div>
+                  <ul class="dense-list">
+                    <li class="is-link" data-open-inquiry="gz-sen">
+                      <p><strong>广州森工</strong><span> · 橱柜滑轨询价</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>09:18</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="hz-gui">
+                      <p><strong>杭州柜匠</strong><span> · 隐藏式铰链样品</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>昨天</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="fs-jing">
+                      <p><strong>佛山精工五金</strong><span> · 批量拉手报价</span></p>
+                      <span class="status idle">已回复</span>
+                      <time>昨天</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="cd-mu">
+                      <p><strong>成都木言</strong><span> · 衣帽间升降系统</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-15</time>
+                    </li>
+                    <li>
+                      <p><strong>2 条翻译草稿</strong><span> · 待校对后发布</span></p>
+                      <span class="status draft">草稿</span>
+                      <time>11-14</time>
+                    </li>
+                    <li>
+                      <p><strong>KV-LK-055 停产</strong><span> · 需确认库存文案</span></p>
+                      <span class="status off">停产</span>
+                      <time>11-12</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="sh-zhi">
+                      <p><strong>上海致远</strong><span> · 三节钢珠滑轨交期</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-11</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="dg-guang">
+                      <p><strong>东莞广和</strong><span> · 阻尼铰链样品</span></p>
+                      <span class="status idle">已回复</span>
+                      <time>11-10</time>
+                    </li>
+                                      <li class="is-link" data-open-inquiry="nj-jia">
+                      <p><strong>南京佳木</strong><span> · 嵌入式拉手供货</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-09</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="xm-mei">
+                      <p><strong>厦门美柜</strong><span> · 全展缓冲滑轨样品</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-08</time>
+                    </li>
+</ul>
+                </div>
+                <div class="work-card">
+                  <div class="card-head"><h3>最近内容</h3><a href="#">全部日志</a></div>
+                  <ul class="activity">
+                    <li><i class="dot"></i><p>产品 <strong>KV-HS-320</strong> 已发布<span> · 软关抽屉滑轨</span></p><time>10:12</time></li>
+                    <li><i class="dot warn"></i><p>翻译任务 <strong>抽屉滑轨</strong> 待校对</p><time>09:40</time></li>
+                    <li><i class="dot danger"></i><p>新询盘来自 <strong>广州森工</strong></p><time>09:18</time></li>
+                    <li><i class="dot"></i><p>用户 <strong>lin.trade</strong> 已启用</p><time>昨天</time></li>
+                    <li><i class="dot"></i><p>产品 <strong>KV-HD-310</strong> 图片已更新<span> · 嵌入式拉手</span></p><time>昨天</time></li>
+                    <li><i class="dot warn"></i><p>新闻草稿 <strong>秋季五金目录</strong> 待发布</p><time>11-15</time></li>
+                    <li><i class="dot"></i><p>案例 <strong>广州定制展厅</strong> 已上线</p><time>11-14</time></li>
+                    <li><i class="dot warn"></i><p>翻译任务 <strong>隐藏式铰链</strong> 待校对英文</p><time>11-13</time></li>
+                    <li><i class="dot"></i><p>文件 <strong>HS-320 安装说明.pdf</strong> 已上传</p><time>11-13</time></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-products" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台 · 产品列表</strong>
+          <span class="url">https://www.klearvoy.com/admin/products</span>
+        </div>
+        <div class="admin-shell" data-shell="products">
+          <aside class="admin-side">
+            <div class="side-brand">
+              <div class="mark" aria-hidden="true"></div>
+              <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
+            </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
+            <div class="side-label">内容</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="overview">总览</a></li>
+              <li><a class="active" href="#" data-go="products">产品</a></li>
+              <li><a href="#">文件</a></li>
+              <li><a href="#">案例</a></li>
+              <li><a href="#">新闻</a></li>
+            </ul>
+            <div class="side-label">运营</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
+              <li><a href="#">翻译</a></li>
+              <li><a href="#">用户</a></li>
+            </ul>
+            <div class="side-label">系统</div>
+            <ul class="admin-nav">
+              <li><a href="#">字典</a></li>
+              <li><a href="#">日志</a></li>
+              <li><a href="#">设置</a></li>
+            </ul>
+            <div class="side-foot">
+              <div class="avatar">B</div>
+              <div class="who"><strong>BOXUE</strong><span>管理员</span></div>
+              <button type="button">退出</button>
+            </div>
+          </aside>
+          <div class="admin-main">
+            <div class="page-head">
+              <h2>产品 <span class="count-meta">128 条</span></h2>
+              <div class="page-head-actions">
+                <button type="button" class="btn btn-ghost btn-sm">导入</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-create>新增产品</button>
+              </div>
+            </div>
+            <div class="list-workspace" data-list>
+              <div class="admin-toolbar">
+                <div class="toolbar-left toolbar-filters">
+                  <div class="search-input">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input type="search" placeholder="按型号或名称筛选…" data-list-search />
+                  </div>
+                  <div class="chip-group" data-chips>
+                    <button type="button" class="chip-btn active">全部</button>
+                    <button type="button" class="chip-btn">已发布</button>
+                    <button type="button" class="chip-btn">草稿</button>
+                    <button type="button" class="chip-btn">停产</button>
+                  </div>
+                  <select class="select-sm" aria-label="按分类筛选">
+                    <option>全部分类</option>
+                    <option>滑轨</option>
+                    <option>铰链</option>
+                    <option>拉手</option>
+                    <option>衣柜</option>
+                    <option>配件</option>
+                    <option>支撑</option>
+                  </select>
+                </div>
+                <div class="count-meta">本页 18 条</div>
+              </div>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      <th class="chk"><input type="checkbox" data-select-all aria-label="全选本页" /></th>
+                      <th>产品</th>
+                      <th>型号</th>
+                      <th>状态</th>
+                      <th>语言</th>
+                      <th>更新</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                  <tr data-sku="KV-HS-320" data-name="软关抽屉滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-11-02" data-desc="静音软关，适用于 12–16mm 抽屉板。适合定制柜体与成品家具。" data-stroke="300 / 400 / 450 / 500 mm" data-weight="" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 软关抽屉滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>软关抽屉滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-320</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-11-02</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-118" data-name="隐藏式铰链" data-cat="铰链" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-11-01" data-desc="可调节隐藏式铰链，适配常见柜门开槽。" data-stroke="110° 开启" data-weight="35 kg" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 隐藏式铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>隐藏式铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-118</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-11-01</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HD-245" data-name="拉丝拉手" data-cat="拉手" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-28" data-desc="拉丝不锈钢拉手，适合现代厨柜与衣柜。" data-stroke="128 / 160 / 192 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 拉丝拉手" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>拉丝拉手</strong><span>拉手</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HD-245</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-28</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-090" data-name="衣帽间升降系统" data-cat="衣柜" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-22" data-desc="衣帽间挂衣升降架，轻触回位。" data-stroke="600–900 mm" data-weight="12 kg" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 衣帽间升降系统" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>衣帽间升降系统</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-090</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-22</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-LK-055" data-name="按压式门碰" data-cat="配件" data-status="停产" data-status-key="off" data-lang="partial" data-updated="2026-09-14" data-desc="按压即开式门碰，适合无拉手柜门。" data-stroke="标准行程" data-weight="—" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 按压式门碰" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>按压式门碰</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-LK-055</td>
+                    <td><span class="status off">停产</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-14</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-450" data-name="全展缓冲滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-18" data-desc="全展开缓冲滑轨，承重更稳。" data-stroke="350 / 450 / 500 mm" data-weight="45 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 全展缓冲滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>全展缓冲滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-450</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-210" data-name="液压缓冲铰链" data-cat="铰链" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-16" data-desc="液压缓冲铰链，关闭更静音。" data-stroke="105° 开启" data-weight="40 kg" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 液压缓冲铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>液压缓冲铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-210</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-16</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HD-310" data-name="嵌入式拉手" data-cat="拉手" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-12" data-desc="嵌入式隐形拉手，适合极简柜面。" data-stroke="200 / 300 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 嵌入式拉手" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>嵌入式拉手</strong><span>拉手</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HD-310</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-12</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-AC-012" data-name="金属层板托" data-cat="配件" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-09" data-desc="金属层板托，适配 18mm 层板。" data-stroke="φ5 mm" data-weight="25 kg" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 金属层板托" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>金属层板托</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-AC-012</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-09</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-LK-080" data-name="柜门反弹器" data-cat="配件" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-05" data-desc="柜门反弹器，轻按即可开启。" data-stroke="标准行程" data-weight="—" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 柜门反弹器" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>柜门反弹器</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-LK-080</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-05</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-ST-160" data-name="下翻门支撑" data-cat="支撑" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-09-30" data-desc="下翻门气撑，适合浴室柜与矮柜。" data-stroke="80N / 100N" data-weight="8 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 下翻门支撑" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>下翻门支撑</strong><span>支撑</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-ST-160</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-30</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-040" data-name="圆形衣通座" data-cat="衣柜" data-status="已发布" data-status-key="pub" data-lang="partial" data-updated="2026-09-26" data-desc="圆形衣通座，适配常见衣通管径。" data-stroke="φ16 / φ19 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 圆形衣通座" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>圆形衣通座</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-040</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-26</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-280" data-name="三节钢珠滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-09-21" data-desc="三节钢珠滑轨，抽拉顺畅。" data-stroke="300 / 400 / 450 mm" data-weight="35 kg" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 三节钢珠滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>三节钢珠滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-280</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-21</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-035" data-name="阻尼烟斗铰链" data-cat="铰链" data-status="停产" data-status-key="off" data-lang="partial" data-updated="2026-09-10" data-desc="阻尼烟斗铰链，旧型号，已停产。" data-stroke="90° 开启" data-weight="—" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 阻尼烟斗铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>阻尼烟斗铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-035</td>
+                    <td><span class="status off">停产</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-10</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-120" data-name="铝合金横杆" data-cat="衣柜" data-status="草稿" data-status-key="draft" data-lang="full" data-updated="2026-09-08" data-desc="衣柜铝合金横杆，轻量承重。" data-stroke="800–1200 mm" data-weight="15 kg" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 铝合金横杆" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>铝合金横杆</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-120</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-08</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-510" data-name="调味篮滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-08-29" data-desc="调味篮专用滑轨，侧装安装。" data-stroke="450 / 500 mm" data-weight="30 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 调味篮滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>调味篮滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-510</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-08-29</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-AC-028" data-name="直角码配件" data-cat="配件" data-status="已发布" data-status-key="pub" data-lang="partial" data-updated="2026-08-20" data-desc="柜体直角连接码，隐藏安装。" data-stroke="标准规格" data-weight="—" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 直角码配件" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>直角码配件</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-AC-028</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-08-20</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-330" data-name="玻璃门铰链" data-cat="铰链" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-08-14" data-desc="玻璃门专用铰链，无需开槽。" data-stroke="90° 开启" data-weight="20 kg" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 玻璃门铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>玻璃门铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-330</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-08-14</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
+              </div>
+              <div class="table-foot">
+                <span>第 1–18 条，共 128 条</span>
+                <div class="pager">
+                  <button type="button">‹</button>
+                  <button type="button" class="active">1</button>
+                  <button type="button">2</button>
+                  <button type="button">3</button>
+                  <button type="button">›</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="drawer-overlay" data-close-drawer aria-label="关闭面板"></button>
+            <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title-products">
+              <div class="drawer-head">
+                <div>
+                  <h3 id="drawer-title-products">新增产品</h3>
+                  <p data-drawer-sub>填写基本信息后保存</p>
+                </div>
+                <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
+              </div>
+                            <div class="drawer-tabs" data-drawer-tabs>
+                <button type="button" class="drawer-tab active" data-tab="basic">基本信息</button>
+                <button type="button" class="drawer-tab" data-tab="images">图片</button>
+                <button type="button" class="drawer-tab" data-tab="specs">规格<i class="err-dot" data-spec-dot></i></button>
+                <button type="button" class="drawer-tab" data-tab="i18n">翻译</button>
+              </div>
+              <div class="drawer-body">
+                <div class="drawer-pane active" data-pane="basic">
+<div class="form-section">
+                  <h4>基本信息</h4>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="name-products">产品名称</label>
+                      <div class="field-control"><input id="name-products" data-f="name" value="" placeholder="例如 软关抽屉滑轨" /></div>
+                    </div>
+                    <div class="field">
+                      <label for="sku-products">型号</label>
+                      <div class="field-control"><input id="sku-products" data-f="sku" value="" placeholder="例如 KV-HS-320" /></div>
+                    </div>
+                    <div class="field">
+                      <label for="cat-products">分类</label>
+                      <div class="field-control">
+                        <select id="cat-products" data-f="cat"><option>滑轨</option><option>铰链</option><option>拉手</option><option>衣柜</option><option>配件</option><option>支撑</option></select>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="status-products">状态</label>
+                      <div class="field-control">
+                        <select id="status-products" data-f="status"><option>已发布</option><option>草稿</option><option>停产</option></select>
+                      </div>
+                    </div>
+                    <div class="field span-2">
+                      <label for="desc-products">简介</label>
+                      <div class="field-control"><textarea id="desc-products" data-f="desc" rows="3" placeholder="简要说明规格与适用场景"></textarea></div>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="drawer-pane" data-pane="images">
+<div class="form-section">
+                  <h4>图片</h4>
+                <div class="thumb-row" data-thumbs>
+                  <div class="thumb-add">+ 上传</div>
+                </div>
+                  <p class="hint">首图会用在列表缩略图和前台卡片。</p>
+                </div>
+                </div>
+                <div class="drawer-pane" data-pane="specs">
+<div class="form-section">
+                  <h4>规格</h4>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="stroke-products">行程</label>
+                      <div class="field-control"><input id="stroke-products" data-f="stroke" value="" placeholder="例如 300 / 400 / 450 mm" /></div>
+                    </div>
+                    <div class="field" data-weight-field>
+                      <label for="weight-products">承重</label>
+                      <div class="field-control"><input id="weight-products" data-f="weight" value="" placeholder="必填，例如 35 kg" /></div>
+                      
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="drawer-pane" data-pane="i18n">
+<div class="form-section">
+                  <h4>翻译</h4>
+                  <div data-i18n>
+                <div class="i18n-row"><div><strong>中文</strong><span>主语言</span></div><span class="status idle">待填写</span></div>
+                <div class="i18n-row"><div><strong>English</strong><span>保存后可继续补译</span></div><span class="status idle">待补充</span></div>
+                  </div>
+                </div>
+                </div>
+              </div>
+              <div class="drawer-foot">
+                <span class="hint" data-drawer-hint>创建后会出现在产品列表中</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-close-drawer>取消</button>
+                <button type="button" class="btn btn-primary btn-sm" data-save>保存</button>
+              </div>
+            </aside>
+            <div class="toast-stack" data-toasts></div>
+            <div class="modal-root" data-modal>
+              <div class="dialog" role="alertdialog" aria-labelledby="dlg-title-products" aria-describedby="dlg-desc-products">
+                <h3 id="dlg-title-products">删除产品？</h3>
+                <p id="dlg-desc-products">将删除已选产品，此操作不可撤销。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-modal-cancel>取消</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" data-modal-ok>删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-edit" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台 · 产品编辑（侧滑面板）</strong>
+          <span class="url">https://www.klearvoy.com/admin/products</span>
+        </div>
+        <div class="admin-shell drawer-open" data-shell="edit">
+          <aside class="admin-side">
+            <div class="side-brand">
+              <div class="mark" aria-hidden="true"></div>
+              <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
+            </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
+            <div class="side-label">内容</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="overview">总览</a></li>
+              <li><a class="active" href="#" data-go="products">产品</a></li>
+              <li><a href="#">文件</a></li>
+              <li><a href="#">案例</a></li>
+              <li><a href="#">新闻</a></li>
+            </ul>
+            <div class="side-label">运营</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
+              <li><a href="#">翻译</a></li>
+              <li><a href="#">用户</a></li>
+            </ul>
+            <div class="side-label">系统</div>
+            <ul class="admin-nav">
+              <li><a href="#">字典</a></li>
+              <li><a href="#">日志</a></li>
+              <li><a href="#">设置</a></li>
+            </ul>
+            <div class="side-foot">
+              <div class="avatar">B</div>
+              <div class="who"><strong>BOXUE</strong><span>管理员</span></div>
+              <button type="button">退出</button>
+            </div>
+          </aside>
+          <div class="admin-main">
+            <div class="page-head">
+              <h2>产品 <span class="count-meta">128 条</span></h2>
+              <div class="page-head-actions">
+                <button type="button" class="btn btn-ghost btn-sm">导入</button>
+                <button type="button" class="btn btn-primary btn-sm" data-open-create>新增产品</button>
+              </div>
+            </div>
+            <div class="list-workspace" data-list>
+              <div class="admin-toolbar">
+                <div class="toolbar-left toolbar-filters">
+                  <div class="search-input">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input type="search" placeholder="按型号或名称筛选…" data-list-search />
+                  </div>
+                  <div class="chip-group" data-chips>
+                    <button type="button" class="chip-btn active">全部</button>
+                    <button type="button" class="chip-btn">已发布</button>
+                    <button type="button" class="chip-btn">草稿</button>
+                    <button type="button" class="chip-btn">停产</button>
+                  </div>
+                  <select class="select-sm" aria-label="按分类筛选">
+                    <option>全部分类</option>
+                    <option>滑轨</option>
+                    <option>铰链</option>
+                    <option>拉手</option>
+                    <option>衣柜</option>
+                    <option>配件</option>
+                    <option>支撑</option>
+                  </select>
+                </div>
+                <div class="count-meta">本页 18 条</div>
+              </div>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      <th class="chk"><input type="checkbox" data-select-all aria-label="全选本页" /></th>
+                      <th>产品</th>
+                      <th>型号</th>
+                      <th>状态</th>
+                      <th>语言</th>
+                      <th>更新</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                  <tr data-sku="KV-HS-320" data-name="软关抽屉滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-11-02" data-desc="静音软关，适用于 12–16mm 抽屉板。适合定制柜体与成品家具。" data-stroke="300 / 400 / 450 / 500 mm" data-weight="" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 软关抽屉滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>软关抽屉滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-320</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-11-02</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-118" data-name="隐藏式铰链" data-cat="铰链" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-11-01" data-desc="可调节隐藏式铰链，适配常见柜门开槽。" data-stroke="110° 开启" data-weight="35 kg" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 隐藏式铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>隐藏式铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-118</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-11-01</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HD-245" data-name="拉丝拉手" data-cat="拉手" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-28" data-desc="拉丝不锈钢拉手，适合现代厨柜与衣柜。" data-stroke="128 / 160 / 192 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 拉丝拉手" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>拉丝拉手</strong><span>拉手</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HD-245</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-28</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-090" data-name="衣帽间升降系统" data-cat="衣柜" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-22" data-desc="衣帽间挂衣升降架，轻触回位。" data-stroke="600–900 mm" data-weight="12 kg" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 衣帽间升降系统" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>衣帽间升降系统</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-090</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-22</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-LK-055" data-name="按压式门碰" data-cat="配件" data-status="停产" data-status-key="off" data-lang="partial" data-updated="2026-09-14" data-desc="按压即开式门碰，适合无拉手柜门。" data-stroke="标准行程" data-weight="—" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 按压式门碰" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>按压式门碰</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-LK-055</td>
+                    <td><span class="status off">停产</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-14</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-450" data-name="全展缓冲滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-18" data-desc="全展开缓冲滑轨，承重更稳。" data-stroke="350 / 450 / 500 mm" data-weight="45 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 全展缓冲滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>全展缓冲滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-450</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-210" data-name="液压缓冲铰链" data-cat="铰链" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-16" data-desc="液压缓冲铰链，关闭更静音。" data-stroke="105° 开启" data-weight="40 kg" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 液压缓冲铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>液压缓冲铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-210</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-16</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HD-310" data-name="嵌入式拉手" data-cat="拉手" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-12" data-desc="嵌入式隐形拉手，适合极简柜面。" data-stroke="200 / 300 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 嵌入式拉手" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>嵌入式拉手</strong><span>拉手</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HD-310</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-12</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-AC-012" data-name="金属层板托" data-cat="配件" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-10-09" data-desc="金属层板托，适配 18mm 层板。" data-stroke="φ5 mm" data-weight="25 kg" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 金属层板托" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>金属层板托</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-AC-012</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-10-09</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-LK-080" data-name="柜门反弹器" data-cat="配件" data-status="草稿" data-status-key="draft" data-lang="partial" data-updated="2026-10-05" data-desc="柜门反弹器，轻按即可开启。" data-stroke="标准行程" data-weight="—" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 柜门反弹器" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>柜门反弹器</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-LK-080</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-10-05</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-ST-160" data-name="下翻门支撑" data-cat="支撑" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-09-30" data-desc="下翻门气撑，适合浴室柜与矮柜。" data-stroke="80N / 100N" data-weight="8 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 下翻门支撑" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>下翻门支撑</strong><span>支撑</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-ST-160</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-30</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-040" data-name="圆形衣通座" data-cat="衣柜" data-status="已发布" data-status-key="pub" data-lang="partial" data-updated="2026-09-26" data-desc="圆形衣通座，适配常见衣通管径。" data-stroke="φ16 / φ19 mm" data-weight="—" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 圆形衣通座" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>圆形衣通座</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-040</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-26</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-280" data-name="三节钢珠滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-09-21" data-desc="三节钢珠滑轨，抽拉顺畅。" data-stroke="300 / 400 / 450 mm" data-weight="35 kg" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 三节钢珠滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>三节钢珠滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-280</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-21</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-035" data-name="阻尼烟斗铰链" data-cat="铰链" data-status="停产" data-status-key="off" data-lang="partial" data-updated="2026-09-10" data-desc="阻尼烟斗铰链，旧型号，已停产。" data-stroke="90° 开启" data-weight="—" data-img="https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 阻尼烟斗铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1631679706909-1844bbd07221?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>阻尼烟斗铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-035</td>
+                    <td><span class="status off">停产</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-09-10</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-WD-120" data-name="铝合金横杆" data-cat="衣柜" data-status="草稿" data-status-key="draft" data-lang="full" data-updated="2026-09-08" data-desc="衣柜铝合金横杆，轻量承重。" data-stroke="800–1200 mm" data-weight="15 kg" data-img="https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 铝合金横杆" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>铝合金横杆</strong><span>衣柜</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-WD-120</td>
+                    <td><span class="status draft">草稿</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-09-08</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HS-510" data-name="调味篮滑轨" data-cat="滑轨" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-08-29" data-desc="调味篮专用滑轨，侧装安装。" data-stroke="450 / 500 mm" data-weight="30 kg" data-img="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 调味篮滑轨" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>调味篮滑轨</strong><span>滑轨</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HS-510</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-08-29</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-AC-028" data-name="直角码配件" data-cat="配件" data-status="已发布" data-status-key="pub" data-lang="partial" data-updated="2026-08-20" data-desc="柜体直角连接码，隐藏安装。" data-stroke="标准规格" data-weight="—" data-img="https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 直角码配件" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>直角码配件</strong><span>配件</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-AC-028</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="miss">EN</span></span></td>
+                    <td class="muted num">2026-08-20</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-sku="KV-HG-330" data-name="玻璃门铰链" data-cat="铰链" data-status="已发布" data-status-key="pub" data-lang="full" data-updated="2026-08-14" data-desc="玻璃门专用铰链，无需开槽。" data-stroke="90° 开启" data-weight="20 kg" data-img="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 玻璃门铰链" /></td>
+                    <td>
+                      <div class="name-cell">
+                        <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=100&amp;q=60')"></div>
+                        <div class="meta"><strong>玻璃门铰链</strong><span>铰链</span></div>
+                      </div>
+                    </td>
+                    <td class="sku">KV-HG-330</td>
+                    <td><span class="status pub">已发布</span></td>
+                    <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                    <td class="muted num">2026-08-14</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
+              </div>
+              <div class="table-foot">
+                <span>第 1–18 条，共 128 条</span>
+                <div class="pager">
+                  <button type="button">‹</button>
+                  <button type="button" class="active">1</button>
+                  <button type="button">2</button>
+                  <button type="button">3</button>
+                  <button type="button">›</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="drawer-overlay" data-close-drawer aria-label="关闭面板"></button>
+            <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title-edit">
+              <div class="drawer-head">
+                <div>
+                  <h3 id="drawer-title-edit">编辑产品</h3>
+                  <p data-drawer-sub>软关抽屉滑轨 · KV-HS-320</p>
+                </div>
+                <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
+              </div>
+                            <div class="drawer-tabs" data-drawer-tabs>
+                <button type="button" class="drawer-tab" data-tab="basic">基本信息</button>
+                <button type="button" class="drawer-tab" data-tab="images">图片</button>
+                <button type="button" class="drawer-tab active" data-tab="specs">规格<i class="err-dot show" data-spec-dot></i></button>
+                <button type="button" class="drawer-tab" data-tab="i18n">翻译</button>
+              </div>
+              <div class="drawer-body">
+                <div class="drawer-pane" data-pane="basic">
+<div class="form-section">
+                  <h4>基本信息</h4>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="name-edit">产品名称</label>
+                      <div class="field-control"><input id="name-edit" data-f="name" value="软关抽屉滑轨" placeholder="例如 软关抽屉滑轨" /></div>
+                    </div>
+                    <div class="field">
+                      <label for="sku-edit">型号</label>
+                      <div class="field-control"><input id="sku-edit" data-f="sku" value="KV-HS-320" placeholder="例如 KV-HS-320" /></div>
+                    </div>
+                    <div class="field">
+                      <label for="cat-edit">分类</label>
+                      <div class="field-control">
+                        <select id="cat-edit" data-f="cat"><option selected>滑轨</option><option>铰链</option><option>拉手</option><option>衣柜</option><option>配件</option><option>支撑</option></select>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label for="status-edit">状态</label>
+                      <div class="field-control">
+                        <select id="status-edit" data-f="status"><option selected>已发布</option><option>草稿</option><option>停产</option></select>
+                      </div>
+                    </div>
+                    <div class="field span-2">
+                      <label for="desc-edit">简介</label>
+                      <div class="field-control"><textarea id="desc-edit" data-f="desc" rows="3" placeholder="简要说明规格与适用场景">静音软关，适用于 12–16mm 抽屉板。适合定制柜体与成品家具。</textarea></div>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="drawer-pane" data-pane="images">
+<div class="form-section">
+                  <h4>图片</h4>
+                <div class="thumb-row" data-thumbs>
+                  <div class="thumb-sm thumb-lg" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=200&amp;q=60')"></div>
+                  <div class="thumb-sm thumb-lg" style="background-image:url('https://images.unsplash.com/photo-1556912173-46c336c7fd55?w=200&amp;q=60')"></div>
+                  <div class="thumb-add">+ 上传</div>
+                </div>
+                  <p class="hint">首图会用在列表缩略图和前台卡片。</p>
+                </div>
+                </div>
+                <div class="drawer-pane active" data-pane="specs">
+<div class="form-section">
+                  <h4>规格</h4>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="stroke-edit">行程</label>
+                      <div class="field-control"><input id="stroke-edit" data-f="stroke" value="300 / 400 / 450 / 500 mm" placeholder="例如 300 / 400 / 450 mm" /></div>
+                    </div>
+                    <div class="field error" data-weight-field>
+                      <label for="weight-edit">承重</label>
+                      <div class="field-control"><input id="weight-edit" data-f="weight" value="" placeholder="必填，例如 35 kg" /></div>
+                      <p class="hint" style="color:var(--danger)">请填写承重，发布前不能为空。</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="drawer-pane" data-pane="i18n">
+<div class="form-section">
+                  <h4>翻译</h4>
+                  <div data-i18n>
+                <div class="i18n-row"><div><strong>中文</strong><span>主语言 · 已完整</span></div><span class="status pub">已完整</span></div>
+                <div class="i18n-row"><div><strong>English</strong><span>已同步名称与简介</span></div><span class="status pub">已完整</span></div>
+                  </div>
+                </div>
+                </div>
+              </div>
+              <div class="drawer-foot">
+                <span class="hint" data-drawer-hint>未保存的更改会留在此面板</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-close-drawer>取消</button>
+                <button type="button" class="btn btn-primary btn-sm" data-save>保存</button>
+              </div>
+            </aside>
+            <div class="toast-stack" data-toasts></div>
+            <div class="modal-root" data-modal>
+              <div class="dialog" role="alertdialog" aria-labelledby="dlg-title-edit" aria-describedby="dlg-desc-edit">
+                <h3 id="dlg-title-edit">删除产品？</h3>
+                <p id="dlg-desc-edit">将删除已选产品，此操作不可撤销。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-modal-cancel>取消</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" data-modal-ok>删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="panel" id="panel-contacts" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台 · 联系</strong>
+          <span class="url">https://www.klearvoy.com/admin/contacts</span>
+        </div>
+        <div class="admin-shell" data-shell="contacts">
+          <aside class="admin-side">
+            <div class="side-brand">
+              <div class="mark" aria-hidden="true"></div>
+              <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
+            </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
+            <div class="side-label">内容</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="overview">总览</a></li>
+              <li><a href="#" data-go="products">产品</a></li>
+              <li><a href="#">文件</a></li>
+              <li><a href="#">案例</a></li>
+              <li><a href="#">新闻</a></li>
+            </ul>
+            <div class="side-label">运营</div>
+            <ul class="admin-nav">
+              <li><a class="active" href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
+              <li><a href="#">翻译</a></li>
+              <li><a href="#">用户</a></li>
+            </ul>
+            <div class="side-label">系统</div>
+            <ul class="admin-nav">
+              <li><a href="#">字典</a></li>
+              <li><a href="#">日志</a></li>
+              <li><a href="#">设置</a></li>
+            </ul>
+            <div class="side-foot">
+              <div class="avatar">B</div>
+              <div class="who"><strong>BOXUE</strong><span>管理员</span></div>
+              <button type="button">退出</button>
+            </div>
+          </aside>
+          <div class="admin-main">
+            <div class="page-head">
+              <h2>联系 <span class="count-meta">12 条 · 9 条待处理</span></h2>
+              <div class="page-head-actions">
+                <button type="button" class="btn btn-ghost btn-sm">导出</button>
+              </div>
+            </div>
+            <div class="list-workspace" data-list>
+              <div class="admin-toolbar">
+                <div class="toolbar-left toolbar-filters">
+                  <div class="search-input">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input type="search" placeholder="按公司或主题筛选…" data-list-search />
+                  </div>
+                  <div class="chip-group" data-chips>
+                    <button type="button" class="chip-btn active">全部</button>
+                    <button type="button" class="chip-btn">待处理</button>
+                    <button type="button" class="chip-btn">已回复</button>
+                  </div>
+                </div>
+                <div class="count-meta">本页 12 条</div>
+              </div>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      <th class="chk"><input type="checkbox" data-select-all aria-label="全选本页" /></th>
+                      <th>公司</th>
+                      <th>主题</th>
+                      <th>状态</th>
+                      <th>时间</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                  <tr data-inquiry="gz-sen" data-company="广州森工" data-topic="橱柜滑轨询价" data-status="待处理" data-status-key="draft" data-when="今天 09:18" data-person="陈工" data-email="sales@gzsen.com" data-body="您好，我们在做一批橱柜，想确认 KV-HS-320 软关抽屉滑轨的 450mm 规格交期和起订量。请尽快回复。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 广州森工" /></td>
+                    <td>
+                      <div class="meta"><strong>广州森工</strong><span>陈工</span></div>
+                    </td>
+                    <td>橱柜滑轨询价</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">今天 09:18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="hz-gui" data-company="杭州柜匠" data-topic="隐藏式铰链样品" data-status="待处理" data-status-key="draft" data-when="昨天 16:40" data-person="林经理" data-email="lin@hzgj.cn" data-body="想先寄两套 KV-HG-118 隐藏式铰链样品，用于门板开槽测试。请告知样品运费和寄送周期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 杭州柜匠" /></td>
+                    <td>
+                      <div class="meta"><strong>杭州柜匠</strong><span>林经理</span></div>
+                    </td>
+                    <td>隐藏式铰链样品</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">昨天 16:40</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="fs-jing" data-company="佛山精工五金" data-topic="批量拉手报价" data-status="已回复" data-status-key="idle" data-when="昨天 11:20" data-person="黄工" data-email="huang@fsjg.com" data-body="KV-HD-245 拉丝拉手，数量约 2000 套，需要 128mm 和 160mm 两种孔距的报价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 佛山精工五金" /></td>
+                    <td>
+                      <div class="meta"><strong>佛山精工五金</strong><span>黄工</span></div>
+                    </td>
+                    <td>批量拉手报价</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">昨天 11:20</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="cd-mu" data-company="成都木言" data-topic="衣帽间升降系统" data-status="待处理" data-status-key="draft" data-when="11-15 14:05" data-person="赵女士" data-email="zhao@muyancd.com" data-body="衣帽间项目要用到 KV-WD-090 升降系统，请提供安装间距和承重说明。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 成都木言" /></td>
+                    <td>
+                      <div class="meta"><strong>成都木言</strong><span>赵女士</span></div>
+                    </td>
+                    <td>衣帽间升降系统</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-15 14:05</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="sh-zhi" data-company="上海致远" data-topic="三节钢珠滑轨交期" data-status="待处理" data-status-key="draft" data-when="11-11 10:22" data-person="周工" data-email="zhou@shzy.net" data-body="询 KV-HS-280 三节钢珠滑轨 400mm 的现货和最近一批交期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 上海致远" /></td>
+                    <td>
+                      <div class="meta"><strong>上海致远</strong><span>周工</span></div>
+                    </td>
+                    <td>三节钢珠滑轨交期</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-11 10:22</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="dg-guang" data-company="东莞广和" data-topic="阻尼铰链样品" data-status="已回复" data-status-key="idle" data-when="11-10 09:50" data-person="吴经理" data-email="wu@dggh.com" data-body="需要 KV-HG-210 液压缓冲铰链样品 4 套，用于展厅柜体。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 东莞广和" /></td>
+                    <td>
+                      <div class="meta"><strong>东莞广和</strong><span>吴经理</span></div>
+                    </td>
+                    <td>阻尼铰链样品</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-10 09:50</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="nj-jia" data-company="南京佳木" data-topic="嵌入式拉手供货" data-status="待处理" data-status-key="draft" data-when="11-09 15:33" data-person="孙工" data-email="sun@njjm.cn" data-body="KV-HD-310 嵌入式拉手，预计 800 套，想确认铝阳极与不锈钢两种表面的货期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 南京佳木" /></td>
+                    <td>
+                      <div class="meta"><strong>南京佳木</strong><span>孙工</span></div>
+                    </td>
+                    <td>嵌入式拉手供货</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-09 15:33</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="xm-mei" data-company="厦门美柜" data-topic="全展缓冲滑轨样品" data-status="待处理" data-status-key="draft" data-when="11-08 13:18" data-person="郑小姐" data-email="zheng@xmmeigui.com" data-body="请寄 KV-HS-450 全展缓冲滑轨 500mm 样品一对，并附安装说明。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 厦门美柜" /></td>
+                    <td>
+                      <div class="meta"><strong>厦门美柜</strong><span>郑小姐</span></div>
+                    </td>
+                    <td>全展缓冲滑轨样品</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-08 13:18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="qd-lin" data-company="青岛林氏" data-topic="调味篮滑轨询价" data-status="已回复" data-status-key="idle" data-when="11-07 17:02" data-person="刘工" data-email="liu@qdlin.com" data-body="KV-HS-510 调味篮滑轨，侧装，数量约 300 副，请报价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 青岛林氏" /></td>
+                    <td>
+                      <div class="meta"><strong>青岛林氏</strong><span>刘工</span></div>
+                    </td>
+                    <td>调味篮滑轨询价</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-07 17:02</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="wz-ou" data-company="温州欧派配套" data-topic="玻璃门铰链" data-status="待处理" data-status-key="draft" data-when="11-06 11:41" data-person="蔡经理" data-email="cai@wzop.com" data-body="玻璃门项目想用 KV-HG-330，门厚 8mm，请确认适配并提供安装示意图。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 温州欧派配套" /></td>
+                    <td>
+                      <div class="meta"><strong>温州欧派配套</strong><span>蔡经理</span></div>
+                    </td>
+                    <td>玻璃门铰链</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-06 11:41</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="cs-xiang" data-company="长沙湘工" data-topic="衣通座批量" data-status="待处理" data-status-key="draft" data-when="11-05 09:08" data-person="何工" data-email="he@csxg.cn" data-body="KV-WD-040 圆形衣通座，φ19mm，预计 1200 套，请给阶梯价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 长沙湘工" /></td>
+                    <td>
+                      <div class="meta"><strong>长沙湘工</strong><span>何工</span></div>
+                    </td>
+                    <td>衣通座批量</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-05 09:08</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="tj-bei" data-company="天津北洋" data-topic="层板托规格确认" data-status="已回复" data-status-key="idle" data-when="11-03 16:27" data-person="马工" data-email="ma@tjby.com" data-body="KV-AC-012 金属层板托是否适配 18mm 层板，需要图纸确认。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 天津北洋" /></td>
+                    <td>
+                      <div class="meta"><strong>天津北洋</strong><span>马工</span></div>
+                    </td>
+                    <td>层板托规格确认</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-03 16:27</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="done">标为已处理</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
+              </div>
+
+              <div class="table-foot">
+                <span>第 1–12 条，共 12 条</span>
+                <div class="pager">
+                  <button type="button">‹</button>
+                  <button type="button" class="active">1</button>
+                  <button type="button">›</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="drawer-overlay" data-close-drawer aria-label="关闭面板"></button>
+            <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title-contacts">
+              <div class="drawer-head">
+                <div>
+                  <h3 id="drawer-title-contacts">广州森工</h3>
+                  <p data-drawer-sub>橱柜滑轨询价 · 今天 09:18</p>
+                </div>
+                <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
+              </div>
+              <div class="drawer-body">
+                <div class="inquiry-meta">
+                  <div class="row"><span class="k">状态</span><span data-iq="status"><span class="status draft">待处理</span></span></div>
+                  <div class="row"><span class="k">联系人</span><span data-iq="person">陈工</span></div>
+                  <div class="row"><span class="k">邮箱</span><span data-iq="email">sales@gzsen.com</span></div>
+                  <div class="row"><span class="k">主题</span><span data-iq="topic">橱柜滑轨询价</span></div>
+                </div>
+                <div class="inquiry-body" data-iq="body">您好，我们在做一批橱柜，想确认 KV-HS-320 软关抽屉滑轨的 450mm 规格交期和起订量。请尽快回复。</div>
+                <div class="reply-box">
+                  <label for="reply-contacts">回复</label>
+                  <div class="field-control"><textarea id="reply-contacts" data-f="reply" rows="4" placeholder="输入回复内容…"></textarea></div>
+                </div>
+              </div>
+              <div class="drawer-foot">
+                <span class="hint" data-drawer-hint>回复会发给联系人（样卡为示意）</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-mark-done>标为已处理</button>
+                <button type="button" class="btn btn-primary btn-sm" data-send-reply>发送回复</button>
+              </div>
+            </aside>
+            <div class="toast-stack" data-toasts></div>
+            <div class="modal-root" data-modal>
+              <div class="dialog" role="alertdialog">
+                <h3>删除询盘？</h3>
+                <p>将删除已选询盘，此操作不可撤销。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-modal-cancel>取消</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" data-modal-ok>删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-spec" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>组件标本</strong>
+          <span class="url">供实现时对齐，不对应单独路由</span>
+        </div>
+        <div class="spec-stage">
+          <div class="spec-grid">
+            <div class="spec-block">
+              <h3>按钮</h3>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary">新增产品</button>
+                <button type="button" class="btn btn-ghost">导入</button>
+                <button type="button" class="btn btn-danger-soft">删除</button>
+                <button type="button" class="btn btn-primary btn-sm">保存</button>
+                <button type="button" class="icon-btn">编辑</button>
+                <button type="button" class="icon-btn">⋯</button>
+                <button type="button" class="icon-btn ghost" aria-label="关闭示例">×</button>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>筛选条与选中态</h3>
+              <div class="btn-row" data-chips>
+                <button type="button" class="chip-btn active">全部</button>
+                <button type="button" class="chip-btn">已发布</button>
+                <button type="button" class="chip-btn">草稿</button>
+                <button type="button" class="chip-btn">停产</button>
+                <select class="select-sm" aria-label="分类示例">
+                  <option>全部分类</option>
+                  <option>滑轨</option>
+                </select>
+              </div>
+              <p class="note">未选行时显示筛选；勾选行后切换为上架 / 下架 / 删除。</p>
+            </div>
+            <div class="spec-block span-2">
+              <h3>紧凑列表行</h3>
+              <div class="list-workspace" style="display:block;margin:0;height:auto;overflow:visible;flex:none">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      <th class="chk"><input type="checkbox" checked aria-label="示例全选" /></th>
+                      <th>产品</th>
+                      <th>型号</th>
+                      <th>状态</th>
+                      <th>语言</th>
+                      <th>更新</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="is-selected" style="cursor:default">
+                      <td class="chk"><input type="checkbox" checked aria-label="示例行" /></td>
+                      <td>
+                        <div class="name-cell">
+                          <div class="thumb-sm" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=100&amp;q=60')"></div>
+                          <div class="meta"><strong>软关抽屉滑轨</strong><span>滑轨</span></div>
+                        </div>
+                      </td>
+                      <td class="sku">KV-HS-320</td>
+                      <td><span class="status pub">已发布</span></td>
+                      <td><span class="lang"><span class="ok">中</span> · <span class="ok">EN</span></span></td>
+                      <td class="muted num">2026-11-02</td>
+                      <td><div class="row-actions" style="opacity:1"><button type="button" class="icon-btn">编辑</button><button type="button" class="icon-btn">⋯</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="note">行高更低，分类收进名称下方；「编辑」始终可见，悬停时才加强样式并出现更多菜单。此行为选中态示意。</p>
+            </div>
+            <div class="spec-block">
+              <h3>输入、焦点与错误</h3>
+              <div class="field" style="margin:0 0 10px">
+                <label>默认</label>
+                <div class="field-control"><input placeholder="按型号或名称筛选…" /></div>
+              </div>
+              <div class="field" style="margin:0 0 10px">
+                <label>焦点</label>
+                <div class="field-control is-focus"><input value="KV-HS-320" readonly /></div>
+              </div>
+              <div class="field error" style="margin:0">
+                <label>错误</label>
+                <div class="field-control"><input value="" placeholder="必填，例如 35 kg" /></div>
+                <p class="hint" style="color:var(--danger)">请填写承重，发布前不能为空。</p>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>状态与提示</h3>
+              <div class="btn-row" style="margin-bottom:12px">
+                <span class="status pub">已发布</span>
+                <span class="status draft">草稿</span>
+                <span class="status off">停产</span>
+                <span class="status idle">待补充</span>
+              </div>
+              <div class="toast success" style="position:static;animation:none;margin-bottom:8px">
+                <div><b>产品已保存</b><p>软关抽屉滑轨的更改已写入。</p></div>
+              </div>
+              <div class="toast error" style="position:static;animation:none">
+                <div><b>无法发布</b><p>承重为空，请补全后再保存。</p></div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>确认对话框</h3>
+              <div class="dialog" style="width:100%;max-width:none;box-shadow:var(--shadow-md)">
+                <h3>删除产品？</h3>
+                <p>将删除已选的 3 个产品，此操作不可撤销。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm">取消</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm">删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>列表空态</h3>
+              <div class="empty">
+                <strong>还没有产品</strong>
+                创建第一条产品后，会显示在这张列表里。
+                <div style="margin-top:14px"><button type="button" class="btn btn-primary btn-sm">新增产品</button></div>
+              </div>
+            </div>
+            <div class="spec-block span-2">
+              <h3>右侧滑出面板</h3>
+              <div class="drawer-mock">
+                <div class="drawer-head">
+                  <div>
+                    <h3>编辑产品</h3>
+                    <p>软关抽屉滑轨 · KV-HS-320</p>
+                  </div>
+                  <button type="button" class="icon-btn ghost" aria-label="关闭示意">×</button>
+                </div>
+                <div class="drawer-tabs">
+                  <button type="button" class="drawer-tab">基本信息</button>
+                  <button type="button" class="drawer-tab">图片</button>
+                  <button type="button" class="drawer-tab active">规格<i class="err-dot show"></i></button>
+                  <button type="button" class="drawer-tab">翻译</button>
+                </div>
+                <div class="drawer-body">
+                  <div class="form-section" style="padding-top:4px">
+                    <h4>基本信息</h4>
+                    <div class="form-grid">
+                      <div class="field" style="margin:0">
+                        <label>产品名称</label>
+                        <div class="field-control"><input value="软关抽屉滑轨" readonly /></div>
+                      </div>
+                      <div class="field" style="margin:0">
+                        <label>型号</label>
+                        <div class="field-control"><input value="KV-HS-320" readonly /></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="drawer-foot">
+                  <span class="hint">列表仍留在左侧</span>
+                  <button type="button" class="btn btn-ghost btn-sm">取消</button>
+                  <button type="button" class="btn btn-primary btn-sm">保存</button>
+                </div>
+              </div>
+              <div class="anatomy">
+                <span><b>宽度</b> 520px（窄屏铺满）</span>
+                <span><b>头部</b> 标题 + 关闭</span>
+                <span><b>分节</b> 基本信息 / 图片 / 规格 / 翻译</span>
+                <span><b>中部</b> 可滚动表单</span>
+                <span><b>底部</b> 取消 / 保存，固定不滚走</span>
+                <span><b>关闭</b> ×、取消、遮罩、Esc</span>
+              </div>
+            </div>
+          </div>
+          
+            <div class="spec-block span-2">
+              <h3>底部批量操作条</h3>
+              <div class="bulk-float is-demo">
+                <span class="bulk-count">已选 <strong>3</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm">删除</button>
+                <button type="button" class="icon-btn ghost" aria-label="取消选择示意">×</button>
+              </div>
+              <p class="note">勾选行后出现在列表底部，筛选条保持不动。</p>
+            </div>
+            <div class="spec-block span-2">
+              <h3>快速查找</h3>
+              <div class="cmd-root cmd-mock">
+                <div class="cmd-dialog">
+                  <div class="cmd-search">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input value="滑轨" readonly aria-label="快速查找示意" />
+                    <span class="kbd">Esc</span>
+                  </div>
+                  <div class="cmd-results">
+                    <div class="cmd-group-label">页面</div>
+                    <div class="cmd-item"><div class="ttl"><b>联系</b><span>询盘与回复</span></div><span class="nav-badge">9</span></div>
+                    <div class="cmd-group-label">产品</div>
+                    <div class="cmd-item is-active"><div class="ttl"><b>软关抽屉滑轨 · KV-HS-320</b><span>滑轨 · 已发布</span></div><span class="kind">产品</span></div>
+                    <div class="cmd-item"><div class="ttl"><b>全展缓冲滑轨 · KV-HS-450</b><span>滑轨 · 已发布</span></div><span class="kind">产品</span></div>
+                    <div class="cmd-group-label">询盘</div>
+                    <div class="cmd-item"><div class="ttl"><b>广州森工</b><span>橱柜滑轨询价 · 待处理</span></div><span class="nav-badge">待处理</span></div>
+                  </div>
+                </div>
+              </div>
+              <p class="note">按 ⌘K 或 Ctrl+K 打开。点遮罩或 Esc 关闭。</p>
+            </div>
+            <div class="spec-block">
+              <h3>未保存确认</h3>
+              <div class="dialog" style="width:100%;max-width:none;box-shadow:var(--shadow-md)">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm">继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm">放弃</button>
+                </div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>侧栏待办标记</h3>
+              <ul class="admin-nav" style="max-width:200px;background:var(--sidebar);padding:8px;border:1px solid var(--border-soft);border-radius:10px">
+                <li><a href="#">翻译</a></li>
+                <li><a class="active" href="#" onclick="return false">联系<span class="nav-badge">9</span></a></li>
+                <li><a href="#">用户</a></li>
+              </ul>
+              <p class="note">数量用小的青色标记，不抢主文字的注意力。选中态左边是 3px 直条。</p>
+            </div>
+<div class="token-row">
+            <span class="token-chip"><i style="background:#F3F6F4"></i>Canvas #F3F6F4</span>
+            <span class="token-chip"><i style="background:#F8FBFA"></i>Sidebar #F8FBFA</span>
+            <span class="token-chip"><i style="background:#FFFFFF;border:1px solid #E1EAE5"></i>Surface #FFFFFF</span>
+            <span class="token-chip"><i style="background:#24302C"></i>Text #24302C</span>
+            <span class="token-chip"><i style="background:#55635E"></i>Text-2 #55635E</span>
+            <span class="token-chip"><i style="background:#7A8A85"></i>Muted #7A8A85</span>
+            <span class="token-chip"><i style="background:#E1EAE5"></i>Border #E1EAE5</span>
+            <span class="token-chip"><i style="background:#F0F5F2"></i>Surface-muted #F0F5F2</span>
+            <span class="token-chip"><i style="background:#2F8A76"></i>Accent #2F8A76</span>
+            <span class="token-chip"><i style="background:#267566"></i>Accent hover #267566</span>
+            <span class="token-chip"><i style="background:#E6F4F0"></i>Accent soft #E6F4F0</span>
+            <span class="token-chip"><i style="background:#1F5F52"></i>Accent ink #1F5F52</span>
+            <span class="token-chip"><i style="background:#1B7A4A"></i>Success #1B7A4A</span>
+            <span class="token-chip"><i style="background:#B86A00"></i>Warning #B86A00</span>
+            <span class="token-chip"><i style="background:#C63B32"></i>Danger #C63B32</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="cmd-root" id="cmdRoot">
+    <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快速查找">
+      <div class="cmd-search">
+        <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+        <input id="cmdInput" type="search" placeholder="搜索页面、产品或询盘…" autocomplete="off" />
+        <span class="kbd">Esc</span>
+      </div>
+      <div class="cmd-results" id="cmdResults"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var tabs = document.querySelectorAll(".studio-tab");
+  var panels = document.querySelectorAll(".panel");
+  var cmdRoot = document.getElementById("cmdRoot");
+  var cmdInput = document.getElementById("cmdInput");
+  var cmdResults = document.getElementById("cmdResults");
+  var cmdIndex = 0;
+  var cmdItems = [];
+
+  function showPanel(id) {
+    tabs.forEach(function (t) {
+      var on = t.getAttribute("data-panel") === id;
+      t.classList.toggle("active", on);
+      t.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    panels.forEach(function (p) {
+      p.classList.toggle("active", p.id === "panel-" + id);
+    });
+    if (id === "edit") {
+      var shell = document.querySelector('[data-shell="edit"]');
+      if (shell) {
+        var row = shell.querySelector('tr[data-sku="KV-HS-320"]');
+        if (row) openProductDrawer(shell, "edit", row, "specs");
+      }
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      showPanel(tab.getAttribute("data-panel"));
+    });
+  });
+
+  var noteToggle = document.getElementById("noteToggle");
+  var notes = document.getElementById("studioNotes");
+  noteToggle.addEventListener("click", function () {
+    var open = notes.classList.toggle("open");
+    noteToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    noteToggle.textContent = open ? "设计说明 ▴" : "设计说明 ▾";
+  });
+
+  document.querySelectorAll("[data-chips]").forEach(function (group) {
+    group.addEventListener("click", function (e) {
+      var btn = e.target.closest(".chip-btn");
+      if (!btn || !group.contains(btn)) return;
+      group.querySelectorAll(".chip-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-go]").forEach(function (link) {
+    link.addEventListener("click", function (e) {
+      e.preventDefault();
+      showPanel(link.getAttribute("data-go"));
+    });
+  });
+
+  document.querySelectorAll("[data-open-cmd]").forEach(function (btn) {
+    btn.addEventListener("click", function () { openCmd(); });
+  });
+
+  function field(shell, key) {
+    return shell.querySelector('[data-f="' + key + '"]');
+  }
+
+  function setWeightError(shell, on, message) {
+    var wrap = shell.querySelector("[data-weight-field]");
+    var dot = shell.querySelector("[data-spec-dot]");
+    if (wrap) {
+      wrap.classList.toggle("error", !!on);
+      var hint = wrap.querySelector(".hint");
+      if (on) {
+        if (!hint) {
+          hint = document.createElement("p");
+          hint.className = "hint";
+          hint.style.color = "var(--danger)";
+          wrap.appendChild(hint);
+        }
+        hint.textContent = message || "请填写承重，发布前不能为空。";
+      } else if (hint) {
+        hint.remove();
+      }
+    }
+    if (dot) dot.classList.toggle("show", !!on);
+  }
+
+  function selectTab(shell, id) {
+    var tabsBar = shell.querySelector("[data-drawer-tabs]");
+    if (!tabsBar) return;
+    tabsBar.querySelectorAll("[data-tab]").forEach(function (t) {
+      t.classList.toggle("active", t.getAttribute("data-tab") === id);
+    });
+    shell.querySelectorAll("[data-pane]").forEach(function (p) {
+      p.classList.toggle("active", p.getAttribute("data-pane") === id);
+    });
+  }
+
+  function snapshotFields(shell) {
+    var data = {};
+    shell.querySelectorAll("[data-f]").forEach(function (el) {
+      data[el.getAttribute("data-f")] = el.value;
+    });
+    shell._clean = data;
+    shell._dirty = false;
+  }
+
+  function isDirty(shell) {
+    if (!shell._clean) return false;
+    var dirty = false;
+    shell.querySelectorAll("[data-f]").forEach(function (el) {
+      if (el.value !== shell._clean[el.getAttribute("data-f")]) dirty = true;
+    });
+    shell._dirty = dirty;
+    return dirty;
+  }
+
+  function refreshDirtyHint(shell) {
+    var hint = shell.querySelector("[data-drawer-hint]");
+    if (!hint || !hint.hasAttribute("data-drawer-hint")) return;
+    if (isDirty(shell)) {
+      hint.textContent = "有未保存的更改";
+    } else if (shell.dataset.drawerMode === "create") {
+      hint.textContent = "创建后会出现在产品列表中";
+    } else if (shell.dataset.shell === "contacts") {
+      hint.textContent = "回复会发给联系人（样卡为示意）";
+    } else {
+      hint.textContent = "未保存的更改会留在此面板";
+    }
+  }
+
+  function fillProductDrawer(shell, mode, row) {
+    var title = shell.querySelector(".drawer h3");
+    var sub = shell.querySelector("[data-drawer-sub]");
+    var thumbs = shell.querySelector("[data-thumbs]");
+    var i18n = shell.querySelector("[data-i18n]");
+    if (mode === "create") {
+      title.textContent = "新增产品";
+      sub.textContent = "填写基本信息后保存";
+      field(shell, "name").value = "";
+      field(shell, "sku").value = "";
+      field(shell, "cat").value = "滑轨";
+      field(shell, "status").value = "草稿";
+      field(shell, "desc").value = "";
+      field(shell, "stroke").value = "";
+      field(shell, "weight").value = "";
+      setWeightError(shell, false);
+      thumbs.innerHTML = '<div class="thumb-add">+ 上传</div>';
+      i18n.innerHTML =
+        '<div class="i18n-row"><div><strong>中文</strong><span>主语言</span></div><span class="status idle">待填写</span></div>' +
+        '<div class="i18n-row"><div><strong>English</strong><span>保存后可继续补译</span></div><span class="status idle">待补充</span></div>';
+      shell.dataset.drawerMode = "create";
+      shell.dataset.drawerSku = "";
+      return;
+    }
+    var d = row.dataset;
+    title.textContent = "编辑产品";
+    sub.textContent = d.name + " · " + d.sku;
+    field(shell, "name").value = d.name;
+    field(shell, "sku").value = d.sku;
+    field(shell, "cat").value = d.cat;
+    field(shell, "status").value = d.status;
+    field(shell, "desc").value = d.desc;
+    field(shell, "stroke").value = d.stroke;
+    field(shell, "weight").value = d.weight;
+    setWeightError(shell, d.status === "已发布" && !d.weight);
+    var img = d.img.replace(/&amp;/g, "&").replace("w=100", "w=200");
+    thumbs.innerHTML =
+      '<div class="thumb-sm thumb-lg" style="background-image:url(\'' + img + "')\"></div>" +
+      '<div class="thumb-add">+ 上传</div>';
+    if (d.lang === "full") {
+      i18n.innerHTML =
+        '<div class="i18n-row"><div><strong>中文</strong><span>主语言 · 已完整</span></div><span class="status pub">已完整</span></div>' +
+        '<div class="i18n-row"><div><strong>English</strong><span>已同步名称与简介</span></div><span class="status pub">已完整</span></div>';
+    } else {
+      i18n.innerHTML =
+        '<div class="i18n-row"><div><strong>中文</strong><span>主语言 · 已完整</span></div><span class="status pub">已完整</span></div>' +
+        '<div class="i18n-row"><div><strong>English</strong><span>名称或简介待补</span></div><span class="status draft">待补充</span></div>';
+    }
+    shell.dataset.drawerMode = "edit";
+    shell.dataset.drawerSku = d.sku;
+  }
+
+  function openProductDrawer(shell, mode, row, tab) {
+    fillProductDrawer(shell, mode, row);
+    selectTab(shell, tab || (mode === "create" ? "basic" : "basic"));
+    snapshotFields(shell);
+    refreshDirtyHint(shell);
+    shell.classList.add("drawer-open");
+    var closeBtn = shell.querySelector(".drawer [data-close-drawer]");
+    if (closeBtn) closeBtn.focus();
+  }
+
+  function fillInquiryDrawer(shell, row) {
+    var d = row.dataset;
+    shell.querySelector(".drawer h3").textContent = d.company;
+    shell.querySelector("[data-drawer-sub]").textContent = d.topic + " · " + d.when;
+    var st = shell.querySelector('[data-iq="status"]');
+    st.innerHTML = '<span class="status ' + d.statusKey + '">' + d.status + "</span>";
+    shell.querySelector('[data-iq="person"]').textContent = d.person;
+    shell.querySelector('[data-iq="email"]').textContent = d.email;
+    shell.querySelector('[data-iq="topic"]').textContent = d.topic;
+    shell.querySelector('[data-iq="body"]').textContent = d.body;
+    var reply = field(shell, "reply");
+    if (reply) reply.value = "";
+    shell.dataset.drawerMode = "inquiry";
+    shell.dataset.inquiryId = d.inquiry;
+    shell._inquiryRow = row;
+  }
+
+  function openInquiryDrawer(shell, row) {
+    fillInquiryDrawer(shell, row);
+    snapshotFields(shell);
+    refreshDirtyHint(shell);
+    shell.classList.add("drawer-open");
+  }
+
+  function forceCloseDrawer(shell) {
+    shell.classList.remove("drawer-open");
+    shell._dirty = false;
+    closeUnsaved(shell);
+  }
+
+  function requestCloseDrawer(shell) {
+    if (isDirty(shell)) {
+      openUnsaved(shell);
+      return;
+    }
+    forceCloseDrawer(shell);
+  }
+
+  function toast(shell, type, title, text) {
+    var stack = shell.querySelector("[data-toasts]");
+    if (!stack) return;
+    var el = document.createElement("div");
+    el.className = "toast " + type;
+    el.innerHTML = "<div><b></b><p></p></div>";
+    el.querySelector("b").textContent = title;
+    el.querySelector("p").textContent = text || "";
+    stack.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2400);
+  }
+
+  function selectedRows(list) {
+    return Array.prototype.slice.call(list.querySelectorAll("tbody tr")).filter(function (tr) {
+      var cb = tr.querySelector("[data-row-check]");
+      return cb && cb.checked;
+    });
+  }
+
+  function syncSelection(list) {
+    var rows = list.querySelectorAll("tbody tr");
+    var checked = 0;
+    rows.forEach(function (tr) {
+      var cb = tr.querySelector("[data-row-check]");
+      var on = cb && cb.checked;
+      tr.classList.toggle("is-selected", !!on);
+      if (on) checked += 1;
+    });
+    list.classList.toggle("is-bulk", checked > 0);
+    var countEl = list.querySelector("[data-bulk-count]");
+    if (countEl) countEl.textContent = String(checked);
+    var all = list.querySelector("[data-select-all]");
+    if (all) {
+      all.checked = checked > 0 && checked === rows.length;
+      all.indeterminate = checked > 0 && checked < rows.length;
+    }
+  }
+
+  function setRowStatus(tr, key, label) {
+    tr.dataset.status = label;
+    tr.dataset.statusKey = key;
+    var badge = tr.querySelector(".status");
+    if (badge) {
+      badge.className = "status " + key;
+      badge.textContent = label;
+    }
+  }
+
+  function openModal(shell, message, onOk) {
+    var modal = shell.querySelector("[data-modal]");
+    if (!modal) return;
+    var p = modal.querySelector("p");
+    if (p) p.textContent = message;
+    modal.classList.add("open");
+    modal._onOk = onOk;
+    var cancel = modal.querySelector("[data-modal-cancel]");
+    if (cancel) cancel.focus();
+  }
+
+  function closeModal(shell) {
+    var modal = shell.querySelector("[data-modal]");
+    if (!modal) return;
+    modal.classList.remove("open");
+    modal._onOk = null;
+  }
+
+  function openUnsaved(shell) {
+    var modal = shell.querySelector("[data-unsaved]");
+    if (!modal) return;
+    modal.classList.add("open");
+    var stay = modal.querySelector("[data-unsaved-stay]");
+    if (stay) stay.focus();
+  }
+
+  function closeUnsaved(shell) {
+    var modal = shell.querySelector("[data-unsaved]");
+    if (modal) modal.classList.remove("open");
+  }
+
+  function initShell(shell) {
+    var list = shell.querySelector("[data-list]");
+    var kind = shell.getAttribute("data-shell");
+
+    if (list) {
+      list.addEventListener("change", function (e) {
+        if (e.target.matches("[data-select-all]")) {
+          var on = e.target.checked;
+          list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = on; });
+        }
+        syncSelection(list);
+      });
+
+      list.addEventListener("click", function (e) {
+        var editBtn = e.target.closest("[data-edit]");
+        var moreBtn = e.target.closest("[data-more]");
+        var tr = e.target.closest("tbody tr");
+        if (editBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          tr = editBtn.closest("tr");
+          if (kind === "contacts") openInquiryDrawer(shell, tr);
+          else openProductDrawer(shell, "edit", tr, "basic");
+          return;
+        }
+        if (moreBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          var label = moreBtn.closest("tr").dataset.name || moreBtn.closest("tr").dataset.company || "条目";
+          openModal(shell, "将删除「" + label + "」。此操作不可撤销。", function () {
+            toast(shell, "success", "已删除", label + " 已从列表中移除（仅示意，未改数据）。");
+          });
+          return;
+        }
+        if (!tr || e.target.closest("input, button, a, label")) return;
+        if (kind === "contacts") openInquiryDrawer(shell, tr);
+        else openProductDrawer(shell, "edit", tr, "basic");
+      });
+
+      var clearBtn = list.querySelector("[data-clear]");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", function () {
+          list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
+          syncSelection(list);
+        });
+      }
+
+      list.querySelectorAll("[data-bulk]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rows = selectedRows(list);
+          if (!rows.length) return;
+          var action = btn.getAttribute("data-bulk");
+          if (action === "pub") {
+            rows.forEach(function (tr) { setRowStatus(tr, "pub", "已发布"); });
+            toast(shell, "success", "已上架", "已将 " + rows.length + " 条设为已发布。");
+          } else if (action === "off") {
+            rows.forEach(function (tr) { setRowStatus(tr, "off", "停产"); });
+            toast(shell, "success", "已下架", "已将 " + rows.length + " 条设为停产。");
+          } else if (action === "done") {
+            rows.forEach(function (tr) { setRowStatus(tr, "idle", "已回复"); });
+            toast(shell, "success", "已处理", "已将 " + rows.length + " 条标为已回复。");
+          } else if (action === "del") {
+            var noun = kind === "contacts" ? "个询盘" : "个产品";
+            openModal(shell, "将删除已选的 " + rows.length + noun + "，此操作不可撤销。", function () {
+              toast(shell, "success", "已删除", "已删除 " + rows.length + " 条（仅示意，列表仍保留）。");
+              list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
+              syncSelection(list);
+            });
+          }
+        });
+      });
+    }
+
+    if (field(shell, "name")) {
+      shell.querySelectorAll("[data-open-create]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openProductDrawer(shell, "create", null, "basic");
+        });
+      });
+    }
+
+    shell.querySelectorAll("[data-close-drawer]").forEach(function (btn) {
+      btn.addEventListener("click", function () { requestCloseDrawer(shell); });
+    });
+
+    var tabsBar = shell.querySelector("[data-drawer-tabs]");
+    if (tabsBar) {
+      tabsBar.addEventListener("click", function (e) {
+        var tab = e.target.closest("[data-tab]");
+        if (tab) selectTab(shell, tab.getAttribute("data-tab"));
+      });
+    }
+
+    shell.addEventListener("input", function (e) {
+      if (!e.target.closest("[data-f]")) return;
+      refreshDirtyHint(shell);
+      if (e.target.getAttribute("data-f") === "weight" || e.target.getAttribute("data-f") === "status") {
+        var status = field(shell, "status");
+        var weight = field(shell, "weight");
+        if (status && weight) setWeightError(shell, status.value === "已发布" && !weight.value.trim());
+      }
+    });
+    shell.addEventListener("change", function (e) {
+      if (!e.target.closest("[data-f]")) return;
+      refreshDirtyHint(shell);
+    });
+
+    var saveBtn = shell.querySelector("[data-save]");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        var name = field(shell, "name").value.trim();
+        var sku = field(shell, "sku").value.trim();
+        var status = field(shell, "status").value;
+        var weight = field(shell, "weight").value.trim();
+        if (!name || !sku) {
+          toast(shell, "error", "无法保存", "请填写产品名称和型号。");
+          selectTab(shell, "basic");
+          return;
+        }
+        if (status === "已发布" && !weight) {
+          setWeightError(shell, true);
+          selectTab(shell, "specs");
+          toast(shell, "error", "无法发布", "承重为空，请补全后再保存。");
+          return;
+        }
+        setWeightError(shell, false);
+        snapshotFields(shell);
+        toast(shell, "success", "产品已保存", name + " · " + sku);
+        forceCloseDrawer(shell);
+      });
+    }
+
+    var sendBtn = shell.querySelector("[data-send-reply]");
+    if (sendBtn) {
+      sendBtn.addEventListener("click", function () {
+        var reply = field(shell, "reply");
+        if (!reply || !reply.value.trim()) {
+          toast(shell, "error", "无法发送", "请先填写回复内容。");
+          return;
+        }
+        if (shell._inquiryRow) setRowStatus(shell._inquiryRow, "idle", "已回复");
+        snapshotFields(shell);
+        toast(shell, "success", "回复已发送", "已发送给 " + (shell.querySelector(".drawer h3").textContent || "联系人") + "（示意）。");
+        forceCloseDrawer(shell);
+      });
+    }
+    var doneBtn = shell.querySelector("[data-mark-done]");
+    if (doneBtn) {
+      doneBtn.addEventListener("click", function () {
+        if (isDirty(shell)) {
+          openUnsaved(shell);
+          return;
+        }
+        if (shell._inquiryRow) setRowStatus(shell._inquiryRow, "idle", "已回复");
+        toast(shell, "success", "已处理", "已标为已回复。");
+        forceCloseDrawer(shell);
+      });
+    }
+
+    var modal = shell.querySelector("[data-modal]");
+    if (modal) {
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeModal(shell);
+      });
+      modal.querySelector("[data-modal-cancel]").addEventListener("click", function () {
+        closeModal(shell);
+      });
+      modal.querySelector("[data-modal-ok]").addEventListener("click", function () {
+        var fn = modal._onOk;
+        closeModal(shell);
+        if (fn) fn();
+      });
+    }
+
+    var unsaved = shell.querySelector("[data-unsaved]");
+    if (unsaved) {
+      unsaved.addEventListener("click", function (e) {
+        if (e.target === unsaved) closeUnsaved(shell);
+      });
+      unsaved.querySelector("[data-unsaved-stay]").addEventListener("click", function () {
+        closeUnsaved(shell);
+      });
+      unsaved.querySelector("[data-unsaved-discard]").addEventListener("click", function () {
+        forceCloseDrawer(shell);
+      });
+    }
+  }
+
+  document.querySelectorAll("[data-shell]").forEach(initShell);
+
+  document.querySelectorAll("#panel-overview [data-open-create]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      showPanel("products");
+      var shell = document.querySelector('[data-shell="products"]');
+      if (shell) openProductDrawer(shell, "create", null, "basic");
+    });
+  });
+
+  document.querySelectorAll("#panel-overview [data-go-metric]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      showPanel(el.getAttribute("data-go-metric"));
+    });
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        showPanel(el.getAttribute("data-go-metric"));
+      }
+    });
+  });
+
+  document.querySelectorAll("#panel-overview [data-open-inquiry]").forEach(function (el) {
+    el.addEventListener("click", function (e) {
+      e.preventDefault();
+      var id = el.getAttribute("data-open-inquiry");
+      showPanel("contacts");
+      var shell = document.querySelector('[data-shell="contacts"]');
+      var row = shell && shell.querySelector('tr[data-inquiry="' + id + '"]');
+      if (row) openInquiryDrawer(shell, row);
+    });
+  });
+
+  function collectCmdItems() {
+    var items = [];
+    function add(group, title, sub, action, badge) {
+      items.push({ group: group, title: title, sub: sub || "", action: action, badge: badge || "" });
+    }
+    add("页面", "总览", "工作台首页", function () { showPanel("overview"); });
+    add("页面", "产品", "产品列表", function () { showPanel("products"); });
+    add("页面", "联系", "询盘与回复", function () { showPanel("contacts"); }, "9");
+    add("页面", "文件", "样卡中仅作示意", function () {});
+    add("页面", "案例", "样卡中仅作示意", function () {});
+    add("页面", "新闻", "样卡中仅作示意", function () {});
+    add("页面", "翻译", "样卡中仅作示意", function () {});
+    add("页面", "用户", "样卡中仅作示意", function () {});
+    add("页面", "设置", "样卡中仅作示意", function () {});
+    var prodShell = document.querySelector('[data-shell="products"]');
+    if (prodShell) {
+      prodShell.querySelectorAll("tbody tr[data-sku]").forEach(function (tr) {
+        add("产品", tr.dataset.name + " · " + tr.dataset.sku, tr.dataset.cat + " · " + tr.dataset.status, function () {
+          showPanel("products");
+          openProductDrawer(prodShell, "edit", tr, "basic");
+        });
+      });
+    }
+    var ctShell = document.querySelector('[data-shell="contacts"]');
+    if (ctShell) {
+      ctShell.querySelectorAll("tbody tr[data-inquiry]").forEach(function (tr) {
+        add("询盘", tr.dataset.company, tr.dataset.topic + " · " + tr.dataset.status, function () {
+          showPanel("contacts");
+          openInquiryDrawer(ctShell, tr);
+        }, tr.dataset.status === "待处理" ? "待处理" : "");
+      });
+    }
+    return items;
+  }
+
+  function renderCmd(query) {
+    var q = (query || "").trim().toLowerCase();
+    var all = collectCmdItems();
+    var matched = all.filter(function (it) {
+      if (!q) return it.group === "页面" || all.indexOf(it) < 20;
+      return (it.title + " " + it.sub + " " + it.group).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!q) {
+      matched = all.filter(function (it) { return it.group === "页面"; })
+        .concat(all.filter(function (it) { return it.group === "产品"; }).slice(0, 4))
+        .concat(all.filter(function (it) { return it.group === "询盘"; }).slice(0, 3));
+    }
+    cmdResults.innerHTML = "";
+    cmdItems = matched;
+    cmdIndex = matched.length ? 0 : -1;
+    if (!matched.length) {
+      cmdResults.innerHTML = '<div class="cmd-empty">没有匹配的结果</div>';
+      return;
+    }
+    var group = "";
+    matched.forEach(function (it, i) {
+      if (it.group !== group) {
+        group = it.group;
+        var lab = document.createElement("div");
+        lab.className = "cmd-group-label";
+        lab.textContent = group;
+        cmdResults.appendChild(lab);
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cmd-item" + (i === 0 ? " is-active" : "");
+      btn.dataset.i = String(i);
+      var badge = it.badge ? '<span class="nav-badge">' + it.badge + "</span>" : '<span class="kind">' + it.group + "</span>";
+      btn.innerHTML = '<div class="ttl"><b></b><span></span></div>' + badge;
+      btn.querySelector("b").textContent = it.title;
+      btn.querySelector("span").textContent = it.sub;
+      btn.addEventListener("click", function () { runCmd(i); });
+      cmdResults.appendChild(btn);
+    });
+  }
+
+  function highlightCmd(i) {
+    if (!cmdItems.length) return;
+    cmdIndex = (i + cmdItems.length) % cmdItems.length;
+    var nodes = cmdResults.querySelectorAll(".cmd-item");
+    nodes.forEach(function (n, idx) {
+      n.classList.toggle("is-active", idx === cmdIndex);
+    });
+    if (nodes[cmdIndex]) nodes[cmdIndex].scrollIntoView({ block: "nearest" });
+  }
+
+  function runCmd(i) {
+    var it = cmdItems[i];
+    closeCmd();
+    if (it && it.action) it.action();
+  }
+
+  function openCmd() {
+    if (!cmdRoot) return;
+    cmdRoot.classList.add("open");
+    cmdInput.value = "";
+    renderCmd("");
+    cmdInput.focus();
+  }
+
+  function closeCmd() {
+    if (!cmdRoot) return;
+    cmdRoot.classList.remove("open");
+  }
+
+  if (cmdRoot) {
+    cmdRoot.addEventListener("click", function (e) {
+      if (e.target === cmdRoot) closeCmd();
+    });
+    cmdInput.addEventListener("input", function () { renderCmd(cmdInput.value); });
+    cmdInput.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); highlightCmd(cmdIndex + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlightCmd(cmdIndex - 1); }
+      else if (e.key === "Enter") { e.preventDefault(); if (cmdIndex >= 0) runCmd(cmdIndex); }
+    });
+  }
+
+  function isTypingTarget(el) {
+    if (!el) return false;
+    var tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+  }
+
+  function activeShell() {
+    return document.querySelector(".panel.active [data-shell]");
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      if (cmdRoot && cmdRoot.classList.contains("open")) closeCmd();
+      else openCmd();
+      return;
+    }
+    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
+      var shell = activeShell();
+      var search = shell && shell.querySelector("[data-list-search]");
+      if (search) {
+        e.preventDefault();
+        search.focus();
+      }
+      return;
+    }
+    if (e.key !== "Escape") return;
+    if (cmdRoot && cmdRoot.classList.contains("open")) {
+      closeCmd();
+      return;
+    }
+    var shell = activeShell();
+    if (!shell) return;
+    if (shell.querySelector("[data-unsaved].open")) {
+      closeUnsaved(shell);
+      return;
+    }
+    if (shell.querySelector("[data-modal].open")) {
+      closeModal(shell);
+      return;
+    }
+    if (shell.classList.contains("drawer-open")) requestCloseDrawer(shell);
+  });
+
+  document.querySelectorAll(".admin-nav a[href='#']").forEach(function (a) {
+    a.addEventListener("click", function (e) { e.preventDefault(); });
+  });
+})();
+</script>
+
+</body>
+</html>

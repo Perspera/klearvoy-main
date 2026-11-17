@@ -35,7 +35,8 @@
   --cta: var(--ink);
   --card-bg: var(--surface-raised);
 
-  /* 后台与前台同一套色板。--admin-blue / --admin-cyan 只是旧名字，值是青瓷。 */
+  /* 前台色板。后台在 .admin-dark 里换成浅色工作台，不改这里。
+     --admin-blue / --admin-cyan 只是旧名字，值是青瓷。 */
   --admin-bg: var(--surface);
   --admin-bg-card: var(--surface-raised);
   --admin-bg-hover: var(--border-soft);
@@ -364,8 +365,9 @@
    theme → base → components → utilities，**后面的层赢，与选择器优先级无关**。
    留着它就会盖掉这条规则。`lib/design.test.ts` 有守卫拦后台再写 `outline-none`。
 
-   为什么用 `--admin-blue`：这个名字留下，值已经是青瓷 `--accent`（#4F7F72），
-   落白底约 **4.55:1**，超过 WCAG 非文本 3:1。它不是另一套蓝色主色。
+   为什么用 `--admin-blue`：这个名字留下。前台值是青瓷 `--accent`（#4F7F72）。
+   后台 `.admin-dark` 把它改成浅色工作台的 #2F8A76，落白底约 4.19:1，仍超过非文本 3:1。
+   它不是另一套蓝色主色。
    不用 `--admin-text-muted`（#6B7785）：落在页面底 `--surface` 上约 4.20:1，
    表头和说明应改用 `--admin-text-secondary`。
 
@@ -453,28 +455,92 @@
   to { opacity: 1; }
 }
 
-/* ========== Admin Dark Theme Utility Classes ========== */
+/* ========== 后台浅色工作台 ==========
+   色值只在 .admin-dark 上重声明。前台 :root 仍是青砚 Celadon Ink，
+   公开页的主按钮、hero 和页脚继续用 Ink。别名（--admin-text 等）在 :root
+   上已经算成旧色，所以这里必须写成具体 hex，不能再指回 :root 的别名。
+   字体：Plus Jakarta Sans + Noto Sans SC。--font-jakarta 由根布局挂上，
+   前台 font-family 不引用它。 */
 
 .admin-dark {
+  --ink: #24302C;
+  --ink-soft: #1F5F52;
+  --slate: #55635E;
+  --muted: #7A8A85;
+  --border: #E1EAE5;
+  --border-soft: #EDF3F0;
+  --surface: #F3F6F4;
+  --surface-raised: #FFFFFF;
+  --surface-hover: #F8FBFA;
+  --surface-tint: #E6F4F0;
+  --surface-muted: #F0F5F2;
+  --accent: #2F8A76;
+  --accent-hover: #267566;
+  --accent-soft: #E6F4F0;
+  --accent-deep: #1F5F52;
+  --danger: #C63B32;
+  --danger-soft: #FDECEC;
+  --success: #1B7A4A;
+  --success-soft: #E5F7EC;
+  --warning: #B86A00;
+  --warning-soft: #FFF4D6;
+  --focus: #2F8A76;
+  --shadow-sm: 0 1px 2px rgba(36, 48, 44, 0.04);
+  --shadow-md: 0 8px 24px rgba(36, 48, 44, 0.06);
+  --shadow-lg: 0 18px 48px rgba(36, 48, 44, 0.08);
+  --admin-sidebar: #F8FBFA;
+  --admin-sidebar-border: #E3EBE6;
+  --kv-radius-sm: 8px;
+  --kv-radius-md: 12px;
+
+  --admin-bg: #F3F6F4;
+  --admin-bg-card: #FFFFFF;
+  --admin-bg-hover: #F0F5F2;
+  --admin-glass: rgba(36, 48, 44, 0.04);
+  --admin-text: #24302C;
+  --admin-text-secondary: #55635E;
+  --admin-text-muted: #7A8A85;
+  --admin-border: #E1EAE5;
+  --admin-blue: #2F8A76;
+  --admin-blue-bg: #E6F4F0;
+  --admin-green: #1B7A4A;
+  --admin-green-bg: #E5F7EC;
+  --admin-amber: #B86A00;
+  --admin-amber-bg: #FFF4D6;
+  --admin-cyan: #2F8A76;
+  --admin-cyan-glow: #E6F4F0;
+  --admin-emerald: #1B7A4A;
+  --admin-emerald-glow: #E5F7EC;
+
+  --font-display: var(--font-jakarta), var(--font-noto-sc), var(--font-inter), system-ui, sans-serif;
+  --font-body: var(--font-noto-sc), var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+
   background: var(--admin-bg);
   color: var(--admin-text);
+  font-family: var(--font-body);
   /* 后台是密排工具界面，默认走 body-sm（14px），与样卡正文一致。
      显式的 text-h3 / text-caption 仍按阶梯，不会被这一层放大或缩小（它们用 rem）。 */
   font-size: var(--type-body-sm);
   line-height: 1.55;
 }
 
+/* Tailwind 的 .font-display 在 theme 里写死了 Sora。后台范围内改回样卡字体。
+   不放进 @layer：无层规则压过 utilities，前台那条不受影响。 */
+.admin-dark .font-display {
+  font-family: var(--font-display);
+}
+
 .admin-card {
   background: var(--admin-bg-card);
   border: 1px solid var(--admin-border);
-  /* 原先 20px，不在 6/10/16 里。容器档就是 --kv-radius-lg。 */
+  /* 容器档就是 --kv-radius-lg（16px）。 */
   border-radius: var(--kv-radius-lg);
-  box-shadow: 0 2px 8px -2px rgba(0,0,0,0.04), 0 12px 24px -8px rgba(0,0,0,0.04);
+  box-shadow: var(--shadow-sm);
   transition: box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .admin-card:hover {
-  box-shadow: 0 4px 16px -4px rgba(0,0,0,0.06), 0 20px 40px -15px rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-md);
 }
 
 /* Drawer overlay（抽屉滑入动画此前从未挂上：.drawer-open/.drawer-closed 与
@@ -484,10 +550,299 @@
 .drawer-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(2px);
+  background: rgba(36, 48, 44, 0.16);
   z-index: 45;
   animation: fade-in 0.2s ease;
+}
+
+/* 新建 / 编辑：右侧滑出。列表留在浅遮罩后面。窄屏铺满。 */
+.admin-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+}
+
+.admin-drawer-overlay {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(36, 48, 44, 0.16);
+  cursor: pointer;
+}
+
+.admin-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  display: flex;
+  width: min(520px, 100%);
+  max-width: 100%;
+  flex-direction: column;
+  background: #fff;
+  border-inline-start: 1px solid var(--border);
+  box-shadow: -16px 0 40px rgba(36, 48, 44, 0.1);
+}
+
+.admin-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.admin-drawer-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.admin-drawer-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 16px 72px;
+}
+
+/* 表单自己的保存条留在表单里（提交按钮必须在 form 内），钉在抽屉底，不跟正文滚走。 */
+.admin-drawer .admin-form-bar {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  z-index: 3;
+  margin: 0;
+  background: #F8FBFA;
+}
+
+.admin-drawer .admin-form,
+.admin-drawer .admin-form-main,
+.admin-drawer .admin-form-side {
+  grid-template-columns: 1fr;
+}
+
+.admin-drawer .admin-form-main,
+.admin-drawer .admin-form-side,
+.admin-drawer .admin-form-span {
+  grid-column: 1;
+  grid-row: auto;
+}
+
+.admin-drawer-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-soft);
+  background: #F8FBFA;
+}
+
+.admin-drawer-foot .hint {
+  margin-inline-end: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-form-tabs {
+  display: flex;
+  gap: 0;
+  margin: 0 -16px 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-soft);
+  background: #fff;
+}
+
+.admin-form-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: -1px;
+  padding: 8px 10px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-form-tabs button:hover { color: var(--ink); }
+
+.admin-form-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+.admin-err-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.admin-inquiry {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-inquiry .row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  font-size: 13px;
+}
+
+.admin-inquiry .k {
+  padding-top: 1px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.admin-inquiry-body {
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.admin-metric.is-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.admin-metric.is-link:hover {
+  border-color: var(--accent);
+}
+
+.admin-toast {
+  position: fixed;
+  top: 16px;
+  inset-inline-end: 16px;
+  z-index: 70;
+  min-width: 220px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border: 1px solid #CDEBD8;
+  border-radius: 10px;
+  background: var(--success-soft);
+  box-shadow: var(--shadow-md);
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-cmd-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16vh 16px 16px;
+  background: rgba(36, 48, 44, 0.16);
+}
+
+.admin-cmd {
+  display: flex;
+  width: min(540px, 100%);
+  max-height: 70vh;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.admin-cmd-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.admin-cmd-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.admin-cmd-results {
+  overflow: auto;
+  padding: 8px;
+}
+
+.admin-cmd-label {
+  padding: 8px 10px 4px;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-cmd-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-cmd-item.is-active,
+.admin-cmd-item:hover {
+  background: var(--accent-soft);
+}
+
+.admin-cmd-item b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-cmd-item span {
+  display: block;
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .admin-drawer { width: 100%; }
 }
 
 /* 旧深色后台的装饰类已清理（全仓 0 引用）：.admin-glass-card、.admin-glow-cyan/
@@ -500,20 +855,25 @@
    随之 `@keyframes breathe` 也失去唯一引用者，一并删除。
    注意：--admin-* 色值 token 一律保留——那是调色板，不是死代码。 */
 
-/* ========== 后台壳（青砚工作台样卡） ==========
-   侧栏是 Ink，当前项用青瓷 22% 底加 3px 刻线。主区是 Surface。
-   列表页把工具条 / 筛选 / 表格或卡片收进 `.admin-paper`。
+/* ========== 后台壳（浅色工作台样卡） ==========
+   页面底、侧栏、顶栏都是浅色。青色只做点缀：主按钮、选中导航、焦点环和链接。
+   当前项是浅青底加左侧 accent 条。列表页把工具条 / 筛选 / 表格或卡片收进 `.admin-paper`。
    `.admin-list-table` 与产品表同一套行距；只有 `.is-openable` 才显示可点光标。
-   色值只引用青砚 token。圆角按样卡四档：导航与缩略图 6，按钮与输入 10，
-   卡片 16，状态胶囊 pill。前台类名仍只用 full / 2xl，不在这里改。 */
+   圆角在 .admin-dark 里收到样卡的 8 / 12 / 16。前台类名仍只用 full / 2xl。 */
 
 .admin-shell {
   background: var(--surface);
   color: var(--ink);
 }
 
+/* p-shell 仍写在壳上，给源码守卫用。工作台页头自己留白，主区不再再垫一层。 */
+.admin-workspace {
+  max-width: none;
+  padding: 0;
+}
+
 .admin-shell-dock {
-  width: 240px;
+  width: 224px;
   flex: none;
 }
 
@@ -529,8 +889,10 @@
   max-height: 100vh;
   flex-direction: column;
   overflow: auto;
-  background: var(--ink);
-  color: rgba(255, 255, 255, 0.78);
+  padding: 16px 10px 12px;
+  background: var(--admin-sidebar);
+  color: var(--slate);
+  border-inline-end: 1px solid var(--admin-sidebar-border);
 }
 
 .admin-brand-block {
@@ -544,31 +906,30 @@
   width: 28px;
   height: 28px;
   flex: none;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  border-radius: 9px;
+  background: linear-gradient(135deg, #4AA790, var(--accent));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 .admin-brand {
   margin: 0;
-  color: #fff;
+  color: var(--ink);
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .admin-brand-sub {
   margin: 1px 0 0;
-  color: #9aa7b2;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .admin-nav {
   flex: 1;
   overflow: auto;
-  padding: 8px 16px 16px;
+  padding: 0;
 }
 
 .admin-nav-group {
@@ -578,7 +939,7 @@
 .admin-side-label {
   margin: 0;
   padding: 14px 12px 6px;
-  color: #6b7785;
+  color: var(--muted);
   font-family: var(--font-display);
   font-size: 10px;
   font-weight: 600;
@@ -600,10 +961,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
-  padding: 8px 12px;
-  border-radius: var(--kv-radius-sm);
-  color: rgba(255, 255, 255, 0.7);
+  min-height: 32px;
+  margin-bottom: 1px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: var(--slate);
   font-family: var(--font-display);
   font-size: 13px;
   font-weight: 500;
@@ -611,8 +973,8 @@
 }
 
 .admin-nav-link:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: #fff;
+  color: var(--ink);
 }
 
 .admin-nav-ico {
@@ -620,28 +982,78 @@
   flex: none;
 }
 
+/* 选中项是浅青底加一条直的 3px 色条。色条不跟着圆角走，所以左侧半径是 0。 */
 .admin-nav-current,
 .admin-nav-current:hover {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  color: #fff;
+  position: relative;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-start-end-radius: 7px;
+  border-end-end-radius: 7px;
 }
 
-[dir="rtl"] .admin-nav-current,
-[dir="rtl"] .admin-nav-current:hover {
-  box-shadow: inset -3px 0 0 var(--accent);
+.admin-nav-current::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
 }
 
 .admin-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
   margin-inline-start: auto;
-  padding: 2px 6px;
+  padding: 0 5px;
   border-radius: 999px;
-  background: var(--danger);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
   font-family: var(--font-display);
-  font-size: var(--type-caption);
+  font-size: 10px;
   font-weight: 700;
+  letter-spacing: 0;
+}
+
+.admin-nav-current .admin-nav-badge {
+  background: #fff;
+}
+
+.admin-side-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 8px);
+  margin: 0 4px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.admin-side-search:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.admin-side-search .label {
+  flex: 1;
+  min-width: 0;
 }
 
 .admin-side-foot {
@@ -650,7 +1062,7 @@
   gap: 10px;
   margin-top: auto;
   padding: 14px 10px 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border);
 }
 
 .admin-side-who {
@@ -667,13 +1079,13 @@
 }
 
 .admin-side-who strong {
-  color: #fff;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
 }
 
 .admin-side-who span {
-  color: #9aa7b2;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -681,14 +1093,14 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: #9aa7b2;
+  color: var(--muted);
   font-family: var(--font-display);
   font-size: 11px;
   cursor: pointer;
 }
 
 .admin-side-foot button:hover {
-  color: #fff;
+  color: var(--accent-deep);
 }
 
 .admin-topbar {
@@ -697,8 +1109,15 @@
   gap: 10px;
   min-height: 48px;
   padding: 0 16px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 这条规则在层外，会盖过工具类 lg:hidden。桌面样卡没有这根顶栏。 */
+@media (min-width: 64rem) {
+  .admin-topbar {
+    display: none;
+  }
 }
 
 .admin-crumbs {
@@ -737,8 +1156,8 @@
   flex: none;
   place-items: center;
   border-radius: 8px;
-  background: var(--accent-deep);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
@@ -773,8 +1192,9 @@
 .admin-btn-ghost:hover,
 .admin-logout:hover,
 .admin-sort:hover {
-  border-color: var(--ink);
-  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
 }
 
 .admin-btn-ghost[aria-expanded="true"] {
@@ -792,13 +1212,13 @@
   padding: 8px 14px;
   border: 1px solid transparent;
   border-radius: var(--kv-radius-md);
-  background: var(--ink);
+  background: var(--accent);
   color: #fff;
   text-decoration: none;
 }
 
 .admin-btn-primary:hover {
-  background: var(--ink-soft);
+  background: var(--accent-hover);
 }
 
 .admin-btn-primary:disabled {
@@ -819,16 +1239,30 @@
 }
 
 .admin-btn-danger:hover {
-  background: #fecaca;
+  background: #F8D4D2;
 }
 
 .admin-top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 14px 20px 12px;
+}
+
+.admin-page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 
 .admin-top-title {
@@ -866,16 +1300,26 @@
 .admin-count {
   color: var(--muted);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .admin-paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0 16px 14px;
   background: var(--surface-raised);
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-lg);
+  border-radius: 12px;
   overflow: hidden;
   box-shadow: var(--shadow-sm);
+}
+
+.admin-paper:has(.admin-list-table),
+.admin-paper:has(.admin-product-table),
+.admin-paper:has(.admin-cards) {
+  max-height: calc(100dvh - 76px);
 }
 
 /* 仪表盘指标不是筛选，悬停不要做成可点。 */
@@ -883,9 +1327,9 @@
 .admin-metric.is-static:hover {
   display: block;
   min-height: 0;
-  padding: 18px 18px 16px;
+  padding: 12px 14px 10px;
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-lg);
+  border-radius: 12px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-sm);
   cursor: default;
@@ -902,8 +1346,9 @@
 }
 
 .admin-trend {
-  padding: 16px 14px 18px;
-  border-bottom: 1px solid var(--border-soft);
+  margin: 12px 16px 16px;
+  padding: 0 0 14px;
+  border-bottom: 0;
 }
 
 /* KV-13：趋势柱只有 title，月份标签不含数量。这张表把每月产品/联系/用户写出来。 */
@@ -1005,8 +1450,8 @@
 .admin-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin: 0 16px 12px;
 }
 
 .admin-metric {
@@ -1060,10 +1505,10 @@
 }
 
 .admin-metric-v {
-  margin: 8px 0 6px;
+  margin: 6px 0 4px;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -1090,23 +1535,44 @@
 
 .admin-toolbar {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 16px;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-raised);
+}
+
+.admin-toolbar-filters,
+.admin-toolbar-bulk {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-bulk-count {
+  color: var(--accent-deep);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .admin-search {
   display: flex;
-  flex: 1 1 220px;
+  flex: 0 1 200px;
   align-items: center;
   gap: 8px;
-  min-width: 220px;
-  min-height: 36px;
-  padding: 8px 12px;
+  width: 200px;
+  min-width: 160px;
+  height: 30px;
+  min-height: 30px;
+  padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-md);
+  border-radius: 8px;
   background: var(--surface-raised);
   color: var(--slate);
 }
@@ -1114,7 +1580,7 @@
 .admin-search:focus-within {
   border-color: var(--accent);
   background: var(--surface-raised);
-  box-shadow: 0 0 0 3px rgba(79, 127, 114, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .admin-search input {
@@ -1123,6 +1589,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
+  font-size: 12px;
 }
 
 .admin-search input::placeholder {
@@ -1163,10 +1630,11 @@
 .admin-seg a {
   display: inline-flex;
   align-items: center;
-  min-height: 32px;
-  padding: 6px 12px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--kv-radius-md);
+  border-radius: 999px;
   background: var(--surface-raised);
   color: var(--slate);
   font-family: var(--font-display);
@@ -1183,9 +1651,9 @@
 
 .admin-seg button[aria-pressed="true"],
 .admin-seg a[aria-current="page"] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
 }
 
 .admin-status-count {
@@ -1196,7 +1664,7 @@
 }
 
 .admin-seg button[aria-pressed="true"] .admin-status-count {
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--accent-deep);
 }
 
 .admin-filter {
@@ -1226,6 +1694,15 @@
 
 .admin-check {
   accent-color: var(--accent);
+}
+
+.admin-chk input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+  cursor: pointer;
 }
 
 .admin-chips {
@@ -1261,30 +1738,32 @@
 }
 
 .admin-bulk {
-  position: fixed;
+  position: absolute;
   left: 50%;
-  bottom: 20px;
-  z-index: 55;
+  bottom: 8px;
+  z-index: 8;
   display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: calc(100vw - 24px);
-  padding: 6px 8px 6px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 7px 8px 7px 14px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(18, 22, 26, 0.92);
-  color: #f4fbf8;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-  transform: translateX(-50%) translateY(120%);
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 0.2s, opacity 0.2s;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.admin-paper.is-bulk .admin-product-table,
+.admin-paper.is-bulk .admin-list-table,
+.admin-paper.is-bulk .admin-cards {
+  padding-bottom: 56px;
 }
 
 .admin-bulk.is-show {
-  transform: translateX(-50%) translateY(0);
-  opacity: 1;
-  pointer-events: auto;
+  transform: translateX(-50%);
 }
 
 .admin-bulk .count-txt {
@@ -1300,12 +1779,13 @@
   padding: 0 10px;
   border: 0;
   background: transparent;
-  color: #f4fbf8;
+  color: var(--ink);
   font-size: 12px;
 }
 
 .admin-bulk .admin-btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
 }
 
 .admin-bulk-sep {
@@ -1313,7 +1793,7 @@
   height: 16px;
   flex: none;
   margin: 0 2px;
-  background: rgba(255, 255, 255, 0.18);
+  background: var(--border);
 }
 
 .admin-pill {
@@ -1344,8 +1824,9 @@
 }
 
 .admin-pill.is-off {
-  background: var(--border-soft);
+  background: var(--surface-muted);
   color: var(--slate);
+  border: 1px solid var(--border-soft);
 }
 
 .admin-pill.is-danger {
@@ -1354,8 +1835,11 @@
 }
 
 .admin-product-table,
-.admin-list-table {
-  overflow-x: auto;
+.admin-list-table,
+.admin-cards {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .admin-product-table table,
@@ -1369,7 +1853,8 @@
 .admin-product-table td,
 .admin-list-table th,
 .admin-list-table td {
-  padding: 12px 16px;
+  height: 44px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border-soft);
   text-align: start;
   vertical-align: middle;
@@ -1377,14 +1862,23 @@
 
 .admin-product-table th,
 .admin-list-table th {
-  padding-block: 10px;
-  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: auto;
+  padding-block: 7px;
+  background: var(--surface-muted);
   color: var(--muted);
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.admin-chk {
+  width: 36px;
+  padding-inline-end: 0;
 }
 
 .admin-product-table tr:last-child td,
@@ -1398,14 +1892,10 @@
 }
 
 .admin-dark .admin-product-table tbody tr.admin-row-selected,
-.admin-dark .admin-product-table tbody tr.admin-row-selected:hover {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-[dir="rtl"] .admin-dark .admin-product-table tbody tr.admin-row-selected,
-[dir="rtl"] .admin-dark .admin-product-table tbody tr.admin-row-selected:hover {
-  box-shadow: inset -3px 0 0 var(--accent);
+.admin-dark .admin-product-table tbody tr.admin-row-selected:hover,
+.admin-dark .admin-list-table tbody tr.admin-row-selected,
+.admin-dark .admin-list-table tbody tr.admin-row-selected:hover {
+  background: var(--accent-soft);
 }
 
 .admin-product-table tbody tr,
@@ -1415,11 +1905,11 @@
 }
 
 .admin-thumb {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   flex: none;
   border: 1px solid var(--border-soft);
-  border-radius: var(--kv-radius-sm);
+  border-radius: 7px;
   object-fit: cover;
   background: var(--surface);
 }
@@ -1428,17 +1918,38 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 4px;
+}
+
+.admin-row-more {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.admin-product-table tbody tr:hover .admin-row-more,
+.admin-product-table tbody tr:focus-within .admin-row-more,
+.admin-list-table tbody tr:hover .admin-row-more,
+.admin-list-table tbody tr:focus-within .admin-row-more,
+.admin-list-card:hover .admin-row-more,
+.admin-list-card:focus-within .admin-row-more,
+.admin-product-card:hover .admin-row-more,
+.admin-product-card:focus-within .admin-row-more {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .admin-row-more { opacity: 1; }
 }
 
 .admin-row-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--kv-radius-sm);
-  background: var(--surface-raised);
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
   color: var(--slate);
   font-family: var(--font-display);
   font-size: 11px;
@@ -1446,8 +1957,17 @@
   text-decoration: none;
 }
 
+.admin-product-table tbody tr:hover .admin-row-btn,
+.admin-product-table tbody tr:focus-within .admin-row-btn,
+.admin-list-table tbody tr:hover .admin-row-btn,
+.admin-list-table tbody tr:focus-within .admin-row-btn,
+.admin-list-card:hover .admin-row-btn,
+.admin-list-card:focus-within .admin-row-btn,
+.admin-product-card:hover .admin-row-btn,
+.admin-product-card:focus-within .admin-row-btn,
 .admin-row-btn:hover {
-  border-color: var(--accent);
+  border-color: var(--border);
+  background: #fff;
   color: var(--accent-deep);
 }
 
@@ -1463,7 +1983,7 @@
 }
 
 .admin-icon-btn:hover {
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-deep);
 }
@@ -1578,13 +2098,15 @@
 
 .admin-pager {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 8px 12px;
   border-top: 1px solid var(--border-soft);
-  background: var(--surface);
+  background: var(--surface-raised);
+  z-index: 2;
 }
 
 .admin-pager button,
@@ -1605,8 +2127,14 @@
 }
 
 .admin-pager button:hover:not(:disabled) {
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+
+.admin-pager button[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 .admin-pager button:disabled {
@@ -1666,12 +2194,12 @@
 
 .admin-input:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(79, 127, 114, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .admin-input[aria-invalid="true"] {
   border-color: var(--danger);
-  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .admin-form div:has(> .admin-input[aria-invalid="true"]) > label,
@@ -1759,28 +2287,30 @@
     position: sticky;
     bottom: 0;
     z-index: 10;
-    box-shadow: 0 -8px 24px rgba(18, 22, 26, 0.06);
+    box-shadow: 0 -8px 24px rgba(36, 48, 44, 0.06);
   }
 }
 
 .admin-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 0 16px;
 }
 
 .admin-card-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 16px 18px 0;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .admin-card-head h2 {
   margin: 0;
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1794,22 +2324,25 @@
 .admin-activity,
 .admin-todo {
   margin: 0;
-  padding: 8px 0 12px;
+  padding: 4px 0;
   list-style: none;
 }
 
 .admin-activity li {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 8px;
   align-items: start;
-  padding: 10px 18px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
+.admin-activity li:last-child { border-bottom: 0; }
+
 .admin-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -1839,15 +2372,15 @@
 }
 
 .admin-todo {
-  padding: 8px 18px 16px;
+  padding: 0;
 }
 
 .admin-todo li {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 10px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--border-soft);
 }
 
@@ -1868,35 +2401,56 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   padding: 56px 48px;
-  background: linear-gradient(160deg, #12161a 0%, #1c2a27 58%, #2f5249 100%);
-  color: #fff;
+  background:
+    radial-gradient(900px 420px at 10% 0%, rgba(47, 138, 118, 0.10), transparent 60%),
+    radial-gradient(600px 380px at 90% 100%, rgba(74, 167, 144, 0.16), transparent 55%),
+    linear-gradient(165deg, #F7FBFA 0%, #EAF5F1 58%, #DCEFE9 100%);
+  color: var(--ink);
+}
+
+.admin-login-brand::before,
+.admin-login-brand::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(47, 138, 118, 0.16);
+  pointer-events: none;
 }
 
 .admin-login-brand::before {
-  content: "";
-  position: absolute;
-  top: 22%;
-  bottom: 22%;
-  left: 0;
-  width: 3px;
-  background: var(--accent);
+  width: 320px;
+  height: 320px;
+  top: -60px;
+  right: -80px;
 }
 
-.admin-login-brand-inner { max-width: 360px; }
+.admin-login-brand::after {
+  width: 220px;
+  height: 220px;
+  bottom: -40px;
+  left: -40px;
+  background: rgba(47, 138, 118, 0.05);
+}
+
+.admin-login-brand-inner {
+  position: relative;
+  max-width: 380px;
+}
 
 .admin-login-mark {
-  width: 36px;
-  height: 36px;
-  margin-bottom: 28px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-deep));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  width: 40px;
+  height: 40px;
+  margin-bottom: 24px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #4AA790, var(--accent));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 
 .admin-login-brand .eyebrow {
-  margin-bottom: 14px;
-  color: #a8c4bb;
+  margin-bottom: 10px;
+  color: var(--accent);
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 600;
@@ -1904,17 +2458,25 @@
 }
 
 .admin-login-brand h1 {
-  margin: 0 0 12px;
-  color: #fff;
+  margin: 0;
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 36px;
+  font-size: 34px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+}
+
+.admin-login-brand .cn {
+  margin: 4px 0 12px;
+  color: var(--accent-deep);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
 }
 
 .admin-login-brand p {
   margin: 0;
-  color: rgba(255, 255, 255, 0.7);
+  color: var(--slate);
   font-size: 14px;
   line-height: 1.7;
 }
@@ -1923,21 +2485,22 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 56px 64px;
+  padding: 48px 56px;
   background: #fff;
+  border-inline-start: 1px solid var(--border-soft);
 }
 
 .admin-login-pane h2 {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 600;
 }
 
 .admin-login-pane .sub {
-  margin: 0 0 28px;
+  margin: 0 0 24px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .admin-login .field { margin-bottom: 16px; }
@@ -1962,12 +2525,12 @@
 
 .admin-login .field-control:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(79, 127, 114, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .admin-login .field.is-error .field-control {
   border-color: var(--danger);
-  box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .admin-login .field-control input {
@@ -2016,7 +2579,8 @@
 
 @media (max-width: 800px) {
   .admin-login { grid-template-columns: 1fr; }
-  .admin-login-brand { min-height: 220px; padding: 32px 24px; }
+  .admin-login-brand { min-height: 240px; padding: 32px 24px; }
+  .admin-login-pane { border-inline-start: 0; }
   .admin-login-pane { padding: 32px 24px 48px; }
 }
 

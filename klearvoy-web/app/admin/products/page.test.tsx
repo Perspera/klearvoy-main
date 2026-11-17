@@ -269,17 +269,21 @@ describe('产品列表缩略图', () => {
  * 翻页 / 搜索 / 筛选一律清空；确认框要讲清楚选了多少、范围是否跨页。
  */
 describe('产品批量选择范围', () => {
-  it('行上没有勾选框；单击打开编辑，Ctrl 点击才进入多选', async () => {
+  it('行上有勾选框；单击打开编辑抽屉，Ctrl 点击才进入多选', async () => {
     await renderList();
-    expect(document.querySelector('tbody input[type="checkbox"]')).toBeNull();
+    expect(document.querySelector('tbody input[type="checkbox"]')).not.toBeNull();
+    expect(screen.getByRole('checkbox', { name: '全选本页' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('KV-LIVE'));
-    expect(pushMock).toHaveBeenCalledWith('/admin/products/7/edit');
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '编辑产品' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog', { name: '编辑产品' })).toBeNull();
 
-    pushMock.mockClear();
     fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined();
+    expect(screen.getByLabelText('搜索产品')).toBeTruthy();
   });
 
   it('长按进入多选，随后的单击不再打开编辑', async () => {
@@ -363,7 +367,7 @@ describe('产品列表窄屏', () => {
     await renderList();
 
     expect(document.querySelector('table')).toBeNull();
-    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '选择 在售拉手' })).toBeTruthy();
     expect(screen.getByText('在售拉手')).toBeDefined();
 
     fireEvent.click(screen.getByTitle('删除'));

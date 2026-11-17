@@ -241,7 +241,7 @@ export default function AdminSettings() {
           </div>
         </div>
 
-        <div className="space-y-5 px-4 py-5">
+        <div className="space-y-3 px-4 py-4">
           <h2 className="text-sm font-semibold" style={adminText}>
             {GROUP_LABELS[activeGroup]}
           </h2>

@@ -4,6 +4,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Archive, Clock, Cube, Database, DocumentDuplicate, Envelope, Folder, Gear, Globe, Home, Users } from '@/components/icons';
+import { SearchGlyph } from '@/components/admin/AdminCommandPalette';
 
 interface MenuItem {
   label: string;
@@ -48,13 +49,14 @@ interface Props {
   userName?: string;
   roleLabel?: string;
   onLogout?: () => void;
+  onOpenSearch?: () => void;
 }
 
 /**
- * 240px 的 Ink 侧栏（青砚工作台样卡）。分组是内容 / 运营 / 系统。
+ * 224px 的浅色侧栏（现代工作台样卡）。分组是内容 / 运营 / 系统。
  * 账号和退出在底部。不再悬停展开/收起。
  */
-export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onLogout }: Props) {
+export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onLogout, onOpenSearch }: Props) {
   const pathname = usePathname();
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -81,10 +83,18 @@ export default function AdminSidebar({ isOpen, onClose, userName, roleLabel, onL
       <div className="admin-brand-block">
         <div className="admin-mark" aria-hidden="true" />
         <div>
-          <p className="admin-brand">Klearvoy</p>
-          <p className="admin-brand-sub">工作台</p>
+          <p className="admin-brand">青砚</p>
+          <p className="admin-brand-sub">Klearvoy 工作台</p>
         </div>
       </div>
+
+      {onOpenSearch ? (
+        <button type="button" className="admin-side-search" onClick={onOpenSearch}>
+          <SearchGlyph />
+          <span className="label">快速查找</span>
+          <span className="admin-kbd">⌘K</span>
+        </button>
+      ) : null}
 
       <nav aria-label="后台导航" className="admin-nav">
         {menuGroups.map((group, groupIndex) => (
