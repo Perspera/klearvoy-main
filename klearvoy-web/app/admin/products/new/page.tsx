@@ -1,21 +1,23 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState, type Ref } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient, ProductCreateRequest } from '@/lib/api';
 import { invalidateCatalogCache } from '@/lib/catalog';
 import { useAuth } from '@/lib/auth';
 import { toPayload } from '@/lib/product-form-mapping';
-import ProductForm, { ProductFormData } from '@/components/admin/ProductForm';
+import ProductForm, { ProductFormData, type ProductFormHandle } from '@/components/admin/ProductForm';
 import AdminDialog from '@/components/admin/AdminDialog';
 import { adminErrorStyle } from '@/lib/admin-theme';
 
 export function ProductCreatePanel({
   onDone,
   onCancel,
+  formRef,
 }: {
   onDone: () => void;
   onCancel: () => void;
+  formRef?: Ref<ProductFormHandle>;
 }) {
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,6 +86,7 @@ export function ProductCreatePanel({
         isSubmitting={isSubmitting}
         submitLabel="保存"
         onCancel={onCancel}
+        ref={formRef}
       />
     </div>
   );
@@ -91,10 +94,15 @@ export function ProductCreatePanel({
 
 export default function AdminAddProduct() {
   const router = useRouter();
+  const formRef = useRef<ProductFormHandle>(null);
   const close = () => router.push('/admin/products');
+  const requestClose = () => {
+    if (formRef.current) formRef.current.requestClose();
+    else close();
+  };
   return (
-    <AdminDialog open placement="end" title="新增产品" onClose={close}>
-      <ProductCreatePanel onDone={() => router.push('/admin/products?created=1')} onCancel={close} />
+    <AdminDialog open placement="end" title="新增产品" onClose={requestClose}>
+      <ProductCreatePanel onDone={() => router.push('/admin/products?created=1')} onCancel={close} formRef={formRef} />
     </AdminDialog>
   );
 }

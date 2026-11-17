@@ -29,7 +29,7 @@ import {
   type CaseForm,
 } from '@/lib/case-form-mapping';
 import { adminDangerText, adminTextSecondary } from '@/lib/admin-theme';
-import { MagnifyingGlass, Pencil, Photo, Trash } from '@/components/icons';
+import { MagnifyingGlass, Photo, Trash } from '@/components/icons';
 import type { CaseItem } from '@/lib/contract';
 
 /**
@@ -251,8 +251,11 @@ export default function AdminCases() {
       <button type="button" onClick={() => handleRestore(c.id)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
     ) : (
       <div className="admin-row-actions">
-        <button type="button" onClick={() => openEdit(c)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-        <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" onClick={() => openEdit(c)} className="admin-row-btn cursor-pointer">编辑</button>
+        <span className="admin-row-more">
+          <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多">⋯</button>
+          <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(c.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        </span>
       </div>
     )
   );

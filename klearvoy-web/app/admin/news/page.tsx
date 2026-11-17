@@ -29,7 +29,7 @@ import {
   type NewsForm,
 } from '@/lib/news-form-mapping';
 import { adminDangerText, adminText, adminTextSecondary } from '@/lib/admin-theme';
-import { Document, MagnifyingGlass, Pencil, Photo, Trash } from '@/components/icons';
+import { Document, MagnifyingGlass, Photo, Trash } from '@/components/icons';
 import type { NewsItem } from '@/lib/contract';
 
 /**
@@ -253,8 +253,11 @@ export default function AdminNews() {
       <button type="button" onClick={() => handleRestore(n.id)} className="admin-btn-ghost cursor-pointer text-xs">恢复</button>
     ) : (
       <div className="admin-row-actions">
-        <button type="button" onClick={() => openEdit(n)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-        <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(n.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <button type="button" onClick={() => openEdit(n)} className="admin-row-btn cursor-pointer">编辑</button>
+        <span className="admin-row-more">
+          <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多">⋯</button>
+          <button type="button" onClick={() => { setDialogError(''); setShowDeleteConfirm(n.id); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        </span>
       </div>
     )
   );

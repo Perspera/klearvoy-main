@@ -109,6 +109,7 @@
   .studio-notes strong { color: var(--text); }
   .studio-notes ul { margin: 8px 0 0; padding-left: 18px; }
   .studio-notes li { margin: 4px 0; }
+  .studio-notes li ul { margin: 4px 0 6px; padding-left: 18px; }
   .studio-notes code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 12px; background: var(--surface-muted);
@@ -301,7 +302,7 @@
   .admin-nav a.active::before {
     content: "";
     position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-    background: var(--accent); border-radius: 0 2px 2px 0;
+    background: var(--accent); border-radius: 0;
   }
   .side-foot {
     margin-top: auto; padding: 12px 8px 4px;
@@ -362,9 +363,6 @@
     background: #fff; z-index: 3; flex-wrap: wrap; min-height: 48px;
   }
   .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .toolbar-bulk { display: none; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .list-workspace.is-bulk .toolbar-filters { display: none; }
-  .list-workspace.is-bulk .toolbar-bulk { display: flex; }
   .bulk-count { font-size: 12px; color: var(--accent-ink); font-weight: 600; }
   .bulk-count strong { font-family: var(--font-display); }
   .search-input {
@@ -414,8 +412,6 @@
   table.data tbody tr { cursor: pointer; }
   table.data tbody tr:hover td { background: #F8FBFA; }
   table.data tbody tr.is-selected td { background: var(--accent-soft); }
-  table.data tbody tr:hover .row-actions,
-  table.data tbody tr:focus-within .row-actions { opacity: 1; }
   .sku { font-family: var(--font-display); font-weight: 600; font-size: 12px; color: var(--text); }
   .thumb-sm {
     width: 32px; height: 32px; border-radius: 7px; flex: none;
@@ -425,6 +421,8 @@
   .name-cell .meta { min-width: 0; }
   .name-cell .meta strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
   .name-cell .meta span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .data td .meta strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .data td .meta span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
   .status {
     display: inline-flex; align-items: center; gap: 5px;
     padding: 1px 8px; border-radius: var(--radius-pill);
@@ -438,7 +436,7 @@
   .lang { font-family: var(--font-display); font-size: 11px; color: var(--text-2); white-space: nowrap; letter-spacing: 0.02em; }
   .lang .ok { color: var(--accent-ink); font-weight: 600; }
   .lang .miss { color: var(--muted); }
-  .row-actions { display: flex; gap: 4px; justify-content: flex-end; opacity: 0; transition: opacity .12s; }
+  .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
   .muted { color: var(--muted); }
   .num { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 
@@ -663,6 +661,162 @@
     font-size: 11px; color: var(--muted); font-family: var(--font-display);
   }
   .anatomy b { color: var(--text-2); font-weight: 600; }
+
+  /* Nav badge + quick jump */
+  .nav-badge {
+    margin-left: auto;
+    min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent-ink);
+    font-family: var(--font-display); font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    letter-spacing: 0;
+  }
+  .admin-nav a.active .nav-badge { background: #fff; }
+  .side-search {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 4px 8px; padding: 6px 8px; width: calc(100% - 8px);
+    border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--muted); cursor: pointer;
+    font-family: var(--font-display); font-size: 12px; text-align: left; flex: none;
+  }
+  .side-search:hover { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+  .side-search svg { flex: none; }
+  .side-search span.label { flex: 1; min-width: 0; }
+  .kbd {
+    font-family: var(--font-display); font-size: 10px; font-weight: 600;
+    color: var(--muted); border: 1px solid var(--border);
+    background: var(--surface-muted); border-radius: 4px;
+    padding: 0 5px; height: 18px; display: inline-flex; align-items: center;
+    line-height: 1; flex: none;
+  }
+
+  /* Bottom floating bulk bar — filters stay put */
+  .list-workspace { position: relative; }
+  .bulk-float {
+    display: none; position: absolute; left: 50%; bottom: 8px;
+    transform: translateX(-50%);
+    z-index: 8; align-items: center; gap: 8px;
+    padding: 7px 8px 7px 14px;
+    background: #fff; border: 1px solid var(--border);
+    border-radius: 999px; box-shadow: var(--shadow-md);
+    white-space: nowrap; max-width: calc(100% - 24px);
+  }
+  .list-workspace.is-bulk .bulk-float { display: flex; }
+  .list-workspace.is-bulk .table-scroll { padding-bottom: 56px; }
+
+  /* Persistent row edit */
+  .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+  .row-actions [data-more] { opacity: 0; transition: opacity .12s; }
+  table.data tbody tr:hover .row-actions [data-more],
+  table.data tbody tr:focus-within .row-actions [data-more] { opacity: 1; }
+  .icon-btn.persist {
+    border-color: transparent; background: transparent; color: var(--text-2);
+  }
+  table.data tbody tr:hover .icon-btn.persist,
+  table.data tbody tr:focus-within .icon-btn.persist {
+    border-color: var(--border); background: #fff; color: var(--accent-ink);
+  }
+
+  /* Drawer tabs */
+  .drawer-tabs {
+    flex: none; display: flex; gap: 0; padding: 0 12px;
+    border-bottom: 1px solid var(--border-soft); background: #fff;
+  }
+  .drawer-tab {
+    appearance: none; border: 0; background: transparent;
+    padding: 8px 10px 9px; font-size: 12px;
+    font-family: var(--font-display); font-weight: 500;
+    color: var(--muted); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .drawer-tab:hover { color: var(--text); }
+  .drawer-tab.active { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 600; }
+  .err-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--danger); display: none; flex: none;
+  }
+  .err-dot.show { display: inline-block; }
+  .drawer-pane { display: none; }
+  .drawer-pane.active { display: block; }
+  .drawer-body { padding: 12px 16px 20px; }
+  .drawer-pane .form-section { padding: 0; border-top: 0; }
+  .drawer-pane .form-section h4 { display: none; }
+
+  /* Inquiry drawer */
+  .inquiry-meta { display: grid; gap: 10px; margin-bottom: 16px; }
+  .inquiry-meta .row {
+    display: grid; grid-template-columns: 64px 1fr; gap: 8px;
+    font-size: 13px; align-items: start;
+  }
+  .inquiry-meta .k { color: var(--muted); font-size: 12px; padding-top: 1px; }
+  .inquiry-body {
+    background: var(--surface-muted); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.65; color: var(--text);
+  }
+  .reply-box { margin-top: 16px; }
+  .reply-box label { display: block; margin-bottom: 6px; font-size: 12px; color: var(--text-2); font-weight: 500; }
+
+  /* Clickable metrics */
+  .metric.is-link { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .metric.is-link:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); }
+  .metric.is-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dense-list li.is-link { cursor: pointer; }
+
+  /* Command palette */
+  .cmd-root {
+    position: fixed; inset: 0; z-index: 200;
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 16vh 16px 16px; background: var(--overlay);
+  }
+  .cmd-root.open { display: flex; }
+  .cmd-dialog {
+    width: 540px; max-width: 100%; max-height: 70vh;
+    background: #fff; border-radius: 14px; border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .cmd-search {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; border-bottom: 1px solid var(--border-soft); flex: none;
+  }
+  .cmd-search svg { color: var(--muted); flex: none; }
+  .cmd-search input {
+    border: 0; outline: 0; flex: 1; min-width: 0;
+    font-size: 14px; background: transparent; color: var(--text);
+  }
+  .cmd-search input::placeholder { color: var(--muted); }
+  .cmd-results { overflow: auto; padding: 8px; }
+  .cmd-group-label {
+    padding: 8px 10px 4px; font-size: 11px; font-weight: 600;
+    color: var(--muted); font-family: var(--font-display);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .cmd-item {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; border: 0; background: transparent;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; color: var(--text);
+  }
+  .cmd-item:hover, .cmd-item.is-active { background: var(--accent-soft); }
+  .cmd-item .ttl { flex: 1; min-width: 0; }
+  .cmd-item .ttl b { display: block; font-size: 13px; font-weight: 600; }
+  .cmd-item .ttl span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .cmd-item .kind { font-size: 11px; color: var(--muted); font-family: var(--font-display); }
+  .cmd-empty { padding: 24px 12px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  /* Overview boards fill */
+  .work-card .dense-list, .work-card .activity { flex: 1; overflow: auto; }
+
+  /* Specimen helpers */
+  .cmd-mock { pointer-events: none; position: static; display: block; padding: 0; background: transparent; }
+  .cmd-mock .cmd-dialog { max-height: none; box-shadow: var(--shadow-md); }
+
+  .spec-block .bulk-float, .bulk-float.is-demo {
+    position: static; transform: none; display: inline-flex;
+    bottom: auto; left: auto; margin: 0; max-width: 100%; flex-wrap: wrap;
+  }
+
 </style>
 </head>
 <body>
@@ -674,7 +828,7 @@
           <div class="mark" aria-hidden="true"></div>
           <div>
             <h1>Klearvoy · 现代工作台 · 后台布局与交互样卡</h1>
-            <p>列表更紧凑，筛选条固定，编辑改用右侧滑出面板</p>
+            <p>在上一版布局上补充快捷查找、底部批量栏和面板分节等</p>
           </div>
         </div>
         <button type="button" class="studio-note-toggle" id="noteToggle" aria-expanded="true">设计说明 ▴</button>
@@ -684,14 +838,27 @@
         <button type="button" class="studio-tab" data-panel="overview" role="tab" aria-selected="false">总览</button>
         <button type="button" class="studio-tab" data-panel="products" role="tab" aria-selected="false">产品列表</button>
         <button type="button" class="studio-tab" data-panel="edit" role="tab" aria-selected="false">产品编辑</button>
+        <button type="button" class="studio-tab" data-panel="contacts" role="tab" aria-selected="false">联系</button>
         <button type="button" class="studio-tab" data-panel="spec" role="tab" aria-selected="false">组件标本</button>
       </div>
     </div>
-    <div class="studio-notes open" id="studioNotes">
+        <div class="studio-notes open" id="studioNotes">
       <strong>这是布局和交互样卡，不是已上线页面。</strong>
       <ul>
         <li>配色沿用已确认的浅色工作台：页面底、侧栏、文字和青色点缀都保持不变。前台官网先不动。</li>
-        <li>列表更紧凑，筛选条会停在表头下方；新建和编辑改用右侧滑出面板，不再进入整页表单。</li>
+        <li>上一版已经确定的用法仍然保留：列表更紧凑，筛选条固定，新建和编辑用右侧滑出面板，不再进入整页表单。</li>
+        <li>相对上一版布局样卡，这轮又补了这些交互：
+          <ul>
+            <li>侧栏「联系」旁显示待处理数量。</li>
+            <li>可用 ⌘K 或 Ctrl+K 打开快速查找，搜索页面、产品或询盘；在输入框外按 / 会聚焦列表筛选。</li>
+            <li>勾选列表后，筛选条保持不动，底部出现批量操作条。</li>
+            <li>「编辑」按钮始终可见，不再只在悬停时出现。</li>
+            <li>产品编辑面板改成「基本信息 / 图片 / 规格 / 翻译」分节，表头和底栏仍固定。</li>
+            <li>面板有未保存更改时，关闭会先确认；保存成功后出现「产品已保存」提示。</li>
+            <li>总览里的指标可以点进对应列表；待处理询盘可以打开联系面板。</li>
+            <li>新增「联系」页签，用同一套列表 + 侧滑面板处理询盘，说明这套交互不只用于产品。</li>
+          </ul>
+        </li>
         <li>信息架构不变：内容（总览、产品、文件、案例、新闻），运营（联系、翻译、用户），系统（字典、日志、设置）。</li>
         <li>这版还没有做到产品里，仅供确认布局和交互。</li>
       </ul>
@@ -762,6 +929,11 @@
               <div class="mark" aria-hidden="true"></div>
               <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
             </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
             <div class="side-label">内容</div>
             <ul class="admin-nav">
               <li><a class="active" href="#" data-go="overview">总览</a></li>
@@ -772,7 +944,7 @@
             </ul>
             <div class="side-label">运营</div>
             <ul class="admin-nav">
-              <li><a href="#">联系</a></li>
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
               <li><a href="#">翻译</a></li>
               <li><a href="#">用户</a></li>
             </ul>
@@ -798,31 +970,31 @@
             </div>
             <div class="overview-body">
               <div class="metric-grid">
-                <div class="metric"><p class="label">产品</p><p class="value">128</p><p class="delta up">本周 +6</p></div>
-                <div class="metric"><p class="label">待处理联系</p><p class="value">9</p><p class="delta down">较昨日 +3</p></div>
+                <div class="metric is-link" data-go-metric="products" role="link" tabindex="0"><p class="label">产品</p><p class="value">128</p><p class="delta up">本周 +6</p></div>
+                <div class="metric is-link" data-go-metric="contacts" role="link" tabindex="0"><p class="label">待处理联系</p><p class="value">9</p><p class="delta down">较昨日 +3</p></div>
                 <div class="metric"><p class="label">用户</p><p class="value">46</p><p class="delta flat">本周无变化</p></div>
                 <div class="metric"><p class="label">系列</p><p class="value">12</p><p class="delta up">本月 +1</p></div>
               </div>
               <div class="split-2">
                 <div class="work-card">
-                  <div class="card-head"><h3>待处理询盘</h3><a href="#">去联系</a></div>
+                  <div class="card-head"><h3>待处理询盘</h3><a href="#" data-go="contacts">去联系</a></div>
                   <ul class="dense-list">
-                    <li>
+                    <li class="is-link" data-open-inquiry="gz-sen">
                       <p><strong>广州森工</strong><span> · 橱柜滑轨询价</span></p>
                       <span class="status draft">待处理</span>
                       <time>09:18</time>
                     </li>
-                    <li>
+                    <li class="is-link" data-open-inquiry="hz-gui">
                       <p><strong>杭州柜匠</strong><span> · 隐藏式铰链样品</span></p>
                       <span class="status draft">待处理</span>
                       <time>昨天</time>
                     </li>
-                    <li>
+                    <li class="is-link" data-open-inquiry="fs-jing">
                       <p><strong>佛山精工五金</strong><span> · 批量拉手报价</span></p>
                       <span class="status idle">已回复</span>
                       <time>昨天</time>
                     </li>
-                    <li>
+                    <li class="is-link" data-open-inquiry="cd-mu">
                       <p><strong>成都木言</strong><span> · 衣帽间升降系统</span></p>
                       <span class="status draft">待处理</span>
                       <time>11-15</time>
@@ -837,17 +1009,27 @@
                       <span class="status off">停产</span>
                       <time>11-12</time>
                     </li>
-                    <li>
-                      <p><strong>上海致远</strong><span> · 询三节钢珠滑轨交期</span></p>
-                      <span class="status warn">待处理</span>
+                    <li class="is-link" data-open-inquiry="sh-zhi">
+                      <p><strong>上海致远</strong><span> · 三节钢珠滑轨交期</span></p>
+                      <span class="status draft">待处理</span>
                       <time>11-11</time>
                     </li>
-                    <li>
-                      <p><strong>东莞广和</strong><span> · 要阻尼铰链样品</span></p>
-                      <span class="status">已回复</span>
+                    <li class="is-link" data-open-inquiry="dg-guang">
+                      <p><strong>东莞广和</strong><span> · 阻尼铰链样品</span></p>
+                      <span class="status idle">已回复</span>
                       <time>11-10</time>
                     </li>
-                  </ul>
+                                      <li class="is-link" data-open-inquiry="nj-jia">
+                      <p><strong>南京佳木</strong><span> · 嵌入式拉手供货</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-09</time>
+                    </li>
+                    <li class="is-link" data-open-inquiry="xm-mei">
+                      <p><strong>厦门美柜</strong><span> · 全展缓冲滑轨样品</span></p>
+                      <span class="status draft">待处理</span>
+                      <time>11-08</time>
+                    </li>
+</ul>
                 </div>
                 <div class="work-card">
                   <div class="card-head"><h3>最近内容</h3><a href="#">全部日志</a></div>
@@ -882,6 +1064,11 @@
               <div class="mark" aria-hidden="true"></div>
               <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
             </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
             <div class="side-label">内容</div>
             <ul class="admin-nav">
               <li><a href="#" data-go="overview">总览</a></li>
@@ -892,7 +1079,7 @@
             </ul>
             <div class="side-label">运营</div>
             <ul class="admin-nav">
-              <li><a href="#">联系</a></li>
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
               <li><a href="#">翻译</a></li>
               <li><a href="#">用户</a></li>
             </ul>
@@ -921,7 +1108,7 @@
                 <div class="toolbar-left toolbar-filters">
                   <div class="search-input">
                     <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
-                    <input type="search" placeholder="按型号或名称筛选…" />
+                    <input type="search" placeholder="按型号或名称筛选…" data-list-search />
                   </div>
                   <div class="chip-group" data-chips>
                     <button type="button" class="chip-btn active">全部</button>
@@ -938,13 +1125,6 @@
                     <option>配件</option>
                     <option>支撑</option>
                   </select>
-                </div>
-                <div class="toolbar-left toolbar-bulk">
-                  <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 条</span>
-                  <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
-                  <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-clear>取消选择</button>
                 </div>
                 <div class="count-meta">本页 18 条</div>
               </div>
@@ -976,7 +1156,7 @@
                     <td class="muted num">2026-11-02</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -995,7 +1175,7 @@
                     <td class="muted num">2026-11-01</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1014,7 +1194,7 @@
                     <td class="muted num">2026-10-28</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1033,7 +1213,7 @@
                     <td class="muted num">2026-10-22</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1052,7 +1232,7 @@
                     <td class="muted num">2026-09-14</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1071,7 +1251,7 @@
                     <td class="muted num">2026-10-18</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1090,7 +1270,7 @@
                     <td class="muted num">2026-10-16</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1109,7 +1289,7 @@
                     <td class="muted num">2026-10-12</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1128,7 +1308,7 @@
                     <td class="muted num">2026-10-09</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1147,7 +1327,7 @@
                     <td class="muted num">2026-10-05</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1166,7 +1346,7 @@
                     <td class="muted num">2026-09-30</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1185,7 +1365,7 @@
                     <td class="muted num">2026-09-26</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1204,7 +1384,7 @@
                     <td class="muted num">2026-09-21</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1223,7 +1403,7 @@
                     <td class="muted num">2026-09-10</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1242,7 +1422,7 @@
                     <td class="muted num">2026-09-08</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1261,7 +1441,7 @@
                     <td class="muted num">2026-08-29</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1280,7 +1460,7 @@
                     <td class="muted num">2026-08-20</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1299,13 +1479,20 @@
                     <td class="muted num">2026-08-14</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
                   </tr>
                   </tbody>
                 </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
               </div>
               <div class="table-foot">
                 <span>第 1–18 条，共 128 条</span>
@@ -1327,8 +1514,15 @@
                 </div>
                 <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
               </div>
+                            <div class="drawer-tabs" data-drawer-tabs>
+                <button type="button" class="drawer-tab active" data-tab="basic">基本信息</button>
+                <button type="button" class="drawer-tab" data-tab="images">图片</button>
+                <button type="button" class="drawer-tab" data-tab="specs">规格<i class="err-dot" data-spec-dot></i></button>
+                <button type="button" class="drawer-tab" data-tab="i18n">翻译</button>
+              </div>
               <div class="drawer-body">
-                <div class="form-section">
+                <div class="drawer-pane active" data-pane="basic">
+<div class="form-section">
                   <h4>基本信息</h4>
                   <div class="form-grid">
                     <div class="field">
@@ -1357,14 +1551,18 @@
                     </div>
                   </div>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane" data-pane="images">
+<div class="form-section">
                   <h4>图片</h4>
                 <div class="thumb-row" data-thumbs>
                   <div class="thumb-add">+ 上传</div>
                 </div>
                   <p class="hint">首图会用在列表缩略图和前台卡片。</p>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane" data-pane="specs">
+<div class="form-section">
                   <h4>规格</h4>
                   <div class="form-grid">
                     <div class="field">
@@ -1378,12 +1576,15 @@
                     </div>
                   </div>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane" data-pane="i18n">
+<div class="form-section">
                   <h4>翻译</h4>
                   <div data-i18n>
                 <div class="i18n-row"><div><strong>中文</strong><span>主语言</span></div><span class="status idle">待填写</span></div>
                 <div class="i18n-row"><div><strong>English</strong><span>保存后可继续补译</span></div><span class="status idle">待补充</span></div>
                   </div>
+                </div>
                 </div>
               </div>
               <div class="drawer-foot">
@@ -1403,6 +1604,17 @@
                 </div>
               </div>
             </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
       </div>
@@ -1420,6 +1632,11 @@
               <div class="mark" aria-hidden="true"></div>
               <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
             </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
             <div class="side-label">内容</div>
             <ul class="admin-nav">
               <li><a href="#" data-go="overview">总览</a></li>
@@ -1430,7 +1647,7 @@
             </ul>
             <div class="side-label">运营</div>
             <ul class="admin-nav">
-              <li><a href="#">联系</a></li>
+              <li><a href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
               <li><a href="#">翻译</a></li>
               <li><a href="#">用户</a></li>
             </ul>
@@ -1459,7 +1676,7 @@
                 <div class="toolbar-left toolbar-filters">
                   <div class="search-input">
                     <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
-                    <input type="search" placeholder="按型号或名称筛选…" />
+                    <input type="search" placeholder="按型号或名称筛选…" data-list-search />
                   </div>
                   <div class="chip-group" data-chips>
                     <button type="button" class="chip-btn active">全部</button>
@@ -1476,13 +1693,6 @@
                     <option>配件</option>
                     <option>支撑</option>
                   </select>
-                </div>
-                <div class="toolbar-left toolbar-bulk">
-                  <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 条</span>
-                  <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
-                  <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-clear>取消选择</button>
                 </div>
                 <div class="count-meta">本页 18 条</div>
               </div>
@@ -1514,7 +1724,7 @@
                     <td class="muted num">2026-11-02</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1533,7 +1743,7 @@
                     <td class="muted num">2026-11-01</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1552,7 +1762,7 @@
                     <td class="muted num">2026-10-28</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1571,7 +1781,7 @@
                     <td class="muted num">2026-10-22</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1590,7 +1800,7 @@
                     <td class="muted num">2026-09-14</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1609,7 +1819,7 @@
                     <td class="muted num">2026-10-18</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1628,7 +1838,7 @@
                     <td class="muted num">2026-10-16</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1647,7 +1857,7 @@
                     <td class="muted num">2026-10-12</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1666,7 +1876,7 @@
                     <td class="muted num">2026-10-09</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1685,7 +1895,7 @@
                     <td class="muted num">2026-10-05</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1704,7 +1914,7 @@
                     <td class="muted num">2026-09-30</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1723,7 +1933,7 @@
                     <td class="muted num">2026-09-26</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1742,7 +1952,7 @@
                     <td class="muted num">2026-09-21</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1761,7 +1971,7 @@
                     <td class="muted num">2026-09-10</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1780,7 +1990,7 @@
                     <td class="muted num">2026-09-08</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1799,7 +2009,7 @@
                     <td class="muted num">2026-08-29</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1818,7 +2028,7 @@
                     <td class="muted num">2026-08-20</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
@@ -1837,13 +2047,20 @@
                     <td class="muted num">2026-08-14</td>
                     <td>
                       <div class="row-actions">
-                        <button type="button" class="icon-btn" data-edit>编辑</button>
+                        <button type="button" class="icon-btn persist" data-edit>编辑</button>
                         <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
                       </div>
                     </td>
                   </tr>
                   </tbody>
                 </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="pub">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="off">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
               </div>
               <div class="table-foot">
                 <span>第 1–18 条，共 128 条</span>
@@ -1865,8 +2082,15 @@
                 </div>
                 <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
               </div>
+                            <div class="drawer-tabs" data-drawer-tabs>
+                <button type="button" class="drawer-tab" data-tab="basic">基本信息</button>
+                <button type="button" class="drawer-tab" data-tab="images">图片</button>
+                <button type="button" class="drawer-tab active" data-tab="specs">规格<i class="err-dot show" data-spec-dot></i></button>
+                <button type="button" class="drawer-tab" data-tab="i18n">翻译</button>
+              </div>
               <div class="drawer-body">
-                <div class="form-section">
+                <div class="drawer-pane" data-pane="basic">
+<div class="form-section">
                   <h4>基本信息</h4>
                   <div class="form-grid">
                     <div class="field">
@@ -1895,7 +2119,9 @@
                     </div>
                   </div>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane" data-pane="images">
+<div class="form-section">
                   <h4>图片</h4>
                 <div class="thumb-row" data-thumbs>
                   <div class="thumb-sm thumb-lg" style="background-image:url('https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=200&amp;q=60')"></div>
@@ -1904,7 +2130,9 @@
                 </div>
                   <p class="hint">首图会用在列表缩略图和前台卡片。</p>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane active" data-pane="specs">
+<div class="form-section">
                   <h4>规格</h4>
                   <div class="form-grid">
                     <div class="field">
@@ -1918,12 +2146,15 @@
                     </div>
                   </div>
                 </div>
-                <div class="form-section">
+                </div>
+                <div class="drawer-pane" data-pane="i18n">
+<div class="form-section">
                   <h4>翻译</h4>
                   <div data-i18n>
                 <div class="i18n-row"><div><strong>中文</strong><span>主语言 · 已完整</span></div><span class="status pub">已完整</span></div>
                 <div class="i18n-row"><div><strong>English</strong><span>已同步名称与简介</span></div><span class="status pub">已完整</span></div>
                   </div>
+                </div>
                 </div>
               </div>
               <div class="drawer-foot">
@@ -1943,6 +2174,350 @@
                 </div>
               </div>
             </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="panel" id="panel-contacts" role="tabpanel">
+      <div class="preview-frame">
+        <div class="preview-label">
+          <strong>桌面 · 后台 · 联系</strong>
+          <span class="url">https://www.klearvoy.com/admin/contacts</span>
+        </div>
+        <div class="admin-shell" data-shell="contacts">
+          <aside class="admin-side">
+            <div class="side-brand">
+              <div class="mark" aria-hidden="true"></div>
+              <div><strong>青砚</strong><span>Klearvoy 工作台</span></div>
+            </div>
+            <button type="button" class="side-search" data-open-cmd>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span class="label">快速查找</span>
+              <span class="kbd">⌘K</span>
+            </button>
+            <div class="side-label">内容</div>
+            <ul class="admin-nav">
+              <li><a href="#" data-go="overview">总览</a></li>
+              <li><a href="#" data-go="products">产品</a></li>
+              <li><a href="#">文件</a></li>
+              <li><a href="#">案例</a></li>
+              <li><a href="#">新闻</a></li>
+            </ul>
+            <div class="side-label">运营</div>
+            <ul class="admin-nav">
+              <li><a class="active" href="#" data-go="contacts">联系<span class="nav-badge">9</span></a></li>
+              <li><a href="#">翻译</a></li>
+              <li><a href="#">用户</a></li>
+            </ul>
+            <div class="side-label">系统</div>
+            <ul class="admin-nav">
+              <li><a href="#">字典</a></li>
+              <li><a href="#">日志</a></li>
+              <li><a href="#">设置</a></li>
+            </ul>
+            <div class="side-foot">
+              <div class="avatar">B</div>
+              <div class="who"><strong>BOXUE</strong><span>管理员</span></div>
+              <button type="button">退出</button>
+            </div>
+          </aside>
+          <div class="admin-main">
+            <div class="page-head">
+              <h2>联系 <span class="count-meta">12 条 · 9 条待处理</span></h2>
+              <div class="page-head-actions">
+                <button type="button" class="btn btn-ghost btn-sm">导出</button>
+              </div>
+            </div>
+            <div class="list-workspace" data-list>
+              <div class="admin-toolbar">
+                <div class="toolbar-left toolbar-filters">
+                  <div class="search-input">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input type="search" placeholder="按公司或主题筛选…" data-list-search />
+                  </div>
+                  <div class="chip-group" data-chips>
+                    <button type="button" class="chip-btn active">全部</button>
+                    <button type="button" class="chip-btn">待处理</button>
+                    <button type="button" class="chip-btn">已回复</button>
+                  </div>
+                </div>
+                <div class="count-meta">本页 12 条</div>
+              </div>
+              <div class="table-scroll">
+                <table class="data">
+                  <thead>
+                    <tr>
+                      <th class="chk"><input type="checkbox" data-select-all aria-label="全选本页" /></th>
+                      <th>公司</th>
+                      <th>主题</th>
+                      <th>状态</th>
+                      <th>时间</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                  <tr data-inquiry="gz-sen" data-company="广州森工" data-topic="橱柜滑轨询价" data-status="待处理" data-status-key="draft" data-when="今天 09:18" data-person="陈工" data-email="sales@gzsen.com" data-body="您好，我们在做一批橱柜，想确认 KV-HS-320 软关抽屉滑轨的 450mm 规格交期和起订量。请尽快回复。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 广州森工" /></td>
+                    <td>
+                      <div class="meta"><strong>广州森工</strong><span>陈工</span></div>
+                    </td>
+                    <td>橱柜滑轨询价</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">今天 09:18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="hz-gui" data-company="杭州柜匠" data-topic="隐藏式铰链样品" data-status="待处理" data-status-key="draft" data-when="昨天 16:40" data-person="林经理" data-email="lin@hzgj.cn" data-body="想先寄两套 KV-HG-118 隐藏式铰链样品，用于门板开槽测试。请告知样品运费和寄送周期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 杭州柜匠" /></td>
+                    <td>
+                      <div class="meta"><strong>杭州柜匠</strong><span>林经理</span></div>
+                    </td>
+                    <td>隐藏式铰链样品</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">昨天 16:40</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="fs-jing" data-company="佛山精工五金" data-topic="批量拉手报价" data-status="已回复" data-status-key="idle" data-when="昨天 11:20" data-person="黄工" data-email="huang@fsjg.com" data-body="KV-HD-245 拉丝拉手，数量约 2000 套，需要 128mm 和 160mm 两种孔距的报价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 佛山精工五金" /></td>
+                    <td>
+                      <div class="meta"><strong>佛山精工五金</strong><span>黄工</span></div>
+                    </td>
+                    <td>批量拉手报价</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">昨天 11:20</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="cd-mu" data-company="成都木言" data-topic="衣帽间升降系统" data-status="待处理" data-status-key="draft" data-when="11-15 14:05" data-person="赵女士" data-email="zhao@muyancd.com" data-body="衣帽间项目要用到 KV-WD-090 升降系统，请提供安装间距和承重说明。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 成都木言" /></td>
+                    <td>
+                      <div class="meta"><strong>成都木言</strong><span>赵女士</span></div>
+                    </td>
+                    <td>衣帽间升降系统</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-15 14:05</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="sh-zhi" data-company="上海致远" data-topic="三节钢珠滑轨交期" data-status="待处理" data-status-key="draft" data-when="11-11 10:22" data-person="周工" data-email="zhou@shzy.net" data-body="询 KV-HS-280 三节钢珠滑轨 400mm 的现货和最近一批交期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 上海致远" /></td>
+                    <td>
+                      <div class="meta"><strong>上海致远</strong><span>周工</span></div>
+                    </td>
+                    <td>三节钢珠滑轨交期</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-11 10:22</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="dg-guang" data-company="东莞广和" data-topic="阻尼铰链样品" data-status="已回复" data-status-key="idle" data-when="11-10 09:50" data-person="吴经理" data-email="wu@dggh.com" data-body="需要 KV-HG-210 液压缓冲铰链样品 4 套，用于展厅柜体。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 东莞广和" /></td>
+                    <td>
+                      <div class="meta"><strong>东莞广和</strong><span>吴经理</span></div>
+                    </td>
+                    <td>阻尼铰链样品</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-10 09:50</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="nj-jia" data-company="南京佳木" data-topic="嵌入式拉手供货" data-status="待处理" data-status-key="draft" data-when="11-09 15:33" data-person="孙工" data-email="sun@njjm.cn" data-body="KV-HD-310 嵌入式拉手，预计 800 套，想确认铝阳极与不锈钢两种表面的货期。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 南京佳木" /></td>
+                    <td>
+                      <div class="meta"><strong>南京佳木</strong><span>孙工</span></div>
+                    </td>
+                    <td>嵌入式拉手供货</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-09 15:33</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="xm-mei" data-company="厦门美柜" data-topic="全展缓冲滑轨样品" data-status="待处理" data-status-key="draft" data-when="11-08 13:18" data-person="郑小姐" data-email="zheng@xmmeigui.com" data-body="请寄 KV-HS-450 全展缓冲滑轨 500mm 样品一对，并附安装说明。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 厦门美柜" /></td>
+                    <td>
+                      <div class="meta"><strong>厦门美柜</strong><span>郑小姐</span></div>
+                    </td>
+                    <td>全展缓冲滑轨样品</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-08 13:18</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="qd-lin" data-company="青岛林氏" data-topic="调味篮滑轨询价" data-status="已回复" data-status-key="idle" data-when="11-07 17:02" data-person="刘工" data-email="liu@qdlin.com" data-body="KV-HS-510 调味篮滑轨，侧装，数量约 300 副，请报价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 青岛林氏" /></td>
+                    <td>
+                      <div class="meta"><strong>青岛林氏</strong><span>刘工</span></div>
+                    </td>
+                    <td>调味篮滑轨询价</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-07 17:02</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="wz-ou" data-company="温州欧派配套" data-topic="玻璃门铰链" data-status="待处理" data-status-key="draft" data-when="11-06 11:41" data-person="蔡经理" data-email="cai@wzop.com" data-body="玻璃门项目想用 KV-HG-330，门厚 8mm，请确认适配并提供安装示意图。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 温州欧派配套" /></td>
+                    <td>
+                      <div class="meta"><strong>温州欧派配套</strong><span>蔡经理</span></div>
+                    </td>
+                    <td>玻璃门铰链</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-06 11:41</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="cs-xiang" data-company="长沙湘工" data-topic="衣通座批量" data-status="待处理" data-status-key="draft" data-when="11-05 09:08" data-person="何工" data-email="he@csxg.cn" data-body="KV-WD-040 圆形衣通座，φ19mm，预计 1200 套，请给阶梯价。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 长沙湘工" /></td>
+                    <td>
+                      <div class="meta"><strong>长沙湘工</strong><span>何工</span></div>
+                    </td>
+                    <td>衣通座批量</td>
+                    <td><span class="status draft">待处理</span></td>
+                    <td class="muted num">11-05 09:08</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr data-inquiry="tj-bei" data-company="天津北洋" data-topic="层板托规格确认" data-status="已回复" data-status-key="idle" data-when="11-03 16:27" data-person="马工" data-email="ma@tjby.com" data-body="KV-AC-012 金属层板托是否适配 18mm 层板，需要图纸确认。">
+                    <td class="chk" onclick="event.stopPropagation()"><input type="checkbox" data-row-check aria-label="选择 天津北洋" /></td>
+                    <td>
+                      <div class="meta"><strong>天津北洋</strong><span>马工</span></div>
+                    </td>
+                    <td>层板托规格确认</td>
+                    <td><span class="status idle">已回复</span></td>
+                    <td class="muted num">11-03 16:27</td>
+                    <td>
+                      <div class="row-actions">
+                        <button type="button" class="icon-btn persist" data-edit>查看</button>
+                        <button type="button" class="icon-btn" data-more aria-label="更多">⋯</button>
+                      </div>
+                    </td>
+                  </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="bulk-float" data-bulk-bar>
+                <span class="bulk-count">已选 <strong data-bulk-count>0</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bulk="done">标为已处理</button>
+                <button type="button" class="btn btn-danger-soft btn-sm" data-bulk="del">删除</button>
+                <button type="button" class="icon-btn ghost" data-clear aria-label="取消选择">×</button>
+              </div>
+
+              <div class="table-foot">
+                <span>第 1–12 条，共 12 条</span>
+                <div class="pager">
+                  <button type="button">‹</button>
+                  <button type="button" class="active">1</button>
+                  <button type="button">›</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="drawer-overlay" data-close-drawer aria-label="关闭面板"></button>
+            <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title-contacts">
+              <div class="drawer-head">
+                <div>
+                  <h3 id="drawer-title-contacts">广州森工</h3>
+                  <p data-drawer-sub>橱柜滑轨询价 · 今天 09:18</p>
+                </div>
+                <button type="button" class="icon-btn ghost" data-close-drawer aria-label="关闭">×</button>
+              </div>
+              <div class="drawer-body">
+                <div class="inquiry-meta">
+                  <div class="row"><span class="k">状态</span><span data-iq="status"><span class="status draft">待处理</span></span></div>
+                  <div class="row"><span class="k">联系人</span><span data-iq="person">陈工</span></div>
+                  <div class="row"><span class="k">邮箱</span><span data-iq="email">sales@gzsen.com</span></div>
+                  <div class="row"><span class="k">主题</span><span data-iq="topic">橱柜滑轨询价</span></div>
+                </div>
+                <div class="inquiry-body" data-iq="body">您好，我们在做一批橱柜，想确认 KV-HS-320 软关抽屉滑轨的 450mm 规格交期和起订量。请尽快回复。</div>
+                <div class="reply-box">
+                  <label for="reply-contacts">回复</label>
+                  <div class="field-control"><textarea id="reply-contacts" data-f="reply" rows="4" placeholder="输入回复内容…"></textarea></div>
+                </div>
+              </div>
+              <div class="drawer-foot">
+                <span class="hint" data-drawer-hint>回复会发给联系人（样卡为示意）</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-mark-done>标为已处理</button>
+                <button type="button" class="btn btn-primary btn-sm" data-send-reply>发送回复</button>
+              </div>
+            </aside>
+            <div class="toast-stack" data-toasts></div>
+            <div class="modal-root" data-modal>
+              <div class="dialog" role="alertdialog">
+                <h3>删除询盘？</h3>
+                <p>将删除已选询盘，此操作不可撤销。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-modal-cancel>取消</button>
+                  <button type="button" class="btn btn-danger-soft btn-sm" data-modal-ok>删除</button>
+                </div>
+              </div>
+            </div>
+            <div class="modal-root" data-unsaved>
+              <div class="dialog" role="alertdialog">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" data-unsaved-stay>继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm" data-unsaved-discard>放弃</button>
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
       </div>
@@ -2015,7 +2590,7 @@
                   </tbody>
                 </table>
               </div>
-              <p class="note">行高更低，分类收进名称下方；悬停才显示行内操作。此行为选中态示意。</p>
+              <p class="note">行高更低，分类收进名称下方；「编辑」始终可见，悬停时才加强样式并出现更多菜单。此行为选中态示意。</p>
             </div>
             <div class="spec-block">
               <h3>输入、焦点与错误</h3>
@@ -2077,6 +2652,12 @@
                   </div>
                   <button type="button" class="icon-btn ghost" aria-label="关闭示意">×</button>
                 </div>
+                <div class="drawer-tabs">
+                  <button type="button" class="drawer-tab">基本信息</button>
+                  <button type="button" class="drawer-tab">图片</button>
+                  <button type="button" class="drawer-tab active">规格<i class="err-dot show"></i></button>
+                  <button type="button" class="drawer-tab">翻译</button>
+                </div>
                 <div class="drawer-body">
                   <div class="form-section" style="padding-top:4px">
                     <h4>基本信息</h4>
@@ -2101,13 +2682,68 @@
               <div class="anatomy">
                 <span><b>宽度</b> 520px（窄屏铺满）</span>
                 <span><b>头部</b> 标题 + 关闭</span>
+                <span><b>分节</b> 基本信息 / 图片 / 规格 / 翻译</span>
                 <span><b>中部</b> 可滚动表单</span>
                 <span><b>底部</b> 取消 / 保存，固定不滚走</span>
                 <span><b>关闭</b> ×、取消、遮罩、Esc</span>
               </div>
             </div>
           </div>
-          <div class="token-row">
+          
+            <div class="spec-block span-2">
+              <h3>底部批量操作条</h3>
+              <div class="bulk-float is-demo">
+                <span class="bulk-count">已选 <strong>3</strong> 项</span>
+                <button type="button" class="btn btn-ghost btn-sm">上架</button>
+                <button type="button" class="btn btn-ghost btn-sm">下架</button>
+                <button type="button" class="btn btn-danger-soft btn-sm">删除</button>
+                <button type="button" class="icon-btn ghost" aria-label="取消选择示意">×</button>
+              </div>
+              <p class="note">勾选行后出现在列表底部，筛选条保持不动。</p>
+            </div>
+            <div class="spec-block span-2">
+              <h3>快速查找</h3>
+              <div class="cmd-root cmd-mock">
+                <div class="cmd-dialog">
+                  <div class="cmd-search">
+                    <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+                    <input value="滑轨" readonly aria-label="快速查找示意" />
+                    <span class="kbd">Esc</span>
+                  </div>
+                  <div class="cmd-results">
+                    <div class="cmd-group-label">页面</div>
+                    <div class="cmd-item"><div class="ttl"><b>联系</b><span>询盘与回复</span></div><span class="nav-badge">9</span></div>
+                    <div class="cmd-group-label">产品</div>
+                    <div class="cmd-item is-active"><div class="ttl"><b>软关抽屉滑轨 · KV-HS-320</b><span>滑轨 · 已发布</span></div><span class="kind">产品</span></div>
+                    <div class="cmd-item"><div class="ttl"><b>全展缓冲滑轨 · KV-HS-450</b><span>滑轨 · 已发布</span></div><span class="kind">产品</span></div>
+                    <div class="cmd-group-label">询盘</div>
+                    <div class="cmd-item"><div class="ttl"><b>广州森工</b><span>橱柜滑轨询价 · 待处理</span></div><span class="nav-badge">待处理</span></div>
+                  </div>
+                </div>
+              </div>
+              <p class="note">按 ⌘K 或 Ctrl+K 打开。点遮罩或 Esc 关闭。</p>
+            </div>
+            <div class="spec-block">
+              <h3>未保存确认</h3>
+              <div class="dialog" style="width:100%;max-width:none;box-shadow:var(--shadow-md)">
+                <h3>放弃未保存的更改？</h3>
+                <p>关闭后面板中的修改会丢失。</p>
+                <div class="dialog-actions">
+                  <button type="button" class="btn btn-ghost btn-sm">继续编辑</button>
+                  <button type="button" class="btn btn-primary btn-sm">放弃</button>
+                </div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <h3>侧栏待办标记</h3>
+              <ul class="admin-nav" style="max-width:200px;background:var(--sidebar);padding:8px;border:1px solid var(--border-soft);border-radius:10px">
+                <li><a href="#">翻译</a></li>
+                <li><a class="active" href="#" onclick="return false">联系<span class="nav-badge">9</span></a></li>
+                <li><a href="#">用户</a></li>
+              </ul>
+              <p class="note">数量用小的青色标记，不抢主文字的注意力。选中态左边是 3px 直条。</p>
+            </div>
+<div class="token-row">
             <span class="token-chip"><i style="background:#F3F6F4"></i>Canvas #F3F6F4</span>
             <span class="token-chip"><i style="background:#F8FBFA"></i>Sidebar #F8FBFA</span>
             <span class="token-chip"><i style="background:#FFFFFF;border:1px solid #E1EAE5"></i>Surface #FFFFFF</span>
@@ -2128,11 +2764,27 @@
       </div>
     </div>
   </main>
+
+  <div class="cmd-root" id="cmdRoot">
+    <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="快速查找">
+      <div class="cmd-search">
+        <span style="color:var(--muted);display:inline-flex"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.25" stroke="currentColor" stroke-width="1.4"/><path d="M9.2 9.2L12 12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+        <input id="cmdInput" type="search" placeholder="搜索页面、产品或询盘…" autocomplete="off" />
+        <span class="kbd">Esc</span>
+      </div>
+      <div class="cmd-results" id="cmdResults"></div>
+    </div>
+  </div>
 </div>
 <script>
 (function () {
   var tabs = document.querySelectorAll(".studio-tab");
   var panels = document.querySelectorAll(".panel");
+  var cmdRoot = document.getElementById("cmdRoot");
+  var cmdInput = document.getElementById("cmdInput");
+  var cmdResults = document.getElementById("cmdResults");
+  var cmdIndex = 0;
+  var cmdItems = [];
 
   function showPanel(id) {
     tabs.forEach(function (t) {
@@ -2147,7 +2799,7 @@
       var shell = document.querySelector('[data-shell="edit"]');
       if (shell) {
         var row = shell.querySelector('tr[data-sku="KV-HS-320"]');
-        if (row) openDrawer(shell, "edit", row);
+        if (row) openProductDrawer(shell, "edit", row, "specs");
       }
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2184,38 +2836,87 @@
     });
   });
 
+  document.querySelectorAll("[data-open-cmd]").forEach(function (btn) {
+    btn.addEventListener("click", function () { openCmd(); });
+  });
+
   function field(shell, key) {
     return shell.querySelector('[data-f="' + key + '"]');
   }
 
   function setWeightError(shell, on, message) {
     var wrap = shell.querySelector("[data-weight-field]");
-    if (!wrap) return;
-    wrap.classList.toggle("error", !!on);
-    var hint = wrap.querySelector(".hint");
-    if (on) {
-      if (!hint) {
-        hint = document.createElement("p");
-        hint.className = "hint";
-        hint.style.color = "var(--danger)";
-        wrap.appendChild(hint);
+    var dot = shell.querySelector("[data-spec-dot]");
+    if (wrap) {
+      wrap.classList.toggle("error", !!on);
+      var hint = wrap.querySelector(".hint");
+      if (on) {
+        if (!hint) {
+          hint = document.createElement("p");
+          hint.className = "hint";
+          hint.style.color = "var(--danger)";
+          wrap.appendChild(hint);
+        }
+        hint.textContent = message || "请填写承重，发布前不能为空。";
+      } else if (hint) {
+        hint.remove();
       }
-      hint.textContent = message || "请填写承重，发布前不能为空。";
-    } else if (hint) {
-      hint.remove();
+    }
+    if (dot) dot.classList.toggle("show", !!on);
+  }
+
+  function selectTab(shell, id) {
+    var tabsBar = shell.querySelector("[data-drawer-tabs]");
+    if (!tabsBar) return;
+    tabsBar.querySelectorAll("[data-tab]").forEach(function (t) {
+      t.classList.toggle("active", t.getAttribute("data-tab") === id);
+    });
+    shell.querySelectorAll("[data-pane]").forEach(function (p) {
+      p.classList.toggle("active", p.getAttribute("data-pane") === id);
+    });
+  }
+
+  function snapshotFields(shell) {
+    var data = {};
+    shell.querySelectorAll("[data-f]").forEach(function (el) {
+      data[el.getAttribute("data-f")] = el.value;
+    });
+    shell._clean = data;
+    shell._dirty = false;
+  }
+
+  function isDirty(shell) {
+    if (!shell._clean) return false;
+    var dirty = false;
+    shell.querySelectorAll("[data-f]").forEach(function (el) {
+      if (el.value !== shell._clean[el.getAttribute("data-f")]) dirty = true;
+    });
+    shell._dirty = dirty;
+    return dirty;
+  }
+
+  function refreshDirtyHint(shell) {
+    var hint = shell.querySelector("[data-drawer-hint]");
+    if (!hint || !hint.hasAttribute("data-drawer-hint")) return;
+    if (isDirty(shell)) {
+      hint.textContent = "有未保存的更改";
+    } else if (shell.dataset.drawerMode === "create") {
+      hint.textContent = "创建后会出现在产品列表中";
+    } else if (shell.dataset.shell === "contacts") {
+      hint.textContent = "回复会发给联系人（样卡为示意）";
+    } else {
+      hint.textContent = "未保存的更改会留在此面板";
     }
   }
 
-  function fillDrawer(shell, mode, row) {
+  function fillProductDrawer(shell, mode, row) {
     var title = shell.querySelector(".drawer h3");
     var sub = shell.querySelector("[data-drawer-sub]");
-    var hint = shell.querySelector("[data-drawer-hint]");
     var thumbs = shell.querySelector("[data-thumbs]");
     var i18n = shell.querySelector("[data-i18n]");
     if (mode === "create") {
       title.textContent = "新增产品";
       sub.textContent = "填写基本信息后保存";
-      hint.textContent = "创建后会出现在产品列表中";
       field(shell, "name").value = "";
       field(shell, "sku").value = "";
       field(shell, "cat").value = "滑轨";
@@ -2235,7 +2936,6 @@
     var d = row.dataset;
     title.textContent = "编辑产品";
     sub.textContent = d.name + " · " + d.sku;
-    hint.textContent = "未保存的更改会留在此面板";
     field(shell, "name").value = d.name;
     field(shell, "sku").value = d.sku;
     field(shell, "cat").value = d.cat;
@@ -2261,15 +2961,52 @@
     shell.dataset.drawerSku = d.sku;
   }
 
-  function openDrawer(shell, mode, row) {
-    fillDrawer(shell, mode, row);
+  function openProductDrawer(shell, mode, row, tab) {
+    fillProductDrawer(shell, mode, row);
+    selectTab(shell, tab || (mode === "create" ? "basic" : "basic"));
+    snapshotFields(shell);
+    refreshDirtyHint(shell);
     shell.classList.add("drawer-open");
     var closeBtn = shell.querySelector(".drawer [data-close-drawer]");
     if (closeBtn) closeBtn.focus();
   }
 
-  function closeDrawer(shell) {
+  function fillInquiryDrawer(shell, row) {
+    var d = row.dataset;
+    shell.querySelector(".drawer h3").textContent = d.company;
+    shell.querySelector("[data-drawer-sub]").textContent = d.topic + " · " + d.when;
+    var st = shell.querySelector('[data-iq="status"]');
+    st.innerHTML = '<span class="status ' + d.statusKey + '">' + d.status + "</span>";
+    shell.querySelector('[data-iq="person"]').textContent = d.person;
+    shell.querySelector('[data-iq="email"]').textContent = d.email;
+    shell.querySelector('[data-iq="topic"]').textContent = d.topic;
+    shell.querySelector('[data-iq="body"]').textContent = d.body;
+    var reply = field(shell, "reply");
+    if (reply) reply.value = "";
+    shell.dataset.drawerMode = "inquiry";
+    shell.dataset.inquiryId = d.inquiry;
+    shell._inquiryRow = row;
+  }
+
+  function openInquiryDrawer(shell, row) {
+    fillInquiryDrawer(shell, row);
+    snapshotFields(shell);
+    refreshDirtyHint(shell);
+    shell.classList.add("drawer-open");
+  }
+
+  function forceCloseDrawer(shell) {
     shell.classList.remove("drawer-open");
+    shell._dirty = false;
+    closeUnsaved(shell);
+  }
+
+  function requestCloseDrawer(shell) {
+    if (isDirty(shell)) {
+      openUnsaved(shell);
+      return;
+    }
+    forceCloseDrawer(shell);
   }
 
   function toast(shell, type, title, text) {
@@ -2320,106 +3057,11 @@
     }
   }
 
-  function initShell(shell) {
-    var list = shell.querySelector("[data-list]");
-    if (!list) return;
-
-    list.addEventListener("change", function (e) {
-      if (e.target.matches("[data-select-all]")) {
-        var on = e.target.checked;
-        list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = on; });
-      }
-      syncSelection(list);
-    });
-
-    list.addEventListener("click", function (e) {
-      var editBtn = e.target.closest("[data-edit]");
-      if (editBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        openDrawer(shell, "edit", editBtn.closest("tr"));
-        return;
-      }
-      var moreBtn = e.target.closest("[data-more]");
-      if (moreBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        openModal(shell, "将删除「" + moreBtn.closest("tr").dataset.name + "」。此操作不可撤销。", function () {
-          toast(shell, "success", "已删除", moreBtn.closest("tr").dataset.name + " 已从列表中移除（仅示意，未改数据）。");
-        });
-        return;
-      }
-      var tr = e.target.closest("tbody tr");
-      if (!tr || e.target.closest("input, button, a, label")) return;
-      openDrawer(shell, "edit", tr);
-    });
-
-    shell.querySelectorAll("[data-open-create]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        openDrawer(shell, "create");
-      });
-    });
-
-    shell.querySelectorAll("[data-close-drawer]").forEach(function (btn) {
-      btn.addEventListener("click", function () { closeDrawer(shell); });
-    });
-
-    var saveBtn = shell.querySelector("[data-save]");
-    if (saveBtn) {
-      saveBtn.addEventListener("click", function () {
-        var name = field(shell, "name").value.trim();
-        var sku = field(shell, "sku").value.trim();
-        var status = field(shell, "status").value;
-        var weight = field(shell, "weight").value.trim();
-        if (!name || !sku) {
-          toast(shell, "error", "无法保存", "请填写产品名称和型号。");
-          return;
-        }
-        if (status === "已发布" && !weight) {
-          setWeightError(shell, true);
-          toast(shell, "error", "无法发布", "承重为空，请补全后再保存。");
-          return;
-        }
-        setWeightError(shell, false);
-        toast(shell, "success", "产品已保存", name + " · " + sku);
-        closeDrawer(shell);
-      });
-    }
-
-    var clearBtn = list.querySelector("[data-clear]");
-    if (clearBtn) {
-      clearBtn.addEventListener("click", function () {
-        list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
-        syncSelection(list);
-      });
-    }
-
-    list.querySelectorAll("[data-bulk]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var rows = selectedRows(list);
-        if (!rows.length) return;
-        var action = btn.getAttribute("data-bulk");
-        if (action === "pub") {
-          rows.forEach(function (tr) { setRowStatus(tr, "pub", "已发布"); });
-          toast(shell, "success", "已上架", "已将 " + rows.length + " 条设为已发布。");
-        } else if (action === "off") {
-          rows.forEach(function (tr) { setRowStatus(tr, "off", "停产"); });
-          toast(shell, "success", "已下架", "已将 " + rows.length + " 条设为停产。");
-        } else if (action === "del") {
-          openModal(shell, "将删除已选的 " + rows.length + " 个产品，此操作不可撤销。", function () {
-            toast(shell, "success", "已删除", "已删除 " + rows.length + " 条（仅示意，列表仍保留）。");
-            list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
-            syncSelection(list);
-          });
-        }
-      });
-    });
-  }
-
   function openModal(shell, message, onOk) {
     var modal = shell.querySelector("[data-modal]");
     if (!modal) return;
-    modal.querySelector("p").textContent = message;
+    var p = modal.querySelector("p");
+    if (p) p.textContent = message;
     modal.classList.add("open");
     modal._onOk = onOk;
     var cancel = modal.querySelector("[data-modal-cancel]");
@@ -2433,44 +3075,399 @@
     modal._onOk = null;
   }
 
-  document.querySelectorAll("[data-shell]").forEach(function (shell) {
-    initShell(shell);
-    var modal = shell.querySelector("[data-modal]");
+  function openUnsaved(shell) {
+    var modal = shell.querySelector("[data-unsaved]");
     if (!modal) return;
-    modal.addEventListener("click", function (e) {
-      if (e.target === modal) closeModal(shell);
+    modal.classList.add("open");
+    var stay = modal.querySelector("[data-unsaved-stay]");
+    if (stay) stay.focus();
+  }
+
+  function closeUnsaved(shell) {
+    var modal = shell.querySelector("[data-unsaved]");
+    if (modal) modal.classList.remove("open");
+  }
+
+  function initShell(shell) {
+    var list = shell.querySelector("[data-list]");
+    var kind = shell.getAttribute("data-shell");
+
+    if (list) {
+      list.addEventListener("change", function (e) {
+        if (e.target.matches("[data-select-all]")) {
+          var on = e.target.checked;
+          list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = on; });
+        }
+        syncSelection(list);
+      });
+
+      list.addEventListener("click", function (e) {
+        var editBtn = e.target.closest("[data-edit]");
+        var moreBtn = e.target.closest("[data-more]");
+        var tr = e.target.closest("tbody tr");
+        if (editBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          tr = editBtn.closest("tr");
+          if (kind === "contacts") openInquiryDrawer(shell, tr);
+          else openProductDrawer(shell, "edit", tr, "basic");
+          return;
+        }
+        if (moreBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          var label = moreBtn.closest("tr").dataset.name || moreBtn.closest("tr").dataset.company || "条目";
+          openModal(shell, "将删除「" + label + "」。此操作不可撤销。", function () {
+            toast(shell, "success", "已删除", label + " 已从列表中移除（仅示意，未改数据）。");
+          });
+          return;
+        }
+        if (!tr || e.target.closest("input, button, a, label")) return;
+        if (kind === "contacts") openInquiryDrawer(shell, tr);
+        else openProductDrawer(shell, "edit", tr, "basic");
+      });
+
+      var clearBtn = list.querySelector("[data-clear]");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", function () {
+          list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
+          syncSelection(list);
+        });
+      }
+
+      list.querySelectorAll("[data-bulk]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var rows = selectedRows(list);
+          if (!rows.length) return;
+          var action = btn.getAttribute("data-bulk");
+          if (action === "pub") {
+            rows.forEach(function (tr) { setRowStatus(tr, "pub", "已发布"); });
+            toast(shell, "success", "已上架", "已将 " + rows.length + " 条设为已发布。");
+          } else if (action === "off") {
+            rows.forEach(function (tr) { setRowStatus(tr, "off", "停产"); });
+            toast(shell, "success", "已下架", "已将 " + rows.length + " 条设为停产。");
+          } else if (action === "done") {
+            rows.forEach(function (tr) { setRowStatus(tr, "idle", "已回复"); });
+            toast(shell, "success", "已处理", "已将 " + rows.length + " 条标为已回复。");
+          } else if (action === "del") {
+            var noun = kind === "contacts" ? "个询盘" : "个产品";
+            openModal(shell, "将删除已选的 " + rows.length + noun + "，此操作不可撤销。", function () {
+              toast(shell, "success", "已删除", "已删除 " + rows.length + " 条（仅示意，列表仍保留）。");
+              list.querySelectorAll("[data-row-check]").forEach(function (cb) { cb.checked = false; });
+              syncSelection(list);
+            });
+          }
+        });
+      });
+    }
+
+    if (field(shell, "name")) {
+      shell.querySelectorAll("[data-open-create]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openProductDrawer(shell, "create", null, "basic");
+        });
+      });
+    }
+
+    shell.querySelectorAll("[data-close-drawer]").forEach(function (btn) {
+      btn.addEventListener("click", function () { requestCloseDrawer(shell); });
     });
-    modal.querySelector("[data-modal-cancel]").addEventListener("click", function () {
-      closeModal(shell);
+
+    var tabsBar = shell.querySelector("[data-drawer-tabs]");
+    if (tabsBar) {
+      tabsBar.addEventListener("click", function (e) {
+        var tab = e.target.closest("[data-tab]");
+        if (tab) selectTab(shell, tab.getAttribute("data-tab"));
+      });
+    }
+
+    shell.addEventListener("input", function (e) {
+      if (!e.target.closest("[data-f]")) return;
+      refreshDirtyHint(shell);
+      if (e.target.getAttribute("data-f") === "weight" || e.target.getAttribute("data-f") === "status") {
+        var status = field(shell, "status");
+        var weight = field(shell, "weight");
+        if (status && weight) setWeightError(shell, status.value === "已发布" && !weight.value.trim());
+      }
     });
-    modal.querySelector("[data-modal-ok]").addEventListener("click", function () {
-      var fn = modal._onOk;
-      closeModal(shell);
-      if (fn) fn();
+    shell.addEventListener("change", function (e) {
+      if (!e.target.closest("[data-f]")) return;
+      refreshDirtyHint(shell);
     });
-  });
+
+    var saveBtn = shell.querySelector("[data-save]");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        var name = field(shell, "name").value.trim();
+        var sku = field(shell, "sku").value.trim();
+        var status = field(shell, "status").value;
+        var weight = field(shell, "weight").value.trim();
+        if (!name || !sku) {
+          toast(shell, "error", "无法保存", "请填写产品名称和型号。");
+          selectTab(shell, "basic");
+          return;
+        }
+        if (status === "已发布" && !weight) {
+          setWeightError(shell, true);
+          selectTab(shell, "specs");
+          toast(shell, "error", "无法发布", "承重为空，请补全后再保存。");
+          return;
+        }
+        setWeightError(shell, false);
+        snapshotFields(shell);
+        toast(shell, "success", "产品已保存", name + " · " + sku);
+        forceCloseDrawer(shell);
+      });
+    }
+
+    var sendBtn = shell.querySelector("[data-send-reply]");
+    if (sendBtn) {
+      sendBtn.addEventListener("click", function () {
+        var reply = field(shell, "reply");
+        if (!reply || !reply.value.trim()) {
+          toast(shell, "error", "无法发送", "请先填写回复内容。");
+          return;
+        }
+        if (shell._inquiryRow) setRowStatus(shell._inquiryRow, "idle", "已回复");
+        snapshotFields(shell);
+        toast(shell, "success", "回复已发送", "已发送给 " + (shell.querySelector(".drawer h3").textContent || "联系人") + "（示意）。");
+        forceCloseDrawer(shell);
+      });
+    }
+    var doneBtn = shell.querySelector("[data-mark-done]");
+    if (doneBtn) {
+      doneBtn.addEventListener("click", function () {
+        if (isDirty(shell)) {
+          openUnsaved(shell);
+          return;
+        }
+        if (shell._inquiryRow) setRowStatus(shell._inquiryRow, "idle", "已回复");
+        toast(shell, "success", "已处理", "已标为已回复。");
+        forceCloseDrawer(shell);
+      });
+    }
+
+    var modal = shell.querySelector("[data-modal]");
+    if (modal) {
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeModal(shell);
+      });
+      modal.querySelector("[data-modal-cancel]").addEventListener("click", function () {
+        closeModal(shell);
+      });
+      modal.querySelector("[data-modal-ok]").addEventListener("click", function () {
+        var fn = modal._onOk;
+        closeModal(shell);
+        if (fn) fn();
+      });
+    }
+
+    var unsaved = shell.querySelector("[data-unsaved]");
+    if (unsaved) {
+      unsaved.addEventListener("click", function (e) {
+        if (e.target === unsaved) closeUnsaved(shell);
+      });
+      unsaved.querySelector("[data-unsaved-stay]").addEventListener("click", function () {
+        closeUnsaved(shell);
+      });
+      unsaved.querySelector("[data-unsaved-discard]").addEventListener("click", function () {
+        forceCloseDrawer(shell);
+      });
+    }
+  }
+
+  document.querySelectorAll("[data-shell]").forEach(initShell);
 
   document.querySelectorAll("#panel-overview [data-open-create]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       showPanel("products");
       var shell = document.querySelector('[data-shell="products"]');
-      if (shell) openDrawer(shell, "create");
+      if (shell) openProductDrawer(shell, "create", null, "basic");
     });
   });
 
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") return;
-    var activeShell = null;
-    document.querySelectorAll(".panel.active [data-shell]").forEach(function (shell) {
-      activeShell = shell;
+  document.querySelectorAll("#panel-overview [data-go-metric]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      showPanel(el.getAttribute("data-go-metric"));
     });
-    if (!activeShell) return;
-    var modal = activeShell.querySelector("[data-modal].open");
-    if (modal) {
-      closeModal(activeShell);
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        showPanel(el.getAttribute("data-go-metric"));
+      }
+    });
+  });
+
+  document.querySelectorAll("#panel-overview [data-open-inquiry]").forEach(function (el) {
+    el.addEventListener("click", function (e) {
+      e.preventDefault();
+      var id = el.getAttribute("data-open-inquiry");
+      showPanel("contacts");
+      var shell = document.querySelector('[data-shell="contacts"]');
+      var row = shell && shell.querySelector('tr[data-inquiry="' + id + '"]');
+      if (row) openInquiryDrawer(shell, row);
+    });
+  });
+
+  function collectCmdItems() {
+    var items = [];
+    function add(group, title, sub, action, badge) {
+      items.push({ group: group, title: title, sub: sub || "", action: action, badge: badge || "" });
+    }
+    add("页面", "总览", "工作台首页", function () { showPanel("overview"); });
+    add("页面", "产品", "产品列表", function () { showPanel("products"); });
+    add("页面", "联系", "询盘与回复", function () { showPanel("contacts"); }, "9");
+    add("页面", "文件", "样卡中仅作示意", function () {});
+    add("页面", "案例", "样卡中仅作示意", function () {});
+    add("页面", "新闻", "样卡中仅作示意", function () {});
+    add("页面", "翻译", "样卡中仅作示意", function () {});
+    add("页面", "用户", "样卡中仅作示意", function () {});
+    add("页面", "设置", "样卡中仅作示意", function () {});
+    var prodShell = document.querySelector('[data-shell="products"]');
+    if (prodShell) {
+      prodShell.querySelectorAll("tbody tr[data-sku]").forEach(function (tr) {
+        add("产品", tr.dataset.name + " · " + tr.dataset.sku, tr.dataset.cat + " · " + tr.dataset.status, function () {
+          showPanel("products");
+          openProductDrawer(prodShell, "edit", tr, "basic");
+        });
+      });
+    }
+    var ctShell = document.querySelector('[data-shell="contacts"]');
+    if (ctShell) {
+      ctShell.querySelectorAll("tbody tr[data-inquiry]").forEach(function (tr) {
+        add("询盘", tr.dataset.company, tr.dataset.topic + " · " + tr.dataset.status, function () {
+          showPanel("contacts");
+          openInquiryDrawer(ctShell, tr);
+        }, tr.dataset.status === "待处理" ? "待处理" : "");
+      });
+    }
+    return items;
+  }
+
+  function renderCmd(query) {
+    var q = (query || "").trim().toLowerCase();
+    var all = collectCmdItems();
+    var matched = all.filter(function (it) {
+      if (!q) return it.group === "页面" || all.indexOf(it) < 20;
+      return (it.title + " " + it.sub + " " + it.group).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!q) {
+      matched = all.filter(function (it) { return it.group === "页面"; })
+        .concat(all.filter(function (it) { return it.group === "产品"; }).slice(0, 4))
+        .concat(all.filter(function (it) { return it.group === "询盘"; }).slice(0, 3));
+    }
+    cmdResults.innerHTML = "";
+    cmdItems = matched;
+    cmdIndex = matched.length ? 0 : -1;
+    if (!matched.length) {
+      cmdResults.innerHTML = '<div class="cmd-empty">没有匹配的结果</div>';
       return;
     }
-    if (activeShell.classList.contains("drawer-open")) closeDrawer(activeShell);
+    var group = "";
+    matched.forEach(function (it, i) {
+      if (it.group !== group) {
+        group = it.group;
+        var lab = document.createElement("div");
+        lab.className = "cmd-group-label";
+        lab.textContent = group;
+        cmdResults.appendChild(lab);
+      }
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cmd-item" + (i === 0 ? " is-active" : "");
+      btn.dataset.i = String(i);
+      var badge = it.badge ? '<span class="nav-badge">' + it.badge + "</span>" : '<span class="kind">' + it.group + "</span>";
+      btn.innerHTML = '<div class="ttl"><b></b><span></span></div>' + badge;
+      btn.querySelector("b").textContent = it.title;
+      btn.querySelector("span").textContent = it.sub;
+      btn.addEventListener("click", function () { runCmd(i); });
+      cmdResults.appendChild(btn);
+    });
+  }
+
+  function highlightCmd(i) {
+    if (!cmdItems.length) return;
+    cmdIndex = (i + cmdItems.length) % cmdItems.length;
+    var nodes = cmdResults.querySelectorAll(".cmd-item");
+    nodes.forEach(function (n, idx) {
+      n.classList.toggle("is-active", idx === cmdIndex);
+    });
+    if (nodes[cmdIndex]) nodes[cmdIndex].scrollIntoView({ block: "nearest" });
+  }
+
+  function runCmd(i) {
+    var it = cmdItems[i];
+    closeCmd();
+    if (it && it.action) it.action();
+  }
+
+  function openCmd() {
+    if (!cmdRoot) return;
+    cmdRoot.classList.add("open");
+    cmdInput.value = "";
+    renderCmd("");
+    cmdInput.focus();
+  }
+
+  function closeCmd() {
+    if (!cmdRoot) return;
+    cmdRoot.classList.remove("open");
+  }
+
+  if (cmdRoot) {
+    cmdRoot.addEventListener("click", function (e) {
+      if (e.target === cmdRoot) closeCmd();
+    });
+    cmdInput.addEventListener("input", function () { renderCmd(cmdInput.value); });
+    cmdInput.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); highlightCmd(cmdIndex + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); highlightCmd(cmdIndex - 1); }
+      else if (e.key === "Enter") { e.preventDefault(); if (cmdIndex >= 0) runCmd(cmdIndex); }
+    });
+  }
+
+  function isTypingTarget(el) {
+    if (!el) return false;
+    var tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+  }
+
+  function activeShell() {
+    return document.querySelector(".panel.active [data-shell]");
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      if (cmdRoot && cmdRoot.classList.contains("open")) closeCmd();
+      else openCmd();
+      return;
+    }
+    if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !isTypingTarget(e.target)) {
+      var shell = activeShell();
+      var search = shell && shell.querySelector("[data-list-search]");
+      if (search) {
+        e.preventDefault();
+        search.focus();
+      }
+      return;
+    }
+    if (e.key !== "Escape") return;
+    if (cmdRoot && cmdRoot.classList.contains("open")) {
+      closeCmd();
+      return;
+    }
+    var shell = activeShell();
+    if (!shell) return;
+    if (shell.querySelector("[data-unsaved].open")) {
+      closeUnsaved(shell);
+      return;
+    }
+    if (shell.querySelector("[data-modal].open")) {
+      closeModal(shell);
+      return;
+    }
+    if (shell.classList.contains("drawer-open")) requestCloseDrawer(shell);
   });
 
   document.querySelectorAll(".admin-nav a[href='#']").forEach(function (a) {
@@ -2478,5 +3475,6 @@
   });
 })();
 </script>
+
 </body>
 </html>

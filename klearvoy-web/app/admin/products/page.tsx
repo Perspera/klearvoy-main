@@ -15,6 +15,7 @@ import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminBanner, AdminStatusChips } from '@/components/admin/AdminListChrome';
 import { ProductCreatePanel } from '@/app/admin/products/new/page';
 import { ProductEditPanel } from '@/app/admin/products/[id]/edit/page';
+import type { ProductFormHandle } from '@/components/admin/ProductForm';
 import { adminDangerText, adminErrorStyle } from '@/lib/admin-theme';
 import { isProductSearchTooLong, PRODUCT_SEARCH_MAX_LENGTH } from '@/lib/product-search-limit';
 import { ChevronEnd, ChevronStart, Copy, Download, MagnifyingGlass, Photo, Sliders, Trash, XMark } from '@/components/icons';
@@ -101,7 +102,11 @@ export default function AdminProducts() {
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [batchStatus, setBatchStatus] = useState<string | null>(null);
   const [showBatchConfirm, setShowBatchConfirm] = useState(false);
-  const [editor, setEditor] = useState<null | { mode: 'create' } | { mode: 'edit'; id: number }>(null);
+  const editParam = searchParams.get('edit');
+  const [editor, setEditor] = useState<null | { mode: 'create' } | { mode: 'edit'; id: number }>(
+    editParam && /^\d+$/.test(editParam) ? { mode: 'edit', id: Number(editParam) } : null,
+  );
+  const formRef = useRef<ProductFormHandle>(null);
   const [imagePreview, setImagePreview] = useState<{ urls: string[]; index: number; alt: string } | null>(null);
   // 排序：状态存的是白名单键（newest / code），字段名由 lib/products-query 解析。
   const [sortValue, setSortValue] = useState<string>(DEFAULT_PRODUCT_SORT);
@@ -222,7 +227,7 @@ export default function AdminProducts() {
 
   useEffect(() => {
     const flag = searchParams.get('created') === '1' ? '产品创建成功'
-      : searchParams.get('updated') === '1' ? '产品更新成功' : '';
+      : searchParams.get('updated') === '1' ? '产品已保存' : '';
     if (flag) showMsg(flag);
   }, [searchParams, showMsg]);
 
@@ -541,8 +546,11 @@ export default function AdminProducts() {
     return (
       <div className="admin-row-actions">
         <button type="button" onClick={() => openProduct(product.id!)} className="admin-row-btn cursor-pointer" aria-label="编辑">编辑</button>
-        <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
-        <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        <span className="admin-row-more">
+          <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多" title="更多">⋯</button>
+          <button type="button" title="复制" onClick={() => handleCopy(product.id!)} className="admin-icon-btn cursor-pointer" aria-label="复制"><Copy size={16} /></button>
+          <button type="button" title="删除" onClick={() => { setDeleteError(''); setShowDeleteConfirm(product.id!); }} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+        </span>
       </div>
     );
   };
@@ -605,7 +613,7 @@ export default function AdminProducts() {
 
   return (
     <div>
-      {successMsg && <AdminBanner tone="ok">{successMsg}</AdminBanner>}
+      {successMsg && <div className="admin-toast" role="status">{successMsg}</div>}
       {error && <AdminBanner tone="err" onClose={() => setError('')}>{error}</AdminBanner>}
 
       <AdminPageHead
@@ -627,21 +635,6 @@ export default function AdminProducts() {
       <div className={`admin-paper${selectedIds.size > 0 && !showDeleted ? ' is-bulk' : ''}`}>
         {!showDeleted && (
           <div className="admin-toolbar" role="toolbar" aria-label="产品工具条">
-            {selectedIds.size > 0 ? (
-            <div className="admin-toolbar-bulk">
-              <span className="admin-bulk-count">已选 {selectedIds.size} 条</span>
-              <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('正常')}>
-                {batchStatus === '正常' ? '上架中…' : '上架'}
-              </button>
-              <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('停产')}>
-                {batchStatus === '停产' ? '下架中…' : '下架'}
-              </button>
-              <button type="button" className="admin-btn-danger cursor-pointer text-sm" aria-label="批量删除" disabled={batchDeleting} onClick={() => setShowBatchConfirm(true)}>
-                <Trash size={14} />{batchDeleting ? '删除中...' : '删除'}
-              </button>
-              <button type="button" className="admin-btn-ghost cursor-pointer text-sm" aria-label="取消选择" onClick={clearSelection}>取消选择</button>
-            </div>
-            ) : (
             <div className="admin-toolbar-filters">
             <form className="contents" onSubmit={event => { event.preventDefault(); applySearch(searchInput); }}>
               <div className="admin-search">
@@ -677,7 +670,6 @@ export default function AdminProducts() {
               }))}
             />
             </div>
-            )}
           </div>
         )}
 
@@ -955,6 +947,21 @@ export default function AdminProducts() {
             </div>
           )}
         </section>
+        {selectedIds.size > 0 && !showDeleted && (
+          <div className="admin-bulk is-show" role="region" aria-label="批量操作">
+            <span className="admin-bulk-count">已选 {selectedIds.size} 项</span>
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('正常')}>
+              {batchStatus === '正常' ? '上架中…' : '上架'}
+            </button>
+            <button type="button" className="admin-btn-ghost cursor-pointer text-sm" disabled={batchStatus !== null} onClick={() => handleBulkStatus('停产')}>
+              {batchStatus === '停产' ? '下架中…' : '下架'}
+            </button>
+            <button type="button" className="admin-btn-danger cursor-pointer text-sm" aria-label="批量删除" disabled={batchDeleting} onClick={() => setShowBatchConfirm(true)}>
+              {batchDeleting ? '删除中...' : '删除'}
+            </button>
+            <button type="button" className="admin-icon-btn cursor-pointer" aria-label="取消选择" onClick={clearSelection}>×</button>
+          </div>
+        )}
       </div>
 
       {showBatchConfirm && (
@@ -1021,18 +1028,23 @@ export default function AdminProducts() {
         open={editor !== null}
         placement="end"
         title={editor?.mode === 'create' ? '新增产品' : '编辑产品'}
-        onClose={() => setEditor(null)}
+        onClose={() => {
+          if (formRef.current) formRef.current.requestClose();
+          else setEditor(null);
+        }}
       >
         {editor?.mode === 'create' ? (
           <ProductCreatePanel
+            formRef={formRef}
             onCancel={() => setEditor(null)}
-            onDone={() => { setEditor(null); refresh(); showMsg('产品创建成功'); }}
+            onDone={() => { setEditor(null); refresh(); showMsg('产品已保存'); }}
           />
         ) : editor?.mode === 'edit' ? (
           <ProductEditPanel
+            formRef={formRef}
             productId={editor.id}
             onCancel={() => setEditor(null)}
-            onDone={() => { setEditor(null); refresh(); showMsg('产品更新成功'); }}
+            onDone={() => { setEditor(null); refresh(); showMsg('产品已保存'); }}
           />
         ) : null}
       </AdminDialog>

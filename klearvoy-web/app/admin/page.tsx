@@ -61,7 +61,7 @@ export default function AdminDashboard() {
           label: translationEntry(p.translations, 'zh')?.name || translationEntry(p.translations, 'en')?.name || p.companyCode || '未命名',
           detail: `${translationEntry(p.seriesTranslations, 'zh')?.name || ''}  ${p.material || ''}`.trim(),
           time: p.createdAt ? new Date(p.createdAt).toLocaleDateString('zh-CN') : '-',
-          href: `/admin/products/${p.id}/edit`,
+          href: `/admin/products?edit=${p.id}`,
         }));
         const recentContacts: FeedItem[] = (contactsRes.success ? contactsRes.data?.content ?? [] : []).map(x => ({
           label: x.name || x.email || '-',
@@ -74,7 +74,7 @@ export default function AdminDashboard() {
           label: x.name || x.email || '-',
           detail: x.company || x.subject || '待回复',
           time: x.createdAt ? new Date(x.createdAt).toLocaleDateString('zh-CN') : '-',
-          href: '/admin/contacts',
+          href: x.id ? `/admin/contacts?open=${x.id}` : '/admin/contacts',
           pending: true,
         }));
 
@@ -159,11 +159,15 @@ export default function AdminDashboard() {
 
       <div className="admin-metrics" aria-label="概览指标">
         {cards.map(card => (
-          <div key={card.key} className="admin-metric is-static">
+          <Link
+            key={card.key}
+            href={card.key === 'products' ? '/admin/products' : card.key === 'pending' ? '/admin/contacts?status=PENDING' : card.key === 'users' ? '/admin/users' : '/admin/dict'}
+            className="admin-metric is-static is-link"
+          >
             <p className="admin-metric-k">{card.label}</p>
             <p className="admin-metric-v">{card.value}</p>
             {card.delta ? <p className={`admin-metric-d is-${card.delta.tone}`}>{card.delta.text}</p> : null}
-          </div>
+          </Link>
         ))}
       </div>
 

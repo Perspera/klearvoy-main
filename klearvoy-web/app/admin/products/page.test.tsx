@@ -283,6 +283,7 @@ describe('产品批量选择范围', () => {
     fireEvent.click(screen.getByText('KV-LIVE'), { ctrlKey: true });
     expect(pushMock).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: '批量删除' })).toBeDefined();
+    expect(screen.getByLabelText('搜索产品')).toBeTruthy();
   });
 
   it('长按进入多选，随后的单击不再打开编辑', async () => {

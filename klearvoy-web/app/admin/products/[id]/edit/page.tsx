@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { apiClient, type ProductUpdateRequest } from '@/lib/api';
 import { productImages, invalidateCatalogCache } from '@/lib/catalog';
 import { translationEntry } from '@/lib/translations';
 import { toForm, toPayload } from '@/lib/product-form-mapping';
 import { useAdminFetch } from '@/lib/useAdminFetch';
-import ProductForm, { type ProductFormData } from '@/components/admin/ProductForm';
+import ProductForm, { type ProductFormData, type ProductFormHandle } from '@/components/admin/ProductForm';
+import type { Ref } from 'react';
 import AdminDialog from '@/components/admin/AdminDialog';
 import { AdminBanner } from '@/components/admin/AdminListChrome';
 import { adminTextMuted, adminTextSecondary } from '@/lib/admin-theme';
@@ -17,10 +18,12 @@ export function ProductEditPanel({
   productId,
   onDone,
   onCancel,
+  formRef,
 }: {
   productId: number;
   onDone: () => void;
   onCancel: () => void;
+  formRef?: Ref<ProductFormHandle>;
 }) {
   const numericId = productId;
 
@@ -206,6 +209,7 @@ export function ProductEditPanel({
         isSubmitting={isSubmitting}
         submitLabel="保存修改"
         onCancel={onCancel}
+        ref={formRef}
       />
     </div>
   );
@@ -215,13 +219,19 @@ export default function AdminEditProduct() {
   const router = useRouter();
   const params = useParams();
   const productId = parseInt(params.id as string);
+  const formRef = useRef<ProductFormHandle>(null);
   const close = () => router.push('/admin/products');
+  const requestClose = () => {
+    if (formRef.current) formRef.current.requestClose();
+    else close();
+  };
   return (
-    <AdminDialog open placement="end" title="编辑产品" onClose={close}>
+    <AdminDialog open placement="end" title="编辑产品" onClose={requestClose}>
       <ProductEditPanel
         productId={productId}
         onDone={() => router.push('/admin/products?updated=1')}
         onCancel={close}
+        formRef={formRef}
       />
     </AdminDialog>
   );

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ProductFormData } from './ProductForm';
 
 vi.mock('react-i18next', () => ({
@@ -80,6 +80,7 @@ describe('产品表单标签关联', () => {
     expect(remark.id).toBe('product-remark');
     expect(remark.getAttribute('maxlength')).toBe('16383');
 
+    fireEvent.click(screen.getByRole('tab', { name: '规格' }));
     const codes = screen.getAllByLabelText('变体编码');
     const specs = screen.getAllByLabelText(/^规格/);
     expect(codes.map((el) => el.id)).toEqual(['product-variant-0-code', 'product-variant-1-code']);
@@ -96,8 +97,9 @@ describe('产品表单标签关联', () => {
     expect(thicknesses.map((el) => el.id)).toEqual(['product-variant-0-thickness', 'product-variant-1-thickness']);
     expect(installs.map((el) => el.id)).toEqual(['product-variant-0-install', 'product-variant-1-install']);
 
-    expect(screen.getByRole('radio', { name: '正常' })).toBeTruthy();
     expect(screen.getAllByRole('radio', { name: '默认变体' })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('tab', { name: '基本信息' }));
+    expect(screen.getByRole('radio', { name: '正常' })).toBeTruthy();
   });
 
   it('状态、材质多选、表面处理多选都有组名，图库按钮名带图片序号', () => {
@@ -115,11 +117,13 @@ describe('产品表单标签关联', () => {
     expect(within(status).getByRole('radio', { name: '测试中' })).toBeTruthy();
     expect(within(status).getByRole('radio', { name: '停产' })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: '规格' }));
     const materials = screen.getByRole('group', { name: '材质（多选）' });
     expect(within(materials).getByRole('button', { name: '锌合金 (zinc)', pressed: true })).toBeTruthy();
 
     expect(screen.getByRole('group', { name: '表面处理（多选）' })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: '图片' }));
     expect(screen.getByRole('button', { name: '删除第 1 张图片' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '删除第 2 张图片' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '设为主图' })).toBeNull();

@@ -17,7 +17,7 @@ import {
   type AdminListView,
 } from '@/components/admin/AdminListChrome';
 import { ListLoading } from '@/components/admin/ListState';
-import { Database, Pencil, Trash } from '@/components/icons';
+import { Database, Trash } from '@/components/icons';
 import { translationEntry, type Translations } from '@/lib/translations';
 import {
   readForm,
@@ -270,7 +270,21 @@ export default function AdminDict() {
   );
   const items = data ?? [];
 
-  const resetForm = () => { setForm(emptyForm()); setFormErrors({}); setAdding(false); setEditing(null); };
+  const [formSnap, setFormSnap] = useState('');
+  const resetForm = () => {
+    const next = emptyForm();
+    setFormSnap(JSON.stringify(next));
+    setForm(next);
+    setFormErrors({});
+    setAdding(false);
+    setEditing(null);
+  };
+  const requestCloseDict = () => {
+    if ((adding || editing) && JSON.stringify(form) !== formSnap) {
+      if (!window.confirm('放弃未保存的更改？关闭后面板中的修改会丢失。')) return;
+    }
+    resetForm();
+  };
 
   /**
    * 校验并构造请求体（**不含** `version`；更新时由 `handleUpdate` 补）。
@@ -388,16 +402,18 @@ export default function AdminDict() {
   };
 
   const startEdit = (item: DictRow) => {
-    setEditing(item);
-    setFormErrors({});
-    setForm({
+    const next = {
       slug: item.slug,
       code: item.code,
       name: item.name,
       description: item.description,
       // 名称/描述走数据口径（只有真实存在的语言行才进模型）。
       translations: translationsForTab(activeTab, item.translations),
-    });
+    };
+    setFormSnap(JSON.stringify(next));
+    setEditing(item);
+    setFormErrors({});
+    setForm(next);
     setAdding(false);
   };
   const startAdd = () => { resetForm(); setAdding(true); };
@@ -413,8 +429,11 @@ export default function AdminDict() {
 
   const renderActions = (item: DictRow) => (
     <div className="admin-row-actions">
-      <button type="button" onClick={() => startEdit(item)} className="admin-icon-btn cursor-pointer" aria-label="编辑"><Pencil size={16} /></button>
-      <button type="button" onClick={() => openDelete(item)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      <button type="button" onClick={() => startEdit(item)} className="admin-row-btn cursor-pointer">编辑</button>
+      <span className="admin-row-more">
+        <button type="button" className="admin-icon-btn cursor-pointer" aria-label="更多">⋯</button>
+        <button type="button" onClick={() => openDelete(item)} className="admin-icon-btn is-danger cursor-pointer" aria-label="删除"><Trash size={16} /></button>
+      </span>
     </div>
   );
 
@@ -448,10 +467,10 @@ export default function AdminDict() {
           open={adding || editing !== null}
           placement="end"
           title={editing ? '编辑字典' : '新增字典'}
-          onClose={resetForm}
+          onClose={requestCloseDict}
           footer={
             <>
-              <button type="button" onClick={resetForm} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+              <button type="button" onClick={requestCloseDict} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
               <button type="button" onClick={editing ? handleUpdate : handleCreate} className="admin-btn-primary cursor-pointer text-sm">{editing ? '保存' : '创建'}</button>
             </>
           }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import FileUpload, { FileUploadRef, type UploadedFile } from '@/components/FileUpload';
 import { apiClient } from '@/lib/api';
 import { type Translations } from '@/lib/translations';
@@ -78,7 +78,29 @@ interface Props {
   onCancel?: () => void;
 }
 
-export default function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存', onCancel }: Props) {
+export type ProductFormTab = 'basic' | 'images' | 'specs' | 'i18n';
+
+export type ProductFormHandle = {
+  /** 取消、关闭、遮罩和 Escape 都走这里：有改动先确认。 */
+  requestClose: () => void;
+};
+
+const TAB_LABEL: Record<ProductFormTab, string> = {
+  basic: '基本信息',
+  images: '图片',
+  specs: '规格',
+  i18n: '翻译',
+};
+
+function tabOfError(key: string): ProductFormTab | null {
+  if (key === 'image' || key.startsWith('image')) return 'images';
+  if (key.startsWith('variants')) return 'specs';
+  if (/^[a-z]{2}\./.test(key)) return 'i18n';
+  if (['companyCode', 'shtModel', 'subtype', 'installationMethod', 'material', 'seriesId', 'categoryId', 'styleId', 'status', 'remark'].includes(key)) return 'basic';
+  return null;
+}
+
+const ProductForm = forwardRef<ProductFormHandle, Props>(function ProductForm({ initialData, existingImages = [], sourceTranslations, onSubmit, isSubmitting = false, submitLabel = '保存', onCancel }, ref) {
   const fileUploadRef = useRef<FileUploadRef>(null);
   const [formData, setFormData] = useState<ProductFormData>(() => alignMaterialSelection(initialData || {
     companyCode: '', installationMethod: '', material: '', seriesId: 0, subtype: '',
@@ -88,6 +110,8 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
     materialCodes: [], finishCodes: [], variants: [],
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [tab, setTab] = useState<ProductFormTab>('basic');
+  const [askDiscard, setAskDiscard] = useState(false);
   const [uploadedImageUrls, setUploadedImageUrls] = useState<string[]>(existingImages);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   // 取消时的脏值判断：首帧快照（编辑态 = initialData / existingImages；新建态 = 空表单）。
@@ -97,13 +121,16 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   if (!initialSnapshotRef.current) {
     initialSnapshotRef.current = JSON.stringify({ form: formData, images: uploadedImageUrls });
   }
-  const isDirty = () =>
-    JSON.stringify({ form: formData, images: uploadedImageUrls }) !== initialSnapshotRef.current;
-  const handleCancel = () => {
-    if (isDirty() && !confirm('有未保存的修改，确定放弃并返回吗？')) return;
+  const requestClose = useCallback(() => {
+    const dirty = JSON.stringify({ form: formData, images: uploadedImageUrls }) !== initialSnapshotRef.current;
+    if (dirty) {
+      setAskDiscard(true);
+      return;
+    }
     if (onCancel) onCancel();
     else window.history.back();
-  };
+  }, [formData, uploadedImageUrls, onCancel]);
+  useImperativeHandle(ref, () => ({ requestClose }), [requestClose]);
   // `uploadedImageUrls` 的同步镜像。提交时要拿"上传刚完成、但 state 还没重渲染"的那批地址，
   // 只能读 ref（`handleUploadReady` 每次追加都同步写它）。
   const uploadedImageUrlsRef = useRef<string[]>(existingImages);
@@ -347,8 +374,14 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       );
     }
     setErrors(errs);
+    const order: ProductFormTab[] = ['basic', 'images', 'specs', 'i18n'];
+    const bad = order.find(name => Object.keys(errs).some(key => tabOfError(key) === name));
+    if (bad) setTab(bad);
     // maxLength 拦不住已入库的超长备注，也不能拦住绕过属性的写入。超限只留在字段上，不打接口。
-    if ((formData.remark ?? '').length > REMARK_MAX) return false;
+    if ((formData.remark ?? '').length > REMARK_MAX) {
+      setTab('basic');
+      return false;
+    }
     return Object.keys(errs).length === 0;
   };
 
@@ -384,6 +417,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
   };
 
   const invalid = (field: string) => (errors[field] ? true : undefined);
+  const errorTabs = new Set(Object.keys(errors).map(tabOfError).filter((item): item is ProductFormTab => item != null));
   const remarkTooLong = (formData.remark ?? '').length > REMARK_MAX;
 
   /** 变体行内的输入框：底色比行底色更浅一层，避免"输入框和行糊在一起"。 */
@@ -404,8 +438,16 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
       )}
 
       <form onSubmit={handleSubmit} className="admin-form">
-        {/* 图库在右侧，和样卡的编辑表单同一栏。拖拽排序与主图逻辑不变。 */}
-        <div className="admin-form-side">
+        <div className="admin-form-tabs admin-form-span" role="tablist" aria-label="产品表单分节">
+          {(Object.keys(TAB_LABEL) as ProductFormTab[]).map(key => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
+              {TAB_LABEL[key]}
+              {errorTabs.has(key) ? <i className="admin-err-dot" aria-label="有未通过的校验" /> : null}
+            </button>
+          ))}
+        </div>
+        {/* 图库。拖拽排序与主图逻辑不变。 */}
+        <div className="admin-form-side" hidden={tab !== 'images'}>
           <h3 className="admin-section-title">图片</h3><label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>图库 <span className="font-normal" style={adminTextMuted}>(拖拽排序，第一张为主图。JPG / PNG / WEBP)</span></label>
           {/* 张数写死在 maxFiles。system_settings.product_max_images 不读取，后台该项只读。 */}
           <FileUpload ref={fileUploadRef} businessType="products" businessId={`temp_${Date.now()}`} accept=".jpg,.jpeg,.png,.gif,.webp" maxSize={10 * 1024 * 1024} maxFiles={10} autoUpload={false} onUploadSuccess={handleUploadReady} onUploadRemove={handleUploadRemove} onUploadError={(msg) => setErrors(prev => ({ ...prev, image: msg }))} />
@@ -439,7 +481,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         </div>
 
         {/* 左侧主字段。名称在下方的译文面板里（10 语言），不在这里再做一份扁平输入。 */}
-        <div className="admin-form-main grid grid-cols-1 gap-4">
+        <div className="admin-form-main grid grid-cols-1 gap-4" hidden={tab !== 'basic'}>
           <h3 className="admin-section-title">基本信息</h3>
           <div>
             <label htmlFor="product-company-code" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>产品编码 <span style={adminDangerText}>*</span></label>
@@ -528,7 +570,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         {/* 材质 / 表面处理：SPU 级多对多。公开筛选只认 materialCodes → product_materials。
             上方带星下拉是主材质，改它会并进这里（空多选时至少有这一条）。
             遗留列 products.material 仍写空串，不参与筛选，也不要靠删列。 */}
-        <div className="admin-form-span grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="admin-form-span grid grid-cols-1 gap-6 md:grid-cols-2" hidden={tab !== 'specs'}>
           <div>
             <label className="text-sm font-medium mb-2 block" style={adminTextSecondary}>材质（多选）</label>
             <p className="mb-2 text-xs" style={adminTextSecondary}>可追加其它材质。公开列表和 ?material= 认这里的全部 code，含上方主材质。</p>
@@ -568,7 +610,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
 
         {/* 规格变体（SKU）：维度 = 规格/尺寸 × 安装方式。材质与表面处理**不下沉**到 SKU
             （源数据没有"哪些规格×颜色是有效组合"的信息，强行展开等于造数据）。 */}
-        <div className="admin-form-span">
+        <div className="admin-form-span" hidden={tab !== 'specs'}>
           <h3 className="admin-section-title">规格</h3>
           <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-medium" style={adminTextSecondary}>规格变体（SKU）</label>
@@ -646,7 +688,7 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
         </div>
 
         {/* 多语言内容（10 语言）：名称 + 描述。取代旧的固定中/英双语输入。 */}
-        <div className="admin-form-span">
+        <div className="admin-form-span" hidden={tab !== 'i18n'}>
         <TranslationsPanel
           fields={PRODUCT_FIELDS}
           primaryField={PRODUCT_PRIMARY_FIELD}
@@ -658,17 +700,31 @@ export default function ProductForm({ initialData, existingImages = [], sourceTr
           disabled={isSubmitting}
         />
         </div>
-        <div className="admin-form-span">
+        <div className="admin-form-span" hidden={tab !== 'basic'}>
           <label htmlFor="product-remark" className="text-sm font-medium mb-2 block" style={adminTextSecondary}>备注</label>
           <textarea id="product-remark" name="remark" value={formData.remark || ''} onChange={handleChange} rows={4} maxLength={REMARK_MAX} aria-invalid={remarkTooLong || undefined} aria-describedby={remarkTooLong ? 'product-remark-hint product-remark-error' : 'product-remark-hint'} className="admin-input resize-none text-sm" placeholder="请输入备注信息" disabled={isSubmitting} />
           <p id="product-remark-hint" className="mt-1 text-xs" style={adminTextMuted}>最多 {REMARK_MAX} 字</p>
           {remarkTooLong && <p id="product-remark-error" role="alert" className="mt-1 text-xs" style={adminDangerText}>备注长度不能超过 {REMARK_MAX} 字</p>}
         </div>
         <div className="admin-form-bar admin-form-span">
-          <button type="button" onClick={handleCancel} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
+          <button type="button" onClick={requestClose} className="admin-btn-ghost cursor-pointer text-sm">取消</button>
           <button type="submit" disabled={isSubmitting || uploading} className="admin-btn-primary cursor-pointer text-sm">{isSubmitting || uploading ? '提交中...' : submitLabel}</button>
         </div>
       </form>
+      {askDiscard && (
+        <div className="admin-cmd-root" style={{ zIndex: 80 }} role="presentation">
+          <div className="admin-paper mx-4 w-full max-w-sm p-5" role="alertdialog" aria-labelledby="product-discard-title" aria-describedby="product-discard-desc">
+            <h2 id="product-discard-title" className="mb-2 text-base font-semibold">放弃未保存的更改？</h2>
+            <p id="product-discard-desc" className="mb-4 text-sm" style={{ color: 'var(--slate)' }}>关闭后面板中的修改会丢失。</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="admin-btn-ghost cursor-pointer text-sm" onClick={() => setAskDiscard(false)}>继续编辑</button>
+              <button type="button" className="admin-btn-primary cursor-pointer text-sm" onClick={() => { setAskDiscard(false); if (onCancel) onCancel(); else window.history.back(); }}>放弃</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
-}
+});
+
+export default ProductForm;
