@@ -73,7 +73,13 @@ const ContactClient: React.FC = () => {
     return undefined;
   };
 
-  const resetForm = () => { setValues({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' }); setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false); };
+  const resetForm = () => {
+    setValues({ name: '', email: '', phone: '', company: '', subject: '', message: '', website: '' });
+    setSubjectKey(''); setErrors({}); setSubmitStatus('idle'); setIsCustomizeRequest(false);
+    // 「再发一条」重建表单后焦点原本停在已被卸载的按钮上，键盘用户要从头 Tab。
+    // 等 React 提交完 DOM 再把焦点放到第一个字段；首屏有 CSS 默认焦点环（3.87:1）。
+    requestAnimationFrame(() => document.getElementById('name')?.focus());
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); setSubmitStatus('idle'); setStatusMessage('');
@@ -99,13 +105,13 @@ const ContactClient: React.FC = () => {
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
+      <section className="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {/* 同 about：618px 竖版图铺 100vw 会放大近 3 倍，改用现有横版 home-banner-bg.png */}
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="text-h1 text-white">{t('contact.title')}</h1>
         </div>
@@ -171,8 +177,8 @@ const ContactClient: React.FC = () => {
             {/* Right — form (3/5) */}
             <div className="lg:col-span-3">
               {submitStatus === 'success' ? (
-                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] p-10 text-center">
-                  <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50"><CheckCircle size={32} className="text-emerald-600" /></div>
+                <div className="rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] p-10 text-center" role="status">
+                  <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--success-soft)]"><CheckCircle size={32} className="text-[var(--success)]" /></div>
                   <h3 className="mb-3 text-h2 text-ink">{t('contact.successTitle')}</h3>
                   <p className="mb-8 text-zinc-600">{t('contact.successMessage')}</p>
                   <button onClick={resetForm} className="btn-primary">{t('contact.sendAnother')}</button>
@@ -184,7 +190,7 @@ const ContactClient: React.FC = () => {
 
                   {/* KV-07：整次提交失败也要 role="alert"（字段错误已走 AuthField）。 */}
                   {submitStatus === 'error' && <AuthErrorBanner message={statusMessage || t('contact.errorMessage')} />}
-                  {isCustomizeRequest && <div className="mb-6 p-4 bg-amber-50 border border-amber-100 text-amber-700 rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
+                  {isCustomizeRequest && <div className="mb-6 p-4 bg-[var(--warning-soft)] border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] text-[var(--warning)] rounded-2xl text-sm font-medium">{t('contact.customizeRequest')}</div>}
 
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     {/*

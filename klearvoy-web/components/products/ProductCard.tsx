@@ -139,7 +139,7 @@ export default function ProductCard({
           只会让人以为是 `justify-center` 在生效，故删掉。 */}
       <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
         {sku !== '' && (
-          <p className="mb-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+          <p className="mb-1.5 font-display text-caption font-semibold uppercase tracking-[0.08em] text-accent tabular-nums">
             {sku}
           </p>
         )}
@@ -173,10 +173,11 @@ export default function ProductCard({
                 ) : (
                   <span>{materialLabel}</span>
                 ))}
-              {/* 表面处理/颜色：纯文本（不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地，
-                  焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"）。 */}
-              {finishLabel !== '' && <span>{finishLabel}</span>}
-              {subtype !== '' && <span>{subtype}</span>}
+              {/* 表面处理/颜色与 subtype 是次级规格：降到 11px + muted，让型号/材质先被看到。
+                  不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地——
+                  焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"。 */}
+              {finishLabel !== '' && <span className="text-[11px] text-[var(--muted)]">{finishLabel}</span>}
+              {subtype !== '' && <span className="text-[11px] text-[var(--muted)]">{subtype}</span>}
             </div>
             {/* 视觉上是「查看详情」，真实交互由覆盖整卡的 stretched link 提供（见下方）。
                 始终渲染、不用 opacity-0 / group-hover：触屏没有悬停，关键操作不能藏起来。

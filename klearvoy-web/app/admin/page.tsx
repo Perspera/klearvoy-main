@@ -226,6 +226,19 @@ export default function AdminDashboard() {
           <p className="mb-4 mt-1 px-4 text-caption" style={{ color: 'var(--muted)' }}>
             总数与近 6 个月新增均由服务端按月统计，「本月新增」同此口径。
           </p>
+          {/* 柱图本身 aria-hidden（数据表才是读屏口径），但视觉用户此前只能逐根 hover title
+              才知道颜色代表什么。图例把颜色含义一次性摊开，title 退为数值补充。 */}
+          <ul className="mx-4 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1" aria-hidden="true">
+            {TREND_SERIES.map(series => (
+              <li key={series.key} className="flex items-center gap-1.5 text-caption" style={{ color: 'var(--slate)' }}>
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-[var(--kv-radius-sm)]"
+                  style={{ background: series.color }}
+                />
+                {series.label}
+              </li>
+            ))}
+          </ul>
           <div className="mx-4 flex h-32 items-end gap-1" style={{ borderBottom: '1px solid var(--border-soft)' }} aria-hidden="true">
             {trend.map(t => (
               <div key={t.month} className="flex h-full flex-1 items-end justify-center gap-[2px] pb-0.5">

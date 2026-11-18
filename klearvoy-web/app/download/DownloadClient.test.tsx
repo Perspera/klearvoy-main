@@ -23,6 +23,11 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={typeof href === 'string' ? href : String(href)} {...rest}>
@@ -69,7 +74,7 @@ describe('DownloadClient 视频预览与搜索框', () => {
 
   it('搜索框有可访问名称，不只有 placeholder', () => {
     render(<DownloadClient />);
-    const search = screen.getByRole('textbox', { name: 'download.searchPlaceholder' });
+    const search = screen.getByRole('searchbox', { name: 'download.searchPlaceholder' });
     expect(search.getAttribute('placeholder')).toBe('download.searchPlaceholder');
   });
 
@@ -171,21 +176,24 @@ describe('下载页视频缩略图播放热区', () => {
   });
 });
 
-describe('下载页分类筛选的可访问状态（KV-09）', () => {
+describe('下载页分类筛选（URL 唯一状态源 + KV-09）', () => {
   afterEach(cleanup);
 
-  it('当前分类 aria-pressed=true，切换后转移，且都是 type=button', async () => {
-    const user = userEvent.setup();
+  it('默认态 all 带 aria-current，分类 chip 是带正确 href 的链接', () => {
     render(<DownloadClient />);
 
-    const all = screen.getByRole('button', { name: 'download.categories.all' });
-    const catalog = screen.getByRole('button', { name: 'download.categories.catalog' });
-    expect(all.getAttribute('type')).toBe('button');
-    expect(all.getAttribute('aria-pressed')).toBe('true');
-    expect(catalog.getAttribute('aria-pressed')).toBe('false');
+    const all = screen.getByRole('link', { name: 'download.categories.all' });
+    const catalog = screen.getByRole('link', { name: 'download.categories.catalog' });
+    expect(all.getAttribute('aria-current')).toBe('true');
+    expect(catalog.getAttribute('aria-current')).toBeNull();
+    // 换分类回到不带筛选的干净地址；选中分类写进 ?category=
+    expect(all.getAttribute('href')).toBe('/download');
+    expect(catalog.getAttribute('href')).toBe('/download?category=catalog');
+  });
 
-    await user.click(catalog);
-    expect(catalog.getAttribute('aria-pressed')).toBe('true');
-    expect(all.getAttribute('aria-pressed')).toBe('false');
+  it('搜索框是 role=search 表单，提交按钮有可访问名', () => {
+    render(<DownloadClient />);
+    expect(screen.getByRole('search')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'download.searchSubmit' })).toBeTruthy();
   });
 });

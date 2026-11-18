@@ -10,7 +10,8 @@ import { productCategoryLabel, productDescription, productDisplayName, productIm
 import { formatCount } from '@/lib/format';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
-import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassMinus, MagnifyingGlassPlus, Photo } from '@/components/icons';
+import { useFocusTrap } from '@/lib/useFocusTrap';
+import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassPlus, Photo, XMark } from '@/components/icons';
 
 /**
  * 产品详情页（客户端壳）。
@@ -31,7 +32,11 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const router = useRouter();
   const lang = i18n.language;
   const [activeImage, setActiveImage] = React.useState(0);
-  const [zoomed, setZoomed] = React.useState(false);
+  // 「放大」打开全屏灯箱（此前只是把 padding 从 32 切到 16，名不副实）。
+  const [lightboxOpen, setLightboxOpen] = React.useState(false);
+  const lightboxRef = React.useRef<HTMLDivElement>(null);
+  // 与 Download 预览 / EmailCaptureModal 同一套：焦点进弹层、Tab 不逃出、关闭时还给打开者。
+  useFocusTrap(lightboxRef, lightboxOpen);
   // KV-32：默认选中 `isDefault` 的变体，而不是固定第 0 个。
   // 后端只按 sortOrder,id 排序（isDefault 不保证在首位），表单又把行下标写成 sortOrder，
   // 故「第 2 行勾成默认」时旧写法会展示第 1 行的规格。
@@ -72,7 +77,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
   const goTo = (index: number) => {
     setActiveImage(index);
-    setZoomed(false);
+    setLightboxOpen(false);
   };
   const goPrev = () => goTo(safeIndex === 0 ? allImages.length - 1 : safeIndex - 1);
   const goNext = () => goTo((safeIndex + 1) % allImages.length);
@@ -81,6 +86,22 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
     // type=custom 显式声明预填类型（同 ProductsClient：靠嗅探文案的旧做法只在中文/英文下生效）。
     router.push(`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}&message=${encodeURIComponent(t('productDetail.customizeMessage', { name: productName, code: product.companyCode }))}`);
   };
+
+  // 灯箱：Escape 关闭 + 打开期间锁背景滚动（与 Download 预览 / 后台抽屉同一口径）。
+  // 保存原值再还原，别直接写 ''，免得抹掉别的组件设过的 overflow。
+  React.useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLightboxOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previous;
+    };
+  }, [lightboxOpen]);
 
   /**
    * 「咨询此系列」：系列 chip 旁边直接开一条询价路径，落到联系页并预填系列名与 slug。
@@ -117,7 +138,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             </ol>
           </nav>
 
-          <div className="grid grid-cols-1 items-start gap-10 pb-16 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
+          <div className="grid grid-cols-1 items-start gap-10 pb-28 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:pb-16">
             {/* Gallery — 3/5 on desktop */}
             <div className="lg:sticky lg:top-24 lg:self-start">
               <div
@@ -132,21 +153,23 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       fill
                       /* 实际渲染盒：lg 以上是 5 栏栅格里的 3 栏（约 704px），以下满宽。 */
                       sizes="(min-width: 1024px) 704px, 100vw"
-                      className={zoomed ? 'object-contain p-4' : 'object-contain p-8'}
+                      className="object-contain p-8"
                       preload
                       unoptimized={unoptimizeImage(currentImage)}
                     />
 
-                    {/* 缩放开关：代替此前"点主图切下一张"的非语义交互。 */}
+                    {/* 放大按钮打开全屏灯箱：真实放大看五金细节，不再只是切 padding。
+                        aria-haspopup/expanded 让读屏知道它会开弹层。 */}
                     <button
                       type="button"
-                      onClick={() => setZoomed((v) => !v)}
-                      aria-pressed={zoomed}
+                      onClick={() => setLightboxOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-expanded={lightboxOpen}
                       className="absolute end-3 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-white hover:text-zinc-900"
-                      aria-label={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
-                      title={zoomed ? t('productDetail.zoomOut') : t('productDetail.zoomIn')}
+                      aria-label={t('productDetail.zoomIn')}
+                      title={t('productDetail.zoomIn')}
                     >
-                      {zoomed ? <MagnifyingGlassMinus size={20} /> : <MagnifyingGlassPlus size={20} />}
+                      <MagnifyingGlassPlus size={20} />
                     </button>
 
                     {showPager && (
@@ -285,9 +308,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               )}
 
               {/* Customization banner */}
-              <div className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+              <div className="mb-8 rounded-2xl border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] bg-[var(--warning-soft)] p-5">
                 <div className="flex items-start gap-3">
-                  <ChartPie size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                  <ChartPie size={20} className="mt-0.5 shrink-0 text-[var(--warning)]" />
                   <div>
                     <p className="mb-1 text-sm font-semibold text-zinc-900">{t('productDetail.customizationAvailable')}</p>
                     <p className="text-xs leading-relaxed text-zinc-700">{t('productDetail.customizationDescription')}</p>
@@ -325,6 +348,56 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
             </div>
           </div>
         </section>
+      )}
+      {/* 手机端底部常驻操作：询盘入口全程可见，避免滚 2–3 屏才看到主 CTA。
+          lg 以上信息栏里已有完整三按钮组，这里只补窄屏。 */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-[var(--border)] bg-white/95 px-4 py-3 shadow-[0_-8px_24px_rgba(18,22,26,0.08)] backdrop-blur-sm lg:hidden">
+        <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
+        <button type="button" onClick={handleCustomize} className="btn-secondary flex-1">{t('products.customize')}</button>
+      </div>
+
+      {/* 全屏灯箱：真实放大看五金细节。焦点陷阱 / Esc / 背景锁滚同 Download 预览。 */}
+      {lightboxOpen && hasImages && (
+        <div
+          ref={lightboxRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('productDetail.zoomIn')}
+          className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm"
+          onClick={() => setLightboxOpen(false)}>
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            aria-label={t('download.closePreview')}
+            className="absolute end-4 top-4 z-10 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20">
+            <XMark size={24} />
+          </button>
+          <div className="flex min-h-0 flex-1 items-center justify-center p-4" onClick={e => e.stopPropagation()}>
+            <Image
+              src={currentImage}
+              alt={t('productDetail.imageN', { name: productName, index: safeIndex + 1 })}
+              width={1600}
+              height={1600}
+              className="max-h-full max-w-full object-contain"
+              unoptimized={unoptimizeImage(currentImage)}
+            />
+          </div>
+          {/* 灯箱内也能翻页，放大看细节时不必关掉再切。 */}
+          {showPager && (
+            <div className="flex items-center justify-center gap-4 pb-6" onClick={e => e.stopPropagation()}>
+              <button type="button" onClick={goPrev} aria-label={t('productDetail.prevImage')} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
+                <ChevronStart size={20} />
+              </button>
+              <span className="text-sm tabular-nums text-white/80" aria-live="polite">
+                {formatCount(safeIndex + 1, lang)} / {formatCount(allImages.length, lang)}
+              </span>
+              <button type="button" onClick={goNext} aria-label={t('productDetail.nextImage')} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
+                <ChevronEnd size={20} />
+              </button>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

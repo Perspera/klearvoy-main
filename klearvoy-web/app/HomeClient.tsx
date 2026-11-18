@@ -150,12 +150,12 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
   return (
     <div className="min-h-dvh bg-white">
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
-      <section className="relative flex min-h-[560px] items-center overflow-hidden bg-ink lg:min-h-[520px]">
+      <section className="relative flex min-h-[min(560px,88svh)] items-center overflow-hidden bg-ink lg:min-h-[520px]">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/70 to-ink/45" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <div className="max-w-2xl">
             <motion.div data-reveal initial={reduceMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={reduceMotion ? { duration: 0 } : { duration: 0.6, ease: [0.16, 1, 0.3, 1] }}>
               {/* 青瓷刻度线：全页 eyebrow 体系的起点 */}

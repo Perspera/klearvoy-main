@@ -90,16 +90,18 @@ export default function RegisterPage() {
   if (ok) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--surface)] p-6">
-        <div className="max-w-sm text-center">
-          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50">
-            <Check size={32} className="text-emerald-600" />
+        {/* 提交成功是替换整块表单的 SPA 更新，不在 live region 里读屏就静默；
+            role=status 让注册结果被主动播报（错误侧已有 role=alert）。 */}
+        <div className="max-w-sm text-center" role="status">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[var(--success-soft)]">
+            <Check size={32} className="text-[var(--success)]" />
           </div>
           <h2 className="mb-3 text-h2 text-ink">{t(pendingReview ? 'auth.approvalTitle' : 'auth.readyTitle')}</h2>
           <p className="mb-4 text-body-sm text-zinc-600">{t(pendingReview ? 'auth.approvalMessage' : 'auth.readyMessage')}</p>
           <div className={pendingReview
-            ? 'bg-amber-50 border border-amber-100 rounded-2xl p-4 mb-6 text-start'
-            : 'bg-emerald-50 border border-emerald-100 rounded-2xl p-4 mb-6 text-start'}>
-            <p className={pendingReview ? 'text-sm text-amber-700' : 'text-sm text-emerald-800'}>{t(pendingReview ? 'auth.approvalNotice' : 'auth.readyNotice')}</p>
+            ? 'bg-[var(--warning-soft)] border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] rounded-2xl p-4 mb-6 text-start'
+            : 'bg-[var(--success-soft)] border border-[color-mix(in_srgb,var(--success)_30%,transparent)] rounded-2xl p-4 mb-6 text-start'}>
+            <p className={pendingReview ? 'text-sm text-[var(--warning)]' : 'text-sm text-[var(--success)]'}>{t(pendingReview ? 'auth.approvalNotice' : 'auth.readyNotice')}</p>
           </div>
           <Link href="/login" className="btn-primary">{t('nav.login')}</Link>
         </div>

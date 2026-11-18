@@ -490,7 +490,7 @@ const FileUpload = forwardRef<FileUploadRef, FileUploadProps>(({
                 <button
                   onClick={() => handleRemove(file.uid, file.id)}
                   aria-label={`${t('upload.delete')} ${file.fileName ?? ''}`}
-                  className="p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors"
+                  className="p-1 bg-[var(--danger)] text-white rounded-full hover:bg-[color-mix(in_srgb,var(--danger)_85%,#000)] transition-colors"
                   title={t('upload.delete')}
                 >
                   <XMark size={16} />

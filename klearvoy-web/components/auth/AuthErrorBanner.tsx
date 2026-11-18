@@ -14,7 +14,7 @@ interface AuthErrorBannerProps {
 export default function AuthErrorBanner({ message }: AuthErrorBannerProps) {
   if (!message) return null;
   return (
-    <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-100 text-red-700 rounded-2xl text-sm">
+    <div role="alert" className="mb-6 p-4 bg-[var(--danger-soft)] border border-[color-mix(in_srgb,var(--danger)_30%,transparent)] text-[var(--danger)] rounded-2xl text-sm">
       {message}
     </div>
   );

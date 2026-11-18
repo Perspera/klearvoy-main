@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import { motion } from 'framer-motion';
 import { ArrowRight, CheckCircle, CurrencyDollar, Globe, Sliders } from '@/components/icons';
+import CtaBand from '@/components/layout/CtaBand';
 
 const fadeIn = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-40px' }, transition: { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const } };
 
@@ -110,21 +111,13 @@ const AboutClient: React.FC = () => {
       {/* 收尾 CTA 用青砚 v4 深色带。主按钮走现有浅色档（白底墨字），
           因为白底墨字的 btn-on-ink 在另一条公共样式改动里，这里不另写一套按钮。
           窄屏两个动作竖向叠放。 */}
-      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
-          <div>
-            <h2 className="mb-2 text-h2 text-white md:text-h2-lg">{t('about.ctaTitle')}</h2>
-            <p className="max-w-xl text-white/70">{t('about.ctaSubtitle')}</p>
-          </div>
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Link href="/contact" className="btn-secondary w-full sm:w-auto">
-              {t('about.ctaButton')}
-              <ArrowRight size={16} />
-            </Link>
-            <Link href="/download" className="btn-ghost-dark w-full sm:w-auto">{t('home.downloadCatalog')}</Link>
-          </div>
-        </div>
-      </section>
+      <CtaBand title={t('about.ctaTitle')} subtitle={t('about.ctaSubtitle')}>
+        <Link href="/contact" className="btn-secondary w-full sm:w-auto">
+          {t('about.ctaButton')}
+          <ArrowRight size={16} />
+        </Link>
+        <Link href="/download" className="btn-ghost-dark w-full sm:w-auto">{t('home.downloadCatalog')}</Link>
+      </CtaBand>
     </div>
   );
 };

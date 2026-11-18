@@ -81,6 +81,27 @@ const ACCENT_FILL_DARK_TEXT = /[^\n]*(?:bg-accent[^\n]*text-zinc-900|text-zinc-9
 const RETIRED_BRAND_HEX = /#(?:C4A484|2563eb|fca5a5|f87171|111118|ef4444)\b/gi;
 
 /**
+ * 语义色必须走 token，不得写 Tailwind 的 amber / emerald / red 字面量。
+ *
+ * `globals.css` 定义了成对的语义色 token（--warning/--warning-soft、--success/--success-soft、
+ * --danger/--danger-soft），后台 `.admin-dark` 又各自重声明了一套。写 `bg-amber-50` 这类
+ * 字面量会同时丢掉两件事：① 前后台主题跟着切换的能力；② 换语义色时"改 3 个变量"的收敛点。
+ * 2026-11-17 收口时全站 18 处（8 个文件）仍是字面量，色阶（amber-50 #FFFBEB）与 token
+ * （--warning-soft #FEF0C7）肉眼可见地不同——同一站的提示/成功/错误底色深浅不一。
+ *
+ * 只匹配 `-(?:bg|text|border)-` 类名里的字面量段，不匹配注释（scan 已 stripComments），
+ * 也不匹配 `var(--warning)` 这类 token 引用。`text-red-*` 用 `(bg|text|border)` 前缀收窄，
+ * 避免误伤 `red` 出现在普通文案变量里。
+ */
+const SEMANTIC_COLOR_LITERAL = /\b(?:bg|text|border)-(?:amber|emerald|red)-\d{2,3}\b/g;
+
+/** 内联 CTA 渐变（135deg，与 .cta-band 的 120deg 不一致）。 */
+const INLINE_CTA_GRADIENT = /from-ink\s+via-ink-soft\s+to-accent-deep/g;
+const CTA_BAND_USAGE = /<CtaBand\b/g;
+/** 7 个页面在用 CtaBand；少于 6 说明被大量改回内联，守卫要拦。 */
+const MIN_CTA_BAND_USAGES = 6;
+
+/**
  * `focus:outline-none` 必须配焦点环。
  *
  * 写 `focus:outline-none` 是一句**主动声明**——"我要接管焦点样式"。只写这一句、
@@ -504,6 +525,27 @@ describe('设计口径守卫', () => {
     expect(css).not.toMatch(/^\s*--radius-(?:sm|md|lg|pill):/m);
   });
 
+  it('吸顶偏移走 --nav-height，不在页面里硬编码 top-20', () => {
+    const css = readFileSync(join(PROJECT_ROOT, 'app', 'globals.css'), 'utf8');
+    expect(css, '--nav-height 必须定义在 :root').toContain('--nav-height: var(--space-20);');
+    expect(css, '--spacing-nav 必须映射 --nav-height，否则 top-nav 类名不生成').toContain(
+      '--spacing-nav: var(--nav-height);',
+    );
+    // 自检：坏样例必须被识别，否则这条守卫恒绿。
+    expect('sticky top-20 z-20'.match(/\bsticky\s+top-20\b/)).toHaveLength(1);
+
+    const offenders = scan(/\bsticky\s+top-20\b/g);
+    expect(
+      offenders,
+      `吸顶偏移必须写 top-nav（= --nav-height = --space-20）。\n` +
+        `硬编码 top-20 抄在四个列表页，导航一改高就四处漂移；此前 top-16 压住筛选条已踩过一次。\n` +
+        offenders.join('\n'),
+    ).toEqual([]);
+    // 防空转：页面若全部删掉吸顶（而不是换用变量），上面那条也会"通过"。
+    const usages = scan(/\bsticky\s+top-nav\b/g).length;
+    expect(usages, `top-nav 使用点只有 ${usages} 处，守卫可能扫错目录或吸顶被整批删掉`).toBeGreaterThanOrEqual(4);
+  });
+
   it('壳与关键列表走间距 / 字号阶梯，首页不再用 py-32', () => {
     const read = (rel: string) => readFileSync(join(PROJECT_ROOT, rel), 'utf8');
     const home = read('app/HomeClient.tsx');
@@ -561,11 +603,50 @@ describe('设计口径守卫', () => {
     ).toEqual([]);
   });
 
+  it('语义色走 token，不写 amber / emerald / red 字面量', () => {
+    // 自检：正则必须能匹配已知坏样例。少了这一条，正则若被写错就是"恒绿空转"的守卫。
+    const badSample = 'bg-amber-50 text-emerald-600 border-red-100';
+    expect(
+      badSample.match(SEMANTIC_COLOR_LITERAL),
+      '守卫正则失效：连已知的字面量都匹配不到，这条测试会变成恒绿',
+    ).toHaveLength(3);
+    // 好样例：token 引用不得被误报。
+    const goodSample = 'bg-[var(--warning-soft)] text-[var(--success)] border-[var(--danger)]';
+    expect(goodSample.match(SEMANTIC_COLOR_LITERAL)).toBeNull();
+
+    const offenders = scan(SEMANTIC_COLOR_LITERAL);
+    expect(
+      offenders,
+      `语义色必须用 globals.css 的 token：warning→--warning/--warning-soft、` +
+        `success→--success/--success-soft、danger→--danger/--danger-soft。\n` +
+        `字面量丢失前后台主题跟随能力，且 amber-50 (#FFFBEB) 与 --warning-soft (#FEF0C7) 肉眼不同。\n` +
+        `边框用 color-mix(in_srgb,var(--warning)_30%,transparent)：\n${offenders.join('\n')}`,
+    ).toEqual([]);
+  });
+
   it('徽章配色是中性单色（案例行业 / 新闻分类共用同一常量）', () => {
     expect(BADGE_STYLE).toContain('bg-zinc-100');
     expect(BADGE_STYLE).toContain('text-zinc-700');
     // 曾经是 6 彩 + 4 彩 pastel，与「zinc 单色 + 黄铜刻线」的品牌语言冲突
     expect(BADGE_STYLE).not.toMatch(/blue|amber|emerald|violet|rose|cyan/);
+  });
+
+  it('CTA 带统一走 CtaBand 组件，不再写内联渐变', () => {
+    // 自检：坏样例必须被正则识别，否则这条守卫恒绿。
+    expect('bg-gradient-to-br from-ink via-ink-soft to-accent-deep'.match(INLINE_CTA_GRADIENT)).toHaveLength(1);
+    expect(scan(INLINE_CTA_GRADIENT), `内联渐变残留（应全部改为 <CtaBand>）：\n${scan(INLINE_CTA_GRADIENT).join('\n')}`).toEqual([]);
+
+    // 防空转：CtaBand 若被大量改回内联，行数会掉；只看"没有内联"会在全部删光时误判为通过。
+    const usages = scan(CTA_BAND_USAGE).length;
+    expect(
+      usages,
+      `CtaBand 使用点只有 ${usages} 处（下限 ${MIN_CTA_BAND_USAGES}）。` +
+        `没有内联渐变但也没人用组件，说明守卫扫错了目录或组件被整批删掉。`,
+    ).toBeGreaterThanOrEqual(MIN_CTA_BAND_USAGES);
+
+    // 组件本身必须仍是 .cta-band（120deg）那套，防组件被改回内联同款渐变而"名存实亡"。
+    const band = readFileSync(join(PROJECT_ROOT, 'components', 'layout', 'CtaBand.tsx'), 'utf8');
+    expect(band, 'CtaBand 必须输出 .cta-band（globals.css 的 120deg 渐变）').toContain('className="cta-band');
   });
 
   it('不出现青紫渐变残留（#06d6f0 / #a855f7 字面量）', () => {

@@ -248,13 +248,13 @@ export default function ProductsClient({
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero — left aligned */}
-      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
+      <section className="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           {/* 纯装饰：标题已在 <h1> 里，alt 留空避免读屏重复念一遍。 */}
           <Image src="/assets/images/products/engineering-solution-scene.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={85} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="text-h1 text-white">{t('products.title')}</h1>
           <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('products.metaDescription')}</p>
@@ -262,9 +262,9 @@ export default function ProductsClient({
       </section>
 
       {/* Filter bar：类目导航 + 更多筛选。
-          top-20（80px）= 滚动后 Navbar 的实际高度（py-3 + h-14）；此前是 top-16（64px），
-          筛选条会被压到固定导航栏下面。搜索与排序已挪到结果区，这里只留导航。 */}
-      <section className="sticky top-20 z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
+          top-nav = 滚动后 Navbar 的高度（由 globals.css 的 --nav-height 提供，现为 py-3 + h-14 = 80px）；
+          此前硬编码 top-20（80px），导航一改高就会四处漂移。筛选条被压在固定导航栏下面的历史问题即由此而来。 */}
+      <section className="sticky top-nav z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
         <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1 space-y-3">
@@ -325,9 +325,15 @@ export default function ProductsClient({
                 <button type="submit" className="btn-primary shrink-0 rounded-full">{t('products.searchSubmit')}</button>
               </form>
           </div>
+        </div>
+      </section>
 
-          {showMoreFilters && (
-            <div id={MORE_FILTERS_PANEL_ID} className="space-y-3 border-t border-zinc-100 pt-4">
+      {/* 更多筛选面板刻意不吸顶：手机上展开后 6 个维度 + 尺寸表单会让粘性区超过半屏，
+          把产品网格完全挤出视口，用户筛完看不到结果。面板下沉为普通文档流区块；
+          窄屏给 max-h-[45vh] 内部滚动，展开时下面的结果仍然可见。 */}
+      {showMoreFilters && (
+        <section className="border-b border-[var(--border-soft)] bg-[var(--surface)]">
+          <div id={MORE_FILTERS_PANEL_ID} className="mx-auto max-w-7xl space-y-3 px-6 pb-4 pt-1 lg:px-8 max-h-[45vh] overflow-y-auto md:max-h-none md:overflow-visible">
               {/* 结构系列 chips（来自 GET /api/series）*/}
               {seriesChips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.filterSeriesLabel')}>
@@ -436,14 +442,13 @@ export default function ProductsClient({
                 <button type="submit" className="btn-secondary">{t('products.sizeApply')}</button>
               </form>
               {showSizeRangeError && (
-                <p id={SIZE_RANGE_ERROR_ID} role="alert" className="text-sm text-red-700">
+                <p id={SIZE_RANGE_ERROR_ID} role="alert" className="text-sm text-[var(--danger)]">
                   {t('products.sizeRangeOrder')}
                 </p>
               )}
-            </div>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       {/* 产品竖卡网格：手机 1 列、窄屏 2 列、桌面 3 列（样卡 v4）。横卡再排多列会把图和文案挤在一起。 */}
       <section className="bg-white py-section-list">

@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import SeriesProducts from './SeriesProducts';
 import { JsonLdScript } from '@/components/JsonLd';
+import CtaBand from '@/components/layout/CtaBand';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import type { ProductResponse } from '@/lib/api';
 import { findSeriesByKey, productDisplayName, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
@@ -290,19 +291,11 @@ export default async function SeriesPage({
         </section>
 
         {/* 与 /products 同一套收尾 CTA：系列页也是"看货"页面，看完了就该有下一步 */}
-        <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
-          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
-            <div>
-              <h2 className="mb-2 text-h2 text-white md:text-h2-lg">
-                {dict.home.contactCTA.title}
-              </h2>
-              <p className="max-w-xl text-white/70">{dict.home.contactCTA.subtitle}</p>
-            </div>
-            <Link href="/contact" className="btn-secondary w-full sm:w-auto">
-              {dict.home.contactCTA.button}
-            </Link>
-          </div>
-        </section>
+        <CtaBand title={dict.home.contactCTA.title} subtitle={dict.home.contactCTA.subtitle}>
+          <Link href="/contact" className="btn-secondary w-full sm:w-auto">
+            {dict.home.contactCTA.button}
+          </Link>
+        </CtaBand>
       </div>
     </>
   );

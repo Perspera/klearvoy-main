@@ -84,6 +84,10 @@
   --space-hero: var(--space-24);
   --space-section: var(--space-24);
 
+  /* 吸顶导航高度：滚动态 py-3(12) + h-14(56) + py-3(12) = 80px = --space-20。
+     筛选条用它做 sticky top-nav；此前四个列表页各写一次 top-20，导航一改高就四处漂移。 */
+  --nav-height: var(--space-20);
+
   /* H1–Caption。与 lib/design.ts 的 TYPE_SCALE 同一组数。 */
   --type-h1: clamp(2.25rem, 4vw + 1rem, 3.25rem);
   --type-h2: 1.625rem;
@@ -128,6 +132,7 @@
   --spacing-section-list: var(--space-section-list);
   --spacing-hero: var(--space-hero);
   --spacing-section: var(--space-section);
+  --spacing-nav: var(--nav-height);
 
   --text-h1: var(--type-h1);
   --text-h1--line-height: 1.1;
@@ -1114,7 +1119,8 @@
 }
 
 /* 这条规则在层外，会盖过工具类 lg:hidden。桌面样卡没有这根顶栏。 */
-@media (min-width: 64rem) {
+/* 断点统一用 Tailwind 标准值：lg = 1024px（此前写 64rem，等价但两套写法）。 */
+@media (min-width: 1024px) {
   .admin-topbar {
     display: none;
   }
@@ -2236,7 +2242,9 @@
   }
 }
 
-@media (max-width: 1100px) {
+/* 断点收敛到 Tailwind 标准：1023px = lg 以下。此前 1100px 是非标准断点，
+   与 lg(1024px) 之间形成错位区间：侧栏已在 1024 展开，这里却还在按窄屏排。 */
+@media (max-width: 1023px) {
   .admin-metrics {
     grid-template-columns: 1fr 1fr;
   }
@@ -2262,6 +2270,15 @@
 
   .admin-form-side {
     grid-row: 2;
+  }
+}
+
+/* R3：1024–1099px 区间侧栏已展开（占 224px），主区只剩 800–876px，
+   4 张指标卡每卡约 190px，标签/数字/变化描述会挤压换行。这一段单独降为 2 列。
+   ≥1100px 恢复 4 列；≤1023px 已由上面那条设为 2 列。 */
+@media (min-width: 1024px) and (max-width: 1099px) {
+  .admin-metrics {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -2577,7 +2594,9 @@
   font-size: 13px;
 }
 
-@media (max-width: 800px) {
+/* 断点收敛到 md = 767px（此前 800px 是非标准值，768–800 区间 Tailwind md: 已生效
+   而登录页仍是单列，两套规则打架）。 */
+@media (max-width: 767px) {
   .admin-login { grid-template-columns: 1fr; }
   .admin-login-brand { min-height: 240px; padding: 32px 24px; }
   .admin-login-pane { border-inline-start: 0; }

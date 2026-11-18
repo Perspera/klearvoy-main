@@ -17,6 +17,7 @@ import { formatCount } from '@/lib/format';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import { casesFilterPath } from '@/lib/cases-query';
 import Pagination from '@/components/list/Pagination';
+import CtaBand from '@/components/layout/CtaBand';
 import { ArrowRight, Document, Photo, Warning } from '@/components/icons';
 
 /**
@@ -74,12 +75,12 @@ export default function CasesClient({
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
+      <section className="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           <Image src="/assets/images/team/global-sales-team.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="text-h1 text-white">{t('cases.title')}</h1>
           <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('cases.heroSubtitle')}</p>
@@ -89,9 +90,10 @@ export default function CasesClient({
       {/* 筛选条：加载失败或本页无案例时不渲染（此时一个筛选按钮都没有，留着只是占位）。
           每项都是 <Link>：改 URL → 服务端重新取数，可外链、可后退。换筛选时回到第 1 页 ——
           否则从"第 3 页"切到另一个行业会落在新结果集的第 3 页，多数情况下是空页。
-          top-20（80px）= 滚动后 Navbar 的实际高度；此前 top-16 会被压在固定导航栏下面。 */}
+          top-nav = 滚动后 Navbar 的高度（globals.css 的 --nav-height，现为 80px）；此前硬编码 top-20，
+          导航改高就会压在固定导航栏下面。 */}
       {hasCases && (
-        <section className="sticky top-20 z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
+        <section className="sticky top-nav z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
           <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
             <div className="flex flex-wrap gap-2" role="group" aria-label={t('cases.filterLabel')}>
               <Link
@@ -245,18 +247,10 @@ export default function CasesClient({
       </section>
 
       {/* CTA */}
-      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
-          <div>
-            <h2 className="mb-2 text-h2 text-white md:text-h2-lg">{t('cases.ctaTitle')}</h2>
-            <p className="max-w-xl text-white/70">{t('cases.ctaDescription')}</p>
-          </div>
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Link href="/contact" className="btn-secondary w-full sm:w-auto">{t('cases.contactUs')} <ArrowRight size={16} /></Link>
-            <Link href="/products" className="btn-ghost-dark w-full sm:w-auto">{t('cases.browseProducts')}</Link>
-          </div>
-        </div>
-      </section>
+      <CtaBand title={t('cases.ctaTitle')} subtitle={t('cases.ctaDescription')}>
+        <Link href="/contact" className="btn-secondary w-full sm:w-auto">{t('cases.contactUs')} <ArrowRight size={16} /></Link>
+        <Link href="/products" className="btn-ghost-dark w-full sm:w-auto">{t('cases.browseProducts')}</Link>
+      </CtaBand>
     </div>
   );
 }

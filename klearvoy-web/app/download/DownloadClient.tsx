@@ -3,14 +3,16 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
+import { DOWNLOAD_CATEGORIES, downloadFilterPath, parseDownloadQuery, type DownloadCategoryFilter, type ResourceCategory } from '@/lib/download-query';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import EmailCaptureModal from '@/components/EmailCaptureModal';
+import CtaBand from '@/components/layout/CtaBand';
 import { ArrowRight, DocumentDuplicate, Download, MagnifyingGlass, XMark } from '@/components/icons';
 
-type ResourceCategory = 'catalog' | 'specsheet' | 'guide' | 'brochure' | 'video';
 interface DownloadItem { id: string; category: ResourceCategory; titleKey: string; descKey: string; fileUrl?: string; fileSize?: string; fileFormat?: string; isVideo?: boolean; thumbnail?: string; }
 
 const resources: DownloadItem[] = [
@@ -48,8 +50,13 @@ export default function DownloadClient() {
   const { t, i18n } = useTranslation();
   // 与 ProductsClient 同一口径：显示名按当前语言取（seriesDisplayName），链接键优先 slug。
   const lang = i18n.language;
-  const [activeCategory, setActiveCategory] = useState<ResourceCategory | 'all'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // URL 是唯一状态源（与 products/cases/news 同口径）：刷新保留、后退撤销、链接可分享。
+  // 弹层预览态（previewVideo / emailCapture）不是筛选条件，仍留在本地 state。
+  const { category: activeCategory, q: searchQuery } = parseDownloadQuery(
+    Object.fromEntries(searchParams.entries()),
+  );
   const [previewVideo, setPreviewVideo] = useState<string | null>(null);
   const [emailCapture, setEmailCapture] = useState<{ name: string; url: string } | null>(null);
   const [productSeries, setProductSeries] = useState<SeriesItem[]>([]);
@@ -115,9 +122,17 @@ export default function DownloadClient() {
     setEmailCapture({ name: t(item.titleKey), url: item.fileUrl });
   }, [t]);
 
-  const filters: { key: ResourceCategory | 'all'; label: string }[] = [
-    { key: 'all', label: t('download.categories.all') }, { key: 'catalog', label: t('download.categories.catalog') }, { key: 'specsheet', label: t('download.categories.specsheet') }, { key: 'guide', label: t('download.categories.guide') }, { key: 'brochure', label: t('download.categories.brochure') }, { key: 'video', label: t('download.categories.video') },
+  const filters: { key: DownloadCategoryFilter; label: string }[] = [
+    { key: 'all', label: t('download.categories.all') },
+    ...DOWNLOAD_CATEGORIES.map(key => ({ key, label: t(`download.categories.${key}`) })),
   ];
+
+  /** 搜索走真实导航改写 URL（分类 chips 走 Link），保持"URL 唯一状态源"。 */
+  const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const raw = new FormData(event.currentTarget).get('q');
+    router.push(downloadFilterPath({ category: activeCategory, q: typeof raw === 'string' ? raw : '' }));
+  };
 
   const filteredResources = useMemo(() => {
     let result = resources;
@@ -129,12 +144,12 @@ export default function DownloadClient() {
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[340px] items-center overflow-hidden bg-ink">
+      <section className="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
           <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
           <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="mb-4 text-h1 text-white">{t('download.title')}</h1>
           <p className="max-w-xl text-body text-zinc-400">{t('download.subtitle')}</p>
@@ -142,21 +157,24 @@ export default function DownloadClient() {
       </section>
 
       {/* Filter + Search */}
-      {/* top-20 = 滚动后实底导航高度。top-16 会把筛选条压到导航下面。 */}
-      <section className="sticky top-20 z-20 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
+      {/* top-nav = 滚动后实底导航高度（globals.css 的 --nav-height，现为 80px）。 */}
+      <section className="sticky top-nav z-20 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-6 sm:flex-row sm:items-center lg:px-8">
           <div className="flex flex-wrap gap-2">
             {filters.map(f => (
-              <button key={f.key} type="button" aria-pressed={activeCategory === f.key} onClick={() => setActiveCategory(f.key)}
-                className={`inline-flex min-h-11 cursor-pointer items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</button>
+              <Link key={f.key} href={downloadFilterPath({ category: f.key, q: searchQuery })} aria-current={activeCategory === f.key ? 'true' : undefined}
+                className={`inline-flex min-h-11 cursor-pointer items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</Link>
             ))}
           </div>
-          <div className="relative w-full sm:w-56">
-            <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-            <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder={t('download.searchPlaceholder')}
-              aria-label={t('download.searchPlaceholder')}
-              className="min-h-11 w-full rounded-2xl border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500" />
-          </div>
+          <form role="search" onSubmit={submitSearch} className="flex w-full items-center gap-2 sm:w-56">
+            <div className="relative min-w-0 flex-1">
+              <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input key={searchQuery} type="search" name="q" defaultValue={searchQuery} placeholder={t('download.searchPlaceholder')}
+                aria-label={t('download.searchPlaceholder')}
+                className="min-h-11 w-full rounded-2xl border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500" />
+            </div>
+            <button type="submit" className="btn-primary shrink-0 rounded-2xl px-3 text-body-sm">{t('download.searchSubmit')}</button>
+          </form>
         </div>
       </section>
 
@@ -218,7 +236,7 @@ export default function DownloadClient() {
             <div className="text-center py-20">
               <DocumentDuplicate size={64} className="text-zinc-200 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-zinc-700 mb-2">{t('download.noResults')}</h3>
-              <button onClick={() => { setActiveCategory('all'); setSearchQuery(''); }} className="cursor-pointer font-medium text-ink hover:underline">{t('download.viewAllResources')}</button>
+              <Link href="/download" className="cursor-pointer font-medium text-ink hover:underline">{t('download.viewAllResources')}</Link>
             </div>
           )}
         </div>
@@ -229,7 +247,7 @@ export default function DownloadClient() {
       {fetchError && (
         <section className="py-10 bg-zinc-50">
           <div className="max-w-7xl mx-auto px-6 lg:px-8">
-            <p role="alert" className="p-4 bg-amber-50 border border-amber-200 text-amber-700 text-sm rounded-2xl">
+            <p role="alert" className="p-4 bg-[var(--warning-soft)] border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] text-[var(--warning)] text-sm rounded-2xl">
               {t('download.seriesLoadFailed')}
             </p>
           </div>
@@ -268,17 +286,11 @@ export default function DownloadClient() {
       )}
 
       {/* CTA */}
-      <section className="bg-gradient-to-br from-ink via-ink-soft to-accent-deep px-6 py-section text-white lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:flex-wrap sm:items-center">
-          <div>
-            <h2 className="mb-2 text-h2 text-white">{t('download.contactForMore')}</h2>
-            <p className="max-w-xl text-white/70">{t('download.contactCTA')}</p>
-          </div>
-          {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
-              联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
-          <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-secondary w-full sm:w-auto">{t('download.requestCustom')} <ArrowRight size={16} /></Link>
-        </div>
-      </section>
+      <CtaBand title={t('download.contactForMore')} subtitle={t('download.contactCTA')}>
+        {/* subject 此前是硬编码中文 '定制资料请求'：其余 9 种语言的访客点进来，
+            联系表单里会看到一句中文主题。改走语言包，并用 type=custom 显式声明类型。 */}
+        <Link href={`/contact?type=custom&subject=${encodeURIComponent(t('contact.subjects.custom'))}`} className="btn-secondary w-full sm:w-auto">{t('download.requestCustom')} <ArrowRight size={16} /></Link>
+      </CtaBand>
 
       {/* Modals */}
       {/* KV-28：按资源地址做 key —— 关闭/换资源都会重挂，避免第二次下载直接沿用上次的成功态。 */}

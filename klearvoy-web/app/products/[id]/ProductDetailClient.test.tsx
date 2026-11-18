@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import ProductDetailClient from './ProductDetailClient';
 import type { ProductResponse } from '@/lib/api';
 import en from '@/i18n/locales/en';
@@ -149,5 +149,51 @@ describe('产品详情页「咨询此系列」（OP-26）', () => {
       />,
     );
     expect(screen.queryByRole('link', { name: /Ask about this series/ })).toBeNull();
+  });
+});
+
+describe('产品详情页放大灯箱与手机端常驻操作', () => {
+  afterEach(() => {
+    document.body.style.overflow = '';
+  });
+
+  it('放大按钮声明 aria-haspopup=dialog；点击开真灯箱、Esc 关闭并还原滚动', () => {
+    render(<ProductDetailClient product={product()} relatedProducts={[]} />);
+
+    const zoom = screen.getByRole('button', { name: 'Zoom in' });
+    expect(zoom.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(zoom.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(zoom);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(zoom.getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('主图无图时不渲染放大按钮与灯箱', () => {
+    render(
+      <ProductDetailClient
+        product={product({ imagePath: '', images: [], productImages: [] })}
+        relatedProducts={[]}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('手机端底部常驻操作条与信息栏主 CTA 同文案（同一询价路径）', () => {
+    render(<ProductDetailClient product={product()} relatedProducts={[]} />);
+    // 常驻条 + 信息栏各有一个「获取报价」，两者都指向 /contact。
+    const quotes = screen.getAllByRole('link', { name: /quote/i });
+    expect(quotes.length).toBeGreaterThanOrEqual(2);
+    for (const link of quotes) {
+      expect(link.getAttribute('href')).toBe('/contact');
+    }
   });
 });

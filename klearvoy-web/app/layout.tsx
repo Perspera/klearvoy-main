@@ -55,10 +55,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#F3F6F8' },
-    { media: '(prefers-color-scheme: dark)', color: '#12161A' },
-  ],
+  // 只声明浅色：站点没有深色模式实现（无 .dark / dark: / prefers-color-scheme 媒体查询），
+  // 若声明 dark，深色系统的手机浏览器会把地址栏/状态栏染成 #12161A，与页面浅色主体割裂。
+  // 真要做深色模式时，再成组补 token 变体并把这里改回双声明。
+  themeColor: '#F3F6F8',
 };
 
 export const metadata: Metadata = {

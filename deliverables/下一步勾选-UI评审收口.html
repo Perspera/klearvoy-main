@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Klearvoy UI 评审收口 · 下一步勾选</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --ink: #1a1d21;
+    --ink-2: #4a5158;
+    --ink-3: #7b838c;
+    --line: #e3e6ea;
+    --brand: #2f5249;
+    --brand-soft: #e9f1ee;
+    --warn: #b54708;
+    --warn-soft: #fdf3e3;
+    --danger: #b42318;
+    --danger-soft: #fdeceb;
+    --ok: #1f7a4d;
+    --ok-soft: #e9f5ee;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    padding: 32px 20px 220px;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  header { margin-bottom: 24px; }
+  h1 { font-size: 24px; line-height: 1.35; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-2); font-size: 13px; margin: 0; }
+  .sub code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 0 0 4px; letter-spacing: 0.01em; }
+  h2 .idx { color: var(--ink-3); font-weight: 600; margin-right: 8px; }
+  .hint { color: var(--ink-3); font-size: 12.5px; margin: 0 0 14px; }
+
+  .quote { border-left: 3px solid var(--brand); background: var(--brand-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; font-size: 13px; color: var(--ink-2); }
+  .quote strong { color: var(--ink); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink-3); font-weight: 600; font-size: 12px; letter-spacing: 0.02em; }
+  tr:last-child td { border-bottom: none; }
+  td code, .quote code { background: #eef1f4; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; }
+  .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
+  .group-head h2 { margin: 0; }
+  .must { font-size: 11.5px; color: var(--brand); background: var(--brand-soft); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+
+  .opt {
+    display: block; border: 1px solid var(--line); border-radius: 8px; padding: 13px 15px; margin-top: 10px;
+    cursor: pointer; transition: border-color .12s, background .12s;
+  }
+  .opt:hover { border-color: #c6ccd3; background: #fcfcfd; }
+  .opt input { margin: 0 9px 0 0; accent-color: var(--brand); vertical-align: 2px; }
+  .opt .lbl { font-weight: 600; }
+  .opt .rec { font-size: 11px; color: var(--ok); background: var(--ok-soft); border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+  .opt .meta { margin: 7px 0 0 25px; color: var(--ink-2); font-size: 12.8px; }
+  .opt .meta div { margin-top: 3px; }
+  .opt .k { color: var(--ink-3); }
+  .opt.checked { border-color: var(--brand); background: var(--brand-soft); }
+
+  .tag { display: inline-block; font-size: 11px; border-radius: 4px; padding: 1px 6px; margin-left: 4px; }
+  .t-high { color: var(--danger); background: var(--danger-soft); }
+  .t-mid { color: var(--warn); background: var(--warn-soft); }
+  .t-low { color: var(--ok); background: var(--ok-soft); }
+
+  .done { color: var(--ink-2); font-size: 13px; }
+  .done li { margin-bottom: 5px; }
+
+  .bar {
+    position: fixed; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,.97);
+    border-top: 1px solid var(--line); box-shadow: 0 -6px 24px rgba(20,30,40,.07);
+    padding: 14px 20px 16px; z-index: 50;
+  }
+  .bar-inner { max-width: 1040px; margin: 0 auto; display: flex; gap: 14px; align-items: flex-start; }
+  .bar textarea {
+    flex: 1; height: 108px; resize: none; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55;
+    color: var(--ink-2); background: #fbfcfd;
+  }
+  .btns { display: flex; flex-direction: column; gap: 8px; width: 152px; }
+  button {
+    font: inherit; font-size: 13px; padding: 9px 12px; border-radius: 7px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); transition: background .12s;
+  }
+  button:hover { background: #f3f5f7; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.primary:hover { background: #243f38; }
+  #toast { position: fixed; left: 50%; bottom: 148px; transform: translateX(-50%); background: #1a1d21; color: #fff; font-size: 12.5px; padding: 7px 14px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; }
+  #toast.show { opacity: 1; }
+  @media (max-width: 760px) {
+    .bar-inner { flex-direction: column; }
+    .btns { flex-direction: row; width: 100%; }
+    .btns button { flex: 1; }
+    body { padding-bottom: 260px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Klearvoy UI 评审收口 · 下一步勾选</h1>
+    <p class="sub">生成于 2026-11-17 · 配套报告 <code>deliverables/gstack/Klearvoy-UI设计全面评审-2026-11-17.md</code> · 勾选自动保存在本机浏览器</p>
+  </header>
+
+  <section>
+    <h2><span class="idx">00</span>引用约定（先对齐口径）</h2>
+    <p class="hint">以下是本次判断的依据，不采信记忆中的历史结论。</p>
+    <div class="quote">
+      <strong>唯一事实源（代码）：</strong><code>klearvoy-web/lib/design.ts</code>（设计档位）+ <code>klearvoy-web/app/globals.css</code>（运行期 token）+ <code>klearvoy-web/lib/design.test.ts</code>（守卫）。<br />
+      <strong>样卡来源：</strong><code>docs/design/klearvoy-ui-design-system.html</code>（青砚 Celadon Ink v3/v4）。<br />
+      <strong>本报告：</strong><code>deliverables/gstack/Klearvoy-UI设计全面评审-2026-11-17.md</code>（§1 问题总表 15 条，按五维度组织）。<br />
+      <strong>互补报告：</strong><code>deliverables/gstack/Klearvoy-过度设计与缺陷设计审查-2026-10-26.md</code>（偏架构抽象，本报告偏视觉交互）。
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="idx">01</span>已落地事实（是评审查到的事实，不是计划）</h2>
+    <p class="hint">以下均已当场由源码核实，可直接采信。</p>
+    <table>
+      <thead><tr><th>事实</th><th>证据位置</th><th>对判断的影响</th></tr></thead>
+      <tbody>
+        <tr><td>设计 token 是单一事实源且有守卫</td><td><code>lib/design.ts</code> / <code>globals.css</code> / <code>design.test.ts</code></td><td>改动走 token + 守卫，不走字面量</td></tr>
+        <tr><td>15 条问题中 P1 4 条、P2 8 条、P3 3 条</td><td>报告 §1 问题总表</td><td>无推倒重来级缺陷，全是增量改动</td></tr>
+        <tr><td>语义色定义了，却被 10+ 处 Tailwind 字面量绕过</td><td><code>download:232</code> 等 5 文件</td><td>V1 — 换色会漏点，守卫没覆盖这组</td></tr>
+        <tr><td>CTA 带两套渐变：120deg 与 135deg</td><td><code>CtaBand.tsx:17</code> vs 5 个页面</td><td>V2 — 同一品牌动作两种走向</td></tr>
+        <tr><td>Download 是四个列表页里唯一筛选不入 URL 的</td><td><code>DownloadClient.tsx:51-53</code></td><td>I1 — 刷新/后退/分享全失效</td></tr>
+        <tr><td><code>theme-color</code> 声明深色，全仓无深色模式实现</td><td><code>layout.tsx:58-61</code></td><td>V3 — 移动端 chrome 与页面割裂</td></tr>
+        <tr><td>评审为只读，未改任何源码、未跑测试</td><td>本次工作区</td><td>验证口径见报告 §8，落地时才跑</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2><span class="idx">02</span>会影响判断的事实（读之前先想清楚）</h2>
+    <p class="hint">这几条会改变你的选项价值，别跳过。</p>
+    <ul class="done">
+      <li><strong>静态核算，无浏览器实测</strong>：报告里的高度百分比是估算，断点/渐变数值来自源码。落地前应在真机或浏览器截图确认；本报告不报逐像素对比度。</li>
+      <li><strong>验证节奏是既定规则</strong>：改一个文件只跑对应测试；全量 <code>npm run test</code> 只在收口/发版跑，不要每轮全量。</li>
+      <li><strong>L1 / L2 / R3 属布局改动</strong>，需要视觉回归（375 / 768 / 1024 / 1440 四宽度抽查）；V1 / V2 / R2 是纯替换 + 加守卫，风险最低。</li>
+      <li><strong>V3 的真深色模式是独立大项目</strong>：前后台两套 token 都要加 dark 变体，不建议在本批顺手做。</li>
+      <li><strong>H3 涉及 i18n 文案</strong>：10 语言里 <code>title</code> 与 <code>heading</code> 是否同义需先确认，不能只看中文就改。</li>
+      <li><strong>守卫要慎用</strong>：按项目教训，写守卫前先想清楚"变异是否验红、会不会误报"；失效的守卫比没有更危险。</li>
+    </ul>
+  </section>
+
+  <div class="group" data-group="scope">
+    <div class="group-head"><h2><span class="idx">03</span>本轮到底做多少</h2><span class="must">必选一项</span></div>
+    <p class="hint">决定后面 5 组的选项空间；推荐先做第一批（低风险高一致）。</p>
+
+    <label class="opt">
+      <input type="radio" name="scope" value="只做第一批：V1+V2+R2+H2（4 条纯替换+守卫）" data-lbl="只做第一批：V1+V2+R2+H2" checked />
+      <span class="lbl">只做第一批：V1 语义色 + V2 CTA 统一 + R2 导航变量 + H2 图例</span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>4 条都不动交互骨架，一次收掉最大的一致性缺口，改动可回滚。</div>
+        <div><span class="k">代价：</span>I1/V3/L1 等"用户可感"的问题本轮不解决。</div>
+        <div><span class="k">落地点：</span>报告 §4 V1/V2、§6 R2、§5 H2；跑 <code>npx vitest run lib/design.test.ts</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>我可以做（需你确认后动手）。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="scope" value="只做 4 条 P1：L1+I1+V1+H1" data-lbl="只做 4 条 P1" />
+      <span class="lbl">只做 4 条 P1：吸顶筛选 + Download URL 化 + 语义色 + 产品卡层级</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>直击影响最大问题，含 2 条交互/布局改进。</div>
+        <div><span class="k">代价：</span>L1/H1 需视觉回归；批次内风险不均。</div>
+        <div><span class="k">落地点：</span>报告 §2 L1、§3 I1、§4 V1、§5 H1。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做，需分批验证。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="scope" value="全做 15 条，按三批推进" data-lbl="全做 15 条" />
+      <span class="lbl">全做 15 条，按报告 §8 的三批推进</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>一次性把五个维度的问题清空。</div>
+        <div><span class="k">代价：</span>工作量最大；含 V3 取舍、H3 多语言文案确认、多处视觉回归。</div>
+        <div><span class="k">落地点：</span>报告全文；每批结束跑快档门禁，收口才跑全量。</div>
+        <div><span class="k">风险：</span><span class="tag t-high">高</span><span class="k">推进：</span>我可以做，但要分批交付、逐批确认。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="scope" value="本轮只要方案，不改任何代码" data-lbl="本轮只要方案" />
+      <span class="lbl">本轮只要评审报告，暂不改任何代码</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零风险，把裁定留到后续会话。</div>
+        <div><span class="k">代价：</span>问题仍在；下轮需重新读报告建立上下文。</div>
+        <div><span class="k">落地点：</span>已产出报告与本勾选页，无需额外动作。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>已完成。</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="group" data-group="v3">
+    <div class="group-head"><h2><span class="idx">04</span>V3：深色 theme-color 怎么处理</h2><span class="must">必选一项</span></div>
+    <p class="hint">这条最容易被误判成"顺手加个深色模式"，实际是两件不同量级的事。</p>
+
+    <label class="opt">
+      <input type="radio" name="v3" value="删掉 dark 声明，只保留浅色 theme-color" data-lbl="删掉 dark 声明" checked />
+      <span class="lbl">删掉 dark 声明，只保留浅色 <code>theme-color</code></span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>一行改动消除"黑 chrome + 白页面"割裂，不引入半成品主题。</div>
+        <div><span class="k">代价：</span>深色系统用户失去深色地址栏（本来就没配套，不算真损失）。</div>
+        <div><span class="k">落地点：</span><code>app/layout.tsx:58-61</code>，删数组里的 dark 项。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="v3" value="保持现状，等真做深色模式时一起处理" data-lbl="保持现状" />
+      <span class="lbl">保持现状，等真做深色模式时一并处理</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零改动。</div>
+        <div><span class="k">代价：</span>割裂感持续；且容易被下一个人误读成"已经有深色模式"。</div>
+        <div><span class="k">落地点：</span>无需改动。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>无需推进。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="v3" value="单独立项做真正的深色模式" data-lbl="立项做真深色模式" />
+      <span class="lbl">单独立项：为前后台做真正的深色模式</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>彻底解决，深色用户体验完整。</div>
+        <div><span class="k">代价：</span>前后台两套 token 都要加 dark 变体，还需主题切换持久化；是独立项目量级。</div>
+        <div><span class="k">落地点：</span>需新开评审与方案，不在本批 15 条范围内。</div>
+        <div><span class="k">风险：</span><span class="tag t-high">高</span><span class="k">推进：</span>需你先拍板立项。</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="group" data-group="i1">
+    <div class="group-head"><h2><span class="idx">05</span>I1：Download 筛选状态载体</h2><span class="must">必选一项</span></div>
+    <p class="hint">这里统一的是状态载体，不是数据来源（download 资源本来就是前端静态数组）。</p>
+
+    <label class="opt">
+      <input type="radio" name="i1" value="改成 URL 单一状态源（?category=&q=），与其余三页一致" data-lbl="改成 URL 单一状态源" checked />
+      <span class="lbl">改成 URL 单一状态源（<code>?category=&amp;q=</code>），与 products/cases/news 一致</span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>刷新保留、后退可撤销、链接可分享；四页交互口径统一。</div>
+        <div><span class="k">代价：</span>需新增 <code>lib/download-query.ts</code> 与白名单校验；弹层预览态不能入 URL，要单独保留本地 state。</div>
+        <div><span class="k">落地点：</span><code>app/download/DownloadClient.tsx:51-53</code>；跑 <code>npx vitest run</code> 对应测试。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="i1" value="保留本地 state，只加一个分享按钮把筛选拼进 URL" data-lbl="保留本地 state + 分享按钮" />
+      <span class="lbl">保留本地 state，只加「复制筛选链接」按钮</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>改动小，解决分享场景。</div>
+        <div><span class="k">代价：</span>刷新与后退仍失效；与其他三页行为仍不一致，只是多了一个按钮。</div>
+        <div><span class="k">落地点：</span><code>DownloadClient.tsx</code> 加一个按钮与 URL 拼装函数。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="i1" value="暂不做，保持现状" data-lbl="暂不做" />
+      <span class="lbl">暂不做，保持现状</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零改动。</div>
+        <div><span class="k">代价：</span>不一致持续存在。</div>
+        <div><span class="k">落地点：</span>无需改动。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>无需推进。</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="group" data-group="l1">
+    <div class="group-head"><h2><span class="idx">06</span>L1：移动端吸顶筛选方案</h2><span class="must">必选一项</span></div>
+    <p class="hint">决定了要不要动产品列表页的筛选区 DOM 结构（需视觉回归）。</p>
+
+    <label class="opt">
+      <input type="radio" name="l1" value="展开面板移出 sticky 容器，下沉为普通流区块" data-lbl="展开面板移出 sticky" checked />
+      <span class="lbl">展开面板移出 sticky，下沉为结果区前的普通区块</span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>吸顶高度从约 560px 降到约 170px，展开筛选时仍能看到结果卡片。</div>
+        <div><span class="k">代价：</span>要调 <code>ProductsClient.tsx:267-446</code> 的 JSX 结构；需四宽度截图确认。</div>
+        <div><span class="k">落地点：</span><code>app/products/ProductsClient.tsx</code>；窄屏给面板 <code>max-h-[45vh] overflow-y-auto</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做，需视觉回归。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="l1" value="窄屏改为底部抽屉承载更多筛选" data-lbl="窄屏底部抽屉" />
+      <span class="lbl">窄屏改底部抽屉（bottom sheet）承载更多筛选</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>体验更接近原生 App，吸顶区始终只有一行。</div>
+        <div><span class="k">代价：</span>要新写抽屉组件（焦点陷阱 / Esc / 背景锁滚），复用 <code>useFocusTrap</code> 也仍有工作量；RTL 滑入方向要注意。</div>
+        <div><span class="k">落地点：</span>新增组件 + <code>ProductsClient.tsx</code>；风格对齐后台 <code>.admin-drawer-*</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-high">高</span><span class="k">推进：</span>我可以做，建议单列一批。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="l1" value="暂不做" data-lbl="暂不做" />
+      <span class="lbl">暂不做，保持现状</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零改动。</div>
+        <div><span class="k">代价：</span>手机端展开筛选后基本看不到结果。</div>
+        <div><span class="k">落地点：</span>无需改动。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>无需推进。</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="group" data-group="i2">
+    <div class="group-head"><h2><span class="idx">07</span>I2：详情页「放大」按钮</h2><span class="must">必选一项</span></div>
+    <p class="hint">产品图是详情页核心资产，这条直接影响采购商看样。</p>
+
+    <label class="opt">
+      <input type="radio" name="i2" value="做真灯箱（全屏 dialog + 焦点陷阱 + Esc/遮罩关闭）" data-lbl="做真灯箱" checked />
+      <span class="lbl">做真灯箱：全屏 <code>dialog</code> + 焦点陷阱 + Esc / 遮罩关闭</span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>名实相符，能真正看清五金细节。</div>
+        <div><span class="k">代价：</span>新增弹层，要处理焦点归还、背景锁滚、RTL 与键盘。</div>
+        <div><span class="k">落地点：</span><code>ProductDetailClient.tsx:135,143</code>；复用 <code>DownloadClient.tsx:59-111</code> 的弹层套路。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="i2" value="改文案为「适应/填充」开关，接受只改 padding" data-lbl="改文案为显示模式" />
+      <span class="lbl">低成本修正：文案改「适应 / 填充」+ <code>aria-pressed</code></span>
+      <div class="meta">
+        <div><span class="k">收益：</span>几分钟改完，消除名不副实。</div>
+        <div><span class="k">代价：</span>仍无法真正放大看细节；需改 i18n 的 <code>zoomIn/zoomOut</code> 键（10 语言）。</div>
+        <div><span class="k">落地点：</span><code>ProductDetailClient.tsx:143-149</code> + <code>i18n/locales/*.ts</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="i2" value="暂不做" data-lbl="暂不做" />
+      <span class="lbl">暂不做</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零改动。</div>
+        <div><span class="k">代价：</span>按钮承诺与反馈不一致持续。</div>
+        <div><span class="k">落地点：</span>无需改动。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>无需推进。</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="group" data-group="responsive">
+    <div class="group-head"><h2><span class="idx">08</span>R1 / R2：断点与吸顶变量</h2><span class="must">必选一项</span></div>
+    <p class="hint">两条性质相近（都是"同一个值抄多遍"），建议一起处理。</p>
+
+    <label class="opt">
+      <input type="radio" name="responsive" value="R2 先抽 --nav-height（带守卫），R1 断点收敛随后单独做" data-lbl="R2 先行，R1 随后" checked />
+      <span class="lbl">R2 先抽 <code>--nav-height</code> 变量 + 守卫；R1 断点收敛随后单独做</span><span class="rec">推荐</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>R2 是纯替换、零视觉风险，先收掉"改导航要改四页"的漂移源；R1 单独做便于回归定位。</div>
+        <div><span class="k">代价：</span>分两次交付。</div>
+        <div><span class="k">落地点：</span>R2：<code>globals.css:3</code> + 四页 <code>sticky top-20</code>；R1：<code>globals.css:2239/2268/2580</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>我可以做。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="responsive" value="R1 + R3 断点一次性收敛，R2 暂缓" data-lbl="R1+R3 一次性收敛" />
+      <span class="lbl">R1 + R3 断点一次性收敛到 Tailwind 标准，R2 暂缓</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>一次解决临界宽度错位（768–800、1024–1100）。</div>
+        <div><span class="k">代价：</span>涉及多段媒体查询，必须做四宽度截图回归；<code>top-20</code> 漂移源仍在。</div>
+        <div><span class="k">落地点：</span><code>globals.css:844/1117/2239/2268/2580</code>。</div>
+        <div><span class="k">风险：</span><span class="tag t-mid">中</span><span class="k">推进：</span>我可以做，需视觉回归。</div>
+      </div>
+    </label>
+
+    <label class="opt">
+      <input type="radio" name="responsive" value="两条都暂不做" data-lbl="都暂不做" />
+      <span class="lbl">两条都暂不做</span>
+      <div class="meta">
+        <div><span class="k">收益：</span>零改动。</div>
+        <div><span class="k">代价：</span>断点漂移与吸顶硬编码继续累积。</div>
+        <div><span class="k">落地点：</span>无需改动。</div>
+        <div><span class="k">风险：</span><span class="tag t-low">低</span><span class="k">推进：</span>无需推进。</div>
+      </div>
+    </label>
+  </div>
+
+  <section>
+    <h2><span class="idx">09</span>已裁定、不再重复问的项</h2>
+    <p class="hint">以下在报告 §7 列为有意设计，勾选页不再作为选项。</p>
+    <ul class="done">
+      <li><strong>产品卡 3 个焦点停靠点</strong>：<code>ProductCard.test.tsx</code> 锁定，属可发现性设计。</li>
+      <li><strong>全站逻辑属性 / RTL</strong>：<code>lib/rtl.test.ts</code> 守，不退回物理属性。</li>
+      <li><strong>灰阶只有 zinc、圆角两档、标题 600、图标 bold</strong>：<code>design.test.ts</code> 守。</li>
+      <li><strong>SEO 只做英文</strong>：<code>app/layout.tsx</code> 的 OP-23 口径，不做 <code>/[lang]/</code> 路由。</li>
+      <li><strong>视频字幕只做 zh + en</strong>：10 语言维护量不划算，有意接受。</li>
+      <li><strong>下载走邮箱闸门</strong>：B2B 线索捕获需求。</li>
+      <li><strong>后台锁中文 LTR</strong>：避免后台文案被镜像。</li>
+    </ul>
+  </section>
+
+</div>
+
+<div class="bar">
+  <div class="bar-inner">
+    <textarea id="out" readonly aria-label="裁定文本"></textarea>
+    <div class="btns">
+      <button type="button" class="primary" id="btnDefault">用推荐组合</button>
+      <button type="button" id="btnCopy">复制文本</button>
+      <button type="button" id="btnClear">清空重选</button>
+    </div>
+  </div>
+</div>
+<div id="toast">已复制</div>
+
+<script>
+(function () {
+  var STORE_KEY = 'klearvoy-ui-review-next-2026-11-17';
+  var groups = Array.prototype.slice.call(document.querySelectorAll('.group[data-group]'));
+  var out = document.getElementById('out');
+  var toast = document.getElementById('toast');
+
+  function optionsOf(group) {
+    return Array.prototype.slice.call(group.querySelectorAll('input[type="radio"]'));
+  }
+
+  function paint() {
+    groups.forEach(function (g) {
+      optionsOf(g).forEach(function (input) {
+        var label = input.closest('.opt');
+        if (label) label.classList.toggle('checked', input.checked);
+      });
+    });
+  }
+
+  function readState() {
+    var state = {};
+    groups.forEach(function (g) {
+      var checked = optionsOf(g).filter(function (i) { return i.checked; })[0];
+      state[g.getAttribute('data-group')] = checked ? checked.value : '';
+    });
+    return state;
+  }
+
+  function buildText() {
+    var lines = ['Klearvoy UI 设计全面评审 · 下一步裁定', '日期：2026-11-17', ''];
+    groups.forEach(function (g) {
+      var title = g.querySelector('h2').textContent.replace(/^\s*\d+\s*/, '').trim();
+      var checked = optionsOf(g).filter(function (i) { return i.checked; })[0];
+      lines.push('【' + title + '】');
+      lines.push('  ' + (checked ? checked.value : '（未选）'));
+      lines.push('');
+    });
+    return lines.join('\n').trim();
+  }
+
+  function render() {
+    paint();
+    out.value = buildText();
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(readState()));
+    } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  function applyState(state, fallbackToDefault) {
+    groups.forEach(function (g) {
+      var key = g.getAttribute('data-group');
+      var opts = optionsOf(g);
+      // 先清空同组，避免出现两个 checked
+      opts.forEach(function (i) { i.checked = false; });
+      var wanted = state && state[key];
+      var hit = opts.filter(function (i) { return i.value === wanted; })[0];
+      if (hit) {
+        hit.checked = true;
+      } else if (fallbackToDefault) {
+        var def = opts.filter(function (i) { return i.defaultChecked; })[0] || opts[0];
+        if (def) def.checked = true;
+      }
+    });
+    render();
+  }
+
+  function restore() {
+    var raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { raw = null; }
+    if (!raw) { applyState(null, true); return; }
+    try {
+      applyState(JSON.parse(raw), true);
+    } catch (e) {
+      applyState(null, true);
+    }
+  }
+
+  groups.forEach(function (g) {
+    g.addEventListener('change', render);
+  });
+
+  document.getElementById('btnDefault').addEventListener('click', function () {
+    applyState(null, true);
+    showToast('已恢复推荐组合');
+  });
+
+  document.getElementById('btnCopy').addEventListener('click', function () {
+    var text = out.value;
+    out.removeAttribute('readonly');
+    out.select();
+    out.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    out.setAttribute('readonly', 'readonly');
+    if (ok) {
+      showToast('已复制');
+    } else {
+      showToast('复制失败，请手动全选');
+    }
+  });
+
+  document.getElementById('btnClear').addEventListener('click', function () {
+    groups.forEach(function (g) {
+      optionsOf(g).forEach(function (i) { i.checked = false; });
+    });
+    paint();
+    out.value = buildText();
+    try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+    showToast('已清空，请重新选择');
+  });
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(function () { toast.classList.remove('show'); }, 1600);
+  }
+
+  restore();
+})();
+</script>
+</body>
+</html>

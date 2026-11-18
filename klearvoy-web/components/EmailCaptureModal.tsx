@@ -172,14 +172,14 @@ export default function EmailCaptureModal({
             <div className="text-center py-4">
               {/* 成功色统一到 emerald（与 ContactClient 成功态同款），
                   不再用 green-100/green-500 —— 那是旧设计系统里的另一条绿。 */}
-              <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Check size={32} className="text-emerald-600" />
+              <div className="w-16 h-16 bg-[var(--success-soft)] rounded-full flex items-center justify-center mx-auto mb-4">
+                <Check size={32} className="text-[var(--success)]" />
               </div>
               <p className="text-zinc-900 font-medium mb-4">
                 {t('emailCapture.downloadStarting')}
               </p>
               {saveFailed && (
-                <p role="alert" className="mb-4 mx-2 p-3 bg-amber-50 border border-amber-100 text-amber-700 text-sm rounded-2xl">
+                <p role="alert" className="mb-4 mx-2 p-3 bg-[var(--warning-soft)] border border-[color-mix(in_srgb,var(--warning)_30%,transparent)] text-[var(--warning)] text-sm rounded-2xl">
                   {t('emailCapture.saveFailed')}
                 </p>
               )}
@@ -201,7 +201,7 @@ export default function EmailCaptureModal({
               </p>
 
               {error && (
-                <div role="alert" className="p-3 bg-red-50 border border-red-100 text-red-700 text-sm rounded-2xl">
+                <div role="alert" className="p-3 bg-[var(--danger-soft)] border border-[color-mix(in_srgb,var(--danger)_30%,transparent)] text-[var(--danger)] text-sm rounded-2xl">
                   {error}
                 </div>
               )}

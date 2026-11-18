@@ -23,11 +23,11 @@ export default function AuthField({ id, label, req, err, children }: AuthFieldPr
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-zinc-700 mb-2">
         {label}
-        {req && <span className="text-red-400 ms-0.5">*</span>}
+        {req && <span className="text-[var(--danger)] ms-0.5">*</span>}
       </label>
       {children}
       {err && (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-red-500">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs text-[var(--danger)]">
           {err}
         </p>
       )}

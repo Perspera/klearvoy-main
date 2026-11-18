@@ -14,8 +14,8 @@ export default function NewsSkeleton() {
   return (
     <div className="min-h-dvh bg-white" aria-busy="true">
       {/* Hero */}
-      <div className="flex min-h-[340px] items-center bg-ink">
-        <div className="mx-auto w-full max-w-7xl px-6 py-hero lg:px-8">
+      <div className="flex min-h-[min(340px,62svh)] items-center bg-ink">
+        <div className="mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <div className="mb-5 h-[3px] w-9 rounded-full bg-accent" />
           <div className="h-10 w-56 animate-pulse rounded-2xl bg-white/15 motion-reduce:animate-none md:h-12" />
           <div className="mt-4 h-4 w-full max-w-2xl animate-pulse rounded-2xl bg-white/15 motion-reduce:animate-none" />
