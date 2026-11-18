@@ -273,6 +273,7 @@ describe('ProductsClient 搜索入口', () => {
     expect(container.querySelector('form[role="search"]')).not.toBeNull();
     const input = container.querySelector<HTMLInputElement>('input[name="search"]');
     expect(input?.id).toBe('products-search');
+    expect(input?.parentElement?.className).toContain('sm:w-80');
     // 输入框用 key + defaultValue 跟随 URL（非受控），当前搜索词应回填进去。
     expect(input?.defaultValue).toBe('sofa');
     // 空列表时"显示 X/Y 款"与排序没有意义，仍不渲染。

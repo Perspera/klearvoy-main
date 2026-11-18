@@ -54,6 +54,8 @@ describe('CookieConsent 可访问名', () => {
     // getByRole 的 name 是精确匹配（大小写不敏感）。正文与链接文案必须对得上，
     // 不能是 learnMore，也不能是「正文 + 链接文案」拼在一起。
     const region = screen.getByRole('region', { name: message });
+    expect(region.className).toContain('cookie-consent');
+    expect(region.className).not.toContain('bottom-4');
     expect(region.getAttribute('aria-label')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('region', { name: learnMore })).toBeNull();

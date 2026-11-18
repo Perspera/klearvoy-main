@@ -190,10 +190,6 @@ const ZINC_400_ON_DARK_BG: Record<string, { count: number; why: string }> = {
     count: 1,
     why: '落在 bg-zinc-900 的弹窗头部内（该处注释已写明 6.6:1）',
   },
-  'components/auth/AuthBrandPanel.tsx': {
-    count: 2,
-    why: '左栏底色是内联 style 的 #18181b（zinc-900）',
-  },
   'components/layout/Footer.tsx': {
     count: 7,
     why: '页脚根容器是 bg-ink text-white',

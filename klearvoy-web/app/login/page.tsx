@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { apiClient } from '@/lib/api';
 import { useFormState, isEmail, hasErrors, type FieldErrors } from '@/lib/useFormState';
 import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
-import LanguageSwitcher from '@/components/LanguageSwitcher';
+import TradeAuthShell from '@/components/auth/TradeAuthShell';
 import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
 /** 与 LoginRequest @Size(max=255)、users.email 一致。密码不设 maxLength：超 72 字节已有提交前检查，截断会改掉口令。 */
@@ -53,21 +53,12 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="trade-login">
-      <section className="trade-login-brand" aria-label={t('auth.loginTitle')}>
-        <div className="trade-login-brand-inner">
-          <div className="trade-login-mark" aria-hidden="true" />
-          <p className="eyebrow">{t('auth.loginTitle')}</p>
-          <h1>KLEARVOY</h1>
-          <p>{t('auth.loginSubtitle')}</p>
-        </div>
-      </section>
-      <section className="trade-login-pane">
-        <div className="trade-login-lang">
-          <LanguageSwitcher variant="light" />
-        </div>
-        <h2>{t('auth.loginTitle')}</h2>
-        <p className="sub">{t('auth.loginDescription')}</p>
+    <TradeAuthShell
+      eyebrow={t('auth.loginTitle')}
+      title={t('auth.loginTitle')}
+      description={t('auth.loginDescription')}
+      subtitle={t('auth.loginSubtitle')}
+    >
         <AuthErrorBanner message={errors.general} />
         <form onSubmit={handleSubmit} noValidate>
           <div className={`field${errors.email ? ' is-error' : ''}`}>
@@ -105,8 +96,7 @@ const LoginPage: React.FC = () => {
         {/* OP-128：采购商门户定性为弱化/下线，注册入口已移除（2026-10）。
             /register 路由仍保留（SEO 已 noindex）；账号开通改由业务对接人邀请，
             管理员在 /admin/users 审核启用。 */}
-      </section>
-    </div>
+    </TradeAuthShell>
   );
 };
 

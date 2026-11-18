@@ -305,11 +305,11 @@ export default function ProductsClient({
           </div>
           </div>
 
-              <form role="search" onSubmit={submitSearch} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:max-w-xl lg:shrink-0">
-                <label htmlFor="products-search" className="font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+              <form role="search" onSubmit={submitSearch} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:shrink-0">
+                <label htmlFor="products-search" className="shrink-0 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
                   {t('products.searchLabel')}
                 </label>
-                <div className="relative min-w-0 flex-1">
+                <div className="relative w-full shrink-0 sm:w-80">
                   <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
                   <input
                     key={search}

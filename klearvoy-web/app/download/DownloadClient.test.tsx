@@ -193,7 +193,9 @@ describe('下载页分类筛选（URL 唯一状态源 + KV-09）', () => {
 
   it('搜索框是 role=search 表单，提交按钮有可访问名', () => {
     render(<DownloadClient />);
-    expect(screen.getByRole('search')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'download.searchSubmit' })).toBeTruthy();
+    const form = screen.getByRole('search');
+    expect(form.className).not.toContain('sm:w-56');
+    expect(form.querySelector('.sm\\:w-64')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'download.searchSubmit' }).className).toContain('rounded-full');
   });
 });
