@@ -5,12 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/lib/auth';
 import { apiClient } from '@/lib/api';
-import { useFormState, fieldClass, isEmail, hasErrors, type FieldErrors } from '@/lib/useFormState';
-import AuthField from '@/components/auth/AuthField';
+import { useFormState, isEmail, hasErrors, type FieldErrors } from '@/lib/useFormState';
 import AuthErrorBanner from '@/components/auth/AuthErrorBanner';
-import AuthBrandPanel from '@/components/auth/AuthBrandPanel';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
-import { Envelope, Lock } from '@/components/icons';
 import { passwordExceedsBcryptLimit } from '@/lib/password-policy';
 
 /** 与 LoginRequest @Size(max=255)、users.email 一致。密码不设 maxLength：超 72 字节已有提交前检查，截断会改掉口令。 */
@@ -55,73 +52,60 @@ const LoginPage: React.FC = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  /* 焦点样式改由 CSS 提供（`globals.css` 里 `main :is(input,select,textarea):focus-visible`
-     的默认 2px 深灰环，对白底 3.87:1）。此前这里用 `focused` 状态加
-     `border-zinc-300 ring-2 ring-zinc-50`，实测只有 **1.41:1**（ring-zinc-50 在白底上
-     等于没有）；而且状态驱动还要每个输入框记得挂 onFocus/onBlur——register 的 select
-     就漏了，结果完全没有焦点态。 */
-  const inputClass = (name: string) =>
-    fieldClass(!!errors[name], { disabled: isSubmitting, extra: 'ps-10 pe-4' });
-
   return (
-    <div className="grid min-h-dvh grid-cols-1 bg-white lg:grid-cols-2">
-      {/* Left — form */}
-      <div className="relative flex items-center justify-center px-6 py-12 lg:px-14">
-        <div className="absolute end-6 top-6 lg:end-7 lg:top-6">
+    <div className="trade-login">
+      <section className="trade-login-brand" aria-label={t('auth.loginTitle')}>
+        <div className="trade-login-brand-inner">
+          <div className="trade-login-mark" aria-hidden="true" />
+          <p className="eyebrow">{t('auth.loginTitle')}</p>
+          <h1>KLEARVOY</h1>
+          <p>{t('auth.loginSubtitle')}</p>
+        </div>
+      </section>
+      <section className="trade-login-pane">
+        <div className="trade-login-lang">
           <LanguageSwitcher variant="light" />
         </div>
-        <div className="w-full max-w-md pt-10">
-          <div className="mb-10">
-            <h1 className="text-3xl font-semibold tracking-tight text-ink">{t('auth.loginTitle')}</h1>
-            <p className="mt-2 text-sm text-[var(--muted)]">{t('auth.loginDescription')}</p>
+        <h2>{t('auth.loginTitle')}</h2>
+        <p className="sub">{t('auth.loginDescription')}</p>
+        <AuthErrorBanner message={errors.general} />
+        <form onSubmit={handleSubmit} noValidate>
+          <div className={`field${errors.email ? ' is-error' : ''}`}>
+            <label htmlFor="email">{t('auth.email')}</label>
+            <div className="field-control">
+              <input type="email" id="email" name="email" value={values.email}
+                onChange={handleChange} maxLength={LOGIN_EMAIL_MAX} autoComplete="email" disabled={isSubmitting}
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? 'email-error' : undefined}
+                placeholder={t('auth.emailPlaceholder')} />
+            </div>
+            {errors.email ? <p id="email-error" className="hint" role="alert">{errors.email}</p> : null}
           </div>
-
-          <AuthErrorBanner message={errors.general} />
-
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <AuthField id="email" label={t('auth.email')} err={errors.email}>
-              <div className="relative">
-                <Envelope size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-                <input type="email" id="email" name="email" value={values.email}
-                  onChange={handleChange} maxLength={LOGIN_EMAIL_MAX} autoComplete="email" disabled={isSubmitting}
-                  aria-invalid={!!errors.email}
-                  aria-describedby={errors.email ? 'email-error' : undefined}
-                  className={inputClass('email')} placeholder={t('auth.emailPlaceholder')} />
-              </div>
-            </AuthField>
-
-            <AuthField id="password" label={t('auth.password')} err={errors.password}>
-              <div className="relative">
-                <Lock size={16} className="absolute start-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-                <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={values.password}
-                  onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
-                  aria-invalid={!!errors.password}
-                  aria-describedby={errors.password ? 'password-error' : undefined}
-                  className={inputClass('password')} placeholder={t('auth.passwordPlaceholder')} />
-                {/* 键盘可达：此前 tabIndex={-1} 使读屏/键盘用户无法触达显隐；文案此前硬编码中文（OP-36/OP-37）。 */}
-                <button type="button" onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                  aria-pressed={showPassword}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-700 p-1 cursor-pointer">
-                  <span className="text-xs font-medium">{showPassword ? t('auth.hidePassword') : t('auth.showPassword')}</span>
-                </button>
-              </div>
-            </AuthField>
-
-            <button type="submit" disabled={isSubmitting}
-              className="btn-primary mt-2 w-full disabled:cursor-not-allowed disabled:opacity-60">
-              {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
-            </button>
-          </form>
-
-          {/* OP-128：采购商门户定性为弱化/下线，注册入口已移除（2026-10）。
-              /register 路由仍保留（SEO 已 noindex）；账号开通改由业务对接人邀请，
-              管理员在 /admin/users 审核启用。 */}
-        </div>
-      </div>
-
-      {/* Right — brand panel (50% on desktop) */}
-      <AuthBrandPanel variant="celadon" eyebrow={t('auth.loginTitle')} title="KLEARVOY" subtitle={t('auth.loginSubtitle')} />
+          <div className={`field${errors.password ? ' is-error' : ''}`}>
+            <label htmlFor="password">{t('auth.password')}</label>
+            <div className="field-control">
+              <input type={showPassword ? 'text' : 'password'} id="password" name="password" value={values.password}
+                onChange={handleChange} autoComplete="current-password" disabled={isSubmitting}
+                aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? 'password-error' : undefined}
+                placeholder={t('auth.passwordPlaceholder')} />
+              {/* 键盘可达：此前 tabIndex={-1} 使读屏/键盘用户无法触达显隐；文案此前硬编码中文（OP-36/OP-37）。 */}
+              <button type="button" className="trade-login-reveal" onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                aria-pressed={showPassword}>
+                {showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+              </button>
+            </div>
+            {errors.password ? <p id="password-error" className="hint" role="alert">{errors.password}</p> : null}
+          </div>
+          <button type="submit" className="trade-login-submit" disabled={isSubmitting}>
+            {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
+          </button>
+        </form>
+        {/* OP-128：采购商门户定性为弱化/下线，注册入口已移除（2026-10）。
+            /register 路由仍保留（SEO 已 noindex）；账号开通改由业务对接人邀请，
+            管理员在 /admin/users 审核启用。 */}
+      </section>
     </div>
   );
 };

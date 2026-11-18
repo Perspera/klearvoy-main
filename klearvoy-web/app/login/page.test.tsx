@@ -3,6 +3,8 @@ import React from 'react';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import LoginPage from './page';
 
 /**
@@ -31,7 +33,9 @@ vi.mock('@/lib/api', () => ({ apiClient: { login: loginApiMock, register: vi.fn(
 vi.mock('@/lib/auth', () => ({ useAuth: () => ({ login: authLoginMock }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 // 组件顶层有 `import '../i18n'`（真实初始化 i18next），单测里不需要整包语言资源
-vi.mock('@/components/LanguageSwitcher', () => ({ default: () => null }));
+vi.mock('@/components/LanguageSwitcher', () => ({
+  default: () => <button type="button">language-switcher</button>,
+}));
 
 /**
  * jsdom 的 `type=email` 会在 value setter 里剥掉两端空白，键盘输入进不了空格。
@@ -254,11 +258,39 @@ describe('LoginPage 表单校验', () => {
     expect(authLoginMock).toHaveBeenCalledWith(null, expect.objectContaining({ role: 'ADMIN' }));
   });
 
-  it('右侧品牌栏走采购商登录文案，不再写死 Admin Console', () => {
-    render(<LoginPage />);
-    expect(screen.queryByText('Admin Console')).toBeNull();
+  it('浅色分栏是采购商文案，不出现后台用语，并保留语言切换', () => {
+    const { container } = render(<LoginPage />);
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('Admin Console');
+    expect(text).not.toContain('ADMIN WORKBENCH');
+    expect(text).not.toContain('管理后台');
+    expect(text).not.toContain('青砚');
     expect(screen.getAllByText('auth.loginTitle')).toHaveLength(2);
+    expect(screen.getByRole('heading', { level: 1, name: 'KLEARVOY' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'auth.loginTitle' })).toBeTruthy();
     expect(screen.getByText('auth.loginSubtitle')).toBeTruthy();
+    expect(screen.getByText('auth.loginDescription')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'language-switcher' })).toBeTruthy();
+    const brand = container.querySelector('.trade-login-brand');
+    const pane = container.querySelector('.trade-login-pane');
+    expect(brand).toBeTruthy();
+    expect(pane).toBeTruthy();
+    expect(brand!.compareDocumentPosition(pane!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const submit = screen.getByRole('button', { name: 'auth.loginButton' });
+    expect(submit.className).toContain('trade-login-submit');
+    expect(submit.className).not.toContain('btn-primary');
+  });
+
+  it('登录样式用工作台色，字体仍是前台 Sora', () => {
+    const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
+    const start = css.indexOf('.trade-login {');
+    const end = css.indexOf('尊重系统的「减少动效」', start);
+    const block = css.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(block).toContain('linear-gradient(165deg, #F7FBFA 0%, #EAF5F1 58%, #DCEFE9 100%)');
+    expect(block).toContain('--accent: #2F8A76');
+    expect(block).toContain('var(--font-sora)');
+    expect(block).not.toContain('var(--font-jakarta)');
   });
 
   it('接口抛错（非 Error）→ 兜底文案 loginFailed', async () => {    loginApiMock.mockRejectedValue('boom');
