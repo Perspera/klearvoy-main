@@ -46,6 +46,10 @@ const LoginPage: React.FC = () => {
            「有 user、没 token」的伪登录态，每个请求都 401。故显式用 `?? null` 归一到 null。 */
         login(response.data.accessToken ?? null, response.data.user);
         router.push(response.data.user.role === 'ADMIN' ? '/admin' : '/');
+      } else {
+        // HTTP 200 但 success:false（业务失败，未走异常），此前没有 else → 点了没反应。
+        // 与 register/page.tsx 的错误分支同口径；后端 401 走 ApiError → catch，不经过这里。
+        setErrors({ general: response.message || t('auth.loginFailed') });
       }
     } catch (error) {
       setErrors({ general: error instanceof Error ? error.message : t('auth.loginFailed') });

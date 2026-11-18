@@ -364,7 +364,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
           role="dialog"
           aria-modal="true"
           aria-label={t('productDetail.zoomIn')}
-          className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] flex flex-col bg-black/90 backdrop-blur-sm"
           onClick={() => setLightboxOpen(false)}>
           <button
             type="button"

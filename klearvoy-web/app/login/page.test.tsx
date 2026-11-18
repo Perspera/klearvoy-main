@@ -303,4 +303,32 @@ describe('LoginPage 表单校验', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('auth.loginFailed'));
   });
+
+  // HTTP 200 + success:false 是业务失败、不走异常：此前 handleSubmit 没有 else，
+  // 按钮点了没反应。后端 401 走 ApiError → catch，不经过这里，所以这条分支必须单独测。
+  it('接口返回 success:false → 显示后端 message，不跳转', async () => {
+    loginApiMock.mockResolvedValue({ success: false, message: 'account pending review' });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('account pending review'));
+    expect(authLoginMock).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it('接口返回 success:false 且无 message → 兜底 loginFailed', async () => {
+    loginApiMock.mockResolvedValue({ success: false });
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.type(emailInput(), 'user@example.com');
+    await user.type(passwordInput(), 'secret');
+    await user.click(submitBtn());
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('auth.loginFailed'));
+  });
 });

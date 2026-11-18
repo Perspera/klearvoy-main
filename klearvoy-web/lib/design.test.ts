@@ -805,4 +805,26 @@ second
     expect(stripComments('/* 页脚此前用 bg-gray-900，已改 zinc-900 */')).not.toContain('gray-900');
     expect(stripComments('{/* 别用 rounded-lg */}')).not.toContain('rounded-lg');
   });
+
+  it('公开页全屏弹层 z-[60]，高于 Cookie 条 z-50（防弹层底部被盖）', () => {
+    // Cookie 条在 ClientLayout 里位于 {children} 之后且 z-index:50，
+    // 弹层若也是 z-50，同层级后来者居上 → 弹层底部的按钮被 Cookie 条盖住。
+    // 后台是 standalone 页、无 Cookie 条，保持 z-50 即可，不在此守卫范围。
+    const publicModals = [
+      'app/download/DownloadClient.tsx',
+      'app/products/[id]/ProductDetailClient.tsx',
+      'components/EmailCaptureModal.tsx',
+    ];
+    for (const rel of publicModals) {
+      const src = readFileSync(join(PROJECT_ROOT, rel), 'utf8');
+      expect(
+        src,
+        `${rel} 的全屏弹层必须是 z-[60]（高于 Cookie 条 z-50），否则首次访问时弹层底部按钮被盖住`,
+      ).toMatch(/fixed inset-0[^"']*z-\[60\]/);
+      expect(src, `${rel} 不应退回 z-50`).not.toMatch(/fixed inset-0[^"']*z-50/);
+    }
+    // 自检：CSS 里 Cookie 条仍是 z-50，守卫的"低于谁"参照才有意义。
+    const css = readFileSync(join(PROJECT_ROOT, 'app', 'globals.css'), 'utf8');
+    expect(css).toMatch(/\.cookie-consent\s*\{[^}]*z-index:\s*50/);
+  });
 });

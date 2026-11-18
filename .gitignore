@@ -132,6 +132,11 @@ docs/design/image-contact-sheet.html
 # 由 `graphify . --update` 就地重建，属生成物、不入仓；扫描范围见 .graphifyignore。
 graphify-out/
 
+# Maven wrapper 的备份 jar（如 maven-wrapper.jar.bak2）曾误提交入仓（59KB 二进制）：
+# 它和真正的 maven-wrapper.jar 并存，升级时容易改错文件，每个 clone 也多背一份。
+# 备份件留本地磁盘即可，不入版本库。
+*.jar.bak*
+
 # GraphFlow 图谱产物与本地缓存（graphflow-graph.json / .sqlite、会话日志、诊断转储）。
 # 与 graphify-out/ 同理：由工具就地重建，属生成物。此前只有上面那句口头约定、
 # 规则本身缺席（`git ls-files graphflow-out` == 0 纯靠自觉），这里补上。

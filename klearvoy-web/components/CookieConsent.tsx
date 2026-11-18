@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 
@@ -20,8 +20,20 @@ function subscribe(callback: () => void) {
   };
 }
 
+/**
+ * 存储不可用时按「已决定」处理，不显示横幅。
+ *
+ * useSyncExternalStore 在**渲染期同步调用** getSnapshot，这里若让 localStorage 的
+ * SecurityError 冒泡（Safari 隐私模式、sandbox opaque origin、企业策略禁用站点数据），
+ * 整个 ClientLayout 子树会被 app/error.tsx 替换——不是横幅不显示，是整页挂掉。
+ * 返回非 null 与 getServerSnapshot 同义：静默隐藏，不打断浏览。
+ */
 function getSnapshot(): string | null {
-  return localStorage.getItem(CONSENT_KEY);
+  try {
+    return localStorage.getItem(CONSENT_KEY);
+  } catch {
+    return 'decided';
+  }
 }
 
 function getServerSnapshot(): string | null {
@@ -31,15 +43,24 @@ function getServerSnapshot(): string | null {
 export default function CookieConsent() {
   const { t } = useTranslation();
   const consent = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  // 写入失败时只在本标签页内收起横幅。用组件状态而非模块级变量：
+  // 后者会跨测试/跨挂载实例泄漏（乱序跑测试时前一条用例的"同意"会让后面的横幅不显示）。
+  const [dismissedWithoutStorage, setDismissedWithoutStorage] = useState(false);
 
   const decide = (value: 'granted' | 'denied') => {
-    localStorage.setItem(CONSENT_KEY, value);
+    // 写入失败（存储禁用 / 配额满）不能拦住用户收起横幅：
+    // 本标签页靠下面的状态收起，下次访问重新问——比"点了没反应"好。
+    try {
+      localStorage.setItem(CONSENT_KEY, value);
+    } catch {
+      setDismissedWithoutStorage(true);
+    }
     // 本标签页内通知订阅者（storage 事件只跨标签页触发）
     window.dispatchEvent(new Event(CONSENT_EVENT));
   };
 
-  // null = 未做选择 → 显示横幅；'granted'/'denied' → 隐藏
-  if (consent !== null) return null;
+  // null = 未做选择 → 显示横幅；'granted'/'denied' 或存储失败已收起 → 隐藏
+  if (consent !== null || dismissedWithoutStorage) return null;
 
   // 非模态横幅没有焦点陷阱，不能用 dialog。可访问名指向正文节点，
   // 不把「隐私政策」链接文案算进去——那是链接自己的名字。

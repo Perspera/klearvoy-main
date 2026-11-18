@@ -88,3 +88,38 @@ describe('CookieConsent 可访问名', () => {
     expect(localStorage.getItem(CONSENT_KEY)).toBe('denied');
   });
 });
+
+/**
+ * 存储不可用的降级（P1）：Safari 隐私模式 / sandbox opaque origin / 企业策略禁用站点数据时，
+ * localStorage 的读写都抛 SecurityError。useSyncExternalStore 在渲染期同步调用 getSnapshot，
+ * 这里若不吞掉异常，整个 ClientLayout 会被错误页替换——不是横幅不显示，是整页挂掉。
+ */
+describe('CookieConsent 存储不可用时的降级', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('getItem 抛 SecurityError 时不崩，横幅静默隐藏', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('access denied', 'SecurityError');
+    });
+
+    expect(() => render(<CookieConsent />)).not.toThrow();
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('setItem 抛 SecurityError 时，点同意仍能收起横幅（本标签页生效）', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError');
+    });
+
+    render(<CookieConsent />);
+    expect(() =>
+      fireEvent.click(screen.getByRole('button', { name: zh.cookieConsent.accept })),
+    ).not.toThrow();
+    // 写入失败也要通知订阅者收起，否则用户面对一个点了没反应的按钮
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+});
