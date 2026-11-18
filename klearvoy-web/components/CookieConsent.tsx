@@ -47,27 +47,29 @@ export default function CookieConsent() {
     <div
       role="region"
       aria-labelledby="cookie-consent-message"
-      className="fixed bottom-4 start-4 end-4 sm:start-6 sm:end-auto sm:max-w-md z-50 rounded-2xl bg-white shadow-[0_12px_32px_-12px_rgba(0,0,0,0.25)] border border-zinc-200 p-5"
+      className="cookie-consent px-4 py-4 sm:px-6"
     >
-      <p className="text-sm text-zinc-600 leading-relaxed">
-        <span id="cookie-consent-message">{t('cookieConsent.message')}</span>{' '}
-        <Link href="/privacy" className="underline text-zinc-900 hover:text-zinc-600">
-          {t('cookieConsent.learnMore')}
-        </Link>
-      </p>
-      <div className="flex gap-3 mt-4">
-        <button
-          onClick={() => decide('granted')}
-          className="btn-primary"
-        >
-          {t('cookieConsent.accept')}
-        </button>
-        <button
-          onClick={() => decide('denied')}
-          className="btn-secondary"
-        >
-          {t('cookieConsent.decline')}
-        </button>
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm leading-relaxed text-zinc-600">
+          <span id="cookie-consent-message">{t('cookieConsent.message')}</span>{' '}
+          <Link href="/privacy" className="text-zinc-900 underline hover:text-zinc-600">
+            {t('cookieConsent.learnMore')}
+          </Link>
+        </p>
+        <div className="flex shrink-0 gap-3">
+          <button
+            onClick={() => decide('granted')}
+            className="btn-primary"
+          >
+            {t('cookieConsent.accept')}
+          </button>
+          <button
+            onClick={() => decide('denied')}
+            className="btn-secondary"
+          >
+            {t('cookieConsent.decline')}
+          </button>
+        </div>
       </div>
     </div>
   );

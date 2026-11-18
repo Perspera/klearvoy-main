@@ -474,6 +474,7 @@ export default {
     title: '资料下载',
     subtitle: '下载产品目录、技术规格和安装指南',
     searchPlaceholder: '搜索资料...',
+    searchSubmit: '搜索',
     productCatalogs: '产品目录',
     format: 'PDF',
     size: '大小',

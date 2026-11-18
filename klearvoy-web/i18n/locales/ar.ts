@@ -474,6 +474,7 @@ export default {
     title: 'مركز التحميل',
     subtitle: 'حمّل كتالوجات المنتجات والمواصفات التقنية وأدلة التركيب',
     searchPlaceholder: 'ابحث في الموارد...',
+    searchSubmit: 'بحث',
     productCatalogs: 'كتالوجات المنتجات',
     format: 'PDF',
     size: 'الحجم',

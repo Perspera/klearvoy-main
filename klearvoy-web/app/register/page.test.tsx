@@ -53,6 +53,14 @@ describe('RegisterPage 表单校验', () => {
     vi.clearAllMocks();
   });
 
+  it('与登录共用浅色分栏，不再使用深色 Trade Account 栏', () => {
+    const { container } = render(<RegisterPage />);
+    expect(container.querySelector('.trade-login')).toBeTruthy();
+    expect(container.textContent).not.toContain('Trade Account');
+    expect(container.textContent).not.toContain('Admin Console');
+    expect(screen.getByRole('button', { name: 'auth.registerButton' }).className).toContain('trade-login-submit');
+  });
+
   const submitBtn = () => screen.getByRole('button', { name: 'auth.registerButton' });
   // 必填标签后带 `*`，故用正则做子串匹配
   const nameInput = () => screen.getByLabelText(/auth\.name/);

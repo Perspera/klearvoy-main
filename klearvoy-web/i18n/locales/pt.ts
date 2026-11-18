@@ -474,6 +474,7 @@ export default {
     title: 'Central de Downloads',
     subtitle: 'Baixe catálogos de produtos, especificações técnicas e guias de instalação',
     searchPlaceholder: 'Pesquisar recursos...',
+    searchSubmit: 'Pesquisar',
     productCatalogs: 'Catálogos de Produtos',
     format: 'PDF',
     size: 'Tamanho',
