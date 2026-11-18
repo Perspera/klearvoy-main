@@ -78,7 +78,8 @@ const EXPECTED_CALL_SITES: Record<string, number> = {
   'components/products/ProductCard.tsx': 1,
   'components/home/ProductShowcase.tsx': 2,
   'components/home/LatestNews.tsx': 1,
-  'app/products/[id]/ProductDetailClient.tsx': 2,
+  // 主图集、缩略图条、全屏灯箱各一处。灯箱是详情页真实放大，与前两处走同一开关。
+  'app/products/[id]/ProductDetailClient.tsx': 3,
   // 新闻 / 案例内容图（精选、列表、详情）。同文件的本地 Hero 装饰图不在此列。
   'app/news/NewsClient.tsx': 2,
   'app/news/[id]/page.tsx': 1,
