@@ -474,6 +474,7 @@ export default {
     title: 'Centrum pobierania',
     subtitle: 'Pobierz katalogi produktów, specyfikacje techniczne i instrukcje montażu',
     searchPlaceholder: 'Szukaj zasobów...',
+    searchSubmit: 'Szukaj',
     productCatalogs: 'Katalogi produktów',
     format: 'PDF',
     size: 'Rozmiar',

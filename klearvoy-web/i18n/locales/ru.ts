@@ -474,6 +474,7 @@ export default {
     title: 'Центр загрузок',
     subtitle: 'Скачивайте каталоги продукции, технические спецификации и руководства по установке',
     searchPlaceholder: 'Поиск ресурсов...',
+    searchSubmit: 'Найти',
     productCatalogs: 'Каталоги продукции',
     format: 'PDF',
     size: 'Размер',

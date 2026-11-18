@@ -474,6 +474,7 @@ export default {
     title: 'Центр завантажень',
     subtitle: 'Завантажуйте каталоги продукції, технічні специфікації та посібники зі встановлення',
     searchPlaceholder: 'Пошук ресурсів...',
+    searchSubmit: 'Пошук',
     productCatalogs: 'Каталоги продукції',
     format: 'PDF',
     size: 'Розмір',

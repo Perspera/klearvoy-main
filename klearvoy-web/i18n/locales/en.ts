@@ -473,6 +473,7 @@ export default {
     title: 'Download Center',
     subtitle: 'Download product catalogs, technical specs, and installation guides',
     searchPlaceholder: 'Search resources...',
+    searchSubmit: 'Search',
     productCatalogs: 'Product Catalogs',
     format: 'PDF',
     size: 'Size',

@@ -121,7 +121,7 @@ const LoginPage: React.FC = () => {
       </div>
 
       {/* Right — brand panel (50% on desktop) */}
-      <AuthBrandPanel variant="celadon" eyebrow="Admin Console" title="KLEARVOY" subtitle={t('auth.loginSubtitle')} />
+      <AuthBrandPanel variant="celadon" eyebrow={t('auth.loginTitle')} title="KLEARVOY" subtitle={t('auth.loginSubtitle')} />
     </div>
   );
 };

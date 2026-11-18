@@ -474,6 +474,7 @@ export default {
     title: 'Centar za preuzimanje',
     subtitle: 'Preuzmite kataloge proizvoda, tehničke specifikacije i vodiče za ugradnju',
     searchPlaceholder: 'Pretražite resurse...',
+    searchSubmit: 'Pretraži',
     productCatalogs: 'Katalozi proizvoda',
     format: 'PDF',
     size: 'Veličina',

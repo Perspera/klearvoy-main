@@ -474,6 +474,7 @@ export default {
     title: 'מרכז הורדות',
     subtitle: 'הורד קטלוגים, מפרטים טכניים ומדריכי התקנה',
     searchPlaceholder: 'חיפוש משאבים...',
+    searchSubmit: 'חיפוש',
     productCatalogs: 'קטלוגי מוצרים',
     format: 'PDF',
     size: 'גודל',

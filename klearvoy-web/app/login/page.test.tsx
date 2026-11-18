@@ -254,6 +254,13 @@ describe('LoginPage 表单校验', () => {
     expect(authLoginMock).toHaveBeenCalledWith(null, expect.objectContaining({ role: 'ADMIN' }));
   });
 
+  it('右侧品牌栏走采购商登录文案，不再写死 Admin Console', () => {
+    render(<LoginPage />);
+    expect(screen.queryByText('Admin Console')).toBeNull();
+    expect(screen.getAllByText('auth.loginTitle')).toHaveLength(2);
+    expect(screen.getByText('auth.loginSubtitle')).toBeTruthy();
+  });
+
   it('接口抛错（非 Error）→ 兜底文案 loginFailed', async () => {    loginApiMock.mockRejectedValue('boom');
     const user = userEvent.setup();
     render(<LoginPage />);
