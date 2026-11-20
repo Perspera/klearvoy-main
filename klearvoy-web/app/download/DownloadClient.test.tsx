@@ -72,10 +72,12 @@ describe('DownloadClient 视频预览与搜索框', () => {
     document.body.style.overflow = '';
   });
 
-  it('搜索框有可访问名称，不只有 placeholder', () => {
+  it('搜索框有可访问名称，label 与 input 关联', () => {
     render(<DownloadClient />);
-    const search = screen.getByRole('searchbox', { name: 'download.searchPlaceholder' });
+    const search = screen.getByRole('searchbox', { name: 'download.searchSubmit' });
+    expect(search.id).toBe('download-search');
     expect(search.getAttribute('placeholder')).toBe('download.searchPlaceholder');
+    expect(document.querySelector('label[for="download-search"]')?.textContent).toBe('download.searchSubmit');
   });
 
   it('打开预览后焦点在弹层内，关闭钮和视频都有可访问名称', async () => {

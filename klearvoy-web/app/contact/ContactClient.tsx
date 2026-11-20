@@ -33,10 +33,16 @@ const ContactClient: React.FC = () => {
   const prefillSubject = searchParams.get('subject') ?? '';
   const prefillMessage = searchParams.get('message') ?? '';
 
+  // 默认选中「产品咨询」：此前 subjectKey 初始为 ''，原生下拉里占位项带勾、看起来像
+  // 一个可选项（手机上表现为"请选择咨询类型怎么选/选了没反应"）。改成进来就有一个真实
+  // 类型，占位项只作提示且 disabled，不能再被选回去。
+  // 有 URL 预填（subject 或 type）时不覆盖调用方的意图。
+  const initialSubjectKey: SubjectKey | '' = prefill.subjectKey ?? (prefillSubject ? '' : 'inquiry');
+
   // 表单状态机（values/errors/isSubmitting + handleChange/clearFieldError）收敛到 lib/useFormState.ts，
   // 与 login/register 共用同一套"改输入即清该字段错误"的逻辑，不再各写一份。
-  const { values: formData, setValues, errors, setErrors, isSubmitting, setIsSubmitting, handleChange, clearFieldError } = useFormState<ContactFormData>(() => ({ name: '', email: '', phone: '', company: '', subject: prefillSubject, message: prefillMessage }));
-  const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>(prefill.subjectKey ?? '');
+  const { values: formData, setValues, errors, setErrors, isSubmitting, setIsSubmitting, handleChange, clearFieldError } = useFormState<ContactFormData>(() => ({ name: '', email: '', phone: '', company: '', subject: prefillSubject || (initialSubjectKey ? t(`contact.subjects.${initialSubjectKey}`) : ''), message: prefillMessage }));
+  const [subjectKey, setSubjectKey] = useState<SubjectKey | ''>(initialSubjectKey);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
   const [isCustomizeRequest, setIsCustomizeRequest] = useState(prefill.showCustomizeNotice);
@@ -231,10 +237,11 @@ const ContactClient: React.FC = () => {
                         <input type="text" id="company" name="company" value={formData.company} onChange={handleChange} maxLength={CONTACT_LIMITS.company} aria-invalid={!!errors.company} aria-describedby={errors.company ? 'company-error' : undefined} className={ic('company')} placeholder={t('contact.company')} />
                       </AuthField>
                     </div>
-                    <AuthField id="subjectSelect" label={t('contact.subject')} err={fieldErr('subject')}>
+                    <AuthField id="subjectSelect" label={t('contact.subject')} req err={fieldErr('subject')}>
                       <div className="relative">
-                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'subjectSelect-error' : undefined} className="w-full cursor-pointer appearance-none rounded-2xl border border-[var(--border)] bg-white px-4 py-3 text-body-sm transition-all" style={{ color: subjectKey ? 'var(--ink)' : 'var(--muted)' }}>
-                          <option value="">{t('contact.subjectPlaceholder')}</option>
+                        <select id="subjectSelect" value={subjectKey} onChange={handleSubjectChange} aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'subjectSelect-error' : undefined} className="w-full min-h-11 cursor-pointer appearance-none rounded-2xl border border-[var(--border)] bg-white px-4 py-3 text-body-sm text-ink transition-all">
+                          {/* 占位项 disabled：原生 select 里它不再能被选回去（选回去等于没填类型）。 */}
+                          <option value="" disabled>{t('contact.subjectPlaceholder')}</option>
                           {subjectKeys.map(k => <option key={k} value={k}>{t(`contact.subjects.${k}`)}</option>)}
                         </select>
                         <ChevronDown size={16} className="absolute end-4 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />

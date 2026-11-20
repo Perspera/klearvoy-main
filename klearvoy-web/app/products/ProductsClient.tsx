@@ -226,7 +226,7 @@ export default function ProductsClient({
   const showNoResults = !fetchError && !searchTooLong && products.length === 0 && hasFilters;
   const showEmpty = !fetchError && !searchTooLong && products.length === 0 && !hasFilters;
 
-  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
+  const chipBase = 'inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
   const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
   // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
   const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
@@ -270,8 +270,8 @@ export default function ProductsClient({
           <div className="min-w-0 flex-1 space-y-3">
           {/* 类目 chips（来自 GET /api/product-categories）*/}
           {categoryChips.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('products.category')}>
-              <span className="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
+            <div className="-mx-6 flex flex-nowrap items-center gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0" role="group" aria-label={t('products.category')}>
+              <span className="me-1 shrink-0 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
               <Link href={hrefFor({ category: null })} aria-current={activeCategory === null ? 'true' : undefined} className={`${chipBase} ${activeCategory === null ? chipOn : chipOff}`}>
                 {t('products.allProducts')}
               </Link>
@@ -305,11 +305,11 @@ export default function ProductsClient({
           </div>
           </div>
 
-              <form role="search" onSubmit={submitSearch} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:shrink-0">
-                <label htmlFor="products-search" className="shrink-0 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+              <form role="search" onSubmit={submitSearch} className="flex w-full flex-row items-center gap-2 lg:w-auto lg:shrink-0">
+                <label htmlFor="products-search" className="sr-only font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] sm:not-sr-only">
                   {t('products.searchLabel')}
                 </label>
-                <div className="relative w-full shrink-0 sm:w-80">
+                <div className="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
                   <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
                   <input
                     key={search}
@@ -322,7 +322,7 @@ export default function ProductsClient({
                     className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500"
                   />
                 </div>
-                <button type="submit" className="btn-primary shrink-0 rounded-full">{t('products.searchSubmit')}</button>
+                <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('products.searchSubmit')}>{t('products.searchSubmit')}</button>
               </form>
           </div>
         </div>

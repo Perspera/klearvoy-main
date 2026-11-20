@@ -160,23 +160,22 @@ export default function DownloadClient() {
       {/* top-nav = 滚动后实底导航高度（globals.css 的 --nav-height，现为 80px）。 */}
       <section className="sticky top-nav z-20 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-6 lg:flex-row lg:items-center lg:px-8">
-          <div className="flex flex-wrap gap-2">
+          <div className="-mx-6 flex flex-nowrap gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0">
             {filters.map(f => (
               <Link key={f.key} href={downloadFilterPath({ category: f.key, q: searchQuery })} aria-current={activeCategory === f.key ? 'true' : undefined}
-                className={`inline-flex min-h-11 cursor-pointer items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</Link>
+                className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</Link>
             ))}
           </div>
-          <form role="search" onSubmit={submitSearch} className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:w-auto lg:shrink-0">
-            <label htmlFor="download-search" className="shrink-0 font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)]">
+          <form role="search" onSubmit={submitSearch} className="flex w-full flex-row items-center gap-2 lg:w-auto lg:shrink-0">
+            <label htmlFor="download-search" className="sr-only font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] sm:not-sr-only">
               {t('download.searchSubmit')}
             </label>
-            <div className="relative w-full shrink-0 sm:w-64">
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
               <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input key={searchQuery} id="download-search" type="search" name="q" defaultValue={searchQuery} placeholder={t('download.searchPlaceholder')}
-                aria-label={t('download.searchPlaceholder')}
                 className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500" />
             </div>
-            <button type="submit" className="btn-primary shrink-0 rounded-full">{t('download.searchSubmit')}</button>
+            <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('download.searchSubmit')}>{t('download.searchSubmit')}</button>
           </form>
         </div>
       </section>

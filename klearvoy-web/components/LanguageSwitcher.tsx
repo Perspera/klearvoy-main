@@ -123,9 +123,16 @@ const languages: LanguageOption[] = [
 
 interface LanguageSwitcherProps {
   variant?: 'dark' | 'light';
+  /**
+   * 下拉展开方向。桌面导航栏的触发器在右上角，用默认 bottom-end（向下+末侧对齐）；
+   * 移动端菜单的触发器在左下角且贴近视口底边，必须传 top-start —
+   * 否则 end-0 会让 176px 面板向左溢出屏幕、top-full 会让 10 项列表超出底边被裁，
+   * 表现就是"翻译点不到"。
+   */
+  placement?: 'bottom-end' | 'top-start';
 }
 
-const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' }) => {
+const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark', placement = 'bottom-end' }) => {
   const { i18n, t } = useTranslation();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -290,7 +297,7 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark' })
           role="listbox"
           aria-label={t('a11y.switchLanguage')}
           onKeyDown={handleListKeyDown}
-          className="absolute top-full end-0 mt-2 w-44 bg-white rounded-2xl shadow-xl border border-zinc-100 overflow-hidden z-50 animate-in fade-in duration-150"
+          className={`absolute ${placement === 'top-start' ? 'bottom-full start-0 mb-2' : 'top-full end-0 mt-2'} w-44 max-h-[min(70vh,22rem)] overflow-y-auto bg-white rounded-2xl shadow-xl border border-zinc-100 z-50 animate-in fade-in duration-150`}
         >
           {languages.map((lang, index) => {
             const isSelected = lang.code === i18n.language;

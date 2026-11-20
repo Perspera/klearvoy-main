@@ -236,4 +236,16 @@ describe('LanguageSwitcher', () => {
     expect(addResourceBundleMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('listbox')).toBeNull();
   });
+
+  it('top-start 布局：下拉向上、起始对齐，且限高可滚动（移动菜单左下角触发器）', async () => {
+    const user = userEvent.setup();
+    render(<LanguageSwitcher placement="top-start" />);
+    await user.click(trigger());
+    const list = screen.getByRole('listbox');
+    // 移动端菜单里用 bottom-full start-0：向下+末侧对齐会让 176px 面板溢出屏幕左边、列表超出底边。
+    expect(list.className).toContain('bottom-full');
+    expect(list.className).toContain('start-0');
+    expect(list.className).not.toContain('top-full');
+    expect(list.className).toContain('overflow-y-auto');
+  });
 });

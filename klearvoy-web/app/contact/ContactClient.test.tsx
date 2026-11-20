@@ -223,4 +223,24 @@ describe('ContactClient 表单校验', () => {
     render(<ContactClient />);
     expect(screen.getByLabelText('Website').closest('[aria-hidden="true"]')).toBeTruthy();
   });
+
+  it('咨询类型默认选中真实类型，占位项 disabled 不能被选回去', async () => {
+    render(<ContactClient />);
+    const select = document.getElementById('subjectSelect') as HTMLSelectElement;
+    // 进来就有一个真实类型，占位项不再是"带勾的可选项"
+    expect(select.value).toBe('inquiry');
+    const placeholder = select.querySelector('option[value=""]') as HTMLOptionElement;
+    expect(placeholder.disabled).toBe(true);
+
+    const user = userEvent.setup();
+    await user.selectOptions(select, 'custom');
+    expect(select.value).toBe('custom');
+  });
+
+  it('URL 预填咨询类型时沿用预填值，不被默认类型覆盖', () => {
+    searchParamsMock.mockImplementation(() => new URLSearchParams('type=custom&subject=Custom Request'));
+    render(<ContactClient />);
+    const select = document.getElementById('subjectSelect') as HTMLSelectElement;
+    expect(select.value).toBe('custom');
+  });
 });

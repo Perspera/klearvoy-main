@@ -177,9 +177,11 @@ const Navbar: React.FC = () => {
                 ))}
               </ul>
               <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
-                <div className="flex items-center gap-4">
-                  <LanguageSwitcher />
-                </div>
+              <div className="flex items-center gap-4">
+                {/* 触发器在移动菜单左下角，下拉必须向上+起始对齐（top-start），
+                    否则 176px 面板向左溢出、10 项列表超出视口底边，用户点不到。 */}
+                <LanguageSwitcher placement="top-start" />
+              </div>
 
                 {isAuthenticated && (
                   <div className="space-y-3">

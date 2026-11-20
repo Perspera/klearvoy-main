@@ -77,6 +77,9 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [currentTime, setCurrentTime] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
+  /** 视频是否竖屏：由元数据实测决定，不按片名猜。竖屏时用窄容器 + 模糊背景填满横宽，
+   *  避免 object-contain 在全宽 16:9 盒子里留下两大块黑边（手机端尤其明显）。 */
+  const [isPortraitVideo, setIsPortraitVideo] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
 
   const switchVideo = (index: number) => {
@@ -105,7 +108,10 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
   };
 
   const handleLoadedMetadata = () => {
-    if (videoRef.current) setDuration(videoRef.current.duration);
+    if (!videoRef.current) return;
+    setDuration(videoRef.current.duration);
+    const { videoWidth, videoHeight } = videoRef.current;
+    if (videoWidth > 0 && videoHeight > 0) setIsPortraitVideo(videoWidth < videoHeight);
   };
 
   /**
@@ -251,13 +257,22 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               体积偏大是可选项（要再压只能降码率/分辨率），不是缺陷。
               字幕轨已于 2026-09-28 补上（OP-62，见下方 <track>）；逐句稿仍是占位文本，
               待真实字幕稿替换 `scripts/captions-source.mjs` 后重新生成即可，代码侧不需再改。 */}
-          <div className="relative rounded-2xl overflow-hidden bg-black mb-4">
+          {/* 竖屏片源在 16:9 全宽盒子里会留两大块黑边。按元数据实测方向切换布局：
+              横屏照旧铺满；竖屏时画面收窄居中，两侧用海报图模糊填充，观感是完整画面而不是黑边。 */}
+          <div className={`relative rounded-2xl overflow-hidden bg-black mb-4 ${isPortraitVideo ? 'flex justify-center' : ''}`}>
+            {isPortraitVideo && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 scale-110 blur-2xl opacity-50"
+                style={{ backgroundImage: "url('/assets/images/company/production-equipment-reference.png')", backgroundSize: 'cover', backgroundPosition: 'center' }}
+              />
+            )}
             {/* 画面热区是按钮，不把 onClick 挂在 <video> 上。
                 <video> 不在 Tab 序列里，也没有按钮角色：鼠标能点播放，键盘和读屏不行。
                 按钮只盖住画面（inset），控制条在这个盒子外面，焦点顺序不被挡住。
                 焦点环用 inset + white/70：父级 overflow-hidden 会裁掉外扩的环，
                 深底上 70% 白与控制条播放按钮、.btn-ghost-dark 同一口径（非文本对比度 > 3:1）。 */}
-            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className="w-full aspect-video object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)}>
+            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className={isPortraitVideo ? 'relative z-[1] h-[min(70svh,34rem)] max-w-full w-auto object-contain' : 'w-full aspect-video object-contain'} poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)}>
               {/*
                 OP-62 字幕轨（WCAG 1.2.2）。
                 ⚠️ `key` 必须同时含**视频索引**与**语言**：React 对 `<track>` 不保证在属性变化时
