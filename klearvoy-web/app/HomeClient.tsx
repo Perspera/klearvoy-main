@@ -210,7 +210,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
               <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
-              <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
+              <Link href="/about" className="group inline-flex items-center gap-1 rounded-2xl text-sm font-semibold text-accent-deep transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-deep focus-visible:ring-offset-2">
                 {t('home.learnMore')}
                 <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </Link>
@@ -229,7 +229,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
             </p>
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
               <h2 className="text-h2 text-zinc-900 md:text-h2-lg">{t('home.featuredProducts')}</h2>
-              <Link href="/products" className="group inline-flex shrink-0 items-center gap-2 font-display text-xs font-semibold text-accent-deep transition-colors hover:text-accent">
+              <Link href="/products" className="group inline-flex shrink-0 items-center gap-2 rounded-2xl font-display text-xs font-semibold text-accent-deep transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-deep focus-visible:ring-offset-2">
                 {t('home.viewAll')}
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
               </Link>

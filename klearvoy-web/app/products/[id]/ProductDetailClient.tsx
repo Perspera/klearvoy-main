@@ -296,7 +296,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         type="button"
                         onClick={() => setSelectedVariant(i)}
                         aria-pressed={i === safeVariant}
-                        className={`min-h-11 rounded-2xl border px-4 font-display text-sm font-medium transition-colors ${i === safeVariant ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>
+                        className={i === safeVariant ? 'chip chip-on' : 'chip'}>
                         {variantLabel(variant)}
                       </button>
                     ))}
@@ -322,7 +322,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <div className="mt-auto flex flex-col gap-3 sm:flex-row">
                 <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
                 <button type="button" onClick={handleCustomize} className={`${secondaryButton} bg-white`}>{t('products.customize')}</button>
-                <Link href="/download" className="btn-accent flex-1">
+                <Link href="/download" className="btn-secondary flex-1">
                   <Download size={16} />
                   {t('productDetail.downloads')}
                 </Link>

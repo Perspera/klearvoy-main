@@ -106,7 +106,7 @@ export default function ProductCard({
   const description = (fallbackDescription || '').trim() || productDescription(product, lang);
 
   return (
-    <article className="group relative flex h-full min-w-0 flex-col rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-within:border-[var(--border)] focus-within:shadow-[var(--shadow-md)]">
+    <article className="group relative flex h-full min-w-0 cursor-pointer flex-col rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-within:border-accent focus-within:shadow-[var(--shadow-md)]">
       {/* 圆角只裁在图上，不裁整张 article：整卡链接的焦点环画在盒子外侧，overflow-hidden 会把它剪掉。 */}
       <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl bg-[var(--surface)]">
         {images.length > 0 ? (

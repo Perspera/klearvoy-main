@@ -73,7 +73,7 @@ export default function BackToTop() {
     <button
       onClick={scrollToTop}
       aria-label={t('a11y.backToTop')}
-      className={`fixed bottom-8 end-8 z-40 w-12 h-12 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:bg-zinc-800 transition-all duration-300 cursor-pointer ${
+      className={`fixed bottom-8 end-8 z-40 flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-ink text-white shadow-lg transition-all duration-300 hover:bg-ink-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 ${
         // `invisible`（visibility:hidden）不只是视觉隐藏——它会把按钮移出 Tab 序列。
         // 此前只有 opacity-0 + pointer-events-none：鼠标点不到，但键盘 Tab 仍会停在这个
         // 看不见的按钮上，读屏也会念出它。visibility 在 transition-all 下是"端点可见则

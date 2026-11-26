@@ -68,9 +68,9 @@ export default function CasesClient({
   const hasCases = cases.length > 0;
   const hasFilter = activeSector !== null;
 
-  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
-  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
-  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
+  const chipBase = 'chip';
+  const chipOn = 'chip-on';
+  const chipOff = '';
 
   return (
     <div className="min-h-dvh bg-white">
@@ -185,7 +185,7 @@ export default function CasesClient({
                 const name = caseTitle(c, lang);
                 const desc = caseDescription(c, lang);
                 return (
-                  <article key={c.id} className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
+                  <article key={c.id} className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-within:border-accent focus-within:shadow-[var(--shadow-md)]">
                     {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
                         这里**没有** aria-haspopup：它是指向详情页的导航，不是弹窗触发器。
                         这个"覆盖式而非包住内容"的形状由 lib/a11y.test.ts 与

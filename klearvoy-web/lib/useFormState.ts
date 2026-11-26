@@ -56,7 +56,7 @@ export function fieldClass(
   opts?: { disabled?: boolean; extra?: string },
 ): string {
   const padding = opts?.extra ?? 'px-4';
-  const state = hasError ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200';
+  const state = hasError ? 'border-red-300 ring-2 ring-red-50' : 'border-zinc-200 hover:border-ink';
   const disabled = opts?.disabled ? ' opacity-50' : '';
   return `w-full ${padding} py-3 bg-white border rounded-2xl text-sm transition-all duration-200 ${state}${disabled}`;
 }

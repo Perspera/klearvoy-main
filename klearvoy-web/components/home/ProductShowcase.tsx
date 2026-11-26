@@ -115,8 +115,8 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
               href={tile.href}
               className={
                 isLead
-                  ? 'group relative flex h-full min-h-96 min-w-0 flex-col overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
-                  : 'group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
+                  ? 'group relative flex h-full min-h-96 min-w-0 flex-col overflow-hidden rounded-2xl transition-shadow duration-300 hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
+                  : 'group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
               }>
               {isLead ? (
                 <>

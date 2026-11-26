@@ -163,7 +163,7 @@ export default function DownloadClient() {
           <div className="-mx-6 flex flex-nowrap gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0">
             {filters.map(f => (
               <Link key={f.key} href={downloadFilterPath({ category: f.key, q: searchQuery })} aria-current={activeCategory === f.key ? 'true' : undefined}
-                className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors ${activeCategory === f.key ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>{f.label}</Link>
+                className={activeCategory === f.key ? 'chip chip-on' : 'chip'}>{f.label}</Link>
             ))}
           </div>
           <form role="search" onSubmit={submitSearch} className="flex w-full flex-row items-center gap-2 lg:w-auto lg:shrink-0">
@@ -173,7 +173,7 @@ export default function DownloadClient() {
             <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
               <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input key={searchQuery} id="download-search" type="search" name="q" defaultValue={searchQuery} placeholder={t('download.searchPlaceholder')}
-                className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500" />
+                className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white py-2.5 ps-10 pe-4 text-body-sm text-ink placeholder:text-zinc-500 transition-colors hover:border-ink" />
             </div>
             <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('download.searchSubmit')}>{t('download.searchSubmit')}</button>
           </form>
@@ -186,7 +186,7 @@ export default function DownloadClient() {
           {filteredResources.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {filteredResources.map(item => (
-                <div key={item.id} className="group overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
+                <div key={item.id} className="group overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)]">
                   <div className="flex flex-col sm:flex-row">
                     {item.thumbnail && (
                       <div className="sm:w-52 h-48 sm:h-auto shrink-0 relative bg-zinc-50 overflow-hidden">

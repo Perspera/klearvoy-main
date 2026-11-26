@@ -251,7 +251,7 @@ const ContactClient: React.FC = () => {
                       <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.message} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'message-error' : undefined} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
                     </AuthField>
                     <button type="submit" disabled={isSubmitting}
-                      className={`btn-primary w-full ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : ''}`}>
+                      className="btn-primary w-full">
                       {isSubmitting ? t('contact.sending') : t('contact.send')}
                     </button>
                   </form>
