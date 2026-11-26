@@ -1,9 +1,9 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { JsonLdScript } from '@/components/JsonLd';
 import ArticleFrame from '@/components/content/ArticleFrame';
+import ArticleMissing from '@/components/content/ArticleMissing';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import {
   caseDescription,
@@ -27,8 +27,8 @@ import { fetchApi } from '@/lib/server-api';
  * 正文零客户端 JS、首屏 HTML 即全文；以及可见面包屑与 BreadcrumbList 的名字
  * **出自同一个 `dict` 对象**，不可能出现"页面写一种语言、结构化数据写另一种"的偏差。
  *
- * 页面在上方没有任何段级 `loading.tsx`：那会形成 Suspense 边界、让 shell 先以 200 flush，
- * 于是下面的 `notFound()` 改不动状态码（软 404，OP-86 踩过）。本段下不要再加。
+ * 找不到案例、未发布或取数失败时渲染「暂无」空态，不走 notFound()。
+ * 本段下不要加 `loading.tsx`：段级骨架会罩住列表页和详情页。
  */
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
@@ -85,13 +85,16 @@ async function relatedCases(
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const lang = await currentLang();
+  const missing = {
+    title: dictFor(lang).cases.missingTitle,
+    robots: { index: false, follow: true },
+  };
   const id = parseId((await params).id);
-  if (id === null) return {};
+  if (id === null) return missing;
 
   const item = await getCase(id);
-  if (!item) return {};
-
-  const lang = await currentLang();
+  if (!item) return missing;
   const title = caseTitle(item, lang);
   const description = caseDescription(item, lang) || title;
 
@@ -120,13 +123,26 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function CaseDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = parseId((await params).id);
-  if (id === null) notFound();
-
-  const [item, lang] = await Promise.all([getCase(id), currentLang()]);
-  if (!item) notFound();
-
+  const [{ id: rawId }, lang] = await Promise.all([params, currentLang()]);
+  const id = parseId(rawId);
   const dict = dictFor(lang);
+  const item = id === null ? null : await getCase(id);
+  if (id === null || !item) {
+    return (
+      <ArticleMissing
+        breadcrumbLabel={dict.a11y.breadcrumb}
+        crumbs={[
+          { href: '/', label: dict.nav.home },
+          { href: '/cases', label: dict.nav.cases },
+          { label: dict.cases.missingTitle },
+        ]}
+        title={dict.cases.missingTitle}
+        hint={dict.cases.missingHint}
+        contactLabel={dict.cases.contactUs}
+        productsLabel={dict.cases.browseProducts}
+      />
+    );
+  }
   const title = caseTitle(item, lang);
   const description = caseDescription(item, lang);
   const hasImage = caseHasImage(item);

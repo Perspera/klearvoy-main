@@ -422,6 +422,8 @@ export default {
     caseMeta: 'المشروع {{index}} من {{total}}',
     relatedTitle: 'مشاريع ذات صلة',
     continueTitle: 'متابعة التصفح',
+    missingTitle: 'هذا المشروع غير متاح',
+    missingHint: 'لم تُنشر دراسة الحالة هذه بعد. تصفّح المنتجات أو تواصل معنا.',
     backToList: 'العودة إلى المشاريع',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'أود معرفة المزيد عن: {{name}}\n\nيرجى تزويدي بمزيد من التفاصيل...',
     relatedTitle: 'أخبار ذات صلة',
     continueTitle: 'متابعة التصفح',
+    missingTitle: 'هذا المقال غير متاح',
+    missingHint: 'لم يُنشر هذا المقال بعد. تصفّح المنتجات أو تواصل معنا.',
     backToList: 'العودة إلى الأخبار',
 
     categories: {

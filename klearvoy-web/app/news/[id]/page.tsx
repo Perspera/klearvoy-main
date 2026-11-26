@@ -1,9 +1,9 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { JsonLdScript } from '@/components/JsonLd';
 import ArticleFrame from '@/components/content/ArticleFrame';
+import ArticleMissing from '@/components/content/ArticleMissing';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
 import { formatDate, isoDatePart } from '@/lib/format';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
@@ -31,8 +31,8 @@ import {
  * 2. 可见面包屑与 BreadcrumbList 里的名字**出自同一个 `dict` 对象**，
  *    不可能出现"页面写着中文、结构化数据写着英文"这种只有爬虫看得见的偏差。
  *
- * 页面在上方没有任何段级 `loading.tsx`：那会形成 Suspense 边界、让 shell 先以 200 flush，
- * 于是下面的 `notFound()` 改不动状态码（软 404，OP-86 踩过）。本段下不要再加。
+ * 找不到文章、未发布或取数失败时渲染「暂无」空态，不走 notFound()。
+ * 本段下不要加 `loading.tsx`：段级骨架会罩住列表页和详情页。
  */
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
@@ -49,9 +49,7 @@ async function currentLang(): Promise<SupportedLang> {
  * `cache()` 让 `generateMetadata` 与页面正文共用同一次请求 —— 否则每个详情页会平白多打一次接口
  * （与 `app/products/[id]/page.tsx` 同一口径）。
  *
- * 失败与"不存在"在这里**合流**为 `null`：后端的 404 与网络故障都走 `notFound()`。
- * 这与列表页的策略不同（列表页把失败与空分开，因为那里可以给"重试"按钮）；
- * 详情页没有"重试"的落点，且后端不可达时本来也没有可展示的内容。
+ * 失败与"不存在"在这里**合流**为 `null`，页面改渲染「暂无」空态，不走 notFound()。
  */
 const getArticle = cache(async function getArticle(id: number): Promise<NewsArticle | null> {
   try {
@@ -70,7 +68,7 @@ const getArticle = cache(async function getArticle(id: number): Promise<NewsArti
  *
  * 不用 `isNaN(Number(id))`：那会放行 `1.5`、`1e3`、` 1 ` 这些形式，它们都会被当作有效 id
  * 去请求后端（后端对 `1.5` 返回 400），于是同一个内容在多条不同 URL 上都能打开，
- * 而 canonical 只指其中一条 —— 等于自己造重复内容。这里直接判形状，不合法就 404。
+ * 而 canonical 只指其中一条。形状不合法时不请求后端，直接显示「暂无」。
  */
 function parseId(raw: string): number | null {
   if (!/^\d+$/.test(raw)) return null;
@@ -101,13 +99,16 @@ async function relatedNews(
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const lang = await currentLang();
+  const missing = {
+    title: dictFor(lang).news.missingTitle,
+    robots: { index: false, follow: true },
+  };
   const id = parseId((await params).id);
-  if (id === null) return {};
+  if (id === null) return missing;
 
   const article = await getArticle(id);
-  if (!article) return {};
-
-  const lang = await currentLang();
+  if (!article) return missing;
   const title = articleTitle(article, lang);
   const summary = articleSummary(article, lang);
   const description = summary || articleBody(article, lang).slice(0, 160);
@@ -143,13 +144,26 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 export default async function NewsDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = parseId((await params).id);
-  if (id === null) notFound();
-
-  const [article, lang] = await Promise.all([getArticle(id), currentLang()]);
-  if (!article) notFound();
-
+  const [{ id: rawId }, lang] = await Promise.all([params, currentLang()]);
+  const id = parseId(rawId);
   const dict = dictFor(lang);
+  const article = id === null ? null : await getArticle(id);
+  if (id === null || !article) {
+    return (
+      <ArticleMissing
+        breadcrumbLabel={dict.a11y.breadcrumb}
+        crumbs={[
+          { href: '/', label: dict.nav.home },
+          { href: '/news', label: dict.nav.news },
+          { label: dict.news.missingTitle },
+        ]}
+        title={dict.news.missingTitle}
+        hint={dict.news.missingHint}
+        contactLabel={dict.news.contactUs}
+        productsLabel={dict.cases.browseProducts}
+      />
+    );
+  }
   const title = articleTitle(article, lang);
   const summary = articleSummary(article, lang);
   const body = articleBody(article, lang);

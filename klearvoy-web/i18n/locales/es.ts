@@ -422,6 +422,8 @@ export default {
     caseMeta: 'Caso {{index}} de {{total}}',
     relatedTitle: 'Proyectos relacionados',
     continueTitle: 'Seguir explorando',
+    missingTitle: 'Este proyecto no está disponible',
+    missingHint: 'Este caso aún no se ha publicado. Explore los productos o contáctenos.',
     backToList: 'Volver a casos',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'Quisiera saber más sobre: {{name}}\n\nCuéntenme más detalles...',
     relatedTitle: 'Actualizaciones relacionadas',
     continueTitle: 'Seguir explorando',
+    missingTitle: 'Este artículo no está disponible',
+    missingHint: 'Este artículo aún no se ha publicado. Explore los productos o contáctenos.',
     backToList: 'Volver a noticias',
 
     categories: {

@@ -422,6 +422,8 @@ export default {
     caseMeta: '第 {{index}} 个案例，共 {{total}} 个',
     relatedTitle: '相关案例',
     continueTitle: '继续浏览',
+    missingTitle: '暂无此案例',
+    missingHint: '这篇案例还没有发布。可以浏览产品，或联系我们了解项目。',
     backToList: '返回案例列表',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: '我想进一步了解：{{name}}\n\n请介绍更多相关信息...',
     relatedTitle: '相关动态',
     continueTitle: '继续浏览',
+    missingTitle: '暂无此文章',
+    missingHint: '这篇文章还没有发布。可以浏览产品，或联系我们了解详情。',
     backToList: '返回新闻列表',
 
     categories: {

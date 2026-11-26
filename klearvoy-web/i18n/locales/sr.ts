@@ -422,6 +422,8 @@ export default {
     caseMeta: 'Projekat {{index}} od {{total}}',
     relatedTitle: 'Slični projekti',
     continueTitle: 'Nastavite pregled',
+    missingTitle: 'Ovaj projekat nije dostupan',
+    missingHint: 'Ovaj projekat još nije objavljen. Pogledajte proizvode ili nas kontaktirajte.',
     backToList: 'Nazad na projekte',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'Želeo bih da saznam više o: {{name}}\n\nMolim vas za više detalja...',
     relatedTitle: 'Slične vesti',
     continueTitle: 'Nastavite pregled',
+    missingTitle: 'Ovaj članak nije dostupan',
+    missingHint: 'Ovaj članak još nije objavljen. Pogledajte proizvode ili nas kontaktirajte.',
     backToList: 'Nazad na vesti',
 
     categories: {

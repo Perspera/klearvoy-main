@@ -17,8 +17,8 @@ import { PROJECT_ROOT, collectSourceFiles, stripComments } from './sourceScan';
  * 3. **详情页被改成客户端组件**：整页都是内容、没有交互，做成服务端组件才有
  *    "正文零客户端 JS + 首屏 HTML 即全文"；而且可见面包屑与 BreadcrumbList 的文案
  *    出自同一个 `dict` 对象，改成客户端组件后这条一致性就不再有结构性保证。
- * 4. **丢了 `notFound()`**：非法 id 会渲染出一个"标题为空"的正常页面，
- *    这比 404 更糟 —— 爬虫会把空页面当成有效内容收录。
+ * 4. **缺文章又走回 `notFound()`**：详情打不开时要显示「暂无」空态，
+ *    不能再渲染站点 404。空态有标题和两条去处，也不是一篇空白文章。
  *
  * 断言方式参考 `lib/series-page.test.ts`：路由层级用 `existsSync`，段级文件用
  * `collectSourceFiles`，站内入口用源码扫描 + 反证。
@@ -76,19 +76,21 @@ describe('详情页路由与段级 loading（OP-09）', () => {
   });
 });
 
-describe('详情页是服务端组件，且对无效 id 走 notFound()（OP-09）', () => {
+describe('详情页是服务端组件，缺文章走暂无空态（OP-09）', () => {
   for (const [label, relPath] of [
     ['新闻', 'app/news/[id]/page.tsx'],
     ['案例', 'app/cases/[id]/page.tsx'],
   ] as const) {
-    it(`${label}详情页：无 'use client'、调用 notFound()、canonical 指向自身`, () => {
+    it(`${label}详情页：无 'use client'、缺文章不 notFound()、canonical 指向自身`, () => {
       const source = readSource(relPath);
 
       expect(
         /^\s*['"]use client['"]/m.test(source),
         '详情页是纯内容页，改成客户端组件会丢掉"正文零客户端 JS"与面包屑同源这两个收益'
       ).toBe(false);
-      expect(source, '非法/不存在的 id 必须 notFound()，否则会渲染出空标题的正常页面').toContain('notFound()');
+      expect(source, '找不到文章时渲染暂无空态，不再调用 notFound()').not.toContain('notFound()');
+      expect(source, '缺文章必须走到 ArticleMissing').toContain('ArticleMissing');
+      expect(source, '空态标题必须来自 missingTitle').toContain('missingTitle');
       expect(source, 'canonical 必须指向详情页自身').toContain('canonical:');
       // 可见面包屑与 BreadcrumbList 的文案同源：都取自 dictFor(lang)
       expect(source, '面包屑文案必须取自 dict，不能硬编码').toContain('dictFor(');

@@ -422,6 +422,8 @@ export default {
     caseMeta: 'פרויקט {{index}} מתוך {{total}}',
     relatedTitle: 'פרויקטים קשורים',
     continueTitle: 'להמשיך לגלוש',
+    missingTitle: 'הפרויקט הזה אינו זמין',
+    missingHint: 'מקרה זה עדיין לא פורסם. עיינו במוצרים או צרו קשר.',
     backToList: 'חזרה לפרויקטים',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'אשמח לדעת יותר על: {{name}}\n\nאנא פרטו לי עוד...',
     relatedTitle: 'עדכונים קשורים',
     continueTitle: 'להמשיך לגלוש',
+    missingTitle: 'המאמר הזה אינו זמין',
+    missingHint: 'מאמר זה עדיין לא פורסם. עיינו במוצרים או צרו קשר.',
     backToList: 'חזרה לחדשות',
 
     categories: {

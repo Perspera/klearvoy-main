@@ -422,6 +422,8 @@ export default {
     caseMeta: 'Realizacja {{index}} z {{total}}',
     relatedTitle: 'Powiązane realizacje',
     continueTitle: 'Przeglądaj dalej',
+    missingTitle: 'Tego projektu nie ma',
+    missingHint: 'Ta realizacja nie została jeszcze opublikowana. Przejrzyj produkty lub skontaktuj się z nami.',
     backToList: 'Powrót do realizacji',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'Chciałbym dowiedzieć się więcej o: {{name}}\n\nProszę o więcej szczegółów...',
     relatedTitle: 'Powiązane aktualności',
     continueTitle: 'Przeglądaj dalej',
+    missingTitle: 'Tego artykułu nie ma',
+    missingHint: 'Ten artykuł nie został jeszcze opublikowany. Przejrzyj produkty lub skontaktuj się z nami.',
     backToList: 'Powrót do aktualności',
 
     categories: {

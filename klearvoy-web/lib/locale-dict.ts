@@ -36,6 +36,9 @@ export interface ServerLabels {
     contactUs: string;
     relatedTitle: string;
     continueTitle: string;
+    /** 详情找不到这条案例时的空态，不走 404。 */
+    missingTitle: string;
+    missingHint: string;
     /** 行业标签是动态键（`cases.sectors.<code>`），只能按查表暴露，不能逐个声明。 */
     sectors: Record<string, string>;
   };
@@ -49,6 +52,9 @@ export interface ServerLabels {
     contactUs: string;
     relatedTitle: string;
     continueTitle: string;
+    /** 详情找不到这篇文章时的空态，不走 404。 */
+    missingTitle: string;
+    missingHint: string;
     categories: Record<string, string>;
   };
   contact: { title: string; metaDescription: string; subjects: { inquiry: string } };

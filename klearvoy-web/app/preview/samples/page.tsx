@@ -60,7 +60,7 @@ export default function ArticlePreviewPage() {
         dateTime="2026-11-26"
         title="预览样例 · 新闻正文"
         lede="这一句是摘要，和下面的正文不是同一段。"
-        body="没有配图时不放占位照片。缺文章编号仍然走站点的 404，不在这里编一篇假新闻。"
+        body="没有配图时不放占位照片。找不到文章时显示暂无，不放占位图，也不在这里编一篇假新闻。"
         relatedTitle="相关动态"
         related={[{ href: '/news', label: '预览样例 · 返回新闻列表' }]}
         back={{ href: '/news', label: '返回新闻列表' }}

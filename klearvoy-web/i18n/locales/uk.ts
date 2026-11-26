@@ -422,6 +422,8 @@ export default {
     caseMeta: 'Проєкт {{index}} з {{total}}',
     relatedTitle: 'Схожі проєкти',
     continueTitle: 'Продовжити перегляд',
+    missingTitle: 'Цього проєкту немає',
+    missingHint: 'Цей кейс ще не опубліковано. Перегляньте продукти або зв’яжіться з нами.',
     backToList: 'Назад до проєктів',
 
     sectors: {
@@ -469,6 +471,8 @@ export default {
     inquireMessage: 'Хочу дізнатися більше про: {{name}}\n\nРозкажіть детальніше...',
     relatedTitle: 'Схожі новини',
     continueTitle: 'Продовжити перегляд',
+    missingTitle: 'Цієї статті немає',
+    missingHint: 'Цю статтю ще не опубліковано. Перегляньте продукти або зв’яжіться з нами.',
     backToList: 'Назад до новин',
 
     categories: {
