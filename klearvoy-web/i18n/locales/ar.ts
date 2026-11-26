@@ -420,6 +420,8 @@ export default {
     closeDialog: 'إغلاق تفاصيل المشروع',
     imageN: '{{name}} — صورة المشروع',
     caseMeta: 'المشروع {{index}} من {{total}}',
+    relatedTitle: 'مشاريع ذات صلة',
+    continueTitle: 'متابعة التصفح',
     backToList: 'العودة إلى المشاريع',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: 'إغلاق الخبر',
     imageN: '{{name}} — صورة الخبر',
     inquireMessage: 'أود معرفة المزيد عن: {{name}}\n\nيرجى تزويدي بمزيد من التفاصيل...',
+    relatedTitle: 'أخبار ذات صلة',
+    continueTitle: 'متابعة التصفح',
     backToList: 'العودة إلى الأخبار',
 
     categories: {
@@ -620,6 +624,7 @@ export default {
     metaDescription: 'استكشف مجموعة {{series}} من Klearvoy — مكونات وأدوات أثاث مباشرة من المصنع، مع إمكانية التخصيص وأسعار الجملة.',
     productCount: '{{count}} موديل',
     empty: 'لا توجد منتجات في هذه المجموعة بعد.',
+    emptyHint: 'لا توجد موديلات في هذه المجموعة بعد. تصفّح الكتالوج كاملاً أو تواصل معنا.',
     backToAll: 'تصفح جميع المنتجات',
   },
   latestNews: {

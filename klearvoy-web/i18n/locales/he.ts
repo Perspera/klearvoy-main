@@ -420,6 +420,8 @@ export default {
     closeDialog: 'סגור פרטי פרויקט',
     imageN: '{{name}} — תמונת הפרויקט',
     caseMeta: 'פרויקט {{index}} מתוך {{total}}',
+    relatedTitle: 'פרויקטים קשורים',
+    continueTitle: 'להמשיך לגלוש',
     backToList: 'חזרה לפרויקטים',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: 'סגור כתבה',
     imageN: '{{name}} — תמונת הכתבה',
     inquireMessage: 'אשמח לדעת יותר על: {{name}}\n\nאנא פרטו לי עוד...',
+    relatedTitle: 'עדכונים קשורים',
+    continueTitle: 'להמשיך לגלוש',
     backToList: 'חזרה לחדשות',
 
     categories: {
@@ -620,6 +624,7 @@ export default {
     metaDescription: 'גלו את קולקציית {{series}} של Klearvoy — חלקי חומרה ורהיטים ישירות מהיצרן, עם התאמה אישית ומחירי סיטונאות.',
     productCount: '{{count}} דגמים',
     empty: 'אין עדיין מוצרים בסדרה זו.',
+    emptyHint: 'בסדרה זו אין עדיין דגמים. עיינו בקטלוג המלא או צרו קשר.',
     backToAll: 'לכל המוצרים',
   },
   latestNews: {

@@ -420,6 +420,8 @@ export default {
     closeDialog: 'Zamknij szczegóły realizacji',
     imageN: '{{name}} — zdjęcie realizacji',
     caseMeta: 'Realizacja {{index}} z {{total}}',
+    relatedTitle: 'Powiązane realizacje',
+    continueTitle: 'Przeglądaj dalej',
     backToList: 'Powrót do realizacji',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: 'Zamknij aktualność',
     imageN: '{{name}} — zdjęcie aktualności',
     inquireMessage: 'Chciałbym dowiedzieć się więcej o: {{name}}\n\nProszę o więcej szczegółów...',
+    relatedTitle: 'Powiązane aktualności',
+    continueTitle: 'Przeglądaj dalej',
     backToList: 'Powrót do aktualności',
 
     categories: {
@@ -621,6 +625,7 @@ export default {
     metaDescription: 'Poznaj kolekcję {{series}} od Klearvoy — okucia i komponenty meblowe prosto z fabryki, z możliwością personalizacji i cenami hurtowymi.',
     productCount: '{{count}} modeli',
     empty: 'W tej serii nie ma jeszcze produktów.',
+    emptyHint: 'W tej serii nie ma jeszcze modeli. Przejrzyj cały katalog lub skontaktuj się z nami.',
     backToAll: 'Wszystkie produkty',
   },
   latestNews: {

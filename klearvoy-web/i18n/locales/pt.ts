@@ -420,6 +420,8 @@ export default {
     closeDialog: 'Fechar detalhes do caso',
     imageN: '{{name}} — imagem do caso',
     caseMeta: 'Caso {{index}} de {{total}}',
+    relatedTitle: 'Projetos relacionados',
+    continueTitle: 'Continuar navegando',
     backToList: 'Voltar aos casos',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: 'Fechar notícia',
     imageN: '{{name}} — imagem da notícia',
     inquireMessage: 'Gostaria de saber mais sobre: {{name}}\n\nConte-me mais detalhes...',
+    relatedTitle: 'Atualizações relacionadas',
+    continueTitle: 'Continuar navegando',
     backToList: 'Voltar às notícias',
 
     categories: {
@@ -620,6 +624,7 @@ export default {
     metaDescription: 'Conheça a coleção {{series}} da Klearvoy — ferragens e componentes direto de fábrica, com personalização e preços de atacado.',
     productCount: '{{count}} modelos',
     empty: 'Ainda não há produtos nesta série.',
+    emptyHint: 'Esta série ainda não tem modelos publicados. Veja o catálogo completo ou fale conosco.',
     backToAll: 'Ver todos os produtos',
   },
   latestNews: {

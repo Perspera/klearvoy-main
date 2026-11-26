@@ -420,6 +420,8 @@ export default {
     closeDialog: '关闭案例详情',
     imageN: '{{name}} — 案例图片',
     caseMeta: '第 {{index}} 个案例，共 {{total}} 个',
+    relatedTitle: '相关案例',
+    continueTitle: '继续浏览',
     backToList: '返回案例列表',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: '关闭新闻详情',
     imageN: '{{name}} — 新闻图片',
     inquireMessage: '我想进一步了解：{{name}}\n\n请介绍更多相关信息...',
+    relatedTitle: '相关动态',
+    continueTitle: '继续浏览',
     backToList: '返回新闻列表',
 
     categories: {
@@ -621,6 +625,7 @@ export default {
     metaDescription: '浏览 Klearvoy {{series}} 系列——工厂直供五金家具配件，支持定制与批量采购。',
     productCount: '{{count}} 款产品',
     empty: '该系列暂无产品。',
+    emptyHint: '这个系列还没有上架产品。可以先看全部产品，或联系我们确认型号。',
     backToAll: '浏览全部产品',
   },
   latestNews: {

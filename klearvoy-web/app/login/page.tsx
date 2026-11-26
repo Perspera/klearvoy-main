@@ -93,7 +93,7 @@ const LoginPage: React.FC = () => {
             </div>
             {errors.password ? <p id="password-error" className="hint" role="alert">{errors.password}</p> : null}
           </div>
-          <button type="submit" className="trade-login-submit" disabled={isSubmitting}>
+          <button type="submit" className="btn-primary trade-login-submit" disabled={isSubmitting}>
             {isSubmitting ? t('auth.loggingIn') : t('auth.loginButton')}
           </button>
         </form>

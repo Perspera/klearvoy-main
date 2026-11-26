@@ -278,17 +278,19 @@ describe('LoginPage 表单校验', () => {
     expect(brand!.compareDocumentPosition(pane!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const submit = screen.getByRole('button', { name: 'auth.loginButton' });
     expect(submit.className).toContain('trade-login-submit');
-    expect(submit.className).not.toContain('btn-primary');
+    expect(submit.className).toContain('btn-primary');
   });
 
-  it('登录样式用工作台色，字体仍是前台 Sora', () => {
+  it('登录样式用青砚色，字体仍是前台 Sora', () => {
     const css = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
     const start = css.indexOf('.trade-login {');
     const end = css.indexOf('尊重系统的「减少动效」', start);
     const block = css.slice(start, end);
     expect(start).toBeGreaterThan(-1);
-    expect(block).toContain('linear-gradient(165deg, #F7FBFA 0%, #EAF5F1 58%, #DCEFE9 100%)');
-    expect(block).toContain('--accent: #2F8A76');
+    expect(block).toContain('var(--accent)');
+    expect(block).toContain('var(--kv-radius-lg)');
+    expect(block).not.toContain('#2F8A76');
+    expect(block).not.toContain('#24302C');
     expect(block).toContain('var(--font-sora)');
     expect(block).not.toContain('var(--font-jakarta)');
   });

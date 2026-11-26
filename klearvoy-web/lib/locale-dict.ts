@@ -33,6 +33,9 @@ export interface ServerLabels {
     inquireSimilarProject: string;
     inquireMessage: string;
     browseProducts: string;
+    contactUs: string;
+    relatedTitle: string;
+    continueTitle: string;
     /** 行业标签是动态键（`cases.sectors.<code>`），只能按查表暴露，不能逐个声明。 */
     sectors: Record<string, string>;
   };
@@ -43,6 +46,9 @@ export interface ServerLabels {
     backToList: string;
     inquire: string;
     inquireMessage: string;
+    contactUs: string;
+    relatedTitle: string;
+    continueTitle: string;
     categories: Record<string, string>;
   };
   contact: { title: string; metaDescription: string; subjects: { inquiry: string } };
@@ -50,7 +56,13 @@ export interface ServerLabels {
   privacy: { title: string; intro: string };
   auth: { loginTitle: string; registerTitle: string };
   /** 系列落地页（OP-24）：服务端要出 metadata 与可见文案，因此四个 key 都在这里声明。 */
-  seriesPage: { metaDescription: string; productCount: string; empty: string; backToAll: string };
+  seriesPage: {
+    metaDescription: string;
+    productCount: string;
+    empty: string;
+    emptyHint: string;
+    backToAll: string;
+  };
   /** 系列页收尾 CTA 复用首页那一套（与 /products 页底部同一个区块）。 */
   home: { documentTitle: string; contactCTA: { title: string; subtitle: string; button: string } };
   /** 404。根布局的默认标题是英文，这里按 cookie 语言换文档标题。 */

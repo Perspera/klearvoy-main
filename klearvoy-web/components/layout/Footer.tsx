@@ -6,6 +6,24 @@ import { useTranslation } from 'react-i18next';
 import { fetchSeries, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import { Envelope, LinkedinLogo, MapPin, Phone, WhatsappLogo } from '@/components/icons';
 
+/**
+ * 页脚产品列。
+ *
+ * 有系列时列系列名（最多 6 条）。没有系列时列类目，并且丢掉和「快速链接」同名的
+ * 「产品中心」——那一条已经在旁边。
+ */
+export function productColumnLinks(
+  seriesLinks: { name: string; href: string }[],
+  categoryLinks: { name: string; href: string }[],
+  productsLabel: string,
+): { name: string; href: string }[] {
+  const named = seriesLinks.filter(
+    (link) => link.name !== '' && link.href !== '' && link.name !== productsLabel,
+  );
+  if (named.length > 0) return named.slice(0, 6);
+  return categoryLinks.filter((link) => link.name !== '' && link.name !== productsLabel);
+}
+
 interface FooterProps {
   /** 公开列表为空时，案例 / 新闻不再和产品、联系同一字号。缺省 true。 */
   casesPublished?: boolean;
@@ -23,7 +41,7 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
    * 不在这里拉产品列表：页脚不需要封面和产品数，全量 `/api/products` 只为了知道
    * "这个系列有没有产品"太重。2026 导入的产品 `series_id` 又多数为空，按产品数过滤
    * 会把字典里的系列全部藏掉。链接键优先 slug，名称按当前语言取。
-   * 下拉不到数据时回退成一条"全部产品"。
+   * 下拉不到数据时回退成拉手、铰链、滑轨。快速链接里已经有「产品中心」。
    */
   React.useEffect(() => {
     let cancelled = false;
@@ -52,14 +70,17 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
     const name = seriesDisplayName(item, lang);
     if (key === '' || name === '' || name === productsLabel) return [];
     return [{ name, href: `/series/${encodeURIComponent(key)}` }];
-  }).slice(0, 6);
-  // 系列字典空着时不要只留一条和导航重复的「产品中心」。用已经在用的类目入口。
-  const productLinks = seriesLinks.length > 0 ? seriesLinks : [
-    { name: t('productCategories.handle.title'), href: '/products?category=HANDLE' },
-    { name: t('productCategories.hinge.title'), href: '/products?category=HINGE' },
-    { name: t('productCategories.slide.title'), href: '/products?category=SLIDE' },
-    { name: productsLabel, href: '/products' },
-  ];
+  });
+  // 系列字典空着时用类目入口。不要再放一条「产品中心」：快速链接里已经有了。
+  const productLinks = productColumnLinks(
+    seriesLinks,
+    [
+      { name: t('productCategories.handle.title'), href: '/products?category=HANDLE' },
+      { name: t('productCategories.hinge.title'), href: '/products?category=HINGE' },
+      { name: t('productCategories.slide.title'), href: '/products?category=SLIDE' },
+    ],
+    productsLabel,
+  );
 
   return (
     <footer className="bg-ink text-white">

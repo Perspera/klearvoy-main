@@ -2,15 +2,13 @@ import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cookies } from 'next/headers';
-import Image from 'next/image';
 import { JsonLdScript } from '@/components/JsonLd';
-import Link from 'next/link';
+import ArticleFrame from '@/components/content/ArticleFrame';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from '../../shared-metadata';
-import { BADGE_STYLE } from '@/lib/design';
 import { formatDate, isoDatePart } from '@/lib/format';
-import { unoptimizeImage } from '@/lib/image-optimization';
 import { resolveLang, type SupportedLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { buildNewsApiPath } from '@/lib/news-query';
 import { fetchApi } from '@/lib/server-api';
 import {
   articleBody,
@@ -80,6 +78,28 @@ function parseId(raw: string): number | null {
   return id > 0 ? id : null;
 }
 
+/** 同分类的其他已发布新闻。取数失败当成没有，详情页本身仍然渲染。 */
+async function relatedNews(
+  current: NewsArticle,
+  lang: SupportedLang,
+): Promise<{ href: string; label: string }[]> {
+  try {
+    const category = articleCategory(current);
+    const res = await fetchApi(buildNewsApiPath({ page: 1, category: category || null }));
+    if (!res.ok) return [];
+    const json = await res.json();
+    const content =
+      json?.success && Array.isArray(json.data?.content) ? (json.data.content as NewsArticle[]) : [];
+    return content
+      .filter((row) => row.id !== current.id)
+      .map((row) => ({ href: newsDetailPath(row.id), label: articleTitle(row, lang) }))
+      .filter((row) => row.label.trim() !== '')
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const id = parseId((await params).id);
   if (id === null) return {};
@@ -137,6 +157,9 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ id:
   const published = articleDateValue(article);
   const publishedDay = isoDatePart(published);
   const category = articleCategory(article);
+  const siblings = await relatedNews(article, lang);
+  const summaryText = summary.trim();
+  const bodyText = body.trim();
 
   /**
    * 分类标签。`categoryLabel` 需要"查表函数"而不是表本身（它要处理 i18next
@@ -188,79 +211,39 @@ export default async function NewsDetailPage({ params }: { params: Promise<{ id:
       <JsonLdScript data={breadcrumbJsonLd} />
       <JsonLdScript data={articleJsonLd} />
 
-      <div className="min-h-dvh bg-[var(--surface)]">
-        <section className="bg-white">
-          <div className="mx-auto max-w-4xl px-6 lg:px-8">
-            {/* Breadcrumb — 与上面的 BreadcrumbList JSON-LD 一一对应 */}
-            <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-body-sm text-zinc-600">
-              <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <li>
-                  <Link href="/" className="transition-colors hover:text-ink">{dict.nav.home}</Link>
-                </li>
-                <li aria-hidden="true" className="text-zinc-300">/</li>
-                <li>
-                  <Link href="/news" className="transition-colors hover:text-ink">{dict.nav.news}</Link>
-                </li>
-                <li aria-hidden="true" className="text-zinc-300">/</li>
-                <li aria-current="page" className="text-ink">{title}</li>
-              </ol>
-            </nav>
-
-            <article className="pb-16">
-              <header className="pb-8">
-                <div className="mb-4 flex flex-wrap items-center gap-3">
-                  {categoryName && (
-                    <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${BADGE_STYLE}`}>
-                      {categoryName}
-                    </span>
-                  )}
-                  {published && (
-                    /* suppressHydrationWarning：Node 与浏览器可能带不同版本的 ICU/CLDR 数据，
-                       月份写法在极端情况下会差一个字符（与列表页同一处理）。 */
-                    <time dateTime={publishedDay ?? undefined} suppressHydrationWarning className="text-sm text-zinc-500">
-                      {formatDate(published, lang)}
-                    </time>
-                  )}
-                </div>
-                <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
-                <h1 className="text-h2 text-ink md:text-h2-lg">{title}</h1>
-                {summary && <p className="mt-6 text-body leading-relaxed text-zinc-600">{summary}</p>}
-              </header>
-
-              {hasImage && (
-                <div className="relative mb-10 h-64 overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] md:h-96">
-                  <Image
-                    src={article.image as string}
-                    alt={title}
-                    fill
-                    className="object-cover"
-                    sizes="(min-width: 1024px) 896px, 100vw"
-                    quality={85}
-                    /* 远程内容图是否跳过优化，走 lib/image-optimization 的单一开关（OP-67）。
-                       域名不在 remotePatterns 里时，优化路径会在 SSR 直接失败。 */
-                    unoptimized={unoptimizeImage(article.image as string)}
-                  />
-                </div>
-              )}
-
-              {body && <div className="whitespace-pre-line text-body leading-relaxed text-zinc-600">{body}</div>}
-
-              <footer className="mt-12 flex flex-col-reverse gap-3 border-t border-[var(--border-soft)] pt-8 sm:flex-row sm:items-center sm:justify-between">
-                <Link href="/news" className="btn-secondary">{dict.news.backToList}</Link>
-                {/* type=project 让联系表单把"咨询类型"预选为产品咨询，与案例详情页同一口径。
-                    正文里带上标题与文章 URL，否则销售不知道访客在看哪一篇。 */}
-                <Link
-                  href={`/contact?type=project&subject=${encodeURIComponent(dict.contact.subjects.inquiry)}&message=${encodeURIComponent(
-                    dict.news.inquireMessage.replace('{{name}}', `${title} (${SITE_URL}${newsDetailPath(id)})`)
-                  )}`}
-                  className="btn-primary">
-                  {dict.news.inquire}
-                </Link>
-              </footer>
-            </article>
-          </div>
-        </section>
-      </div>
+      <ArticleFrame
+        breadcrumbLabel={dict.a11y.breadcrumb}
+        crumbs={[
+          { href: '/', label: dict.nav.home },
+          { href: '/news', label: dict.nav.news },
+          { label: title },
+        ]}
+        badge={categoryName || undefined}
+        dateLabel={published ? formatDate(published, lang) : undefined}
+        dateTime={publishedDay ?? undefined}
+        title={title}
+        lede={summaryText && summaryText !== bodyText ? summaryText : undefined}
+        image={hasImage ? { src: article.image as string, alt: title } : null}
+        body={bodyText || undefined}
+        relatedTitle={siblings.length > 0 ? dict.news.relatedTitle : dict.news.continueTitle}
+        related={
+          siblings.length > 0
+            ? siblings
+            : [
+                { href: '/products', label: dict.cases.browseProducts },
+                { href: '/contact', label: dict.news.contactUs },
+              ]
+        }
+        back={{ href: '/news', label: dict.news.backToList }}
+        primary={{
+          // type=project 让联系表单把「咨询类型」预选为产品咨询。
+          // 正文带上标题与文章 URL，否则销售不知道访客在看哪一篇。
+          href: `/contact?type=project&subject=${encodeURIComponent(dict.contact.subjects.inquiry)}&message=${encodeURIComponent(
+            dict.news.inquireMessage.replace('{{name}}', `${title} (${SITE_URL}${newsDetailPath(id)})`),
+          )}`,
+          label: dict.news.inquire,
+        }}
+      />
     </>
   );
 }

@@ -420,6 +420,8 @@ export default {
     closeDialog: 'Cerrar detalles del caso',
     imageN: '{{name}} — imagen del caso',
     caseMeta: 'Caso {{index}} de {{total}}',
+    relatedTitle: 'Proyectos relacionados',
+    continueTitle: 'Seguir explorando',
     backToList: 'Volver a casos',
 
     sectors: {
@@ -465,6 +467,8 @@ export default {
     closeDialog: 'Cerrar noticia',
     imageN: '{{name}} — imagen de la noticia',
     inquireMessage: 'Quisiera saber más sobre: {{name}}\n\nCuéntenme más detalles...',
+    relatedTitle: 'Actualizaciones relacionadas',
+    continueTitle: 'Seguir explorando',
     backToList: 'Volver a noticias',
 
     categories: {
@@ -620,6 +624,7 @@ export default {
     metaDescription: 'Descubra la colección {{series}} de Klearvoy: herrajes y componentes directos de fábrica, con personalización y precios mayoristas.',
     productCount: '{{count}} modelos',
     empty: 'Aún no hay productos en esta serie.',
+    emptyHint: 'Esta serie aún no tiene modelos publicados. Consulte el catálogo completo o contáctenos.',
     backToAll: 'Ver todos los productos',
   },
   latestNews: {

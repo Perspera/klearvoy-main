@@ -22,30 +22,28 @@ export default function PrivacyClient() {
 
   return (
     <div className="min-h-dvh bg-[var(--surface)]">
-      {/* 顶部让位由 ClientLayout 的 <main> 统一负责（本页无深色 hero，导航栏是实底 fixed），
-          这里只留底部内边距，否则会叠出两倍空隙。 */}
-      <div className="mx-auto max-w-3xl px-6 pb-20 lg:pb-28">
+      {/* 顶部让位由 ClientLayout 的 <main> 统一负责（本页无深色 hero，导航栏是实底 fixed）。
+          这里只补一小段，和产品详情的面包屑间距同一档，不再叠一整段 py-20。 */}
+      <article className="mx-auto max-w-3xl px-6 pb-16 pt-8 lg:px-8 lg:pb-24">
         <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
-        <p className="mb-4 text-caption font-medium uppercase tracking-[0.25em] text-zinc-500">
+        <p className="mb-4 font-display text-caption font-semibold uppercase tracking-[0.1em] text-accent">
           Klearvoy
         </p>
-        <h1 className="text-h1 text-ink">
-          {t('privacy.title')}
-        </h1>
-        <p className="mt-3 text-body-sm text-zinc-500">{t('privacy.updated')}</p>
+        <h1 className="text-h1 text-ink">{t('privacy.title')}</h1>
+        <p className="mt-4 text-body-sm text-zinc-500">{t('privacy.updated')}</p>
 
-        <div className="mt-10 rounded-2xl border border-[var(--border-soft)] bg-white p-8 md:p-10">
-          <p className="leading-relaxed text-zinc-600">{t('privacy.intro')}</p>
-          <div className="mt-10 space-y-10">
+        <div className="mt-8 rounded-2xl border border-[var(--border-soft)] bg-white p-8 md:p-10">
+          <p className="text-body leading-relaxed text-[var(--slate)]">{t('privacy.intro')}</p>
+          <div className="mt-8 space-y-8">
             {sections.map((s) => (
               <section key={s.title}>
                 <h2 className="mb-3 text-h4 text-ink">{s.title}</h2>
-                <p className="leading-relaxed text-zinc-600">{s.body}</p>
+                <p className="text-body leading-relaxed text-[var(--slate)]">{s.body}</p>
               </section>
             ))}
           </div>
         </div>
-      </div>
+      </article>
     </div>
   );
 }

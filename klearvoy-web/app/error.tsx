@@ -35,6 +35,7 @@ export default function RouteError({
           </p>
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <button
+              type="button"
               onClick={reset}
               className="btn-primary"
             >
