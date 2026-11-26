@@ -235,7 +235,10 @@ export default async function SeriesPage({
             <nav aria-label={dict.a11y.breadcrumb} className="py-6 text-body-sm text-zinc-600">
               <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <li>
-                  <Link href="/" className="transition-colors hover:text-ink">
+                  <Link
+                    href="/"
+                    className="rounded-2xl underline-offset-4 transition-colors hover:text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+                  >
                     {dict.productDetail.home}
                   </Link>
                 </li>
@@ -243,7 +246,10 @@ export default async function SeriesPage({
                   /
                 </li>
                 <li>
-                  <Link href="/products" className="transition-colors hover:text-ink">
+                  <Link
+                    href="/products"
+                    className="rounded-2xl underline-offset-4 transition-colors hover:text-ink hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
+                  >
                     {dict.nav.products}
                   </Link>
                 </li>
@@ -256,17 +262,19 @@ export default async function SeriesPage({
               </ol>
             </nav>
 
-            <header className="pb-10">
-              <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
-              <h1 className="mb-3 text-h1 text-ink">
-                {name}
-              </h1>
-              <p className="max-w-2xl text-body text-zinc-600">{description}</p>
-              {count > 0 && (
-                <p className="mt-4 text-sm text-zinc-500">
-                  {dict.seriesPage.productCount.replace('{{count}}', String(count))}
-                </p>
-              )}
+            <header className="mb-8 border-b border-[var(--border-soft)] pb-6">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="min-w-0">
+                  <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
+                  <h1 className="text-h1 text-ink">{name}</h1>
+                  <p className="mt-3 max-w-2xl text-body leading-relaxed text-[var(--slate)]">{description}</p>
+                </div>
+                {count > 0 && (
+                  <p className="shrink-0 text-sm tabular-nums text-zinc-600">
+                    {dict.seriesPage.productCount.replace('{{count}}', String(count))}
+                  </p>
+                )}
+              </div>
             </header>
 
             {products.length > 0 ? (
@@ -280,11 +288,17 @@ export default async function SeriesPage({
                 />
               </div>
             ) : (
-              <div className="pb-16 text-center">
+              <div className="mx-auto mb-16 max-w-xl rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] px-8 py-10 text-center">
                 <h2 className="mb-3 text-h4 text-ink">{dict.seriesPage.empty}</h2>
-                <Link href="/products" className="btn-primary">
-                  {dict.seriesPage.backToAll}
-                </Link>
+                <p className="mb-6 text-body-sm leading-relaxed text-[var(--slate)]">{dict.seriesPage.emptyHint}</p>
+                <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+                  <Link href="/products" className="btn-primary">
+                    {dict.seriesPage.backToAll}
+                  </Link>
+                  <Link href="/contact" className="btn-secondary">
+                    {dict.home.contactCTA.button}
+                  </Link>
+                </div>
               </div>
             )}
           </div>

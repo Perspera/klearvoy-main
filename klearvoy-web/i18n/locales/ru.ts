@@ -420,6 +420,10 @@ export default {
     closeDialog: 'Закрыть детали проекта',
     imageN: '{{name}} — изображение проекта',
     caseMeta: 'Проект {{index}} из {{total}}',
+    relatedTitle: 'Похожие проекты',
+    continueTitle: 'Продолжить просмотр',
+    missingTitle: 'Этого проекта нет',
+    missingHint: 'Этот кейс ещё не опубликован. Посмотрите продукты или свяжитесь с нами.',
     backToList: 'Назад к проектам',
 
     sectors: {
@@ -465,6 +469,10 @@ export default {
     closeDialog: 'Закрыть новость',
     imageN: '{{name}} — изображение новости',
     inquireMessage: 'Хочу узнать больше о: {{name}}\n\nРасскажите подробнее...',
+    relatedTitle: 'Похожие материалы',
+    continueTitle: 'Продолжить просмотр',
+    missingTitle: 'Этой статьи нет',
+    missingHint: 'Эта статья ещё не опубликована. Посмотрите продукты или свяжитесь с нами.',
     backToList: 'Назад к новостям',
 
     categories: {
@@ -620,6 +628,7 @@ export default {
     metaDescription: 'Коллекция {{series}} от Klearvoy — фурнитура и комплектующие напрямую с завода, под заказ и оптовые цены.',
     productCount: '{{count}} моделей',
     empty: 'В этой серии пока нет товаров.',
+    emptyHint: 'В этой серии пока нет моделей. Посмотрите весь каталог или свяжитесь с нами.',
     backToAll: 'Все товары',
   },
   latestNews: {

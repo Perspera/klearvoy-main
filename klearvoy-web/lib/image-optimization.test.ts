@@ -82,9 +82,9 @@ const EXPECTED_CALL_SITES: Record<string, number> = {
   'app/products/[id]/ProductDetailClient.tsx': 3,
   // 新闻 / 案例内容图（精选、列表、详情）。同文件的本地 Hero 装饰图不在此列。
   'app/news/NewsClient.tsx': 2,
-  'app/news/[id]/page.tsx': 1,
   'app/cases/CasesClient.tsx': 1,
-  'app/cases/[id]/page.tsx': 1,
+  // 新闻 / 案例详情共用这一处内容图。
+  'components/content/ArticleFrame.tsx': 1,
 };
 
 /**
@@ -95,9 +95,8 @@ const EXPECTED_CALL_SITES: Record<string, number> = {
  */
 const CONTENT_IMAGE_FILES = [
   'app/news/NewsClient.tsx',
-  'app/news/[id]/page.tsx',
   'app/cases/CasesClient.tsx',
-  'app/cases/[id]/page.tsx',
+  'components/content/ArticleFrame.tsx',
 ] as const;
 
 /** 这些页面的 `<Image>` 都是自闭合。非贪婪匹配停在本标签的 `/>`，不会吞到下一张图。 */

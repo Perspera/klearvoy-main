@@ -419,6 +419,10 @@ export default {
     closeDialog: 'Close case details',
     imageN: '{{name}} — image',
     caseMeta: 'Case {{index}} of {{total}}',
+    relatedTitle: 'Related projects',
+    continueTitle: 'Continue browsing',
+    missingTitle: 'This project is not available',
+    missingHint: 'This case study has not been published. Browse the products, or contact us about a project.',
     backToList: 'Back to Cases',
 
     sectors: {
@@ -464,6 +468,10 @@ export default {
     closeDialog: 'Close article',
     imageN: '{{name}} — image',
     inquireMessage: 'I\'d like to know more about: {{name}}\n\nPlease share more details...',
+    relatedTitle: 'Related updates',
+    continueTitle: 'Continue browsing',
+    missingTitle: 'This article is not available',
+    missingHint: 'This article has not been published. Browse the products, or contact us for more information.',
     backToList: 'Back to News',
 
     categories: {
@@ -620,6 +628,7 @@ export default {
     metaDescription: 'Explore the {{series}} collection from Klearvoy — factory-direct hardware furniture components, custom finishes and trade pricing.',
     productCount: '{{count}} models',
     empty: 'No products in this series yet.',
+    emptyHint: 'This series has no models listed yet. Browse the full catalog, or contact us for availability.',
     backToAll: 'Browse all products',
   },
   latestNews: {

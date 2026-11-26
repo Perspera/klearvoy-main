@@ -420,6 +420,10 @@ export default {
     closeDialog: 'Zatvori detalje projekta',
     imageN: '{{name}} — slika projekta',
     caseMeta: 'Projekat {{index}} od {{total}}',
+    relatedTitle: 'Slični projekti',
+    continueTitle: 'Nastavite pregled',
+    missingTitle: 'Ovaj projekat nije dostupan',
+    missingHint: 'Ovaj projekat još nije objavljen. Pogledajte proizvode ili nas kontaktirajte.',
     backToList: 'Nazad na projekte',
 
     sectors: {
@@ -465,6 +469,10 @@ export default {
     closeDialog: 'Zatvori vest',
     imageN: '{{name}} — slika vesti',
     inquireMessage: 'Želeo bih da saznam više o: {{name}}\n\nMolim vas za više detalja...',
+    relatedTitle: 'Slične vesti',
+    continueTitle: 'Nastavite pregled',
+    missingTitle: 'Ovaj članak nije dostupan',
+    missingHint: 'Ovaj članak još nije objavljen. Pogledajte proizvode ili nas kontaktirajte.',
     backToList: 'Nazad na vesti',
 
     categories: {
@@ -620,6 +628,7 @@ export default {
     metaDescription: 'Istražite kolekciju {{series}} Klearvoy — okovi i komponente za nameštaj direktno iz fabrike, uz mogućnost prilagođavanja i veleprodajne cene.',
     productCount: '{{count}} modela',
     empty: 'U ovoj seriji još nema proizvoda.',
+    emptyHint: 'U ovoj seriji još nema modela. Pogledajte ceo katalog ili nas kontaktirajte.',
     backToAll: 'Svi proizvodi',
   },
   latestNews: {

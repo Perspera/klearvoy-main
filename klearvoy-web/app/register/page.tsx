@@ -103,7 +103,7 @@ export default function RegisterPage() {
           : 'mb-6 rounded-2xl border border-[color-mix(in_srgb,var(--success)_30%,transparent)] bg-[var(--success-soft)] p-4 text-start'}>
           <p className={pendingReview ? 'text-sm text-[var(--warning)]' : 'text-sm text-[var(--success)]'}>{t(pendingReview ? 'auth.approvalNotice' : 'auth.readyNotice')}</p>
         </div>
-        <Link href="/login" className="trade-login-submit">{t('nav.login')}</Link>
+        <Link href="/login" className="btn-primary trade-login-submit">{t('nav.login')}</Link>
       </div>,
     );
   }
@@ -150,7 +150,7 @@ export default function RegisterPage() {
           </>)}
           {field('source', t('auth.sourceChannel'), undefined, <select id="source" name="source" value={fd.source} onChange={ch} disabled={sub}><option value="">{t('auth.sourcePlaceholder')}</option>{sourceKeys.map(k => <option key={k} value={k}>{t(`auth.sources.${k}`)}</option>)}</select>)}
         </div>
-        <button type="submit" disabled={sub} className="trade-login-submit">{sub ? t('auth.registering') : t('auth.registerButton')}</button>
+        <button type="submit" disabled={sub} className="btn-primary trade-login-submit">{sub ? t('auth.registering') : t('auth.registerButton')}</button>
       </form>
       <p className="trade-login-links">
         {t('auth.privacyNotice')}{' '}
