@@ -108,7 +108,7 @@ const Navbar: React.FC<NavbarProps> = ({ casesPublished = true, newsPublished = 
   };
 
   const linkClass = (href: string) =>
-    `relative cursor-pointer font-display text-[13px] font-medium tracking-wider transition-colors duration-200 group ${
+    `group relative cursor-pointer rounded-2xl font-display text-[13px] font-medium tracking-wider transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
       isActive(href)
         ? 'text-white'
         : solid
@@ -124,7 +124,7 @@ const Navbar: React.FC<NavbarProps> = ({ casesPublished = true, newsPublished = 
     }`}>
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
         <div className="flex justify-between items-center h-14">
-          <Link href="/" className="text-lg font-bold uppercase tracking-[0.08em] text-white transition-colors duration-300">
+          <Link href="/" className="rounded-2xl text-lg font-bold uppercase tracking-[0.08em] text-white transition-colors duration-300 hover:text-accent-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
             KLEARVOY
           </Link>
 
@@ -149,7 +149,7 @@ const Navbar: React.FC<NavbarProps> = ({ casesPublished = true, newsPublished = 
                   aria-expanded={quietOpen}
                   aria-controls="nav-quiet-menu"
                   onClick={() => setQuietOpen((open) => !open)}
-                  className={`cursor-pointer font-display text-[13px] font-medium tracking-wider ${
+                  className={`cursor-pointer rounded-2xl font-display text-[13px] font-medium tracking-wider focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     quietActive || quietOpen ? 'text-white' : 'text-white/60 hover:text-white'
                   }`}
                 >

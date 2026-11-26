@@ -46,13 +46,20 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
   const prominentLinks = quickLinks.filter((link) => !link.quiet);
   const quietLinks = quickLinks.filter((link) => link.quiet);
 
+  const productsLabel = t('nav.products');
   const seriesLinks = series.flatMap((item) => {
     const key = seriesKeyFromGroup(item);
     const name = seriesDisplayName(item, lang);
-    if (key === '' || name === '') return [];
+    if (key === '' || name === '' || name === productsLabel) return [];
     return [{ name, href: `/series/${encodeURIComponent(key)}` }];
   }).slice(0, 6);
-  const productLinks = seriesLinks.length > 0 ? seriesLinks : [{ name: t('nav.products'), href: '/products' }];
+  // 系列字典空着时不要只留一条和导航重复的「产品中心」。用已经在用的类目入口。
+  const productLinks = seriesLinks.length > 0 ? seriesLinks : [
+    { name: t('productCategories.handle.title'), href: '/products?category=HANDLE' },
+    { name: t('productCategories.hinge.title'), href: '/products?category=HINGE' },
+    { name: t('productCategories.slide.title'), href: '/products?category=SLIDE' },
+    { name: productsLabel, href: '/products' },
+  ];
 
   return (
     <footer className="bg-ink text-white">
@@ -60,7 +67,7 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
         <div className="h-0.5 max-w-7xl bg-gradient-to-r from-accent to-transparent" />
         <div className="grid grid-cols-1 gap-12 py-block md:grid-cols-2 lg:grid-cols-4">
           <div className="lg:col-span-1">
-            <Link href="/" className="mb-6 inline-block text-lg font-bold uppercase tracking-[0.08em]">
+            <Link href="/" className="mb-6 inline-block rounded-2xl text-lg font-bold uppercase tracking-[0.08em] transition-colors hover:text-accent-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               KLEARVOY
             </Link>
             <p className="text-body-sm text-zinc-400 mb-6">
@@ -68,13 +75,13 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
             </p>
             {/* 青瓷填充上白字约 4.55:1；zinc-900 落在 #4F7F72 上只有 3.89:1。 */}
             <div className="flex gap-4">
-              <a href="mailto:info@klearvoy.com" aria-label="Email" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
+              <a href="mailto:info@klearvoy.com" aria-label="Email" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-zinc-800 text-white transition-colors duration-300 hover:bg-accent hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
                 <Envelope size={20} />
               </a>
-              <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
+              <a href="https://wa.me/8619878599413" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-zinc-800 text-white transition-colors duration-300 hover:bg-accent hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
                 <WhatsappLogo size={20} />
               </a>
-              <a href="https://www.linkedin.com/company/klearvoy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="w-10 h-10 bg-zinc-800 rounded-full flex items-center justify-center hover:bg-accent hover:text-white transition-colors duration-300 cursor-pointer">
+              <a href="https://www.linkedin.com/company/klearvoy" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-zinc-800 text-white transition-colors duration-300 hover:bg-accent hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
                 <LinkedinLogo size={20} />
               </a>
             </div>
@@ -87,7 +94,7 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-body-sm"
+                    className="cursor-pointer text-body-sm text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                   >
                     {link.name}
                   </Link>
@@ -100,7 +107,7 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
                   <li key={link.name}>
                     <Link
                       href={link.href}
-                      className="cursor-pointer text-caption text-zinc-400 transition-colors duration-300 hover:text-accent-soft"
+                      className="cursor-pointer text-caption text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       {link.name}
                     </Link>
@@ -117,7 +124,7 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
                 <li key={link.name}>
                   <Link
                     href={link.href}
-                    className="text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer text-body-sm"
+                    className="cursor-pointer text-body-sm text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                   >
                     {link.name}
                   </Link>
@@ -158,14 +165,14 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
         <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row">
           <p className="text-caption text-zinc-500">{t('footer.copyright')}</p>
           <div className="flex items-center gap-6 md:pe-16">
-            <Link href="/download" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/download" className="cursor-pointer text-caption text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               {t('footer.downloads')}
             </Link>
-            <Link href="/contact" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/contact" className="cursor-pointer text-caption text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               {t('footer.contact')}
             </Link>
             {/* OP-39：privacyPolicy 此前是无链接的死 <span>——隐私政策页 /privacy 现已存在 */}
-            <Link href="/privacy" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
+            <Link href="/privacy" className="cursor-pointer text-caption text-zinc-400 underline-offset-4 transition-colors duration-300 hover:text-accent-soft hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               {t('footer.privacyPolicy')}
             </Link>
           </div>

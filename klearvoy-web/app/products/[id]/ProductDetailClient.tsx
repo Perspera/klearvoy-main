@@ -6,12 +6,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productCategoryLabel, productDescription, productDisplayName, productImages, productSpecs, productStyleLabel, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
+import { productCategoryLabel, productDescription, productDisplayName, productImages, productSpecs, productStyleLabel, productTitleRepeatsModel, seriesKeyFromProduct, seriesLabelFromProduct } from '@/lib/catalog';
 import { formatCount } from '@/lib/format';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import ProductCard, { productCardGridClassName } from '@/components/products/ProductCard';
 import { useFocusTrap } from '@/lib/useFocusTrap';
-import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassPlus, Photo, XMark } from '@/components/icons';
+import { ChartPie, ChevronEnd, ChevronStart, Download, Envelope, MagnifyingGlassPlus, XMark } from '@/components/icons';
 
 /**
  * 产品详情页（客户端壳）。
@@ -118,6 +118,9 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
   const seriesInquiryHref = `/contact?type=project&subject=${encodeURIComponent(t('contact.subjects.inquiry'))}&message=${encodeURIComponent(t('productDetail.seriesInquiryMessage', { series: seriesLabelFromProduct(product, lang), slug: seriesKey }))}`;
 
   const secondaryButton = 'btn-secondary flex-1';
+  const sku = (product.companyCode || '').trim();
+  const nameRepeatsModel = productTitleRepeatsModel(productName, sku);
+  const placeholderLabel = sku !== '' ? sku : productName;
 
   return (
     <div className="min-h-dvh bg-white">
@@ -140,11 +143,11 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
 
           <div className="grid grid-cols-1 items-start gap-10 pb-28 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10 lg:pb-16">
             {/* Gallery — 3/5 on desktop */}
-            <div className="lg:sticky lg:top-24 lg:self-start">
+            <div className="lg:sticky lg:top-nav lg:self-start">
               <div
                 role="group"
                 aria-label={t('productDetail.gallery')}
-                className="relative mb-4 aspect-square overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)]">
+                className="relative mb-4 aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)]">
                 {hasImages ? (
                   <>
                     <Image
@@ -153,7 +156,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                       fill
                       /* 实际渲染盒：lg 以上是 5 栏栅格里的 3 栏（约 704px），以下满宽。 */
                       sizes="(min-width: 1024px) 704px, 100vw"
-                      className="object-contain p-8"
+                      className="object-contain"
                       preload
                       unoptimized={unoptimizeImage(currentImage)}
                     />
@@ -198,8 +201,10 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                     )}
                   </>
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <Photo size={80} className="text-zinc-200" />
+                  <div className="flex h-full w-full items-center justify-center px-8">
+                    <span aria-hidden="true" className="line-clamp-3 text-center font-display text-h2 font-semibold uppercase tracking-[0.08em] text-ink">
+                      {placeholderLabel}
+                    </span>
                   </div>
                 )}
               </div>
@@ -257,10 +262,10 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                   )}
                 </div>
               )}
-              {(product.companyCode || '').trim() !== '' && (
-                <p className="mb-2 font-display text-xs font-semibold uppercase tracking-[0.1em] text-accent">{product.companyCode}</p>
+              {sku !== '' && !nameRepeatsModel && (
+                <p className="mb-2 font-display text-caption font-semibold uppercase tracking-[0.1em] text-accent">{sku}</p>
               )}
-              <h1 className="mb-3 text-2xl font-semibold tracking-tight text-ink md:text-3xl">{productName}</h1>
+              <h1 className="mb-3 scroll-mt-nav text-h2 text-ink md:text-h2-lg">{productName}</h1>
 
               {/* 正文描述（B11）：非空才渲染。样式沿用同文件既有段落（text-sm / text-zinc-700），不引入新档位。 */}
               {description !== '' && (
@@ -296,7 +301,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
                         type="button"
                         onClick={() => setSelectedVariant(i)}
                         aria-pressed={i === safeVariant}
-                        className={`min-h-11 rounded-2xl border px-4 font-display text-sm font-medium transition-colors ${i === safeVariant ? 'border-accent bg-[var(--accent-soft)] text-accent-deep' : 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep'}`}>
+                        className={i === safeVariant ? 'chip chip-on' : 'chip'}>
                         {variantLabel(variant)}
                       </button>
                     ))}
@@ -322,7 +327,7 @@ export default function ProductDetailClient({ product, relatedProducts }: { prod
               <div className="mt-auto flex flex-col gap-3 sm:flex-row">
                 <Link href="/contact" className="btn-primary flex-1">{t('products.getQuote')}</Link>
                 <button type="button" onClick={handleCustomize} className={`${secondaryButton} bg-white`}>{t('products.customize')}</button>
-                <Link href="/download" className="btn-accent flex-1">
+                <Link href="/download" className="btn-secondary flex-1">
                   <Download size={16} />
                   {t('productDetail.downloads')}
                 </Link>

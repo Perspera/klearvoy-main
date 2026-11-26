@@ -226,10 +226,9 @@ export default function ProductsClient({
   const showNoResults = !fetchError && !searchTooLong && products.length === 0 && hasFilters;
   const showEmpty = !fetchError && !searchTooLong && products.length === 0 && !hasFilters;
 
-  const chipBase = 'inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
-  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
-  // 非激活态从 bg-zinc-50/text-zinc-600 提到 zinc-100/zinc-700：灰底灰字在浅色下对比度不足。
-  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
+  const chipBase = 'chip';
+  const chipOn = 'chip-on';
+  const chipOff = '';
 
   // 已选值 → 显示名（用于"分项清除"区）。
   const labelFor = (chips: { key: string; label: string }[], key: string) =>
@@ -285,7 +284,7 @@ export default function ProductsClient({
               onClick={() => setUserToggledMoreFilters(!showMoreFilters)}
               aria-expanded={showMoreFilters}
               aria-controls={MORE_FILTERS_PANEL_ID}
-              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-2.5 font-display text-xs font-medium text-[var(--slate)] transition-colors hover:border-accent hover:text-accent-deep"
+              className="chip"
             >
               <Sliders size={16} />
               {t('products.moreFilters')}
@@ -312,7 +311,7 @@ export default function ProductsClient({
                 defaultValue={search}
                 maxLength={PRODUCT_SEARCH_MAX_LENGTH}
                 placeholder={t('products.searchPlaceholder')}
-                className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500"
+                className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500 transition-colors hover:border-ink"
               />
             </div>
             <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('products.searchSubmit')}>{t('products.searchSubmit')}</button>
@@ -465,7 +464,7 @@ export default function ProductsClient({
                       id="products-sort"
                       value={sort}
                       onChange={(event) => go({ sort: event.target.value })}
-                      className="min-h-11 rounded-2xl border border-zinc-200 bg-white px-3 pe-8 text-sm text-zinc-900"
+                      className="min-h-11 cursor-pointer rounded-2xl border border-[var(--border)] bg-white px-3 pe-8 text-sm text-ink transition-colors hover:border-ink"
                     >
                       {PRODUCT_SORT_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>

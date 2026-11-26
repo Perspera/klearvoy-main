@@ -273,10 +273,10 @@ const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ variant = 'dark', p
         ref={triggerRef}
         onClick={() => setIsOpen(!isOpen)}
         onKeyDown={handleTriggerKeyDown}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-medium transition-colors cursor-pointer rounded-2xl ${
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 ${
           isDark
-            ? 'text-white/90 hover:text-white hover:bg-white/10'
-            : 'text-zinc-600 hover:text-primary hover:bg-zinc-100'
+            ? 'text-white/90 hover:text-white hover:bg-white/10 focus-visible:ring-white/70'
+            : 'text-zinc-600 hover:border-ink hover:bg-[var(--surface)] hover:text-ink focus-visible:ring-ink'
         }`}
         aria-label={t('a11y.switchLanguage')}
         aria-haspopup="listbox"

@@ -77,14 +77,17 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
   const [isPlaying, setIsPlaying] = React.useState(false);
   const [currentTime, setCurrentTime] = React.useState(0);
   const [duration, setDuration] = React.useState(0);
-  /** 视频是否竖屏：由元数据实测决定，不按片名猜。竖屏时用窄容器 + 模糊背景填满横宽，
-   *  避免 object-contain 在全宽 16:9 盒子里留下两大块黑边（手机端尤其明显）。 */
-  const [isPortraitVideo, setIsPortraitVideo] = React.useState(false);
+  /**
+   * 画幅按元数据实测，不按片名猜。三个工厂片都是 1080×1920，默认 9:16，
+   * 这样首帧不会先套进 16:9 黑盒。加载后若比例不同，容器跟着视频走。
+   */
+  const [frame, setFrame] = React.useState({ w: 9, h: 16 });
   const [progress, setProgress] = React.useState(0);
 
   const switchVideo = (index: number) => {
     setActiveVideo(index);
     setIsPlaying(false);
+    setFrame({ w: 9, h: 16 });
   };
 
   /**
@@ -111,7 +114,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
     if (!videoRef.current) return;
     setDuration(videoRef.current.duration);
     const { videoWidth, videoHeight } = videoRef.current;
-    if (videoWidth > 0 && videoHeight > 0) setIsPortraitVideo(videoWidth < videoHeight);
+    if (videoWidth > 0 && videoHeight > 0) setFrame({ w: videoWidth, h: videoHeight });
   };
 
   /**
@@ -158,8 +161,11 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
       {/* ===== Hero — Left-aligned, asymmetric (taste-skill: NO centered hero) ===== */}
       <section className="relative flex min-h-[min(560px,88svh)] items-center overflow-hidden bg-ink lg:min-h-[520px]">
         <div className="absolute inset-0">
-          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover opacity-60" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/70 to-ink/45" />
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover" preload sizes="100vw" quality={90} />
+          {/* 蒙层锁在「匠心品质」那一档：左侧实色 Ink，最薄处仍是 ink/88。
+              旧的 to-ink/45 叠在亮柜照片上，右半幅会跟着高光变浅。
+              渐变随 dir 镜像，RTL 下文案仍落在深的一侧。 */}
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/92 to-ink/88" />
         </div>
         <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
           <div className="max-w-2xl">
@@ -204,7 +210,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-6">{t('home.aboutTitle')}</h2>
               <p className="text-zinc-500 leading-relaxed mb-4">{t('home.aboutDescription1')}</p>
               <p className="text-zinc-500 leading-relaxed mb-8">{t('home.aboutDescription2')}</p>
-              <Link href="/about" className="inline-flex items-center text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors gap-1 group">
+              <Link href="/about" className="group inline-flex items-center gap-1 rounded-2xl text-sm font-semibold text-accent-deep transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-deep focus-visible:ring-offset-2">
                 {t('home.learnMore')}
                 <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
               </Link>
@@ -216,19 +222,19 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
       {/* ===== Products — Zig-zag asymmetric (taste-skill: NO 3-column grid) ===== */}
       <section className="bg-[var(--surface)] py-section">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
-            <div className="max-w-2xl">
-              <p className="flex items-center gap-3 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500 mb-3">
-                <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
-                {t('nav.products')}
-              </p>
-              <h2 className="text-h2 md:text-h2-lg text-zinc-900 mb-4">{t('home.featuredProducts')}</h2>
-              <p className="text-zinc-500 leading-relaxed">{t('home.featuredProductsDesc')}</p>
+          <div className="mb-12">
+            <p className="mb-3 flex items-center gap-3 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+              <span aria-hidden="true" className="inline-block h-px w-8 bg-accent" />
+              {t('nav.products')}
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <h2 className="text-h2 text-zinc-900 md:text-h2-lg">{t('home.featuredProducts')}</h2>
+              <Link href="/products" className="group inline-flex shrink-0 items-center gap-2 rounded-2xl font-display text-xs font-semibold text-accent-deep transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-deep focus-visible:ring-offset-2">
+                {t('home.viewAll')}
+                <ArrowRight size={16} className="transition-transform group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
+              </Link>
             </div>
-            <Link href="/products" className="inline-flex shrink-0 items-center gap-2 font-display text-xs font-semibold text-accent-deep transition-colors group hover:text-accent">
-              {t('home.viewAll')}
-              <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
-            </Link>
+            <p className="mt-4 max-w-2xl leading-relaxed text-zinc-500">{t('home.featuredProductsDesc')}</p>
           </div>
           <ProductShowcase groups={productGroups} />
         </div>
@@ -247,7 +253,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
           <h2 className="text-h2 md:text-h2-lg text-white mb-4">{t('home.factoryVideo.title')}</h2>
           <p className="text-zinc-400 leading-relaxed mb-8 max-w-2xl">{t('home.factoryVideo.description')}</p>
 
-          {/* Video — full width。src 必须在 <video> 上（见 switchVideo 注释）。
+          {/* src 必须在 <video> 上（见 switchVideo 注释）。
               preload 保持 metadata：实测 preload="none" 时浏览器在首次 play 之前拿不到 duration，
               自定义进度条会停在 0:00/0:00 且拖动/键盘定位全部无效 —— 那是把性能优化做成了功能回归。
               体积与 faststart 已实测（2026-09-22，解析顶层 box）：三个 mp4 分别是 30.9 / 7.1 / 17.1 MiB，
@@ -257,22 +263,19 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               体积偏大是可选项（要再压只能降码率/分辨率），不是缺陷。
               字幕轨已于 2026-09-28 补上（OP-62，见下方 <track>）；逐句稿仍是占位文本，
               待真实字幕稿替换 `scripts/captions-source.mjs` 后重新生成即可，代码侧不需再改。 */}
-          {/* 竖屏片源在 16:9 全宽盒子里会留两大块黑边。按元数据实测方向切换布局：
-              横屏照旧铺满；竖屏时画面收窄居中，两侧用海报图模糊填充，观感是完整画面而不是黑边。 */}
-          <div className={`relative rounded-2xl overflow-hidden bg-black mb-4 ${isPortraitVideo ? 'flex justify-center' : ''}`}>
-            {isPortraitVideo && (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 scale-110 blur-2xl opacity-50"
-                style={{ backgroundImage: "url('/assets/images/company/production-equipment-reference.png')", backgroundSize: 'cover', backgroundPosition: 'center' }}
-              />
-            )}
+          {/* 居中窄画幅：宽度跟着视频比例（默认 9:16），两侧是本区的 bg-zinc-950，
+              不再套一层 16:9 黑盒或模糊海报去填横宽。 */}
+          <div
+            className="mx-auto"
+            style={{ width: `min(100%, calc(min(70svh, 34rem) * ${frame.w} / ${frame.h}))` }}
+          >
+          <div className="relative overflow-hidden rounded-2xl bg-zinc-950" style={{ aspectRatio: `${frame.w} / ${frame.h}` }}>
             {/* 画面热区是按钮，不把 onClick 挂在 <video> 上。
                 <video> 不在 Tab 序列里，也没有按钮角色：鼠标能点播放，键盘和读屏不行。
                 按钮只盖住画面（inset），控制条在这个盒子外面，焦点顺序不被挡住。
                 焦点环用 inset + white/70：父级 overflow-hidden 会裁掉外扩的环，
                 深底上 70% 白与控制条播放按钮、.btn-ghost-dark 同一口径（非文本对比度 > 3:1）。 */}
-            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className={isPortraitVideo ? 'relative z-[1] h-[min(70svh,34rem)] max-w-full w-auto object-contain' : 'w-full aspect-video object-contain'} poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)}>
+            <video ref={videoRef} src={videoAt(activeVideo).src} aria-label={t('home.factoryVideo.title')} className="h-full w-full object-contain" poster="/assets/images/company/production-equipment-reference.png" preload="metadata" playsInline onTimeUpdate={handleTimeUpdate} onLoadedMetadata={handleLoadedMetadata} onEnded={() => setIsPlaying(false)}>
               {/*
                 OP-62 字幕轨（WCAG 1.2.2）。
                 ⚠️ `key` 必须同时含**视频索引**与**语言**：React 对 `<track>` 不保证在属性变化时
@@ -308,8 +311,8 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
             />
           </div>
 
-          {/* Progress bar — matches video width */}
-          <div className="flex items-center gap-3">
+          {/* 进度条跟画幅同宽，不拉到整区。 */}
+          <div className="mt-4 flex items-center gap-3">
             <button onClick={handlePlayPause} aria-label={isPlaying ? t('home.factoryVideo.pauseVideo') : t('home.factoryVideo.watchVideo')} className="w-8 h-8 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-full transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
               <svg aria-hidden="true" className="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 20 20">{isPlaying ? <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /> : <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />}</svg>
             </button>
@@ -318,6 +321,7 @@ const HomeClient: React.FC<{ latestNews?: React.ReactNode; productGroups?: HomeS
               <div className="h-full bg-white/60 rounded-full" style={{ width: `${progress}%` }} />
             </div>
             <span className="text-white/60 text-xs font-mono w-10 shrink-0">{fmt(duration)}</span>
+          </div>
           </div>
 
           {/* Playlist */}

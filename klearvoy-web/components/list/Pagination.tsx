@@ -36,11 +36,11 @@ interface PaginationProps {
 }
 
 const LINK_CLASS =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200';
+  'inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2';
 
 /** 禁用态：用 `aria-hidden` 的 span 占位，而不是 `disabled` 按钮 —— 这里没有可点的东西。 */
 const DISABLED_CLASS =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-2xl bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-300';
+  'inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-transparent bg-[var(--surface)] px-4 py-2.5 text-sm font-medium text-zinc-500';
 
 export default function Pagination({ page, totalPages, namespace, hrefFor }: PaginationProps) {
   const { t } = useTranslation();

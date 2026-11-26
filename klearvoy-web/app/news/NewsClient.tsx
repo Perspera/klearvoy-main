@@ -103,9 +103,9 @@ export default function NewsClient({
     );
   };
 
-  const chipBase = 'inline-flex min-h-11 items-center rounded-2xl border px-4 py-2.5 font-display text-xs font-medium transition-colors';
-  const chipOn = 'border-accent bg-[var(--accent-soft)] text-accent-deep';
-  const chipOff = 'border-[var(--border)] bg-white text-[var(--slate)] hover:border-accent hover:text-accent-deep';
+  const chipBase = 'chip';
+  const chipOn = 'chip-on';
+  const chipOff = '';
 
   return (
     <div className="min-h-dvh bg-white">
@@ -127,7 +127,7 @@ export default function NewsClient({
       {featured && (
         <section className="bg-white py-block">
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
-            <article className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
+            <article className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-within:border-accent focus-within:shadow-[var(--shadow-md)]">
               {/* 整卡可点：铺满卡片的空文本 <Link>（可访问名来自 aria-label）。
                   为什么不用"链接包住内容"：读屏会把链接内部的一切都算进链接名，
                   于是标题层级与"整卡可点"两者都要不到。覆盖式链接让 <h2> 保持真标题。 */}
@@ -216,19 +216,19 @@ export default function NewsClient({
       )}
 
       {/* 列表 */}
-      <section className="bg-white py-section-list">
+      <section className={hasArticles ? 'bg-white py-section-list' : 'bg-white py-16'}>
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="mb-12">
-            <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
-            {hasArticles && (
+          {hasArticles && (
+            <div className="mb-12">
+              <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
               <p className="mb-3 text-caption tabular-nums text-zinc-500">
                 {t('news.articleCount', { count: formatCount(totalElements, lang) })}
               </p>
-            )}
-            <h2 id="news-list-title" className="text-h2 text-ink md:text-h2-lg">
-              {t('news.heading')}
-            </h2>
-          </div>
+              <h2 id="news-list-title" className="text-h2 text-ink md:text-h2-lg">
+                {t('news.heading')}
+              </h2>
+            </div>
+          )}
 
           {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载、不丢当前筛选。 */}
           {fetchError && !hasArticles && (
@@ -247,11 +247,13 @@ export default function NewsClient({
 
           {/* 一条都没有（无筛选）：与"该分类无结果"分开表述 */}
           {!fetchError && !hasArticles && !hasFilter && (
-            <div className="py-20 text-center">
-              <DocumentDuplicate size={64} className="mx-auto mb-4 text-zinc-200" />
-              <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('news.emptyTitle')}</h3>
-              <p className="mb-6 text-zinc-600">{t('news.emptyHint')}</p>
-              <Link href="/contact" className="btn-primary">{t('news.contactUs')}</Link>
+            <div className="mx-auto max-w-xl rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] px-8 py-10 text-center">
+              <h2 className="mb-3 text-h4 text-ink">{t('news.emptyTitle')}</h2>
+              <p className="mb-6 text-body-sm leading-relaxed text-[var(--slate)]">{t('news.emptyHint')}</p>
+              <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+                <Link href="/contact" className="btn-primary">{t('news.contactUs')}</Link>
+                <Link href="/products" className="btn-secondary">{t('home.exploreProducts')}</Link>
+              </div>
             </div>
           )}
 
@@ -273,7 +275,7 @@ export default function NewsClient({
                 const name = articleTitle(article, lang);
                 const summary = articleSummary(article, lang);
                 return (
-                  <article key={article.id} className="group relative overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
+                  <article key={article.id} className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-within:border-accent focus-within:shadow-[var(--shadow-md)]">
                     {/* 覆盖式链接：键盘可达、命中区整卡，且标题仍是真标题 */}
                     <Link
                       href={newsDetailPath(article.id)}

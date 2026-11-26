@@ -58,7 +58,7 @@ export default async function LatestNews() {
           </div>
           <Link
             href="/news"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-900 hover:text-zinc-600 transition-colors group shrink-0"
+            className="group inline-flex shrink-0 items-center gap-2 rounded-2xl text-sm font-semibold text-accent-deep transition-colors hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-deep focus-visible:ring-offset-2"
           >
             {dict.latestNews.viewAll}
             <ArrowRight size={16} className="group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
@@ -75,7 +75,7 @@ export default async function LatestNews() {
             return (
               <article
                 key={article.id}
-                className="group relative flex flex-col overflow-hidden rounded-2xl border border-zinc-100 bg-white transition-shadow duration-300 focus-within:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.12)] hover:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.08)]"
+                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-within:border-accent focus-within:shadow-[var(--shadow-md)]"
               >
                 {/* 覆盖式链接：整卡可点、键盘可达，标题仍是真 <h3>（与案例页/新闻页同一套做法） */}
                 <Link

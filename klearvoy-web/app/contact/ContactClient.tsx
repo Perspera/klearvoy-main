@@ -124,14 +124,13 @@ const ContactClient: React.FC = () => {
       </section>
 
       {/* Content */}
-      <section className="bg-white py-section">
+      <section className="scroll-mt-nav bg-white py-16">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-16 lg:grid-cols-5">
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-5">
             {/* Left — contact info (2/5) */}
             <div className="lg:col-span-2">
               <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
-              <p className="mb-4 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('contact.getInTouch')}</p>
-              <h2 className="mb-10 text-h2 text-ink">{t('contact.letsDiscuss')}</h2>
+              <h2 className="mb-6 text-h2 text-ink">{t('contact.letsDiscuss')}</h2>
               <div className="space-y-8">
                 {/* Address */}
                 <div className="flex items-start gap-4">
@@ -226,7 +225,7 @@ const ContactClient: React.FC = () => {
                       <input type="text" id="name" name="name" value={formData.name} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.name} aria-invalid={!!errors.name} aria-describedby={errors.name ? 'name-error' : undefined} className={ic('name')} placeholder={t('contact.name')} />
                     </AuthField>
                     <AuthField id="email" label={t('contact.emailLabel')} req err={fieldErr('email')}>
-                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.email} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} className={ic('email')} placeholder="your@email.com" />
+                      <input type="email" id="email" name="email" value={formData.email} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.email} aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} className={ic('email')} placeholder={t('auth.emailPlaceholder')} />
                     </AuthField>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* 电话不设 maxLength：超长给出错误，不把号码截成另一个号码。 */}
@@ -251,7 +250,7 @@ const ContactClient: React.FC = () => {
                       <textarea id="message" name="message" rows={5} value={formData.message} onChange={handleChange} onBlur={handleBlur} maxLength={CONTACT_LIMITS.message} aria-invalid={!!errors.message} aria-describedby={errors.message ? 'message-error' : undefined} className={ic('message') + ' resize-none'} placeholder={t('contact.message')} />
                     </AuthField>
                     <button type="submit" disabled={isSubmitting}
-                      className={`btn-primary w-full ${isSubmitting ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed' : ''}`}>
+                      className="btn-primary w-full">
                       {isSubmitting ? t('contact.sending') : t('contact.send')}
                     </button>
                   </form>
