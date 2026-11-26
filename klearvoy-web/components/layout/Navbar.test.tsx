@@ -120,3 +120,30 @@ describe('移动菜单焦点', () => {
     expect(screen.getByRole('dialog')).toBeDefined();
   });
 });
+
+describe('未登录导航', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('没有公开案例和新闻时，它们不在主行，获取报价是主按钮', () => {
+    render(<Navbar casesPublished={false} newsPublished={false} />);
+
+    expect(screen.queryByRole('link', { name: 'nav.cases' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'nav.news' })).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'nav.getQuote' })[0]).toHaveProperty('getAttribute');
+    const quote = screen.getAllByRole('link', { name: 'nav.getQuote' })[0]!;
+    expect(quote.getAttribute('href')).toBe('/contact');
+    expect(quote.className).toContain('btn-on-ink');
+
+    fireEvent.click(screen.getByRole('button', { name: 'nav.more' }));
+    expect(screen.getByRole('link', { name: 'nav.cases' }).getAttribute('href')).toBe('/cases');
+    expect(screen.getByRole('link', { name: 'nav.news' }).getAttribute('href')).toBe('/news');
+  });
+
+  it('栏目有内容时，案例和新闻回到主行，不再收进更多', () => {
+    render(<Navbar casesPublished newsPublished />);
+    expect(screen.getAllByRole('link', { name: 'nav.cases' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'nav.more' })).toBeNull();
+  });
+});

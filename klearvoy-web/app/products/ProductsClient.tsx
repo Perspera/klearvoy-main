@@ -261,37 +261,31 @@ export default function ProductsClient({
         </div>
       </section>
 
-      {/* Filter bar：类目导航 + 更多筛选。
-          top-nav = 滚动后 Navbar 的高度（由 globals.css 的 --nav-height 提供，现为 py-3 + h-14 = 80px）；
-          此前硬编码 top-20（80px），导航一改高就会四处漂移。筛选条被压在固定导航栏下面的历史问题即由此而来。 */}
-      <section className="sticky top-nav z-20 scroll-mt-24 border-b border-[var(--border-soft)] bg-[var(--surface)] py-4">
-        <div className="mx-auto max-w-7xl space-y-4 px-6 lg:px-8">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 flex-1 space-y-3">
-          {/* 类目 chips（来自 GET /api/product-categories）*/}
-          {categoryChips.length > 0 && (
-            <div className="-mx-6 flex flex-nowrap items-center gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:mx-0 lg:px-0" role="group" aria-label={t('products.category')}>
-              <span className="me-1 shrink-0 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
-              <Link href={hrefFor({ category: null })} aria-current={activeCategory === null ? 'true' : undefined} className={`${chipBase} ${activeCategory === null ? chipOn : chipOff}`}>
-                {t('products.allProducts')}
-              </Link>
-              {categoryChips.map((c) => (
-                <Link key={c.key} href={hrefFor({ category: c.key })} aria-current={activeCategory === c.key ? 'true' : undefined} className={`${chipBase} ${activeCategory === c.key ? chipOn : chipOff}`}>
-                  {c.label}
+      {/* 筛选条保持一行：类目横向滚动，更多筛选和搜索不再各自占一行。
+          英文类目名很长，换行后加上固定导航会在 1280×800 里盖住产品图。
+          top-nav = 滚动后 Navbar 的高度（globals.css 的 --nav-height）。 */}
+      <section className="sticky top-nav z-20 border-b border-[var(--border-soft)] bg-[var(--surface)] py-3">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-6 lg:flex-row lg:items-center lg:px-8">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {categoryChips.length > 0 && (
+              <div className="-mx-6 flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto px-6 [scrollbar-width:thin] lg:mx-0 lg:px-0" role="group" aria-label={t('products.category')}>
+                <span className="me-1 shrink-0 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('products.category')}</span>
+                <Link href={hrefFor({ category: null })} aria-current={activeCategory === null ? 'true' : undefined} className={`${chipBase} ${activeCategory === null ? chipOn : chipOff}`}>
+                  {t('products.allProducts')}
                 </Link>
-              ))}
-            </div>
-          )}
-
-          {/* "更多筛选" 折叠开关：结构系列 / 风格系列 / 材质 / 表面处理 / 安装方式 / 尺寸区间。
-              有激活的次要筛选时按钮带徽标，让用户知道"里面有东西在筛"。 */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+                {categoryChips.map((c) => (
+                  <Link key={c.key} href={hrefFor({ category: c.key })} aria-current={activeCategory === c.key ? 'true' : undefined} className={`${chipBase} ${activeCategory === c.key ? chipOn : chipOff}`}>
+                    {c.label}
+                  </Link>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setUserToggledMoreFilters(!showMoreFilters)}
               aria-expanded={showMoreFilters}
               aria-controls={MORE_FILTERS_PANEL_ID}
-              className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-2.5 font-display text-xs font-medium text-[var(--slate)] transition-colors hover:border-accent hover:text-accent-deep"
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-2.5 font-display text-xs font-medium text-[var(--slate)] transition-colors hover:border-accent hover:text-accent-deep"
             >
               <Sliders size={16} />
               {t('products.moreFilters')}
@@ -303,28 +297,26 @@ export default function ProductsClient({
               <ChevronDown size={14} className={`transition-transform ${showMoreFilters ? 'rotate-180' : ''}`} />
             </button>
           </div>
-          </div>
 
-              <form role="search" onSubmit={submitSearch} className="flex w-full flex-row items-center gap-2 lg:w-auto lg:shrink-0">
-                <label htmlFor="products-search" className="sr-only font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--muted)] sm:not-sr-only">
-                  {t('products.searchLabel')}
-                </label>
-                <div className="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
-                  <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-                  <input
-                    key={search}
-                    id="products-search"
-                    name="search"
-                    type="search"
-                    defaultValue={search}
-                    maxLength={PRODUCT_SEARCH_MAX_LENGTH}
-                    placeholder={t('products.searchPlaceholder')}
-                    className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500"
-                  />
-                </div>
-                <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('products.searchSubmit')}>{t('products.searchSubmit')}</button>
-              </form>
-          </div>
+          <form role="search" onSubmit={submitSearch} className="flex w-full flex-row items-center gap-2 lg:w-auto lg:shrink-0">
+            <label htmlFor="products-search" className="sr-only">
+              {t('products.searchLabel')}
+            </label>
+            <div className="relative min-w-0 flex-1 sm:w-80 sm:flex-none">
+              <MagnifyingGlass size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input
+                key={search}
+                id="products-search"
+                name="search"
+                type="search"
+                defaultValue={search}
+                maxLength={PRODUCT_SEARCH_MAX_LENGTH}
+                placeholder={t('products.searchPlaceholder')}
+                className="min-h-11 w-full rounded-full border border-[var(--border)] bg-white ps-9 pe-3 text-sm text-ink placeholder:text-zinc-500"
+              />
+            </div>
+            <button type="submit" className="btn-primary shrink-0 rounded-full" aria-label={t('products.searchSubmit')}>{t('products.searchSubmit')}</button>
+          </form>
         </div>
       </section>
 
@@ -587,7 +579,7 @@ export default function ProductsClient({
             <div className={productCardGridClassName}>
               {products.map((product, i) => (
                 <motion.div key={product.id} className="h-full" data-reveal {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.06 }}>
-                  <ProductCard product={product} lang={lang} onCustomize={handleCustomize} />
+                  <ProductCard product={product} lang={lang} onCustomize={handleCustomize} clearSticky />
                 </motion.div>
               ))}
             </div>

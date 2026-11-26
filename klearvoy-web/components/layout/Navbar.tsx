@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
@@ -10,10 +10,40 @@ import { useAuth } from '@/lib/auth';
 import { hasDarkHero } from '@/lib/navTheme';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 
-const Navbar: React.FC = () => {
+interface NavItem {
+  name: string;
+  href: string;
+  /** 栏目还没有公开内容：不进主行，收进「更多」。 */
+  quiet?: boolean;
+  /** 未登录时由「获取报价」承担，不再占一个同等权重的文字链。 */
+  authOnly?: boolean;
+}
+
+interface NavbarProps {
+  /**
+   * 公开列表有没有条目。根布局探测失败时传 true，避免接口抖动把栏目藏掉。
+   * 缺省 true：单测与未接线的调用点保持原来的七个链接都在。
+   */
+  casesPublished?: boolean;
+  newsPublished?: boolean;
+}
+
+function subscribeNavScroll(onStoreChange: () => void) {
+  window.addEventListener('scroll', onStoreChange, { passive: true });
+  return () => window.removeEventListener('scroll', onStoreChange);
+}
+
+/** 越过 hero 一小段就实底。不要等 CSS 把背景从透明淡 500ms——那一段白字会落在浅色区块上。 */
+function navIsScrolled() {
+  return window.scrollY > 50;
+}
+
+const Navbar: React.FC<NavbarProps> = ({ casesPublished = true, newsPublished = true }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [quietOpen, setQuietOpen] = useState(false);
+  const scrolled = useSyncExternalStore(subscribeNavScroll, navIsScrolled, () => false);
   const mobileRef = useRef<HTMLDivElement>(null);
+  const quietRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
   // 菜单画在 fixed 导航里、盖住页面。陷阱必须包住汉堡按钮，否则键盘关不掉菜单。
   useFocusTrap(mobileRef, isMenuOpen);
@@ -27,14 +57,6 @@ const Navbar: React.FC = () => {
   };
 
   useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 50);
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
     if (!isMenuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       // 语言切换的下拉自己处理 Escape（并 preventDefault）。这里再关会把两层一起关掉。
@@ -44,21 +66,40 @@ const Navbar: React.FC = () => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isMenuOpen]);
 
+  useEffect(() => {
+    if (!quietOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setQuietOpen(false);
+    };
+    const handlePointer = (event: PointerEvent) => {
+      if (quietRef.current && !quietRef.current.contains(event.target as Node)) setQuietOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointer);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointer);
+    };
+  }, [quietOpen]);
+
   /* 透明态的前提是"背后有深色 hero"，否则白字落在浅底上不可见
      （实测 /privacy 与 /products/[id] 上只有 1.03:1）。
      所以实底是**默认**，透明是登记在 lib/navTheme.ts 里的那几个路由的特权——
      反过来写（默认透明、浅色页开例外）会让新页面"忘了登记"直接坏掉。 */
   const solid = scrolled || !hasDarkHero(pathname);
 
-  const navLinks = [
+  const allLinks: NavItem[] = [
     { name: t('nav.home'), href: '/' },
     { name: t('nav.about'), href: '/about' },
     { name: t('nav.products'), href: '/products' },
-    { name: t('nav.cases'), href: '/cases' },
-    { name: t('nav.news'), href: '/news' },
-    { name: t('nav.contact'), href: '/contact' },
+    { name: t('nav.cases'), href: '/cases', quiet: !casesPublished },
+    { name: t('nav.news'), href: '/news', quiet: !newsPublished },
+    { name: t('nav.contact'), href: '/contact', authOnly: true },
     { name: t('nav.download'), href: '/download' },
   ];
+  const primaryLinks = allLinks.filter((link) => !link.quiet && (!link.authOnly || isAuthenticated));
+  const quietLinks = allLinks.filter((link) => link.quiet);
+  const quietActive = quietLinks.some((link) => isActive(link.href));
 
   const handleLogout = () => {
     logout();
@@ -66,8 +107,17 @@ const Navbar: React.FC = () => {
     setIsMenuOpen(false);
   };
 
+  const linkClass = (href: string) =>
+    `relative cursor-pointer font-display text-[13px] font-medium tracking-wider transition-colors duration-200 group ${
+      isActive(href)
+        ? 'text-white'
+        : solid
+          ? 'text-zinc-300 hover:text-white'
+          : 'text-white/80 hover:text-white'
+    }`;
+
   return (
-    <nav aria-label={t('a11y.mainNav')} className={`font-display fixed top-0 start-0 end-0 z-50 transition-all duration-500 ${
+    <nav aria-label={t('a11y.mainNav')} className={`font-display fixed top-0 start-0 end-0 z-50 transition-[padding,box-shadow] duration-200 ${
       solid
         ? 'bg-ink py-3 shadow-[var(--shadow-sm)]'
         : 'bg-transparent py-5'
@@ -78,19 +128,13 @@ const Navbar: React.FC = () => {
             KLEARVOY
           </Link>
 
-          <div className="hidden lg:flex items-center gap-7">
-            {navLinks.map((link) => (
+          <div className="hidden lg:flex items-center gap-6">
+            {primaryLinks.map((link) => (
               <Link
-                key={link.name}
+                key={link.href}
                 href={link.href}
                 aria-current={isActive(link.href) ? 'page' : undefined}
-                className={`relative cursor-pointer font-display text-[13px] font-medium tracking-wider transition-all duration-300 group ${
-                  isActive(link.href)
-                    ? 'text-white'
-                    : solid
-                      ? 'text-zinc-300 hover:text-white'
-                      : 'text-white/80 hover:text-white'
-                }`}
+                className={linkClass(link.href)}
               >
                 {link.name}
                 <span aria-hidden="true" className={`absolute -bottom-1 start-0 h-0.5 bg-accent transition-all duration-300 ${
@@ -98,9 +142,50 @@ const Navbar: React.FC = () => {
                 }`}></span>
               </Link>
             ))}
+            {quietLinks.length > 0 && (
+              <div className="relative" ref={quietRef}>
+                <button
+                  type="button"
+                  aria-expanded={quietOpen}
+                  aria-controls="nav-quiet-menu"
+                  onClick={() => setQuietOpen((open) => !open)}
+                  className={`cursor-pointer font-display text-[13px] font-medium tracking-wider ${
+                    quietActive || quietOpen ? 'text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {t('nav.more')}
+                </button>
+                {quietOpen && (
+                  <div id="nav-quiet-menu" className="absolute end-0 top-full z-10 mt-3 min-w-40 rounded-2xl border border-white/10 bg-ink p-2 shadow-[var(--shadow-md)]">
+                    {quietLinks.map((link) => (
+                      <Link
+                        key={link.href}
+                        href={link.href}
+                        aria-current={isActive(link.href) ? 'page' : undefined}
+                        onClick={() => setQuietOpen(false)}
+                        className={`block rounded-2xl px-3 py-2 text-sm ${
+                          isActive(link.href) ? 'bg-white/10 text-white' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        {link.name}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="hidden lg:flex items-center gap-6">
+          <div className="hidden lg:flex items-center gap-4">
+            {!isAuthenticated && (
+              <Link
+                href="/contact"
+                aria-current={isActive('/contact') ? 'page' : undefined}
+                className="btn-on-ink rounded-full px-4"
+              >
+                {t('nav.getQuote')}
+              </Link>
+            )}
             <LanguageSwitcher />
 
             {isAuthenticated && (
@@ -109,17 +194,17 @@ const Navbar: React.FC = () => {
                   {t('nav.welcome', { name: user?.name })}
                 </span>
                 {isAdmin && (
-                  /* 主操作走 Ink：青瓷 #4F7F72 上放 zinc-900 只有 3.89:1，白字落在 Ink 上约 18:1。 */
+                  /* 导航底已经是 Ink。再叠 bg-ink 会和底色融在一起。深底上的操作用白底墨字。 */
                   <Link
                     href="/admin"
-                    className="bg-ink text-white px-4 py-2 text-sm font-semibold tracking-wide hover:bg-ink-soft transition-all duration-300 cursor-pointer rounded-full"
+                    className="btn-on-ink rounded-full px-4"
                   >
                     {t('nav.admin')}
                   </Link>
                 )}
                 <button
                   onClick={handleLogout}
-                  className="text-sm font-medium text-white/80 hover:text-white transition-smooth cursor-pointer"
+                  className="text-sm font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
                 >
                   {t('nav.logout')}
                 </button>
@@ -160,11 +245,11 @@ const Navbar: React.FC = () => {
               {/* 导航项本就是一组链接，用 ul/li 让读屏能播报"列表，共 N 项"——
                   此前是一串裸 div，语义上只是"一堆链接"，项数无从得知。 */}
               <ul className="space-y-1">
-                {navLinks.map((link) => (
-                  <li key={link.name}>
+                {primaryLinks.map((link) => (
+                  <li key={link.href}>
                     <Link
                       href={link.href}
-                      className={`block text-base font-medium transition-smooth cursor-pointer py-3 px-4 rounded-2xl ${
+                      className={`block text-base font-medium transition-colors cursor-pointer py-3 px-4 rounded-2xl ${
                         isActive(link.href)
                           ? 'text-white bg-white/10 border-s-2 border-accent'
                           : 'text-zinc-300 hover:text-white hover:bg-white/10'
@@ -176,7 +261,34 @@ const Navbar: React.FC = () => {
                   </li>
                 ))}
               </ul>
+              {quietLinks.length > 0 && (
+                <div className="mt-4 border-t border-white/10 pt-4">
+                  <p className="px-4 pb-2 font-display text-caption uppercase tracking-[0.08em] text-white/60">{t('nav.more')}</p>
+                  <ul className="space-y-1">
+                    {quietLinks.map((link) => (
+                      <li key={link.href}>
+                        <Link
+                          href={link.href}
+                          className="block cursor-pointer rounded-2xl px-4 py-2 text-sm text-zinc-300 hover:bg-white/10 hover:text-white"
+                          onClick={() => setIsMenuOpen(false)}
+                        >
+                          {link.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="flex flex-col gap-4 mt-6 pt-4 border-t border-white/10">
+                {!isAuthenticated && (
+                  <Link
+                    href="/contact"
+                    className="btn-on-ink w-full rounded-full"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    {t('nav.getQuote')}
+                  </Link>
+                )}
               <div className="flex items-center gap-4">
                 {/* 触发器在移动菜单左下角，下拉必须向上+起始对齐（top-start），
                     否则 176px 面板向左溢出、10 项列表超出视口底边，用户点不到。 */}
@@ -191,7 +303,7 @@ const Navbar: React.FC = () => {
                     {isAdmin && (
                       <Link
                         href="/admin"
-                        className="w-full text-center bg-ink text-white px-6 py-3 text-sm font-semibold transition-smooth cursor-pointer rounded-full hover:bg-ink-soft"
+                        className="btn-on-ink w-full rounded-full"
                         onClick={() => setIsMenuOpen(false)}
                       >
                         {t('nav.admin')}
@@ -199,7 +311,7 @@ const Navbar: React.FC = () => {
                     )}
                     <button
                       onClick={handleLogout}
-                      className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-smooth cursor-pointer rounded-full hover:bg-white/20"
+                      className="w-full text-center bg-white/10 text-white px-6 py-3 text-sm font-medium transition-colors cursor-pointer rounded-full hover:bg-white/20"
                     >
                       {t('nav.logout')}
                     </button>

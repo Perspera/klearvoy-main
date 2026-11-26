@@ -16,6 +16,7 @@ export default {
     admin: 'ניהול',
     welcome: 'ברוך הבא, {{name}}',
     toggleMenu: 'החלפת תפריט',
+    more: 'עוד',
   },
   auth: {
     showPassword: "הצג",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'נתיב ניווט',
   },
   home: {
+    documentTitle: 'Klearvoy | פתרונות מקצועיים לאביזרי ריהוט',
+    browseSeries: 'עיין בסדרה',
+    browseCategory: 'עיין בקטגוריה',
+    browseProducts: 'עיין במוצרים',
     seriesCount: '{{total}} דגמים',
     heroTitle: 'מיוצר לאיכות',
     heroSubtitle: 'פתרונות חומרה יוקרתיים לרהיטים המיועדים לעמידות וחיים מודרניים',

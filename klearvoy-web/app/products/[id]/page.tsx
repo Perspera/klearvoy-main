@@ -9,22 +9,10 @@ import type { ProductResponse } from '@/lib/api';
 import { productDescription, productDisplayName, productImages, productMaterialLabels, seriesLabelFromProduct } from '@/lib/catalog';
 import { resolveLang } from '@/lib/lang';
 import { dictFor } from '@/lib/locale-dict';
+import { parseCompanyCodeParam, parseProductId } from '@/lib/product-route';
 import { fetchApi } from '@/lib/server-api';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.klearvoy.com';
-
-/**
- * 路径参数只接受**非零十进制整数**。
- *
- * <p>不用 `isNaN(Number(id))`：那会放行 `1.5`、`1e3`、` 1 `、`0x10` 这些形式，它们都会被当成
- * 有效 id 去请求后端，于是同一产品能在多条不同 URL 上打开（canonical 只指其中一条，等于自造
- * 重复内容）。与 `app/news/[id]`、`app/cases/[id]` 的 `parseId` 同一口径。
- */
-function parseId(raw: string): number | null {
-  if (!/^\d+$/.test(raw)) return null;
-  const id = Number(raw);
-  return id > 0 ? id : null;
-}
 
 async function fetchJson<T>(path: string): Promise<T | null> {
   try {
@@ -43,6 +31,22 @@ async function fetchJson<T>(path: string): Promise<T | null> {
 const getProduct = cache(async function getProduct(id: number): Promise<ProductResponse | null> {
   return fetchJson<ProductResponse>(`/api/products/${id}`);
 });
+
+const getProductByCode = cache(async function getProductByCode(code: string): Promise<ProductResponse | null> {
+  return fetchJson<ProductResponse>(`/api/products/code/${encodeURIComponent(code)}`);
+});
+
+/**
+ * 数字路径走主键；`FI.0166` 这类编码走 companyCode。
+ * 两种都解析不到时返回 null，由页面 `notFound()`。canonical 仍用数字 id。
+ */
+async function resolveProduct(raw: string): Promise<ProductResponse | null> {
+  const productId = parseProductId(raw);
+  if (productId !== null) return getProduct(productId);
+  const code = parseCompanyCodeParam(raw);
+  if (code === null) return null;
+  return getProductByCode(code);
+}
 
 // OP-71：此前拉 /api/products?size=500 全量再内存按 seriesId 过滤到 4 条——
 // 产品超 500 条后同系列推荐会静默变少。后端已支持 ?seriesId= 分页查询，
@@ -72,10 +76,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const productId = parseId(id);
-  if (productId === null) return {};
-
-  const product = await getProduct(productId);
+  const product = await resolveProduct(id);
   if (!product) return {};
 
   const lang = resolveLang((await cookies()).get('language')?.value);
@@ -110,13 +111,7 @@ export default async function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const productId = parseId(id);
-
-  if (productId === null) {
-    notFound();
-  }
-
-  const product = await getProduct(productId);
+  const product = await resolveProduct(id);
 
   if (!product) {
     notFound();

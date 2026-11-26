@@ -16,6 +16,7 @@ export default {
     admin: 'Administracja',
     welcome: 'Witaj, {{name}}',
     toggleMenu: 'Przełącz menu',
+    more: 'Więcej',
   },
   auth: {
     showPassword: "Pokaż",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'Ścieżka nawigacji',
   },
   home: {
+    documentTitle: 'Klearvoy | Profesjonalne okucia meblowe',
+    browseSeries: 'Przeglądaj serię',
+    browseCategory: 'Przeglądaj kategorię',
+    browseProducts: 'Przeglądaj produkty',
     seriesCount: '{{total}} modeli',
     heroTitle: 'Tworzone z myślą o jakości',
     heroSubtitle: 'Najwyższej jakości okucia meblowe zaprojektowane z myślą o trwałości i nowoczesnym stylu życia',

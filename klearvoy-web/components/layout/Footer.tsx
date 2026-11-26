@@ -6,7 +6,13 @@ import { useTranslation } from 'react-i18next';
 import { fetchSeries, seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import { Envelope, LinkedinLogo, MapPin, Phone, WhatsappLogo } from '@/components/icons';
 
-const Footer: React.FC = () => {
+interface FooterProps {
+  /** 公开列表为空时，案例 / 新闻不再和产品、联系同一字号。缺省 true。 */
+  casesPublished?: boolean;
+  newsPublished?: boolean;
+}
+
+const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = true }) => {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [series, setSeries] = React.useState<SeriesItem[]>([]);
@@ -30,13 +36,15 @@ const Footer: React.FC = () => {
   }, []);
 
   const quickLinks = [
-    { name: t('nav.about'), href: '/about' },
-    { name: t('nav.products'), href: '/products' },
-    { name: t('nav.cases'), href: '/cases' },
-    { name: t('nav.news'), href: '/news' },
-    { name: t('nav.contact'), href: '/contact' },
-    { name: t('nav.download'), href: '/download' },
+    { name: t('nav.about'), href: '/about', quiet: false },
+    { name: t('nav.products'), href: '/products', quiet: false },
+    { name: t('nav.cases'), href: '/cases', quiet: !casesPublished },
+    { name: t('nav.news'), href: '/news', quiet: !newsPublished },
+    { name: t('nav.contact'), href: '/contact', quiet: false },
+    { name: t('nav.download'), href: '/download', quiet: false },
   ];
+  const prominentLinks = quickLinks.filter((link) => !link.quiet);
+  const quietLinks = quickLinks.filter((link) => link.quiet);
 
   const seriesLinks = series.flatMap((item) => {
     const key = seriesKeyFromGroup(item);
@@ -75,7 +83,7 @@ const Footer: React.FC = () => {
           <div>
             <h2 className="mb-6 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">{t('footer.quickLinks')}</h2>
             <ul className="space-y-3">
-              {quickLinks.map((link) => (
+              {prominentLinks.map((link) => (
                 <li key={link.name}>
                   <Link
                     href={link.href}
@@ -86,6 +94,20 @@ const Footer: React.FC = () => {
                 </li>
               ))}
             </ul>
+            {quietLinks.length > 0 && (
+              <ul className="mt-6 space-y-2">
+                {quietLinks.map((link) => (
+                  <li key={link.name}>
+                    <Link
+                      href={link.href}
+                      className="cursor-pointer text-caption text-zinc-400 transition-colors duration-300 hover:text-accent-soft"
+                    >
+                      {link.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div>
@@ -135,7 +157,7 @@ const Footer: React.FC = () => {
 
         <div className="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row">
           <p className="text-caption text-zinc-500">{t('footer.copyright')}</p>
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-6 md:pe-16">
             <Link href="/download" className="text-caption text-zinc-400 hover:text-accent-soft transition-colors duration-300 cursor-pointer">
               {t('footer.downloads')}
             </Link>

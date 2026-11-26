@@ -191,8 +191,8 @@ const ZINC_400_ON_DARK_BG: Record<string, { count: number; why: string }> = {
     why: '落在 bg-zinc-900 的弹窗头部内（该处注释已写明 6.6:1）',
   },
   'components/layout/Footer.tsx': {
-    count: 7,
-    why: '页脚根容器是 bg-ink text-white',
+    count: 8,
+    why: '页脚根容器是 bg-ink text-white；空栏目的案例/新闻用 caption 降权，仍在深底上',
   },
   'components/layout/Navbar.tsx': {
     count: 2,

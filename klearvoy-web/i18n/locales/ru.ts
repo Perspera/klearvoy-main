@@ -16,6 +16,7 @@ export default {
     admin: 'Админ',
     welcome: 'Добро пожаловать, {{name}}',
     toggleMenu: 'Переключить меню',
+    more: 'Ещё',
   },
   auth: {
     showPassword: "Показать",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'Навигационная цепочка',
   },
   home: {
+    documentTitle: 'Klearvoy | Профессиональные решения мебельной фурнитуры',
+    browseSeries: 'Смотреть серию',
+    browseCategory: 'Смотреть категорию',
+    browseProducts: 'Смотреть продукцию',
     seriesCount: '{{total}} моделей',
     heroTitle: 'Создано для качества',
     heroSubtitle: 'Премиальные решения мебельной фурнитуры, разработанные для долговечности и современной жизни',

@@ -9,6 +9,7 @@ import ClientLayout from '../components/ClientLayout';
 import GoogleAnalytics from '../components/GoogleAnalytics';
 import { JsonLdScript } from '../components/JsonLd';
 import { resolveLang, isRtl } from '../lib/lang';
+import { sectionHasPublished } from '../lib/published-sections';
 import { OPEN_GRAPH_SHARED, TWITTER_SHARED } from './shared-metadata';
 
 // 青砚 · Celadon Ink：Sora 负责展示与 UI，Noto Sans SC 负责正文与中文。
@@ -175,7 +176,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   // D7：只加载「当前语言 + en 回退」两个语言包（其余 9 个不会进首屏 JS bundle）。
   // 加载结果作为 resources 经 Providers 交给客户端 i18n 同步初始化 —— 首屏即正确语言、无英文闪烁。
-  const [activeMod, fallbackMod] = await Promise.all([loadLocale(lang), loadLocale('en')]);
+  const [activeMod, fallbackMod, casesPublished, newsPublished] = await Promise.all([
+    loadLocale(lang),
+    loadLocale('en'),
+    sectionHasPublished('/api/public/cases?page=0&size=1'),
+    sectionHasPublished('/api/public/news?page=0&size=1'),
+  ]);
 
   return (
     // dir 属性（OP-29）：ar/he 用户此前看到的是 LTR 布局下的 RTL 文字。
@@ -282,7 +288,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           initialLang={lang}
           resources={{ [lang]: { translation: activeMod.default }, en: { translation: fallbackMod.default } }}
         >
-          <ClientLayout>{children}</ClientLayout>
+          <ClientLayout casesPublished={casesPublished} newsPublished={newsPublished}>{children}</ClientLayout>
         </Providers>
       </body>
     </html>

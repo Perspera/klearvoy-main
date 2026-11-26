@@ -16,6 +16,7 @@ export default {
     admin: '进入后台',
     welcome: '欢迎, {{name}}',
     toggleMenu: '切换菜单',
+    more: '更多',
   },
   auth: {
     showPassword: "显示",
@@ -194,6 +195,10 @@ export default {
     breadcrumb: '面包屑',
   },
   home: {
+    documentTitle: 'Klearvoy | 专业五金家具解决方案',
+    browseSeries: '浏览系列',
+    browseCategory: '浏览分类',
+    browseProducts: '浏览产品',
     seriesCount: '共 {{total}} 款',
     heroTitle: '匠心品质',
     heroSubtitle: '专为持久耐用和现代生活设计的高端五金家具解决方案',

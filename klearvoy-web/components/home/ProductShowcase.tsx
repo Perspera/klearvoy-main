@@ -93,7 +93,11 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
               <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">{tile.title}</h3>
               <p className="line-clamp-2 text-[13px] leading-relaxed text-[var(--muted)]">{tile.meta}</p>
               <span className="mt-auto inline-flex min-h-11 items-center pt-3.5 font-display text-xs font-semibold text-accent-deep">
-                {t('products.viewDetails')}
+                {tile.href.startsWith('/series/')
+                  ? t('home.browseSeries')
+                  : tile.href.includes('category=')
+                    ? t('home.browseCategory')
+                    : t('home.browseProducts')}
               </span>
             </div>
           </Link>

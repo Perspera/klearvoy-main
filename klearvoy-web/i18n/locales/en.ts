@@ -14,6 +14,7 @@ export default {
     admin: 'Admin',
     welcome: 'Welcome, {{name}}',
     toggleMenu: 'Toggle menu',
+    more: 'More',
   },
   auth: {
     showPassword: "Show",
@@ -192,6 +193,10 @@ export default {
     breadcrumb: 'Breadcrumb',
   },
   home: {
+    documentTitle: 'Klearvoy | Professional Hardware Furniture Solutions',
+    browseSeries: 'Browse series',
+    browseCategory: 'Browse category',
+    browseProducts: 'Browse products',
     seriesCount: '{{total}} models',
     heroTitle: 'Crafted for Quality',
     heroSubtitle: 'Premium hardware furniture solutions designed for durability and modern living',

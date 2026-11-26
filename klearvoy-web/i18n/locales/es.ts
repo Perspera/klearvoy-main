@@ -16,6 +16,7 @@ export default {
     admin: 'Admin',
     welcome: 'Bienvenido, {{name}}',
     toggleMenu: 'Alternar menú',
+    more: 'Más',
   },
   auth: {
     showPassword: "Mostrar",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'Ruta de navegación',
   },
   home: {
+    documentTitle: 'Klearvoy | Soluciones profesionales de herrajes para muebles',
+    browseSeries: 'Ver la serie',
+    browseCategory: 'Ver la categoría',
+    browseProducts: 'Ver productos',
     seriesCount: '{{total}} modelos',
     heroTitle: 'Fabricado con Calidad',
     heroSubtitle: 'Soluciones premium de herrajes para muebles diseñadas para durabilidad y vida moderna',
