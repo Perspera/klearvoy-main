@@ -269,7 +269,7 @@ export default function DownloadClient() {
                 显示名按当前语言取（seriesDisplayName），与 /products 的筛选条同一口径。
                 资料（PDF）本身没法按系列拆：catalogs 下只有整本目录与一份衣柜配件目录，
                 后者不对应任何系列——所以系列在这里是"产品入口"，不是"目录分册"。 */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-backtotop-avoid>
               {productSeries.map(s => (
                 <Link
                   key={s.id}

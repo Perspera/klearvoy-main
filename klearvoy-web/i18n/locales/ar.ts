@@ -16,6 +16,7 @@ export default {
     admin: 'الإدارة',
     welcome: 'مرحباً، {{name}}',
     toggleMenu: 'تبديل القائمة',
+    more: 'المزيد',
   },
   auth: {
     showPassword: "إظهار",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'مسار التنقل',
   },
   home: {
+    documentTitle: 'Klearvoy | حلول احترافية لإكسسوارات الأثاث',
+    browseSeries: 'تصفح السلسلة',
+    browseCategory: 'تصفح الفئة',
+    browseProducts: 'تصفح المنتجات',
     seriesCount: '{{total}} موديل',
     heroTitle: 'مصنوع بجودة عالية',
     heroSubtitle: 'حلول أثاث عالية الجودة مصممة للمتانة والحياة العصرية',

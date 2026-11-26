@@ -52,7 +52,9 @@ export interface ServerLabels {
   /** 系列落地页（OP-24）：服务端要出 metadata 与可见文案，因此四个 key 都在这里声明。 */
   seriesPage: { metaDescription: string; productCount: string; empty: string; backToAll: string };
   /** 系列页收尾 CTA 复用首页那一套（与 /products 页底部同一个区块）。 */
-  home: { contactCTA: { title: string; subtitle: string; button: string } };
+  home: { documentTitle: string; contactCTA: { title: string; subtitle: string; button: string } };
+  /** 404。根布局的默认标题是英文，这里按 cookie 语言换文档标题。 */
+  notFound: { title: string; description: string; backHome: string; browseProducts: string };
   /** 首页「最新动态」区块（OP-25）：服务端渲染，文案也从这里取。 */
   latestNews: { title: string; subtitle: string; viewAll: string };
 }

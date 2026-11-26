@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDescription, productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct } from '@/lib/catalog';
+import { productDescription, productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct, summarizeFinishLabels } from '@/lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import { Photo } from '@/components/icons';
 
@@ -57,6 +57,11 @@ interface ProductCardProps {
   fallbackDescription?: string;
   /** 点"定制"时回调；不传则只渲染"查看详情"入口。 */
   onCustomize?: (product: ProductResponse) => void;
+  /**
+   * 列表页有吸顶筛选时，焦点滚入要多让出筛选条的高度。
+   * 导航高度由 html 的 scroll-padding 负责，这里只补筛选条，两者会相加。
+   */
+  clearSticky?: boolean;
   /** 图片尺寸声明。竖卡的图是整卡宽，默认按 1 / 2 / 3 列估算。 */
   imageSizes?: string;
 }
@@ -66,6 +71,7 @@ export default function ProductCard({
   lang,
   fallbackDescription,
   onCustomize,
+  clearSticky = false,
   imageSizes = '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw',
 }: ProductCardProps) {
   const { t } = useTranslation();
@@ -87,7 +93,9 @@ export default function ProductCard({
     materialLabels.length > 0
       ? materialLabels.join(' · ')
       : (product.materialName || '').trim() || legacyMaterialCode;
-  const finishLabel = finishLabels.join(' · ');
+  const finishLabel = summarizeFinishLabels(finishLabels);
+  const finishFull = finishLabels.join(' · ');
+  const stickyClear = clearSticky ? 'scroll-mt-below-filter' : '';
   const sku = (product.companyCode || '').trim();
 
   const subtype = (product.subtype || '').trim();
@@ -154,7 +162,7 @@ export default function ProductCard({
 
         <div className="mt-auto flex flex-col gap-3 pt-3.5">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--slate)]">
+            <div className="flex min-w-0 flex-1 items-center gap-x-2 text-xs text-[var(--slate)]">
               {/* 材质链到"按材质筛选"（B12/OP-70；URL 参数是 `?material=<后端材质码>`）。下划线是唯一的
                   可点信号——元信息行里塞不下一个 44px 命中区（WCAG 2.5.8 对行内文本链接有豁免），硬撑会把
                   卡片的节奏撑坏；筛选条上的 chip 是独立控件，那边才用 min-h-11。
@@ -166,18 +174,23 @@ export default function ProductCard({
                   <Link
                     href={productsFilterPath({ material: materialCode })}
                     aria-label={`${t('products.material')}: ${materialLabel}`}
-                    className="relative z-10 text-xs text-[var(--slate)] underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2"
+                    className={`relative z-10 max-w-[45%] shrink-0 truncate text-xs text-[var(--slate)] underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 ${stickyClear}`}
                   >
                     {materialLabel}
                   </Link>
                 ) : (
-                  <span>{materialLabel}</span>
+                  <span className="max-w-[45%] shrink-0 truncate">{materialLabel}</span>
                 ))}
               {/* 表面处理/颜色与 subtype 是次级规格：降到 11px + muted，让型号/材质先被看到。
+                  斜杠墙先收成族名，再用 truncate 卡住剩余宽度，避免顶到「查看详情」。
                   不做筛选链接，避免卡片内出现第二个可聚焦的筛选目的地——
                   焦点流形状由 ProductCard.test.tsx 锁死为"材质链接 → 定制按钮 → 整卡链接"。 */}
-              {finishLabel !== '' && <span className="text-[11px] text-[var(--muted)]">{finishLabel}</span>}
-              {subtype !== '' && <span className="text-[11px] text-[var(--muted)]">{subtype}</span>}
+              {finishLabel !== '' && (
+                <span className="min-w-0 flex-1 truncate text-[11px] text-[var(--muted)]" title={finishFull !== finishLabel ? finishFull : undefined}>
+                  {finishLabel}
+                </span>
+              )}
+              {subtype !== '' && <span className="max-w-[30%] shrink-0 truncate text-[11px] text-[var(--muted)]">{subtype}</span>}
             </div>
             {/* 视觉上是「查看详情」，真实交互由覆盖整卡的 stretched link 提供（见下方）。
                 始终渲染、不用 opacity-0 / group-hover：触屏没有悬停，关键操作不能藏起来。
@@ -196,7 +209,7 @@ export default function ProductCard({
               aria-label={`${t('products.customize')} — ${name}`}
               /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。
                  w-full：竖卡列宽窄，和「查看详情」并排会挤；独占一行且始终可见。 */
-              className="btn-primary relative z-10 w-full"
+              className={`btn-primary relative z-10 w-full ${stickyClear}`}
             >
               {t('products.customize')}
             </button>
@@ -210,7 +223,7 @@ export default function ProductCard({
       <Link
         href={`/products/${product.id}`}
         aria-label={`${t('products.viewDetails')} — ${name}`}
-        className="absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2"
+        className={`absolute inset-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 ${stickyClear}`}
       />
     </article>
   );

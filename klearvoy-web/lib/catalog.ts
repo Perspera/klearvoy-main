@@ -722,6 +722,32 @@ export function productFinishLabels(product: CatalogProduct, lang: string): stri
   return labelList(product.finishes, lang);
 }
 
+/**
+ * 斜杠、顿号、逗号都算分隔：中文表面处理常把一整族工艺写进一个字段
+ * （「灰色/哑灰/喷粉灰/…」），英文译文则已经是族名（Grey、Black）。
+ */
+const FINISH_FAMILY_SPLIT = /[/／、,，;；|]/;
+
+/**
+ * 把表面处理收成可读摘要，不改产品数据。
+ *
+ * 每一条先取分隔符前的族名（灰色/哑灰/… → 灰色），去重后用「 · 」连接。
+ * `max` 是卡片上的上限，超出用省略号，避免和「查看详情」挤在同一行。
+ * 详情参数表可以传更大的 `max`，只拆斜杠墙、不藏掉族名。
+ */
+export function summarizeFinishLabels(labels: readonly string[], max = 3): string {
+  const families: string[] = [];
+  for (const raw of labels) {
+    const family = raw
+      .split(FINISH_FAMILY_SPLIT)
+      .map((part) => part.trim())
+      .find((part) => part !== '');
+    if (family && !families.includes(family)) families.push(family);
+  }
+  if (families.length <= max) return families.join(' · ');
+  return `${families.slice(0, max).join(' · ')}…`;
+}
+
 /** 变体的规格原文（去重、去空白、保序）；供尺寸展示与回归测试用。 */
 export function productVariantSizes(product: CatalogProduct): string[] {
   const out: string[] = [];
@@ -772,7 +798,7 @@ export function productSpecs(
           ? materialLabels.join(' · ')
           : text(product.materialName) || text(product.material),
     },
-    { key: 'finish', label: t('products.finish'), value: finishLabels.join(' · ') },
+    { key: 'finish', label: t('products.finish'), value: summarizeFinishLabels(finishLabels, 8) },
     {
       key: 'installation',
       label: t('productDetail.installation'),

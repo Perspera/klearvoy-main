@@ -20,6 +20,7 @@ import {
   productDescription,
   productDisplayName,
   productFinishLabels,
+  summarizeFinishLabels,
   productImages,
   productMaterialLabels,
   productsFilterPath,
@@ -1394,6 +1395,30 @@ describe('productMaterialLabels / productFinishLabels（多值显示名）', () 
   it('空数组返回空数组（无数据时不产生显示项）', () => {
     expect(productMaterialLabels(p({ materials: [] }), 'zh')).toEqual([]);
     expect(productFinishLabels(p({ finishes: [] }), 'zh')).toEqual([]);
+  });
+});
+
+describe('summarizeFinishLabels（卡片上的表面处理摘要）', () => {
+  it('斜杠墙收成族名，英文短名保持原样', () => {
+    expect(
+      summarizeFinishLabels([
+        '灰色/哑灰/喷粉灰/深灰/浅灰/铁灰/砂灰',
+        '黑色/哑黑/砂黑',
+      ]),
+    ).toBe('灰色 · 黑色');
+    expect(summarizeFinishLabels(['Grey', 'Black'])).toBe('Grey · Black');
+  });
+
+  it('顿号、全角斜杠和重复族名同样收成一条', () => {
+    expect(summarizeFinishLabels(['灰色／哑灰', '灰色、深灰'])).toBe('灰色');
+  });
+
+  it('超过上限时省略，不把整表铺开', () => {
+    expect(summarizeFinishLabels(['Grey', 'Black', 'Gold', 'Bronze'], 3)).toBe('Grey · Black · Gold…');
+  });
+
+  it('空列表是空串', () => {
+    expect(summarizeFinishLabels([])).toBe('');
   });
 });
 

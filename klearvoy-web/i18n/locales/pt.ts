@@ -16,6 +16,7 @@ export default {
     admin: 'Admin',
     welcome: 'Bem-vindo, {{name}}',
     toggleMenu: 'Alternar menu',
+    more: 'Mais',
   },
   auth: {
     showPassword: "Mostrar",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'Navegação estrutural',
   },
   home: {
+    documentTitle: 'Klearvoy | Soluções profissionais de ferragens para móveis',
+    browseSeries: 'Ver a série',
+    browseCategory: 'Ver a categoria',
+    browseProducts: 'Ver produtos',
     seriesCount: '{{total}} modelos',
     heroTitle: 'Fabricado com Qualidade',
     heroSubtitle: 'Soluções premium de ferragens para móveis projetadas para durabilidade e vida moderna',

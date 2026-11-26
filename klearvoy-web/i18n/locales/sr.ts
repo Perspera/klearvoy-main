@@ -16,6 +16,7 @@ export default {
     admin: 'Administracija',
     welcome: 'Dobrodošli, {{name}}',
     toggleMenu: 'Prebaci meni',
+    more: 'Još',
   },
   auth: {
     showPassword: "Прикажи",
@@ -196,6 +197,10 @@ export default {
     breadcrumb: 'Putanja navigacije',
   },
   home: {
+    documentTitle: 'Klearvoy | Profesionalna okov za nameštaj',
+    browseSeries: 'Pregledaj seriju',
+    browseCategory: 'Pregledaj kategoriju',
+    browseProducts: 'Pregledaj proizvode',
     seriesCount: '{{total}} modela',
     heroTitle: 'Stvoreno za kvalitet',
     heroSubtitle: 'Premium hardverska rešenja za nameštaj dizajnirana za trajnost i moderan život',

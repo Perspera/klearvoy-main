@@ -13,9 +13,16 @@ const standalonePaths = ['/admin', '/login', '/register'];
 
 interface ClientLayoutProps {
   children: React.ReactNode;
+  /** 公开案例 / 新闻是否已有条目。缺省 true，单测不探测接口。 */
+  casesPublished?: boolean;
+  newsPublished?: boolean;
 }
 
-export default function ClientLayout({ children }: ClientLayoutProps) {
+export default function ClientLayout({
+  children,
+  casesPublished = true,
+  newsPublished = true,
+}: ClientLayoutProps) {
   const pathname = usePathname();
   const { t } = useTranslation();
   const isStandalone = standalonePaths.some((p) => pathname?.startsWith(p));
@@ -42,7 +49,7 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
           >
             {t('a11y.skipToContent')}
           </a>
-          <Navbar />
+          <Navbar casesPublished={casesPublished} newsPublished={newsPublished} />
         </>
       )}
       {omitOuterMain ? (
@@ -52,7 +59,7 @@ export default function ClientLayout({ children }: ClientLayoutProps) {
           {children}
         </main>
       )}
-      {!isStandalone && <Footer />}
+      {!isStandalone && <Footer casesPublished={casesPublished} newsPublished={newsPublished} />}
       <BackToTop />
       {/* OP-39：Cookie 同意横幅（standalone 页不展示，避免遮住表单/后台操作） */}
       {!isStandalone && <CookieConsent />}

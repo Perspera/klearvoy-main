@@ -164,6 +164,14 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    /* 固定导航盖住锚点、Tab 焦点和 scrollIntoView。只设在滚动口上，
+       不要再给标题加一份同样的 scroll-margin，两者会叠成两倍导航高度。 */
+    scroll-padding-top: var(--nav-height);
+  }
+
+  /* 产品列表还有一条吸顶筛选。导航已经算进 scroll-padding，这里只补筛选条的高度。 */
+  .scroll-mt-below-filter {
+    scroll-margin-top: var(--space-16);
   }
 
   body {
