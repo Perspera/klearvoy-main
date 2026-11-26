@@ -379,6 +379,15 @@
   }
 }
 
+/* 精选主磁贴：只抬起和改边，不放大图。
+   不放进 @layer，也不放进 Tailwind 的 (hover: hover) 媒体查询：
+   组件层改不了 utilities 里的 border-color，媒体查询在无悬停能力的环境里整段不生效。 */
+.showcase-lead:hover {
+  transform: translateY(-4px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
 /* 深色 CTA 带：首页 / 产品列表页共用。色停只用已有 token，不另写字面量。 */
 @layer components {
   .cta-band {

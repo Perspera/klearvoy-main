@@ -95,6 +95,12 @@ describe('ProductShowcase 非对称磁贴', () => {
     expect(links[0]?.parentElement?.className).toContain('lg:row-span-2');
     expect(links[1]?.parentElement?.className).not.toContain('lg:col-span-2');
     expect(screen.getByRole('heading', { level: 3, name: '拉手' })).toBeTruthy();
+    const lead = links[0] as HTMLElement;
+    expect(lead.className).toContain('showcase-lead');
+    expect(lead.className).not.toMatch(/scale-/);
+    const leadImage = screen.getByRole('img', { name: '拉手' });
+    expect(leadImage.className).toContain('object-contain');
+    expect(leadImage.className).not.toMatch(/scale-/);
   });
 
   it('没有实数时静态回退把拉手放在主位', () => {

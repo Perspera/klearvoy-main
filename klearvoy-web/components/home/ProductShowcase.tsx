@@ -115,23 +115,25 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
               href={tile.href}
               className={
                 isLead
-                  ? 'group relative flex h-full min-h-96 min-w-0 flex-col overflow-hidden rounded-2xl transition-shadow duration-300 hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
+                  ? 'showcase-lead group relative flex h-full min-h-96 min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] transition-[border-color,box-shadow,transform] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
                   : 'group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
               }>
               {isLead ? (
                 <>
-                  <Image
-                    src={tile.image}
-                    alt={tile.title}
-                    fill
-                    className="object-cover"
-                    sizes="(min-width: 1024px) 66vw, 100vw"
-                    quality={85}
-                    loading="lazy"
-                    unoptimized={tile.unoptimized}
-                  />
-                  {/* 主磁贴的名称压在画面底部。图再高，拉手和款数也停在这一层，不掉到卡片外。 */}
-                  <div className="relative z-10 mt-auto bg-gradient-to-t from-ink via-ink/88 to-transparent px-6 pb-6 pt-24">
+                  {/* 主图按原比例放进镜框。线条图用 object-cover 会被裁成糊墙纸；hover 也不再放大。 */}
+                  <div className="relative min-h-72 w-full flex-1">
+                    <Image
+                      src={tile.image}
+                      alt={tile.title}
+                      fill
+                      className="object-contain p-8"
+                      sizes="(min-width: 1024px) 66vw, 100vw"
+                      quality={85}
+                      loading="lazy"
+                      unoptimized={tile.unoptimized}
+                    />
+                  </div>
+                  <div className="bg-ink px-6 pb-6 pt-6">
                     <h3 className="line-clamp-2 text-h4 font-semibold text-white">{tile.title}</h3>
                     <p className="mt-2 line-clamp-2 text-body-sm text-zinc-300">{tile.meta}</p>
                     <span className="inline-flex min-h-11 items-center pt-3 font-display text-xs font-semibold text-accent-soft">
