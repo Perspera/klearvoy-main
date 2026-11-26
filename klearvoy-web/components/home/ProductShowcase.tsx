@@ -124,7 +124,7 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
                     src={tile.image}
                     alt={tile.title}
                     fill
-                    className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    className="object-cover"
                     sizes="(min-width: 1024px) 66vw, 100vw"
                     quality={85}
                     loading="lazy"

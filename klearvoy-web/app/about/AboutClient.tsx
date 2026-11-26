@@ -54,24 +54,19 @@ const AboutClient: React.FC = () => {
       </section>
 
       {/* Story + Factory — asymmetric split */}
-      <section className="bg-white py-section">
+      <section id="factory" className="scroll-mt-nav bg-white py-16">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-16 items-start">
-            <motion.div {...fadeIn} data-reveal className="lg:col-span-3 space-y-6">
-              <div className="relative h-80 rounded-2xl overflow-hidden">
-                <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('about.productionImageAlt')} fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 60vw, 100vw" />
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-2">
+            <motion.div {...fadeIn} data-reveal className="grid gap-4">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl">
+                <Image src="/assets/images/products/engineering-solution-scene.png" alt={t('about.productionImageAlt')} fill className="object-cover" loading="lazy" sizes="(min-width: 1024px) 50vw, 100vw" />
               </div>
-              {/* 真实工厂实拍图 production-equipment-reference.png 是 618x1154 的**竖版**。
-                  上一轮它被用在横版盒里（object-cover 会裁掉约八成画面），因此当时换成了横版资产。
-                  现在按你的要求换回这张真实工厂图，但**按它的原生比例给一个竖版盒**：
-                  盒子宽高比 = 618/1154，object-cover 在这种情况下等价于 object-contain（不裁切），
-                  再用 max-w-[300px] 居中限制宽度，避免竖版图把整栏拉得过高。
-                  300px 相对 618px 源图是 0.49 倍缩小，不放大、不发虚。 */}
-              <div className="relative mx-auto w-full max-w-[300px] aspect-[618/1154] rounded-2xl overflow-hidden">
-                <Image src="/assets/images/company/production-equipment-reference.png" alt={t('about.facilityImageAlt')} fill className="object-cover" loading="lazy" sizes="300px" />
+              {/* 工厂实拍是竖版。放进与上图同高的 4:3 镜框里用 contain，避免裁成壁纸，也避免竖图把右栏文字甩在半空。 */}
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[var(--surface)]">
+                <Image src="/assets/images/company/production-equipment-reference.png" alt={t('about.facilityImageAlt')} fill className="object-contain" loading="lazy" sizes="(min-width: 1024px) 50vw, 100vw" />
               </div>
             </motion.div>
-            <motion.div {...fadeIn} transition={{ ...fadeIn.transition, delay: 0.1 }} data-reveal className="lg:col-span-2">
+            <motion.div {...fadeIn} transition={{ ...fadeIn.transition, delay: 0.1 }} data-reveal>
               {/* 这里原先把 factoryTitle 当装饰性 eyebrow、把整句 factoryDescription 当 h2 ——
                   语义上把一句话做成了标题。改为：factoryTitle 是这一栏的 h2，factoryDescription 是导语。 */}
               <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
@@ -87,14 +82,14 @@ const AboutClient: React.FC = () => {
       </section>
 
       {/* Strengths — 2-col zig-zag */}
-      <section className="bg-[var(--surface)] py-section">
+      <section className="scroll-mt-nav bg-[var(--surface)] py-16">
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mb-12">
             <span aria-hidden="true" className="mb-4 block h-[3px] w-9 rounded-full bg-accent" />
             <p className="mb-3 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('home.whyChooseUs')}</p>
             <h2 className="text-h2 text-ink md:text-h2-lg">{t('about.ourStrengths')}</h2>
           </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {strengths.map((s, i) => (
               <motion.div key={s.key} {...fadeIn} transition={{ ...fadeIn.transition, delay: i * 0.08 }} data-reveal className="rounded-2xl border border-[var(--border-soft)] bg-white p-8 transition-shadow duration-300 hover:shadow-[0_12px_32px_-12px_rgba(18,22,26,0.08)]">
                 <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)]">

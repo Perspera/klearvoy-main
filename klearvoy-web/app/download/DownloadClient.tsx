@@ -188,9 +188,9 @@ export default function DownloadClient() {
               {filteredResources.map(item => (
                 <div key={item.id} className="group overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-accent hover:shadow-[var(--shadow-md)]">
                   <div className="flex flex-col sm:flex-row">
-                    {item.thumbnail && (
-                      <div className="sm:w-52 h-48 sm:h-auto shrink-0 relative bg-zinc-50 overflow-hidden">
-                        <Image src={item.thumbnail} alt={t(item.titleKey)} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="208px" quality={85} loading="lazy" />
+                    {item.thumbnail ? (
+                      <div className="relative h-48 w-full shrink-0 overflow-hidden bg-[var(--surface)] sm:h-auto sm:w-52">
+                        <Image src={item.thumbnail} alt={t(item.titleKey)} fill className="object-contain" sizes="208px" quality={85} loading="lazy" />
                         {item.isVideo && (
                           <div className="absolute inset-0 flex items-center justify-center">
                             {/* 播放热区是按钮。div+onClick 不进 Tab，也没有按钮角色。
@@ -204,6 +204,10 @@ export default function DownloadClient() {
                             </button>
                           </div>
                         )}
+                      </div>
+                    ) : (
+                      <div className="flex h-48 w-full shrink-0 items-center justify-center bg-[var(--surface)] px-6 sm:w-52">
+                        <span className="text-center font-display text-h4 font-semibold text-ink">{t(item.titleKey)}</span>
                       </div>
                     )}
                     <div className="flex flex-col justify-center p-5 flex-1 min-w-0">

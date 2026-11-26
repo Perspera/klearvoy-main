@@ -76,7 +76,7 @@ export default {
     namePlaceholder: '您的姓名',
     nameRequired: '请输入姓名',
     email: '邮箱',
-    emailPlaceholder: 'your@email.com',
+    emailPlaceholder: 'name@company.com',
     emailRequired: '请输入邮箱',
     password: '密码',
     passwordPlaceholder: '请输入密码',

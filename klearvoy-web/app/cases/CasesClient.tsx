@@ -75,12 +75,13 @@ export default function CasesClient({
   return (
     <div className="min-h-dvh bg-white">
       {/* Hero */}
-      <section className="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink">
+      <section className="relative flex min-h-[min(280px,48svh)] items-center overflow-hidden bg-ink">
         <div className="absolute inset-0">
-          <Image src="/assets/images/team/global-sales-team.png" alt="" fill className="object-cover opacity-50" preload sizes="100vw" quality={90} />
-          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25" />
+          {/* 与关于我们 / 新闻同一张品质横图。销售团队合影是人物素材，空案例页上会读成世界地图和顾问头像。 */}
+          <Image src="/assets/images/hero/home-banner-bg.png" alt="" fill className="object-cover" preload sizes="100vw" quality={90} />
+          <div className="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/55" />
         </div>
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8 lg:py-hero">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8">
           <span aria-hidden="true" className="mb-5 block h-[3px] w-9 rounded-full bg-accent" />
           <h1 className="text-h1 text-white">{t('cases.title')}</h1>
           <p className="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">{t('cases.heroSubtitle')}</p>
@@ -129,18 +130,18 @@ export default function CasesClient({
       )}
 
       {/* Cases */}
-      <section className="bg-white py-section-list">
+      <section className={hasCases ? 'bg-white py-section-list' : 'bg-white py-16'}>
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="mb-12">
-            <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
-            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
-              {hasCases && (
+          {hasCases && (
+            <div className="mb-12">
+              <span aria-hidden="true" className="mb-3 block h-[3px] w-9 rounded-full bg-accent" />
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">{t('cases.subtitle')}</p>
                 <p className="text-xs tabular-nums text-zinc-500">{t('cases.caseCount', { count: formatCount(totalElements, lang) })}</p>
-              )}
+              </div>
+              <h2 className="text-h2 text-ink md:text-h2-lg">{t('cases.heading')}</h2>
             </div>
-            <h2 className="text-h2 text-ink md:text-h2-lg">{t('cases.heading')}</h2>
-          </div>
+          )}
 
           {/* 加载失败：重试走 `router.refresh()`（重跑服务端组件），不整页重载。 */}
           {fetchError && !hasCases && (
@@ -159,11 +160,13 @@ export default function CasesClient({
 
           {/* 暂无数据（无筛选）：与"该行业无案例"分开表述 */}
           {!fetchError && !hasCases && !hasFilter && (
-            <div className="py-20 text-center">
-              <Document size={64} className="mx-auto mb-4 text-zinc-200" />
-              <h3 className="mb-2 text-lg font-medium text-zinc-700">{t('cases.emptyTitle')}</h3>
-              <p className="mb-6 text-zinc-600">{t('cases.emptyHint')}</p>
-              <Link href="/contact" className="btn-primary">{t('cases.contactUs')}</Link>
+            <div className="mx-auto max-w-xl rounded-2xl border border-[var(--border-soft)] bg-[var(--surface)] px-8 py-10 text-center">
+              <h2 className="mb-3 text-h4 text-ink">{t('cases.emptyTitle')}</h2>
+              <p className="mb-6 text-body-sm leading-relaxed text-[var(--slate)]">{t('cases.emptyHint')}</p>
+              <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+                <Link href="/contact" className="btn-primary">{t('cases.contactUs')}</Link>
+                <Link href="/products" className="btn-secondary">{t('cases.browseProducts')}</Link>
+              </div>
             </div>
           )}
 

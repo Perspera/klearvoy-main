@@ -46,13 +46,20 @@ const Footer: React.FC<FooterProps> = ({ casesPublished = true, newsPublished = 
   const prominentLinks = quickLinks.filter((link) => !link.quiet);
   const quietLinks = quickLinks.filter((link) => link.quiet);
 
+  const productsLabel = t('nav.products');
   const seriesLinks = series.flatMap((item) => {
     const key = seriesKeyFromGroup(item);
     const name = seriesDisplayName(item, lang);
-    if (key === '' || name === '') return [];
+    if (key === '' || name === '' || name === productsLabel) return [];
     return [{ name, href: `/series/${encodeURIComponent(key)}` }];
   }).slice(0, 6);
-  const productLinks = seriesLinks.length > 0 ? seriesLinks : [{ name: t('nav.products'), href: '/products' }];
+  // 系列字典空着时不要只留一条和导航重复的「产品中心」。用已经在用的类目入口。
+  const productLinks = seriesLinks.length > 0 ? seriesLinks : [
+    { name: t('productCategories.handle.title'), href: '/products?category=HANDLE' },
+    { name: t('productCategories.hinge.title'), href: '/products?category=HINGE' },
+    { name: t('productCategories.slide.title'), href: '/products?category=SLIDE' },
+    { name: productsLabel, href: '/products' },
+  ];
 
   return (
     <footer className="bg-ink text-white">
