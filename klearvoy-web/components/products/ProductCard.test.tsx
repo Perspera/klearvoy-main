@@ -177,17 +177,76 @@ describe('ProductCard', () => {
 
     const btn = screen.getByRole('button', { name: /products.customize/ });
     expect(btn.className).toContain('z-10');
-    // 主 CTA 档位：焦点环与 44px 命中区由 .btn-primary 提供
-    expect(btn.className).toContain('btn-primary');
+    // 次按钮：描边，焦点环与 44px 命中区由 .btn-secondary 提供。
+    // 列表一屏十二条，墨色实底会压过型号和品名。
+    expect(btn.className).toContain('btn-secondary');
+    expect(btn.className).not.toContain('btn-primary');
     // 竖卡列宽窄，定制按钮独占一行且始终可见，不能挤在「查看详情」旁边、也不能只在悬停时出现。
     expect(btn.className).toContain('w-full');
     expect(btn.className).not.toMatch(/opacity-0|group-hover:opacity/);
   });
 
-  it('缺图时不渲染破图，走兜底图标', () => {
-    render(<ProductCard product={product({ imagePath: '', images: [] })} lang="en" />);
+  it('缺图时不渲染破图，用型号排印占位', () => {
+    const { container } = render(<ProductCard product={product({ imagePath: '', images: [], companyCode: 'KV-100' })} lang="en" />);
 
     expect(screen.queryByRole('img')).toBeNull();
+    const well = container.querySelector('[class*="aspect-"]') as HTMLElement;
+    expect(well.textContent).toContain('KV-100');
+    expect(well.querySelector('svg')).toBeNull();
+  });
+
+  it('品名等于型号时文本列只写一次', () => {
+    const { container } = render(
+      <ProductCard
+        product={product({
+          companyCode: 'TABLE',
+          imagePath: '',
+          images: [],
+          translations: { en: { name: 'TABLE', reviewStatus: 'reviewed' } },
+        })}
+        lang="en"
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 3 });
+    expect(heading.textContent).toBe('TABLE');
+    // 图区已经用大号型号占位，标题只留给读屏。
+    expect(heading.className).toContain('sr-only');
+    const well = container.querySelector('[class*="aspect-"]') as HTMLElement;
+    expect(well.textContent).toContain('TABLE');
+    expect(well.contains(heading)).toBe(false);
+    const visibleModel = [...well.querySelectorAll('span')].filter((node) => node.textContent === 'TABLE');
+    expect(visibleModel).toHaveLength(1);
+  });
+
+  it('有图且品名等于型号时，标题列只留一条青瓷型号', () => {
+    render(
+      <ProductCard
+        product={product({
+          companyCode: 'TABLE',
+          imagePath: '/assets/images/products/hinge.jpg',
+          images: [],
+          translations: { en: { name: 'table', reviewStatus: 'reviewed' } },
+        })}
+        lang="en"
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 3 });
+    expect(heading.textContent).toBe('table');
+    expect(heading.className).toContain('text-accent');
+    expect(heading.className).not.toContain('sr-only');
+    const column = heading.parentElement as HTMLElement;
+    expect(column.querySelector('p')).toBeNull();
+  });
+
+  it('品名与型号不同时两行都保留', () => {
+    render(<ProductCard product={product({ companyCode: 'KV' })} lang="en" />);
+
+    expect(screen.getByText('KV').className).toContain('text-accent');
+    const heading = screen.getByRole('heading', { level: 3 });
+    expect(heading.textContent).toBe('Soft-close Hinge');
+    expect(heading.className).toContain('text-ink');
   });
 
   /**

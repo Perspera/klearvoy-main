@@ -147,3 +147,53 @@ describe('首页工厂视频画面热区', () => {
     expect(pause).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('首页 Hero 蒙层与工厂视频画幅', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('Hero 蒙层最薄处仍是 ink/88，不再用 to-ink/45 跟着照片变浅', () => {
+    const { container } = render(<HomeClient />);
+    const hero = container.querySelector('section');
+    expect(hero).not.toBeNull();
+    const html = hero?.innerHTML ?? '';
+    expect(html).toContain('from-ink');
+    expect(html).toContain('via-ink/92');
+    expect(html).toContain('to-ink/88');
+    expect(html).toContain('rtl:bg-gradient-to-l');
+    expect(html).not.toContain('to-ink/45');
+    expect(html).not.toContain('opacity-60');
+  });
+
+  it('「查看全部产品」与精选标题同一行，说明在下一行', () => {
+    render(<HomeClient />);
+    const title = screen.getByRole('heading', { level: 2, name: 'home.featuredProducts' });
+    const viewAll = screen.getByRole('link', { name: 'home.viewAll' });
+    expect(viewAll.parentElement).toBe(title.parentElement);
+    const description = screen.getByText('home.featuredProductsDesc');
+    expect(description.parentElement).not.toBe(title.parentElement);
+  });
+
+  it('工厂视频按自身比例居中，不套 16:9 黑盒', () => {
+    const { container } = render(<HomeClient />);
+    const video = container.querySelector('video');
+    expect(video).not.toBeNull();
+    expect(video?.className).not.toContain('aspect-video');
+    expect(container.innerHTML).not.toContain('aspect-video');
+    expect(container.innerHTML).not.toContain('blur-2xl');
+    expect(container.innerHTML).not.toContain('bg-black');
+
+    const frame = video?.parentElement as HTMLElement;
+    expect(frame.className).toContain('rounded-2xl');
+    expect(frame.style.aspectRatio.replace(/\s/g, '')).toBe('9/16');
+    const column = frame.parentElement as HTMLElement;
+    expect(column.className).toContain('mx-auto');
+    // jsdom 会把 9/16 折成 0.5625，两种序列化都表示竖屏窄画幅。
+    expect(column.style.width).toMatch(/9\s*\/\s*16|0\.5625/);
+    expect(column.style.width).toContain('min(70svh, 34rem)');
+
+    const section = video?.closest('section');
+    expect(section?.className).toContain('bg-zinc-950');
+  });
+});

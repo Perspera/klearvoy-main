@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import type { ProductResponse } from '@/lib/api';
-import { productDescription, productDisplayName, productFinishLabels, productImages, productMaterialLabels, productsFilterPath, seriesLabelFromProduct, summarizeFinishLabels } from '@/lib/catalog';
+import { productDescription, productDisplayName, productFinishLabels, productImages, productMaterialLabels, productTitleRepeatsModel, productsFilterPath, seriesLabelFromProduct, summarizeFinishLabels } from '@/lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
 import { Photo } from '@/components/icons';
 
@@ -97,6 +97,9 @@ export default function ProductCard({
   const finishFull = finishLabels.join(' · ');
   const stickyClear = clearSticky ? 'scroll-mt-below-filter' : '';
   const sku = (product.companyCode || '').trim();
+  // 品名就是型号时（例如译文直接回了编码），型号行和标题会各写一遍。只留标题。
+  const nameRepeatsModel = productTitleRepeatsModel(name, sku);
+  const placeholderLabel = sku !== '' ? sku : name;
 
   const subtype = (product.subtype || '').trim();
   // 简介只用调用方文案或已审译文。没有译文时不把材质/工艺再抄进段落——那一行已经在卡片底部。
@@ -120,6 +123,16 @@ export default function ProductCard({
                Next 抓远程图的 7s 超时硬编码、不可配，需等预发受控 A/B 再定，故默认仍跳过。 */
             unoptimized={unoptimizeImage(images[0])}
           />
+        ) : placeholderLabel !== '' ? (
+          // 缺图用型号排印占位，不再只放一枚淡图标。文案给读屏的是下面的标题，这里隐藏避免念两遍。
+          <div className="flex h-full w-full items-center justify-center px-6">
+            <span
+              aria-hidden="true"
+              className="line-clamp-2 max-w-full text-center font-display text-h2 font-semibold uppercase tracking-[0.08em] text-ink"
+            >
+              {placeholderLabel}
+            </span>
+          </div>
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <Photo size={40} className="text-zinc-300" />
@@ -146,13 +159,23 @@ export default function ProductCard({
           注：flex 里 auto margin 会先吸走全部剩余空间，`justify-*` 随之失效——两者同时写
           只会让人以为是 `justify-center` 在生效，故删掉。 */}
       <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
-        {sku !== '' && (
+        {sku !== '' && !nameRepeatsModel && (
           <p className="mb-1.5 font-display text-caption font-semibold uppercase tracking-[0.08em] text-accent tabular-nums">
             {sku}
           </p>
         )}
-        {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。 */}
-        <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">
+        {/* 标题不再是链接：整卡链接（下方 stretched link）负责导航，这里只保留标题语义。
+            品名等于型号时：有图则这一行用青瓷字距单独呈现型号；缺图时型号已在图区排印，
+            标题只留给读屏，避免同一串再出现一遍。 */}
+        <h3
+          className={
+            nameRepeatsModel && images.length === 0
+              ? 'sr-only'
+              : nameRepeatsModel
+                ? 'mb-2 line-clamp-2 font-display text-base font-semibold uppercase tracking-[0.08em] text-accent tabular-nums'
+                : 'mb-2 line-clamp-2 text-base font-semibold text-ink'
+          }
+        >
           {name}
         </h3>
 
@@ -208,8 +231,9 @@ export default function ProductCard({
               onClick={() => onCustomize(product)}
               aria-label={`${t('products.customize')} — ${name}`}
               /* z-10 必须在 stretched link 之上：否则整卡链接会盖住"定制"按钮。
-                 w-full：竖卡列宽窄，和「查看详情」并排会挤；独占一行且始终可见。 */
-              className={`btn-primary relative z-10 w-full ${stickyClear}`}
+                 w-full：竖卡列宽窄，和「查看详情」并排会挤；独占一行且始终可见。
+                 btn-secondary：列表一屏十二条，墨色实底会压过型号和品名。定制是次操作。 */
+              className={`btn-secondary relative z-10 w-full ${stickyClear}`}
             >
               {t('products.customize')}
             </button>

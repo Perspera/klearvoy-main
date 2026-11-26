@@ -6,18 +6,15 @@ import { useTranslation } from 'react-i18next';
 import { motion, useReducedMotion } from 'framer-motion';
 import { seriesDisplayName, type HomeShowcaseGroup } from '../../lib/catalog';
 import { unoptimizeImage } from '@/lib/image-optimization';
-import { productCardGridClassName } from '@/components/products/product-card-grid';
 
 /**
- * 首页「Featured Products」网格。
+ * 首页「精选产品」：非对称磁贴。
  *
- * 数据由服务端 `fetchHomeTiles()` 算好再传进来（首屏 HTML 里就是这些链接，不在
- * `useEffect` 里补）。分组选择见 `homeShowcaseGroups`：2026 导入后多数产品没有
- * `series_id`，按类目链到 `/products?category=<code>`；多数仍有结构系列时链到
- * `/series/<slug>`。
+ * 款数最多的一组做主磁贴（导入数据里是拉手，约百余款；以传入的 count 为准，不写死类目）。
+ * 并列时留在原顺序更靠前的那组（类目 sortOrder）。没有实数时，静态回退把「拉手」放主位。
+ * 其余磁贴保持原顺序，补到恒为 6 张。
  *
- * 后端不可用或不足 6 张时，用静态营销分类补足；卡片数量**恒为 6**。
- * 静态回退只指向 /products，不带假的筛选参数。
+ * 数据由服务端 `fetchHomeTiles()` 算好再传进来。分组选择见 `homeShowcaseGroups`。
  */
 
 const TILE_COUNT = 6;
@@ -32,7 +29,10 @@ const STATIC_TILES = [
   { id: 'slide', image: '/assets/images/products/engineering-solution-scene.png' },
 ];
 
+const HANDLE_FALLBACK_ID = 'handle';
+
 interface Tile {
+  id: string;
   image: string;
   href: string;
   title: string;
@@ -40,12 +40,34 @@ interface Tile {
   unoptimized: boolean;
 }
 
+/**
+ * 主磁贴下标：count 严格更大才替换，所以并列时保留更靠前的一组。
+ * 全是 0（或空）返回 -1，调用方改走静态主位。
+ */
+export function showcaseLeadIndex(counts: readonly number[]): number {
+  let lead = -1;
+  let best = 0;
+  for (let i = 0; i < counts.length; i += 1) {
+    const count = counts[i] ?? 0;
+    if (count > best) {
+      best = count;
+      lead = i;
+    }
+  }
+  return lead;
+}
+
 export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcaseGroup[] }) {
   const { t, i18n } = useTranslation();
   const reduceMotion = useReducedMotion();
   const lang = i18n.language;
 
-  const seriesTiles: Tile[] = groups.slice(0, TILE_COUNT).map((group) => ({
+  const lead = showcaseLeadIndex(groups.map((group) => group.count));
+  const ordered =
+    lead < 0 ? groups : [groups[lead]!, ...groups.filter((_, index) => index !== lead)];
+
+  const seriesTiles: Tile[] = ordered.slice(0, TILE_COUNT).map((group) => ({
+    id: group.key,
     image: group.image || '/assets/images/products/wardrobe-handle-butterfly.png',
     href: group.href,
     title: seriesDisplayName(group, lang) || group.key,
@@ -54,6 +76,7 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
   }));
 
   const fillerTiles: Tile[] = STATIC_TILES.slice(0, Math.max(0, TILE_COUNT - seriesTiles.length)).map((tile) => ({
+    id: tile.id,
     image: tile.image,
     href: '/products',
     title: t(`productCategories.${tile.id}.title`),
@@ -62,47 +85,87 @@ export default function ProductShowcase({ groups = [] }: { groups?: HomeShowcase
   }));
 
   const tiles = [...seriesTiles, ...fillerTiles];
+  const arranged = (() => {
+    if (seriesTiles.length > 0) return tiles;
+    const handleAt = tiles.findIndex((tile) => tile.id === HANDLE_FALLBACK_ID);
+    if (handleAt <= 0) return tiles;
+    const handle = tiles[handleAt]!;
+    return [handle, ...tiles.filter((_, index) => index !== handleAt)];
+  })();
 
   return (
-    <div className={productCardGridClassName}>
-      {tiles.map((tile, i) => (
-        <motion.div
-          key={i}
-          data-reveal
-          className="h-full"
-          initial={reduceMotion ? false : { opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-40px' }}
-          transition={reduceMotion ? { duration: 0 } : { delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
-          <Link
-            href={tile.href}
-            className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2">
-            <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[var(--surface)]">
-              <Image
-                src={tile.image}
-                alt={tile.title}
-                fill
-                className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                quality={85}
-                loading="lazy"
-                unoptimized={tile.unoptimized}
-              />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
-              <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">{tile.title}</h3>
-              <p className="line-clamp-2 text-[13px] leading-relaxed text-[var(--muted)]">{tile.meta}</p>
-              <span className="mt-auto inline-flex min-h-11 items-center pt-3.5 font-display text-xs font-semibold text-accent-deep">
-                {tile.href.startsWith('/series/')
-                  ? t('home.browseSeries')
-                  : tile.href.includes('category=')
-                    ? t('home.browseCategory')
-                    : t('home.browseProducts')}
-              </span>
-            </div>
-          </Link>
-        </motion.div>
-      ))}
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {arranged.map((tile, i) => {
+        const isLead = i === 0;
+        const cta = tile.href.startsWith('/series/')
+          ? t('home.browseSeries')
+          : tile.href.includes('category=')
+            ? t('home.browseCategory')
+            : t('home.browseProducts');
+        return (
+          <motion.div
+            key={`${tile.id}-${i}`}
+            data-reveal
+            className={isLead ? 'h-full sm:col-span-2 lg:col-span-2 lg:row-span-2' : 'h-full'}
+            initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: '-40px' }}
+            transition={reduceMotion ? { duration: 0 } : { delay: i * 0.06, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}>
+            <Link
+              href={tile.href}
+              className={
+                isLead
+                  ? 'group relative flex h-full min-h-96 min-w-0 flex-col overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
+                  : 'group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-white transition-[border-color,box-shadow] duration-300 hover:border-[var(--border)] hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2'
+              }>
+              {isLead ? (
+                <>
+                  <Image
+                    src={tile.image}
+                    alt={tile.title}
+                    fill
+                    className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                    sizes="(min-width: 1024px) 66vw, 100vw"
+                    quality={85}
+                    loading="lazy"
+                    unoptimized={tile.unoptimized}
+                  />
+                  {/* 主磁贴的名称压在画面底部。图再高，拉手和款数也停在这一层，不掉到卡片外。 */}
+                  <div className="relative z-10 mt-auto bg-gradient-to-t from-ink via-ink/88 to-transparent px-6 pb-6 pt-24">
+                    <h3 className="line-clamp-2 text-h4 font-semibold text-white">{tile.title}</h3>
+                    <p className="mt-2 line-clamp-2 text-body-sm text-zinc-300">{tile.meta}</p>
+                    <span className="inline-flex min-h-11 items-center pt-3 font-display text-xs font-semibold text-accent-soft">
+                      {cta}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-[var(--surface)]">
+                    <Image
+                      src={tile.image}
+                      alt={tile.title}
+                      fill
+                      className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                      quality={85}
+                      loading="lazy"
+                      unoptimized={tile.unoptimized}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col px-4 pb-5 pt-4">
+                    <h3 className="mb-2 line-clamp-2 text-base font-semibold text-ink">{tile.title}</h3>
+                    <p className="line-clamp-2 text-[13px] leading-relaxed text-[var(--muted)]">{tile.meta}</p>
+                    <span className="mt-auto inline-flex min-h-11 items-center pt-3.5 font-display text-xs font-semibold text-accent-deep">
+                      {cta}
+                    </span>
+                  </div>
+                </>
+              )}
+            </Link>
+          </motion.div>
+        );
+      })}
     </div>
   );
 }

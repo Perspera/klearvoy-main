@@ -652,6 +652,18 @@ export function productDisplayName(product: CatalogProduct, lang: string): strin
 }
 
 /**
+ * 品名与型号是同一串时，卡片只写一次。
+ *
+ * 弱译名（「TABLE」对「桌」）是内容问题，这里不改产品数据。只处理两行会逐字重复的情况：
+ * 忽略首尾空白和大小写（型号常全大写，译文可能是同码的另一种写法）。
+ */
+export function productTitleRepeatsModel(name: string, model: string): boolean {
+  const left = name.trim().toLowerCase();
+  const right = model.trim().toLowerCase();
+  return left !== '' && left === right;
+}
+
+/**
  * 按语言取产品**描述**，走与 `productDisplayName` 同一套回退链；
  * **没有任何语言的描述则返回空串**。
  *

@@ -19,6 +19,7 @@ import {
   productCategoryLabel,
   productDescription,
   productDisplayName,
+  productTitleRepeatsModel,
   productFinishLabels,
   summarizeFinishLabels,
   productImages,
@@ -1064,6 +1065,21 @@ describe('productDisplayName（取名回退链）', () => {
       },
     });
     expect(productDisplayName(product, 'zh')).toBe('Hinge');
+  });
+});
+
+describe('productTitleRepeatsModel（品名与型号相同则不写两遍）', () => {
+  it('忽略首尾空白和大小写', () => {
+    expect(productTitleRepeatsModel('TABLE', 'TABLE')).toBe(true);
+    expect(productTitleRepeatsModel(' table ', 'TABLE')).toBe(true);
+    expect(productTitleRepeatsModel('Kv-100', 'KV-100')).toBe(true);
+  });
+
+  it('品名只是弱译名、与型号不同，不算重复', () => {
+    expect(productTitleRepeatsModel('桌', 'TABLE')).toBe(false);
+    expect(productTitleRepeatsModel('阻尼铰链', 'KV')).toBe(false);
+    expect(productTitleRepeatsModel('', 'KV')).toBe(false);
+    expect(productTitleRepeatsModel('KV', '')).toBe(false);
   });
 });
 
