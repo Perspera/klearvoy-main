@@ -12,6 +12,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import ProductShowcase from '../components/home/ProductShowcase';
 import CtaBand from '../components/layout/CtaBand';
 import type { HomeShowcaseGroup } from '@/lib/catalog';
+import { FACTORY_VIDEOS } from '@/lib/media';
 import { ArrowRight } from '@/components/icons';
 
 /**
@@ -24,9 +25,9 @@ import { ArrowRight } from '@/components/icons';
  * 源与产物不一致时 `lib/video-captions.test.ts` 会红。
  */
 const videoList = [
-  { key: 'factoryOverview', src: '/assets/videos/factory-overview.mp4', captions: 'factory-overview' },
-  { key: 'productionLine', src: '/assets/videos/factory-production-line.mp4', captions: 'factory-production-line' },
-  { key: 'factoryShowcase', src: '/assets/videos/factory-showcase-20260422.mp4', captions: 'factory-showcase' },
+  { key: 'factoryOverview', src: FACTORY_VIDEOS.overview, captions: 'factory-overview' },
+  { key: 'productionLine', src: FACTORY_VIDEOS.productionLine, captions: 'factory-production-line' },
+  { key: 'factoryShowcase', src: FACTORY_VIDEOS.showcase, captions: 'factory-showcase' },
 ];
 
 /**

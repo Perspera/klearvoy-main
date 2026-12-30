@@ -30,15 +30,13 @@ const DEFAULT_MAX_KB = 2048;
 
 /**
  * 已知并接受的例外：**已经入仓**的历史素材文件。它们由业务决定必须随仓库分发
- * （产品视频/目录册/大图，前端 public/ 下直接引用），不是误提交。
+ * （产品大图，前端 public/ 下直接引用），不是误提交。
  * 这份名单是显式的：新增豁免必须改这里，从而在 review 里可见。
+ *
+ * 2026-12-30：3 个工厂视频（55 MB）与 2 份产品目录册（7 MB）已移出版本库、改走 OSS
+ * （`klearvoy-web/lib/media.ts`）。媒体类资产不再进这份名单 —— 它们是仓库存量体积的主要来源。
  */
 const ALLOWLIST = [
-  'klearvoy-web/public/assets/videos/factory-overview.mp4',
-  'klearvoy-web/public/assets/videos/factory-showcase-20260422.mp4',
-  'klearvoy-web/public/assets/videos/factory-production-line.mp4',
-  'klearvoy-web/public/assets/catalogs/closet-accessories.pdf',
-  'klearvoy-web/public/assets/catalogs/new-klearvoy-catalog-2026.pdf',
   'klearvoy-web/public/assets/images/products/premium-board-materials.png',
   'klearvoy-web/public/assets/images/hero/office-logo.png',
 ];

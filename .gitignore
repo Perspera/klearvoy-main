@@ -143,3 +143,9 @@ graphify-out/
 graphflow-out/
 .graphflow/
 .graphflow-cache/
+
+# 大体积媒体只上 OSS，不再入仓（2026-12-30 迁出，前端统一引用 klearvoy-web/lib/media.ts）。
+# ⚠️ 只钉扩展名，别写成 `videos/` 整目录 —— 该目录下还有随仓库分发的字幕（captions/*.vtt），
+#    它们是小文本且被 lib/video-captions.test.ts 逐字节校验，必须留在索引里。
+klearvoy-web/public/assets/videos/*.mp4
+klearvoy-web/public/assets/catalogs/*.pdf

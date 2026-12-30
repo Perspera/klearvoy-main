@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { apiClient } from '@/lib/api';
 import { seriesDisplayName, seriesKeyFromGroup, type SeriesItem } from '@/lib/catalog';
 import { DOWNLOAD_CATEGORIES, downloadFilterPath, parseDownloadQuery, type DownloadCategoryFilter, type ResourceCategory } from '@/lib/download-query';
+import { CATALOG_PDFS, FACTORY_VIDEOS } from '@/lib/media';
 import { useFocusTrap } from '@/lib/useFocusTrap';
 import EmailCaptureModal from '@/components/EmailCaptureModal';
 import CtaBand from '@/components/layout/CtaBand';
@@ -16,14 +17,14 @@ import { ArrowRight, DocumentDuplicate, Download, MagnifyingGlass, XMark } from 
 interface DownloadItem { id: string; category: ResourceCategory; titleKey: string; descKey: string; fileUrl?: string; fileSize?: string; fileFormat?: string; isVideo?: boolean; thumbnail?: string; }
 
 const resources: DownloadItem[] = [
-  { id: 'catalog-2026', category: 'catalog', titleKey: 'download.catalog1.name', descKey: 'download.catalog1.desc', fileUrl: '/assets/catalogs/new-klearvoy-catalog-2026.pdf', fileSize: '3.5 MB', fileFormat: 'PDF', thumbnail: '/assets/images/products/engineering-solution-scene.png' },
-  { id: 'closet-catalog', category: 'catalog', titleKey: 'download.catalog2.name', descKey: 'download.catalog2.desc', fileUrl: '/assets/catalogs/closet-accessories.pdf', fileSize: '3.8 MB', fileFormat: 'PDF', thumbnail: '/assets/images/products/wardrobe-handle-butterfly.png' },
+  { id: 'catalog-2026', category: 'catalog', titleKey: 'download.catalog1.name', descKey: 'download.catalog1.desc', fileUrl: CATALOG_PDFS.catalog2026, fileSize: '3.5 MB', fileFormat: 'PDF', thumbnail: '/assets/images/products/engineering-solution-scene.png' },
+  { id: 'closet-catalog', category: 'catalog', titleKey: 'download.catalog2.name', descKey: 'download.catalog2.desc', fileUrl: CATALOG_PDFS.closetAccessories, fileSize: '3.8 MB', fileFormat: 'PDF', thumbnail: '/assets/images/products/wardrobe-handle-butterfly.png' },
   { id: 'factory-overview', category: 'video', titleKey: 'download.videos.factoryOverview', descKey: 'download.videos.factoryOverviewDesc', isVideo: true, thumbnail: '/assets/images/company/production-equipment-reference.png' },
   { id: 'production-line', category: 'video', titleKey: 'download.videos.productionLine', descKey: 'download.videos.productionLineDesc', isVideo: true, thumbnail: '/assets/images/hero/home-banner-bg.png' },
   { id: 'factory-showcase', category: 'video', titleKey: 'download.videos.factoryShowcase', descKey: 'download.videos.factoryShowcaseDesc', isVideo: true, thumbnail: '/assets/images/team/global-sales-team.png' },
 ];
 
-const videoFiles: Record<string, string> = { 'factory-overview': '/assets/videos/factory-overview.mp4', 'production-line': '/assets/videos/factory-production-line.mp4', 'factory-showcase': '/assets/videos/factory-showcase-20260422.mp4' };
+const videoFiles: Record<string, string> = { 'factory-overview': FACTORY_VIDEOS.overview, 'production-line': FACTORY_VIDEOS.productionLine, 'factory-showcase': FACTORY_VIDEOS.showcase };
 
 /**
  * 取预览视频地址；没有对应文件时返回 `null`。
