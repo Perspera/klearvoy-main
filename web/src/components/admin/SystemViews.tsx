@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminFetch } from './adminApi';
+import {
+  adminFetch,
+  LOG_ACTION_LABELS,
+  LOG_TARGET_LABELS,
+  SETTING_GROUP_LABELS,
+  SETTING_KEY_META,
+} from './adminApi';
 
 interface Props {
   onToast: (msg: string, isErr?: boolean) => void;
@@ -85,7 +91,7 @@ export function DictView({ onToast }: Props) {
         </div>
 
         <table class="admin-table">
-          <thead><tr><th>代码 / Slug</th><th>中文</th><th>英文</th><th>排序</th><th>操作</th></tr></thead>
+          <thead><tr><th>编码 / 路径标识</th><th>中文</th><th>英文</th><th>排序</th><th>操作</th></tr></thead>
           <tbody>
             {items.map((it) => (
               <tr key={it.id}>
@@ -109,7 +115,7 @@ export function DictView({ onToast }: Props) {
               <button type="button" class="admin-btn-ghost" onClick={() => setEditing(null)}>关闭</button>
             </div>
             <div class="admin-drawer-body" style="display:grid;gap:10px">
-              <label style="font-size:12px">{tab === 'series' ? 'Slug' : 'Code'}
+              <label style="font-size:12px">{tab === 'series' ? '路径标识' : '编码'}
                 <input
                   class="admin-input mt-1"
                   value={tab === 'series' ? editing.slug || '' : editing.code || ''}
@@ -175,7 +181,7 @@ export function LogsView({ onToast }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">操作日志</h1>
-          <p class="admin-top-meta">全局写操作自动审计，超 12 个月日志由 Cron 归档至 OSS</p>
+          <p class="admin-top-meta">全局写操作自动审计，超 12 个月日志由定时任务归档至对象存储</p>
         </div>
       </div>
 
@@ -183,14 +189,14 @@ export function LogsView({ onToast }: Props) {
         <div class="admin-toolbar">
           <select class="admin-select" style="width:150px" value={action} onChange={(e) => setAction((e.target as HTMLSelectElement).value)}>
             <option value="">全部动作</option>
-            <option value="CREATE">CREATE</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
-            <option value="RESTORE">RESTORE</option>
-            <option value="PURGE">PURGE</option>
-            <option value="LOGIN">LOGIN</option>
-            <option value="TRANSLATE">TRANSLATE</option>
-            <option value="EXPORT">EXPORT</option>
+            <option value="CREATE">新增</option>
+            <option value="UPDATE">更新</option>
+            <option value="DELETE">删除</option>
+            <option value="RESTORE">恢复</option>
+            <option value="PURGE">彻底清理</option>
+            <option value="LOGIN">登录</option>
+            <option value="TRANSLATE">智能翻译</option>
+            <option value="EXPORT">导出</option>
           </select>
         </div>
         <table class="admin-table">
@@ -199,9 +205,9 @@ export function LogsView({ onToast }: Props) {
             {items.map((l) => (
               <tr key={l.id}>
                 <td style="font-size:12px;color:var(--muted);white-space:nowrap">{(l.created || '').slice(0, 19)}</td>
-                <td>{l.operator_name || 'system'}</td>
-                <td><span class="admin-pill accent">{l.action}</span></td>
-                <td><code>{l.target_type}</code> · {l.target_name}</td>
+                <td>{l.operator_name === 'system' ? '系统' : (l.operator_name || '系统')}</td>
+                <td><span class="admin-pill accent">{LOG_ACTION_LABELS[l.action] || l.action}</span></td>
+                <td>{LOG_TARGET_LABELS[l.target_type] || l.target_type} · {l.target_name}</td>
                 <td style="font-size:12px;color:var(--slate)">{l.detail}</td>
               </tr>
             ))}
@@ -293,7 +299,7 @@ export function SettingsView({ onToast }: Props) {
           admin_recipients: mail.admin_recipients,
         }),
       });
-      onToast('SMTP 与审核通知配置已保存');
+      onToast('发信与审核通知配置已保存');
       load();
     } catch (e: any) {
       onToast(e.message, true);
@@ -340,7 +346,7 @@ export function SettingsView({ onToast }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">系统设置</h1>
-          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（保留 *** 保存不会覆盖原值）；一键发布需配置 Fine-Grained PAT（Actions: Read and write）</p>
+          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（保留 *** 保存不会覆盖原值）；配置发布令牌后可一键触发前台静态站构建</p>
         </div>
         <button type="button" class="admin-btn-primary" disabled={saving} onClick={save}>
           {saving ? '保存中...' : '保存全部设置'}
@@ -350,7 +356,7 @@ export function SettingsView({ onToast }: Props) {
       <div class="admin-paper" style="margin-bottom:16px">
         <div class="admin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <strong>SMTP 发信与审核通知配置</strong>
+            <strong>邮件发信与审核通知配置</strong>
             <span class="admin-pill">待发 {outbox.pending}</span>
             <span class="admin-pill accent">已发 {outbox.sent}</span>
             <span class="admin-pill" style={outbox.failed > 0 ? 'color:#b42318;border-color:#fecdca;background:#fef3f2' : undefined}>失败 {outbox.failed}</span>
@@ -363,20 +369,20 @@ export function SettingsView({ onToast }: Props) {
           <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:13px">
             <label style="display:flex;align-items:center;gap:6px">
               <input type="checkbox" checked={mail.smtp_enabled} onChange={(e) => setMail({ ...mail, smtp_enabled: (e.target as HTMLInputElement).checked })} />
-              启用 PocketBase SMTP 发信
+              启用邮件发信服务
             </label>
             <label style="display:flex;align-items:center;gap:6px">
               <input type="checkbox" checked={mail.mail_enabled} onChange={(e) => setMail({ ...mail, mail_enabled: (e.target as HTMLInputElement).checked })} />
-              启用注册审核邮件队列（MAIL_ENABLED）
+              启用注册审核邮件队列
             </label>
             <label style="display:flex;align-items:center;gap:6px">
               <input type="checkbox" checked={mail.tls} onChange={(e) => setMail({ ...mail, tls: (e.target as HTMLInputElement).checked })} />
-              启用 TLS 加密（常用 465 / 587）
+              启用加密传输（常用端口 465 / 587）
             </label>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
             <label style="display:grid;gap:4px;font-size:13px">
-              <span>SMTP 主机</span>
+              <span>发信服务器主机</span>
               <input class="admin-input" placeholder="如 smtp.exmail.qq.com" value={mail.host} onInput={(e) => setMail({ ...mail, host: (e.target as HTMLInputElement).value })} />
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
@@ -384,11 +390,11 @@ export function SettingsView({ onToast }: Props) {
               <input class="admin-input" type="number" value={mail.port} onInput={(e) => setMail({ ...mail, port: Number((e.target as HTMLInputElement).value) || 587 })} />
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
-              <span>SMTP 用户名</span>
+              <span>发信账号</span>
               <input class="admin-input" value={mail.username} onInput={(e) => setMail({ ...mail, username: (e.target as HTMLInputElement).value })} />
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
-              <span>SMTP 密码 / 授权码</span>
+              <span>密码 / 授权码</span>
               <input class="admin-input" type="password" placeholder={mail.has_password ? '留 *** 保留原密码' : '输入密码或授权码'} value={mail.password} onInput={(e) => setMail({ ...mail, password: (e.target as HTMLInputElement).value, clear_password: false })} />
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
@@ -421,20 +427,25 @@ export function SettingsView({ onToast }: Props) {
 
       {Object.entries(groups).map(([group, list]) => (
         <div key={group} class="admin-paper">
-          <div class="admin-toolbar"><strong>{group}</strong></div>
+          <div class="admin-toolbar"><strong>{SETTING_GROUP_LABELS[group] || group}</strong></div>
           <div class="admin-paper-pad" style="display:grid;gap:12px">
-            {list.map((item) => (
-              <label key={item.key} style="display:grid;gap:4px;font-size:13px">
-                <span><strong>{item.label || item.key}</strong> <code style="font-size:11px;color:var(--muted)">{item.key}</code></span>
-                <input
-                  class="admin-input"
-                  type={item.is_secret ? 'password' : 'text'}
-                  value={draft[item.key] ?? ''}
-                  onInput={(e) => setDraft({ ...draft, [item.key]: (e.target as HTMLInputElement).value })}
-                />
-                {item.description && <span style="font-size:11px;color:var(--muted)">{item.description}</span>}
-              </label>
-            ))}
+            {list.map((item) => {
+              const meta = SETTING_KEY_META[item.key];
+              const label = meta?.label || item.label || item.key;
+              const desc = meta?.desc || item.description;
+              return (
+                <label key={item.key} title={item.key} style="display:grid;gap:4px;font-size:13px">
+                  <span><strong>{label}</strong></span>
+                  <input
+                    class="admin-input"
+                    type={item.is_secret ? 'password' : 'text'}
+                    value={draft[item.key] ?? ''}
+                    onInput={(e) => setDraft({ ...draft, [item.key]: (e.target as HTMLInputElement).value })}
+                  />
+                  {desc && <span style="font-size:11px;color:var(--muted)">{desc}</span>}
+                </label>
+              );
+            })}
           </div>
         </div>
       ))}

@@ -8,7 +8,7 @@ import '../../styles/admin.css';
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex,nofollow" />
     <link rel="icon" href="/favicon.ico" />
-    <title>登录 — 青砚 · Klearvoy 工作台</title>
+    <title>登录 — 青砚管理工作台</title>
   </head>
   <body class="admin-dark flex min-h-dvh items-center justify-center p-6">
     <main class="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-white p-7 shadow-[var(--shadow-md)]">
@@ -16,14 +16,14 @@ import '../../styles/admin.css';
         <div class="admin-mark" aria-hidden="true"></div>
         <div>
           <h1 class="m-0 text-base font-bold text-[var(--ink)]">青砚</h1>
-          <p class="m-0 text-xs text-[var(--muted)]">Klearvoy 管理工作台</p>
+          <p class="m-0 text-xs text-[var(--muted)]">企业管理工作台</p>
         </div>
       </div>
 
       <form id="admin-login-form" class="space-y-4">
         <label class="block text-xs font-medium text-[var(--slate)]">
           管理员邮箱
-          <input id="email" type="email" required autocomplete="username" class="admin-input mt-1.5" placeholder="admin@klearvoy.com" />
+          <input id="email" type="email" required autocomplete="username" class="admin-input mt-1.5" placeholder="请输入管理员邮箱" />
         </label>
         <label class="block text-xs font-medium text-[var(--slate)]">
           密码
@@ -35,7 +35,7 @@ import '../../styles/admin.css';
 
       <div class="mt-5 flex items-center justify-between border-t border-[var(--border-soft)] pt-4 text-xs text-[var(--muted)]">
         <a href="/zh/" class="hover:text-[var(--accent-deep)]">← 返回前台</a>
-        <a href="/_/" class="hover:text-[var(--accent-deep)]">PocketBase 底层</a>
+        <a href="/_/" class="hover:text-[var(--accent-deep)]">底层数据库管理</a>
       </div>
     </main>
 
@@ -60,7 +60,14 @@ import '../../styles/admin.css';
           });
           const json = await res.json().catch(() => ({}));
           if (!res.ok || !json.success) {
-            throw new Error((json.error && json.error.message) || '邮箱或密码错误');
+            const code = (json.error && json.error.code) || '';
+            const msg = (json.error && json.error.message) || '';
+            const errMap = {
+              INVALID_CREDENTIALS: '邮箱或密码错误',
+              ACCOUNT_DISABLED: '账号待审核或已禁用，请联系管理员',
+              VALIDATION_ERROR: '请输入有效的邮箱和密码',
+            };
+            throw new Error(/[\u4e00-\u9fff]/.test(msg) ? msg : (errMap[code] || '邮箱或密码错误'));
           }
           if (!json.data || !json.data.user || json.data.user.role !== 'ADMIN') {
             throw new Error('该账号不是管理员，无法进入后台工作台');

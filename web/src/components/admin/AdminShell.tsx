@@ -97,7 +97,7 @@ export default function AdminShell({
         <div class="admin-mark" aria-hidden="true"></div>
         <div>
           <p class="admin-brand">青砚</p>
-          <p class="admin-brand-sub">Klearvoy 工作台</p>
+          <p class="admin-brand-sub">企业管理工作台</p>
         </div>
       </div>
 
@@ -151,7 +151,7 @@ export default function AdminShell({
         </button>
         <div style="display:flex;justify-content:space-between;padding:0 6px;font-size:11px;color:var(--muted)">
           <a href="/zh/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">前台预览</a>
-          <a href="/_/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">PocketBase 底层</a>
+          <a href="/_/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">底层数据库管理</a>
         </div>
       </div>
 
@@ -182,7 +182,7 @@ export default function AdminShell({
       <div class="admin-shell-main">
         <header class="admin-topbar">
           <button type="button" class="admin-btn-ghost" onClick={() => setDrawerOpen(true)}>☰</button>
-          <strong style="font-size:14px">青砚 · Klearvoy 工作台</strong>
+          <strong style="font-size:14px">青砚 · 企业管理工作台</strong>
         </header>
         <main style="flex:1;min-width:0">{children}</main>
       </div>
@@ -198,7 +198,7 @@ export default function AdminShell({
                 onInput={(e) => setCmdQuery((e.target as HTMLInputElement).value)}
                 placeholder="输入模块名称跳转（如 产品 / 翻译 / 设置）..."
               />
-              <span class="admin-kbd">ESC</span>
+              <span class="admin-kbd">关闭</span>
             </div>
             <div class="admin-cmd-results">
               {filteredCmd.map((item) => (

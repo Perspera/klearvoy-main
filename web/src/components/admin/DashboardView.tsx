@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminFetch, formatBytes, LANGS } from './adminApi';
+import { adminFetch, formatBytes, LANGS, LANG_NAMES } from './adminApi';
 import type { AdminTab } from './AdminShell';
 
 interface Props {
@@ -45,11 +45,11 @@ export default function DashboardView({ onNavigate, onToast, onPublish, publishi
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">工作台总览</h1>
-          <p class="admin-top-meta">PocketBase 单二进制引擎 · 10 语言静态站数据状态</p>
+          <p class="admin-top-meta">轻量化单文件数据引擎 · 10 语言静态站状态</p>
         </div>
         <div class="admin-top-actions">
-          <a href="/api/klearvoy/admin/export/products" class="admin-btn-ghost">导出产品 CSV</a>
-          <a href="/api/klearvoy/admin/export/contacts" class="admin-btn-ghost">导出询盘 CSV</a>
+          <a href="/api/klearvoy/admin/export/products" class="admin-btn-ghost">导出产品表格</a>
+          <a href="/api/klearvoy/admin/export/contacts" class="admin-btn-ghost">导出询盘表格</a>
           <button type="button" class="admin-btn-primary" disabled={publishing} onClick={onPublish}>
             {publishing ? '发布中...' : '一键发布前台'}
           </button>
@@ -78,7 +78,7 @@ export default function DashboardView({ onNavigate, onToast, onPublish, publishi
             return (
               <div key={l} style="border:1px solid var(--border-soft);border-radius:10px;padding:10px 12px;background:#F8FBFA">
                 <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600">
-                  <span>{l.toUpperCase()}</span>
+                  <span>{LANG_NAMES[l] || l}</span>
                   <span style="color:var(--accent-deep)">{pct}%</span>
                 </div>
                 <div style="height:6px;background:#E1EAE5;border-radius:99px;overflow:hidden;margin:6px 0">
@@ -97,11 +97,11 @@ export default function DashboardView({ onNavigate, onToast, onPublish, publishi
         <div class="admin-paper">
           <div class="admin-toolbar"><strong>系统运行状态</strong></div>
           <div class="admin-paper-pad" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;font-size:13px">
-            <div><span style="color:var(--muted)">SQLite 库大小：</span><strong>{formatBytes(health.db_size_bytes)}</strong></div>
-            <div><span style="color:var(--muted)">WAL 日志：</span><strong>{formatBytes(health.wal_size_bytes)}</strong></div>
-            <div><span style="color:var(--muted)">OSS S3 存储：</span><span class={`admin-pill ${health.s3_configured ? 'ok' : 'warn'}`}>{health.s3_configured ? '已启用' : '未配置'}</span></div>
-            <div><span style="color:var(--muted)">AI 机翻：</span><span class={`admin-pill ${health.translation_enabled ? 'ok' : 'neutral'}`}>{health.translation_enabled ? health.translation_model : '已关闭'}</span></div>
-            <div><span style="color:var(--muted)">SMTP 邮件：</span><span class={`admin-pill ${health.smtp_configured && health.mail_enabled ? 'ok' : 'neutral'}`}>{health.smtp_configured && health.mail_enabled ? '已启用' : '未开启'}</span></div>
+            <div><span style="color:var(--muted)">数据库体积：</span><strong>{formatBytes(health.db_size_bytes)}</strong></div>
+            <div><span style="color:var(--muted)">运行日志体积：</span><strong>{formatBytes(health.wal_size_bytes)}</strong></div>
+            <div><span style="color:var(--muted)">对象存储：</span><span class={`admin-pill ${health.s3_configured ? 'ok' : 'warn'}`}>{health.s3_configured ? '已启用' : '未配置'}</span></div>
+            <div><span style="color:var(--muted)">智能翻译：</span><span class={`admin-pill ${health.translation_enabled ? 'ok' : 'neutral'}`}>{health.translation_enabled ? health.translation_model : '已关闭'}</span></div>
+            <div><span style="color:var(--muted)">邮件服务：</span><span class={`admin-pill ${health.smtp_configured && health.mail_enabled ? 'ok' : 'neutral'}`}>{health.smtp_configured && health.mail_enabled ? '已启用' : '未开启'}</span></div>
             <div><span style="color:var(--muted)">待发 / 失败邮件：</span><strong>{health.email_pending} / {health.email_failed}</strong></div>
           </div>
         </div>

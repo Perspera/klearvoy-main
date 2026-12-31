@@ -30,11 +30,18 @@
   --admin-sidebar-border: #E3EBE6;
   --kv-radius-sm: 8px;
   --kv-radius-md: 12px;
+  --font-display: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
   background: var(--surface);
   color: var(--ink);
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.55;
   min-height: 100dvh;
+}
+.admin-dark h1, .admin-dark h2, .admin-dark h3, .admin-dark h4 {
+  font-family: var(--font-body);
+  letter-spacing: 0;
 }
 
 .admin-shell { display: flex; min-height: 100dvh; background: var(--surface); color: var(--ink); }

@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminFetch, LANGS, LANG_NAMES } from './adminApi';
+import {
+  adminFetch,
+  CONTACT_STATUS_LABELS,
+  LANGS,
+  LANG_NAMES,
+  LANG_SHORT,
+  REVIEW_STATUS_LABELS,
+  TRANSLATION_FIELD_LABELS,
+  USER_ROLE_LABELS,
+} from './adminApi';
 
 interface Props {
   onToast: (msg: string, isErr?: boolean) => void;
@@ -47,10 +56,10 @@ export function ContactsView({ onToast, onContactsChanged }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">联系询盘</h1>
-          <p class="admin-top-meta">支持乐观并发校验（防多人覆盖）与 CSV 防注入导出</p>
+          <p class="admin-top-meta">支持并发防覆盖校验与安全表格导出</p>
         </div>
         <div class="admin-top-actions">
-          <a href="/api/klearvoy/admin/export/contacts" class="admin-btn-ghost">导出 CSV</a>
+          <a href="/api/klearvoy/admin/export/contacts" class="admin-btn-ghost">导出询盘表格</a>
         </div>
       </div>
 
@@ -63,7 +72,7 @@ export function ContactsView({ onToast, onContactsChanged }: Props) {
               onClick={() => setStatusFilter(st)}
               class={`admin-lang-tab ${statusFilter === st ? 'active' : ''}`}
             >
-              {st || '全部'}
+              {st ? CONTACT_STATUS_LABELS[st] || st : '全部'}
             </button>
           ))}
         </div>
@@ -76,7 +85,7 @@ export function ContactsView({ onToast, onContactsChanged }: Props) {
                 <td><strong>{c.name}</strong><div style="font-size:11px;color:var(--muted)">{c.email}</div></td>
                 <td>{c.company || '-'}</td>
                 <td>{c.subject || '-'}</td>
-                <td><span class={`admin-pill ${c.status === 'NEW' ? 'warn' : c.status === 'REPLIED' ? 'ok' : 'neutral'}`}>{c.status}</span></td>
+                <td><span class={`admin-pill ${c.status === 'NEW' ? 'warn' : c.status === 'REPLIED' ? 'ok' : 'neutral'}`}>{CONTACT_STATUS_LABELS[c.status] || c.status}</span></td>
                 <td style="font-size:12px;color:var(--muted)">{(c.created || '').slice(0, 16)}</td>
                 <td><button type="button" class="admin-btn-ghost" style="min-height:28px;font-size:12px" onClick={() => setEditing({ ...c })}>查看 / 回复</button></td>
               </tr>
@@ -105,10 +114,10 @@ export function ContactsView({ onToast, onContactsChanged }: Props) {
               </div>
               <label style="font-size:12px">状态
                 <select class="admin-select mt-1" value={editing.status} onChange={(e) => setEditing({ ...editing, status: (e.target as HTMLSelectElement).value })}>
-                  <option value="NEW">NEW</option>
-                  <option value="PROCESSING">PROCESSING</option>
-                  <option value="REPLIED">REPLIED</option>
-                  <option value="CLOSED">CLOSED</option>
+                  <option value="NEW">新询盘</option>
+                  <option value="PROCESSING">处理中</option>
+                  <option value="REPLIED">已回复</option>
+                  <option value="CLOSED">已关闭</option>
                 </select>
               </label>
               <label style="font-size:12px">管理员回复记录
@@ -156,7 +165,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
     setBusy(true);
     try {
       const r = await adminFetch('/api/klearvoy/admin/translations/test', { method: 'POST' });
-      onToast(`AI 连通正常：${r.reply}`);
+      onToast(`翻译接口连通正常：${r.reply}`);
     } catch (e: any) {
       onToast(e.message, true);
     } finally {
@@ -172,7 +181,9 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
         method: 'POST',
         body: JSON.stringify({ source_lang: 'en' }),
       });
-      onToast(`已机翻：${(r.updated || []).join(', ') || '无'}（已跳过已审：${(r.skipped_reviewed || []).join(', ') || '无'}）`);
+      const updatedNames = (r.updated || []).map((k: string) => LANG_NAMES[k] || k).join('、') || '无';
+      const skippedNames = (r.skipped_reviewed || []).map((k: string) => LANG_NAMES[k] || k).join('、') || '无';
+      onToast(`已完成翻译：${updatedNames}（已跳过已审核：${skippedNames}）`);
       await load();
       const fresh = await adminFetch(`/api/klearvoy/admin/translations/${type}`);
       setActive((fresh.items || []).find((x: any) => x.id === active.id) || null);
@@ -190,7 +201,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
         method: 'POST',
         body: JSON.stringify({ review_status: status, fields }),
       });
-      onToast(`${lang.toUpperCase()} 已保存为 ${status}`);
+      onToast(`${LANG_NAMES[lang] || lang} 已保存为${REVIEW_STATUS_LABELS[status] || status}`);
       const fresh = await adminFetch(`/api/klearvoy/admin/translations/${type}`);
       setItems(fresh.items || []);
       setActive((fresh.items || []).find((x: any) => x.id === active.id) || null);
@@ -204,10 +215,10 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">10 语言翻译与校对</h1>
-          <p class="admin-top-meta">AI 机翻绝不覆盖人工已审核（REVIEWED）译文；仅 REVIEWED 语种会在前台公开</p>
+          <p class="admin-top-meta">智能翻译绝不覆盖人工「已审核」译文；仅「已审核」语种会在前台公开</p>
         </div>
         <div class="admin-top-actions">
-          <button type="button" class="admin-btn-ghost" disabled={busy} onClick={testAI}>测试 AI 连通性</button>
+          <button type="button" class="admin-btn-ghost" disabled={busy} onClick={testAI}>测试翻译连通性</button>
         </div>
       </div>
 
@@ -238,7 +249,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
                     {LANGS.map((l) => {
                       const e = it.i18n?.[l];
                       const cls = !e ? 'neutral' : e.review_status === 'REVIEWED' ? 'ok' : 'warn';
-                      return <span key={l} class={`admin-pill ${cls}`} style="font-size:10px;padding:1px 6px">{l}</span>;
+                      return <span key={l} class={`admin-pill ${cls}`} title={LANG_NAMES[l] || l} style="font-size:10px;padding:1px 6px">{LANG_SHORT[l] || l}</span>;
                     })}
                   </div>
                 </td>
@@ -257,7 +268,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
               <h2>翻译校对 · {active.label}</h2>
               <div style="display:flex;gap:8px">
                 <button type="button" class="admin-btn-primary" disabled={busy} onClick={generateAI}>
-                  {busy ? '机翻中...' : 'AI 翻译缺失/草稿'}
+                  {busy ? '翻译中...' : '智能翻译缺失/草稿'}
                 </button>
                 <button type="button" class="admin-btn-ghost" onClick={() => setActive(null)}>关闭</button>
               </div>
@@ -269,9 +280,9 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
                 return (
                   <div key={`${active.id}-${l}`} style="border:1px solid var(--border);border-radius:10px;padding:12px;background:#F8FBFA">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                      <strong style="font-size:13px">{l.toUpperCase()} · {LANG_NAMES[l]}</strong>
+                      <strong style="font-size:13px">{LANG_NAMES[l] || l}</strong>
                       <span class={`admin-pill ${entry.review_status === 'REVIEWED' ? 'ok' : entry.review_status === 'DRAFT' ? 'warn' : 'neutral'}`}>
-                        {entry.review_status || 'EMPTY'}
+                        {REVIEW_STATUS_LABELS[entry.review_status || 'EMPTY'] || entry.review_status}
                       </span>
                     </div>
                     <div style="display:grid;gap:6px">
@@ -280,7 +291,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
                           key={f}
                           id={`tr-${l}-${f}`}
                           class="admin-input"
-                          placeholder={f}
+                          placeholder={TRANSLATION_FIELD_LABELS[f] || f}
                           defaultValue={entry[f] || ''}
                         />
                       ))}
@@ -298,7 +309,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
                           saveLang(l, 'REVIEWED', vals);
                         }}
                       >
-                        标记已审核 REVIEWED
+                        标记为已审核
                       </button>
                       <button
                         type="button"
@@ -312,7 +323,7 @@ export function TranslationsView({ onToast }: { onToast: (msg: string, isErr?: b
                           saveLang(l, 'DRAFT', vals);
                         }}
                       >
-                        存为草稿 DRAFT
+                        存为草稿
                       </button>
                     </div>
                   </div>
@@ -367,7 +378,7 @@ export function UsersView({ onToast }: { onToast: (msg: string, isErr?: boolean)
                 <td><strong>{u.email}</strong></td>
                 <td>{u.name}</td>
                 <td>{u.company || '-'}</td>
-                <td><span class={`admin-pill ${u.role === 'ADMIN' ? 'accent' : 'neutral'}`}>{u.role}</span></td>
+                <td><span class={`admin-pill ${u.role === 'ADMIN' ? 'accent' : 'neutral'}`}>{USER_ROLE_LABELS[u.role] || u.role}</span></td>
                 <td><span class={`admin-pill ${u.enabled ? 'ok' : 'warn'}`}>{u.enabled ? '已启用' : '待审/禁用'}</span></td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -375,7 +386,7 @@ export function UsersView({ onToast }: { onToast: (msg: string, isErr?: boolean)
                       {u.enabled ? '禁用' : '审核通过'}
                     </button>
                     <button type="button" class="admin-btn-ghost" style="min-height:28px;font-size:12px" onClick={() => patch(u.id, { role: u.role === 'ADMIN' ? 'USER' : 'ADMIN' }, '角色已更新')}>
-                      切换为 {u.role === 'ADMIN' ? 'USER' : 'ADMIN'}
+                      {u.role === 'ADMIN' ? '设为采购商' : '设为管理员'}
                     </button>
                   </div>
                 </td>

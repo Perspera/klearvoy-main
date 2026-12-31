@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminFetch, formatBytes } from './adminApi';
+import { adminFetch, ARTICLE_STATUS_LABELS, FILE_TYPE_LABELS, formatBytes, LANG_NAMES } from './adminApi';
 
 interface Props {
   onToast: (msg: string, isErr?: boolean) => void;
@@ -58,16 +58,16 @@ export function FilesView({ onToast }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">文件管理</h1>
-          <p class="admin-top-meta">支持 OSS 直传、文件头魔数校验与敏感文件登录鉴权</p>
+          <p class="admin-top-meta">支持对象存储直传、文件头安全校验与敏感文件登录鉴权</p>
         </div>
       </div>
 
       <div class="admin-paper">
         <div class="admin-toolbar">
           <select class="admin-select" style="width:140px" value={businessType} onChange={(e) => setBusinessType((e.target as HTMLSelectElement).value)}>
-            <option value="CATALOG">目录册 CATALOG</option>
-            <option value="MANUAL">说明书 MANUAL</option>
-            <option value="DOCUMENT">文档 DOCUMENT</option>
+            <option value="CATALOG">产品目录</option>
+            <option value="MANUAL">安装说明书</option>
+            <option value="DOCUMENT">技术文档</option>
           </select>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px">
             <input type="checkbox" checked={sensitive} onChange={(e) => setSensitive((e.target as HTMLInputElement).checked)} />
@@ -85,7 +85,7 @@ export function FilesView({ onToast }: Props) {
             {items.map((f) => (
               <tr key={f.id}>
                 <td><strong>{f.original_name}</strong></td>
-                <td>{f.business_type || f.suffix || '-'}</td>
+                <td>{FILE_TYPE_LABELS[f.business_type] || f.business_type || f.suffix || '-'}</td>
                 <td>{formatBytes(f.file_size)}</td>
                 <td><span class={`admin-pill ${f.sensitive ? 'warn' : 'ok'}`}>{f.sensitive ? '需登录' : '公开'}</span></td>
                 <td><button type="button" class="admin-btn-danger" style="min-height:28px;font-size:12px" onClick={() => handleDelete(f.id)}>删除</button></td>
@@ -168,7 +168,7 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">{title}</h1>
-          <p class="admin-top-meta">发布状态设为 PUBLISHED 且至少英文 REVIEWED 后会在前台导航自动显示</p>
+          <p class="admin-top-meta">发布状态设为「已发布」且至少英语「已审核」后会在前台导航自动显示</p>
         </div>
         <button
           type="button"
@@ -178,8 +178,8 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
               isNew: true,
               status: 'DRAFT',
               sort_order: 0,
-              sector: 'Hotel',
-              category: 'Product',
+              sector: '酒店',
+              category: '产品动态',
               featured: false,
               legacy_image: '',
               i18n: { en: { title: '', description: '', summary: '', content: '', review_status: 'DRAFT' }, zh: { title: '', description: '', summary: '', content: '', review_status: 'DRAFT' } },
@@ -202,7 +202,7 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
                   {it.deleted_at ? (
                     <span class="admin-pill err">已删除</span>
                   ) : (
-                    <span class={`admin-pill ${it.status === 'PUBLISHED' ? 'ok' : 'warn'}`}>{it.status}</span>
+                    <span class={`admin-pill ${it.status === 'PUBLISHED' ? 'ok' : 'warn'}`}>{ARTICLE_STATUS_LABELS[it.status] || it.status}</span>
                   )}
                 </td>
                 <td>{it.sort_order}</td>
@@ -235,17 +235,17 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
             </div>
             <div class="admin-drawer-body" style="display:grid;gap:12px">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                <label style="font-size:12px">{isCase ? '行业 sector' : '分类 category'}
+                <label style="font-size:12px">{isCase ? '行业分类' : '新闻分类'}
                   <input class="admin-input mt-1" value={isCase ? editing.sector || '' : editing.category || ''} onInput={(e) => setEditing({ ...editing, [isCase ? 'sector' : 'category']: (e.target as HTMLInputElement).value })} />
                 </label>
                 <label style="font-size:12px">发布状态
                   <select class="admin-select mt-1" value={editing.status} onChange={(e) => setEditing({ ...editing, status: (e.target as HTMLSelectElement).value })}>
-                    <option value="DRAFT">DRAFT</option>
-                    <option value="PUBLISHED">PUBLISHED</option>
+                    <option value="DRAFT">草稿</option>
+                    <option value="PUBLISHED">已发布</option>
                   </select>
                 </label>
               </div>
-              <label style="font-size:12px">封面图 URL<input class="admin-input mt-1" value={editing.legacy_image || ''} onInput={(e) => setEditing({ ...editing, legacy_image: (e.target as HTMLInputElement).value })} /></label>
+              <label style="font-size:12px">封面图链接<input class="admin-input mt-1" value={editing.legacy_image || ''} onInput={(e) => setEditing({ ...editing, legacy_image: (e.target as HTMLInputElement).value })} /></label>
               {['en', 'zh'].map((l) => {
                 const entry = editing.i18n?.[l] || { title: '', description: '', summary: '', content: '', review_status: 'DRAFT' };
                 const setF = (k: string, val: string) =>
@@ -253,10 +253,10 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
                 return (
                   <div key={l} style="background:#F8FBFA;border:1px solid var(--border-soft);border-radius:10px;padding:12px;display:grid;gap:8px">
                     <div style="display:flex;justify-content:space-between;align-items:center">
-                      <strong style="font-size:12px">{l.toUpperCase()}</strong>
+                      <strong style="font-size:12px">{LANG_NAMES[l] || l}</strong>
                       <select class="admin-select" style="width:120px" value={entry.review_status || 'DRAFT'} onChange={(e) => setF('review_status', (e.target as HTMLSelectElement).value)}>
-                        <option value="DRAFT">DRAFT</option>
-                        <option value="REVIEWED">REVIEWED</option>
+                        <option value="DRAFT">草稿</option>
+                        <option value="REVIEWED">已审核</option>
                       </select>
                     </div>
                     <input class="admin-input" placeholder="标题" value={entry.title || ''} onInput={(e) => setF('title', (e.target as HTMLInputElement).value)} />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { adminFetch, LANGS, LANG_NAMES } from './adminApi';
+import { adminFetch, LANGS, LANG_NAMES, PRODUCT_STATUS_LABELS } from './adminApi';
 
 interface Props {
   onToast: (msg: string, isErr?: boolean) => void;
@@ -185,7 +185,7 @@ export default function ProductsView({ onToast }: Props) {
           <p class="admin-top-meta">共 {total} 款 · 支持复制、软删除回收站、多规格变体与 10 语言维护</p>
         </div>
         <div class="admin-top-actions">
-          <a href="/api/klearvoy/admin/export/products" class="admin-btn-ghost">导出 CSV</a>
+          <a href="/api/klearvoy/admin/export/products" class="admin-btn-ghost">导出表格</a>
           {selected.length > 0 && (
             <button type="button" class="admin-btn-danger" onClick={handleBatchDelete}>
               批量删除 ({selected.length})
@@ -208,9 +208,9 @@ export default function ProductsView({ onToast }: Props) {
           <button type="button" class="admin-btn-ghost" onClick={() => { setPage(1); load(); }}>查询</button>
           <select class="admin-select" style="width:130px" value={status} onChange={(e) => { setStatus((e.target as HTMLSelectElement).value); setPage(1); }}>
             <option value="">全部状态</option>
-            <option value="ACTIVE">在售 ACTIVE</option>
-            <option value="DRAFT">草稿 DRAFT</option>
-            <option value="INACTIVE">停产 INACTIVE</option>
+            <option value="ACTIVE">在售</option>
+            <option value="DRAFT">草稿</option>
+            <option value="INACTIVE">停产</option>
           </select>
           <select class="admin-select" style="width:130px" value={deletedMode} onChange={(e) => { setDeletedMode((e.target as HTMLSelectElement).value); setPage(1); }}>
             <option value="">正常列表</option>
@@ -261,7 +261,7 @@ export default function ProductsView({ onToast }: Props) {
                       <span class="admin-pill err">已删除</span>
                     ) : (
                       <span class={`admin-pill ${p.status === 'ACTIVE' ? 'ok' : p.status === 'DRAFT' ? 'warn' : 'neutral'}`}>
-                        {p.status}
+                        {PRODUCT_STATUS_LABELS[p.status] || p.status}
                       </span>
                     )}
                   </td>
@@ -309,9 +309,9 @@ export default function ProductsView({ onToast }: Props) {
                 <label style="font-size:12px">工厂型号<input class="admin-input mt-1" value={editing.sht_model || ''} onInput={(e) => setEditing({ ...editing, sht_model: (e.target as HTMLInputElement).value })} /></label>
                 <label style="font-size:12px">状态
                   <select class="admin-select mt-1" value={editing.status} onChange={(e) => setEditing({ ...editing, status: (e.target as HTMLSelectElement).value })}>
-                    <option value="ACTIVE">ACTIVE</option>
-                    <option value="DRAFT">DRAFT</option>
-                    <option value="INACTIVE">INACTIVE</option>
+                    <option value="ACTIVE">在售</option>
+                    <option value="DRAFT">草稿</option>
+                    <option value="INACTIVE">停产</option>
                   </select>
                 </label>
                 <label style="font-size:12px">系列
@@ -348,7 +348,7 @@ export default function ProductsView({ onToast }: Props) {
                         onClick={() => setLangTab(l)}
                         class={`admin-lang-tab ${langTab === l ? 'active' : ''} ${st === 'REVIEWED' ? 'reviewed' : ''}`}
                       >
-                        {l.toUpperCase()} {st === 'REVIEWED' ? '✓' : ''}
+                        {LANG_NAMES[l] || l} {st === 'REVIEWED' ? '✓' : ''}
                       </button>
                     );
                   })}
@@ -398,8 +398,8 @@ export default function ProductsView({ onToast }: Props) {
                       })
                     }
                   >
-                    <option value="DRAFT">DRAFT（草稿）</option>
-                    <option value="REVIEWED">REVIEWED（已审核公开）</option>
+                    <option value="DRAFT">草稿（未公开）</option>
+                    <option value="REVIEWED">已审核（前台公开）</option>
                   </select>
                 </div>
               </div>
@@ -446,7 +446,7 @@ export default function ProductsView({ onToast }: Props) {
                     <input
                       class="admin-input"
                       type="number"
-                      placeholder="长mm"
+                      placeholder="长度(毫米)"
                       value={v.length_mm || 0}
                       onInput={(e) => {
                         const next = [...editing.variants];

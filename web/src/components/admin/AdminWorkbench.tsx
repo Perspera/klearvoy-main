@@ -65,7 +65,7 @@ export default function AdminWorkbench() {
     setPublishing(true);
     try {
       const r = await adminFetch('/api/klearvoy/admin/publish', { method: 'POST' });
-      showToast(r.debounced ? `发布防抖中，请 ${r.retry_after_sec} 秒后重试` : '已触发 GitHub Actions 重建前台静态站');
+      showToast(r.debounced ? `发布防抖中，请 ${r.retry_after_sec} 秒后重试` : '已触发前台静态站重新构建与发布');
     } catch (e: any) {
       showToast(e.message, true);
     } finally {
