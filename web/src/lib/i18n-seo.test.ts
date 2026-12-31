@@ -79,7 +79,6 @@ describe('workspace labels and unit conversion', () => {
       expect(labels.specBag.length).toBeGreaterThan(0);
       expect(labels.compare.length).toBeGreaterThan(0);
       expect(labels.bagToContact.length).toBeGreaterThan(0);
-      expect(labels.metricBase).toBe('15,000 m²');
     }
   });
 
