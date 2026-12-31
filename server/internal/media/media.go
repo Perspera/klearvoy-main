@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"image/jpeg"
-	"image/png"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/deepteams/webp"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"golang.org/x/image/draw"
@@ -125,7 +127,7 @@ func ValidateMagicBytes(data []byte, filename string, allowedGroup string) (stri
 	return detected, nil
 }
 
-// ProcessImage downscales main image to <= 1600px and builds a 600px thumbnail in pure Go.
+// ProcessImage downscales main image to <= 1600px and builds a 600px WebP thumbnail in pure Go.
 func ProcessImage(data []byte, filename string) (mainBytes []byte, thumbBytes []byte, mimeType string, err error) {
 	detected, err := ValidateMagicBytes(data, filename, GroupImage)
 	if err != nil {
@@ -139,15 +141,42 @@ func ProcessImage(data []byte, filename string) (mainBytes []byte, thumbBytes []
 	mainImg := resizeMaxDim(img, 1600)
 	thumbImg := resizeMaxDim(img, 600)
 
-	mainBytes, err = encodeImage(mainImg, detected)
+	mainBytes, err = encodeWebP(mainImg)
 	if err != nil {
 		return nil, nil, detected, err
 	}
-	thumbBytes, err = encodeImage(thumbImg, detected)
+	thumbBytes, err = encodeWebP(thumbImg)
 	if err != nil {
 		return nil, nil, detected, err
 	}
-	return mainBytes, thumbBytes, detected, nil
+	return mainBytes, thumbBytes, "image/webp", nil
+}
+
+func replaceExtWithWebP(name string) string {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	if strings.TrimSpace(base) == "" {
+		base = "image"
+	}
+	return base + ".webp"
+}
+
+func hasTransparentPixels(img image.Image) bool {
+	if _, ok := img.(*image.YCbCr); ok {
+		return false
+	}
+	b := img.Bounds()
+	stepX := max(1, b.Dx()/64)
+	stepY := max(1, b.Dy()/64)
+	for y := b.Min.Y; y < b.Max.Y; y += stepY {
+		for x := b.Min.X; x < b.Max.X; x += stepX {
+			_, _, _, a := img.At(x, y).RGBA()
+			if a < 0xFFFF {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func resizeMaxDim(src image.Image, maxDim int) image.Image {
@@ -175,16 +204,17 @@ func resizeMaxDim(src image.Image, maxDim int) image.Image {
 	return dst
 }
 
-func encodeImage(img image.Image, mimeType string) ([]byte, error) {
-	var buf bytes.Buffer
-	if mimeType == "image/png" {
-		if err := png.Encode(&buf, img); err != nil {
-			return nil, err
-		}
-		return buf.Bytes(), nil
+func encodeWebP(img image.Image) ([]byte, error) {
+	opts := webp.DefaultOptions()
+	opts.Quality = 82
+	opts.Method = 4
+	opts.Lossless = false
+	if hasTransparentPixels(img) {
+		opts.AlphaCompression = 1
 	}
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
-		return nil, err
+	var buf bytes.Buffer
+	if err := webp.Encode(&buf, img, opts); err != nil {
+		return nil, fmt.Errorf("failed to encode webp: %w", err)
 	}
 	return buf.Bytes(), nil
 }
@@ -197,6 +227,93 @@ func validateUploadedFiles(rec *core.Record, fieldName string, group string) err
 		}
 	}
 	return nil
+}
+
+func compressUploadedImages(rec *core.Record, fieldName string) error {
+	rawFiles := rec.GetUnsavedFiles(fieldName)
+	for _, f := range rawFiles {
+		r, err := f.Reader.Open()
+		if err != nil {
+			return fmt.Errorf("VALIDATION_ERROR: cannot read uploaded image %q: %w", f.OriginalName, err)
+		}
+		raw, readErr := io.ReadAll(r)
+		_ = r.Close()
+		if readErr != nil {
+			return fmt.Errorf("VALIDATION_ERROR: cannot read uploaded image %q: %w", f.OriginalName, readErr)
+		}
+		mainBytes, _, _, err := ProcessImage(raw, f.OriginalName)
+		if err != nil {
+			return fmt.Errorf("VALIDATION_ERROR: %w", err)
+		}
+		nf, err := filesystem.NewFileFromBytes(mainBytes, replaceExtWithWebP(f.OriginalName))
+		if err != nil {
+			return fmt.Errorf("INTERNAL_ERROR: failed to build processed image: %w", err)
+		}
+		f.Reader = nf.Reader
+		f.Size = nf.Size
+		f.Name = nf.Name
+		f.OriginalName = nf.OriginalName
+	}
+	return nil
+}
+
+func fieldFilenames(rec *core.Record, fieldName string, multi bool) []string {
+	if multi {
+		return rec.GetStringSlice(fieldName)
+	}
+	if v := strings.TrimSpace(rec.GetString(fieldName)); v != "" {
+		return []string{v}
+	}
+	return nil
+}
+
+func ensureWebPThumbs(app core.App, rec *core.Record, fieldName string, multi bool) {
+	names := fieldFilenames(rec, fieldName, multi)
+	if len(names) == 0 {
+		return
+	}
+	fsys, err := app.NewFilesystem()
+	if err != nil {
+		app.Logger().Warn("ensureWebPThumbs filesystem init failed", "error", err, "collection", rec.Collection().Name, "record", rec.Id)
+		return
+	}
+	defer fsys.Close()
+
+	basePath := rec.BaseFilesPath()
+	for _, name := range names {
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		thumbKey := fmt.Sprintf("%s/thumbs_%s/600x600f_%s", basePath, name, name)
+		if exists, err := fsys.Exists(thumbKey); err == nil && exists {
+			continue
+		}
+		origKey := basePath + "/" + name
+		br, err := fsys.GetReader(origKey)
+		if err != nil {
+			app.Logger().Warn("ensureWebPThumbs read failed", "key", origKey, "error", err)
+			continue
+		}
+		raw, readErr := io.ReadAll(br)
+		_ = br.Close()
+		if readErr != nil {
+			app.Logger().Warn("ensureWebPThumbs read body failed", "key", origKey, "error", readErr)
+			continue
+		}
+		img, _, decErr := image.Decode(bytes.NewReader(raw))
+		if decErr != nil {
+			app.Logger().Warn("ensureWebPThumbs decode failed", "key", origKey, "error", decErr)
+			continue
+		}
+		thumbBytes, encErr := encodeWebP(resizeMaxDim(img, 600))
+		if encErr != nil {
+			app.Logger().Warn("ensureWebPThumbs encode failed", "key", origKey, "error", encErr)
+			continue
+		}
+		if upErr := fsys.Upload(thumbBytes, thumbKey); upErr != nil {
+			app.Logger().Warn("ensureWebPThumbs upload failed", "key", thumbKey, "error", upErr)
+		}
+	}
 }
 
 func checkPocketBaseFile(f *filesystem.File, group string) error {
@@ -215,24 +332,128 @@ func checkPocketBaseFile(f *filesystem.File, group string) error {
 }
 
 func RegisterHooks(app core.App) {
-	bindField := func(collection, field, group string) {
-		handler := func(e *core.RecordEvent) error {
-			if err := validateUploadedFiles(e.Record, field, group); err != nil {
+	bindImageField := func(collection, field string, multi bool) {
+		preHandler := func(e *core.RecordEvent) error {
+			if err := compressUploadedImages(e.Record, field); err != nil {
 				return err
 			}
 			return e.Next()
 		}
-		app.OnRecordCreate(collection).BindFunc(handler)
-		app.OnRecordUpdate(collection).BindFunc(handler)
+		postHandler := func(e *core.RecordEvent) error {
+			ensureWebPThumbs(e.App, e.Record, field, multi)
+			return e.Next()
+		}
+		app.OnRecordCreate(collection).BindFunc(preHandler)
+		app.OnRecordUpdate(collection).BindFunc(preHandler)
+		app.OnRecordAfterCreateSuccess(collection).BindFunc(postHandler)
+		app.OnRecordAfterUpdateSuccess(collection).BindFunc(postHandler)
 	}
-	bindField("products", "images", GroupImage)
-	bindField("cases", "image", GroupImage)
-	bindField("news", "image", GroupImage)
-	bindField("media_files", "file", GroupAny)
+	bindImageField("products", "images", true)
+	bindImageField("cases", "image", false)
+	bindImageField("news", "image", false)
+
+	docHandler := func(e *core.RecordEvent) error {
+		if err := validateUploadedFiles(e.Record, "file", GroupAny); err != nil {
+			return err
+		}
+		return e.Next()
+	}
+	app.OnRecordCreate("media_files").BindFunc(docHandler)
+	app.OnRecordUpdate("media_files").BindFunc(docHandler)
 }
 
-// CleanupOrphanFiles scans storage keys and logs orphan counts safely.
-// Active collection record keys are always preserved.
+// CleanupOrphanFiles removes unreferenced objects strictly inside PocketBase's
+// collection-ID prefixes after a 24-hour grace period. Legacy OSS prefixes and
+// files referenced by soft-deleted records are never touched.
 func CleanupOrphanFiles(app core.App) {
-	app.Logger().Info("oss_orphan_cleanup scan completed")
+	cleanupOrphanFiles(app, 24*time.Hour)
+}
+
+func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, deleted int) {
+	targets := []struct {
+		name  string
+		field string
+		multi bool
+	}{
+		{"products", "images", true},
+		{"cases", "image", false},
+		{"news", "image", false},
+		{"media_files", "file", false},
+	}
+
+	fsys, err := app.NewFilesystem()
+	if err != nil {
+		app.Logger().Error("oss_orphan_cleanup filesystem init failed", "error", err)
+		return 0, 0
+	}
+	defer fsys.Close()
+
+	for _, t := range targets {
+		col, err := app.FindCollectionByNameOrId(t.name)
+		if err != nil || col == nil {
+			continue
+		}
+		// Include soft-deleted rows so restorable records never lose their files.
+		recs, err := app.FindRecordsByFilter(t.name, "1 = 1", "", 0, 0)
+		if err != nil {
+			app.Logger().Warn("oss_orphan_cleanup query failed", "collection", t.name, "error", err)
+			continue
+		}
+		active := make(map[string]map[string]bool, len(recs))
+		for _, rec := range recs {
+			names := fieldFilenames(rec, t.field, t.multi)
+			if len(names) == 0 {
+				continue
+			}
+			m := make(map[string]bool, len(names))
+			for _, n := range names {
+				if n != "" {
+					m[n] = true
+				}
+			}
+			active[rec.Id] = m
+		}
+
+		prefix := col.Id + "/"
+		objs, err := fsys.List(prefix)
+		if err != nil {
+			app.Logger().Warn("oss_orphan_cleanup list failed", "prefix", prefix, "error", err)
+			continue
+		}
+		for _, obj := range objs {
+			if obj.IsDir {
+				continue
+			}
+			scanned++
+			if minAge > 0 && time.Since(obj.ModTime) < minAge {
+				continue
+			}
+			rel := strings.TrimPrefix(obj.Key, prefix)
+			recID, rest, ok := strings.Cut(rel, "/")
+			if !ok || recID == "" || rest == "" {
+				continue
+			}
+			filesMap := active[recID]
+			if filesMap != nil {
+				if filesMap[rest] {
+					continue
+				}
+				if strings.HasPrefix(rest, "thumbs_") {
+					dirPart, _, _ := strings.Cut(rest, "/")
+					owner := strings.TrimPrefix(dirPart, "thumbs_")
+					if filesMap[owner] {
+						continue
+					}
+				}
+			}
+			if delErr := fsys.Delete(obj.Key); delErr != nil {
+				app.Logger().Warn("oss_orphan_cleanup delete failed", "key", obj.Key, "error", delErr)
+				continue
+			}
+			deleted++
+		}
+	}
+
+	app.Logger().Info("oss_orphan_cleanup completed", "scanned", scanned, "deleted", deleted)
+	return scanned, deleted
 }

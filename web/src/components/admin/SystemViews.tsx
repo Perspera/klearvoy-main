@@ -220,20 +220,106 @@ export function SettingsView({ onToast }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
+  const [mail, setMail] = useState({
+    smtp_enabled: false,
+    mail_enabled: false,
+    host: '',
+    port: 587,
+    tls: true,
+    username: '',
+    password: '',
+    has_password: false,
+    clear_password: false,
+    sender_name: 'Klearvoy',
+    sender_address: '',
+    admin_recipients: '',
+  });
+  const [outbox, setOutbox] = useState({ pending: 0, sent: 0, failed: 0 });
+  const [savingMail, setSavingMail] = useState(false);
+  const [testTo, setTestTo] = useState('');
+  const [sendingTest, setSendingTest] = useState(false);
+
   async function load() {
     try {
-      const data = await adminFetch('/api/klearvoy/admin/settings');
+      const [data, mailData] = await Promise.all([
+        adminFetch('/api/klearvoy/admin/settings'),
+        adminFetch('/api/klearvoy/admin/mail'),
+      ]);
       setGroups(data.groups || {});
       const initial: Record<string, string> = {};
       Object.values(data.groups || {}).forEach((list: any) => {
         for (const item of list) initial[item.key] = item.value;
       });
       setDraft(initial);
+      if (mailData?.smtp) {
+        setMail({
+          smtp_enabled: !!mailData.smtp.enabled,
+          mail_enabled: !!mailData.mail_enabled,
+          host: mailData.smtp.host || '',
+          port: Number(mailData.smtp.port) || 587,
+          tls: mailData.smtp.tls !== false,
+          username: mailData.smtp.username || '',
+          password: mailData.smtp.has_password ? '***' : '',
+          has_password: !!mailData.smtp.has_password,
+          clear_password: false,
+          sender_name: mailData.smtp.sender_name || 'Klearvoy',
+          sender_address: mailData.smtp.sender_address || '',
+          admin_recipients: mailData.admin_recipients || '',
+        });
+      }
+      if (mailData?.outbox) setOutbox(mailData.outbox);
     } catch (e: any) {
       onToast(e.message, true);
     }
   }
   useEffect(() => { load(); }, []);
+
+  async function saveMail() {
+    setSavingMail(true);
+    try {
+      await adminFetch('/api/klearvoy/admin/mail', {
+        method: 'PUT',
+        body: JSON.stringify({
+          smtp_enabled: mail.smtp_enabled,
+          mail_enabled: mail.mail_enabled,
+          host: mail.host,
+          port: Number(mail.port) || 587,
+          tls: mail.tls,
+          username: mail.username,
+          password: mail.password,
+          clear_password: mail.clear_password,
+          sender_name: mail.sender_name,
+          sender_address: mail.sender_address,
+          admin_recipients: mail.admin_recipients,
+        }),
+      });
+      onToast('SMTP 与审核通知配置已保存');
+      load();
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setSavingMail(false);
+    }
+  }
+
+  async function sendTestMail() {
+    if (!testTo.trim()) {
+      onToast('请先填写测试收件邮箱', true);
+      return;
+    }
+    setSendingTest(true);
+    try {
+      await adminFetch('/api/klearvoy/admin/mail/test', {
+        method: 'POST',
+        body: JSON.stringify({ to: testTo.trim() }),
+      });
+      onToast(`测试邮件已发送至 ${testTo.trim()}`);
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setSendingTest(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
@@ -254,11 +340,83 @@ export function SettingsView({ onToast }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">系统设置</h1>
-          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（留着 *** 保存不会覆盖原值）；SMTP 主机/端口可在 <a href="/_/" target="_blank" rel="noreferrer" style="color:var(--accent-deep);text-decoration:underline">PocketBase 底层</a> 热配</p>
+          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（保留 *** 保存不会覆盖原值）；一键发布需配置 Fine-Grained PAT（Actions: Read and write）</p>
         </div>
         <button type="button" class="admin-btn-primary" disabled={saving} onClick={save}>
           {saving ? '保存中...' : '保存全部设置'}
         </button>
+      </div>
+
+      <div class="admin-paper" style="margin-bottom:16px">
+        <div class="admin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong>SMTP 发信与审核通知配置</strong>
+            <span class="admin-pill">待发 {outbox.pending}</span>
+            <span class="admin-pill accent">已发 {outbox.sent}</span>
+            <span class="admin-pill" style={outbox.failed > 0 ? 'color:#b42318;border-color:#fecdca;background:#fef3f2' : undefined}>失败 {outbox.failed}</span>
+          </div>
+          <button type="button" class="admin-btn-primary" disabled={savingMail} onClick={saveMail}>
+            {savingMail ? '保存中...' : '保存邮件配置'}
+          </button>
+        </div>
+        <div class="admin-paper-pad" style="display:grid;gap:12px">
+          <div style="display:flex;gap:20px;flex-wrap:wrap;font-size:13px">
+            <label style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" checked={mail.smtp_enabled} onChange={(e) => setMail({ ...mail, smtp_enabled: (e.target as HTMLInputElement).checked })} />
+              启用 PocketBase SMTP 发信
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" checked={mail.mail_enabled} onChange={(e) => setMail({ ...mail, mail_enabled: (e.target as HTMLInputElement).checked })} />
+              启用注册审核邮件队列（MAIL_ENABLED）
+            </label>
+            <label style="display:flex;align-items:center;gap:6px">
+              <input type="checkbox" checked={mail.tls} onChange={(e) => setMail({ ...mail, tls: (e.target as HTMLInputElement).checked })} />
+              启用 TLS 加密（常用 465 / 587）
+            </label>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>SMTP 主机</span>
+              <input class="admin-input" placeholder="如 smtp.exmail.qq.com" value={mail.host} onInput={(e) => setMail({ ...mail, host: (e.target as HTMLInputElement).value })} />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>端口</span>
+              <input class="admin-input" type="number" value={mail.port} onInput={(e) => setMail({ ...mail, port: Number((e.target as HTMLInputElement).value) || 587 })} />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>SMTP 用户名</span>
+              <input class="admin-input" value={mail.username} onInput={(e) => setMail({ ...mail, username: (e.target as HTMLInputElement).value })} />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>SMTP 密码 / 授权码</span>
+              <input class="admin-input" type="password" placeholder={mail.has_password ? '留 *** 保留原密码' : '输入密码或授权码'} value={mail.password} onInput={(e) => setMail({ ...mail, password: (e.target as HTMLInputElement).value, clear_password: false })} />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>发件人名称</span>
+              <input class="admin-input" value={mail.sender_name} onInput={(e) => setMail({ ...mail, sender_name: (e.target as HTMLInputElement).value })} />
+            </label>
+            <label style="display:grid;gap:4px;font-size:13px">
+              <span>发件人邮箱</span>
+              <input class="admin-input" placeholder="no-reply@klearvoy.com" value={mail.sender_address} onInput={(e) => setMail({ ...mail, sender_address: (e.target as HTMLInputElement).value })} />
+            </label>
+          </div>
+          <label style="display:grid;gap:4px;font-size:13px">
+            <span>管理员通知收件箱（多个邮箱用英文逗号分隔）</span>
+            <input class="admin-input" placeholder="info@klearvoy.com, admin@klearvoy.com" value={mail.admin_recipients} onInput={(e) => setMail({ ...mail, admin_recipients: (e.target as HTMLInputElement).value })} />
+          </label>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border)">
+            <input class="admin-input" style="max-width:260px" placeholder="测试收件邮箱" value={testTo} onInput={(e) => setTestTo((e.target as HTMLInputElement).value)} />
+            <button type="button" class="admin-btn-ghost" disabled={sendingTest} onClick={sendTestMail}>
+              {sendingTest ? '发送中...' : '发送测试邮件'}
+            </button>
+            {mail.has_password && (
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:auto">
+                <input type="checkbox" checked={mail.clear_password} onChange={(e) => setMail({ ...mail, clear_password: (e.target as HTMLInputElement).checked })} />
+                保存时清空已存密码
+              </label>
+            )}
+          </div>
+        </div>
       </div>
 
       {Object.entries(groups).map(([group, list]) => (

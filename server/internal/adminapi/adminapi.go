@@ -38,6 +38,7 @@ func SafeCSVCell(val string) string {
 var (
 	publishMu      sync.Mutex
 	lastPublishReq time.Time
+	githubAPIBase  = "https://api.github.com"
 )
 
 func actorInfo(e *core.RequestEvent) (string, string) {
@@ -402,6 +403,28 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/publish", func(e *core.RequestEvent) error {
+		ghToken := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
+		if ghToken == "" {
+			ghToken = strings.TrimSpace(settings.Get(app, "GITHUB_PUBLISH_TOKEN", ""))
+		}
+		ghRepo := strings.TrimSpace(settings.Get(app, "GITHUB_REPO", "Perspera/klearvoy-main"))
+		ghWorkflow := strings.TrimSpace(settings.Get(app, "GITHUB_WORKFLOW_ID", "publish-web.yml"))
+		if ghWorkflow == "" {
+			ghWorkflow = "publish-web.yml"
+		}
+		ghRef := strings.TrimSpace(settings.Get(app, "GITHUB_WORKFLOW_REF", "main"))
+		if ghRef == "" {
+			ghRef = "main"
+		}
+		if ghToken == "" || ghRepo == "" {
+			return response.Fail(
+				e,
+				http.StatusServiceUnavailable,
+				"PUBLISH_NOT_CONFIGURED",
+				"尚未配置发布凭据：请在系统设置填写 GITHUB_PUBLISH_TOKEN（Fine-Grained PAT，Actions: Read and write）或在服务端环境变量设置 GITHUB_TOKEN",
+			)
+		}
+
 		publishMu.Lock()
 		if time.Since(lastPublishReq) < time.Minute {
 			wait := int(60 - time.Since(lastPublishReq).Seconds())
@@ -411,22 +434,12 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		lastPublishReq = time.Now()
 		publishMu.Unlock()
 
-		ghToken := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-		ghRepo := strings.TrimSpace(os.Getenv("GITHUB_REPO"))
-		ghWorkflow := strings.TrimSpace(os.Getenv("GITHUB_WORKFLOW_ID"))
-		if ghWorkflow == "" {
-			ghWorkflow = "publish-web.yml"
+		dispatchBody := map[string]any{"ref": ghRef}
+		if pubURL := strings.TrimSpace(os.Getenv("PUBLIC_SITE_URL")); pubURL != "" {
+			dispatchBody["inputs"] = map[string]any{"api_base": pubURL}
 		}
-		ghRef := strings.TrimSpace(os.Getenv("GITHUB_WORKFLOW_REF"))
-		if ghRef == "" {
-			ghRef = "main"
-		}
-		if ghToken == "" || ghRepo == "" {
-			return response.Fail(e, http.StatusServiceUnavailable, "PUBLISH_NOT_CONFIGURED", "GITHUB_TOKEN and GITHUB_REPO env vars are required")
-		}
-
-		endpoint := fmt.Sprintf("https://api.github.com/repos/%s/actions/workflows/%s/dispatches", ghRepo, ghWorkflow)
-		payload, _ := json.Marshal(map[string]any{"ref": ghRef})
+		endpoint := fmt.Sprintf("%s/repos/%s/actions/workflows/%s/dispatches", strings.TrimRight(githubAPIBase, "/"), ghRepo, ghWorkflow)
+		payload, _ := json.Marshal(dispatchBody)
 		req, err := http.NewRequestWithContext(e.Request.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
@@ -443,6 +456,8 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return response.Fail(e, http.StatusBadGateway, "PUBLISH_FAILED", fmt.Sprintf("GitHub API returned HTTP %d", resp.StatusCode))
 		}
+		opID, opName := actorInfo(e)
+		audit.LogAction(app, opID, opName, "UPDATE", "publish", ghWorkflow, ghRepo, "workflow dispatch ref="+ghRef, e.RealIP())
 		return response.OK(e, map[string]any{"triggered": true, "workflow": ghWorkflow, "ref": ghRef})
 	}).BindFunc(requireAdmin)
 
@@ -469,5 +484,6 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		})
 	}).BindFunc(requireAdmin)
 
+	registerMailRoutes(app, se, requireAdmin)
 	registerCRUDRoutes(app, se, requireAdmin)
 }

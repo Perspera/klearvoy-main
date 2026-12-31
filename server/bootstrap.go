@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -74,10 +75,11 @@ func upsertSetting(app core.App, key, value, group, label, desc string) error {
 func newBootstrapConfigCmd(app core.App) *cobra.Command {
 	var envFile string
 	var translationEnvFile string
+	var mailEnvFile string
 
 	cmd := &cobra.Command{
 		Use:   "bootstrap-config",
-		Short: "Configure PocketBase S3/OSS storage, daily backups, and translation settings from env files",
+		Short: "Configure PocketBase S3/OSS storage, daily backups, translation, and SMTP settings from env files",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := app.Bootstrap(); err != nil {
 				return err
@@ -151,10 +153,71 @@ func newBootstrapConfigCmd(app core.App) *cobra.Command {
 					fmt.Println("Translation env file not found; skipped")
 				}
 			}
+
+			if strings.TrimSpace(mailEnvFile) != "" {
+				if _, statErr := os.Stat(mailEnvFile); statErr == nil {
+					mailMap, err := parseEnvFile(mailEnvFile)
+					if err != nil {
+						return fmt.Errorf("read mail-env-file: %w", err)
+					}
+					host := strings.TrimSpace(mailMap["MAIL_HOST"])
+					enabledRaw := strings.ToLower(strings.TrimSpace(mailMap["MAIL_ENABLED"]))
+					mailEnabled := enabledRaw == "true" || enabledRaw == "1" || enabledRaw == "yes"
+					if host != "" {
+						port := 587
+						if pStr := strings.TrimSpace(mailMap["MAIL_PORT"]); pStr != "" {
+							if parsed, pErr := strconv.Atoi(pStr); pErr == nil && parsed >= 1 && parsed <= 65535 {
+								port = parsed
+							}
+						}
+						startTLS := strings.ToLower(strings.TrimSpace(mailMap["MAIL_STARTTLS"]))
+						tlsEnabled := startTLS != "false" && startTLS != "0" && startTLS != "no"
+						fromAddr := strings.TrimSpace(mailMap["MAIL_FROM"])
+						fromName := strings.TrimSpace(mailMap["MAIL_FROM_NAME"])
+						if fromName == "" {
+							fromName = "Klearvoy"
+						}
+						s := app.Settings()
+						s.SMTP.Enabled = mailEnabled
+						s.SMTP.Host = host
+						s.SMTP.Port = port
+						s.SMTP.Username = strings.TrimSpace(mailMap["MAIL_USERNAME"])
+						if pw, ok := mailMap["MAIL_PASSWORD"]; ok && strings.TrimSpace(pw) != "" {
+							s.SMTP.Password = pw
+						}
+						s.SMTP.TLS = tlsEnabled
+						if fromAddr != "" {
+							s.Meta.SenderAddress = fromAddr
+						}
+						s.Meta.SenderName = fromName
+						if err := app.Save(s); err != nil {
+							return fmt.Errorf("save smtp settings: %w", err)
+						}
+						fmt.Printf("SMTP configured: enabled=%t host=%s port=%d tls=%t\n", s.SMTP.Enabled, host, port, tlsEnabled)
+					} else {
+						fmt.Println("SMTP skipped: MAIL_HOST empty in mail-env-file")
+					}
+					mVal := "false"
+					if mailEnabled {
+						mVal = "true"
+					}
+					if err := upsertSetting(app, "MAIL_ENABLED", mVal, "MAIL", "Approval Mail Enabled", "Enable async email_outbox dispatching via PocketBase SMTP"); err != nil {
+						return fmt.Errorf("upsert MAIL_ENABLED: %w", err)
+					}
+					if recips, ok := mailMap["MAIL_ADMIN_RECIPIENTS"]; ok {
+						if err := upsertSetting(app, "MAIL_ADMIN_RECIPIENTS", strings.TrimSpace(recips), "MAIL", "Admin Mail Recipients", "Comma-separated recipient emails for new buyer registrations"); err != nil {
+							return fmt.Errorf("upsert MAIL_ADMIN_RECIPIENTS: %w", err)
+						}
+					}
+				} else {
+					fmt.Println("Mail env file not found; skipped")
+				}
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&envFile, "env-file", "", "Path to legacy /etc/klearvoy/env file")
 	cmd.Flags().StringVar(&translationEnvFile, "translation-env-file", "", "Path to /opt/klearvoy/config/translation.env file")
+	cmd.Flags().StringVar(&mailEnvFile, "mail-env-file", "", "Path to /opt/klearvoy/config/mail.env file")
 	return cmd
 }
