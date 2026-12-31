@@ -52,7 +52,6 @@
       <a href="/api/klearvoy/admin/export/products">Export Products CSV</a>
       <a href="/api/klearvoy/admin/export/contacts">Export Contacts CSV</a>
       <button id="btn-test-ai">Test AI</button>
-      <button id="btn-publish" class="primary">Publish Static Site</button>
       <button id="btn-logout">Logout</button>
     </nav>
   </header>
@@ -299,15 +298,6 @@
         toast("AI OK: " + res.reply);
       } catch (e) {
         toast("AI test failed: " + e.message);
-      }
-    });
-
-    document.getElementById("btn-publish").addEventListener("click", async () => {
-      try {
-        const res = await api("/api/klearvoy/admin/publish", { method: "POST" });
-        toast(res.debounced ? `Debounced, retry in ${res.retry_after_sec}s` : "Publish workflow triggered!");
-      } catch (e) {
-        toast("Publish error: " + e.message);
       }
     });
 

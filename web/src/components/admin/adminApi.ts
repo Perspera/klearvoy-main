@@ -85,7 +85,6 @@ export const LOG_TARGET_LABELS: Record<string, string> = {
   media_files: '资料文件',
   system_settings: '系统设置',
   mail_settings: '邮件设置',
-  publish: '前台发布',
 };
 
 export const TRANSLATION_FIELD_LABELS: Record<string, string> = {
@@ -101,7 +100,7 @@ export const TRANSLATION_FIELD_LABELS: Record<string, string> = {
 };
 
 export const SETTING_GROUP_LABELS: Record<string, string> = {
-  SITE: '站点与发布配置',
+  SITE: '站点基础配置',
   SECURITY: '安全与注册',
   TRANSLATION: '智能翻译配置',
   MAIL: '邮件通知配置',
@@ -124,10 +123,6 @@ export const SETTING_KEY_META: Record<string, { label: string; desc?: string }> 
   TRANSLATION_API_KEY: { label: '翻译接口密钥', desc: '敏感密钥，后台仅显示 ***，保留不变不会覆盖' },
   MAIL_ENABLED: { label: '启用审核邮件通知', desc: '开启后自动异步发送注册与审核结果邮件' },
   MAIL_ADMIN_RECIPIENTS: { label: '管理员通知收件箱', desc: '多个收件邮箱用英文逗号分隔' },
-  GITHUB_REPO: { label: '代码仓库名称', desc: '用于一键触发前台静态站构建的仓库（所有者/仓库名）' },
-  GITHUB_WORKFLOW_ID: { label: '构建工作流文件名', desc: '触发前台静态站构建的工作流文件' },
-  GITHUB_WORKFLOW_REF: { label: '构建目标分支', desc: '触发工作流时使用的代码分支名称' },
-  GITHUB_PUBLISH_TOKEN: { label: '发布访问令牌', desc: '仅需授予目标仓库的工作流读写权限；若服务端已配置环境变量可留空' },
 };
 
 const ERROR_CODE_LABELS: Record<string, string> = {
@@ -137,7 +132,6 @@ const ERROR_CODE_LABELS: Record<string, string> = {
   ACCESS_DENIED: '没有管理员操作权限',
   LAST_ADMIN_PROTECTED: '必须至少保留一名可用管理员',
   CONFLICT: '数据已被其他人修改，请刷新后重试',
-  PUBLISH_NOT_CONFIGURED: '尚未配置发布令牌，请在「系统设置」填写发布访问令牌',
 };
 
 export interface AdminUser {

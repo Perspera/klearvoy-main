@@ -5,11 +5,9 @@ import type { AdminTab } from './AdminShell';
 interface Props {
   onNavigate: (tab: AdminTab) => void;
   onToast: (msg: string, isErr?: boolean) => void;
-  onPublish: () => void;
-  publishing: boolean;
 }
 
-export default function DashboardView({ onNavigate, onToast, onPublish, publishing }: Props) {
+export default function DashboardView({ onNavigate, onToast }: Props) {
   const [summary, setSummary] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
 
@@ -50,9 +48,6 @@ export default function DashboardView({ onNavigate, onToast, onPublish, publishi
         <div class="admin-top-actions">
           <a href="/api/klearvoy/admin/export/products" class="admin-btn-ghost">导出产品表格</a>
           <a href="/api/klearvoy/admin/export/contacts" class="admin-btn-ghost">导出询盘表格</a>
-          <button type="button" class="admin-btn-primary" disabled={publishing} onClick={onPublish}>
-            {publishing ? '发布中...' : '一键发布前台'}
-          </button>
         </div>
       </div>
 

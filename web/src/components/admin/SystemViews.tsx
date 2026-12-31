@@ -346,7 +346,7 @@ export function SettingsView({ onToast }: Props) {
       <div class="admin-top">
         <div>
           <h1 class="admin-page-title">系统设置</h1>
-          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（保留 *** 保存不会覆盖原值）；配置发布令牌后可一键触发前台静态站构建</p>
+          <p class="admin-top-meta">敏感密钥自动脱敏为 ***（保留 *** 保存不会覆盖原值）</p>
         </div>
         <button type="button" class="admin-btn-primary" disabled={saving} onClick={save}>
           {saving ? '保存中...' : '保存全部设置'}

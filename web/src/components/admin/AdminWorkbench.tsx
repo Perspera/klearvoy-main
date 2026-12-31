@@ -23,7 +23,6 @@ export default function AdminWorkbench() {
   const [tab, setTab] = useState<AdminTab>(tabFromHash);
   const [pendingContacts, setPendingContacts] = useState(0);
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
-  const [publishing, setPublishing] = useState(false);
 
   const showToast = (msg: string, err = false) => {
     setToast({ msg, err });
@@ -61,18 +60,6 @@ export default function AdminWorkbench() {
     window.location.href = '/admin/login/';
   }
 
-  async function handlePublish() {
-    setPublishing(true);
-    try {
-      const r = await adminFetch('/api/klearvoy/admin/publish', { method: 'POST' });
-      showToast(r.debounced ? `发布防抖中，请 ${r.retry_after_sec} 秒后重试` : '已触发前台静态站重新构建与发布');
-    } catch (e: any) {
-      showToast(e.message, true);
-    } finally {
-      setPublishing(false);
-    }
-  }
-
   if (!user) {
     return (
       <div style="display:flex;min-height:100dvh;align-items:center;justify-content:center;color:var(--muted);font-size:14px">
@@ -88,15 +75,11 @@ export default function AdminWorkbench() {
       user={user}
       pendingContacts={pendingContacts}
       onLogout={handleLogout}
-      onPublish={handlePublish}
-      publishing={publishing}
     >
       {tab === 'dashboard' && (
         <DashboardView
           onNavigate={selectTab}
           onToast={showToast}
-          onPublish={handlePublish}
-          publishing={publishing}
         />
       )}
       {tab === 'products' && <ProductsView onToast={showToast} />}

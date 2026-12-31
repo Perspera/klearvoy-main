@@ -3,14 +3,12 @@ package adminapi
 import (
 	"bytes"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -34,12 +32,6 @@ func SafeCSVCell(val string) string {
 	}
 	return val
 }
-
-var (
-	publishMu      sync.Mutex
-	lastPublishReq time.Time
-	githubAPIBase  = "https://api.github.com"
-)
 
 func actorInfo(e *core.RequestEvent) (string, string) {
 	if e.Auth != nil {
@@ -400,65 +392,6 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			return response.Fail(e, http.StatusBadGateway, "TRANSLATION_UNAVAILABLE", err.Error())
 		}
 		return response.OK(e, map[string]any{"reply": reply})
-	}).BindFunc(requireAdmin)
-
-	se.Router.POST("/api/klearvoy/admin/publish", func(e *core.RequestEvent) error {
-		ghToken := strings.TrimSpace(os.Getenv("GITHUB_TOKEN"))
-		if ghToken == "" {
-			ghToken = strings.TrimSpace(settings.Get(app, "GITHUB_PUBLISH_TOKEN", ""))
-		}
-		ghRepo := strings.TrimSpace(settings.Get(app, "GITHUB_REPO", "Perspera/klearvoy-main"))
-		ghWorkflow := strings.TrimSpace(settings.Get(app, "GITHUB_WORKFLOW_ID", "publish-web.yml"))
-		if ghWorkflow == "" {
-			ghWorkflow = "publish-web.yml"
-		}
-		ghRef := strings.TrimSpace(settings.Get(app, "GITHUB_WORKFLOW_REF", "main"))
-		if ghRef == "" {
-			ghRef = "main"
-		}
-		if ghToken == "" || ghRepo == "" {
-			return response.Fail(
-				e,
-				http.StatusServiceUnavailable,
-				"PUBLISH_NOT_CONFIGURED",
-				"尚未配置发布凭据：请在系统设置填写 GITHUB_PUBLISH_TOKEN（Fine-Grained PAT，Actions: Read and write）或在服务端环境变量设置 GITHUB_TOKEN",
-			)
-		}
-
-		publishMu.Lock()
-		if time.Since(lastPublishReq) < time.Minute {
-			wait := int(60 - time.Since(lastPublishReq).Seconds())
-			publishMu.Unlock()
-			return response.OK(e, map[string]any{"debounced": true, "retry_after_sec": wait})
-		}
-		lastPublishReq = time.Now()
-		publishMu.Unlock()
-
-		dispatchBody := map[string]any{"ref": ghRef}
-		if pubURL := strings.TrimSpace(os.Getenv("PUBLIC_SITE_URL")); pubURL != "" {
-			dispatchBody["inputs"] = map[string]any{"api_base": pubURL}
-		}
-		endpoint := fmt.Sprintf("%s/repos/%s/actions/workflows/%s/dispatches", strings.TrimRight(githubAPIBase, "/"), ghRepo, ghWorkflow)
-		payload, _ := json.Marshal(dispatchBody)
-		req, err := http.NewRequestWithContext(e.Request.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))
-		if err != nil {
-			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
-		}
-		req.Header.Set("Authorization", "Bearer "+ghToken)
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("Content-Type", "application/json")
-		client := &http.Client{Timeout: 15 * time.Second}
-		resp, err := client.Do(req)
-		if err != nil {
-			return response.Fail(e, http.StatusBadGateway, "PUBLISH_FAILED", err.Error())
-		}
-		resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			return response.Fail(e, http.StatusBadGateway, "PUBLISH_FAILED", fmt.Sprintf("GitHub API returned HTTP %d", resp.StatusCode))
-		}
-		opID, opName := actorInfo(e)
-		audit.LogAction(app, opID, opName, "UPDATE", "publish", ghWorkflow, ghRepo, "workflow dispatch ref="+ghRef, e.RealIP())
-		return response.OK(e, map[string]any{"triggered": true, "workflow": ghWorkflow, "ref": ghRef})
 	}).BindFunc(requireAdmin)
 
 	se.Router.GET("/api/klearvoy/admin/health/readiness", func(e *core.RequestEvent) error {

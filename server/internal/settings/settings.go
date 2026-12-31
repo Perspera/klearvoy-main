@@ -8,10 +8,8 @@ import (
 )
 
 var secretKeys = map[string]bool{
-	"TRANSLATION_API_KEY":  true,
-	"SMTP_PASSWORD":        true,
-	"GITHUB_PUBLISH_TOKEN": true,
-	"GITHUB_TOKEN":         true,
+	"TRANSLATION_API_KEY": true,
+	"SMTP_PASSWORD":       true,
 }
 
 func IsSecretKey(key string) bool {

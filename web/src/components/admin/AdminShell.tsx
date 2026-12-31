@@ -50,8 +50,6 @@ interface Props {
   user: AdminUser;
   pendingContacts: number;
   onLogout: () => void;
-  onPublish: () => void;
-  publishing: boolean;
   children: ComponentChildren;
 }
 
@@ -61,8 +59,6 @@ export default function AdminShell({
   user,
   pendingContacts,
   onLogout,
-  onPublish,
-  publishing,
   children,
 }: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -139,20 +135,9 @@ export default function AdminShell({
         ))}
       </nav>
 
-      <div style="padding:8px 4px;display:flex;flex-direction:column;gap:6px;">
-        <button
-          type="button"
-          class="admin-btn-primary"
-          style="width:100%;font-size:12px"
-          disabled={publishing}
-          onClick={onPublish}
-        >
-          {publishing ? '正在触发发布...' : '发布前台静态站'}
-        </button>
-        <div style="display:flex;justify-content:space-between;padding:0 6px;font-size:11px;color:var(--muted)">
-          <a href="/zh/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">前台预览</a>
-          <a href="/_/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">底层数据库管理</a>
-        </div>
+      <div style="padding:8px 10px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted)">
+        <a href="/zh/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">前台预览</a>
+        <a href="/_/" target="_blank" rel="noreferrer" class="hover:text-[var(--accent-deep)]">底层数据库管理</a>
       </div>
 
       <div class="admin-side-foot">
