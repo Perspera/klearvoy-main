@@ -61,8 +61,20 @@ export default function CookieConsentIsland({ privacyHref, gaId = '', labels }: 
       // ignore storage errors
     }
     setStatus(val);
+    delete document.documentElement.dataset.kvCookieOpen;
     if (val === 'granted' && gaId) injectGA(gaId);
   }
+
+  useEffect(() => {
+    if (status === 'unset') {
+      document.documentElement.dataset.kvCookieOpen = '1';
+    } else {
+      delete document.documentElement.dataset.kvCookieOpen;
+    }
+    return () => {
+      delete document.documentElement.dataset.kvCookieOpen;
+    };
+  }, [status]);
 
   if (status !== 'unset') return null;
 
@@ -70,7 +82,7 @@ export default function CookieConsentIsland({ privacyHref, gaId = '', labels }: 
     <div
       role="dialog"
       aria-label={labels.privacy}
-      class="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-3xl rounded-2xl border border-border bg-white/95 p-4 shadow-xl backdrop-blur"
+      class="fixed inset-x-4 bottom-4 z-[60] mx-auto max-w-3xl rounded-2xl border border-border bg-white/95 p-4 shadow-xl backdrop-blur"
     >
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="m-0 text-xs leading-relaxed text-slate">

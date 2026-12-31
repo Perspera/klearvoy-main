@@ -134,12 +134,17 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
               onClick={(e) => {
                 const el = videoRef.current;
                 if (!el) return;
-                const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
+                const target = e.currentTarget as HTMLDivElement;
+                const rect = target.getBoundingClientRect();
+                const isRtl = getComputedStyle(target).direction === 'rtl';
+                const ratio = isRtl ? (rect.right - e.clientX) / rect.width : (e.clientX - rect.left) / rect.width;
+                seekTo(ratio * el.duration);
               }}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + 5); }
-                else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - 5); }
+                const isRtl = getComputedStyle(e.currentTarget as HTMLDivElement).direction === 'rtl';
+                const step = isRtl ? -5 : 5;
+                if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + step); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - step); }
                 else if (e.key === 'Home') { e.preventDefault(); seekTo(0); }
                 else if (e.key === 'End') { e.preventDefault(); seekTo(duration); }
               }}

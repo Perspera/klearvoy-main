@@ -126,7 +126,15 @@ func NewSafeHTTPClient(resolver ResolverFunc) *http.Client {
 			if len(ips) == 0 {
 				return nil, fmt.Errorf("%w: no ip resolved for %s", ErrSSRFBlocked, host)
 			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+			var lastErr error
+			for _, ip := range ips {
+				conn, dErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+				if dErr == nil {
+					return conn, nil
+				}
+				lastErr = dErr
+			}
+			return nil, lastErr
 		},
 	}
 	return &http.Client{
@@ -351,6 +359,8 @@ func GenerateWithProvider(
 	}
 
 	srcJSON, _ := json.Marshal(srcContent)
+	generated := map[string]map[string]any{}
+	var callFailure error
 	for _, rawTarget := range targets {
 		target := strings.TrimSpace(strings.ToLower(rawTarget))
 		if !i18n.IsSupportedLang(target) || target == srcLang {
@@ -367,11 +377,13 @@ func GenerateWithProvider(
 		userPrompt := fmt.Sprintf("Source language: %s\nTarget language: %s\nJSON:\n%s", srcLang, target, string(srcJSON))
 		rawOut, callErr := provider.CallChat(ctx, sysPrompt, userPrompt)
 		if callErr != nil {
-			return updated, skippedReviewed, callErr
+			callFailure = callErr
+			break
 		}
 		translated := map[string]string{}
 		if err := json.Unmarshal([]byte(stripCodeFence(rawOut)), &translated); err != nil {
-			return updated, skippedReviewed, fmt.Errorf("%w: invalid JSON output for %s", ErrUnavailable, target)
+			callFailure = fmt.Errorf("%w: invalid JSON output for %s", ErrUnavailable, target)
+			break
 		}
 
 		entry := map[string]any{
@@ -384,15 +396,43 @@ func GenerateWithProvider(
 				entry[f] = fallback
 			}
 		}
-		i18nMap[target] = entry
-		updated = append(updated, target)
+		generated[target] = entry
 	}
 
-	if len(updated) > 0 {
-		rec.Set("i18n", i18nMap)
-		if err := app.Save(rec); err != nil {
-			return updated, skippedReviewed, err
+	if len(generated) > 0 {
+		txErr := app.RunInTransaction(func(txApp core.App) error {
+			fresh, err := txApp.FindRecordById(entityType, entityID)
+			if err != nil {
+				return err
+			}
+			freshMap, err := i18n.ParseI18n(fresh.Get("i18n"))
+			if err != nil {
+				return err
+			}
+			applied := 0
+			for target, entry := range generated {
+				if existing, exists := freshMap[target]; exists {
+					if st, _ := existing["review_status"].(string); st == i18n.StatusReviewed {
+						skippedReviewed = append(skippedReviewed, target)
+						continue
+					}
+				}
+				freshMap[target] = entry
+				updated = append(updated, target)
+				applied++
+			}
+			if applied == 0 {
+				return nil
+			}
+			fresh.Set("i18n", freshMap)
+			return txApp.Save(fresh)
+		})
+		if txErr != nil {
+			return nil, skippedReviewed, txErr
 		}
+	}
+	if callFailure != nil {
+		return updated, skippedReviewed, callFailure
 	}
 	return updated, skippedReviewed, nil
 }

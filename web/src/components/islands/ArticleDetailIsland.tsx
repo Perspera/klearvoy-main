@@ -36,11 +36,18 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
   const isCase = kind === 'cases';
 
   useEffect(() => {
+    let active = true;
     let targetId = initialItem?.id || '';
     if (!targetId) {
       const re = isCase ? /\/cases\/([^/]+)/ : /\/news\/([^/]+)/;
       const m = window.location.pathname.match(re);
-      if (m && m[1] && m[1] !== 'item') targetId = decodeURIComponent(m[1]);
+      if (m && m[1] && m[1] !== 'item') {
+        try {
+          targetId = decodeURIComponent(m[1]);
+        } catch {
+          targetId = '';
+        }
+      }
     }
     if (!targetId) {
       setNotFound(true);
@@ -49,11 +56,13 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
     }
     fetch(`/api/klearvoy/public/${kind}/${encodeURIComponent(targetId)}?lang=${encodeURIComponent(lang)}`)
       .then(async (r) => {
+        if (!active) return null;
         if (r.status === 404) {
           setNotFound(true);
           return null;
         }
         const j = await r.json().catch(() => null);
+        if (!active) return null;
         if (j?.success && j.data) {
           setItem(j.data);
           document.title = `${j.data.title} | Klearvoy`;
@@ -62,7 +71,7 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
         return null;
       })
       .then((cur) => {
-        if (!cur) return;
+        if (!active || !cur) return;
         const filterKey = isCase ? 'sector' : 'category';
         const filterVal = isCase ? cur.sector : cur.category;
         const qs = new URLSearchParams({ lang, size: '4' });
@@ -70,15 +79,21 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
         return fetch(`/api/klearvoy/public/${kind}?${qs.toString()}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((j) => {
+            if (!active) return;
             if (j?.success && Array.isArray(j.data?.items)) {
               setRelated(j.data.items.filter((x: any) => x.id !== cur.id).slice(0, 3));
             }
           });
       })
       .catch(() => {
-        if (!initialItem) setNotFound(true);
+        if (active && !initialItem) setNotFound(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [kind, lang, initialItem?.id]);
 
   if (loading) return <div class="py-20 text-center text-sm text-muted">...</div>;
@@ -95,13 +110,14 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
   const tagLabel = labels.categoryMap[(tagRaw || '').toLowerCase()] || tagRaw || '';
   const bodyText = isCase ? item.description : item.content;
   const showSummary = !isCase && item.summary && item.summary.trim() !== (item.content || '').trim();
+  const pageUrl = typeof window !== 'undefined' ? window.location.href : '';
   const inquireHref = `${localeHref(lang, '/contact')}?type=project&subject=${encodeURIComponent(
     labels.inquireSubject,
   )}&message=${encodeURIComponent(
     labels.inquireMessage
       .replace('{{name}}', item.title || '')
       .replace('{{sector}}', tagLabel || '') +
-      `\n${window.location.href}`,
+      (pageUrl ? `\n${pageUrl}` : ''),
   )}`;
 
   return (

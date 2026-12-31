@@ -113,7 +113,7 @@ func resolveSeriesItem(rec *core.Record, lang string) (map[string]any, bool) {
 }
 
 func buildProductImages(rec *core.Record) []map[string]any {
-	images := []map[string]any{}
+	legacy := []map[string]any{}
 	if raw := rec.Get("legacy_images"); raw != nil {
 		var b []byte
 		switch v := raw.(type) {
@@ -128,19 +128,69 @@ func buildProductImages(rec *core.Record) []map[string]any {
 		if trimmed != "" && trimmed != "null" {
 			var parsed []map[string]any
 			if err := json.Unmarshal(b, &parsed); err == nil {
-				images = append(images, parsed...)
+				for _, it := range parsed {
+					u, _ := it["url"].(string)
+					if strings.TrimSpace(u) == "" {
+						continue
+					}
+					cp := map[string]any{}
+					for k, v := range it {
+						cp[k] = v
+					}
+					cp["url"] = strings.TrimSpace(u)
+					legacy = append(legacy, cp)
+				}
 			}
 		}
 	}
-	for idx, filename := range rec.GetStringSlice("images") {
+
+	pb := []map[string]any{}
+	for _, filename := range rec.GetStringSlice("images") {
 		if filename == "" {
 			continue
 		}
-		images = append(images, map[string]any{
-			"url":        fmt.Sprintf("/api/files/%s/%s/%s", rec.Collection().Id, rec.Id, filename),
-			"is_cover":   len(images) == 0 && idx == 0,
-			"sort_order": len(images),
+		pb = append(pb, map[string]any{
+			"url":      fmt.Sprintf("/api/files/%s/%s/%s", rec.Collection().Id, rec.Id, filename),
+			"is_cover": false,
 		})
+	}
+
+	// Unify cover precedence with adminapi: if a legacy image explicitly has is_cover=true,
+	// place it first as the sole cover; otherwise PB images come first and index 0 is cover.
+	legacyCoverIdx := -1
+	for i, it := range legacy {
+		if ic, _ := it["is_cover"].(bool); ic {
+			legacyCoverIdx = i
+			break
+		}
+	}
+
+	images := make([]map[string]any, 0, len(pb)+len(legacy))
+	if legacyCoverIdx >= 0 {
+		cover := legacy[legacyCoverIdx]
+		cover["is_cover"] = true
+		images = append(images, cover)
+		images = append(images, pb...)
+		for i, it := range legacy {
+			if i == legacyCoverIdx {
+				continue
+			}
+			it["is_cover"] = false
+			images = append(images, it)
+		}
+	} else {
+		images = append(images, pb...)
+		for _, it := range legacy {
+			it["is_cover"] = false
+			images = append(images, it)
+		}
+		if len(images) > 0 {
+			images[0]["is_cover"] = true
+		}
+	}
+
+	for i := range images {
+		images[i]["sort_order"] = i
 	}
 	return images
 }
@@ -455,10 +505,18 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		hasMin := minSizeStr != ""
 		hasMax := maxSizeStr != ""
 		if hasMin {
-			minSize, _ = strconv.ParseFloat(minSizeStr, 64)
+			v, err := strconv.ParseFloat(minSizeStr, 64)
+			if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid min_size parameter")
+			}
+			minSize = v
 		}
 		if hasMax {
-			maxSize, _ = strconv.ParseFloat(maxSizeStr, 64)
+			v, err := strconv.ParseFloat(maxSizeStr, 64)
+			if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid max_size parameter")
+			}
+			maxSize = v
 		}
 
 		dicts, seriesList, err := loadTaxonomy(app)
@@ -775,9 +833,14 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			Company string `json:"company"`
 			Subject string `json:"subject"`
 			Message string `json:"message"`
+			Website string `json:"website"`
 		}
 		if err := e.BindBody(&body); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid JSON payload")
+		}
+		if strings.TrimSpace(body.Website) != "" {
+			// Server-side honeypot: silently accept bot submissions without storing or sending mail.
+			return response.OK(e, map[string]any{"status": "NEW"})
 		}
 		name := strings.TrimSpace(body.Name)
 		email := strings.TrimSpace(body.Email)

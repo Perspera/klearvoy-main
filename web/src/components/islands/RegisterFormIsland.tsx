@@ -35,6 +35,7 @@ interface Labels {
   passwordMismatch: string;
   passwordTooLong: string;
   errorFallback: string;
+  errorCodes?: Record<string, string>;
 }
 
 export default function RegisterFormIsland({ lang, labels }: { lang: Lang; labels: Labels }) {
@@ -86,7 +87,9 @@ export default function RegisterFormIsland({ lang, labels }: { lang: Lang; label
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
-        setError(json?.error?.message || labels.errorFallback);
+        const code = String(json?.error?.code || '');
+        if (code && labels.errorCodes?.[code]) setError(labels.errorCodes[code]!);
+        else setError(labels.errorFallback);
         return;
       }
       setDone({ approvalRequired: Boolean(json.data?.approvalRequired) });

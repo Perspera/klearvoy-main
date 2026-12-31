@@ -228,7 +228,15 @@ function isActive(key: string): boolean {
       }
       const searchBtn = e.target && e.target.closest ? e.target.closest('[data-kv-open-search]') : null;
       if (searchBtn) {
+        window.__kvPendingSearch = true;
         window.dispatchEvent(new CustomEvent('kv:open-search'));
+      }
+      const langLink = e.target && e.target.closest ? e.target.closest('a[data-kv-lang-link]') : null;
+      if (langLink) {
+        const baseHref = (langLink.getAttribute('href') || '').split('?')[0];
+        if (baseHref) {
+          langLink.setAttribute('href', window.location.search ? baseHref + window.location.search : baseHref);
+        }
       }
     });
     document.addEventListener('keydown', (e) => {
@@ -236,11 +244,5 @@ function isActive(key: string): boolean {
         for (const d of dropdowns()) d.removeAttribute('open');
       }
     });
-    if (window.location.search) {
-      document.querySelectorAll('a[data-kv-lang-link]').forEach((a) => {
-        const href = a.getAttribute('href') || '';
-        if (!href.includes('?')) a.setAttribute('href', href + window.location.search);
-      });
-    }
   })();
 </script>

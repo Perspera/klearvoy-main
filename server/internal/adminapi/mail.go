@@ -157,7 +157,10 @@ func registerMailRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			senderName = "Klearvoy"
 		}
 
-		s := app.Settings()
+		s, err := app.Settings().Clone()
+		if err != nil {
+			return response.Fail(e, 500, "INTERNAL_ERROR", err.Error())
+		}
 		s.SMTP.Enabled = body.SMTPEnabled
 		s.SMTP.Host = host
 		s.SMTP.Port = port

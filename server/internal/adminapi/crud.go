@@ -9,10 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"github.com/pocketbase/pocketbase/tools/types"
 	"klearvoy-server/internal/audit"
+	"klearvoy-server/internal/auth"
 	"klearvoy-server/internal/i18n"
 	"klearvoy-server/internal/response"
 	"klearvoy-server/internal/settings"
@@ -107,20 +110,21 @@ func parseLegacyImagesList(r *core.Record) []map[string]any {
 }
 
 func buildAdminProductImages(r *core.Record) (string, []map[string]any) {
-	list := []map[string]any{}
+	pb := []map[string]any{}
 	for _, filename := range r.GetStringSlice("images") {
 		if filename == "" {
 			continue
 		}
 		url := fmt.Sprintf("/api/files/%s/%s/%s", r.Collection().Id, r.Id, filename)
-		list = append(list, map[string]any{
+		pb = append(pb, map[string]any{
 			"kind":     "pb",
 			"name":     filename,
 			"url":      url,
 			"thumb":    url + "?thumb=600x600f",
-			"is_cover": len(list) == 0,
+			"is_cover": false,
 		})
 	}
+	legacy := []map[string]any{}
 	for _, item := range parseLegacyImagesList(r) {
 		u, _ := item["url"].(string)
 		u = strings.TrimSpace(u)
@@ -128,31 +132,60 @@ func buildAdminProductImages(r *core.Record) (string, []map[string]any) {
 			continue
 		}
 		isCover, _ := item["is_cover"].(bool)
-		list = append(list, map[string]any{
+		legacy = append(legacy, map[string]any{
 			"kind":     "legacy",
 			"name":     "",
 			"url":      u,
 			"thumb":    u,
-			"is_cover": isCover || len(list) == 0,
+			"is_cover": isCover,
 		})
 	}
-	thumb := ""
-	for _, it := range list {
+
+	// Match publicapi cover precedence: if a legacy image explicitly sets is_cover=true,
+	// it becomes index 0 and the sole cover; otherwise PB images come first and index 0 is cover.
+	legacyCoverIdx := -1
+	for i, it := range legacy {
 		if ic, _ := it["is_cover"].(bool); ic {
-			thumb, _ = it["thumb"].(string)
+			legacyCoverIdx = i
 			break
 		}
 	}
-	if thumb == "" && len(list) > 0 {
+	list := make([]map[string]any, 0, len(pb)+len(legacy))
+	if legacyCoverIdx >= 0 {
+		cover := legacy[legacyCoverIdx]
+		cover["is_cover"] = true
+		list = append(list, cover)
+		list = append(list, pb...)
+		for i, it := range legacy {
+			if i == legacyCoverIdx {
+				continue
+			}
+			it["is_cover"] = false
+			list = append(list, it)
+		}
+	} else {
+		list = append(list, pb...)
+		for _, it := range legacy {
+			it["is_cover"] = false
+			list = append(list, it)
+		}
+		if len(list) > 0 {
+			list[0]["is_cover"] = true
+		}
+	}
+
+	thumb := ""
+	if len(list) > 0 {
 		thumb, _ = list[0]["thumb"].(string)
 	}
 	return thumb, list
 }
 
-func countRefsToDict(app core.App, id string) int {
-	recs, err := app.FindRecordsByFilter("products", "deleted_at = ''", "", 0, 0)
+func countRefsToDict(app core.App, id string) (int, error) {
+	// Include soft-deleted products so restoring from Trash never loses taxonomy references.
+	recs, err := app.FindRecordsByFilter("products", "1 = 1", "", 0, 0)
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	n := 0
 	for _, p := range recs {
@@ -179,15 +212,40 @@ func countRefsToDict(app core.App, id string) int {
 			n++
 		}
 	}
-	return n
+	return n, nil
 }
 
-func countRefsToSeries(app core.App, id string) int {
-	recs, err := app.FindRecordsByFilter("products", "deleted_at = '' && series = {:id}", "", 0, 0, map[string]any{"id": id})
+func countRefsToSeries(app core.App, id string) (int, error) {
+	recs, err := app.FindRecordsByFilter("products", "series = {:id}", "", 0, 0, dbx.Params{"id": id})
 	if err != nil {
-		return 0
+		return 0, err
 	}
-	return len(recs)
+	return len(recs), nil
+}
+
+// RegisterHooks enforces dictionary/series reference protection inside the DB transaction
+// so deletes via PocketBase /_/ also cannot orphan product relations.
+func RegisterHooks(app core.App) {
+	app.OnRecordDeleteExecute("dictionaries").BindFunc(func(e *core.RecordEvent) error {
+		refs, err := countRefsToDict(e.App, e.Record.Id)
+		if err != nil {
+			return err
+		}
+		if refs > 0 {
+			return fmt.Errorf("CONFLICT: dictionary item is referenced by %d products", refs)
+		}
+		return e.Next()
+	})
+	app.OnRecordDeleteExecute("series").BindFunc(func(e *core.RecordEvent) error {
+		refs, err := countRefsToSeries(e.App, e.Record.Id)
+		if err != nil {
+			return err
+		}
+		if refs > 0 {
+			return fmt.Errorf("CONFLICT: series is referenced by %d products", refs)
+		}
+		return e.Next()
+	})
 }
 
 func productAdminDTO(r *core.Record, variantsCount int) map[string]any {
@@ -224,7 +282,10 @@ func syncProductVariants(txApp core.App, productID string, variants []map[string
 	if err != nil {
 		return err
 	}
-	existing, _ := txApp.FindRecordsByFilter("product_variants", "product = {:pid}", "", 0, 0, map[string]any{"pid": productID})
+	existing, err := txApp.FindRecordsByFilter("product_variants", "product = {:pid}", "", 0, 0, dbx.Params{"pid": productID})
+	if err != nil {
+		return err
+	}
 	existingByID := map[string]*core.Record{}
 	for _, r := range existing {
 		existingByID[r.Id] = r
@@ -246,7 +307,15 @@ func syncProductVariants(txApp core.App, productID string, variants []map[string
 			}
 		}
 		setNum := func(k string) {
-			if val, ok := v[k].(float64); ok && val >= 0 {
+			raw, exists := v[k]
+			if !exists {
+				return
+			}
+			if raw == nil {
+				rec.Set(k, 0)
+				return
+			}
+			if val, ok := raw.(float64); ok && val >= 0 {
 				rec.Set(k, val)
 			}
 		}
@@ -271,7 +340,9 @@ func syncProductVariants(txApp core.App, productID string, variants []map[string
 	}
 	for id, r := range existingByID {
 		if !keep[id] {
-			_ = txApp.Delete(r)
+			if err := txApp.Delete(r); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -522,19 +593,27 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "无效的产品状态")
 		}
 		updated := 0
+		failed := []map[string]string{}
 		for _, id := range body.IDs {
 			rec, err := app.FindRecordById("products", id)
-			if err != nil || rec == nil || rec.GetString("deleted_at") != "" {
+			if err != nil || rec == nil {
+				failed = append(failed, map[string]string{"id": id, "error": "产品不存在"})
+				continue
+			}
+			if rec.GetString("deleted_at") != "" {
+				failed = append(failed, map[string]string{"id": id, "error": "产品在回收站中"})
 				continue
 			}
 			rec.Set("status", st)
-			if err := app.Save(rec); err == nil {
-				updated++
+			if err := app.Save(rec); err != nil {
+				failed = append(failed, map[string]string{"id": id, "error": err.Error()})
+				continue
 			}
+			updated++
 		}
 		opID, opName := actorInfo(e)
 		audit.LogAction(app, opID, opName, "UPDATE", "products", "", fmt.Sprintf("%d items", updated), "batch status="+st, e.RealIP())
-		return response.OK(e, map[string]any{"updated": updated, "status": st})
+		return response.OK(e, map[string]any{"updated": updated, "status": st, "failed": failed})
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/products/{id}/images", func(e *core.RequestEvent) error {
@@ -542,8 +621,11 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err != nil || rec == nil {
 			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "产品不存在")
 		}
-		if err := e.Request.ParseMultipartForm(64 << 20); err != nil {
+		if err := e.Request.ParseMultipartForm(16 << 20); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片表单解析失败")
+		}
+		if e.Request.MultipartForm != nil {
+			defer e.Request.MultipartForm.RemoveAll()
 		}
 		fhs := e.Request.MultipartForm.File["images"]
 		if len(fhs) == 0 {
@@ -566,7 +648,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		}
 		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
 		return response.OK(e, productAdminDTO(rec, vCount))
-	}).BindFunc(requireAdmin)
+	}).Bind(apis.BodyLimit(64 << 20)).BindFunc(requireAdmin)
 
 	se.Router.DELETE("/api/klearvoy/admin/products/{id}/images", func(e *core.RequestEvent) error {
 		rec, err := app.FindRecordById("products", e.Request.PathValue("id"))
@@ -617,7 +699,21 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err := e.BindBody(&body); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
 		}
+		curPB := rec.GetStringSlice("images")
 		if body.PBOrder != nil {
+			if len(body.PBOrder) != len(curPB) {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片列表已变化，请刷新页面后重试")
+			}
+			curSet := make(map[string]int, len(curPB))
+			for _, name := range curPB {
+				curSet[name]++
+			}
+			for _, name := range body.PBOrder {
+				if curSet[name] <= 0 {
+					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片排序包含无效或重复的文件名")
+				}
+				curSet[name]--
+			}
 			rec.Set("images", body.PBOrder)
 		}
 		if body.LegacyImages != nil {
@@ -625,11 +721,18 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		}
 		if body.CoverKind == "pb" && body.CoverKey != "" {
 			cur := rec.GetStringSlice("images")
-			reordered := []string{body.CoverKey}
+			found := false
+			reordered := make([]string, 0, len(cur))
+			reordered = append(reordered, body.CoverKey)
 			for _, name := range cur {
-				if name != body.CoverKey {
-					reordered = append(reordered, name)
+				if name == body.CoverKey {
+					found = true
+					continue
 				}
+				reordered = append(reordered, name)
+			}
+			if !found {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "指定的主图不存在，请刷新后重试")
 			}
 			rec.Set("images", reordered)
 			leg := parseLegacyImagesList(rec)
@@ -673,8 +776,18 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 				continue
 			}
 			previewURL := strings.TrimSpace(r.GetString("legacy_url"))
+			isSensitive := r.GetBool("sensitive")
 			if previewURL == "" && r.GetString("file") != "" {
-				previewURL = fmt.Sprintf("/api/files/%s/%s/%s", r.Collection().Id, r.Id, r.GetString("file"))
+				baseURL := fmt.Sprintf("/api/files/%s/%s/%s", r.Collection().Id, r.Id, r.GetString("file"))
+				if isSensitive {
+					if adminRec := auth.ResolveAuthRecord(app, e); adminRec != nil {
+						if ft, ftErr := adminRec.NewFileToken(); ftErr == nil && ft != "" {
+							previewURL = baseURL + "?token=" + ft
+						}
+					}
+				} else {
+					previewURL = baseURL
+				}
 			}
 			items = append(items, map[string]any{
 				"id":            r.Id,
@@ -684,7 +797,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 				"file_size":     r.GetFloat("file_size"),
 				"business_type": bt,
 				"business_id":   r.GetString("business_id"),
-				"sensitive":     r.GetBool("sensitive"),
+				"sensitive":     isSensitive,
 				"legacy_url":    r.GetString("legacy_url"),
 				"preview_url":   previewURL,
 				"uploader_name": r.GetString("uploader_name"),
@@ -695,8 +808,11 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/files", func(e *core.RequestEvent) error {
-		if err := e.Request.ParseMultipartForm(520 << 20); err != nil {
+		if err := e.Request.ParseMultipartForm(16 << 20); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "上传表单解析失败")
+		}
+		if e.Request.MultipartForm != nil {
+			defer e.Request.MultipartForm.RemoveAll()
 		}
 		fh := e.Request.MultipartForm.File["file"]
 		if len(fh) == 0 {
@@ -706,12 +822,22 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		}
+		detectedMIME := strings.TrimSpace(fh[0].Header.Get("Content-Type"))
+		if reader, rErr := fh[0].Open(); rErr == nil {
+			buf := make([]byte, 512)
+			n, _ := reader.Read(buf)
+			_ = reader.Close()
+			if n > 0 {
+				detectedMIME = http.DetectContentType(buf[:n])
+			}
+		}
 		col, err := app.FindCollectionByNameOrId("media_files")
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		}
 		rec := core.NewRecord(col)
 		rec.Set("original_name", pbFile.OriginalName)
+		rec.Set("file_type", detectedMIME)
 		rec.Set("file_size", pbFile.Size)
 		rec.Set("business_type", strings.TrimSpace(e.Request.FormValue("business_type")))
 		rec.Set("business_id", strings.TrimSpace(e.Request.FormValue("business_id")))
@@ -719,8 +845,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if idx := strings.LastIndex(pbFile.OriginalName, "."); idx >= 0 {
 			rec.Set("suffix", strings.ToLower(pbFile.OriginalName[idx:]))
 		}
-		_, opName := actorInfo(e)
-		opID, _ := actorInfo(e)
+		opID, opName := actorInfo(e)
 		rec.Set("uploader_id", opID)
 		rec.Set("uploader_name", opName)
 		rec.Set("file", pbFile)
@@ -730,10 +855,11 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		return response.Created(e, map[string]any{
 			"id":            rec.Id,
 			"original_name": rec.GetString("original_name"),
+			"file_type":     rec.GetString("file_type"),
 			"file_size":     rec.GetFloat("file_size"),
 			"sensitive":     rec.GetBool("sensitive"),
 		})
-	}).BindFunc(requireAdmin)
+	}).Bind(apis.BodyLimit(520 << 20)).BindFunc(requireAdmin)
 
 	se.Router.DELETE("/api/klearvoy/admin/files/{id}", func(e *core.RequestEvent) error {
 		id := e.Request.PathValue("id")
@@ -974,17 +1100,21 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "无效的询盘状态")
 		}
 		updated := 0
+		failed := []map[string]string{}
 		for _, id := range body.IDs {
 			rec, err := app.FindRecordById("contacts", id)
 			if err != nil || rec == nil {
+				failed = append(failed, map[string]string{"id": id, "error": "询盘不存在"})
 				continue
 			}
 			rec.Set("status", st)
-			if err := app.Save(rec); err == nil {
-				updated++
+			if err := app.Save(rec); err != nil {
+				failed = append(failed, map[string]string{"id": id, "error": err.Error()})
+				continue
 			}
+			updated++
 		}
-		return response.OK(e, map[string]any{"updated": updated, "status": st})
+		return response.OK(e, map[string]any{"updated": updated, "status": st, "failed": failed})
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/contacts/batch-delete", func(e *core.RequestEvent) error {
@@ -995,16 +1125,20 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请选择要删除的询盘")
 		}
 		deleted := 0
+		failed := []map[string]string{}
 		for _, id := range body.IDs {
 			rec, err := app.FindRecordById("contacts", id)
 			if err != nil || rec == nil {
+				failed = append(failed, map[string]string{"id": id, "error": "询盘不存在"})
 				continue
 			}
-			if err := app.Delete(rec); err == nil {
-				deleted++
+			if err := app.Delete(rec); err != nil {
+				failed = append(failed, map[string]string{"id": id, "error": err.Error()})
+				continue
 			}
+			deleted++
 		}
-		return response.OK(e, map[string]any{"deleted": deleted})
+		return response.OK(e, map[string]any{"deleted": deleted, "failed": failed})
 	}).BindFunc(requireAdmin)
 
 	se.Router.PATCH("/api/klearvoy/admin/contacts/{id}", func(e *core.RequestEvent) error {
@@ -1228,8 +1362,12 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err != nil || rec == nil {
 			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "字典项不存在")
 		}
-		if refs := countRefsToDict(app, rec.Id); refs > 0 {
-			return response.Fail(e, http.StatusConflict, "CONFLICT", fmt.Sprintf("该项正被 %d 款产品引用，请先解除关联后再删除", refs))
+		refs, err := countRefsToDict(app, rec.Id)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		if refs > 0 {
+			return response.Fail(e, http.StatusConflict, "CONFLICT", fmt.Sprintf("该项正被 %d 款产品引用（含回收站），请先解除关联后再删除", refs))
 		}
 		if err := app.Delete(rec); err != nil {
 			return mapAdminSaveErr(e, err)
@@ -1300,8 +1438,12 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err != nil || rec == nil {
 			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "系列不存在")
 		}
-		if refs := countRefsToSeries(app, rec.Id); refs > 0 {
-			return response.Fail(e, http.StatusConflict, "CONFLICT", fmt.Sprintf("该系列正被 %d 款产品引用，请先解除关联后再删除", refs))
+		refs, err := countRefsToSeries(app, rec.Id)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		if refs > 0 {
+			return response.Fail(e, http.StatusConflict, "CONFLICT", fmt.Sprintf("该系列正被 %d 款产品引用（含回收站），请先解除关联后再删除", refs))
 		}
 		if err := app.Delete(rec); err != nil {
 			return mapAdminSaveErr(e, err)
@@ -1314,18 +1456,26 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		action := strings.ToUpper(strings.TrimSpace(e.Request.URL.Query().Get("action")))
 		targetType := strings.TrimSpace(e.Request.URL.Query().Get("target_type"))
 		page, size := parseAdminPage(e)
-		records, err := app.FindRecordsByFilter("operation_logs", "1 = 1", "-created", 2000, 0)
+		clauses := []string{}
+		params := dbx.Params{}
+		if action != "" {
+			clauses = append(clauses, "action = {:action}")
+			params["action"] = action
+		}
+		if targetType != "" {
+			clauses = append(clauses, "target_type = {:target_type}")
+			params["target_type"] = targetType
+		}
+		filter := "1 = 1"
+		if len(clauses) > 0 {
+			filter = strings.Join(clauses, " && ")
+		}
+		records, err := app.FindRecordsByFilter("operation_logs", filter, "-created", 0, 0, params)
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		}
 		items := make([]map[string]any, 0, len(records))
 		for _, r := range records {
-			if action != "" && r.GetString("action") != action {
-				continue
-			}
-			if targetType != "" && r.GetString("target_type") != targetType {
-				continue
-			}
 			items = append(items, map[string]any{
 				"id":            r.Id,
 				"operator_name": r.GetString("operator_name"),

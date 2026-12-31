@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/deepteams/webp"
@@ -132,6 +133,13 @@ func ProcessImage(data []byte, filename string) (mainBytes []byte, thumbBytes []
 	detected, err := ValidateMagicBytes(data, filename, GroupImage)
 	if err != nil {
 		return nil, nil, detected, err
+	}
+	cfg, _, cfgErr := image.DecodeConfig(bytes.NewReader(data))
+	if cfgErr != nil {
+		return nil, nil, detected, fmt.Errorf("failed to inspect image dimensions: %w", cfgErr)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 12000 || cfg.Height > 12000 || int64(cfg.Width)*int64(cfg.Height) > 64_000_000 {
+		return nil, nil, detected, fmt.Errorf("image dimensions %dx%d exceed safe limits", cfg.Width, cfg.Height)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -369,7 +377,14 @@ func CleanupOrphanFiles(app core.App) {
 	cleanupOrphanFiles(app, 24*time.Hour)
 }
 
+var orphanCleanupRunning atomic.Bool
+
 func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, deleted int) {
+	if !orphanCleanupRunning.CompareAndSwap(false, true) {
+		return 0, 0
+	}
+	defer orphanCleanupRunning.Store(false)
+
 	targets := []struct {
 		name  string
 		field string
@@ -420,15 +435,25 @@ func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, delete
 			app.Logger().Warn("oss_orphan_cleanup list failed", "prefix", prefix, "error", err)
 			continue
 		}
+		if len(recs) == 0 && len(objs) > 0 {
+			app.Logger().Warn("oss_orphan_cleanup skipped: empty collection with existing storage objects", "collection", t.name, "objects", len(objs))
+			continue
+		}
 		for _, obj := range objs {
 			if obj.IsDir {
 				continue
 			}
 			scanned++
+			if obj.ModTime.IsZero() {
+				continue
+			}
 			if minAge > 0 && time.Since(obj.ModTime) < minAge {
 				continue
 			}
-			rel := strings.TrimPrefix(obj.Key, prefix)
+			rel, hasPrefix := strings.CutPrefix(obj.Key, prefix)
+			if !hasPrefix {
+				continue
+			}
 			recID, rest, ok := strings.Cut(rel, "/")
 			if !ok || recID == "" || rest == "" {
 				continue

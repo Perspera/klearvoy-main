@@ -22,6 +22,18 @@ interface Props {
  * - Unauthenticated guests see NO login button in the top bar.
  * - Authenticated users see welcome name, Contact link (replacing Get Quote), Admin link (if ADMIN), and Logout.
  */
+let sharedAuthMePromise: Promise<UserInfo | null> | null = null;
+
+function fetchAuthMeOnce(): Promise<UserInfo | null> {
+  if (!sharedAuthMePromise) {
+    sharedAuthMePromise = fetch('/api/klearvoy/auth/me', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => (json?.success && json.data?.user ? (json.data.user as UserInfo) : null))
+      .catch(() => null);
+  }
+  return sharedAuthMePromise;
+}
+
 export default function NavAuthIsland({
   lang,
   mode = 'desktop',
@@ -34,25 +46,21 @@ export default function NavAuthIsland({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/klearvoy/auth/me', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!active) return;
-        if (json?.success && json.data?.user) {
-          setUser(json.data.user);
-          document.documentElement.dataset.kvAuth = '1';
-          document.querySelectorAll('[data-kv-guest-cta]').forEach((el) => {
-            (el as HTMLElement).style.display = 'none';
-          });
-        }
-      })
-      .catch(() => {});
+    fetchAuthMeOnce().then((u) => {
+      if (!active || !u) return;
+      setUser(u);
+      document.documentElement.dataset.kvAuth = '1';
+      document.querySelectorAll('[data-kv-guest-cta]').forEach((el) => {
+        (el as HTMLElement).style.display = 'none';
+      });
+    });
     return () => {
       active = false;
     };
   }, []);
 
   async function handleLogout() {
+    sharedAuthMePromise = null;
     try {
       await fetch('/api/klearvoy/auth/logout', {
         method: 'POST',

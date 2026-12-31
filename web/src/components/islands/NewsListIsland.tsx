@@ -61,10 +61,16 @@ export default function NewsListIsland({ lang, initialItems, labels }: Props) {
 
   const catKeys = Array.from(new Set(allItems.map((n) => n.category).filter(Boolean)));
   const filtered = category ? allItems.filter((n) => n.category.toLowerCase() === category.toLowerCase()) : allItems;
-  const spotlight = page === 1 ? filtered.find((n) => n.featured) || null : null;
-  const gridSource = spotlight ? filtered.filter((n) => n.id !== spotlight.id) : filtered;
+  const featuredItem = filtered.find((n) => n.featured) || null;
+  const spotlight = page === 1 ? featuredItem : null;
+  const gridSource = featuredItem ? filtered.filter((n) => n.id !== featuredItem.id) : filtered;
   const totalPages = Math.max(1, Math.ceil(gridSource.length / pageSize));
-  const paged = gridSource.slice((page - 1) * pageSize, page * pageSize);
+  const safePage = Math.min(page, totalPages);
+  const paged = gridSource.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   return (
     <div>

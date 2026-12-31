@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/mail"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -149,8 +150,15 @@ func CheckContactExpectedUpdated(rec *core.Record, expectedUpdated string) (bool
 	return expected == current, current
 }
 
+var dispatchRunning atomic.Bool
+
 // DispatchPendingEmails sends due email_outbox entries via PocketBase native SMTP client.
 func DispatchPendingEmails(app core.App) int {
+	if !dispatchRunning.CompareAndSwap(false, true) {
+		return 0
+	}
+	defer dispatchRunning.Store(false)
+
 	if !settings.GetBool(app, "MAIL_ENABLED", false) {
 		return 0
 	}
@@ -170,11 +178,15 @@ func DispatchPendingEmails(app core.App) int {
 
 	smtpCfg := app.Settings().SMTP
 	fromAddr := mail.Address{
-		Address: app.Settings().Meta.SenderAddress,
+		Address: strings.TrimSpace(app.Settings().Meta.SenderAddress),
 		Name:    app.Settings().Meta.SenderName,
 	}
 	if !smtpCfg.Enabled {
 		app.Logger().Warn("MAIL_ENABLED=true but PocketBase SMTP is disabled; skipping dispatch", "pending", len(due))
+		return 0
+	}
+	if fromAddr.Address == "" {
+		app.Logger().Warn("MAIL_ENABLED=true but SenderAddress is empty; skipping dispatch", "pending", len(due))
 		return 0
 	}
 

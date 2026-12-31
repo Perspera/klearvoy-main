@@ -109,7 +109,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
       <>
         <Footer lang={lang} casesPublished={casesPublished} newsPublished={newsPublished} />
         <SpotlightSearchIsland
-          client:idle
+          client:load
           lang={lang}
           labels={{
             searchPlaceholder: ws.searchPlaceholder,

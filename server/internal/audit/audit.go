@@ -111,39 +111,8 @@ func RegisterHooks(app core.App) {
 // ArchiveOldLogsToOSS exports operation_logs older than 12 months to object storage (S3/OSS or local fs)
 // and deletes archived rows only after upload succeeds.
 func ArchiveOldLogsToOSS(app core.App) {
-	cutoff := time.Now().UTC().AddDate(-1, 0, 0).Format("2006-01-02 15:04:05.000Z")
-	records, err := app.FindRecordsByFilter(
-		"operation_logs",
-		"created < {:cutoff}",
-		"created",
-		500,
-		0,
-		dbx.Params{"cutoff": cutoff},
-	)
-	if err != nil || len(records) == 0 {
-		return
-	}
-
-	rows := make([]map[string]any, 0, len(records))
-	for _, r := range records {
-		rows = append(rows, map[string]any{
-			"id":            r.Id,
-			"operator_id":   r.GetString("operator_id"),
-			"operator_name": r.GetString("operator_name"),
-			"action":        r.GetString("action"),
-			"target_type":   r.GetString("target_type"),
-			"target_id":     r.GetString("target_id"),
-			"target_name":   r.GetString("target_name"),
-			"detail":        r.GetString("detail"),
-			"ip":            r.GetString("ip"),
-			"created":       r.GetString("created"),
-		})
-	}
-	payload, err := json.MarshalIndent(rows, "", "  ")
-	if err != nil {
-		app.Logger().Error("audit archive marshal failed", "error", err)
-		return
-	}
+	now := time.Now().UTC()
+	cutoff := now.AddDate(-1, 0, 0).Format("2006-01-02 15:04:05.000Z")
 
 	fsys, err := app.NewFilesystem()
 	if err != nil {
@@ -152,16 +121,55 @@ func ArchiveOldLogsToOSS(app core.App) {
 	}
 	defer fsys.Close()
 
-	key := fmt.Sprintf("archives/audit/%s.json", time.Now().UTC().Format("2006-01"))
-	if err := fsys.Upload(payload, key); err != nil {
-		app.Logger().Error("audit archive upload failed", "error", err, "key", key)
-		return
-	}
+	const maxBatches = 20
+	for batch := 1; batch <= maxBatches; batch++ {
+		records, err := app.FindRecordsByFilter(
+			"operation_logs",
+			"created < {:cutoff}",
+			"created",
+			500,
+			0,
+			dbx.Params{"cutoff": cutoff},
+		)
+		if err != nil || len(records) == 0 {
+			return
+		}
 
-	_ = context.Background()
-	for _, r := range records {
-		if err := app.Delete(r); err != nil {
-			app.Logger().Warn("audit archive row delete failed", "id", r.Id, "error", err)
+		rows := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			rows = append(rows, map[string]any{
+				"id":            r.Id,
+				"operator_id":   r.GetString("operator_id"),
+				"operator_name": r.GetString("operator_name"),
+				"action":        r.GetString("action"),
+				"target_type":   r.GetString("target_type"),
+				"target_id":     r.GetString("target_id"),
+				"target_name":   r.GetString("target_name"),
+				"detail":        r.GetString("detail"),
+				"ip":            r.GetString("ip"),
+				"created":       r.GetString("created"),
+			})
+		}
+		payload, err := json.MarshalIndent(rows, "", "  ")
+		if err != nil {
+			app.Logger().Error("audit archive marshal failed", "error", err)
+			return
+		}
+
+		key := fmt.Sprintf("archives/audit/%s/%s-%d.json", now.Format("2006-01"), now.Format("20060102T150405Z"), batch)
+		if err := fsys.Upload(payload, key); err != nil {
+			app.Logger().Error("audit archive upload failed", "error", err, "key", key)
+			return
+		}
+
+		_ = context.Background()
+		for _, r := range records {
+			if err := app.Delete(r); err != nil {
+				app.Logger().Warn("audit archive row delete failed", "id", r.Id, "error", err)
+			}
+		}
+		if len(records) < 500 {
+			return
 		}
 	}
 }

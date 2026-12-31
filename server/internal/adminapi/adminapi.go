@@ -2,7 +2,9 @@ package adminapi
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/csv"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"klearvoy-server/internal/audit"
 	"klearvoy-server/internal/auth"
 	"klearvoy-server/internal/i18n"
@@ -22,14 +25,22 @@ import (
 )
 
 // SafeCSVCell prevents CSV/Excel formula injection by prefixing cells that start with
-// '=', '+', '-', '@', '\t', or '\r' with a single quote.
+// '=', '+', '-', '@', '\t', '\r', or '\n' (or whose leading whitespace precedes a formula
+// trigger character) with a single quote.
 func SafeCSVCell(val string) string {
 	if val == "" {
 		return ""
 	}
 	first := val[0]
-	if first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r' {
+	if first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r' || first == '\n' {
 		return "'" + val
+	}
+	trimmed := strings.TrimLeft(val, " \t\r\n")
+	if trimmed != "" {
+		tf := trimmed[0]
+		if tf == '=' || tf == '+' || tf == '-' || tf == '@' {
+			return "'" + val
+		}
 	}
 	return val
 }
@@ -202,7 +213,30 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 		variants, _ := app.FindRecordsByFilter("product_variants", "product = {:pid}", "sort_order", 0, 0, map[string]any{"pid": srcID})
 
-		newCode := fmt.Sprintf("%s-COPY-%d", src.GetString("company_code"), time.Now().Unix()%100000)
+		baseCode := src.GetString("company_code")
+		if len(baseCode) > 84 {
+			baseCode = baseCode[:84]
+		}
+		var randBuf [3]byte
+		_, _ = rand.Read(randBuf[:])
+		newCode := fmt.Sprintf("%s-COPY-%s", baseCode, strings.ToUpper(hex.EncodeToString(randBuf[:])))
+
+		var clonedFiles []*filesystem.File
+		if pbImgs := src.GetStringSlice("images"); len(pbImgs) > 0 {
+			if fsys, fsErr := app.NewFilesystem(); fsErr == nil {
+				defer fsys.Close()
+				basePath := src.BaseFilesPath()
+				for _, name := range pbImgs {
+					if name == "" {
+						continue
+					}
+					if f, fErr := fsys.GetReuploadableFile(basePath+"/"+name, false); fErr == nil && f != nil {
+						clonedFiles = append(clonedFiles, f)
+					}
+				}
+			}
+		}
+
 		var copied *core.Record
 		txErr := app.RunInTransaction(func(txApp core.App) error {
 			rec := core.NewRecord(prodCol)
@@ -219,6 +253,9 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			rec.Set("needs_review", true)
 			rec.Set("remark", src.GetString("remark"))
 			rec.Set("legacy_images", src.Get("legacy_images"))
+			if len(clonedFiles) > 0 {
+				rec.Set("images", clonedFiles)
+			}
 			rec.Set("i18n", src.Get("i18n"))
 			if err := txApp.Save(rec); err != nil {
 				return err
@@ -260,19 +297,23 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 		now := time.Now().UTC().Format("2006-01-02 15:04:05.000Z")
 		deleted := 0
+		failed := []map[string]string{}
 		for _, id := range body.IDs {
 			rec, err := app.FindRecordById("products", id)
 			if err != nil || rec == nil {
+				failed = append(failed, map[string]string{"id": id, "error": "产品不存在"})
 				continue
 			}
 			rec.Set("deleted_at", now)
-			if err := app.Save(rec); err == nil {
-				deleted++
+			if err := app.Save(rec); err != nil {
+				failed = append(failed, map[string]string{"id": id, "error": err.Error()})
+				continue
 			}
+			deleted++
 		}
 		opID, opName := actorInfo(e)
 		audit.LogAction(app, opID, opName, "DELETE", "products", "", fmt.Sprintf("%d items", deleted), "batch soft-delete", e.RealIP())
-		return response.OK(e, map[string]any{"deleted": deleted})
+		return response.OK(e, map[string]any{"deleted": deleted, "failed": failed})
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/{type}/{id}/restore", func(e *core.RequestEvent) error {
@@ -334,7 +375,10 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 				filter = "1 = 1"
 			}
 			_ = w.Write([]string{"id", "company_code", "sht_model", "status", "name_en", "name_zh", "subtype", "deleted_at"})
-			recs, _ := app.FindRecordsByFilter("products", filter, "company_code", 0, 0)
+			recs, err := app.FindRecordsByFilter("products", filter, "company_code", 0, 0)
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			}
 			for _, r := range recs {
 				if status != "" && r.GetString("status") != status {
 					continue
@@ -384,7 +428,10 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 			status := strings.ToUpper(strings.TrimSpace(qv.Get("status")))
 			_ = w.Write([]string{"id", "name", "email", "phone", "company", "subject", "message", "status", "admin_reply", "created"})
-			recs, _ := app.FindRecordsByFilter("contacts", "1 = 1", "-created", 0, 0)
+			recs, err := app.FindRecordsByFilter("contacts", "1 = 1", "-created", 0, 0)
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			}
 			for _, r := range recs {
 				if status != "" && r.GetString("status") != status {
 					continue

@@ -97,7 +97,15 @@ const lang = Astro.params.lang as Lang;
             passwordHint: t(lang, 'auth.passwordHint'),
             passwordMismatch: t(lang, 'auth.passwordMismatch'),
             passwordTooLong: t(lang, 'auth.passwordTooLong'),
-            errorFallback: t(lang, 'auth.loginFailed'),
+            errorFallback: t(lang, 'auth.registerFailed'),
+            errorCodes: {
+              EMAIL_ALREADY_EXISTS: t(lang, 'auth.errors.EMAIL_ALREADY_EXISTS'),
+              EMAIL_INVALID: t(lang, 'auth.errors.EMAIL_INVALID'),
+              PASSWORD_TOO_SHORT: t(lang, 'auth.errors.PASSWORD_TOO_SHORT'),
+              PASSWORD_TOO_LONG: t(lang, 'auth.errors.PASSWORD_TOO_LONG'),
+              VALIDATION_ERROR: t(lang, 'auth.errors.VALIDATION_ERROR'),
+              INTERNAL_ERROR: t(lang, 'auth.errors.INTERNAL_ERROR'),
+            },
           }}
         />
         <p class="mt-6 text-center text-sm text-slate">

@@ -68,8 +68,16 @@ const lang = Astro.params.lang as Lang;
             invalidCreds: t(lang, 'auth.loginFailed'),
             disabled: t(lang, 'auth.approvalNotice'),
             networkError: t(lang, 'auth.loginFailed'),
-            emailInvalid: t(lang, 'auth.emailRequired'),
+            emailInvalid: t(lang, 'auth.emailInvalid'),
+            passwordRequired: t(lang, 'auth.errors.PASSWORD_REQUIRED'),
             passwordTooLong: t(lang, 'auth.passwordTooLong'),
+            errorCodes: {
+              INVALID_CREDENTIALS: t(lang, 'auth.errors.INVALID_CREDENTIALS'),
+              ACCOUNT_DISABLED: t(lang, 'auth.errors.ACCOUNT_DISABLED'),
+              VALIDATION_ERROR: t(lang, 'auth.errors.VALIDATION_ERROR'),
+              UNAUTHORIZED: t(lang, 'auth.errors.UNAUTHORIZED'),
+              INTERNAL_ERROR: t(lang, 'auth.errors.INTERNAL_ERROR'),
+            },
           }}
         />
         <p class="mt-6 border-t border-[var(--border-soft)] pt-4 text-center text-xs text-muted">

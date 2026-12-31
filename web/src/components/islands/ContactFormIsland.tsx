@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { consumePendingQuoteDraft } from '../../lib/workspaceStore';
 
 interface Labels {
   name: string;
@@ -59,7 +60,13 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
       setSubject(labels.subjects.inquiry);
     }
     if (sp.get('subject')) setSubject(sp.get('subject') || labels.subjects.inquiry);
-    if (sp.get('message')) setMessage(sp.get('message') || '');
+    const urlMsg = sp.get('message');
+    if (urlMsg) {
+      setMessage(urlMsg);
+    } else {
+      const draft = consumePendingQuoteDraft();
+      if (draft) setMessage(draft);
+    }
   }, []);
 
   function validate(): Record<string, string> {

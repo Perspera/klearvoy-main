@@ -15,6 +15,7 @@ export interface WorkspaceProduct {
   finish: string;
   install: string;
   subtype: string;
+  lang?: string;
   dimsMm?: {
     l?: number | null;
     w?: number | null;
@@ -27,6 +28,8 @@ export interface WorkspaceProduct {
 const BAG_KEY = 'kv_spec_bag_v2';
 const COMPARE_KEY = 'kv_compare_v2';
 const UNIT_KEY = 'kv_unit_v2';
+const QUOTE_DRAFT_KEY = 'kv_quote_draft_v2';
+const MAX_BAG_ITEMS = 30;
 
 const EVENT_CHANGE = 'kv:workspace-change';
 const EVENT_TOAST = 'kv:toast';
@@ -77,6 +80,7 @@ export function productToWorkspaceItem(p: ProductSummary): WorkspaceProduct {
     finish: p.finishes?.map((f) => f.name).filter(Boolean).join(', ') || '',
     install: p.install_method?.name || '',
     subtype: p.subtype || '',
+    lang: p.lang || undefined,
     dimsMm: defVariant
       ? {
           l: defVariant.length_mm ?? null,
@@ -116,7 +120,7 @@ export function getSpecBag(): WorkspaceProduct[] {
   return readJsonArray(BAG_KEY);
 }
 
-export function toggleSpecBag(item: WorkspaceProduct): { added: boolean; items: WorkspaceProduct[] } {
+export function toggleSpecBag(item: WorkspaceProduct): { added: boolean; items: WorkspaceProduct[]; limit?: boolean } {
   const current = readJsonArray(BAG_KEY);
   const idx = current.findIndex((x) => x.id === item.id);
   if (idx >= 0) {
@@ -124,9 +128,62 @@ export function toggleSpecBag(item: WorkspaceProduct): { added: boolean; items: 
     writeJsonArray(BAG_KEY, current);
     return { added: false, items: current };
   }
+  if (current.length >= MAX_BAG_ITEMS) {
+    return { added: false, items: current, limit: true };
+  }
   const next = [...current, item];
   writeJsonArray(BAG_KEY, next);
   return { added: true, items: next };
+}
+
+export function replaceWorkspaceItem(item: WorkspaceProduct): void {
+  if (!isBrowser()) return;
+  for (const key of [BAG_KEY, COMPARE_KEY]) {
+    const arr = readJsonArray(key);
+    const idx = arr.findIndex((x) => x.id === item.id);
+    if (idx >= 0) {
+      arr[idx] = item;
+      writeJsonArray(key, arr);
+    }
+  }
+}
+
+export function setPendingQuoteDraft(message: string): void {
+  if (!isBrowser()) return;
+  try {
+    window.sessionStorage.setItem(QUOTE_DRAFT_KEY, message);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function consumePendingQuoteDraft(): string {
+  if (!isBrowser()) return '';
+  try {
+    const val = window.sessionStorage.getItem(QUOTE_DRAFT_KEY) || '';
+    if (val) window.sessionStorage.removeItem(QUOTE_DRAFT_KEY);
+    return val;
+  } catch {
+    return '';
+  }
+}
+
+let scrollLockCount = 0;
+
+export function acquireScrollLock(): void {
+  if (!isBrowser()) return;
+  scrollLockCount += 1;
+  if (scrollLockCount === 1) {
+    document.body.style.overflow = 'hidden';
+  }
+}
+
+export function releaseScrollLock(): void {
+  if (!isBrowser()) return;
+  if (scrollLockCount > 0) scrollLockCount -= 1;
+  if (scrollLockCount === 0) {
+    document.body.style.overflow = '';
+  }
 }
 
 export function clearSpecBag(): void {
@@ -177,11 +234,13 @@ export function setUnit(unit: LengthUnit): void {
 
 export function emitToast(message: string): void {
   if (!isBrowser()) return;
+  (window as any).__kvPendingToast = message;
   window.dispatchEvent(new CustomEvent(EVENT_TOAST, { detail: message }));
 }
 
 export function openSpotlightSearch(): void {
   if (!isBrowser()) return;
+  (window as any).__kvPendingSearch = true;
   window.dispatchEvent(new CustomEvent(EVENT_OPEN_SEARCH));
 }
 

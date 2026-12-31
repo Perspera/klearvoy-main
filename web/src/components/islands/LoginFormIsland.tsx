@@ -12,7 +12,9 @@ interface Labels {
   disabled: string;
   networkError: string;
   emailInvalid: string;
+  passwordRequired: string;
   passwordTooLong: string;
+  errorCodes?: Record<string, string>;
 }
 
 export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: Labels }) {
@@ -30,6 +32,10 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
       setError(labels.emailInvalid);
       return;
     }
+    if (!password) {
+      setError(labels.passwordRequired);
+      return;
+    }
     if (new TextEncoder().encode(password).length > 72) {
       setError(labels.passwordTooLong);
       return;
@@ -44,9 +50,10 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
-        const code = json?.error?.code;
-        if (code === 'ACCOUNT_DISABLED') setError(labels.disabled);
-        else setError(json?.error?.message || labels.invalidCreds);
+        const code = String(json?.error?.code || '');
+        if (code && labels.errorCodes?.[code]) setError(labels.errorCodes[code]!);
+        else if (code === 'ACCOUNT_DISABLED') setError(labels.disabled);
+        else setError(labels.invalidCreds);
         return;
       }
       const role = json.data?.user?.role;

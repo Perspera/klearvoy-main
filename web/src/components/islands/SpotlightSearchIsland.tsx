@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
 import { resolveImageUrl } from '../../lib/media';
-import { EVENT_OPEN_SEARCH } from '../../lib/workspaceStore';
+import { acquireScrollLock, EVENT_OPEN_SEARCH, releaseScrollLock } from '../../lib/workspaceStore';
 import { localeHref, type Lang } from '../../i18n';
 import type { WorkspaceLabels } from '../../i18n/workspace';
 
@@ -16,11 +16,15 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
   const [results, setResults] = useState<ProductSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [loadedDefault, setLoadedDefault] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const defaultResultsRef = useRef<ProductSummary[] | null>(null);
+  const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
 
   useEffect(() => {
-    const onOpen = () => setOpen(true);
+    const onOpen = () => {
+      (window as any).__kvPendingSearch = false;
+      setOpen(true);
+    };
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -31,6 +35,10 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
     };
     window.addEventListener(EVENT_OPEN_SEARCH, onOpen);
     document.addEventListener('keydown', onKey);
+    if ((window as any).__kvPendingSearch) {
+      (window as any).__kvPendingSearch = false;
+      setOpen(true);
+    }
     return () => {
       window.removeEventListener(EVENT_OPEN_SEARCH, onOpen);
       document.removeEventListener('keydown', onKey);
@@ -40,31 +48,37 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
   useEffect(() => {
     if (!open) return;
     setTimeout(() => inputRef.current?.focus(), 0);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireScrollLock();
     return () => {
-      document.body.style.overflow = prev;
+      releaseScrollLock();
     };
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const kw = query.trim();
-    if (!kw && loadedDefault) return;
+    if (!kw && defaultResultsRef.current) {
+      setResults(defaultResultsRef.current);
+      setActiveIdx(0);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
     let active = true;
     const timer = setTimeout(() => {
       setLoading(true);
       const size = kw ? 8 : 6;
       const qs = new URLSearchParams({ lang, page: '1', size: String(size) });
       if (kw) qs.set('q', kw);
-      fetch(`/api/klearvoy/public/products?${qs.toString()}`)
+      fetch(`/api/klearvoy/public/products?${qs.toString()}`, { signal: controller.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((json) => {
           if (!active) return;
           if (json?.success && Array.isArray(json.data?.items)) {
             setResults(json.data.items);
             setActiveIdx(0);
-            if (!kw) setLoadedDefault(true);
+            if (!kw) defaultResultsRef.current = json.data.items;
           }
         })
         .catch(() => {})
@@ -75,8 +89,14 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
     return () => {
       active = false;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [open, query, lang, loadedDefault]);
+  }, [open, query, lang]);
+
+  useEffect(() => {
+    if (!open) return;
+    itemRefs.current[activeIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx, open]);
 
   if (!open) return null;
 
@@ -143,8 +163,9 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
             <p class="py-8 text-center text-sm text-slate">{labels.searchEmpty}</p>
           ) : (
             results.map((p, idx) => {
-              const hasImg = Array.isArray(p.images) && p.images.length > 0;
-              const imgUrl = hasImg ? resolveImageUrl(p.images[0]!) : '';
+              const rawImgs = Array.isArray(p.images) ? p.images : [];
+              const cover = rawImgs.find((im) => im?.is_cover && im?.url) ?? rawImgs.find((im) => im?.url);
+              const imgUrl = cover ? resolveImageUrl(cover) : '';
               const subtitle = [
                 p.category?.name,
                 p.materials?.map((m) => m.name).join(', '),
@@ -154,6 +175,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
               return (
                 <a
                   key={p.id}
+                  ref={(el) => { itemRefs.current[idx] = el; }}
                   href={localeHref(lang, `/products/${encodeURIComponent(p.id)}`)}
                   onMouseEnter={() => setActiveIdx(idx)}
                   class={`flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors ${
@@ -161,7 +183,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
                   }`}
                 >
                   <div class="flex min-w-0 items-center gap-3">
-                    {hasImg ? (
+                    {imgUrl ? (
                       <img src={imgUrl} alt="" class="h-10 w-10 shrink-0 rounded-lg bg-surface object-contain p-1" />
                     ) : (
                       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-mono text-[10px] font-semibold text-accent-deep">

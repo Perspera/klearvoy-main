@@ -51,7 +51,12 @@ export default function CasesListIsland({ lang, initialItems, labels }: Props) {
   const sectorKeys = Array.from(new Set(allItems.map((c) => c.sector).filter(Boolean)));
   const filtered = sector ? allItems.filter((c) => c.sector.toLowerCase() === sector.toLowerCase()) : allItems;
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   return (
     <div>

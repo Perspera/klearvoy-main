@@ -128,6 +128,7 @@ export default function AdminShell({
       setRemoteContacts([]);
       return;
     }
+    let cancelled = false;
     if (searchTimer.current) window.clearTimeout(searchTimer.current);
     searchTimer.current = window.setTimeout(() => {
       const qs = encodeURIComponent(q);
@@ -135,12 +136,14 @@ export default function AdminShell({
         adminFetch(`/api/klearvoy/admin/products?q=${qs}&size=5`).catch(() => ({ items: [] })),
         adminFetch(`/api/klearvoy/admin/contacts?q=${qs}&size=5`).catch(() => ({ items: [] })),
       ]).then(([pRes, cRes]) => {
+        if (cancelled) return;
         setRemoteProducts(pRes.items || []);
         setRemoteContacts(cRes.items || []);
         setCmdIndex(0);
       });
     }, 220);
     return () => {
+      cancelled = true;
       if (searchTimer.current) window.clearTimeout(searchTimer.current);
     };
   }, [cmdOpen, cmdQuery]);

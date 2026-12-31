@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
 import { resolveImageUrl } from '../../lib/media';
 import {
+  acquireScrollLock,
   emitToast,
   formatMm,
   getCompareItems,
   getSpecBag,
   getUnit,
   productToWorkspaceItem,
+  releaseScrollLock,
   setUnit,
   subscribeWorkspace,
   toggleCompareItem,
@@ -73,22 +75,39 @@ export default function ProductDetailIsland({
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [unit, setUnitState] = useState<LengthUnit>('mm');
   const zoomBtnRef = useRef<HTMLButtonElement>(null);
+  const userSelectedVariantRef = useRef(false);
 
   useEffect(() => {
+    document.documentElement.dataset.kvMobileCta = '1';
     const syncWs = () => {
       setBagIds(getSpecBag().map((x) => x.id));
       setCompareIds(getCompareItems().map((x) => x.id));
       setUnitState(getUnit());
     };
     syncWs();
-    return subscribeWorkspace(syncWs);
+    const unsub = subscribeWorkspace(syncWs);
+    return () => {
+      unsub();
+      delete document.documentElement.dataset.kvMobileCta;
+    };
   }, []);
 
   useEffect(() => {
+    let active = true;
+    setSelectedFinish(0);
+    setActiveImage(0);
+    userSelectedVariantRef.current = false;
+
     let targetId = initialProduct?.id || '';
     if (!targetId) {
       const m = window.location.pathname.match(/\/products\/([^/]+)/);
-      if (m && m[1] && m[1] !== 'item') targetId = decodeURIComponent(m[1]);
+      if (m && m[1] && m[1] !== 'item') {
+        try {
+          targetId = decodeURIComponent(m[1]);
+        } catch {
+          targetId = '';
+        }
+      }
     }
     if (!targetId) {
       setNotFound(true);
@@ -97,22 +116,33 @@ export default function ProductDetailIsland({
     }
     fetch(`/api/klearvoy/public/products/${encodeURIComponent(targetId)}?lang=${encodeURIComponent(lang)}`)
       .then(async (r) => {
+        if (!active) return;
         if (r.status === 404) {
           setNotFound(true);
           return;
         }
         const json = await r.json().catch(() => null);
+        if (!active) return;
         if (json?.success && json.data) {
           setProduct(json.data);
           document.title = `${json.data.name} | Klearvoy`;
-          const defIdx = (json.data.variants || []).findIndex((v: any) => v.is_default);
-          if (defIdx >= 0) setSelectedVariant(defIdx);
+          const nextLen = Array.isArray(json.data.images) ? json.data.images.length : 0;
+          setActiveImage((prev) => Math.min(prev, Math.max(0, nextLen - 1)));
+          if (!userSelectedVariantRef.current) {
+            const defIdx = (json.data.variants || []).findIndex((v: any) => v.is_default);
+            if (defIdx >= 0) setSelectedVariant(defIdx);
+          }
         }
       })
       .catch(() => {
-        if (!initialProduct) setNotFound(true);
+        if (active && !initialProduct) setNotFound(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [lang, initialProduct?.id]);
 
   useEffect(() => {
@@ -122,9 +152,10 @@ export default function ProductDetailIsland({
   }, [initialProduct?.id]);
 
   const rawImages = product?.images ?? [];
-  const hasImages = rawImages.length > 0;
+  const sortedRawImages = [...rawImages].sort((a, b) => Number(Boolean(b?.is_cover)) - Number(Boolean(a?.is_cover)));
+  const hasImages = sortedRawImages.length > 0;
   const images = hasImages
-    ? rawImages.map((img) => ({ url: resolveImageUrl(img), alt: img.alt || product?.name || '' }))
+    ? sortedRawImages.map((img) => ({ url: resolveImageUrl(img), alt: img.alt || product?.name || '' }))
     : [];
 
   useEffect(() => {
@@ -138,11 +169,10 @@ export default function ProductDetailIsland({
       if (e.key === 'ArrowLeft' && images.length > 1) setActiveImage((i) => (i === 0 ? images.length - 1 : i - 1));
     };
     document.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireScrollLock();
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
+      releaseScrollLock();
     };
   }, [lightboxOpen, images.length]);
 
@@ -390,7 +420,7 @@ export default function ProductDetailIsland({
                   <button
                     key={v.id || idx}
                     type="button"
-                    onClick={() => setSelectedVariant(idx)}
+                    onClick={() => { userSelectedVariantRef.current = true; setSelectedVariant(idx); }}
                     aria-pressed={idx === selectedVariant}
                     class={`cursor-pointer rounded-xl border px-3.5 py-2 text-[13px] transition-colors ${
                       idx === selectedVariant

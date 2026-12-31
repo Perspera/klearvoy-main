@@ -27,9 +27,8 @@ func Get(app core.App, key, fallback string) string {
 	col, err := app.FindCollectionByNameOrId("system_settings")
 	if err == nil && col != nil {
 		if rec, err := app.FindFirstRecordByData(col, "key", key); err == nil && rec != nil {
-			if val := strings.TrimSpace(rec.GetString("value")); val != "" {
-				return val
-			}
+			// Respect explicit empty string saved in DB so admins can clear env-provided defaults.
+			return strings.TrimSpace(rec.GetString("value"))
 		}
 	}
 	if env := strings.TrimSpace(os.Getenv(key)); env != "" {

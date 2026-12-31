@@ -44,7 +44,8 @@ for (const p of allProducts) {
   if (!p.category?.code) continue;
   const code = p.category.code;
   const existing = grouped.get(code);
-  const img = pickCoverImage(p.images);
+  const hasRealImg = Array.isArray(p.images) && p.images.some((x) => Boolean(x?.url));
+  const img = hasRealImg ? pickCoverImage(p.images) : '';
   if (existing) {
     existing.count += 1;
     if (!existing.image && img) existing.image = img;

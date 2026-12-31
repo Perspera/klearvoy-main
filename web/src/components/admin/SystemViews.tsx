@@ -322,7 +322,7 @@ export function SettingsView({ onToast }: Props) {
     smtp_enabled: false,
     mail_enabled: false,
     host: '',
-    port: 587,
+    port: '587',
     tls: true,
     username: '',
     password: '',
@@ -359,7 +359,7 @@ export function SettingsView({ onToast }: Props) {
           smtp_enabled: !!mailData.smtp.enabled,
           mail_enabled: !!mailData.mail_enabled,
           host: mailData.smtp.host || '',
-          port: Number(mailData.smtp.port) || 587,
+          port: String(mailData.smtp.port || 587),
           tls: mailData.smtp.tls !== false,
           username: mailData.smtp.username || '',
           password: mailData.smtp.has_password ? '***' : '',
@@ -378,6 +378,11 @@ export function SettingsView({ onToast }: Props) {
   useEffect(() => { load(); }, []);
 
   async function saveMail() {
+    const parsedPort = parseInt(mail.port.trim(), 10);
+    if (!Number.isFinite(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      onToast('请输入有效的 SMTP 端口（1–65535）', true);
+      return;
+    }
     setSavingMail(true);
     try {
       await adminFetch('/api/klearvoy/admin/mail', {
@@ -386,7 +391,7 @@ export function SettingsView({ onToast }: Props) {
           smtp_enabled: mail.smtp_enabled,
           mail_enabled: mail.mail_enabled,
           host: mail.host,
-          port: Number(mail.port) || 587,
+          port: parsedPort,
           tls: mail.tls,
           username: mail.username,
           password: mail.password,
@@ -499,7 +504,7 @@ export function SettingsView({ onToast }: Props) {
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
               <span>端口</span>
-              <input class="admin-input" type="number" value={mail.port} onInput={(e) => setMail({ ...mail, port: Number((e.target as HTMLInputElement).value) || 587 })} />
+              <input class="admin-input" type="number" min="1" max="65535" value={mail.port} onInput={(e) => setMail({ ...mail, port: (e.target as HTMLInputElement).value })} />
             </label>
             <label style="display:grid;gap:4px;font-size:13px">
               <span>发信账号</span>

@@ -9,9 +9,11 @@ interface Props {
 }
 
 const { lang, product } = Astro.props;
-const hasImages = Array.isArray(product.images) && product.images.length > 0;
-const imageUrl = hasImages ? resolveImageUrl(product.images[0]!) : '';
-const extraCount = hasImages && product.images.length > 1 ? product.images.length - 1 : 0;
+const rawImages = Array.isArray(product.images) ? product.images : [];
+const coverImg = rawImages.find((im) => im?.is_cover && im?.url) ?? rawImages.find((im) => im?.url);
+const hasImages = Boolean(coverImg);
+const imageUrl = coverImg ? resolveImageUrl(coverImg) : '';
+const extraCount = rawImages.length > 1 ? rawImages.length - 1 : 0;
 const href = localeHref(lang, `/products/${encodeURIComponent(product.id)}`);
 const customizeHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encodeURIComponent(
   t(lang, 'contact.subjects.custom'),

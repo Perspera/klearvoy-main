@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   adminFetch,
   CONTACT_STATUS_LABELS,
@@ -35,8 +35,9 @@ export function ContactsView({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<any | null>(null);
+  const handledOpenTsRef = useRef<number | null>(null);
 
-  async function load(override?: { status?: string; page?: number }) {
+  async function load(override?: { status?: string; page?: number; tryOpenId?: string }) {
     try {
       const st = override?.status !== undefined ? override.status : statusFilter;
       const p = override?.page !== undefined ? override.page : page;
@@ -50,8 +51,12 @@ export function ContactsView({
       if (data.counts) setCounts(data.counts);
       onContactsChanged?.(data.open_count ?? 0);
       setSelected([]);
-      if (initialFilter?.openContactId && !override) {
-        const hit = list.find((x: any) => x.id === initialFilter.openContactId);
+      if (override?.tryOpenId) {
+        let hit = list.find((x: any) => x.id === override.tryOpenId);
+        if (!hit) {
+          const allData = await adminFetch('/api/klearvoy/admin/contacts?page=1&size=200').catch(() => null);
+          hit = (allData?.items || []).find((x: any) => x.id === override.tryOpenId);
+        }
         if (hit) openContact(hit);
       }
     } catch (e: any) {
@@ -64,8 +69,9 @@ export function ContactsView({
       setStatusFilter(initialFilter.status);
       setPage(1);
       load({ status: initialFilter.status, page: 1 });
-    } else if (initialFilter?.openContactId) {
-      load();
+    } else if (initialFilter?.openContactId && initialFilter.ts !== handledOpenTsRef.current) {
+      handledOpenTsRef.current = initialFilter.ts ?? Date.now();
+      load({ tryOpenId: initialFilter.openContactId });
     }
   }, [initialFilter?.ts]);
 
@@ -416,12 +422,27 @@ export function TranslationsView({
     if (!active) return;
     try {
       const fields = fieldsOverride ?? drafts[lang] ?? {};
-      await adminFetch(`/api/klearvoy/admin/translations/${type}/${active.id}/${lang}/review`, {
+      const res = await adminFetch(`/api/klearvoy/admin/translations/${type}/${active.id}/${lang}/review`, {
         method: 'POST',
         body: JSON.stringify({ review_status: status, fields }),
       });
       onToast(`${LANG_NAMES[lang] || lang} 已保存为${REVIEW_STATUS_LABELS[status] || status}`);
-      await load(page, active.id);
+      // Update only the saved language so unsaved edits in other languages are preserved.
+      const savedEntry = res?.i18n?.[lang] ?? { ...fields, review_status: status };
+      setActive((prev: any) =>
+        prev ? { ...prev, i18n: { ...(prev.i18n || {}), [lang]: savedEntry } } : prev,
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === active.id ? { ...it, i18n: { ...(it.i18n || {}), [lang]: savedEntry } } : it,
+        ),
+      );
+      setDrafts((prev) => ({
+        ...prev,
+        [lang]: Object.fromEntries(
+          fieldsFor(type, active).map((f) => [f, String(savedEntry[f] ?? fields[f] ?? '')]),
+        ),
+      }));
     } catch (e: any) {
       onToast(e.message, true);
     }
@@ -538,7 +559,16 @@ export function TranslationsView({
               <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:#fff;display:grid;gap:8px">
                 <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
                   <label style="font-size:12px;display:flex;align-items:center;gap:6px">源语言
-                    <select class="admin-select" style="width:120px" value={sourceLang} onChange={(e) => setSourceLang((e.target as HTMLSelectElement).value)}>
+                    <select
+                      class="admin-select"
+                      style="width:120px"
+                      value={sourceLang}
+                      onChange={(e) => {
+                        const nextSrc = (e.target as HTMLSelectElement).value;
+                        setSourceLang(nextSrc);
+                        setTargetLangs((prev) => prev.filter((l) => l !== nextSrc));
+                      }}
+                    >
                       <option value="en">英语</option>
                       <option value="zh">简体中文</option>
                     </select>
@@ -663,13 +693,15 @@ export function UsersView({
 
   useEffect(() => { load(); }, [pendingOnly, page]);
 
-  async function patch(id: string, body: any, okMsg: string) {
+  async function patch(id: string, body: any, okMsg: string): Promise<boolean> {
     try {
       await adminFetch(`/api/klearvoy/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
       onToast(okMsg);
       load();
+      return true;
     } catch (e: any) {
       onToast(e.message, true);
+      return false;
     }
   }
 
@@ -689,9 +721,11 @@ export function UsersView({
       onToast('新密码长度必须在 12 到 72 字节之间', true);
       return;
     }
-    await patch(resetTarget.id, { password: newPassword }, `已重置 ${resetTarget.email} 的密码`);
-    setResetTarget(null);
-    setNewPassword('');
+    const ok = await patch(resetTarget.id, { password: newPassword }, `已重置 ${resetTarget.email} 的密码`);
+    if (ok) {
+      setResetTarget(null);
+      setNewPassword('');
+    }
   }
 
   async function handleDelete(u: any) {

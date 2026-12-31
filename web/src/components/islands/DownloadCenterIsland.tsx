@@ -101,52 +101,61 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
   async function handleFileDownload(file: MediaFileItem) {
     setNotice('');
     setNeedLogin(false);
+    // Pre-open tab synchronously under user gesture so Safari/popup blockers allow opening signed URLs.
+    const popup = window.open('', '_blank', 'noopener,noreferrer');
     try {
       const res = await fetch(`/api/klearvoy/files/${encodeURIComponent(file.id)}/download-url`, {
         credentials: 'include',
       });
       if (res.status === 401 || res.status === 403) {
+        popup?.close();
         setNeedLogin(true);
         setNotice(labels.loginRequired);
         return;
       }
       const json = await res.json();
       if (json?.success && json.data?.url) {
-        window.open(json.data.url, '_blank', 'noopener,noreferrer');
+        if (popup) popup.location.href = json.data.url;
+        else window.location.href = json.data.url;
       } else {
+        popup?.close();
         setNotice(json?.error?.message || 'Download unavailable.');
       }
     } catch {
+      popup?.close();
       setNotice('Download unavailable.');
     }
   }
 
-  async function submitLeadAndDownload(e: Event) {
+  function submitLeadAndDownload(e: Event) {
     e.preventDefault();
     if (!pendingCatalog) return;
     const targetUrl = pendingCatalog.url;
+    const title = pendingCatalog.title;
+    const email = leadEmail.trim();
+    const company = leadCompany.trim();
+    const leadName = company.length >= 2 ? company : 'Catalog Downloader';
     setLeadSubmitting(true);
-    try {
-      if (leadEmail.trim()) {
-        await fetch('/api/klearvoy/public/contacts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: leadCompany.trim() || 'Catalog Downloader',
-            email: leadEmail.trim(),
-            company: leadCompany.trim(),
-            subject: 'Catalog Download',
-            message: `Downloaded catalog: ${pendingCatalog.title}`,
-          }),
-        }).catch(() => {});
-      }
-    } finally {
-      setLeadSubmitting(false);
-      setPendingCatalog(null);
-      setLeadEmail('');
-      setLeadCompany('');
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (email) {
+      fetch('/api/klearvoy/public/contacts', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: leadName,
+          email,
+          company,
+          subject: 'Catalog Download',
+          message: `Downloaded catalog: ${title}`,
+        }),
+      }).catch(() => {});
     }
+    setLeadSubmitting(false);
+    setPendingCatalog(null);
+    setLeadEmail('');
+    setLeadCompany('');
+    const w = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    if (!w) window.location.href = targetUrl;
   }
 
   const kw = q.trim().toLowerCase();
@@ -319,8 +328,8 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
       {pendingCatalog && (
         <div role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPendingCatalog(null)}>
           <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 class="text-h4 text-ink">{labels.emailTitle}</h3>
-            <p class="mt-1.5 text-xs text-slate">{pendingCatalog.title}</p>
+            <h3 class="text-h4 text-ink">{pendingCatalog.title}</h3>
+            <p class="mt-1.5 text-xs text-slate">{labels.emailTitle}</p>
             <form onSubmit={submitLeadAndDownload} class="mt-4 space-y-3">
               <label class="block text-xs font-medium text-ink">
                 Email

@@ -39,6 +39,8 @@ export interface WorkspaceLabels {
   selectedFinish: string;
   ctaEyebrow: string;
   close: string;
+  loading: string;
+  noDifferences: string;
 }
 
 const LABELS: Record<Lang, WorkspaceLabels> = {
@@ -81,6 +83,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: '表面处理',
     ctaEyebrow: '联系我们',
     close: '关闭',
+    loading: '加载中…',
+    noDifferences: '当前对比项的所有参数一致',
   },
   en: {
     searchBtn: 'Search',
@@ -121,6 +125,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Finish',
     ctaEyebrow: 'Contact',
     close: 'Close',
+    loading: 'Loading…',
+    noDifferences: 'All compared specifications are identical.',
   },
   ru: {
     searchBtn: 'Поиск',
@@ -161,6 +167,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Покрытие',
     ctaEyebrow: 'Контакты',
     close: 'Закрыть',
+    loading: 'Загрузка…',
+    noDifferences: 'Все сравниваемые параметры совпадают.',
   },
   es: {
     searchBtn: 'Buscar',
@@ -201,6 +209,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Acabado',
     ctaEyebrow: 'Contacto',
     close: 'Cerrar',
+    loading: 'Cargando…',
+    noDifferences: 'Todas las especificaciones comparadas son iguales.',
   },
   pt: {
     searchBtn: 'Buscar',
@@ -241,6 +251,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Acabamento',
     ctaEyebrow: 'Contato',
     close: 'Fechar',
+    loading: 'Carregando…',
+    noDifferences: 'Todas as especificações comparadas são iguais.',
   },
   ar: {
     searchBtn: 'بحث',
@@ -281,6 +293,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'التشطيب',
     ctaEyebrow: 'تواصل معنا',
     close: 'إغلاق',
+    loading: 'جاري التحميل…',
+    noDifferences: 'جميع المواصفات المقارنة متطابقة.',
   },
   he: {
     searchBtn: 'חיפוש',
@@ -321,6 +335,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'גימור',
     ctaEyebrow: 'צור קשר',
     close: 'סגור',
+    loading: 'טוען…',
+    noDifferences: 'כל המפרטים המושווים זהים.',
   },
   pl: {
     searchBtn: 'Szukaj',
@@ -361,6 +377,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Wykończenie',
     ctaEyebrow: 'Kontakt',
     close: 'Zamknij',
+    loading: 'Ładowanie…',
+    noDifferences: 'Wszystkie porównywane parametry są identyczne.',
   },
   sr: {
     searchBtn: 'Претрага',
@@ -401,6 +419,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Обрада',
     ctaEyebrow: 'Контакт',
     close: 'Затвори',
+    loading: 'Учитавање…',
+    noDifferences: 'Све упоређене спецификације су идентичне.',
   },
   uk: {
     searchBtn: 'Пошук',
@@ -441,6 +461,8 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     selectedFinish: 'Покриття',
     ctaEyebrow: 'Контакти',
     close: 'Закрити',
+    loading: 'Завантаження…',
+    noDifferences: 'Усі порівнювані параметри однакові.',
   },
 };
 

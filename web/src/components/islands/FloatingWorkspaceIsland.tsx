@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
+  acquireScrollLock,
   clearCompareItems,
   clearSpecBag,
   emitToast,
@@ -8,6 +9,10 @@ import {
   getCompareItems,
   getSpecBag,
   getUnit,
+  productToWorkspaceItem,
+  releaseScrollLock,
+  replaceWorkspaceItem,
+  setPendingQuoteDraft,
   setUnit,
   subscribeWorkspace,
   toggleCompareItem,
@@ -58,6 +63,7 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
     const onToast = (e: Event) => {
       const msg = (e as CustomEvent<string>).detail;
       if (!msg) return;
+      delete (window as any).__kvPendingToast;
       setToast(msg);
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => setToast(null), 2600);
@@ -68,6 +74,12 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
         setCompareOpen(false);
       }
     };
+    if ((window as any).__kvPendingToast) {
+      const msg = String((window as any).__kvPendingToast);
+      delete (window as any).__kvPendingToast;
+      setToast(msg);
+      timer = setTimeout(() => setToast(null), 2600);
+    }
     window.addEventListener(EVENT_TOAST, onToast);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -80,12 +92,26 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
 
   useEffect(() => {
     if (!bagOpen && !compareOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireScrollLock();
+    // Refresh stale-language items saved under another locale
+    const pool = [...bag, ...compare];
+    const seen = new Set<string>();
+    for (const item of pool) {
+      if (seen.has(item.id) || item.lang === lang) continue;
+      seen.add(item.id);
+      fetch(`/api/klearvoy/public/products/${encodeURIComponent(item.id)}?lang=${encodeURIComponent(lang)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (j?.success && j.data) {
+            replaceWorkspaceItem(productToWorkspaceItem(j.data));
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
-      document.body.style.overflow = prev;
+      releaseScrollLock();
     };
-  }, [bagOpen, compareOpen]);
+  }, [bagOpen, compareOpen, lang]);
 
   function sendBagToQuote() {
     if (bag.length === 0) return;
@@ -96,10 +122,11 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
       })
       .join('\n');
     const msg = `${labels.bagInquiryPrefix}\n${lines}\n\n${labels.bagInquiryFooter}`;
+    setPendingQuoteDraft(msg);
     setBagOpen(false);
     window.location.href = `${localeHref(lang, '/contact')}?type=order&subject=${encodeURIComponent(
       fields.orderSubject,
-    )}&message=${encodeURIComponent(msg)}`;
+    )}`;
   }
 
   const compareRows = [
@@ -112,27 +139,30 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
     { label: fields.install, fn: (p: WorkspaceProduct) => p.install || '-' },
     { label: labels.specDimensions, fn: (p: WorkspaceProduct) => formatProductDimensions(p, unit) || '-' },
     { label: fields.subtype, fn: (p: WorkspaceProduct) => p.subtype || '-' },
-  ].filter((row) => !diffOnly || new Set(compare.map(row.fn)).size > 1);
+  ].filter((row) => !(diffOnly && compare.length >= 2) || new Set(compare.map(row.fn)).size > 1);
 
   return (
     <>
       {/* Liquid Glass Floating Dock */}
-      <div class="fixed bottom-5 end-5 z-50 kv-liquid-glass flex items-center gap-1.5 rounded-full p-1.5">
+      <div
+        class="fixed end-4 sm:end-5 z-40 kv-liquid-glass flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-full p-1 sm:gap-1.5 sm:p-1.5"
+        style="bottom: calc(1.25rem + var(--kv-bottom-offset, 0px))"
+      >
         <button
           type="button"
           onClick={() => setCompareOpen(true)}
-          class="flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-black/5"
+          class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-2 text-[11px] font-medium text-ink transition-colors hover:bg-black/5 sm:px-3.5 sm:text-xs"
         >
-          <span>{labels.compareTitle}</span>
-          <span class="rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[10px] leading-none">{compare.length}</span>
+          <span class="max-w-[110px] truncate sm:max-w-none">{labels.compareTitle}</span>
+          <span class="shrink-0 rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[10px] leading-none">{compare.length}</span>
         </button>
         <button
           type="button"
           onClick={() => setBagOpen(true)}
-          class="flex cursor-pointer items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-ink-soft"
+          class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink px-2.5 py-2 text-[11px] font-medium text-white transition-colors hover:bg-ink-soft sm:px-3.5 sm:text-xs"
         >
-          <span>{labels.specBag}</span>
-          <span class="rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">{bag.length}</span>
+          <span class="max-w-[110px] truncate sm:max-w-none">{labels.specBag}</span>
+          <span class="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">{bag.length}</span>
         </button>
       </div>
 
@@ -262,10 +292,11 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
                     {labels.unitIn}
                   </button>
                 </div>
-                <label class="flex cursor-pointer items-center gap-1.5 text-xs text-ink">
+                <label class={`flex items-center gap-1.5 text-xs ${compare.length < 2 ? 'opacity-45 cursor-not-allowed text-muted' : 'cursor-pointer text-ink'}`}>
                   <input
                     type="checkbox"
-                    checked={diffOnly}
+                    disabled={compare.length < 2}
+                    checked={diffOnly && compare.length >= 2}
                     onChange={(e) => setDiffOnly((e.target as HTMLInputElement).checked)}
                   />
                   <span>{labels.compareDiffOnly}</span>
@@ -349,7 +380,13 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-black/[0.06]">
-                    {compareRows.map((row) => (
+                    {compareRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={compare.length + 1} class="py-6 text-center text-xs text-slate">
+                          {labels.noDifferences}
+                        </td>
+                      </tr>
+                    ) : compareRows.map((row) => (
                       <tr key={row.label}>
                         <td class="py-2.5 pe-4 text-slate">{row.label}</td>
                         {compare.map((p) => (

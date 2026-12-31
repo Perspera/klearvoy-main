@@ -40,11 +40,16 @@ const subPath = `/products/${encodeURIComponent(product.id)}`;
 const canonical = buildCanonical(lang, subPath);
 const coverUrl = pickCoverImage(product.images);
 const origin = SITE_URL.replace(/\/$/, '');
+const fullCoverUrl = coverUrl.startsWith('http')
+  ? coverUrl
+  : coverUrl.startsWith('/api/')
+    ? `${origin}${coverUrl}`
+    : undefined;
 const ld = productJsonLd({
   name: product.name,
   description: product.description || product.name,
   sku: product.company_code,
-  image: coverUrl.startsWith('http') ? coverUrl : undefined,
+  image: fullCoverUrl,
   url: canonical,
 });
 const breadcrumbLd = {
@@ -63,6 +68,7 @@ const breadcrumbLd = {
   title={`${product.name} | Klearvoy`}
   description={product.description || t(lang, 'products.defaultDescription')}
   subPath={subPath}
+  ogImage={fullCoverUrl || undefined}
   jsonLd={[ld, breadcrumbLd]}
 >
   <div class="min-h-dvh bg-white">

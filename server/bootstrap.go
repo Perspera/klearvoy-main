@@ -170,8 +170,8 @@ func newBootstrapConfigCmd(app core.App) *cobra.Command {
 								port = parsed
 							}
 						}
-						startTLS := strings.ToLower(strings.TrimSpace(mailMap["MAIL_STARTTLS"]))
-						tlsEnabled := startTLS != "false" && startTLS != "0" && startTLS != "no"
+						implicitTLS := strings.ToLower(strings.TrimSpace(mailMap["MAIL_IMPLICIT_TLS"]))
+						tlsEnabled := port == 465 || implicitTLS == "true" || implicitTLS == "1" || implicitTLS == "yes"
 						fromAddr := strings.TrimSpace(mailMap["MAIL_FROM"])
 						fromName := strings.TrimSpace(mailMap["MAIL_FROM_NAME"])
 						if fromName == "" {

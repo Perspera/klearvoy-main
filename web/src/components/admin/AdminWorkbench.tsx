@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { adminFetch, type AdminUser } from './adminApi';
 import AdminShell, { type AdminTab, type NavFilter } from './AdminShell';
 import DashboardView from './DashboardView';
@@ -24,10 +24,12 @@ export default function AdminWorkbench() {
   const [navFilter, setNavFilter] = useState<NavFilter | undefined>(undefined);
   const [pendingContacts, setPendingContacts] = useState(0);
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = (msg: string, err = false) => {
     setToast({ msg, err });
-    setTimeout(() => setToast(null), 3500);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3500);
   };
 
   function refreshPendingCount() {

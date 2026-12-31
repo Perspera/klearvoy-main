@@ -93,4 +93,36 @@ describe('workspace labels and unit conversion', () => {
     ).toBe('L 120 mm × W 20 mm × H 30 mm');
     expect(formatProductDimensions({ size_text: '160 mm C-C' }, 'mm')).toBe('160 mm C-C');
   });
+
+  it('resolves all critical page i18n keys to real strings across all 10 locales', () => {
+    const requiredKeys = [
+      'contact.nameRequired',
+      'contact.nameTooShort',
+      'contact.emailRequired',
+      'contact.emailInvalid',
+      'contact.messageRequired',
+      'contact.messageTooShort',
+      'download.categories.video',
+      'emailCapture.companyOptional',
+      'emailCapture.submitAndDownload',
+      'emailCapture.skipAndDownload',
+      'emailCapture.submitting',
+      'cases.inquireSimilarProject',
+      'news.heroSubtitle',
+      'news.inquireMessage',
+      'auth.emailInvalid',
+      'auth.registerFailed',
+      'auth.errors.INVALID_CREDENTIALS',
+      'auth.errors.ACCOUNT_DISABLED',
+      'auth.errors.EMAIL_ALREADY_EXISTS',
+    ];
+    for (const lang of ORDERED_LANGS) {
+      for (const key of requiredKeys) {
+        const val = t(lang, key);
+        expect(val, `${lang}:${key}`).not.toBe(key);
+        expect(val.trim().length, `${lang}:${key}`).toBeGreaterThan(0);
+      }
+      expect(workspaceLabels(lang).loading.length).toBeGreaterThan(0);
+    }
+  });
 });

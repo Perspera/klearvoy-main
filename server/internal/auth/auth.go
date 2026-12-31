@@ -129,6 +129,30 @@ func RegisterHooks(app core.App) {
 	app.OnRecordDeleteExecute("users").BindFunc(func(e *core.RecordEvent) error {
 		return checkLastAdmin(e, true)
 	})
+
+	// Protect sensitive media_files downloads via short-lived PocketBase file tokens.
+	app.OnFileDownloadRequest("media_files").BindFunc(func(e *core.FileDownloadRequestEvent) error {
+		if e.Record == nil || !e.Record.GetBool("sensitive") {
+			return e.Next()
+		}
+		token := strings.TrimSpace(e.Request.URL.Query().Get("token"))
+		if token == "" {
+			return e.ForbiddenError("Authentication required to download this file", nil)
+		}
+		authRec, err := e.App.FindAuthRecordByToken(token, core.TokenTypeFile)
+		if err != nil || authRec == nil {
+			return e.ForbiddenError("Invalid or expired download token", nil)
+		}
+		if authRec.Collection().Name == "users" && !authRec.GetBool("enabled") {
+			return e.ForbiddenError("Account disabled", nil)
+		}
+		return e.Next()
+	})
+
+	// Disable unauthenticated built-in password reset requests (resets are admin-managed).
+	app.OnRecordRequestPasswordResetRequest("users").BindFunc(func(e *core.RecordRequestPasswordResetRequestEvent) error {
+		return e.ForbiddenError("Password reset is managed by administrators", nil)
+	})
 }
 
 func extractToken(e *core.RequestEvent) string {
@@ -170,6 +194,7 @@ func IsAdminRecord(rec *core.Record) bool {
 
 func RequireAdmin(app core.App) func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
+		e.Response.Header().Set("Cache-Control", "no-store, private")
 		rec := ResolveAuthRecord(app, e)
 		if rec == nil {
 			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
@@ -259,6 +284,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.POST("/api/klearvoy/auth/login", func(e *core.RequestEvent) error {
+		e.Response.Header().Set("Cache-Control", "no-store, private")
 		var body loginPayload
 		if err := e.BindBody(&body); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
@@ -309,6 +335,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.POST("/api/klearvoy/auth/logout", func(e *core.RequestEvent) error {
+		e.Response.Header().Set("Cache-Control", "no-store, private")
 		// Idempotent: always clear cookie and return 200 even if unauthenticated/expired
 		if rec := ResolveAuthRecord(app, e); rec != nil && (rec.Collection().Name == "users" || rec.Collection().Name == core.CollectionNameSuperusers) {
 			rec.RefreshTokenKey()
@@ -319,6 +346,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.GET("/api/klearvoy/auth/me", func(e *core.RequestEvent) error {
+		e.Response.Header().Set("Cache-Control", "no-store, private")
 		rec := ResolveAuthRecord(app, e)
 		if rec == nil {
 			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
@@ -337,14 +365,16 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.GET("/api/klearvoy/files/{id}/download-url", func(e *core.RequestEvent) error {
+		e.Response.Header().Set("Cache-Control", "no-store, private")
 		id := e.Request.PathValue("id")
 		rec, err := app.FindRecordById("media_files", id)
 		if err != nil || rec == nil {
 			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "File not found")
 		}
 		sensitive := rec.GetBool("sensitive")
+		var user *core.Record
 		if sensitive {
-			user := ResolveAuthRecord(app, e)
+			user = ResolveAuthRecord(app, e)
 			if user == nil {
 				return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to download this file")
 			}
@@ -361,11 +391,11 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			}
 			downloadURL = fmt.Sprintf("/api/files/%s/%s/%s", rec.Collection().Id, rec.Id, filename)
 			if sensitive {
-				if user := ResolveAuthRecord(app, e); user != nil {
-					if ft, err := user.NewFileToken(); err == nil {
-						downloadURL = downloadURL + "?token=" + ft
-					}
+				ft, ftErr := user.NewFileToken()
+				if ftErr != nil || ft == "" {
+					return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue download token")
 				}
+				downloadURL = downloadURL + "?token=" + ft
 			}
 		}
 

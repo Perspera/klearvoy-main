@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AllDictionaries, ProductSummary } from '../../lib/api';
 import { resolveImageUrl } from '../../lib/media';
 import {
@@ -119,6 +119,10 @@ export default function ProductCatalogIsland({
   const [page, setPage] = useState(1);
   const [initialized, setInitialized] = useState(false);
   const pageSize = 12;
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef(0);
+  const fromPopstateRef = useRef(false);
+  const isFirstUrlSyncRef = useRef(true);
 
   const secondaryCount =
     (series ? 1 : 0) +
@@ -180,9 +184,15 @@ export default function ProductCatalogIsland({
       })
       .catch(() => {});
 
-    const onPop = () => readFromUrl();
+    const onPop = () => {
+      fromPopstateRef.current = true;
+      readFromUrl();
+    };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      fetchAbortRef.current?.abort();
+    };
   }, [lang]);
 
   function buildUrl(nextPage = page) {
@@ -203,6 +213,11 @@ export default function ProductCatalogIsland({
   }
 
   async function loadProducts(nextPage = page) {
+    fetchAbortRef.current?.abort();
+    const controller = new AbortController();
+    fetchAbortRef.current = controller;
+    const seq = ++fetchSeqRef.current;
+
     setLoading(true);
     setError('');
     try {
@@ -222,23 +237,41 @@ export default function ProductCatalogIsland({
       if (maxSize) qs.set('max_size', maxSize);
       if (q) qs.set('q', q);
       if (sort === 'code') qs.set('sort', 'code');
-      const res = await fetch(`/api/klearvoy/public/products?${qs.toString()}`);
+      const res = await fetch(`/api/klearvoy/public/products?${qs.toString()}`, {
+        signal: controller.signal,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
+      if (seq !== fetchSeqRef.current) return;
       if (!json.success) throw new Error(json.error?.message || 'error');
-      setProducts(json.data.items || []);
-      setTotal(json.data.total || 0);
-    } catch {
+      const nextItems = json.data.items || [];
+      const nextTotal = json.data.total || 0;
+      const nextMaxPage = Math.max(1, Math.ceil(nextTotal / pageSize));
+      setProducts(nextItems);
+      setTotal(nextTotal);
+      if (nextPage > nextMaxPage && nextTotal > 0) {
+        setPage(nextMaxPage);
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || seq !== fetchSeqRef.current) return;
       setError(labels.loadError);
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     if (!initialized) return;
     const nextUrl = buildUrl(page);
-    if (nextUrl !== window.location.pathname + window.location.search) {
+    const currentUrl = window.location.pathname + window.location.search;
+    if (fromPopstateRef.current) {
+      fromPopstateRef.current = false;
+    } else if (isFirstUrlSyncRef.current) {
+      isFirstUrlSyncRef.current = false;
+      if (nextUrl !== currentUrl) {
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } else if (nextUrl !== currentUrl) {
       window.history.pushState({}, '', nextUrl);
     }
     loadProducts(page);
@@ -553,9 +586,11 @@ export default function ProductCatalogIsland({
       ) : viewMode === 'grid' ? (
         <div class={`grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {products.map((p) => {
-            const hasImgs = Array.isArray(p.images) && p.images.length > 0;
-            const imgUrl = hasImgs ? resolveImageUrl(p.images[0]!) : '';
-            const extra = hasImgs && p.images.length > 1 ? p.images.length - 1 : 0;
+            const rawImgs = Array.isArray(p.images) ? p.images : [];
+            const coverImg = rawImgs.find((im) => im?.is_cover && im?.url) ?? rawImgs.find((im) => im?.url);
+            const hasImgs = Boolean(coverImg);
+            const imgUrl = coverImg ? resolveImageUrl(coverImg) : '';
+            const extra = rawImgs.length > 1 ? rawImgs.length - 1 : 0;
             const href = localeHref(lang, `/products/${encodeURIComponent(p.id)}`);
             const customizeHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encodeURIComponent(
               labels.customSubject,

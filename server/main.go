@@ -38,6 +38,7 @@ func main() {
 	workflow.RegisterHooks(app)
 	auth.RegisterHooks(app)
 	publicapi.RegisterHooks(app)
+	adminapi.RegisterHooks(app)
 
 	// 2. Register scheduled cron jobs
 	app.Cron().MustAdd("email_outbox_dispatch", "*/1 * * * *", func() {

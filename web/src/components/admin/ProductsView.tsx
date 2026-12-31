@@ -46,17 +46,21 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
     return qs;
   }
 
-  async function load(override?: { status?: string; deleted?: string; page?: number }) {
+  async function load(override?: { q?: string; status?: string; deleted?: string; series?: string; category?: string; material?: string; sort?: string; page?: number }) {
     try {
       const qs = buildFilterParams(true);
-      if (override?.status !== undefined) {
-        if (override.status) qs.set('status', override.status);
-        else qs.delete('status');
-      }
-      if (override?.deleted !== undefined) {
-        if (override.deleted) qs.set('deleted', override.deleted);
-        else qs.delete('deleted');
-      }
+      const applyOpt = (key: string, val?: string, defaultVal = '') => {
+        if (val === undefined) return;
+        if (val && val !== defaultVal) qs.set(key, val);
+        else qs.delete(key);
+      };
+      applyOpt('q', override?.q);
+      applyOpt('status', override?.status);
+      applyOpt('deleted', override?.deleted);
+      applyOpt('series', override?.series);
+      applyOpt('category', override?.category);
+      applyOpt('material', override?.material);
+      applyOpt('sort', override?.sort, 'newest');
       if (override?.page !== undefined) qs.set('page', String(override.page));
       const data = await adminFetch(`/api/klearvoy/admin/products?${qs.toString()}`);
       setItems(data.items || []);
@@ -427,7 +431,7 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
             <option value="code_desc">编码降序</option>
           </select>
           {(q || seriesFilter || categoryFilter || materialFilter || status || deletedMode) && (
-            <button type="button" class="admin-btn-ghost" style="font-size:12px" onClick={() => { setQ(''); setSeriesFilter(''); setCategoryFilter(''); setMaterialFilter(''); setStatus(''); setDeletedMode(''); setPage(1); load({ status: '', deleted: '', page: 1 }); }}>清空筛选</button>
+            <button type="button" class="admin-btn-ghost" style="font-size:12px" onClick={() => { setQ(''); setSeriesFilter(''); setCategoryFilter(''); setMaterialFilter(''); setSortBy('newest'); setStatus(''); setDeletedMode(''); setPage(1); load({ q: '', series: '', category: '', material: '', sort: 'newest', status: '', deleted: '', page: 1 }); }}>清空筛选</button>
           )}
         </div>
 
