@@ -69,6 +69,17 @@ func safeUserDTO(u *core.Record) map[string]any {
 	}
 }
 
+func superuserDTO(su *core.Record) map[string]any {
+	email := su.GetString("email")
+	return map[string]any{
+		"id":      su.Id,
+		"email":   email,
+		"name":    email,
+		"role":    "ADMIN",
+		"enabled": true,
+	}
+}
+
 func countEnabledAdmins(app core.App) (int, error) {
 	records, err := app.FindRecordsByFilter(
 		"users",
@@ -261,31 +272,45 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Users collection missing")
 		}
-		rec, err := app.FindAuthRecordByEmail(usersCol, email)
-		if err != nil || rec == nil || !rec.ValidatePassword(body.Password) {
-			return response.Fail(e, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
-		}
-		if !rec.GetBool("enabled") {
-			return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account pending review, please wait for admin approval")
+		if rec, uErr := app.FindAuthRecordByEmail(usersCol, email); uErr == nil && rec != nil && rec.ValidatePassword(body.Password) {
+			if !rec.GetBool("enabled") {
+				return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account pending review, please wait for admin approval")
+			}
+			token, err := rec.NewAuthToken()
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
+			}
+			setAuthCookie(e, token)
+			audit.LogAction(app, rec.Id, rec.GetString("name"), "LOGIN", "users", rec.Id, rec.GetString("email"), "login", e.RealIP())
+
+			// Invariant: NEVER include accessToken in JSON response body
+			return response.OK(e, map[string]any{
+				"user": safeUserDTO(rec),
+			})
 		}
 
-		token, err := rec.NewAuthToken()
-		if err != nil {
-			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
+		if superCol, sErr := app.FindCollectionByNameOrId(core.CollectionNameSuperusers); sErr == nil {
+			if su, sErr := app.FindAuthRecordByEmail(superCol, email); sErr == nil && su != nil && su.ValidatePassword(body.Password) {
+				token, err := su.NewAuthToken()
+				if err != nil {
+					return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
+				}
+				setAuthCookie(e, token)
+				audit.LogAction(app, su.Id, su.GetString("email"), "LOGIN", core.CollectionNameSuperusers, su.Id, su.GetString("email"), "superuser login", e.RealIP())
+
+				// Invariant: NEVER include accessToken in JSON response body
+				return response.OK(e, map[string]any{
+					"user": superuserDTO(su),
+				})
+			}
 		}
 
-		setAuthCookie(e, token)
-		audit.LogAction(app, rec.Id, rec.GetString("name"), "LOGIN", "users", rec.Id, rec.GetString("email"), "login", e.RealIP())
-
-		// Invariant: NEVER include accessToken in JSON response body
-		return response.OK(e, map[string]any{
-			"user": safeUserDTO(rec),
-		})
+		return response.Fail(e, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
 	})
 
 	se.Router.POST("/api/klearvoy/auth/logout", func(e *core.RequestEvent) error {
 		// Idempotent: always clear cookie and return 200 even if unauthenticated/expired
-		if rec := ResolveAuthRecord(app, e); rec != nil && rec.Collection().Name == "users" {
+		if rec := ResolveAuthRecord(app, e); rec != nil && (rec.Collection().Name == "users" || rec.Collection().Name == core.CollectionNameSuperusers) {
 			rec.RefreshTokenKey()
 			_ = app.Save(rec)
 		}
@@ -303,13 +328,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 		if rec.Collection().Name == core.CollectionNameSuperusers {
 			return response.OK(e, map[string]any{
-				"user": map[string]any{
-					"id":      rec.Id,
-					"email":   rec.GetString("email"),
-					"name":    rec.GetString("email"),
-					"role":    "ADMIN",
-					"enabled": true,
-				},
+				"user": superuserDTO(rec),
 			})
 		}
 		return response.OK(e, map[string]any{

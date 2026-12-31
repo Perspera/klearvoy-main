@@ -175,3 +175,102 @@ func TestLastAdminProtection(t *testing.T) {
 		t.Fatalf("expected disabling first admin to succeed when second exists, got %v", err)
 	}
 }
+
+func TestSuperuserLoginMeAndLogout(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	RegisterHooks(app)
+
+	superCol, err := app.FindCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	su := core.NewRecord(superCol)
+	su.Set("email", "super@example.com")
+	su.SetPassword("SuperSecretPass#2026")
+	if err := app.Save(su); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := buildAuthMux(t, app)
+	payload, _ := json.Marshal(map[string]string{
+		"email":    "super@example.com",
+		"password": "SuperSecretPass#2026",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/login", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 login for superuser, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(strings.ToLower(rec.Body.String()), "accesstoken") {
+		t.Fatalf("accessToken MUST NOT appear in login JSON body: %s", rec.Body.String())
+	}
+	var loginResp struct {
+		Data struct {
+			User struct {
+				Role string `json:"role"`
+			} `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &loginResp); err != nil {
+		t.Fatalf("failed to decode login response: %v", err)
+	}
+	if loginResp.Data.User.Role != "ADMIN" {
+		t.Fatalf("expected superuser role ADMIN, got %q (body: %s)", loginResp.Data.User.Role, rec.Body.String())
+	}
+
+	var authCookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == AuthCookieName {
+			authCookie = c
+		}
+	}
+	if authCookie == nil || !authCookie.HttpOnly || authCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("expected HttpOnly SameSite=Lax cookie, got %+v", authCookie)
+	}
+
+	// /me succeeds with superuser cookie
+	meReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me", nil)
+	meReq.AddCookie(authCookie)
+	meRec := httptest.NewRecorder()
+	mux.ServeHTTP(meRec, meReq)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("expected /me 200 for superuser, got %d: %s", meRec.Code, meRec.Body.String())
+	}
+	var meResp struct {
+		Data struct {
+			User struct {
+				Role string `json:"role"`
+			} `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(meRec.Body.Bytes(), &meResp); err != nil {
+		t.Fatalf("failed to decode /me response: %v", err)
+	}
+	if meResp.Data.User.Role != "ADMIN" {
+		t.Fatalf("expected /me role ADMIN, got %q", meResp.Data.User.Role)
+	}
+
+	// Logout refreshes superuser tokenKey so old cookie immediately becomes invalid
+	loReq := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/logout", nil)
+	loReq.AddCookie(authCookie)
+	loRec := httptest.NewRecorder()
+	mux.ServeHTTP(loRec, loReq)
+	if loRec.Code != http.StatusOK {
+		t.Fatalf("expected superuser logout 200, got %d", loRec.Code)
+	}
+
+	meAfter := httptest.NewRecorder()
+	meAfterReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me", nil)
+	meAfterReq.AddCookie(authCookie)
+	mux.ServeHTTP(meAfter, meAfterReq)
+	if meAfter.Code != http.StatusUnauthorized {
+		t.Fatalf("expected old superuser cookie to be revoked (401) after logout, got %d", meAfter.Code)
+	}
+}
