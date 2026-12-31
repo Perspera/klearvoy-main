@@ -22,9 +22,8 @@
 | 段级 `loading.tsx` / 404 / 骨架屏 | `MEMORY-DETAIL.md` §段级 loading.tsx 与 404 |
 | 改提交信息 / 改写已提交的提交信息 | `MEMORY-DETAIL.md` §提交信息 |
 | 改跟踪表状态 / 编号 | 本文件 §仓库约定 + `docs/handbook/优化点.md`（`OP-nn` 唯一事实源） |
-| **写 / 合并 / 搬 `deliverables/gstack/` 报告** | `MEMORY-DETAIL.md` §`deliverables/gstack/` 报告约定 |
 | 发版 / 部署 / 迁移 | `docs/handbook/部署手顺.md`（唯一部署手册）+ `MEMORY-DETAIL.md` §发版 |
-| 图片存储 / 静态资源分发 | `docs/handbook/图片存储迁移方案.md`；决策过程在 `artifacts/决策备忘-图片存储选型.md` |
+| 图片存储 / 静态资源分发 | `docs/handbook/图片存储迁移方案.md` |
 | **查 / 更新项目图谱（graphify）** | `graphify-out/`（`GRAPH_REPORT.md` 导航 / `graph.html` / `graph.json`）；范围见根 `.graphifyignore`；技能 `graphify` |
 
 ## 环境禁令（细节全在 `MEMORY-DETAIL.md` §环境坑与工具链）
@@ -60,10 +59,9 @@
   **简洁写清"解决了什么问题"**；中文正文写 UTF-8 文件走 `git commit -F <file>`，提交后回读 `%b` 核乱码。
 - ⚠️⚠️ **提交信息里一律不出现 `OP-nn` / `B-nn` / `C-n` / `D-n` 编号**（用户 2026-09-29 原话），
   **也不要**写「对应跟踪表：OP-xx」这类尾行；要溯源就写**模块名**。旧提交里带编号是历史，别照抄。
-- **编号分两套**：`docs/handbook/优化点.md` = **`OP-nn`** 唯一事实源（**判未完成数看 §0，别数 `| OP-` 行**
-  ——§2/§3 也含已决与已完成导航；已完成面在 `优化点-已完成归档.md`，历史冻结）；
-  `未完成任务清单-*.md` = **`B-nn`**（已过时，状态以 `优化点.md` 为准）。**OP 编号不复用**。
-  完成一项：① 删该行 ② 修订记录加一行 ③ 同步 `B-nn` 行 ④ 修订记录表近期块升序；
+- **编号口径**：`docs/handbook/优化点.md` = **`OP-nn`** 唯一事实源（**判未完成数看 §0，别数 `| OP-` 行**
+  ——§2/§3 也含已决与已完成导航；已完成面在 `优化点-已完成归档.md`，历史冻结）。
+  **OP 编号不复用**。完成一项：① 删该行 ② 修订记录加一行 ③ 修订记录表近期块升序；
   改完跑 `node scripts/check-doc-tables.mjs docs CODE_WIKI.md`（裸 `|` 写 `\|`；⚠️ 自指坑：填"加完之后"的值）。
   ⚠️ **先分"活指针 vs 历史记录"**：指向当前状态的链接要跟着改，修订记录里的历史路径**别动**。
 - 改旧路径**按文件名精确替换**，绝不全局换 `docx/`（`docx` 也是扩展名）；搬目录后 `../docs/X` → `../X`。
@@ -72,8 +70,8 @@
 - **方向类一律逻辑属性**（`ml/mr`→`ms/me`、`left/right`→`start/end`、`borderRight`→`borderInlineEnd`）；
   守卫 `lib/rtl.test.ts`，例外登记 `ALLOWED_CLASSES`。
 - **`graphify-out/` 是生成物、已 gitignore**（`graphify . --update` 重建，别提交）；扫描范围由根
-  `.graphifyignore` 决定（有意排除逐日流水、`artifacts/`、`public/assets/`）。
-- **`.workbuddy-ai/` 入仓分两层**：`MEMORY.md` / `MEMORY-DETAIL.md` / `README.md` / `artifacts/`
+  `.graphifyignore` 决定（有意排除逐日流水、`public/assets/`）。
+- **`.workbuddy-ai/` 入仓分两层**：`MEMORY.md` / `MEMORY-DETAIL.md` / `README.md`
   **入索引**；**逐日流水 `20??-*.md` 只留本地**（`.gitignore` 那条规则，别扩大成整个 `memory/`）⇒
   **结论要落 `MEMORY.md` / `MEMORY-DETAIL.md`**，写进流水的不进仓库；查历史见 `memory/README.md`。
 

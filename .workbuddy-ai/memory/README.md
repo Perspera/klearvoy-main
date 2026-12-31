@@ -33,7 +33,6 @@ git show <sha>:.workbuddy-ai/memory/2026-10-07.md | head -60
 
 ## 别顺手扩大忽略范围
 
-同一目录下 `artifacts/`（交付报告）与仓库根 `deliverables/gstack/`（审查报告与手顺）
-**是有意入仓的**，用户 2026-09-22 拍板过：这些是工作产物，应当随仓库留档。
 `.gitignore` 里那条 `20??-*.md` 是精确匹配逐日流水，**不要**改成忽略整个 `.workbuddy-ai/`
 或整个 `memory/` —— 那会让新会话一开场就读不到长期记忆。
+（`artifacts/` 与 `deliverables/gstack/` 的旧报告已于 2026-12-31 按用户要求清理，历史内容查 git 历史。）

@@ -398,7 +398,7 @@ export function groupBySeries(products: CatalogProduct[]): SeriesGroup[] {
  *
  * **选择：多数产品没有结构系列时按导入类目聚合。**
  * V16 把 2026 导入的 209 条产品 `series_id` 一律置 NULL——源表没有结构系列，
- * 不新建「其他」系列（`docs/design/import-report-2026.md` §9.1）。这些产品序列化后
+ * 不新建「其他」系列（导入规则见 `scripts/import-2026-products.mjs`）。这些产品序列化后
  * 没有 slug、也没有系列名，`groupBySeries` 会整批跳过，磁贴只能退回静态图。
  * 导入实际写上的维度是类目（`product_categories`，对应表 A 列的 8 个 code）。
  * 没有结构系列的产品占多数时，按类目 `sortOrder` 聚合，链接走已经生效的

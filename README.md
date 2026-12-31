@@ -133,7 +133,7 @@ cp src/main/resources/application-dev.example.yml src/main/resources/application
 mvn spring-boot:run
 ```
 
-**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V25**，共 25 个脚本；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再加审计归档表 `operation_logs_archive` → **全量空库 28 张业务表**。已入库的 **`V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表**）。全新空库首次启动依次执行 V1~V25；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐尚未应用的版本。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（`application.yml` 默认已是 `validate`，2026-10-05 起）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。`V22` 是软删除 / 联系人回复 / 归档表（纯扩，脚本头声明不含 `DROP`/`DELETE`），`V23` 统一时间精度、排序规则与 `products.creator_id`（同样不含 `DROP`/`DELETE`）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行，不新增表），发版仍需 `--allow-destructive`。2026-10-05 的现网读数停在 `V21`，那是当天的库，不是仓库天花板。删 `products.material` / `image_path` / `image_paths`（及 `users.password` 改名）的草稿仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`，**未进 `db/migration/`，不要执行、不要复制进去**——文件名里的 V25 已与已入库的联系人脚本撞号，`Product` 的三个字段仍在。下一个新脚本从 **V26** 起。`migration-verify` 在 `.github/workflows/migration-verify.yml`：push 到 main 每次跑，改了迁移目录、`verify-migrations.sh` 或该工作流的 PR 也会跑。
+**建表与迁移**：表结构由 **Flyway** 管理（`klearvoy-backend/src/main/resources/db/migration/`，当前 **V1 ~ V26**，共 26 个脚本；`V1__baseline.sql` 为 12 张表基线，`V7` 再加 4 张翻译表、`V13` 加 8 张产品字典/译文表、`V14` 加 3 张关系表，`V22` 再加审计归档表 `operation_logs_archive`、`V26` 加审核邮件队列 `email_outbox` → **全量空库 29 张业务表**。已入库的 **`V25__add_contact_version.sql` 只给 `contacts` 加 `version`，不删列、不新增表**；**`V26__create_email_outbox.sql` 只建表**）。全新空库首次启动依次执行 V1~V26；已有库首次启动自动 baseline（写 `flyway_schema_history`）后跳过 V1、再补齐尚未应用的版本。后续结构变更一律新增 `V{n}__*.sql`，不要依赖 Hibernate `ddl-auto`（`application.yml` 默认已是 `validate`，2026-10-05 起）。⚠️ **`V8 ~ V11` 是破坏性迁移（`DROP COLUMN`）**，在已有数据的库上跑之前必须先备份，见《部署手顺》§5.2。另外 **`V21` 不含 DDL 但会删数据**（清除 15 条历史测试产品），同样先备份。`V22` 是软删除 / 联系人回复 / 归档表（纯扩，脚本头声明不含 `DROP`/`DELETE`），`V23` 统一时间精度、排序规则与 `products.creator_id`（同样不含 `DROP`/`DELETE`）。**`V24` 删冗余索引并改外键**（`DROP INDEX` / `DROP FOREIGN KEY`，不删列、不删行，不新增表），发版仍需 `--allow-destructive`。2026-10-05 的现网读数停在 `V21`，那是当天的库，不是仓库天花板。删 `products.material` / `image_path` / `image_paths`（及 `users.password` 改名）的草稿仍在 `deliverables/db-migration-V22-V25/V25__drop_legacy_product_columns.sql`，**未进 `db/migration/`，不要执行、不要复制进去**——文件名里的 V25 已与已入库的联系人脚本撞号，`Product` 的三个字段仍在。下一个新脚本从 **V27** 起。`migration-verify` 在 `.github/workflows/migration-verify.yml`：push 到 main 每次跑，改了迁移目录、`verify-migrations.sh` 或该工作流的 PR 也会跑。
 
 **默认管理员**：首次启动时若设置了环境变量 `ADMIN_EMAIL` / `ADMIN_PASSWORD`，且该邮箱尚未注册，则幂等创建一个 `ADMIN` 账号（见 `AdminBootstrapInitializer`）。未设置则跳过，后台将无账号可登录。
 
@@ -178,10 +178,10 @@ klearvoy-main/
 ├── klearvoy-backend/          # Spring Boot 后端服务
 │   ├── src/main/java/com/klearvoy/
 │   │   ├── config/            # 配置类 (Security / JWT Filter / CORS)
-│   │   ├── controller/        # REST 控制器 (17 个模块)
+│   │   ├── controller/        # REST 控制器 (19 个)
 │   │   ├── service/           # 业务逻辑层
 │   │   ├── repository/        # JPA 数据访问层
-│   │   ├── entity/            # JPA 实体（27 个实体类 / 27 张业务表）
+│   │   ├── entity/            # JPA 实体（28 个实体类 / 29 张业务表）
 │   │   ├── dto/               # 请求 / 响应 DTO
 │   │   ├── exception/         # 全局异常处理
 │   │   ├── security/          # 登录限流
@@ -191,7 +191,7 @@ klearvoy-main/
 │   │   ├── application.yml
 │   │   ├── application-dev.example.yml
 │   │   ├── application-prod.yml
-│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V25（V25 只给 contacts 加 version，不删列；删 material/image_path/image_paths 的草稿未入库，不要执行。V22 软删除/归档表，V23 类型与排序规则，V24 删索引/改外键 → 全量空库 28 张业务表；V8~V11 破坏性删列，V21 删数据）
+│   │   ├── db/migration/      # Flyway 迁移 V1 ~ V26（V25 只给 contacts 加 version；V26 建 email_outbox；删 material/image_path/image_paths 的草稿未入库，不要执行。V22 软删除/归档表，V23 类型与排序规则，V24 删索引/改外键 → 全量空库 29 张业务表；V8~V11 破坏性删列，V21 删数据）
 │   │   └── logback-spring.xml
 │   ├── pom.xml
 │   └── README.md              # 👉 后端详细文档
@@ -208,14 +208,14 @@ klearvoy-main/
 │   │   ├── download/          # 资料下载
 │   │   ├── login/ register/   # 认证页
 │   │   └── admin/             # 后台管理（浅色 Bento 2.0，类名沿用 admin-dark）
-│   ├── components/            # React 组件（公共组件共 24 个）
+│   ├── components/            # React 组件（公共组件共 23 个）
 │   │   ├── layout/            # Navbar / Footer
 │   │   ├── admin/             # Sidebar / ProductForm 等
 │   │   └── ...                # 通用组件
 │   ├── i18n/
 │   │   ├── index.ts           # i18next 初始化
 │   │   └── locales/           # 10 种语言翻译文件
-│   ├── lib/                   # api.ts / auth.tsx / analytics 等 25 个文件
+│   ├── lib/                   # api.ts / auth.tsx / analytics 等 45 个文件（不含测试）
 │   ├── public/assets/         # 本地静态资源 (images / videos)
 │   ├── next.config.ts
 │   ├── package.json
@@ -224,9 +224,7 @@ klearvoy-main/
 │
 ├── docs/                       # 项目文档
 │   ├── 项目骨架速览.md          # 新会话开场读物（三条架构约束 / 前后端契约位置 / 六个认知坑）
-│   ├── 文档治理-盘点与整理结论.md # 文档承载区地图 / 重复冗余过时清单 / 合并方案（结论面）
-│   ├── admin-ui/               # 后台产品管理样卡 v3.9（青砚；壳与主列表已接入 /admin）
-│   ├── design/                 # 产品表重规划设计集（PRD / system_design / 导入报告 / 映射表 / mermaid / 设计稿）
+│   ├── design/                 # 设计样卡（青砚 v4 样卡 / 后台工作台布局稿）
 │   └── handbook/               # 中文手顺与跟踪表（原 docx/，2026-09-18 改名）
 │       ├── 技术栈-依赖.md        # 由 CODE_WIKI §3 拆分（OP-141）
 │       ├── 后端模块详解.md       # 由 CODE_WIKI §5 拆分（OP-141）
@@ -235,9 +233,6 @@ klearvoy-main/
 │       ├── 部署-生产.md          # 由 CODE_WIKI §9 拆分（OP-141）
 │       ├── 优化点.md             # 唯一跟踪表（OP-nn，只列未完成）
 │       ├── 优化点-已完成归档.md    # 历史冻结：已完成条目 + 历史修订记录
-│       ├── 未完成任务清单-2026-09-18.md        # 未完成面视图（还剩什么）
-│       ├── 未完成任务清单-2026-09-18-历史归档.md # 历史冻结（已解除项的证据）
-│       ├── 待准备材料清单-2026-10-05.md        # 行动版视图（需要你准备什么）
 │       ├── 本地启动与测试手顺.md
 │       ├── 部署手顺.md                        # 唯一部署手册（Ubuntu 26.04）
 │       ├── 上线脚本使用手顺.md                # deploy/release.{ps1,sh}
@@ -246,8 +241,7 @@ klearvoy-main/
 │       ├── 迁移半途失败恢复手顺.md
 │       ├── DBX连接线上数据库手顺.md
 │       ├── Git提交推送手顺.md
-│       ├── 图片存储迁移方案.md                # 运行时上传对象迁对象存储
-│       └── 静态媒体出仓方案.md                # 仓内静态素材出仓（videos/catalogs/images）
+│       └── 图片存储迁移方案.md                # 运行时上传对象迁对象存储
 │
 ├── .gitleaks.toml              # 凭据扫描规则（防密钥入仓）
 ├── .pre-commit-config.yaml     # 提交前钩子
@@ -261,17 +255,10 @@ klearvoy-main/
 
 - **[后端详细文档](./klearvoy-backend/README.md)** — 完整 API 接口列表、配置说明、数据库设计、项目结构树、测试与部署
 - **[前端详细文档](./klearvoy-web/README.md)** — 页面路由表、国际化、环境变量、UI 设计系统、项目结构树
-- **[评审报告](./deliverables/gstack/Klearvoy-项目优化审核报告-2026-09-08.md)** — 26 项代码级审核（P0/P1/P2）与证据定位。⚠️ **历史快照**，不是未决项清单
-- **[深度审查报告](./deliverables/gstack/Klearvoy-项目深度审查报告-2026-09-14.md)** — 34 项审查（P0–P3），已登记为 OP-27 ~ OP-60。⚠️ **历史快照**
-- **[架构评审总报告](./deliverables/gstack/Klearvoy-架构评审总报告-2026-09-23.md)** — 48 条问题清单、六维评估、P0/P1/P2 方案与开放项（O1–O7）拍板记录
-- **[上线前收口总报告](./deliverables/gstack/Klearvoy-上线前收口总报告-2026-09-23.md)** — 上线结论面唯一入口；含「文档/口径与实物不符」9 行汇总表与验证基线
-- **[上线前人工动作手顺](./deliverables/gstack/Klearvoy-上线前人工动作手顺-2026-09-23.md)** — ⭐ **唯一动作入口 runbook**（命令 / 判据 / 回滚）。冲突时以手顺原文为准
-- **[报告类文档缺陷待拍板清单](./deliverables/gstack/Klearvoy-报告类文档缺陷待拍板清单-2026-09-28.md)** — 文档层面 9 条已知缺陷（2 已修 / 7 待拍板）
-- **[文档治理-盘点与整理结论](./docs/文档治理-盘点与整理结论.md)** — 文档承载区地图、重复/冗余/过时清单与合并方案
 - **[本地启动与测试手顺](./docs/handbook/本地启动与测试手顺.md)** — 本机启动、验收矩阵与排障
 - **[Flyway 现网核验与 ddl-auto 切换手顺](./docs/handbook/Flyway现网核验与ddl-auto切换手顺.md)** — 迁移核验、切换与回滚（含接入前基线演练结论）
 
-> **口径分工**：结构化代码口径看 [CODE_WIKI.md](./CODE_WIKI.md)；操作手顺看 `docs/handbook/`；还剩什么没做**一律**以 [优化点.md](./docs/handbook/优化点.md) 为准（`OP-nn` 唯一事实源）；评审报告是**带日期的快照**，不是未决项清单。
+> **口径分工**：结构化代码口径看 [CODE_WIKI.md](./CODE_WIKI.md)；操作手顺看 `docs/handbook/`；还剩什么没做**一律**以 [优化点.md](./docs/handbook/优化点.md) 为准（`OP-nn` 唯一事实源）。
 
 ---
 
@@ -333,4 +320,4 @@ docs: update backend API endpoint descriptions
 ## 📞 联系
 
 - 官网：<https://www.klearvoy.com>
-- 项目文档：先看 [docs/项目骨架速览.md](./docs/项目骨架速览.md)（新会话开场读物），再按需查 [docs/design/](./docs/design/)（产品表重规划设计集）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）；评审类报告在 [deliverables/gstack/](./deliverables/gstack/)
+- 项目文档：先看 [docs/项目骨架速览.md](./docs/项目骨架速览.md)（新会话开场读物），再按需查 [docs/design/](./docs/design/)（设计样卡）与 [docs/handbook/](./docs/handbook/)（中文手顺 + [唯一跟踪表](./docs/handbook/优化点.md)）

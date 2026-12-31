@@ -36,7 +36,7 @@ export const adminInputStyle: CSSProperties = {
  * 被当成"设计如此"，只有把数字算出来才知道它其实看不见。
  */
 /**
- * 浅色工作台样卡（docs/design/klearvoy-admin-workbench-light.html）的反馈色。
+ * 浅色工作台样卡（docs/design/klearvoy-ui-design-system.html 后台产品 Admin 段）的反馈色。
  * 前台仍用 CELADON_INK。后台 `.admin-dark` 里的同名 CSS 变量必须是同一组 hex。
  */
 export const ADMIN_WORKBENCH = {

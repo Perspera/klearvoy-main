@@ -68,9 +68,9 @@ const FE_APP = path.join(ROOT, 'klearvoy-web/app');
 const FE_LOCALES = path.join(ROOT, 'klearvoy-web/i18n/locales');
 
 function countEntities() {
-  // 实体目录下的全部 .java 即实体（含 9 张 *_Translation 实体表）——与文档口径一致。
+  // 只数标注 @Entity 的类（含 9 个 *_Translation 实体）；TaxonomyDictEntity 是接口契约，不是实体，不计。
   const entDir = path.join(BE, 'entity');
-  return walk(entDir, (f) => f.endsWith('.java')).length;
+  return walk(entDir, (f) => f.endsWith('.java') && /^\s*@Entity\b/m.test(read(f))).length;
 }
 function countBySuffix(dir, suffix, exclude = []) {
   return walk(dir, (f) => {
