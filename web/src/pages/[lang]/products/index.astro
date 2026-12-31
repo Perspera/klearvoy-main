@@ -1,0 +1,65 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ProductCatalogIsland from '../../../components/islands/ProductCatalogIsland';
+import { getLangStaticPaths, t, type Lang } from '../../../i18n';
+import { fetchDictionaries, fetchProducts } from '../../../lib/api';
+
+export function getStaticPaths() {
+  return getLangStaticPaths();
+}
+
+const lang = Astro.params.lang as Lang;
+const [dicts, productsRes] = await Promise.all([
+  fetchDictionaries(lang),
+  fetchProducts({ lang, page: 1, size: 12, sort: 'newest' }),
+]);
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'products.title')} | Klearvoy`}
+  description={t(lang, 'products.metaDescription')}
+  subPath="/products"
+>
+  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
+    <div class="mb-8">
+      <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-deep">
+        {t(lang, 'products.subtitle')}
+      </p>
+      <h1 class="mt-2 text-h1 text-ink">{t(lang, 'products.heading')}</h1>
+    </div>
+
+    <ProductCatalogIsland
+      client:load
+      lang={lang}
+      initialProducts={productsRes.items}
+      initialTotal={productsRes.total}
+      initialDictionaries={dicts}
+      labels={{
+        allProducts: t(lang, 'products.allProducts'),
+        filterSeriesLabel: t(lang, 'products.filterSeriesLabel'),
+        category: t(lang, 'products.category'),
+        style: t(lang, 'products.style'),
+        material: t(lang, 'products.material'),
+        finish: t(lang, 'products.finish'),
+        searchPlaceholder: t(lang, 'products.searchPlaceholder'),
+        searchSubmit: t(lang, 'products.searchSubmit'),
+        clearFilters: t(lang, 'products.clearFilters'),
+        sizeRangeLabel: t(lang, 'products.sizeRangeLabel'),
+        sizeMinPlaceholder: t(lang, 'products.sizeMinPlaceholder'),
+        sizeMaxPlaceholder: t(lang, 'products.sizeMaxPlaceholder'),
+        sortLabel: t(lang, 'products.sortLabel'),
+        sortNewest: t(lang, 'products.sort_newest'),
+        sortCode: t(lang, 'products.sort_code'),
+        showing: t(lang, 'products.showing'),
+        noResultsTitle: t(lang, 'products.noResultsTitle'),
+        noResultsHint: t(lang, 'products.noResultsHint'),
+        prevPage: t(lang, 'products.prevPage'),
+        nextPage: t(lang, 'products.nextPage'),
+        viewDetails: t(lang, 'products.viewDetails'),
+        loadError: t(lang, 'products.loadError'),
+        retry: t(lang, 'products.retry'),
+      }}
+    />
+  </section>
+</BaseLayout>

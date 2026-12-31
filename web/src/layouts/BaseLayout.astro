@@ -1,0 +1,74 @@
+---
+import '../styles/global.css';
+import Navbar from '../components/Navbar.astro';
+import Footer from '../components/Footer.astro';
+import { isRtl, type Lang } from '../i18n';
+import { buildAlternates, buildCanonical, organizationJsonLd, SITE_URL } from '../lib/seo';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description?: string;
+  subPath?: string;
+  darkHero?: boolean;
+  ogImage?: string;
+  jsonLd?: Record<string, unknown>[];
+}
+
+const {
+  lang,
+  title,
+  description = 'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
+  subPath = '/',
+  darkHero = false,
+  ogImage = '/assets/images/og/klearvoy-og.jpg',
+  jsonLd = [],
+} = Astro.props;
+
+const canonical = buildCanonical(lang, subPath);
+const alternates = buildAlternates(`/${lang}${subPath}`);
+const ogImageUrl = ogImage.startsWith('http') ? ogImage : `${SITE_URL.replace(/\/$/, '')}${ogImage}`;
+const allJsonLd = [organizationJsonLd(), ...jsonLd];
+---
+
+<!doctype html>
+<html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F3F6F8" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-icon.png" />
+    <link rel="canonical" href={canonical} />
+
+    {alternates.map((alt) => (
+      <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+    ))}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Klearvoy Hardware" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImageUrl} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    {allJsonLd.map((block) => (
+      <script type="application/ld+json" set:html={JSON.stringify(block)} />
+    ))}
+  </head>
+  <body class="min-h-screen flex flex-col bg-surface text-ink">
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    <Navbar lang={lang} subPath={subPath} darkHero={darkHero} />
+    <main id="main-content" class={`flex-1 ${darkHero ? '' : 'pt-20'}`}>
+      <slot />
+    </main>
+    <Footer lang={lang} />
+  </body>
+</html>

@@ -1,0 +1,142 @@
+---
+import { LANG_LABELS, ORDERED_LANGS, localeHref, t, type Lang } from '../i18n';
+import NavAuthIsland from './islands/NavAuthIsland';
+
+interface Props {
+  lang: Lang;
+  subPath?: string;
+  darkHero?: boolean;
+}
+
+const { lang, subPath = '/', darkHero = false } = Astro.props;
+
+const links = [
+  { href: localeHref(lang, '/'), label: t(lang, 'nav.home'), key: '/' },
+  { href: localeHref(lang, '/about'), label: t(lang, 'nav.about'), key: '/about' },
+  { href: localeHref(lang, '/products'), label: t(lang, 'nav.products'), key: '/products' },
+  { href: localeHref(lang, '/cases'), label: t(lang, 'nav.cases'), key: '/cases' },
+  { href: localeHref(lang, '/news'), label: t(lang, 'nav.news'), key: '/news' },
+  { href: localeHref(lang, '/download'), label: t(lang, 'nav.download'), key: '/download' },
+];
+
+function isActive(key: string): boolean {
+  if (key === '/') return subPath === '/' || subPath === '';
+  return subPath.startsWith(key);
+}
+---
+
+<header
+  id="site-navbar"
+  data-dark-hero={darkHero ? 'true' : 'false'}
+  class={`fixed inset-x-0 top-0 z-50 transition-all duration-200 ${
+    darkHero ? 'bg-ink/85 backdrop-blur-md py-3 shadow-sm' : 'bg-ink py-3 shadow-sm'
+  }`}
+>
+  <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-6 lg:px-8">
+    <a
+      href={localeHref(lang, '/')}
+      class="font-display text-lg font-bold uppercase tracking-[0.08em] text-white transition-colors hover:text-accent-soft"
+    >
+      KLEARVOY
+    </a>
+
+    <nav aria-label={t(lang, 'a11y.mainNav')} class="hidden items-center gap-6 lg:flex">
+      {links.map((link) => (
+        <a
+          href={link.href}
+          aria-current={isActive(link.key) ? 'page' : undefined}
+          class={`relative font-display text-[13px] font-medium tracking-wider transition-colors ${
+            isActive(link.key) ? 'text-white' : 'text-zinc-300 hover:text-white'
+          }`}
+        >
+          {link.label}
+          {isActive(link.key) && (
+            <span aria-hidden="true" class="absolute -bottom-1 start-0 h-0.5 w-full bg-accent"></span>
+          )}
+        </a>
+      ))}
+    </nav>
+
+    <div class="hidden items-center gap-3 lg:flex">
+      <a href={localeHref(lang, '/contact')} class="btn-on-ink rounded-full px-4 py-2 min-h-10 text-xs">
+        {t(lang, 'nav.getQuote')}
+      </a>
+
+      <details class="relative group">
+        <summary class="flex cursor-pointer list-none items-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-white hover:border-white/60">
+          <span>{LANG_LABELS[lang]}</span>
+          <span aria-hidden="true" class="text-[10px]">▾</span>
+        </summary>
+        <div class="absolute end-0 top-full mt-2 min-w-40 rounded-2xl border border-white/10 bg-ink p-2 shadow-xl">
+          {ORDERED_LANGS.map((code) => (
+            <a
+              href={localeHref(code, subPath)}
+              hreflang={code}
+              class={`block rounded-xl px-3 py-2 text-xs transition-colors ${
+                code === lang
+                  ? 'bg-accent text-white font-semibold'
+                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {LANG_LABELS[code]}
+            </a>
+          ))}
+        </div>
+      </details>
+
+      <NavAuthIsland
+        client:idle
+        lang={lang}
+        loginLabel={t(lang, 'nav.login')}
+        logoutLabel={t(lang, 'nav.logout')}
+        adminLabel={t(lang, 'nav.admin')}
+      />
+    </div>
+
+    <details class="relative lg:hidden">
+      <summary
+        aria-label={t(lang, 'nav.toggleMenu')}
+        class="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-white/20 text-white"
+      >
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </summary>
+      <div class="absolute end-0 top-full mt-3 w-72 rounded-2xl border border-white/10 bg-ink p-4 shadow-2xl">
+        <ul class="space-y-1">
+          {links.map((link) => (
+            <li>
+              <a
+                href={link.href}
+                class={`block rounded-xl px-3 py-2.5 text-sm font-medium ${
+                  isActive(link.key) ? 'bg-accent/25 text-white' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {link.label}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href={localeHref(lang, '/contact')} class="block rounded-xl px-3 py-2.5 text-sm font-medium text-accent-soft hover:bg-white/10">
+              {t(lang, 'nav.contact')}
+            </a>
+          </li>
+        </ul>
+        <div class="mt-4 border-t border-white/10 pt-3">
+          <div class="grid grid-cols-2 gap-1.5">
+            {ORDERED_LANGS.map((code) => (
+              <a
+                href={localeHref(code, subPath)}
+                class={`rounded-lg px-2 py-1.5 text-center text-xs ${
+                  code === lang ? 'bg-accent text-white font-semibold' : 'bg-white/5 text-zinc-300'
+                }`}
+              >
+                {LANG_LABELS[code]}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+</header>

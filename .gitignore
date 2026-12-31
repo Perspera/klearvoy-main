@@ -148,3 +148,14 @@ graphflow-out/
 #    它们是小文本且被 lib/video-captions.test.ts 逐字节校验，必须留在索引里。
 klearvoy-web/public/assets/videos/*.mp4
 klearvoy-web/public/assets/catalogs/*.pdf
+
+# Klearvoy v2 (PocketBase + Astro)
+server/pb_data/
+server/klearvoy-server
+server/klearvoy-server.exe
+migration-tool/migration-tool
+migration-tool/migration-tool.exe
+web/.astro/
+web/dist/
+web/public/assets/videos/*.mp4
+web/public/assets/catalogs/*.pdf

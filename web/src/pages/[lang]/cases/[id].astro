@@ -1,0 +1,42 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
+import { fetchCases, type CaseItem } from '../../../lib/api';
+import { resolveImageUrl } from '../../../lib/media';
+
+export async function getStaticPaths() {
+  const paths: { params: { lang: string; id: string }; props: { item: CaseItem } }[] = [];
+  for (const lang of ORDERED_LANGS) {
+    const res = await fetchCases(lang);
+    for (const item of res.items) {
+      paths.push({ params: { lang, id: item.id }, props: { item } });
+    }
+  }
+  return paths;
+}
+
+const lang = Astro.params.lang as Lang;
+const { item } = Astro.props;
+const subPath = `/cases/${encodeURIComponent(item.id)}`;
+---
+
+<BaseLayout lang={lang} title={`${item.title} | Klearvoy`} description={item.description} subPath={subPath}>
+  <article class="mx-auto max-w-4xl px-6 py-14 lg:px-8">
+    <a href={localeHref(lang, '/cases')} class="text-sm font-medium text-accent-deep hover:underline">
+      ← {t(lang, 'cases.backToList')}
+    </a>
+    <p class="mt-6 text-caption font-semibold uppercase tracking-wider text-accent-deep">{item.sector}</p>
+    <h1 class="mt-2 text-h1 text-ink">{item.title}</h1>
+    {item.image && (
+      <img
+        src={resolveImageUrl(item.image)}
+        alt={item.title}
+        class="mt-8 aspect-[16/9] w-full rounded-2xl border border-border object-cover"
+      />
+    )}
+    <div class="mt-8 whitespace-pre-line text-body leading-relaxed text-slate">{item.description}</div>
+    <div class="mt-10">
+      <a href={localeHref(lang, '/contact')} class="btn-primary">{t(lang, 'cases.inquireSimilarProject')}</a>
+    </div>
+  </article>
+</BaseLayout>

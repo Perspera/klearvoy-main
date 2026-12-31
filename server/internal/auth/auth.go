@@ -1,0 +1,359 @@
+package auth
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+	"klearvoy-server/internal/audit"
+	"klearvoy-server/internal/response"
+	"klearvoy-server/internal/settings"
+	"klearvoy-server/internal/workflow"
+)
+
+const AuthCookieName = "kv_auth"
+
+func shouldUseSecureCookie(e *core.RequestEvent) bool {
+	if strings.EqualFold(os.Getenv("KLEARVOY_COOKIE_SECURE"), "true") {
+		return true
+	}
+	if strings.EqualFold(os.Getenv("KLEARVOY_COOKIE_SECURE"), "false") {
+		return false
+	}
+	if e.Request.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(e.Request.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func setAuthCookie(e *core.RequestEvent, token string) {
+	e.SetCookie(&http.Cookie{
+		Name:     AuthCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   shouldUseSecureCookie(e),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   60 * 60 * 24 * 7,
+	})
+}
+
+func clearAuthCookie(e *core.RequestEvent) {
+	e.SetCookie(&http.Cookie{
+		Name:     AuthCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   shouldUseSecureCookie(e),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+}
+
+func safeUserDTO(u *core.Record) map[string]any {
+	return map[string]any{
+		"id":             u.Id,
+		"email":          u.GetString("email"),
+		"name":           u.GetString("name"),
+		"phone":          u.GetString("phone"),
+		"company":        u.GetString("company"),
+		"country":        u.GetString("country"),
+		"position":       u.GetString("position"),
+		"source_channel": u.GetString("source_channel"),
+		"role":           u.GetString("role"),
+		"enabled":        u.GetBool("enabled"),
+	}
+}
+
+func countEnabledAdmins(app core.App) (int, error) {
+	records, err := app.FindRecordsByFilter(
+		"users",
+		"role = 'ADMIN' && enabled = true",
+		"",
+		0,
+		0,
+		dbx.Params{},
+	)
+	if err != nil {
+		return 0, err
+	}
+	return len(records), nil
+}
+
+// RegisterHooks enforces the last-enabled-admin protection invariant inside the DB transaction.
+func RegisterHooks(app core.App) {
+	checkLastAdmin := func(e *core.RecordEvent, isDelete bool) error {
+		// Always read the persisted DB row before execution rather than trusting
+		// Record.Original(), which can hold stale pre-save values when a caller
+		// reuses the same *core.Record pointer across multiple app.Save calls.
+		orig, err := e.App.FindRecordById("users", e.Record.Id)
+		if err != nil || orig == nil {
+			return e.Next()
+		}
+		wasEnabledAdmin := orig.GetString("role") == "ADMIN" && orig.GetBool("enabled")
+		if !wasEnabledAdmin {
+			return e.Next()
+		}
+		willRemainEnabledAdmin := !isDelete && e.Record.GetString("role") == "ADMIN" && e.Record.GetBool("enabled")
+		if willRemainEnabledAdmin {
+			return e.Next()
+		}
+		count, err := countEnabledAdmins(e.App)
+		if err != nil {
+			return err
+		}
+		if count <= 1 {
+			return fmt.Errorf("LAST_ADMIN_PROTECTED: cannot disable, demote, or delete the last enabled admin")
+		}
+		return e.Next()
+	}
+
+	app.OnRecordUpdateExecute("users").BindFunc(func(e *core.RecordEvent) error {
+		return checkLastAdmin(e, false)
+	})
+	app.OnRecordDeleteExecute("users").BindFunc(func(e *core.RecordEvent) error {
+		return checkLastAdmin(e, true)
+	})
+}
+
+func extractToken(e *core.RequestEvent) string {
+	if c, err := e.Request.Cookie(AuthCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value)
+	}
+	authz := strings.TrimSpace(e.Request.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+		return strings.TrimSpace(authz[7:])
+	}
+	return ""
+}
+
+// ResolveAuthRecord returns the authenticated user or superuser from HttpOnly cookie, Bearer header, or PocketBase event.Auth.
+func ResolveAuthRecord(app core.App, e *core.RequestEvent) *core.Record {
+	if e.Auth != nil {
+		return e.Auth
+	}
+	token := extractToken(e)
+	if token == "" {
+		return nil
+	}
+	rec, err := app.FindAuthRecordByToken(token, core.TokenTypeAuth)
+	if err != nil || rec == nil {
+		return nil
+	}
+	return rec
+}
+
+func IsAdminRecord(rec *core.Record) bool {
+	if rec == nil {
+		return false
+	}
+	if rec.Collection().Name == core.CollectionNameSuperusers {
+		return true
+	}
+	return rec.Collection().Name == "users" && rec.GetString("role") == "ADMIN" && rec.GetBool("enabled")
+}
+
+func RequireAdmin(app core.App) func(*core.RequestEvent) error {
+	return func(e *core.RequestEvent) error {
+		rec := ResolveAuthRecord(app, e)
+		if rec == nil {
+			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		}
+		if !IsAdminRecord(rec) {
+			return response.Fail(e, http.StatusForbidden, "ACCESS_DENIED", "Admin privileges required")
+		}
+		e.Auth = rec
+		return e.Next()
+	}
+}
+
+type registerPayload struct {
+	Email         string `json:"email"`
+	Password      string `json:"password"`
+	Name          string `json:"name"`
+	Phone         string `json:"phone"`
+	Company       string `json:"company"`
+	Country       string `json:"country"`
+	Position      string `json:"position"`
+	SourceChannel string `json:"source_channel"`
+}
+
+type loginPayload struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func RegisterRoutes(app core.App, se *core.ServeEvent) {
+	se.Router.POST("/api/klearvoy/auth/register", func(e *core.RequestEvent) error {
+		var body registerPayload
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
+		}
+		email := strings.ToLower(strings.TrimSpace(body.Email))
+		name := strings.TrimSpace(body.Name)
+		if email == "" || !strings.Contains(email, "@") || len(email) > 255 {
+			return response.Fail(e, http.StatusBadRequest, "EMAIL_INVALID", "Valid email is required")
+		}
+		if name == "" || utf8.RuneCountInString(name) > 100 {
+			return response.Fail(e, http.StatusBadRequest, "NAME_REQUIRED", "Name is required (max 100 chars)")
+		}
+		if len(body.Password) < 12 {
+			return response.Fail(e, http.StatusBadRequest, "PASSWORD_TOO_SHORT", "Password must be at least 12 characters")
+		}
+		if len(body.Password) > 72 {
+			return response.Fail(e, http.StatusBadRequest, "PASSWORD_TOO_LONG", "Password must be at most 72 UTF-8 bytes")
+		}
+
+		usersCol, err := app.FindCollectionByNameOrId("users")
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Users collection missing")
+		}
+		if existing, err := app.FindAuthRecordByEmail(usersCol, email); err == nil && existing != nil {
+			return response.Fail(e, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "This email is already registered")
+		}
+
+		approvalRequired := settings.GetBool(app, "registration_approval", true)
+		rec := core.NewRecord(usersCol)
+		rec.Set("email", email)
+		rec.Set("name", name)
+		rec.Set("phone", strings.TrimSpace(body.Phone))
+		rec.Set("company", strings.TrimSpace(body.Company))
+		rec.Set("country", strings.TrimSpace(body.Country))
+		rec.Set("position", strings.TrimSpace(body.Position))
+		rec.Set("source_channel", strings.TrimSpace(body.SourceChannel))
+		rec.Set("role", "USER")
+		rec.Set("enabled", !approvalRequired)
+		rec.SetPassword(body.Password)
+
+		if err := app.Save(rec); err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "unique") {
+				return response.Fail(e, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "This email is already registered")
+			}
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		}
+
+		// Post-commit non-fatal notification
+		if approvalRequired {
+			workflow.EnqueueNewUserNotification(app, rec)
+		}
+
+		return response.Created(e, map[string]any{
+			"user":             safeUserDTO(rec),
+			"approvalRequired": approvalRequired,
+		})
+	})
+
+	se.Router.POST("/api/klearvoy/auth/login", func(e *core.RequestEvent) error {
+		var body loginPayload
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
+		}
+		email := strings.ToLower(strings.TrimSpace(body.Email))
+		if email == "" || body.Password == "" {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Email and password are required")
+		}
+
+		usersCol, err := app.FindCollectionByNameOrId("users")
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Users collection missing")
+		}
+		rec, err := app.FindAuthRecordByEmail(usersCol, email)
+		if err != nil || rec == nil || !rec.ValidatePassword(body.Password) {
+			return response.Fail(e, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
+		}
+		if !rec.GetBool("enabled") {
+			return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account pending review, please wait for admin approval")
+		}
+
+		token, err := rec.NewAuthToken()
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
+		}
+
+		setAuthCookie(e, token)
+		audit.LogAction(app, rec.Id, rec.GetString("name"), "LOGIN", "users", rec.Id, rec.GetString("email"), "login", e.RealIP())
+
+		// Invariant: NEVER include accessToken in JSON response body
+		return response.OK(e, map[string]any{
+			"user": safeUserDTO(rec),
+		})
+	})
+
+	se.Router.POST("/api/klearvoy/auth/logout", func(e *core.RequestEvent) error {
+		// Idempotent: always clear cookie and return 200 even if unauthenticated/expired
+		if rec := ResolveAuthRecord(app, e); rec != nil && rec.Collection().Name == "users" {
+			rec.RefreshTokenKey()
+			_ = app.Save(rec)
+		}
+		clearAuthCookie(e)
+		return response.OK(e, map[string]any{"loggedOut": true})
+	})
+
+	se.Router.GET("/api/klearvoy/auth/me", func(e *core.RequestEvent) error {
+		rec := ResolveAuthRecord(app, e)
+		if rec == nil {
+			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+		}
+		if rec.Collection().Name == "users" && !rec.GetBool("enabled") {
+			return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account disabled")
+		}
+		if rec.Collection().Name == core.CollectionNameSuperusers {
+			return response.OK(e, map[string]any{
+				"user": map[string]any{
+					"id":      rec.Id,
+					"email":   rec.GetString("email"),
+					"name":    rec.GetString("email"),
+					"role":    "ADMIN",
+					"enabled": true,
+				},
+			})
+		}
+		return response.OK(e, map[string]any{
+			"user": safeUserDTO(rec),
+		})
+	})
+
+	se.Router.GET("/api/klearvoy/files/{id}/download-url", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("media_files", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "File not found")
+		}
+		sensitive := rec.GetBool("sensitive")
+		if sensitive {
+			user := ResolveAuthRecord(app, e)
+			if user == nil {
+				return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to download this file")
+			}
+			if user.Collection().Name == "users" && !user.GetBool("enabled") {
+				return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account disabled")
+			}
+		}
+
+		downloadURL := strings.TrimSpace(rec.GetString("legacy_url"))
+		if downloadURL == "" {
+			filename := rec.GetString("file")
+			if filename == "" {
+				return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "File payload unavailable")
+			}
+			downloadURL = fmt.Sprintf("/api/files/%s/%s/%s", rec.Collection().Id, rec.Id, filename)
+			if sensitive {
+				if user := ResolveAuthRecord(app, e); user != nil {
+					if ft, err := user.NewFileToken(); err == nil {
+						downloadURL = downloadURL + "?token=" + ft
+					}
+				}
+			}
+		}
+
+		return response.OK(e, map[string]any{
+			"url":       downloadURL,
+			"filename":  rec.GetString("original_name"),
+			"sensitive": sensitive,
+		})
+	})
+}

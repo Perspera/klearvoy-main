@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { ORDERED_LANGS, RTL_LANGS, DEFAULT_LANG, isRtl, localeHref, stripLangPrefix, t } from '../i18n';
+import { buildAlternates, buildCanonical } from './seo';
+import { FALLBACK_PRODUCT_IMAGE, pickCoverImage, resolveImageUrl } from './media';
+
+describe('i18n helpers', () => {
+  it('supports exactly 10 ordered languages with ar/he RTL', () => {
+    expect(ORDERED_LANGS).toEqual(['en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk']);
+    expect(DEFAULT_LANG).toBe('en');
+    expect(RTL_LANGS).toEqual(['ar', 'he']);
+    expect(isRtl('ar')).toBe(true);
+    expect(isRtl('he')).toBe(true);
+    expect(isRtl('en')).toBe(false);
+    expect(isRtl('zh')).toBe(false);
+  });
+
+  it('returns localized strings and interpolates variables', () => {
+    expect(t('en', 'nav.home')).toBe('Home');
+    expect(t('zh', 'nav.home')).not.toBe('Home');
+    expect(t('en', 'products.showing', { shown: 5, total: 20 })).toBe('Showing 5 of 20 items');
+    expect(t('ar', 'nav.products').length).toBeGreaterThan(0);
+  });
+
+  it('builds trailing-slash locale paths and strips prefixes', () => {
+    expect(localeHref('en', '/')).toBe('/en/');
+    expect(localeHref('ar', '/products')).toBe('/ar/products/');
+    expect(localeHref('zh', '/products?category=HANDLE')).toBe('/zh/products/?category=HANDLE');
+    expect(stripLangPrefix('/ar/products/')).toBe('/products/');
+    expect(stripLangPrefix('/zh/')).toBe('/');
+  });
+});
+
+describe('SEO helpers', () => {
+  it('generates all 10 hreflang links plus x-default', () => {
+    const alts = buildAlternates('/ar/products/', 'https://www.klearvoy.com');
+    expect(alts).toHaveLength(11);
+    const langs = alts.map((a) => a.hreflang);
+    expect(langs).toContain('en');
+    expect(langs).toContain('zh-CN');
+    expect(langs).toContain('ar');
+    expect(langs).toContain('he');
+    expect(langs).toContain('x-default');
+    const xDefault = alts.find((a) => a.hreflang === 'x-default');
+    expect(xDefault?.href).toBe('https://www.klearvoy.com/en/products/');
+  });
+
+  it('builds canonical URL for locale route', () => {
+    expect(buildCanonical('es', '/about', 'https://www.klearvoy.com')).toBe(
+      'https://www.klearvoy.com/es/about/',
+    );
+  });
+});
+
+describe('media helpers', () => {
+  it('resolves legacy absolute OSS URLs and PocketBase relative API URLs', () => {
+    expect(resolveImageUrl('https://klearvoy.oss-cn-guangzhou.aliyuncs.com/a.jpg')).toBe(
+      'https://klearvoy.oss-cn-guangzhou.aliyuncs.com/a.jpg',
+    );
+    expect(resolveImageUrl('/api/files/products/1/img.jpg', 'https://www.klearvoy.com')).toBe(
+      'https://www.klearvoy.com/api/files/products/1/img.jpg',
+    );
+    expect(resolveImageUrl('')).toBe(FALLBACK_PRODUCT_IMAGE);
+    expect(
+      pickCoverImage([
+        { url: 'https://cdn.example.com/1.jpg', is_cover: false },
+        { url: 'https://cdn.example.com/cover.jpg', is_cover: true },
+      ]),
+    ).toBe('https://cdn.example.com/cover.jpg');
+  });
+});

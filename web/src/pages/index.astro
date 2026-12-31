@@ -1,0 +1,22 @@
+---
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="refresh" content="0;url=/en/" />
+    <link rel="canonical" href="https://www.klearvoy.com/en/" />
+    <title>Klearvoy</title>
+    <script is:inline>
+      (function () {
+        var langs = ['en', 'zh', 'ru', 'es', 'pt', 'ar', 'he', 'pl', 'sr', 'uk'];
+        var nav = (navigator.language || 'en').slice(0, 2).toLowerCase();
+        var target = langs.indexOf(nav) >= 0 ? nav : 'en';
+        window.location.replace('/' + target + '/');
+      })();
+    </script>
+  </head>
+  <body>
+    <p><a href="/en/">Redirecting to Klearvoy (/en/)...</a></p>
+  </body>
+</html>

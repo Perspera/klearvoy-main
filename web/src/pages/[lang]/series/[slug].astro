@@ -1,0 +1,51 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ProductCard from '../../../components/ProductCard.astro';
+import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
+import { fetchAllProducts, fetchDictionaries, type SeriesItem } from '../../../lib/api';
+
+export async function getStaticPaths() {
+  const paths: { params: { lang: string; slug: string }; props: { series: SeriesItem } }[] = [];
+  for (const lang of ORDERED_LANGS) {
+    const dicts = await fetchDictionaries(lang);
+    for (const s of dicts.series) {
+      paths.push({
+        params: { lang, slug: s.slug },
+        props: { series: s },
+      });
+    }
+  }
+  return paths;
+}
+
+const lang = Astro.params.lang as Lang;
+const { series } = Astro.props;
+const seriesProducts = await fetchAllProducts(lang, { series: series.slug });
+---
+
+<BaseLayout
+  lang={lang}
+  title={`${series.name} | Klearvoy`}
+  description={series.description || series.name}
+  subPath={`/series/${encodeURIComponent(series.slug)}`}
+>
+  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
+    <a href={localeHref(lang, '/products')} class="text-sm font-medium text-accent-deep hover:underline">
+      ← {t(lang, 'products.backToProducts')}
+    </a>
+    <h1 class="mt-4 text-h1 text-ink">{series.name}</h1>
+    {series.description && <p class="mt-3 max-w-2xl text-body text-slate">{series.description}</p>}
+
+    {seriesProducts.length === 0 ? (
+      <div class="mt-10 rounded-2xl border border-border bg-white p-10 text-center text-slate">
+        {t(lang, 'products.emptyHint')}
+      </div>
+    ) : (
+      <div class="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {seriesProducts.map((product) => (
+          <ProductCard lang={lang} product={product} />
+        ))}
+      </div>
+    )}
+  </section>
+</BaseLayout>

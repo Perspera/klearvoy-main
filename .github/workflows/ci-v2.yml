@@ -1,0 +1,90 @@
+name: CI v2 (PocketBase + Astro)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'migration-tool/**'
+      - 'web/**'
+      - 'ops/**'
+      - '.github/workflows/ci-v2.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'migration-tool/**'
+      - 'web/**'
+      - 'ops/**'
+      - '.github/workflows/ci-v2.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Go Server Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Run tests
+        run: go test -race -v ./...
+      - name: Build static Linux binary
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: amd64
+        run: go build -trimpath -ldflags="-s -w" -o klearvoy-server .
+
+  migration-tool:
+    name: Migration Tool Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: migration-tool
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: migration-tool/go.mod
+          cache-dependency-path: migration-tool/go.sum
+      - name: Run tests
+        run: go test -v ./...
+      - name: Build binary
+        env:
+          CGO_ENABLED: '0'
+        run: go build -o migration-tool .
+
+  web:
+    name: Astro Tests & Static Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+      - name: Build static site
+        env:
+          PUBLIC_SITE_URL: https://www.klearvoy.com
+        run: npm run build

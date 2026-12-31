@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Klearvoy Workbench — Translation &amp; Publish</title>
+  <style>
+    :root {
+      --ink: #12161A; --slate: #3A4550; --muted: #6B7785;
+      --border: #D5DCE3; --surface: #F3F6F8; --card: #FFFFFF;
+      --accent: #4F7F72; --accent-soft: #D9E8E3; --accent-deep: #2F5249;
+      --warn: #B54708; --warn-soft: #FEF0C7;
+      --ok: #067647; --ok-soft: #DCFAE6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--surface); color: var(--ink); }
+    header { background: var(--ink); color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    header h1 { margin: 0; font-size: 16px; letter-spacing: .08em; text-transform: uppercase; }
+    header nav a, header nav button { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.25); padding: 6px 12px; border-radius: 999px; font-size: 12px; text-decoration: none; cursor: pointer; margin-left: 6px; }
+    header nav button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 20px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .val { font-size: 26px; font-weight: 700; margin-top: 4px; color: var(--ink); }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab { border: 1px solid var(--border); background: #fff; padding: 7px 14px; border-radius: 999px; font-size: 13px; cursor: pointer; }
+    .tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-deep); font-weight: 600; }
+    .btn { border: 1px solid var(--border); background: #fff; color: var(--ink); padding: 7px 14px; border-radius: 10px; font-size: 13px; cursor: pointer; }
+    .btn-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E8EEF2; vertical-align: top; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.draft { background: var(--warn-soft); color: var(--warn); }
+    .badge.empty { background: #E8EEF2; color: var(--muted); }
+    .lang-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+    .lang-box { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: var(--surface); }
+    .lang-box input, .lang-box textarea { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; }
+    .hidden { display: none; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; }
+    .login-wrap { max-width: 380px; margin: 80px auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Klearvoy Workbench</h1>
+    <nav>
+      <a href="/_/">PocketBase Admin</a>
+      <a href="/api/klearvoy/admin/export/products">Export Products CSV</a>
+      <a href="/api/klearvoy/admin/export/contacts">Export Contacts CSV</a>
+      <button id="btn-test-ai">Test AI</button>
+      <button id="btn-publish" class="primary">Publish Static Site</button>
+      <button id="btn-logout">Logout</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="login-view" class="card login-wrap hidden">
+      <h2 style="margin-top:0">Admin Sign In</h2>
+      <p style="font-size:13px;color:var(--muted)">Sign in with an enabled ADMIN account.</p>
+      <form id="login-form">
+        <label style="display:block;font-size:13px;margin-bottom:10px">Email<br/><input type="email" id="login-email" required style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px"/></label>
+        <label style="display:block;font-size:13px;margin-bottom:14px">Password<br/><input type="password" id="login-pass" required style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px"/></label>
+        <button type="submit" class="btn btn-primary" style="width:100%">Sign In</button>
+      </form>
+      <p id="login-err" style="color:#B42318;font-size:13px"></p>
+    </div>
+
+    <div id="app-view" class="hidden">
+      <section class="kpis" id="kpi-grid"></section>
+
+      <section class="card" style="margin-top:20px">
+        <h2 style="margin-top:0;font-size:16px">10-Language Review Progress</h2>
+        <div id="lang-progress" style="display:flex;gap:10px;flex-wrap:wrap"></div>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <h2 style="margin:0;font-size:16px">Translation &amp; Review Workbench</h2>
+          <div class="tabs" id="type-tabs">
+            <button class="tab active" data-type="products">Products</button>
+            <button class="tab" data-type="series">Series</button>
+            <button class="tab" data-type="dictionaries">Dictionaries</button>
+            <button class="tab" data-type="cases">Cases</button>
+            <button class="tab" data-type="news">News</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>Identifier</th><th>EN</th><th>10-Lang Status</th><th>Actions</th></tr></thead>
+            <tbody id="items-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="editor-card" class="card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <h3 id="editor-title" style="margin:0">Edit Translations</h3>
+          <div>
+            <button id="btn-ai-gen" class="btn btn-accent">AI Translate Missing/Draft</button>
+            <button id="btn-close-editor" class="btn">Close</button>
+          </div>
+        </div>
+        <div id="editor-grid" class="lang-grid"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const LANGS = ["en","zh","ru","es","pt","ar","he","pl","sr","uk"];
+    let currentType = "products";
+    let currentItems = [];
+    let activeItem = null;
+
+    const toast = (msg) => {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 3200);
+    };
+
+    const api = async (url, opts = {}) => {
+      const res = await fetch(url, { credentials: "include", headers: { "Content-Type": "application/json" }, ...opts });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json.error && json.error.message) || ("HTTP " + res.status));
+      return json.data;
+    };
+
+    const fieldsFor = (type, item) => {
+      if (type === "cases") return ["title", "description"];
+      if (type === "news") return ["title", "summary", "content"];
+      if (type === "dictionaries" && item.type === "style") return ["name", "description", "style_keywords", "target_customers", "price_positioning", "design_features"];
+      if (type === "dictionaries") return ["name"];
+      return ["name", "description"];
+    };
+
+    async function loadDashboard() {
+      const s = await api("/api/klearvoy/admin/dashboard/summary");
+      const kpis = [
+        ["Active Products", s.products_active],
+        ["Draft Products", s.products_draft],
+        ["Trash Products", s.products_deleted],
+        ["Pending Buyers", s.pending_users],
+        ["Open Inquiries", s.open_contacts],
+        ["Published Cases", s.cases_published],
+        ["Published News", s.news_published],
+        ["Pending Emails", s.email_pending],
+      ];
+      document.getElementById("kpi-grid").innerHTML = kpis.map(([l, v]) => `<div class="kpi"><div class="label">${l}</div><div class="val">${v}</div></div>`).join("");
+      document.getElementById("lang-progress").innerHTML = LANGS.map((l) => {
+        const p = (s.i18n_progress && s.i18n_progress[l]) || { reviewed: 0, draft: 0 };
+        return `<span class="badge ${p.draft > 0 ? "draft" : "ok"}">${l.toUpperCase()}: ${p.reviewed} reviewed / ${p.draft} draft</span>`;
+      }).join("");
+    }
+
+    async function loadList() {
+      const data = await api("/api/klearvoy/admin/translations/" + currentType);
+      currentItems = data.items || [];
+      const tbody = document.getElementById("items-tbody");
+      if (!currentItems.length) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">No records yet. Add records in <a href="/_/">PocketBase Admin</a>.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = currentItems.map((it) => {
+        const en = (it.i18n && it.i18n.en) || {};
+        const enName = en.name || en.title || "-";
+        const pills = LANGS.map((l) => {
+          const e = it.i18n && it.i18n[l];
+          const cls = !e ? "empty" : e.review_status === "REVIEWED" ? "ok" : "draft";
+          return `<span class="badge ${cls}" style="margin:1px">${l}</span>`;
+        }).join("");
+        return `<tr><td><code>${it.label}</code></td><td>${enName}</td><td>${pills}</td><td><button class="btn" onclick="openEditor('${it.id}')">Edit / Review</button></td></tr>`;
+      }).join("");
+    }
+
+    window.openEditor = (id) => {
+      activeItem = currentItems.find((x) => x.id === id);
+      if (!activeItem) return;
+      document.getElementById("editor-title").textContent = `${currentType}: ${activeItem.label}`;
+      document.getElementById("editor-card").classList.remove("hidden");
+      const fields = fieldsFor(currentType, activeItem);
+      const grid = document.getElementById("editor-grid");
+      grid.innerHTML = LANGS.map((l) => {
+        const entry = (activeItem.i18n && activeItem.i18n[l]) || {};
+        const st = entry.review_status || "EMPTY";
+        const badgeCls = st === "REVIEWED" ? "ok" : st === "DRAFT" ? "draft" : "empty";
+        const inputs = fields.map((f) => {
+          const val = (entry[f] || "").replace(/"/g, "&quot;");
+          if (f === "description" || f === "content" || f === "summary") {
+            return `<label style="display:block;margin-top:6px;font-size:12px">${f}<textarea id="f-${l}-${f}" rows="2">${entry[f] || ""}</textarea></label>`;
+          }
+          return `<label style="display:block;margin-top:6px;font-size:12px">${f}<input id="f-${l}-${f}" value="${val}"/></label>`;
+        }).join("");
+        return `<div class="lang-box">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>${l.toUpperCase()}</strong>
+            <span class="badge ${badgeCls}">${st}</span>
+          </div>
+          ${inputs}
+          <div style="margin-top:8px;display:flex;gap:6px">
+            <button class="btn btn-accent" onclick="saveLang('${l}','REVIEWED')">Save REVIEWED</button>
+            <button class="btn" onclick="saveLang('${l}','DRAFT')">Save DRAFT</button>
+          </div>
+        </div>`;
+      }).join("");
+    };
+
+    window.saveLang = async (lang, status) => {
+      if (!activeItem) return;
+      const fields = {};
+      for (const f of fieldsFor(currentType, activeItem)) {
+        const el = document.getElementById(`f-${lang}-${f}`);
+        if (el) fields[f] = el.value;
+      }
+      try {
+        await api(`/api/klearvoy/admin/translations/${currentType}/${activeItem.id}/${lang}/review`, {
+          method: "POST",
+          body: JSON.stringify({ review_status: status, fields }),
+        });
+        toast(`${lang.toUpperCase()} saved as ${status}`);
+        await Promise.all([loadDashboard(), loadList()]);
+        openEditor(activeItem.id);
+      } catch (e) {
+        toast("Error: " + e.message);
+      }
+    };
+
+    async function boot() {
+      try {
+        await loadDashboard();
+        document.getElementById("login-view").classList.add("hidden");
+        document.getElementById("app-view").classList.remove("hidden");
+        await loadList();
+      } catch {
+        document.getElementById("login-view").classList.remove("hidden");
+        document.getElementById("app-view").classList.add("hidden");
+      }
+    }
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      document.getElementById("login-err").textContent = "";
+      try {
+        await api("/api/klearvoy/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: document.getElementById("login-email").value,
+            password: document.getElementById("login-pass").value,
+          }),
+        });
+        await boot();
+      } catch (err) {
+        document.getElementById("login-err").textContent = err.message;
+      }
+    });
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      await fetch("/api/klearvoy/auth/logout", { method: "POST", credentials: "include" });
+      await boot();
+    });
+
+    document.getElementById("type-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentType = btn.dataset.type;
+      document.getElementById("editor-card").classList.add("hidden");
+      loadList();
+    });
+
+    document.getElementById("btn-close-editor").addEventListener("click", () => {
+      document.getElementById("editor-card").classList.add("hidden");
+    });
+
+    document.getElementById("btn-ai-gen").addEventListener("click", async () => {
+      if (!activeItem) return;
+      try {
+        const res = await api(`/api/klearvoy/admin/translations/${currentType}/${activeItem.id}/generate`, {
+          method: "POST",
+          body: JSON.stringify({ source_lang: "en" }),
+        });
+        toast(`AI translated: ${(res.updated || []).join(", ") || "none"} (skipped reviewed: ${(res.skipped_reviewed || []).join(", ") || "none"})`);
+        await Promise.all([loadDashboard(), loadList()]);
+        openEditor(activeItem.id);
+      } catch (e) {
+        toast("AI error: " + e.message);
+      }
+    });
+
+    document.getElementById("btn-test-ai").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/klearvoy/admin/translations/test", { method: "POST" });
+        toast("AI OK: " + res.reply);
+      } catch (e) {
+        toast("AI test failed: " + e.message);
+      }
+    });
+
+    document.getElementById("btn-publish").addEventListener("click", async () => {
+      try {
+        const res = await api("/api/klearvoy/admin/publish", { method: "POST" });
+        toast(res.debounced ? `Debounced, retry in ${res.retry_after_sec}s` : "Publish workflow triggered!");
+      } catch (e) {
+        toast("Publish error: " + e.message);
+      }
+    });
+
+    boot();
+  </script>
+</body>
+</html>

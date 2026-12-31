@@ -1,0 +1,138 @@
+---
+import { localeHref, t, type Lang } from '../i18n';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+
+const quickLinks = [
+  { label: t(lang, 'nav.about'), href: localeHref(lang, '/about') },
+  { label: t(lang, 'nav.products'), href: localeHref(lang, '/products') },
+  { label: t(lang, 'nav.cases'), href: localeHref(lang, '/cases') },
+  { label: t(lang, 'nav.news'), href: localeHref(lang, '/news') },
+  { label: t(lang, 'nav.contact'), href: localeHref(lang, '/contact') },
+  { label: t(lang, 'nav.download'), href: localeHref(lang, '/download') },
+];
+
+const categoryLinks = [
+  { label: t(lang, 'productCategories.handle.title'), href: `${localeHref(lang, '/products')}?category=HANDLE` },
+  { label: t(lang, 'productCategories.hinge.title'), href: `${localeHref(lang, '/products')}?category=HINGE` },
+  { label: t(lang, 'productCategories.slide.title'), href: `${localeHref(lang, '/products')}?category=SLIDE` },
+  { label: t(lang, 'productCategories.wardrobe.title'), href: `${localeHref(lang, '/products')}?category=CLOSET_STORAGE` },
+];
+
+const addressLines = t(lang, 'contact.address')
+  .split(/<br\s*\/?>/i)
+  .map((line) => line.trim())
+  .filter(Boolean);
+---
+
+<footer class="bg-ink text-white">
+  <div class="mx-auto max-w-7xl px-6 lg:px-8">
+    <div class="h-0.5 bg-gradient-to-r from-accent to-transparent"></div>
+    <div class="grid grid-cols-1 gap-12 py-16 md:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <a
+          href={localeHref(lang, '/')}
+          class="mb-5 inline-block font-display text-lg font-bold uppercase tracking-[0.08em] hover:text-accent-soft"
+        >
+          KLEARVOY
+        </a>
+        <p class="mb-6 text-body-sm text-zinc-400">{t(lang, 'footer.description')}</p>
+        <div class="flex gap-3">
+          <a
+            href="mailto:info@klearvoy.com"
+            aria-label="Email"
+            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
+          >
+            @
+          </a>
+          <a
+            href="https://wa.me/8619878599413"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="WhatsApp"
+            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-white transition-colors hover:bg-accent"
+          >
+            WA
+          </a>
+          <a
+            href="https://www.linkedin.com/company/klearvoy"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="LinkedIn"
+            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-white transition-colors hover:bg-accent"
+          >
+            in
+          </a>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
+          {t(lang, 'footer.quickLinks')}
+        </h2>
+        <ul class="space-y-2.5">
+          {quickLinks.map((link) => (
+            <li>
+              <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
+          {t(lang, 'nav.products')}
+        </h2>
+        <ul class="space-y-2.5">
+          {categoryLinks.map((link) => (
+            <li>
+              <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
+                {link.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
+          {t(lang, 'footer.contactInfo').toUpperCase()}
+        </h2>
+        <ul class="space-y-3 text-body-sm text-zinc-400">
+          <li>
+            {addressLines.map((line) => (
+              <span class="block">{line}</span>
+            ))}
+          </li>
+          <li class="text-white">+86 198 7859 9413</li>
+          <li>
+            <a href="mailto:info@klearvoy.com" class="hover:text-accent-soft">
+              info@klearvoy.com
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row">
+      <p class="text-caption text-zinc-500">{t(lang, 'footer.copyright')}</p>
+      <div class="flex items-center gap-6">
+        <a href={localeHref(lang, '/download')} class="text-caption text-zinc-400 hover:text-accent-soft">
+          {t(lang, 'footer.downloads')}
+        </a>
+        <a href={localeHref(lang, '/contact')} class="text-caption text-zinc-400 hover:text-accent-soft">
+          {t(lang, 'footer.contact')}
+        </a>
+        <a href={localeHref(lang, '/privacy')} class="text-caption text-zinc-400 hover:text-accent-soft">
+          {t(lang, 'footer.privacyPolicy')}
+        </a>
+      </div>
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,35 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getLangStaticPaths, t, type Lang } from '../../i18n';
+
+export function getStaticPaths() {
+  return getLangStaticPaths();
+}
+
+const lang = Astro.params.lang as Lang;
+const sections = [
+  ['collectionTitle', 'collectionBody'],
+  ['useTitle', 'useBody'],
+  ['cookiesTitle', 'cookiesBody'],
+  ['shareTitle', 'shareBody'],
+  ['retentionTitle', 'retentionBody'],
+  ['rightsTitle', 'rightsBody'],
+  ['contactTitle', 'contactBody'],
+] as const;
+---
+
+<BaseLayout lang={lang} title={`${t(lang, 'privacy.title')} | Klearvoy`} subPath="/privacy">
+  <section class="mx-auto max-w-4xl px-6 py-16 lg:px-8">
+    <h1 class="text-h1 text-ink">{t(lang, 'privacy.title')}</h1>
+    <p class="mt-2 text-caption text-muted">{t(lang, 'privacy.updated')}</p>
+    <p class="mt-6 text-body text-slate">{t(lang, 'privacy.intro')}</p>
+    <div class="mt-10 space-y-8">
+      {sections.map(([titleKey, bodyKey]) => (
+        <article class="rounded-2xl border border-border bg-white p-6">
+          <h2 class="text-h4 text-ink">{t(lang, `privacy.${titleKey}`)}</h2>
+          <p class="mt-2 text-body-sm leading-relaxed text-slate">{t(lang, `privacy.${bodyKey}`)}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

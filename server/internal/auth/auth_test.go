@@ -1,0 +1,177 @@
+package auth
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/pocketbase/pocketbase/apis"
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tests"
+	"golang.org/x/crypto/bcrypt"
+	_ "klearvoy-server/migrations"
+)
+
+func buildAuthMux(t *testing.T, app *tests.TestApp) http.Handler {
+	t.Helper()
+	router, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	se := &core.ServeEvent{App: app, Router: router}
+	RegisterRoutes(app, se)
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mux
+}
+
+func TestLoginCookieNoBodyTokenAndSpringBcrypt(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	RegisterHooks(app)
+
+	usersCol, _ := app.FindCollectionByNameOrId("users")
+	u := core.NewRecord(usersCol)
+	u.Set("email", "buyer@example.com")
+	u.Set("name", "Legacy Buyer")
+	u.Set("role", "USER")
+	u.Set("enabled", true)
+	u.SetPassword("temporary-init-pass-123")
+	if err := app.Save(u); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate Spring Security $2a$ bcrypt hash written directly into DB
+	legacyHashBytes, err := bcrypt.GenerateFromPassword([]byte("LegacySecretPass#2026"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyHash := strings.Replace(string(legacyHashBytes), "$2b$", "$2a$", 1)
+	if _, err := app.DB().NewQuery("UPDATE users SET password = {:pw} WHERE id = {:id}").
+		Bind(map[string]any{"pw": legacyHash, "id": u.Id}).Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := buildAuthMux(t, app)
+	payload, _ := json.Marshal(map[string]string{
+		"email":    "buyer@example.com",
+		"password": "LegacySecretPass#2026",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/login", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 login with legacy $2a$ hash, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(strings.ToLower(rec.Body.String()), "accesstoken") {
+		t.Fatalf("accessToken MUST NOT appear in login JSON body: %s", rec.Body.String())
+	}
+
+	var authCookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == AuthCookieName {
+			authCookie = c
+		}
+	}
+	if authCookie == nil || !authCookie.HttpOnly || authCookie.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("expected HttpOnly SameSite=Lax cookie, got %+v", authCookie)
+	}
+
+	// /me succeeds with cookie
+	meReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me", nil)
+	meReq.AddCookie(authCookie)
+	meRec := httptest.NewRecorder()
+	mux.ServeHTTP(meRec, meReq)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("expected /me 200, got %d: %s", meRec.Code, meRec.Body.String())
+	}
+
+	// Logout refreshes tokenKey so old cookie immediately becomes invalid
+	loReq := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/logout", nil)
+	loReq.AddCookie(authCookie)
+	loRec := httptest.NewRecorder()
+	mux.ServeHTTP(loRec, loReq)
+	if loRec.Code != http.StatusOK {
+		t.Fatalf("expected logout 200, got %d", loRec.Code)
+	}
+
+	meAfter := httptest.NewRecorder()
+	meAfterReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me", nil)
+	meAfterReq.AddCookie(authCookie)
+	mux.ServeHTTP(meAfter, meAfterReq)
+	if meAfter.Code != http.StatusUnauthorized {
+		t.Fatalf("expected old cookie to be revoked (401) after logout, got %d", meAfter.Code)
+	}
+
+	// Idempotent logout without cookie still returns 200
+	loEmpty := httptest.NewRecorder()
+	mux.ServeHTTP(loEmpty, httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/logout", nil))
+	if loEmpty.Code != http.StatusOK {
+		t.Fatalf("expected idempotent logout 200 without cookie, got %d", loEmpty.Code)
+	}
+}
+
+func TestLastAdminProtection(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	RegisterHooks(app)
+
+	usersCol, _ := app.FindCollectionByNameOrId("users")
+	admin := core.NewRecord(usersCol)
+	admin.Set("email", "sole-admin@example.com")
+	admin.Set("name", "Sole Admin")
+	admin.Set("role", "ADMIN")
+	admin.Set("enabled", true)
+	admin.SetPassword("SuperSecretAdminPass123")
+	if err := app.Save(admin); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cannot disable last admin
+	admin.Set("enabled", false)
+	if err := app.Save(admin); err == nil || !strings.Contains(err.Error(), "LAST_ADMIN_PROTECTED") {
+		t.Fatalf("expected LAST_ADMIN_PROTECTED on disable, got %v", err)
+	}
+
+	// Cannot demote last admin
+	admin.Set("enabled", true)
+	admin.Set("role", "USER")
+	if err := app.Save(admin); err == nil || !strings.Contains(err.Error(), "LAST_ADMIN_PROTECTED") {
+		t.Fatalf("expected LAST_ADMIN_PROTECTED on demote, got %v", err)
+	}
+
+	// Cannot delete last admin
+	reloaded, _ := app.FindRecordById("users", admin.Id)
+	if err := app.Delete(reloaded); err == nil || !strings.Contains(err.Error(), "LAST_ADMIN_PROTECTED") {
+		t.Fatalf("expected LAST_ADMIN_PROTECTED on delete, got %v", err)
+	}
+
+	// Adding a second enabled admin allows demoting the first
+	admin2 := core.NewRecord(usersCol)
+	admin2.Set("email", "second-admin@example.com")
+	admin2.Set("name", "Second Admin")
+	admin2.Set("role", "ADMIN")
+	admin2.Set("enabled", true)
+	admin2.SetPassword("SuperSecretAdminPass456")
+	if err := app.Save(admin2); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded.Set("enabled", false)
+	if err := app.Save(reloaded); err != nil {
+		t.Fatalf("expected disabling first admin to succeed when second exists, got %v", err)
+	}
+}

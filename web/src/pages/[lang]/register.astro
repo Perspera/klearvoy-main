@@ -1,0 +1,42 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import RegisterFormIsland from '../../components/islands/RegisterFormIsland';
+import { getLangStaticPaths, t, type Lang } from '../../i18n';
+
+export function getStaticPaths() {
+  return getLangStaticPaths();
+}
+
+const lang = Astro.params.lang as Lang;
+---
+
+<BaseLayout lang={lang} title={`${t(lang, 'auth.registerTitle')} | Klearvoy`} subPath="/register">
+  <section class="mx-auto max-w-2xl px-6 py-16 lg:px-8">
+    <div class="mb-8 text-center">
+      <h1 class="text-h2 text-ink">{t(lang, 'auth.registerTitle')}</h1>
+      <p class="mt-2 text-body-sm text-slate">{t(lang, 'auth.registerDescription')}</p>
+    </div>
+    <RegisterFormIsland
+      client:load
+      lang={lang}
+      labels={{
+        name: t(lang, 'auth.name'),
+        email: t(lang, 'auth.email'),
+        password: t(lang, 'auth.password'),
+        passwordHint: t(lang, 'auth.passwordHint'),
+        phone: t(lang, 'auth.phone'),
+        company: t(lang, 'auth.company'),
+        country: t(lang, 'auth.country'),
+        submit: t(lang, 'auth.registerButton'),
+        submitting: t(lang, 'auth.registering'),
+        failed: t(lang, 'auth.registerFailed'),
+        haveAccount: t(lang, 'auth.haveAccount'),
+        loginNow: t(lang, 'auth.loginNow'),
+        approvalTitle: t(lang, 'auth.approvalTitle'),
+        approvalMessage: t(lang, 'auth.approvalMessage'),
+        readyTitle: t(lang, 'auth.readyTitle'),
+        readyMessage: t(lang, 'auth.readyMessage'),
+      }}
+    />
+  </section>
+</BaseLayout>

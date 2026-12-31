@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_/
+Disallow: /workbench/
+
+Sitemap: https://www.klearvoy.com/sitemap-index.xml

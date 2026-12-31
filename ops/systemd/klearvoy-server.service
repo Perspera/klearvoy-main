@@ -1,0 +1,22 @@
+[Unit]
+Description=Klearvoy PocketBase Server
+After=network.target
+
+[Service]
+Type=simple
+User=klearvoy
+Group=klearvoy
+WorkingDirectory=/opt/klearvoy
+EnvironmentFile=/etc/klearvoy/env
+ExecStart=/opt/klearvoy/klearvoy-server serve --http=127.0.0.1:8090 --dir=/opt/klearvoy/pb_data
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+MemoryMax=256M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/klearvoy/pb_data
+
+[Install]
+WantedBy=multi-user.target
