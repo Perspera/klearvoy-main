@@ -6,18 +6,29 @@ interface Props {
   lang: Lang;
   subPath?: string;
   darkHero?: boolean;
+  casesPublished?: boolean;
+  newsPublished?: boolean;
 }
 
-const { lang, subPath = '/', darkHero = false } = Astro.props;
+const {
+  lang,
+  subPath = '/',
+  darkHero = false,
+  casesPublished = true,
+  newsPublished = true,
+} = Astro.props;
 
-const links = [
-  { href: localeHref(lang, '/'), label: t(lang, 'nav.home'), key: '/' },
-  { href: localeHref(lang, '/about'), label: t(lang, 'nav.about'), key: '/about' },
-  { href: localeHref(lang, '/products'), label: t(lang, 'nav.products'), key: '/products' },
-  { href: localeHref(lang, '/cases'), label: t(lang, 'nav.cases'), key: '/cases' },
-  { href: localeHref(lang, '/news'), label: t(lang, 'nav.news'), key: '/news' },
-  { href: localeHref(lang, '/download'), label: t(lang, 'nav.download'), key: '/download' },
+const allLinks = [
+  { href: localeHref(lang, '/'), label: t(lang, 'nav.home'), key: '/', quiet: false },
+  { href: localeHref(lang, '/about'), label: t(lang, 'nav.about'), key: '/about', quiet: false },
+  { href: localeHref(lang, '/products'), label: t(lang, 'nav.products'), key: '/products', quiet: false },
+  { href: localeHref(lang, '/cases'), label: t(lang, 'nav.cases'), key: '/cases', quiet: !casesPublished },
+  { href: localeHref(lang, '/news'), label: t(lang, 'nav.news'), key: '/news', quiet: !newsPublished },
+  { href: localeHref(lang, '/download'), label: t(lang, 'nav.download'), key: '/download', quiet: false },
 ];
+
+const primaryLinks = allLinks.filter((l) => !l.quiet);
+const quietLinks = allLinks.filter((l) => l.quiet);
 
 function isActive(key: string): boolean {
   if (key === '/') return subPath === '/' || subPath === '';
@@ -28,8 +39,8 @@ function isActive(key: string): boolean {
 <header
   id="site-navbar"
   data-dark-hero={darkHero ? 'true' : 'false'}
-  class={`fixed inset-x-0 top-0 z-50 transition-all duration-200 ${
-    darkHero ? 'bg-ink/85 backdrop-blur-md py-3 shadow-sm' : 'bg-ink py-3 shadow-sm'
+  class={`fixed inset-x-0 top-0 z-50 transition-[padding,background-color,box-shadow] duration-200 ${
+    darkHero ? 'bg-transparent py-5' : 'bg-ink py-3 shadow-sm'
   }`}
 >
   <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-6 lg:px-8">
@@ -41,28 +52,52 @@ function isActive(key: string): boolean {
     </a>
 
     <nav aria-label={t(lang, 'a11y.mainNav')} class="hidden items-center gap-6 lg:flex">
-      {links.map((link) => (
+      {primaryLinks.map((link) => (
         <a
           href={link.href}
           aria-current={isActive(link.key) ? 'page' : undefined}
-          class={`relative font-display text-[13px] font-medium tracking-wider transition-colors ${
-            isActive(link.key) ? 'text-white' : 'text-zinc-300 hover:text-white'
+          class={`group relative font-display text-[13px] font-medium tracking-wider transition-colors ${
+            isActive(link.key) ? 'text-white' : 'text-white/80 hover:text-white'
           }`}
         >
           {link.label}
-          {isActive(link.key) && (
-            <span aria-hidden="true" class="absolute -bottom-1 start-0 h-0.5 w-full bg-accent"></span>
-          )}
+          <span
+            aria-hidden="true"
+            class={`absolute -bottom-1 start-0 h-0.5 bg-accent transition-all duration-300 ${
+              isActive(link.key) ? 'w-full' : 'w-0 group-hover:w-full'
+            }`}
+          ></span>
         </a>
       ))}
+
+      {quietLinks.length > 0 && (
+        <details class="relative">
+          <summary class="cursor-pointer list-none font-display text-[13px] font-medium tracking-wider text-white/65 hover:text-white">
+            {t(lang, 'nav.more')}
+          </summary>
+          <div class="absolute end-0 top-full z-10 mt-3 min-w-40 rounded-2xl border border-white/10 bg-ink p-2 shadow-xl">
+            {quietLinks.map((link) => (
+              <a
+                href={link.href}
+                aria-current={isActive(link.key) ? 'page' : undefined}
+                class={`block rounded-xl px-3 py-2 text-sm ${
+                  isActive(link.key) ? 'bg-white/10 text-white' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </details>
+      )}
     </nav>
 
-    <div class="hidden items-center gap-3 lg:flex">
+    <div class="hidden items-center gap-4 lg:flex">
       <a href={localeHref(lang, '/contact')} class="btn-on-ink rounded-full px-4 py-2 min-h-10 text-xs">
         {t(lang, 'nav.getQuote')}
       </a>
 
-      <details class="relative group">
+      <details class="relative">
         <summary class="flex cursor-pointer list-none items-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-white hover:border-white/60">
           <span>{LANG_LABELS[lang]}</span>
           <span aria-hidden="true" class="text-[10px]">▾</span>
@@ -87,7 +122,7 @@ function isActive(key: string): boolean {
       <NavAuthIsland
         client:idle
         lang={lang}
-        loginLabel={t(lang, 'nav.login')}
+        welcomeLabel={t(lang, 'nav.welcome')}
         logoutLabel={t(lang, 'nav.logout')}
         adminLabel={t(lang, 'nav.admin')}
       />
@@ -104,7 +139,7 @@ function isActive(key: string): boolean {
       </summary>
       <div class="absolute end-0 top-full mt-3 w-72 rounded-2xl border border-white/10 bg-ink p-4 shadow-2xl">
         <ul class="space-y-1">
-          {links.map((link) => (
+          {primaryLinks.map((link) => (
             <li>
               <a
                 href={link.href}
@@ -116,9 +151,16 @@ function isActive(key: string): boolean {
               </a>
             </li>
           ))}
+          {quietLinks.map((link) => (
+            <li>
+              <a href={link.href} class="block rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/10 hover:text-white">
+                {link.label}
+              </a>
+            </li>
+          ))}
           <li>
             <a href={localeHref(lang, '/contact')} class="block rounded-xl px-3 py-2.5 text-sm font-medium text-accent-soft hover:bg-white/10">
-              {t(lang, 'nav.contact')}
+              {t(lang, 'nav.getQuote')}
             </a>
           </li>
         </ul>
@@ -140,3 +182,20 @@ function isActive(key: string): boolean {
     </details>
   </div>
 </header>
+
+<script is:inline>
+  (function () {
+    var nav = document.getElementById('site-navbar');
+    if (!nav || nav.dataset.darkHero !== 'true') return;
+    function sync() {
+      var solid = window.scrollY > 50;
+      nav.classList.toggle('bg-ink', solid);
+      nav.classList.toggle('py-3', solid);
+      nav.classList.toggle('shadow-sm', solid);
+      nav.classList.toggle('bg-transparent', !solid);
+      nav.classList.toggle('py-5', !solid);
+    }
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+  })();
+</script>

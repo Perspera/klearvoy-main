@@ -3,18 +3,23 @@ import { localeHref, t, type Lang } from '../i18n';
 
 interface Props {
   lang: Lang;
+  casesPublished?: boolean;
+  newsPublished?: boolean;
 }
 
-const { lang } = Astro.props;
+const { lang, casesPublished = true, newsPublished = true } = Astro.props;
 
 const quickLinks = [
-  { label: t(lang, 'nav.about'), href: localeHref(lang, '/about') },
-  { label: t(lang, 'nav.products'), href: localeHref(lang, '/products') },
-  { label: t(lang, 'nav.cases'), href: localeHref(lang, '/cases') },
-  { label: t(lang, 'nav.news'), href: localeHref(lang, '/news') },
-  { label: t(lang, 'nav.contact'), href: localeHref(lang, '/contact') },
-  { label: t(lang, 'nav.download'), href: localeHref(lang, '/download') },
+  { label: t(lang, 'nav.about'), href: localeHref(lang, '/about'), quiet: false },
+  { label: t(lang, 'nav.products'), href: localeHref(lang, '/products'), quiet: false },
+  { label: t(lang, 'nav.cases'), href: localeHref(lang, '/cases'), quiet: !casesPublished },
+  { label: t(lang, 'nav.news'), href: localeHref(lang, '/news'), quiet: !newsPublished },
+  { label: t(lang, 'nav.contact'), href: localeHref(lang, '/contact'), quiet: false },
+  { label: t(lang, 'nav.download'), href: localeHref(lang, '/download'), quiet: false },
 ];
+
+const prominentLinks = quickLinks.filter((l) => !l.quiet);
+const quietLinks = quickLinks.filter((l) => l.quiet);
 
 const categoryLinks = [
   { label: t(lang, 'productCategories.handle.title'), href: `${localeHref(lang, '/products')}?category=HANDLE` },
@@ -75,7 +80,7 @@ const addressLines = t(lang, 'contact.address')
           {t(lang, 'footer.quickLinks')}
         </h2>
         <ul class="space-y-2.5">
-          {quickLinks.map((link) => (
+          {prominentLinks.map((link) => (
             <li>
               <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
                 {link.label}
@@ -83,6 +88,17 @@ const addressLines = t(lang, 'contact.address')
             </li>
           ))}
         </ul>
+        {quietLinks.length > 0 && (
+          <ul class="mt-6 space-y-2">
+            {quietLinks.map((link) => (
+              <li>
+                <a href={link.href} class="text-caption text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div>

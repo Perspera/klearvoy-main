@@ -10,14 +10,18 @@ interface UserInfo {
 
 interface Props {
   lang: Lang;
-  loginLabel: string;
+  welcomeLabel: string;
   logoutLabel: string;
   adminLabel: string;
 }
 
-export default function NavAuthIsland({ lang, loginLabel, logoutLabel, adminLabel }: Props) {
+/**
+ * Matches original klearvoy-web Navbar behavior:
+ * - Unauthenticated guests see NO login button in the top bar.
+ * - Authenticated users see welcome name, Admin button (if ADMIN), and Logout.
+ */
+export default function NavAuthIsland({ lang, welcomeLabel, logoutLabel, adminLabel }: Props) {
   const [user, setUser] = useState<UserInfo | null>(null);
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -29,10 +33,7 @@ export default function NavAuthIsland({ lang, loginLabel, logoutLabel, adminLabe
           setUser(json.data.user);
         }
       })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoaded(true);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -50,27 +51,19 @@ export default function NavAuthIsland({ lang, loginLabel, logoutLabel, adminLabe
     }
   }
 
-  if (!loaded) {
+  if (!user) {
     return null;
   }
 
-  if (!user) {
-    return (
-      <a
-        href={localeHref(lang, '/login')}
-        class="rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-white hover:border-white/60"
-      >
-        {loginLabel}
-      </a>
-    );
-  }
-
   return (
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-3">
+      <span class="text-xs text-zinc-300">
+        {welcomeLabel.replace('{{name}}', user.name || user.email)}
+      </span>
       {user.role === 'ADMIN' && (
         <a
-          href="/workbench/"
-          class="rounded-full bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+          href="/admin/"
+          class="btn-on-ink rounded-full px-4 py-1.5 min-h-9 text-xs"
         >
           {adminLabel}
         </a>
@@ -78,7 +71,7 @@ export default function NavAuthIsland({ lang, loginLabel, logoutLabel, adminLabe
       <button
         type="button"
         onClick={handleLogout}
-        class="rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-white/60 hover:text-white cursor-pointer"
+        class="text-xs font-medium text-white/80 hover:text-white cursor-pointer"
       >
         {logoutLabel}
       </button>

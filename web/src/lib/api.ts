@@ -247,3 +247,25 @@ export async function fetchPublicFiles(apiBase?: string): Promise<MediaFileItem[
   const data = await fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase);
   return data?.items ?? [];
 }
+
+let cachedSections: { casesPublished: boolean; newsPublished: boolean } | null = null;
+
+export async function fetchPublishedSections(
+  apiBase?: string,
+): Promise<{ casesPublished: boolean; newsPublished: boolean }> {
+  if (typeof window === 'undefined' && cachedSections) {
+    return cachedSections;
+  }
+  const [casesRes, newsRes] = await Promise.all([
+    fetchCases('en', undefined, 1, apiBase),
+    fetchNews('en', { size: 1 }, apiBase),
+  ]);
+  const res = {
+    casesPublished: casesRes.total > 0,
+    newsPublished: newsRes.total > 0,
+  };
+  if (typeof window === 'undefined') {
+    cachedSections = res;
+  }
+  return res;
+}

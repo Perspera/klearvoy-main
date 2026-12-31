@@ -468,4 +468,6 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			"email_failed":        countRecords(app, "email_outbox", "status = 'FAILED'"),
 		})
 	}).BindFunc(requireAdmin)
+
+	registerCRUDRoutes(app, se, requireAdmin)
 }

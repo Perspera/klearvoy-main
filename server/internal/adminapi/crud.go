@@ -1,0 +1,948 @@
+package adminapi
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
+	"klearvoy-server/internal/audit"
+	"klearvoy-server/internal/i18n"
+	"klearvoy-server/internal/response"
+	"klearvoy-server/internal/settings"
+	"klearvoy-server/internal/workflow"
+)
+
+func parseAdminPage(e *core.RequestEvent) (int, int) {
+	page, _ := strconv.Atoi(e.Request.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	size, _ := strconv.Atoi(e.Request.URL.Query().Get("size"))
+	if size < 1 {
+		size = 20
+	}
+	if size > 200 {
+		size = 200
+	}
+	return page, size
+}
+
+func paginateSlice[T any](items []T, page, size int) map[string]any {
+	total := len(items)
+	totalPages := (total + size - 1) / size
+	start := (page - 1) * size
+	if start > total {
+		start = total
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+	return map[string]any{
+		"items":       items[start:end],
+		"page":        page,
+		"size":        size,
+		"total":       total,
+		"total_pages": totalPages,
+	}
+}
+
+func mapAdminSaveErr(e *core.RequestEvent, err error) error {
+	msg := err.Error()
+	if strings.Contains(msg, "LAST_ADMIN_PROTECTED") {
+		return response.Fail(e, http.StatusBadRequest, "LAST_ADMIN_PROTECTED", "不能禁用、降级或删除最后一个可用管理员")
+	}
+	if strings.Contains(strings.ToLower(msg), "unique") {
+		return response.Fail(e, http.StatusConflict, "CONFLICT", msg)
+	}
+	return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", msg)
+}
+
+func variantDTO(v *core.Record) map[string]any {
+	return map[string]any{
+		"id":                  v.Id,
+		"variant_code":        v.GetString("variant_code"),
+		"size_text":           v.GetString("size_text"),
+		"length_mm":           v.GetFloat("length_mm"),
+		"width_mm":            v.GetFloat("width_mm"),
+		"height_mm":           v.GetFloat("height_mm"),
+		"thickness_mm":        v.GetFloat("thickness_mm"),
+		"install_method_code": v.GetString("install_method_code"),
+		"is_default":          v.GetBool("is_default"),
+		"needs_review":        v.GetBool("needs_review"),
+		"sort_order":          v.GetInt("sort_order"),
+	}
+}
+
+func productAdminDTO(r *core.Record, variantsCount int) map[string]any {
+	m, _ := i18n.ParseI18n(r.Get("i18n"))
+	return map[string]any{
+		"id":             r.Id,
+		"company_code":   r.GetString("company_code"),
+		"sht_model":      r.GetString("sht_model"),
+		"series":         r.GetString("series"),
+		"category":       r.GetString("category"),
+		"style":          r.GetString("style"),
+		"install_method": r.GetString("install_method"),
+		"materials":      r.GetStringSlice("materials"),
+		"finishes":       r.GetStringSlice("finishes"),
+		"subtype":        r.GetString("subtype"),
+		"status":         r.GetString("status"),
+		"needs_review":   r.GetBool("needs_review"),
+		"remark":         r.GetString("remark"),
+		"images":         r.GetStringSlice("images"),
+		"legacy_images":  r.Get("legacy_images"),
+		"deleted_at":     r.GetString("deleted_at"),
+		"i18n":           m,
+		"variants_count": variantsCount,
+		"created":        r.GetString("created"),
+		"updated":        r.GetString("updated"),
+	}
+}
+
+func syncProductVariants(txApp core.App, productID string, variants []map[string]any) error {
+	varCol, err := txApp.FindCollectionByNameOrId("product_variants")
+	if err != nil {
+		return err
+	}
+	existing, _ := txApp.FindRecordsByFilter("product_variants", "product = {:pid}", "", 0, 0, map[string]any{"pid": productID})
+	existingByID := map[string]*core.Record{}
+	for _, r := range existing {
+		existingByID[r.Id] = r
+	}
+	keep := map[string]bool{}
+	for idx, v := range variants {
+		id, _ := v["id"].(string)
+		var rec *core.Record
+		if id != "" && existingByID[id] != nil {
+			rec = existingByID[id]
+			keep[id] = true
+		} else {
+			rec = core.NewRecord(varCol)
+			rec.Set("product", productID)
+		}
+		setStr := func(k string) {
+			if val, ok := v[k].(string); ok {
+				rec.Set(k, strings.TrimSpace(val))
+			}
+		}
+		setNum := func(k string) {
+			if val, ok := v[k].(float64); ok && val >= 0 {
+				rec.Set(k, val)
+			}
+		}
+		setBool := func(k string) {
+			if val, ok := v[k].(bool); ok {
+				rec.Set(k, val)
+			}
+		}
+		setStr("variant_code")
+		setStr("size_text")
+		setStr("install_method_code")
+		setNum("length_mm")
+		setNum("width_mm")
+		setNum("height_mm")
+		setNum("thickness_mm")
+		setBool("is_default")
+		setBool("needs_review")
+		rec.Set("sort_order", idx)
+		if err := txApp.Save(rec); err != nil {
+			return err
+		}
+	}
+	for id, r := range existingByID {
+		if !keep[id] {
+			_ = txApp.Delete(r)
+		}
+	}
+	return nil
+}
+
+func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*core.RequestEvent) error) {
+	// ==================== PRODUCTS ====================
+	se.Router.GET("/api/klearvoy/admin/products", func(e *core.RequestEvent) error {
+		qv := e.Request.URL.Query()
+		q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+		status := strings.ToUpper(strings.TrimSpace(qv.Get("status")))
+		deletedMode := strings.ToLower(strings.TrimSpace(qv.Get("deleted")))
+		page, size := parseAdminPage(e)
+
+		filter := "deleted_at = ''"
+		if deletedMode == "only" {
+			filter = "deleted_at != ''"
+		} else if deletedMode == "all" {
+			filter = "1 = 1"
+		}
+		records, err := app.FindRecordsByFilter("products", filter, "-updated,company_code", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+
+		// Bulk variant counts
+		vCounts := map[string]int{}
+		if vRows, vErr := app.FindRecordsByFilter("product_variants", "1 = 1", "", 0, 0); vErr == nil {
+			for _, v := range vRows {
+				vCounts[v.GetString("product")]++
+			}
+		}
+
+		items := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			if status != "" && r.GetString("status") != status {
+				continue
+			}
+			if q != "" {
+				m, _ := i18n.ParseI18n(r.Get("i18n"))
+				hay := strings.ToLower(strings.Join([]string{
+					r.GetString("company_code"),
+					r.GetString("sht_model"),
+					i18n.StringField(m["en"], "name"),
+					i18n.StringField(m["zh"], "name"),
+				}, " "))
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
+			items = append(items, productAdminDTO(r, vCounts[r.Id]))
+		}
+		return response.OK(e, paginateSlice(items, page, size))
+	}).BindFunc(requireAdmin)
+
+	se.Router.GET("/api/klearvoy/admin/products/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("products", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "产品不存在")
+		}
+		vRows, _ := app.FindRecordsByFilter("product_variants", "product = {:pid}", "sort_order,created", 0, 0, map[string]any{"pid": id})
+		variants := make([]map[string]any, 0, len(vRows))
+		for _, v := range vRows {
+			variants = append(variants, variantDTO(v))
+		}
+		dto := productAdminDTO(rec, len(variants))
+		dto["variants"] = variants
+		return response.OK(e, dto)
+	}).BindFunc(requireAdmin)
+
+	saveProduct := func(e *core.RequestEvent, isNew bool) error {
+		var body struct {
+			CompanyCode   *string          `json:"company_code"`
+			ShtModel      *string          `json:"sht_model"`
+			Series        *string          `json:"series"`
+			Category      *string          `json:"category"`
+			Style         *string          `json:"style"`
+			InstallMethod *string          `json:"install_method"`
+			Materials     []string         `json:"materials"`
+			Finishes      []string         `json:"finishes"`
+			Subtype       *string          `json:"subtype"`
+			Status        *string          `json:"status"`
+			NeedsReview   *bool            `json:"needs_review"`
+			Remark        *string          `json:"remark"`
+			I18n          map[string]any   `json:"i18n"`
+			Variants      []map[string]any `json:"variants"`
+			HasVariants   bool             `json:"-"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		var rec *core.Record
+		if isNew {
+			col, err := app.FindCollectionByNameOrId("products")
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			}
+			rec = core.NewRecord(col)
+			if body.Status == nil {
+				rec.Set("status", "DRAFT")
+			}
+			if body.I18n == nil {
+				rec.Set("i18n", map[string]any{})
+			}
+		} else {
+			id := e.Request.PathValue("id")
+			found, err := app.FindRecordById("products", id)
+			if err != nil || found == nil {
+				return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "产品不存在")
+			}
+			rec = found
+		}
+
+		if body.CompanyCode != nil {
+			rec.Set("company_code", strings.TrimSpace(*body.CompanyCode))
+		}
+		if body.ShtModel != nil {
+			rec.Set("sht_model", strings.TrimSpace(*body.ShtModel))
+		}
+		if body.Series != nil {
+			rec.Set("series", strings.TrimSpace(*body.Series))
+		}
+		if body.Category != nil {
+			rec.Set("category", strings.TrimSpace(*body.Category))
+		}
+		if body.Style != nil {
+			rec.Set("style", strings.TrimSpace(*body.Style))
+		}
+		if body.InstallMethod != nil {
+			rec.Set("install_method", strings.TrimSpace(*body.InstallMethod))
+		}
+		if body.Materials != nil {
+			rec.Set("materials", body.Materials)
+		}
+		if body.Finishes != nil {
+			rec.Set("finishes", body.Finishes)
+		}
+		if body.Subtype != nil {
+			rec.Set("subtype", strings.TrimSpace(*body.Subtype))
+		}
+		if body.Status != nil {
+			rec.Set("status", strings.ToUpper(strings.TrimSpace(*body.Status)))
+		}
+		if body.NeedsReview != nil {
+			rec.Set("needs_review", *body.NeedsReview)
+		}
+		if body.Remark != nil {
+			rec.Set("remark", *body.Remark)
+		}
+		if body.I18n != nil {
+			rec.Set("i18n", body.I18n)
+		}
+
+		txErr := app.RunInTransaction(func(txApp core.App) error {
+			if err := txApp.Save(rec); err != nil {
+				return err
+			}
+			if body.Variants != nil {
+				if err := syncProductVariants(txApp, rec.Id, body.Variants); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if txErr != nil {
+			return mapAdminSaveErr(e, txErr)
+		}
+		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
+		if isNew {
+			return response.Created(e, productAdminDTO(rec, vCount))
+		}
+		return response.OK(e, productAdminDTO(rec, vCount))
+	}
+
+	se.Router.POST("/api/klearvoy/admin/products", func(e *core.RequestEvent) error {
+		return saveProduct(e, true)
+	}).BindFunc(requireAdmin)
+
+	se.Router.PATCH("/api/klearvoy/admin/products/{id}", func(e *core.RequestEvent) error {
+		return saveProduct(e, false)
+	}).BindFunc(requireAdmin)
+
+	se.Router.DELETE("/api/klearvoy/admin/products/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("products", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "产品不存在")
+		}
+		rec.Set("deleted_at", time.Now().UTC().Format("2006-01-02 15:04:05.000Z"))
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{"id": id, "soft_deleted": true})
+	}).BindFunc(requireAdmin)
+
+	// ==================== FILES ====================
+	se.Router.GET("/api/klearvoy/admin/files", func(e *core.RequestEvent) error {
+		page, size := parseAdminPage(e)
+		records, err := app.FindRecordsByFilter("media_files", "1 = 1", "-created", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			items = append(items, map[string]any{
+				"id":            r.Id,
+				"original_name": r.GetString("original_name"),
+				"file_type":     r.GetString("file_type"),
+				"suffix":        r.GetString("suffix"),
+				"file_size":     r.GetFloat("file_size"),
+				"business_type": r.GetString("business_type"),
+				"business_id":   r.GetString("business_id"),
+				"sensitive":     r.GetBool("sensitive"),
+				"legacy_url":    r.GetString("legacy_url"),
+				"uploader_name": r.GetString("uploader_name"),
+				"created":       r.GetString("created"),
+			})
+		}
+		return response.OK(e, paginateSlice(items, page, size))
+	}).BindFunc(requireAdmin)
+
+	se.Router.POST("/api/klearvoy/admin/files", func(e *core.RequestEvent) error {
+		if err := e.Request.ParseMultipartForm(520 << 20); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "上传表单解析失败")
+		}
+		fh := e.Request.MultipartForm.File["file"]
+		if len(fh) == 0 {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请选择要上传的文件")
+		}
+		pbFile, err := filesystem.NewFileFromMultipart(fh[0])
+		if err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		}
+		col, err := app.FindCollectionByNameOrId("media_files")
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		rec := core.NewRecord(col)
+		rec.Set("original_name", pbFile.OriginalName)
+		rec.Set("file_size", pbFile.Size)
+		rec.Set("business_type", strings.TrimSpace(e.Request.FormValue("business_type")))
+		rec.Set("business_id", strings.TrimSpace(e.Request.FormValue("business_id")))
+		rec.Set("sensitive", strings.EqualFold(e.Request.FormValue("sensitive"), "true"))
+		if idx := strings.LastIndex(pbFile.OriginalName, "."); idx >= 0 {
+			rec.Set("suffix", strings.ToLower(pbFile.OriginalName[idx:]))
+		}
+		_, opName := actorInfo(e)
+		opID, _ := actorInfo(e)
+		rec.Set("uploader_id", opID)
+		rec.Set("uploader_name", opName)
+		rec.Set("file", pbFile)
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.Created(e, map[string]any{
+			"id":            rec.Id,
+			"original_name": rec.GetString("original_name"),
+			"file_size":     rec.GetFloat("file_size"),
+			"sensitive":     rec.GetBool("sensitive"),
+		})
+	}).BindFunc(requireAdmin)
+
+	se.Router.DELETE("/api/klearvoy/admin/files/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("media_files", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "文件不存在")
+		}
+		if err := app.Delete(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{"id": id, "deleted": true})
+	}).BindFunc(requireAdmin)
+
+	// ==================== CASES & NEWS ====================
+	registerArticleCRUD := func(colName string) {
+		base := "/api/klearvoy/admin/" + colName
+		se.Router.GET(base, func(e *core.RequestEvent) error {
+			deletedMode := strings.ToLower(strings.TrimSpace(e.Request.URL.Query().Get("deleted")))
+			page, size := parseAdminPage(e)
+			filter := "deleted_at = ''"
+			if deletedMode == "only" {
+				filter = "deleted_at != ''"
+			} else if deletedMode == "all" {
+				filter = "1 = 1"
+			}
+			records, err := app.FindRecordsByFilter(colName, filter, "sort_order,-updated", 0, 0)
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+			}
+			items := make([]map[string]any, 0, len(records))
+			for _, r := range records {
+				m, _ := i18n.ParseI18n(r.Get("i18n"))
+				item := map[string]any{
+					"id":           r.Id,
+					"status":       r.GetString("status"),
+					"sort_order":   r.GetInt("sort_order"),
+					"legacy_image": r.GetString("legacy_image"),
+					"deleted_at":   r.GetString("deleted_at"),
+					"i18n":         m,
+					"created":      r.GetString("created"),
+					"updated":      r.GetString("updated"),
+				}
+				if colName == "cases" {
+					item["sector"] = r.GetString("sector")
+				} else {
+					item["category"] = r.GetString("category")
+					item["featured"] = r.GetBool("featured")
+					item["published_at"] = r.GetString("published_at")
+				}
+				items = append(items, item)
+			}
+			return response.OK(e, paginateSlice(items, page, size))
+		}).BindFunc(requireAdmin)
+
+		saveArticle := func(e *core.RequestEvent, isNew bool) error {
+			var body map[string]any
+			if err := e.BindBody(&body); err != nil {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+			}
+			var rec *core.Record
+			if isNew {
+				col, err := app.FindCollectionByNameOrId(colName)
+				if err != nil {
+					return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+				}
+				rec = core.NewRecord(col)
+				rec.Set("status", "DRAFT")
+				rec.Set("i18n", map[string]any{})
+			} else {
+				found, err := app.FindRecordById(colName, e.Request.PathValue("id"))
+				if err != nil || found == nil {
+					return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "记录不存在")
+				}
+				rec = found
+			}
+			for _, k := range []string{"sector", "category", "legacy_image", "status", "published_at"} {
+				if v, ok := body[k].(string); ok {
+					rec.Set(k, strings.TrimSpace(v))
+				}
+			}
+			if v, ok := body["sort_order"].(float64); ok {
+				rec.Set("sort_order", int(v))
+			}
+			if v, ok := body["featured"].(bool); ok && colName == "news" {
+				rec.Set("featured", v)
+			}
+			if v, ok := body["i18n"].(map[string]any); ok {
+				rec.Set("i18n", v)
+			}
+			if err := app.Save(rec); err != nil {
+				return mapAdminSaveErr(e, err)
+			}
+			if isNew {
+				return response.Created(e, map[string]any{"id": rec.Id})
+			}
+			return response.OK(e, map[string]any{"id": rec.Id})
+		}
+
+		se.Router.POST(base, func(e *core.RequestEvent) error { return saveArticle(e, true) }).BindFunc(requireAdmin)
+		se.Router.PATCH(base+"/{id}", func(e *core.RequestEvent) error { return saveArticle(e, false) }).BindFunc(requireAdmin)
+		se.Router.DELETE(base+"/{id}", func(e *core.RequestEvent) error {
+			rec, err := app.FindRecordById(colName, e.Request.PathValue("id"))
+			if err != nil || rec == nil {
+				return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "记录不存在")
+			}
+			rec.Set("deleted_at", time.Now().UTC().Format("2006-01-02 15:04:05.000Z"))
+			if err := app.Save(rec); err != nil {
+				return mapAdminSaveErr(e, err)
+			}
+			return response.OK(e, map[string]any{"id": rec.Id, "soft_deleted": true})
+		}).BindFunc(requireAdmin)
+	}
+	registerArticleCRUD("cases")
+	registerArticleCRUD("news")
+
+	// ==================== CONTACTS ====================
+	se.Router.GET("/api/klearvoy/admin/contacts", func(e *core.RequestEvent) error {
+		status := strings.ToUpper(strings.TrimSpace(e.Request.URL.Query().Get("status")))
+		q := strings.ToLower(strings.TrimSpace(e.Request.URL.Query().Get("q")))
+		page, size := parseAdminPage(e)
+		records, err := app.FindRecordsByFilter("contacts", "1 = 1", "-created", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		openCount := 0
+		items := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			st := r.GetString("status")
+			if st == "NEW" || st == "PROCESSING" {
+				openCount++
+			}
+			if status != "" && st != status {
+				continue
+			}
+			if q != "" {
+				hay := strings.ToLower(r.GetString("name") + " " + r.GetString("email") + " " + r.GetString("company") + " " + r.GetString("subject"))
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
+			items = append(items, map[string]any{
+				"id":          r.Id,
+				"name":        r.GetString("name"),
+				"email":       r.GetString("email"),
+				"phone":       r.GetString("phone"),
+				"company":     r.GetString("company"),
+				"subject":     r.GetString("subject"),
+				"message":     r.GetString("message"),
+				"status":      st,
+				"admin_reply": r.GetString("admin_reply"),
+				"replied_by":  r.GetString("replied_by"),
+				"replied_at":  r.GetString("replied_at"),
+				"created":     r.GetString("created"),
+				"updated":     r.GetString("updated"),
+			})
+		}
+		res := paginateSlice(items, page, size)
+		res["open_count"] = openCount
+		return response.OK(e, res)
+	}).BindFunc(requireAdmin)
+
+	se.Router.PATCH("/api/klearvoy/admin/contacts/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("contacts", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "询盘不存在")
+		}
+		var body struct {
+			Status          *string `json:"status"`
+			AdminReply      *string `json:"admin_reply"`
+			ExpectedUpdated string  `json:"expected_updated"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		if ok, cur := workflow.CheckContactExpectedUpdated(rec, body.ExpectedUpdated); !ok {
+			return response.Fail(e, http.StatusConflict, "CONFLICT", "该询盘已被其他人修改（当前版本："+cur+"），请刷新后再试")
+		}
+		if body.Status != nil {
+			rec.Set("status", strings.ToUpper(strings.TrimSpace(*body.Status)))
+		}
+		if body.AdminReply != nil {
+			rec.Set("admin_reply", *body.AdminReply)
+			_, opName := actorInfo(e)
+			rec.Set("replied_by", opName)
+		}
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{
+			"id":          rec.Id,
+			"status":      rec.GetString("status"),
+			"admin_reply": rec.GetString("admin_reply"),
+			"replied_by":  rec.GetString("replied_by"),
+			"replied_at":  rec.GetString("replied_at"),
+			"updated":     rec.GetString("updated"),
+		})
+	}).BindFunc(requireAdmin)
+
+	// ==================== USERS ====================
+	se.Router.GET("/api/klearvoy/admin/users", func(e *core.RequestEvent) error {
+		records, err := app.FindRecordsByFilter("users", "1 = 1", "-created", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(records))
+		for _, u := range records {
+			items = append(items, map[string]any{
+				"id":             u.Id,
+				"email":          u.GetString("email"),
+				"name":           u.GetString("name"),
+				"phone":          u.GetString("phone"),
+				"company":        u.GetString("company"),
+				"country":        u.GetString("country"),
+				"position":       u.GetString("position"),
+				"source_channel": u.GetString("source_channel"),
+				"role":           u.GetString("role"),
+				"enabled":        u.GetBool("enabled"),
+				"created":        u.GetString("created"),
+				"updated":        u.GetString("updated"),
+			})
+		}
+		return response.OK(e, map[string]any{"items": items, "total": len(items)})
+	}).BindFunc(requireAdmin)
+
+	se.Router.PATCH("/api/klearvoy/admin/users/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("users", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "用户不存在")
+		}
+		var body struct {
+			Role     *string `json:"role"`
+			Enabled  *bool   `json:"enabled"`
+			Name     *string `json:"name"`
+			Password *string `json:"password"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		if body.Role != nil {
+			r := strings.ToUpper(strings.TrimSpace(*body.Role))
+			if r != "USER" && r != "ADMIN" {
+				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "角色仅允许 USER 或 ADMIN")
+			}
+			rec.Set("role", r)
+		}
+		if body.Enabled != nil {
+			rec.Set("enabled", *body.Enabled)
+		}
+		if body.Name != nil {
+			rec.Set("name", strings.TrimSpace(*body.Name))
+		}
+		if body.Password != nil && *body.Password != "" {
+			if len(*body.Password) < 12 || len(*body.Password) > 72 {
+				return response.Fail(e, http.StatusBadRequest, "PASSWORD_INVALID", "密码长度需在 12–72 字节之间")
+			}
+			rec.SetPassword(*body.Password)
+		}
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{
+			"id":      rec.Id,
+			"email":   rec.GetString("email"),
+			"name":    rec.GetString("name"),
+			"role":    rec.GetString("role"),
+			"enabled": rec.GetBool("enabled"),
+		})
+	}).BindFunc(requireAdmin)
+
+	se.Router.DELETE("/api/klearvoy/admin/users/{id}", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("users", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "用户不存在")
+		}
+		if err := app.Delete(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{"id": id, "deleted": true})
+	}).BindFunc(requireAdmin)
+
+	// ==================== DICTIONARIES & SERIES ====================
+	se.Router.GET("/api/klearvoy/admin/dictionaries", func(e *core.RequestEvent) error {
+		typ := strings.TrimSpace(e.Request.URL.Query().Get("type"))
+		filter := "1 = 1"
+		if typ != "" {
+			filter = "type = {:typ}"
+		}
+		recs, err := app.FindRecordsByFilter("dictionaries", filter, "type,sort_order,code", 0, 0, map[string]any{"typ": typ})
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(recs))
+		for _, r := range recs {
+			m, _ := i18n.ParseI18n(r.Get("i18n"))
+			items = append(items, map[string]any{
+				"id":         r.Id,
+				"type":       r.GetString("type"),
+				"code":       r.GetString("code"),
+				"sort_order": r.GetInt("sort_order"),
+				"i18n":       m,
+			})
+		}
+		return response.OK(e, map[string]any{"items": items})
+	}).BindFunc(requireAdmin)
+
+	saveDict := func(e *core.RequestEvent, isNew bool) error {
+		var body struct {
+			Type      *string        `json:"type"`
+			Code      *string        `json:"code"`
+			SortOrder *int           `json:"sort_order"`
+			I18n      map[string]any `json:"i18n"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		var rec *core.Record
+		if isNew {
+			col, _ := app.FindCollectionByNameOrId("dictionaries")
+			rec = core.NewRecord(col)
+			rec.Set("i18n", map[string]any{})
+		} else {
+			found, err := app.FindRecordById("dictionaries", e.Request.PathValue("id"))
+			if err != nil || found == nil {
+				return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "字典项不存在")
+			}
+			rec = found
+		}
+		if body.Type != nil {
+			rec.Set("type", strings.TrimSpace(*body.Type))
+		}
+		if body.Code != nil {
+			rec.Set("code", strings.TrimSpace(*body.Code))
+		}
+		if body.SortOrder != nil {
+			rec.Set("sort_order", *body.SortOrder)
+		}
+		if body.I18n != nil {
+			rec.Set("i18n", body.I18n)
+		}
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		if isNew {
+			return response.Created(e, map[string]any{"id": rec.Id})
+		}
+		return response.OK(e, map[string]any{"id": rec.Id})
+	}
+	se.Router.POST("/api/klearvoy/admin/dictionaries", func(e *core.RequestEvent) error { return saveDict(e, true) }).BindFunc(requireAdmin)
+	se.Router.PATCH("/api/klearvoy/admin/dictionaries/{id}", func(e *core.RequestEvent) error { return saveDict(e, false) }).BindFunc(requireAdmin)
+	se.Router.DELETE("/api/klearvoy/admin/dictionaries/{id}", func(e *core.RequestEvent) error {
+		rec, err := app.FindRecordById("dictionaries", e.Request.PathValue("id"))
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "字典项不存在")
+		}
+		if err := app.Delete(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{"id": rec.Id, "deleted": true})
+	}).BindFunc(requireAdmin)
+
+	se.Router.GET("/api/klearvoy/admin/series", func(e *core.RequestEvent) error {
+		recs, err := app.FindRecordsByFilter("series", "1 = 1", "sort_order,slug", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(recs))
+		for _, r := range recs {
+			m, _ := i18n.ParseI18n(r.Get("i18n"))
+			items = append(items, map[string]any{
+				"id":         r.Id,
+				"slug":       r.GetString("slug"),
+				"sort_order": r.GetInt("sort_order"),
+				"i18n":       m,
+			})
+		}
+		return response.OK(e, map[string]any{"items": items})
+	}).BindFunc(requireAdmin)
+
+	saveSeries := func(e *core.RequestEvent, isNew bool) error {
+		var body struct {
+			Slug      *string        `json:"slug"`
+			SortOrder *int           `json:"sort_order"`
+			I18n      map[string]any `json:"i18n"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		var rec *core.Record
+		if isNew {
+			col, _ := app.FindCollectionByNameOrId("series")
+			rec = core.NewRecord(col)
+			rec.Set("i18n", map[string]any{})
+		} else {
+			found, err := app.FindRecordById("series", e.Request.PathValue("id"))
+			if err != nil || found == nil {
+				return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "系列不存在")
+			}
+			rec = found
+		}
+		if body.Slug != nil {
+			rec.Set("slug", strings.TrimSpace(*body.Slug))
+		}
+		if body.SortOrder != nil {
+			rec.Set("sort_order", *body.SortOrder)
+		}
+		if body.I18n != nil {
+			rec.Set("i18n", body.I18n)
+		}
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		if isNew {
+			return response.Created(e, map[string]any{"id": rec.Id})
+		}
+		return response.OK(e, map[string]any{"id": rec.Id})
+	}
+	se.Router.POST("/api/klearvoy/admin/series", func(e *core.RequestEvent) error { return saveSeries(e, true) }).BindFunc(requireAdmin)
+	se.Router.PATCH("/api/klearvoy/admin/series/{id}", func(e *core.RequestEvent) error { return saveSeries(e, false) }).BindFunc(requireAdmin)
+	se.Router.DELETE("/api/klearvoy/admin/series/{id}", func(e *core.RequestEvent) error {
+		rec, err := app.FindRecordById("series", e.Request.PathValue("id"))
+		if err != nil || rec == nil {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "系列不存在")
+		}
+		if err := app.Delete(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		return response.OK(e, map[string]any{"id": rec.Id, "deleted": true})
+	}).BindFunc(requireAdmin)
+
+	// ==================== LOGS ====================
+	se.Router.GET("/api/klearvoy/admin/logs", func(e *core.RequestEvent) error {
+		action := strings.ToUpper(strings.TrimSpace(e.Request.URL.Query().Get("action")))
+		targetType := strings.TrimSpace(e.Request.URL.Query().Get("target_type"))
+		page, size := parseAdminPage(e)
+		records, err := app.FindRecordsByFilter("operation_logs", "1 = 1", "-created", 500, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			if action != "" && r.GetString("action") != action {
+				continue
+			}
+			if targetType != "" && r.GetString("target_type") != targetType {
+				continue
+			}
+			items = append(items, map[string]any{
+				"id":            r.Id,
+				"operator_name": r.GetString("operator_name"),
+				"action":        r.GetString("action"),
+				"target_type":   r.GetString("target_type"),
+				"target_id":     r.GetString("target_id"),
+				"target_name":   r.GetString("target_name"),
+				"detail":        r.GetString("detail"),
+				"ip":            r.GetString("ip"),
+				"created":       r.GetString("created"),
+			})
+		}
+		return response.OK(e, paginateSlice(items, page, size))
+	}).BindFunc(requireAdmin)
+
+	// ==================== SETTINGS ====================
+	se.Router.GET("/api/klearvoy/admin/settings", func(e *core.RequestEvent) error {
+		recs, err := app.FindRecordsByFilter("system_settings", "1 = 1", "group,key", 0, 0)
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		groups := map[string][]map[string]any{}
+		for _, r := range recs {
+			g := r.GetString("group")
+			k := r.GetString("key")
+			v := r.GetString("value")
+			groups[g] = append(groups[g], map[string]any{
+				"id":          r.Id,
+				"key":         k,
+				"value":       settings.MaskValue(k, v),
+				"is_secret":   settings.IsSecretKey(k),
+				"group":       g,
+				"label":       r.GetString("label"),
+				"description": r.GetString("description"),
+			})
+		}
+		return response.OK(e, map[string]any{"groups": groups})
+	}).BindFunc(requireAdmin)
+
+	se.Router.PUT("/api/klearvoy/admin/settings", func(e *core.RequestEvent) error {
+		var body struct {
+			Items []struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"items"`
+		}
+		if err := e.BindBody(&body); err != nil {
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "请求体格式无效")
+		}
+		col, err := app.FindCollectionByNameOrId("system_settings")
+		if err != nil {
+			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		}
+		updated := 0
+		for _, item := range body.Items {
+			k := strings.TrimSpace(item.Key)
+			if k == "" {
+				continue
+			}
+			// Never overwrite stored secrets with the masked placeholder
+			if settings.IsSecretKey(k) && item.Value == "***" {
+				continue
+			}
+			rec, err := app.FindFirstRecordByData(col, "key", k)
+			if err != nil || rec == nil {
+				continue
+			}
+			rec.Set("value", item.Value)
+			if err := app.Save(rec); err != nil {
+				return mapAdminSaveErr(e, err)
+			}
+			updated++
+		}
+		opID, opName := actorInfo(e)
+		audit.LogAction(app, opID, opName, "UPDATE", "system_settings", "", fmt.Sprintf("%d keys", updated), "batch settings update", e.RealIP())
+		return response.OK(e, map[string]any{"updated": updated})
+	}).BindFunc(requireAdmin)
+}

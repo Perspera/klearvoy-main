@@ -1,19 +1,31 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import ProductGalleryIsland from '../../../components/islands/ProductGalleryIsland';
+import ProductCard from '../../../components/ProductCard.astro';
+import ProductDetailIsland from '../../../components/islands/ProductDetailIsland';
 import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
 import { fetchAllProducts, type ProductSummary } from '../../../lib/api';
 import { pickCoverImage } from '../../../lib/media';
 import { buildCanonical, productJsonLd } from '../../../lib/seo';
 
 export async function getStaticPaths() {
-  const paths: { params: { lang: string; id: string }; props: { product: ProductSummary } }[] = [];
+  const paths: {
+    params: { lang: string; id: string };
+    props: { product: ProductSummary; related: ProductSummary[] };
+  }[] = [];
   for (const lang of ORDERED_LANGS) {
     const items = await fetchAllProducts(lang, { includeVariants: true });
     for (const item of items) {
+      const related = items
+        .filter(
+          (other) =>
+            other.id !== item.id &&
+            ((item.category?.code && other.category?.code === item.category.code) ||
+              (item.series?.slug && other.series?.slug === item.series.slug)),
+        )
+        .slice(0, 4);
       paths.push({
         params: { lang, id: item.id },
-        props: { product: item },
+        props: { product: item, related },
       });
     }
   }
@@ -21,14 +33,10 @@ export async function getStaticPaths() {
 }
 
 const lang = Astro.params.lang as Lang;
-const { product } = Astro.props;
+const { product, related } = Astro.props;
 const subPath = `/products/${encodeURIComponent(product.id)}`;
 const canonical = buildCanonical(lang, subPath);
 const coverUrl = pickCoverImage(product.images);
-const inquireMsg = encodeURIComponent(
-  t(lang, 'products.customizeMessage', { name: product.name, code: product.company_code }),
-);
-const contactHref = `${localeHref(lang, '/contact')}?subject=${encodeURIComponent(product.company_code)}&message=${inquireMsg}`;
 const ld = productJsonLd({
   name: product.name,
   description: product.description || product.name,
@@ -45,109 +53,57 @@ const ld = productJsonLd({
   subPath={subPath}
   jsonLd={[ld]}
 >
-  <section class="mx-auto max-w-7xl px-6 py-12 lg:px-8">
-    <a href={localeHref(lang, '/products')} class="text-sm font-medium text-accent-deep hover:underline">
-      ← {t(lang, 'products.backToProducts')}
-    </a>
+  <div class="min-h-dvh bg-white">
+    <section class="mx-auto max-w-7xl px-6 lg:px-8">
+      <nav aria-label={t(lang, 'a11y.breadcrumb')} class="py-6 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <li><a href={localeHref(lang, '/')} class="hover:text-ink">{t(lang, 'productDetail.home')}</a></li>
+          <li aria-hidden="true">/</li>
+          <li><a href={localeHref(lang, '/products')} class="hover:text-ink">{t(lang, 'nav.products')}</a></li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" class="font-medium text-ink">{product.name}</li>
+        </ol>
+      </nav>
 
-    <div class="mt-6 grid grid-cols-1 gap-10 lg:grid-cols-2">
-      <ProductGalleryIsland client:load images={product.images} alt={product.name} />
+      <ProductDetailIsland
+        client:load
+        lang={lang}
+        product={product}
+        labels={{
+          zoomIn: t(lang, 'productDetail.zoomIn'),
+          prevImage: t(lang, 'productDetail.prevImage'),
+          nextImage: t(lang, 'productDetail.nextImage'),
+          close: 'Close',
+          inquireSeries: t(lang, 'productDetail.inquireSeries'),
+          specsTitle: t(lang, 'productDetail.specsTitle'),
+          variantsTitle: t(lang, 'productDetail.variantsTitle'),
+          variantDefault: t(lang, 'productDetail.variantDefault'),
+          customizationAvailable: t(lang, 'productDetail.customizationAvailable'),
+          customizationDescription: t(lang, 'productDetail.customizationDescription'),
+          getQuote: t(lang, 'products.getQuote'),
+          customize: t(lang, 'products.customize'),
+          downloads: t(lang, 'productDetail.downloads'),
+          material: t(lang, 'products.material'),
+          finish: t(lang, 'products.finish'),
+          install: 'Install',
+          dimensions: t(lang, 'products.dimensions'),
+          customizeMessage: t(lang, 'productDetail.customizeMessage'),
+          seriesInquiryMessage: t(lang, 'productDetail.seriesInquiryMessage'),
+        }}
+      />
+    </section>
 
-      <div>
-        <p class="font-mono text-sm text-muted">{product.company_code}</p>
-        <h1 class="mt-2 text-h1 text-ink">{product.name}</h1>
-        {product.description && (
-          <p class="mt-4 text-body leading-relaxed text-slate">{product.description}</p>
-        )}
-
-        <dl class="mt-6 grid grid-cols-2 gap-4 rounded-2xl border border-border bg-white p-5 text-sm">
-          {product.category && (
-            <div>
-              <dt class="text-caption text-muted">{t(lang, 'products.category')}</dt>
-              <dd class="font-medium text-ink">{product.category.name}</dd>
-            </div>
-          )}
-          {product.series && (
-            <div>
-              <dt class="text-caption text-muted">{t(lang, 'products.filterSeriesLabel')}</dt>
-              <dd class="font-medium text-ink">
-                <a href={localeHref(lang, `/series/${encodeURIComponent(product.series.slug)}`)} class="text-accent-deep hover:underline">
-                  {product.series.name}
-                </a>
-              </dd>
-            </div>
-          )}
-          {product.style && (
-            <div>
-              <dt class="text-caption text-muted">{t(lang, 'products.style')}</dt>
-              <dd class="font-medium text-ink">{product.style.name}</dd>
-            </div>
-          )}
-          {product.install_method && (
-            <div>
-              <dt class="text-caption text-muted">Install</dt>
-              <dd class="font-medium text-ink">{product.install_method.name}</dd>
-            </div>
-          )}
-          {product.materials && product.materials.length > 0 && (
-            <div class="col-span-2">
-              <dt class="text-caption text-muted">{t(lang, 'products.material')}</dt>
-              <dd class="mt-1 flex flex-wrap gap-2">
-                {product.materials.map((m) => (
-                  <span class="rounded-full bg-surface px-3 py-1 text-xs text-ink">{m.name}</span>
-                ))}
-              </dd>
-            </div>
-          )}
-          {product.finishes && product.finishes.length > 0 && (
-            <div class="col-span-2">
-              <dt class="text-caption text-muted">{t(lang, 'products.finish')}</dt>
-              <dd class="mt-1 flex flex-wrap gap-2">
-                {product.finishes.map((f) => (
-                  <span class="rounded-full bg-accent-soft px-3 py-1 text-xs text-accent-deep">{f.name}</span>
-                ))}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        <div class="mt-8 flex flex-wrap gap-3">
-          <a href={contactHref} class="btn-primary">{t(lang, 'products.getQuote')}</a>
-          <a href={localeHref(lang, '/download')} class="btn-secondary">{t(lang, 'home.downloadCatalog')}</a>
+    {related.length > 0 && (
+      <section class="border-t border-[var(--border-soft)] bg-surface py-16">
+        <div class="mx-auto max-w-7xl px-6 lg:px-8">
+          <h2 class="mb-8 text-h2 text-ink">{t(lang, 'products.relatedProducts')}</h2>
+          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {related.map((item) => (
+              <ProductCard lang={lang} product={item} />
+            ))}
+          </div>
         </div>
-      </div>
-    </div>
-
-    {product.variants && product.variants.length > 0 && (
-      <div class="mt-14">
-        <h2 class="text-h3 text-ink">{t(lang, 'products.technicalSpecs')}</h2>
-        <div class="mt-4 overflow-x-auto rounded-2xl border border-border bg-white">
-          <table class="w-full text-start text-sm">
-            <thead class="border-b border-border bg-surface text-caption uppercase text-slate">
-              <tr>
-                <th class="px-4 py-3 text-start">Code</th>
-                <th class="px-4 py-3 text-start">{t(lang, 'products.dimensions')}</th>
-                <th class="px-4 py-3 text-start">L (mm)</th>
-                <th class="px-4 py-3 text-start">W (mm)</th>
-                <th class="px-4 py-3 text-start">H (mm)</th>
-                <th class="px-4 py-3 text-start">T (mm)</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border-soft">
-              {product.variants.map((v) => (
-                <tr>
-                  <td class="px-4 py-3 font-mono text-xs">{v.variant_code || '-'}</td>
-                  <td class="px-4 py-3">{v.size_text || '-'}</td>
-                  <td class="px-4 py-3">{v.length_mm ?? '-'}</td>
-                  <td class="px-4 py-3">{v.width_mm ?? '-'}</td>
-                  <td class="px-4 py-3">{v.height_mm ?? '-'}</td>
-                  <td class="px-4 py-3">{v.thickness_mm ?? '-'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </section>
     )}
-  </section>
+  </div>
 </BaseLayout>

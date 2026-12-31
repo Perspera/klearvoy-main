@@ -5,11 +5,13 @@ import { localeHref, type Lang } from '../../i18n';
 
 interface Labels {
   allProducts: string;
+  moreFilters: string;
   filterSeriesLabel: string;
   category: string;
   style: string;
   material: string;
   finish: string;
+  installMethod: string;
   searchPlaceholder: string;
   searchSubmit: string;
   clearFilters: string;
@@ -37,6 +39,10 @@ interface Props {
   labels: Labels;
 }
 
+function toggleCode(arr: string[], code: string): string[] {
+  return arr.includes(code) ? arr.filter((x) => x !== code) : [...arr, code];
+}
+
 export default function ProductCatalogIsland({
   lang,
   initialProducts,
@@ -49,39 +55,60 @@ export default function ProductCatalogIsland({
   const [dicts, setDicts] = useState<AllDictionaries>(initialDictionaries);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  const [series, setSeries] = useState('');
   const [category, setCategory] = useState('');
+  const [series, setSeries] = useState('');
   const [style, setStyle] = useState('');
-  const [material, setMaterial] = useState('');
-  const [finish, setFinish] = useState('');
-  const [installMethod, setInstallMethod] = useState('');
+  const [materials, setMaterials] = useState<string[]>([]);
+  const [finishes, setFinishes] = useState<string[]>([]);
+  const [installMethods, setInstallMethods] = useState<string[]>([]);
   const [minSize, setMinSize] = useState('');
   const [maxSize, setMaxSize] = useState('');
   const [q, setQ] = useState('');
   const [qInput, setQInput] = useState('');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
+  const [initialized, setInitialized] = useState(false);
   const pageSize = 12;
+
+  const secondaryCount =
+    (series ? 1 : 0) +
+    (style ? 1 : 0) +
+    materials.length +
+    finishes.length +
+    installMethods.length +
+    (minSize || maxSize ? 1 : 0);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get('series')) setSeries(sp.get('series') || '');
-    if (sp.get('category')) setCategory(sp.get('category') || '');
-    if (sp.get('style')) setStyle(sp.get('style') || '');
-    if (sp.get('material')) setMaterial(sp.get('material') || '');
-    if (sp.get('finish')) setFinish(sp.get('finish') || '');
-    if (sp.get('install_method')) setInstallMethod(sp.get('install_method') || '');
-    if (sp.get('q')) {
-      setQ(sp.get('q') || '');
-      setQInput(sp.get('q') || '');
+    const cat = sp.get('category') || '';
+    const ser = sp.get('series') || '';
+    const sty = sp.get('style') || '';
+    const mat = (sp.get('material') || '').split(',').filter(Boolean);
+    const fin = (sp.get('finish') || '').split(',').filter(Boolean);
+    const ins = (sp.get('install_method') || '').split(',').filter(Boolean);
+    const mn = sp.get('sizeMin') || sp.get('min_size') || '';
+    const mx = sp.get('sizeMax') || sp.get('max_size') || '';
+    const kw = sp.get('q') || '';
+    const st = sp.get('sort') || 'newest';
+    setCategory(cat);
+    setSeries(ser);
+    setStyle(sty);
+    setMaterials(mat);
+    setFinishes(fin);
+    setInstallMethods(ins);
+    setMinSize(mn);
+    setMaxSize(mx);
+    setQ(kw);
+    setQInput(kw);
+    setSort(st);
+    if (ser || sty || mat.length || fin.length || ins.length || mn || mx) {
+      setMoreOpen(true);
     }
+    setInitialized(true);
 
-    // Refresh dictionaries client-side if static build had no API origin
-    if (
-      initialDictionaries.categories.length === 0 &&
-      initialDictionaries.series.length === 0
-    ) {
+    if (initialDictionaries.categories.length === 0 && initialDictionaries.series.length === 0) {
       fetch(`/api/klearvoy/public/dictionaries?lang=${encodeURIComponent(lang)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
@@ -90,6 +117,23 @@ export default function ProductCatalogIsland({
         .catch(() => {});
     }
   }, [lang]);
+
+  function syncUrl() {
+    const sp = new URLSearchParams();
+    if (category) sp.set('category', category);
+    if (series) sp.set('series', series);
+    if (style) sp.set('style', style);
+    if (materials.length) sp.set('material', materials.join(','));
+    if (finishes.length) sp.set('finish', finishes.join(','));
+    if (installMethods.length) sp.set('install_method', installMethods.join(','));
+    if (minSize) sp.set('sizeMin', minSize);
+    if (maxSize) sp.set('sizeMax', maxSize);
+    if (q) sp.set('q', q);
+    if (sort !== 'newest') sp.set('sort', sort);
+    if (page > 1) sp.set('page', String(page));
+    const qs = sp.toString();
+    window.history.replaceState({}, '', qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+  }
 
   async function loadProducts(nextPage = page) {
     setLoading(true);
@@ -101,12 +145,12 @@ export default function ProductCatalogIsland({
         size: String(pageSize),
         sort,
       });
-      if (series) qs.set('series', series);
       if (category) qs.set('category', category);
+      if (series) qs.set('series', series);
       if (style) qs.set('style', style);
-      if (material) qs.set('material', material);
-      if (finish) qs.set('finish', finish);
-      if (installMethod) qs.set('install_method', installMethod);
+      if (materials.length) qs.set('material', materials[0]!);
+      if (finishes.length) qs.set('finish', finishes[0]!);
+      if (installMethods.length) qs.set('install_method', installMethods[0]!);
       if (minSize) qs.set('min_size', minSize);
       if (maxSize) qs.set('max_size', maxSize);
       if (q) qs.set('q', q);
@@ -125,40 +169,88 @@ export default function ProductCatalogIsland({
     }
   }
 
-  const hasFilters = Boolean(
-    series || category || style || material || finish || installMethod || minSize || maxSize || q,
-  );
+  const hasFilters = Boolean(category || secondaryCount > 0 || q);
 
   useEffect(() => {
-    // Only auto-refetch when filters change or initial static build was empty
+    if (!initialized) return;
+    syncUrl();
     if (hasFilters || sort !== 'newest' || page > 1 || initialProducts.length === 0) {
       loadProducts(page);
+    } else {
+      setProducts(initialProducts);
+      setTotal(initialTotal);
     }
-  }, [series, category, style, material, finish, installMethod, minSize, maxSize, q, sort, page]);
+  }, [initialized, category, series, style, materials, finishes, installMethods, minSize, maxSize, q, sort, page]);
 
-  function resetFilters() {
-    setSeries('');
+  function resetAll() {
     setCategory('');
+    setSeries('');
     setStyle('');
-    setMaterial('');
-    setFinish('');
-    setInstallMethod('');
+    setMaterials([]);
+    setFinishes([]);
+    setInstallMethods([]);
     setMinSize('');
     setMaxSize('');
     setQ('');
     setQInput('');
+    setSort('newest');
     setPage(1);
-    window.history.replaceState({}, '', window.location.pathname);
   }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div>
-      <div class="mb-8 rounded-2xl border border-border bg-white p-5 shadow-sm">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* Sticky 1-row filter bar matching original klearvoy-web */}
+      <section class="sticky top-20 z-20 border-b border-[var(--border-soft)] bg-surface py-3">
+        <div class="mx-auto flex max-w-7xl flex-col gap-3 px-6 lg:flex-row lg:items-center lg:px-8">
+          <div class="flex min-w-0 flex-1 items-center gap-2">
+            {dicts.categories.length > 0 && (
+              <div class="-mx-6 flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto px-6 lg:mx-0 lg:px-0">
+                <span class="me-1 shrink-0 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.category}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setCategory(''); setPage(1); }}
+                  aria-pressed={!category}
+                  class={`chip ${!category ? 'chip-on' : ''}`}
+                >
+                  {labels.allProducts}
+                </button>
+                {dicts.categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => { setCategory(c.code); setPage(1); }}
+                    aria-pressed={category === c.code}
+                    class={`chip ${category === c.code ? 'chip-on' : ''}`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              aria-expanded={moreOpen}
+              class="chip shrink-0"
+            >
+              <span>{labels.moreFilters}</span>
+              {secondaryCount > 0 && (
+                <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-ink px-1.5 text-xs font-semibold tabular-nums text-white">
+                  {secondaryCount}
+                </span>
+              )}
+              <span aria-hidden="true">{moreOpen ? '▴' : '▾'}</span>
+            </button>
+          </div>
+
           <form
-            class="flex flex-1 gap-2"
+            role="search"
+            class="flex w-full items-center gap-2 lg:w-auto lg:shrink-0"
             onSubmit={(e) => {
               e.preventDefault();
               setQ(qInput.trim().slice(0, 200));
@@ -171,240 +263,245 @@ export default function ProductCatalogIsland({
               onInput={(e) => setQInput((e.target as HTMLInputElement).value)}
               placeholder={labels.searchPlaceholder}
               maxLength={200}
-              class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+              class="min-h-11 w-full rounded-full border border-border bg-white px-4 text-sm text-ink sm:w-72"
             />
-            <button type="submit" class="btn-primary whitespace-nowrap">
+            <button type="submit" class="btn-primary shrink-0 rounded-full">
               {labels.searchSubmit}
             </button>
           </form>
+        </div>
+      </section>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="flex items-center gap-2 text-xs text-slate">
-              <span>{labels.sortLabel}</span>
-              <select
-                value={sort}
-                onChange={(e) => {
-                  setSort((e.target as HTMLSelectElement).value);
-                  setPage(1);
-                }}
-                class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-              >
-                <option value="newest">{labels.sortNewest}</option>
-                <option value="code">{labels.sortCode}</option>
-              </select>
-            </label>
+      {/* Collapsible More Filters panel */}
+      {moreOpen && (
+        <section class="border-b border-[var(--border-soft)] bg-surface">
+          <div class="mx-auto max-w-7xl space-y-3 px-6 py-4 lg:px-8">
+            {dicts.series.length > 0 && (
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.filterSeriesLabel}
+                </span>
+                <button type="button" onClick={() => { setSeries(''); setPage(1); }} class={`chip ${!series ? 'chip-on' : ''}`}>
+                  {labels.allProducts}
+                </button>
+                {dicts.series.map((s) => (
+                  <button key={s.id} type="button" onClick={() => { setSeries(s.slug); setPage(1); }} class={`chip ${series === s.slug ? 'chip-on' : ''}`}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dicts.styles.length > 0 && (
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.style}
+                </span>
+                <button type="button" onClick={() => { setStyle(''); setPage(1); }} class={`chip ${!style ? 'chip-on' : ''}`}>
+                  {labels.allProducts}
+                </button>
+                {dicts.styles.map((s) => (
+                  <button key={s.id} type="button" onClick={() => { setStyle(s.code); setPage(1); }} class={`chip ${style === s.code ? 'chip-on' : ''}`}>
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dicts.materials.length > 0 && (
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.material}
+                </span>
+                {dicts.materials.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => { setMaterials((prev) => toggleCode(prev, m.code)); setPage(1); }}
+                    class={`chip ${materials.includes(m.code) ? 'chip-on' : ''}`}
+                  >
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dicts.finishes.length > 0 && (
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.finish}
+                </span>
+                {dicts.finishes.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { setFinishes((prev) => toggleCode(prev, f.code)); setPage(1); }}
+                    class={`chip ${finishes.includes(f.code) ? 'chip-on' : ''}`}
+                  >
+                    {f.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dicts.install_methods.length > 0 && (
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="me-1 text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                  {labels.installMethod}
+                </span>
+                {dicts.install_methods.map((im) => (
+                  <button
+                    key={im.id}
+                    type="button"
+                    onClick={() => { setInstallMethods((prev) => toggleCode(prev, im.code)); setPage(1); }}
+                    class={`chip ${installMethods.includes(im.code) ? 'chip-on' : ''}`}
+                  >
+                    {im.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <span class="text-caption font-medium uppercase tracking-[0.2em] text-zinc-500">
+                {labels.sizeRangeLabel}
+              </span>
+              <input
+                type="number"
+                min="0"
+                value={minSize}
+                placeholder={labels.sizeMinPlaceholder}
+                onChange={(e) => { setMinSize((e.target as HTMLInputElement).value); setPage(1); }}
+                class="w-24 rounded-full border border-border bg-white px-3 py-1.5 text-xs text-ink"
+              />
+              <span class="text-xs text-muted">–</span>
+              <input
+                type="number"
+                min="0"
+                value={maxSize}
+                placeholder={labels.sizeMaxPlaceholder}
+                onChange={(e) => { setMaxSize((e.target as HTMLInputElement).value); setPage(1); }}
+                class="w-24 rounded-full border border-border bg-white px-3 py-1.5 text-xs text-ink"
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Results body */}
+      <div class="mx-auto max-w-7xl px-6 py-10 lg:px-8">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-4 text-sm text-slate">
+          <div class="flex items-center gap-3">
+            <span>
+              {labels.showing
+                .replace('{{shown}}', String(products.length))
+                .replace('{{total}}', String(total))}
+            </span>
             {hasFilters && (
-              <button type="button" onClick={resetFilters} class="chip">
+              <button
+                type="button"
+                onClick={resetAll}
+                class="cursor-pointer text-xs font-medium text-ink underline underline-offset-4 hover:text-accent-deep"
+              >
+                {labels.clearFilters}
+              </button>
+            )}
+            {loading && <span class="text-xs text-accent-deep">Loading...</span>}
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate">
+            <span>{labels.sortLabel}</span>
+            <select
+              value={sort}
+              onChange={(e) => { setSort((e.target as HTMLSelectElement).value); setPage(1); }}
+              class="rounded-full border border-border bg-white px-3 py-1.5 text-xs text-ink"
+            >
+              <option value="newest">{labels.sortNewest}</option>
+              <option value="code">{labels.sortCode}</option>
+            </select>
+          </label>
+        </div>
+
+        {error && (
+          <div class="mb-6 rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+            <p class="text-sm text-red-700">{error}</p>
+            <button type="button" onClick={() => loadProducts(page)} class="btn-secondary mt-3">
+              {labels.retry}
+            </button>
+          </div>
+        )}
+
+        {!error && products.length === 0 && !loading && (
+          <div class="rounded-2xl border border-border bg-surface p-12 text-center">
+            <h2 class="text-lg font-semibold text-ink">{labels.noResultsTitle}</h2>
+            <p class="mt-2 text-sm text-slate">{labels.noResultsHint}</p>
+            {hasFilters && (
+              <button type="button" onClick={resetAll} class="btn-secondary mt-4">
                 {labels.clearFilters}
               </button>
             )}
           </div>
-        </div>
+        )}
 
-        <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <select
-            value={series}
-            aria-label={labels.filterSeriesLabel}
-            onChange={(e) => {
-              setSeries((e.target as HTMLSelectElement).value);
-              setPage(1);
-            }}
-            class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-          >
-            <option value="">{labels.filterSeriesLabel}</option>
-            {dicts.series.map((s) => (
-              <option key={s.id} value={s.slug}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={category}
-            aria-label={labels.category}
-            onChange={(e) => {
-              setCategory((e.target as HTMLSelectElement).value);
-              setPage(1);
-            }}
-            class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-          >
-            <option value="">{labels.category}</option>
-            {dicts.categories.map((d) => (
-              <option key={d.id} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={style}
-            aria-label={labels.style}
-            onChange={(e) => {
-              setStyle((e.target as HTMLSelectElement).value);
-              setPage(1);
-            }}
-            class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-          >
-            <option value="">{labels.style}</option>
-            {dicts.styles.map((d) => (
-              <option key={d.id} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={material}
-            aria-label={labels.material}
-            onChange={(e) => {
-              setMaterial((e.target as HTMLSelectElement).value);
-              setPage(1);
-            }}
-            class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-          >
-            <option value="">{labels.material}</option>
-            {dicts.materials.map((d) => (
-              <option key={d.id} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={finish}
-            aria-label={labels.finish}
-            onChange={(e) => {
-              setFinish((e.target as HTMLSelectElement).value);
-              setPage(1);
-            }}
-            class="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
-          >
-            <option value="">{labels.finish}</option>
-            {dicts.finishes.map((d) => (
-              <option key={d.id} value={d.code}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-
-          <div class="flex items-center gap-1">
-            <input
-              type="number"
-              min="0"
-              value={minSize}
-              placeholder={labels.sizeMinPlaceholder}
-              aria-label={labels.sizeRangeLabel}
-              onChange={(e) => {
-                setMinSize((e.target as HTMLInputElement).value);
-                setPage(1);
-              }}
-              class="w-full rounded-xl border border-border bg-surface px-2 py-2 text-xs text-ink"
-            />
-            <span class="text-xs text-muted">-</span>
-            <input
-              type="number"
-              min="0"
-              value={maxSize}
-              placeholder={labels.sizeMaxPlaceholder}
-              onChange={(e) => {
-                setMaxSize((e.target as HTMLInputElement).value);
-                setPage(1);
-              }}
-              class="w-full rounded-xl border border-border bg-surface px-2 py-2 text-xs text-ink"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div class="mb-4 flex items-center justify-between text-sm text-slate">
-        <span>
-          {labels.showing
-            .replace('{{shown}}', String(products.length))
-            .replace('{{total}}', String(total))}
-        </span>
-        {loading && <span class="text-xs text-accent-deep">Loading...</span>}
-      </div>
-
-      {error && (
-        <div class="mb-6 rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
-          <p class="text-sm text-red-700">{error}</p>
-          <button type="button" onClick={() => loadProducts(page)} class="btn-secondary mt-3">
-            {labels.retry}
-          </button>
-        </div>
-      )}
-
-      {!error && products.length === 0 && !loading && (
-        <div class="rounded-2xl border border-border bg-white p-12 text-center">
-          <h2 class="text-lg font-semibold text-ink">{labels.noResultsTitle}</h2>
-          <p class="mt-2 text-sm text-slate">{labels.noResultsHint}</p>
-          {hasFilters && (
-            <button type="button" onClick={resetFilters} class="btn-secondary mt-4">
-              {labels.clearFilters}
-            </button>
-          )}
-        </div>
-      )}
-
-      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {products.map((product) => (
-          <a
-            key={product.id}
-            href={localeHref(lang, `/products/${encodeURIComponent(product.id)}`)}
-            class="card group flex h-full flex-col overflow-hidden"
-          >
-            <div class="relative aspect-[4/3] overflow-hidden bg-surface">
-              <img
-                src={pickCoverImage(product.images)}
-                alt={product.name}
-                loading="lazy"
-                class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-              />
-              {product.category?.name && (
-                <span class="absolute start-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm">
-                  {product.category.name}
-                </span>
-              )}
-            </div>
-            <div class="flex flex-1 flex-col p-5">
-              <p class="font-mono text-caption text-muted">{product.company_code}</p>
-              <h3 class="mt-1 line-clamp-2 font-display text-base font-semibold text-ink group-hover:text-accent-deep">
-                {product.name}
-              </h3>
-              {product.series?.name && (
-                <p class="mt-1.5 text-caption text-slate">{product.series.name}</p>
-              )}
-              <div class="mt-auto pt-4 text-xs font-semibold text-accent-deep">
-                {labels.viewDetails} →
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {products.map((product) => (
+            <a
+              key={product.id}
+              href={localeHref(lang, `/products/${encodeURIComponent(product.id)}`)}
+              class="card group flex h-full flex-col overflow-hidden"
+            >
+              <div class="relative aspect-[4/3] overflow-hidden bg-surface p-4">
+                <img
+                  src={pickCoverImage(product.images)}
+                  alt={product.name}
+                  loading="lazy"
+                  class="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+                />
+                {product.category?.name && (
+                  <span class="absolute start-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm">
+                    {product.category.name}
+                  </span>
+                )}
               </div>
-            </div>
-          </a>
-        ))}
-      </div>
-
-      {totalPages > 1 && (
-        <div class="mt-10 flex items-center justify-center gap-4">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            class="btn-secondary"
-          >
-            {labels.prevPage}
-          </button>
-          <span class="text-sm text-slate">
-            {page} / {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            class="btn-secondary"
-          >
-            {labels.nextPage}
-          </button>
+              <div class="flex flex-1 flex-col p-5">
+                <p class="font-mono text-caption text-accent">{product.company_code}</p>
+                <h3 class="mt-1 line-clamp-2 font-display text-base font-semibold text-ink group-hover:text-accent-deep">
+                  {product.name}
+                </h3>
+                {product.series?.name && (
+                  <p class="mt-1.5 text-caption text-muted">{product.series.name}</p>
+                )}
+                <div class="mt-auto pt-4 text-xs font-semibold text-accent-deep">
+                  {labels.viewDetails} →
+                </div>
+              </div>
+            </a>
+          ))}
         </div>
-      )}
+
+        {totalPages > 1 && (
+          <div class="mt-10 flex items-center justify-center gap-4">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              class="btn-secondary"
+            >
+              {labels.prevPage}
+            </button>
+            <span class="text-sm text-slate">
+              {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              class="btn-secondary"
+            >
+              {labels.nextPage}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

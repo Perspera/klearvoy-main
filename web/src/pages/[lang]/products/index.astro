@@ -1,7 +1,8 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ProductCatalogIsland from '../../../components/islands/ProductCatalogIsland';
-import { getLangStaticPaths, t, type Lang } from '../../../i18n';
+import CtaBand from '../../../components/CtaBand.astro';
+import { getLangStaticPaths, localeHref, t, type Lang } from '../../../i18n';
 import { fetchDictionaries, fetchProducts } from '../../../lib/api';
 
 export function getStaticPaths() {
@@ -20,14 +21,26 @@ const [dicts, productsRes] = await Promise.all([
   title={`${t(lang, 'products.title')} | Klearvoy`}
   description={t(lang, 'products.metaDescription')}
   subPath="/products"
+  darkHero={true}
 >
-  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
-    <div class="mb-8">
-      <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-deep">
-        {t(lang, 'products.subtitle')}
-      </p>
-      <h1 class="mt-2 text-h1 text-ink">{t(lang, 'products.heading')}</h1>
-    </div>
+  <div class="min-h-dvh bg-white">
+    <section class="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink pt-20">
+      <div class="absolute inset-0">
+        <img
+          src="/assets/images/products/engineering-solution-scene.png"
+          alt=""
+          class="h-full w-full object-cover opacity-50"
+        />
+        <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25"></div>
+      </div>
+      <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8">
+        <span aria-hidden="true" class="mb-5 block h-[3px] w-9 rounded-full bg-accent"></span>
+        <h1 class="text-h1 text-white">{t(lang, 'products.title')}</h1>
+        <p class="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">
+          {t(lang, 'products.metaDescription')}
+        </p>
+      </div>
+    </section>
 
     <ProductCatalogIsland
       client:load
@@ -37,11 +50,13 @@ const [dicts, productsRes] = await Promise.all([
       initialDictionaries={dicts}
       labels={{
         allProducts: t(lang, 'products.allProducts'),
+        moreFilters: t(lang, 'products.moreFilters'),
         filterSeriesLabel: t(lang, 'products.filterSeriesLabel'),
         category: t(lang, 'products.category'),
         style: t(lang, 'products.style'),
         material: t(lang, 'products.material'),
         finish: t(lang, 'products.finish'),
+        installMethod: 'Install',
         searchPlaceholder: t(lang, 'products.searchPlaceholder'),
         searchSubmit: t(lang, 'products.searchSubmit'),
         clearFilters: t(lang, 'products.clearFilters'),
@@ -61,5 +76,10 @@ const [dicts, productsRes] = await Promise.all([
         retry: t(lang, 'products.retry'),
       }}
     />
-  </section>
+
+    <CtaBand title={t(lang, 'home.contactCTA.title')} subtitle={t(lang, 'home.contactCTA.subtitle')}>
+      <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'home.contactCTA.button')} →</a>
+      <a href={localeHref(lang, '/download')} class="btn-ghost-dark">{t(lang, 'home.downloadCatalog')}</a>
+    </CtaBand>
+  </div>
 </BaseLayout>
