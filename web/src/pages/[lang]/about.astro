@@ -8,7 +8,12 @@ export function getStaticPaths() {
 }
 
 const lang = Astro.params.lang as Lang;
-const strengths = ['strength1', 'strength2', 'strength3', 'strength4'] as const;
+const strengths = [
+  { key: 'strength1', icon: 'check' },
+  { key: 'strength2', icon: 'sliders' },
+  { key: 'strength3', icon: 'globe' },
+  { key: 'strength4', icon: 'value' },
+] as const;
 ---
 
 <BaseLayout
@@ -16,43 +21,85 @@ const strengths = ['strength1', 'strength2', 'strength3', 'strength4'] as const;
   title={`${t(lang, 'about.title')} | Klearvoy`}
   description={t(lang, 'about.heroSubtitle')}
   subPath="/about"
+  darkHero={true}
 >
-  <section class="bg-ink px-6 py-20 text-white lg:px-8">
-    <div class="mx-auto max-w-7xl">
-      <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-soft">
-        {t(lang, 'about.ourStory')}
-      </p>
-      <h1 class="mt-3 text-h1 text-white">{t(lang, 'about.title')}</h1>
-      <p class="mt-4 max-w-2xl text-lg text-white/75">{t(lang, 'about.heroSubtitle')}</p>
+  <!-- Dark image hero matching v1 -->
+  <section class="relative flex min-h-[min(360px,62svh)] items-center overflow-hidden bg-ink pt-20 text-white">
+    <div class="absolute inset-0">
+      <img src="/assets/images/hero/home-banner-bg.png" alt="" class="h-full w-full object-cover opacity-45" />
+      <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/40"></div>
+    </div>
+    <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8">
+      <nav aria-label={t(lang, 'a11y.breadcrumb')} class="mb-5 text-xs text-white/70">
+        <ol class="flex items-center gap-2">
+          <li><a href={localeHref(lang, '/')} class="hover:text-white">{t(lang, 'productDetail.home')}</a></li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" class="text-white">{t(lang, 'nav.about')}</li>
+        </ol>
+      </nav>
+      <span aria-hidden="true" class="mb-5 block h-[3px] w-9 rounded-full bg-accent"></span>
+      <h1 class="text-h1 text-white">{t(lang, 'about.storyTitle')}</h1>
+      <p class="mt-4 max-w-2xl text-body text-white/80">{t(lang, 'about.heroSubtitle')}</p>
     </div>
   </section>
 
   <section class="bg-white px-6 py-20 lg:px-8">
-    <div class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 lg:grid-cols-2">
-      <div>
-        <h2 class="text-h2 text-ink">{t(lang, 'about.storyTitle')}</h2>
-        <p class="mt-4 text-body text-slate">{t(lang, 'about.storyDescription1')}</p>
-        <p class="mt-3 text-body text-slate">{t(lang, 'about.storyDescription2')}</p>
-        <p class="mt-3 text-body text-slate">{t(lang, 'about.storyDescription3')}</p>
+    <div class="mx-auto max-w-4xl">
+      <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-deep">
+        {t(lang, 'about.ourStory')}
+      </p>
+      <h2 class="mt-2 text-h2 text-ink">{t(lang, 'about.title')}</h2>
+      <div class="mt-5 space-y-4 text-body leading-relaxed text-slate">
+        <p>{t(lang, 'about.storyDescription1')}</p>
+        <p>{t(lang, 'about.storyDescription2')}</p>
+        <p>{t(lang, 'about.storyDescription3')}</p>
       </div>
-      <div class="overflow-hidden rounded-2xl border border-border">
-        <img
-          src="/assets/images/company/production-equipment-reference.png"
-          alt={t(lang, 'about.facilityImageAlt')}
-          class="w-full object-cover"
-        />
+    </div>
+
+    <div class="mx-auto mt-14 max-w-7xl">
+      <h2 class="mb-6 text-h2 text-ink">{t(lang, 'about.factoryTitle')}</h2>
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface p-4">
+          <img
+            src="/assets/images/products/engineering-solution-scene.png"
+            alt={t(lang, 'about.productionImageAlt')}
+            class="h-full w-full object-contain"
+            loading="lazy"
+          />
+        </div>
+        <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface p-4">
+          <img
+            src="/assets/images/company/production-equipment-reference.png"
+            alt={t(lang, 'about.facilityImageAlt')}
+            class="h-full w-full object-contain"
+            loading="lazy"
+          />
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="px-6 py-20 lg:px-8">
+  <section class="bg-surface px-6 py-20 lg:px-8">
     <div class="mx-auto max-w-7xl">
       <h2 class="text-h2 text-ink">{t(lang, 'about.ourStrengths')}</h2>
       <div class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {strengths.map((key, idx) => (
+        {strengths.map(({ key, icon }) => (
           <div class="rounded-2xl border border-border bg-white p-6">
-            <span class="font-mono text-caption font-semibold text-accent-deep">0{idx + 1}</span>
-            <h3 class="mt-2 text-h4 text-ink">{t(lang, `about.${key}.title`)}</h3>
+            <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-deep">
+              {icon === 'check' && (
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              )}
+              {icon === 'sliders' && (
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" /></svg>
+              )}
+              {icon === 'globe' && (
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" stroke-linejoin="round" d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18" /></svg>
+              )}
+              {icon === 'value' && (
+                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.7 0-3 .9-3 2s1.3 2 3 2 3 .9 3 2-1.3 2-3 2m0-8c1.1 0 2.1.4 2.6 1M12 8V6m0 10v2m9-6a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              )}
+            </div>
+            <h3 class="mt-4 text-h4 text-ink">{t(lang, `about.${key}.title`)}</h3>
             <p class="mt-2 text-body-sm text-slate">{t(lang, `about.${key}.description`)}</p>
           </div>
         ))}
@@ -60,27 +107,8 @@ const strengths = ['strength1', 'strength2', 'strength3', 'strength4'] as const;
     </div>
   </section>
 
-  <section class="bg-white px-6 py-20 lg:px-8">
-    <div class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 lg:grid-cols-2">
-      <div class="overflow-hidden rounded-2xl border border-border">
-        <img
-          src="/assets/images/team/global-sales-team.png"
-          alt={t(lang, 'about.teamImageAlt')}
-          class="w-full object-cover"
-          loading="lazy"
-        />
-      </div>
-      <div>
-        <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-deep">
-          {t(lang, 'about.ourTeam')}
-        </p>
-        <h2 class="mt-2 text-h2 text-ink">{t(lang, 'about.teamTitle')}</h2>
-        <p class="mt-4 text-body text-slate">{t(lang, 'about.factoryDescription')}</p>
-      </div>
-    </div>
-  </section>
-
   <CtaBand title={t(lang, 'about.ctaTitle')} subtitle={t(lang, 'about.ctaSubtitle')}>
     <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'about.ctaButton')}</a>
+    <a href={localeHref(lang, '/download')} class="btn-ghost-dark">{t(lang, 'home.downloadCatalog')}</a>
   </CtaBand>
 </BaseLayout>

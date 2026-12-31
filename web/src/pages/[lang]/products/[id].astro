@@ -5,7 +5,7 @@ import ProductDetailIsland from '../../../components/islands/ProductDetailIsland
 import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
 import { fetchAllProducts, type ProductSummary } from '../../../lib/api';
 import { pickCoverImage } from '../../../lib/media';
-import { buildCanonical, productJsonLd } from '../../../lib/seo';
+import { buildCanonical, productJsonLd, SITE_URL } from '../../../lib/seo';
 
 export async function getStaticPaths() {
   const paths: {
@@ -22,7 +22,7 @@ export async function getStaticPaths() {
             ((item.category?.code && other.category?.code === item.category.code) ||
               (item.series?.slug && other.series?.slug === item.series.slug)),
         )
-        .slice(0, 4);
+        .slice(0, 3);
       paths.push({
         params: { lang, id: item.id },
         props: { product: item, related },
@@ -37,6 +37,7 @@ const { product, related } = Astro.props;
 const subPath = `/products/${encodeURIComponent(product.id)}`;
 const canonical = buildCanonical(lang, subPath);
 const coverUrl = pickCoverImage(product.images);
+const origin = SITE_URL.replace(/\/$/, '');
 const ld = productJsonLd({
   name: product.name,
   description: product.description || product.name,
@@ -44,6 +45,15 @@ const ld = productJsonLd({
   image: coverUrl.startsWith('http') ? coverUrl : undefined,
   url: canonical,
 });
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: t(lang, 'productDetail.home'), item: `${origin}/${lang}/` },
+    { '@type': 'ListItem', position: 2, name: t(lang, 'nav.products'), item: `${origin}/${lang}/products/` },
+    { '@type': 'ListItem', position: 3, name: product.name, item: canonical },
+  ],
+};
 ---
 
 <BaseLayout
@@ -51,7 +61,7 @@ const ld = productJsonLd({
   title={`${product.name} | Klearvoy`}
   description={product.description || t(lang, 'products.defaultDescription')}
   subPath={subPath}
-  jsonLd={[ld]}
+  jsonLd={[ld, breadcrumbLd]}
 >
   <div class="min-h-dvh bg-white">
     <section class="mx-auto max-w-7xl px-6 lg:px-8">
@@ -73,7 +83,7 @@ const ld = productJsonLd({
           zoomIn: t(lang, 'productDetail.zoomIn'),
           prevImage: t(lang, 'productDetail.prevImage'),
           nextImage: t(lang, 'productDetail.nextImage'),
-          close: 'Close',
+          close: t(lang, 'download.closePreview'),
           inquireSeries: t(lang, 'productDetail.inquireSeries'),
           specsTitle: t(lang, 'productDetail.specsTitle'),
           variantsTitle: t(lang, 'productDetail.variantsTitle'),
@@ -81,14 +91,22 @@ const ld = productJsonLd({
           customizationAvailable: t(lang, 'productDetail.customizationAvailable'),
           customizationDescription: t(lang, 'productDetail.customizationDescription'),
           getQuote: t(lang, 'products.getQuote'),
-          customize: t(lang, 'products.customize'),
+          customize: t(lang, 'productDetail.customize'),
           downloads: t(lang, 'productDetail.downloads'),
+          category: t(lang, 'products.category'),
+          series: t(lang, 'productDetail.series'),
+          style: t(lang, 'products.style'),
           material: t(lang, 'products.material'),
           finish: t(lang, 'products.finish'),
-          install: 'Install',
-          dimensions: t(lang, 'products.dimensions'),
+          install: t(lang, 'productDetail.installation'),
+          subtype: t(lang, 'productDetail.subtype'),
+          code: t(lang, 'productDetail.code'),
+          customSubject: t(lang, 'contact.subjects.custom'),
+          inquirySubject: t(lang, 'contact.subjects.inquiry'),
           customizeMessage: t(lang, 'productDetail.customizeMessage'),
           seriesInquiryMessage: t(lang, 'productDetail.seriesInquiryMessage'),
+          notFound: t(lang, 'notFound.title'),
+          backToProducts: t(lang, 'notFound.browseProducts'),
         }}
       />
     </section>
@@ -96,8 +114,11 @@ const ld = productJsonLd({
     {related.length > 0 && (
       <section class="border-t border-[var(--border-soft)] bg-surface py-16">
         <div class="mx-auto max-w-7xl px-6 lg:px-8">
-          <h2 class="mb-8 text-h2 text-ink">{t(lang, 'products.relatedProducts')}</h2>
-          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="mb-8">
+            <h2 class="text-h2 text-ink">{t(lang, 'products.relatedProducts')}</h2>
+            <p class="mt-2 text-sm text-muted">{t(lang, 'productDetail.relatedHint')}</p>
+          </div>
+          <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((item) => (
               <ProductCard lang={lang} product={item} />
             ))}

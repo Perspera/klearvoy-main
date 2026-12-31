@@ -144,6 +144,8 @@ async function fetchPublic<T>(path: string, apiBase?: string): Promise<T | null>
   }
 }
 
+const ssrDictCache = new Map<string, Promise<AllDictionaries>>();
+
 export async function fetchDictionaries(lang: string, apiBase?: string): Promise<AllDictionaries> {
   const empty: AllDictionaries = {
     categories: [],
@@ -153,10 +155,27 @@ export async function fetchDictionaries(lang: string, apiBase?: string): Promise
     install_methods: [],
     series: [],
   };
-  const data = await fetchPublic<AllDictionaries>(
-    `/api/klearvoy/public/dictionaries?lang=${encodeURIComponent(lang)}`,
-    apiBase,
-  );
+  const path = `/api/klearvoy/public/dictionaries?lang=${encodeURIComponent(lang)}`;
+  if (typeof window === 'undefined') {
+    const key = `${apiBase ?? getBuildApiBase()}|${lang}`;
+    const existing = ssrDictCache.get(key);
+    if (existing) return existing;
+    const promise = fetchPublic<AllDictionaries>(path, apiBase)
+      .then((data) => {
+        if (!data) {
+          ssrDictCache.delete(key);
+          return empty;
+        }
+        return data;
+      })
+      .catch(() => {
+        ssrDictCache.delete(key);
+        return empty;
+      });
+    ssrDictCache.set(key, promise);
+    return promise;
+  }
+  const data = await fetchPublic<AllDictionaries>(path, apiBase);
   return data ?? empty;
 }
 
@@ -249,23 +268,37 @@ export async function fetchPublicFiles(apiBase?: string): Promise<MediaFileItem[
 }
 
 let cachedSections: { casesPublished: boolean; newsPublished: boolean } | null = null;
+let cachedSectionsPromise: Promise<{ casesPublished: boolean; newsPublished: boolean }> | null = null;
 
 export async function fetchPublishedSections(
   apiBase?: string,
 ): Promise<{ casesPublished: boolean; newsPublished: boolean }> {
-  if (typeof window === 'undefined' && cachedSections) {
-    return cachedSections;
+  if (typeof window === 'undefined') {
+    if (cachedSections) return cachedSections;
+    if (cachedSectionsPromise) return cachedSectionsPromise;
+    cachedSectionsPromise = Promise.all([
+      fetchCases('en', undefined, 1, apiBase),
+      fetchNews('en', { size: 1 }, apiBase),
+    ])
+      .then(([casesRes, newsRes]) => {
+        const res = {
+          casesPublished: casesRes.total > 0,
+          newsPublished: newsRes.total > 0,
+        };
+        cachedSections = res;
+        return res;
+      })
+      .finally(() => {
+        cachedSectionsPromise = null;
+      });
+    return cachedSectionsPromise;
   }
   const [casesRes, newsRes] = await Promise.all([
     fetchCases('en', undefined, 1, apiBase),
     fetchNews('en', { size: 1 }, apiBase),
   ]);
-  const res = {
+  return {
     casesPublished: casesRes.total > 0,
     newsPublished: newsRes.total > 0,
   };
-  if (typeof window === 'undefined') {
-    cachedSections = res;
-  }
-  return res;
 }

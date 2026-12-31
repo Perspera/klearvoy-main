@@ -4,47 +4,64 @@ import { localeHref, type Lang } from '../../i18n';
 interface Labels {
   email: string;
   password: string;
+  showPassword: string;
+  hidePassword: string;
   submit: string;
   submitting: string;
-  failed: string;
-  noAccount: string;
-  registerNow: string;
+  invalidCreds: string;
+  disabled: string;
+  networkError: string;
+  emailInvalid: string;
+  passwordTooLong: string;
 }
 
 export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: Labels }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   async function handleSubmit(e: Event) {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    const em = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) || em.length > 255) {
+      setError(labels.emailInvalid);
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setError(labels.passwordTooLong);
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await fetch('/api/klearvoy/auth/login', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: em, password }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
-        setError(json?.error?.message || labels.failed);
+        const code = json?.error?.code;
+        if (code === 'ACCOUNT_DISABLED') setError(labels.disabled);
+        else setError(json?.error?.message || labels.invalidCreds);
         return;
       }
-      window.location.href = json.data?.user?.role === 'ADMIN' ? '/workbench/' : localeHref(lang, '/products');
+      const role = json.data?.user?.role;
+      window.location.href = role === 'ADMIN' ? '/admin/' : localeHref(lang, '/');
     } catch {
-      setError(labels.failed);
+      setError(labels.networkError);
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} class="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm sm:p-8">
+    <form noValidate onSubmit={handleSubmit} class="space-y-4">
       {error && (
-        <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
       )}
@@ -53,30 +70,39 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
         <input
           type="email"
           required
+          maxLength={255}
+          autoComplete="username"
           value={email}
+          aria-invalid={!!error}
           onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
           class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
         />
       </label>
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.password}</span>
-        <input
-          type="password"
-          required
-          value={password}
-          onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
-          class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
-        />
+        <div class="relative mt-1.5">
+          <input
+            type={showPw ? 'text' : 'password'}
+            required
+            autoComplete="current-password"
+            value={password}
+            aria-invalid={!!error}
+            onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
+            class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"
+          />
+          <button
+            type="button"
+            aria-pressed={showPw}
+            onClick={() => setShowPw((v) => !v)}
+            class="absolute inset-y-0 end-3 cursor-pointer text-xs font-medium text-muted hover:text-ink"
+          >
+            {showPw ? labels.hidePassword : labels.showPassword}
+          </button>
+        </div>
       </label>
-      <button type="submit" disabled={loading} class="btn-primary w-full">
-        {loading ? labels.submitting : labels.submit}
+      <button type="submit" disabled={submitting} class="btn-primary w-full rounded-full cursor-pointer">
+        {submitting ? labels.submitting : labels.submit}
       </button>
-      <p class="pt-2 text-center text-sm text-slate">
-        {labels.noAccount}{' '}
-        <a href={localeHref(lang, '/register')} class="font-semibold text-accent-deep hover:underline">
-          {labels.registerNow}
-        </a>
-      </p>
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 interface Labels {
   name: string;
@@ -14,6 +14,22 @@ interface Labels {
   sendAnother: string;
   errorMessage: string;
   replyNotice: string;
+  customizeRequest: string;
+  subjects: {
+    inquiry: string;
+    custom: string;
+    order: string;
+    partnership: string;
+    other: string;
+  };
+  errors: {
+    nameRequired: string;
+    nameTooShort: string;
+    emailRequired: string;
+    emailInvalid: string;
+    messageRequired: string;
+    messageTooShort: string;
+  };
 }
 
 export default function ContactFormIsland({ labels }: { labels: Labels }) {
@@ -21,27 +37,67 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [company, setCompany] = useState('');
-  const [subject, setSubject] = useState('');
+  const [subject, setSubject] = useState(labels.subjects.inquiry);
   const [message, setMessage] = useState('');
+  const [website, setWebsite] = useState(''); // hidden honeypot
+  const [isCustomNotice, setIsCustomNotice] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+  const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get('subject')) setSubject(sp.get('subject') || '');
+    const type = (sp.get('type') || '').toLowerCase();
+    if (type === 'custom') {
+      setSubject(labels.subjects.custom);
+      setIsCustomNotice(true);
+    } else if (type === 'project') {
+      setSubject(labels.subjects.inquiry);
+    }
+    if (sp.get('subject')) setSubject(sp.get('subject') || labels.subjects.inquiry);
     if (sp.get('message')) setMessage(sp.get('message') || '');
   }, []);
 
+  function validate(): Record<string, string> {
+    const errs: Record<string, string> = {};
+    const n = name.trim();
+    const em = email.trim();
+    const msg = message.trim();
+    if (!n) errs.name = labels.errors.nameRequired;
+    else if (n.length < 2) errs.name = labels.errors.nameTooShort;
+    if (!em) errs.email = labels.errors.emailRequired;
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) errs.email = labels.errors.emailInvalid;
+    if (!msg) errs.message = labels.errors.messageRequired;
+    else if (msg.length < 10) errs.message = labels.errors.messageTooShort;
+    return errs;
+  }
+
   async function handleSubmit(e: Event) {
     e.preventDefault();
+    if (website.trim() !== '') {
+      setSubmitted(true);
+      return;
+    }
+    const errs = validate();
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setSubmitting(true);
     setError('');
     try {
       const res = await fetch('/api/klearvoy/public/contacts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, phone, company, subject, message }),
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          company: company.trim(),
+          subject: subject.trim(),
+          message: message.trim(),
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json?.success) {
@@ -53,8 +109,9 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
       setEmail('');
       setPhone('');
       setCompany('');
-      setSubject('');
+      setSubject(labels.subjects.inquiry);
       setMessage('');
+      setIsCustomNotice(false);
     } catch {
       setError(labels.errorMessage);
     } finally {
@@ -64,13 +121,16 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
 
   if (submitted) {
     return (
-      <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
+      <div role="status" class="rounded-2xl border border-emerald-200 bg-emerald-50 p-8 text-center">
         <h3 class="text-xl font-semibold text-emerald-900">{labels.successTitle}</h3>
         <p class="mt-2 text-sm text-emerald-800">{labels.successMessage}</p>
         <button
           type="button"
-          onClick={() => setSubmitted(false)}
-          class="btn-primary mt-6"
+          onClick={() => {
+            setSubmitted(false);
+            setTimeout(() => nameRef.current?.focus(), 0);
+          }}
+          class="btn-primary mt-6 cursor-pointer"
         >
           {labels.sendAnother}
         </button>
@@ -78,36 +138,70 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
     );
   }
 
+  const subjectOptions = [
+    labels.subjects.inquiry,
+    labels.subjects.custom,
+    labels.subjects.order,
+    labels.subjects.partnership,
+    labels.subjects.other,
+  ];
+  const hasCustomSubject = subject && !subjectOptions.includes(subject);
+
   return (
-    <form onSubmit={handleSubmit} class="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm sm:p-8">
+    <form noValidate onSubmit={handleSubmit} class="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm sm:p-8">
+      {isCustomNotice && (
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          {labels.customizeRequest}
+        </div>
+      )}
       {error && (
-        <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
       )}
+
+      {/* Hidden honeypot anti-spam field */}
+      <input
+        type="text"
+        name="website"
+        value={website}
+        onInput={(e) => setWebsite((e.target as HTMLInputElement).value)}
+        tabIndex={-1}
+        aria-hidden="true"
+        autocomplete="off"
+        class="hidden"
+      />
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.name} *</span>
           <input
-            required
-            minLength={2}
+            ref={nameRef}
+            id="contact-name"
             maxLength={100}
             value={name}
+            aria-invalid={!!fieldErrors.name}
+            aria-describedby={fieldErrors.name ? 'err-name' : undefined}
+            onBlur={() => setFieldErrors((p) => ({ ...p, name: validate().name || '' }))}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
-            class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+            class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.name ? 'border-red-500' : 'border-border'}`}
           />
+          {fieldErrors.name && <span id="err-name" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
         </label>
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.email} *</span>
           <input
+            id="contact-email"
             type="email"
-            required
             maxLength={200}
             value={email}
+            aria-invalid={!!fieldErrors.email}
+            aria-describedby={fieldErrors.email ? 'err-email' : undefined}
+            onBlur={() => setFieldErrors((p) => ({ ...p, email: validate().email || '' }))}
             onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
-            class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+            class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.email ? 'border-red-500' : 'border-border'}`}
           />
+          {fieldErrors.email && <span id="err-email" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.email}</span>}
         </label>
       </div>
 
@@ -133,33 +227,41 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
       </div>
 
       <label class="block text-sm">
-        <span class="font-medium text-ink">{labels.subject}</span>
-        <input
-          maxLength={200}
+        <span class="font-medium text-ink">{labels.subject} *</span>
+        <select
+          required
           value={subject}
-          onInput={(e) => setSubject((e.target as HTMLInputElement).value)}
+          onChange={(e) => setSubject((e.target as HTMLSelectElement).value)}
           class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
-        />
+        >
+          {hasCustomSubject && <option value={subject}>{subject}</option>}
+          {subjectOptions.map((opt) => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
       </label>
 
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.message} *</span>
         <textarea
-          required
-          minLength={10}
-          maxLength={5000}
           rows={5}
+          maxLength={5000}
           value={message}
+          aria-invalid={!!fieldErrors.message}
+          aria-describedby={fieldErrors.message ? 'err-message' : undefined}
+          onBlur={() => setFieldErrors((p) => ({ ...p, message: validate().message || '' }))}
           onInput={(e) => setMessage((e.target as HTMLTextAreaElement).value)}
-          class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+          class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.message ? 'border-red-500' : 'border-border'}`}
         />
+        {fieldErrors.message && <span id="err-message" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.message}</span>}
       </label>
 
-      <p class="text-xs text-muted">{labels.replyNotice}</p>
-
-      <button type="submit" disabled={submitting} class="btn-primary w-full sm:w-auto">
-        {submitting ? labels.sending : labels.send}
-      </button>
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+        <p class="text-xs text-muted">{labels.replyNotice}</p>
+        <button type="submit" disabled={submitting} class="btn-primary rounded-full px-8 cursor-pointer">
+          {submitting ? labels.sending : labels.send}
+        </button>
+      </div>
     </form>
   );
 }

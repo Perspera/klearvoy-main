@@ -1,14 +1,14 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
-import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
+import ArticleDetailIsland from '../../../components/islands/ArticleDetailIsland';
+import { ORDERED_LANGS, t, type Lang } from '../../../i18n';
 import { fetchNews, type NewsItem } from '../../../lib/api';
-import { resolveImageUrl } from '../../../lib/media';
-import { articleJsonLd, buildCanonical } from '../../../lib/seo';
+import { buildCanonical, SITE_URL } from '../../../lib/seo';
 
 export async function getStaticPaths() {
   const paths: { params: { lang: string; id: string }; props: { item: NewsItem } }[] = [];
   for (const lang of ORDERED_LANGS) {
-    const res = await fetchNews(lang);
+    const res = await fetchNews(lang, { size: 100 });
     for (const item of res.items) {
       paths.push({ params: { lang, id: item.id }, props: { item } });
     }
@@ -19,42 +19,49 @@ export async function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 const { item } = Astro.props;
 const subPath = `/news/${encodeURIComponent(item.id)}`;
-const ld = articleJsonLd({
+const origin = SITE_URL.replace(/\/$/, '');
+const canonical = buildCanonical(lang, subPath);
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: t(lang, 'productDetail.home'), item: `${origin}/${lang}/` },
+    { '@type': 'ListItem', position: 2, name: t(lang, 'nav.news'), item: `${origin}/${lang}/news/` },
+    { '@type': 'ListItem', position: 3, name: item.title, item: canonical },
+  ],
+};
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
   headline: item.title,
-  description: item.summary || item.title,
-  image: item.image && item.image.startsWith('http') ? item.image : undefined,
-  datePublished: item.published_at,
-  url: buildCanonical(lang, subPath),
-});
+  description: item.summary || item.content,
+  datePublished: item.published_at || undefined,
+  dateModified: item.published_at || undefined,
+  articleSection: item.category || undefined,
+  inLanguage: lang,
+  mainEntityOfPage: canonical,
+};
 ---
 
-<BaseLayout
-  lang={lang}
-  title={`${item.title} | Klearvoy`}
-  description={item.summary || item.title}
-  subPath={subPath}
-  jsonLd={[ld]}
->
-  <article class="mx-auto max-w-4xl px-6 py-14 lg:px-8">
-    <a href={localeHref(lang, '/news')} class="text-sm font-medium text-accent-deep hover:underline">
-      ← {t(lang, 'news.backToList')}
-    </a>
-    <p class="mt-6 text-caption font-semibold uppercase tracking-wider text-accent-deep">
-      {item.category}
-      {item.published_at && <span class="ms-3 text-muted">{item.published_at.slice(0, 10)}</span>}
-    </p>
-    <h1 class="mt-2 text-h1 text-ink">{item.title}</h1>
-    {item.image && (
-      <img
-        src={resolveImageUrl(item.image)}
-        alt={item.title}
-        class="mt-8 aspect-[16/9] w-full rounded-2xl border border-border object-cover"
-      />
-    )}
-    {item.summary && <p class="mt-6 text-lg font-medium text-ink">{item.summary}</p>}
-    <div class="mt-6 whitespace-pre-line text-body leading-relaxed text-slate">{item.content}</div>
-    <div class="mt-10">
-      <a href={localeHref(lang, '/contact')} class="btn-primary">{t(lang, 'news.inquire')}</a>
-    </div>
-  </article>
+<BaseLayout lang={lang} title={`${item.title} | Klearvoy`} description={item.summary || item.title} subPath={subPath} jsonLd={[breadcrumbLd, articleLd]}>
+  <ArticleDetailIsland
+    client:load
+    kind="news"
+    lang={lang}
+    initialItem={item}
+    labels={{
+      back: t(lang, 'nav.news'),
+      inquire: t(lang, 'home.contactUs'),
+      relatedTitle: t(lang, 'latestNews.title'),
+      notFound: t(lang, 'notFound.title'),
+      inquireSubject: t(lang, 'contact.subjects.inquiry'),
+      inquireMessage: t(lang, 'cases.inquireMessage'),
+      categoryMap: {
+        product: t(lang, 'news.categories.product'),
+        exhibition: t(lang, 'news.categories.exhibition'),
+        company: t(lang, 'news.categories.company'),
+        industry: t(lang, 'news.categories.industry'),
+      },
+    }}
+  />
 </BaseLayout>

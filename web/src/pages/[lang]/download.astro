@@ -1,16 +1,22 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import DownloadCenterIsland from '../../components/islands/DownloadCenterIsland';
+import CtaBand from '../../components/CtaBand.astro';
 import { getLangStaticPaths, localeHref, t, type Lang } from '../../i18n';
-import { fetchPublicFiles } from '../../lib/api';
-import { resolveCatalogUrl } from '../../lib/media';
+import { fetchDictionaries, fetchPublicFiles } from '../../lib/api';
 
 export function getStaticPaths() {
   return getLangStaticPaths();
 }
 
 const lang = Astro.params.lang as Lang;
-const files = await fetchPublicFiles();
+const [files, dicts] = await Promise.all([
+  fetchPublicFiles(),
+  fetchDictionaries(lang),
+]);
+const customHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encodeURIComponent(
+  t(lang, 'contact.subjects.custom'),
+)}`;
 ---
 
 <BaseLayout
@@ -18,62 +24,69 @@ const files = await fetchPublicFiles();
   title={`${t(lang, 'download.title')} | Klearvoy`}
   description={t(lang, 'download.subtitle')}
   subPath="/download"
+  darkHero={true}
 >
-  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
-    <h1 class="text-h1 text-ink">{t(lang, 'download.title')}</h1>
-    <p class="mt-3 max-w-2xl text-body text-slate">{t(lang, 'download.subtitle')}</p>
-
-    <div class="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
-      <div class="rounded-2xl border border-border bg-white p-6">
-        <p class="text-caption font-semibold uppercase text-accent-deep">{t(lang, 'download.type.catalog')}</p>
-        <h2 class="mt-2 text-h4 text-ink">{t(lang, 'download.catalog1.name')}</h2>
-        <p class="mt-2 text-body-sm text-slate">{t(lang, 'download.catalog1.desc')}</p>
-        <a
-          href={resolveCatalogUrl('new-klearvoy-catalog-2026.pdf')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="btn-primary mt-5"
-        >
-          {t(lang, 'download.download')} PDF
-        </a>
-      </div>
-      <div class="rounded-2xl border border-border bg-white p-6">
-        <p class="text-caption font-semibold uppercase text-accent-deep">{t(lang, 'download.type.catalog')}</p>
-        <h2 class="mt-2 text-h4 text-ink">{t(lang, 'download.catalog2.name')}</h2>
-        <p class="mt-2 text-body-sm text-slate">{t(lang, 'download.catalog2.desc')}</p>
-        <a
-          href={resolveCatalogUrl('closet-accessories.pdf')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="btn-primary mt-5"
-        >
-          {t(lang, 'download.download')} PDF
-        </a>
-      </div>
+  <section class="relative flex min-h-[min(320px,56svh)] items-center overflow-hidden bg-ink pt-20 text-white">
+    <div class="absolute inset-0">
+      <img src="/assets/images/hero/home-banner-bg.png" alt="" class="h-full w-full object-cover opacity-45" />
+      <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/40"></div>
     </div>
-
-    <div class="mt-14">
-      <h2 class="mb-4 text-h2 text-ink">{t(lang, 'download.productResources')}</h2>
-      <DownloadCenterIsland
-        client:load
-        lang={lang}
-        initialFiles={files}
-        labels={{
-          download: t(lang, 'download.download'),
-          searchPlaceholder: t(lang, 'download.searchPlaceholder'),
-          noResults: t(lang, 'download.noResults'),
-          loginRequired: t(lang, 'auth.errors.UNAUTHORIZED'),
-          loginCta: t(lang, 'nav.login'),
-        }}
-      />
-    </div>
-
-    <div class="mt-12 rounded-2xl border border-border bg-white p-8 text-center">
-      <h2 class="text-h4 text-ink">{t(lang, 'download.contactForMore')}</h2>
-      <p class="mt-2 text-body-sm text-slate">{t(lang, 'download.contactCTA')}</p>
-      <a href={localeHref(lang, '/contact')} class="btn-secondary mt-5">
-        {t(lang, 'download.requestCustom')}
-      </a>
+    <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-14 lg:px-8">
+      <nav aria-label={t(lang, 'a11y.breadcrumb')} class="mb-4 text-xs text-white/70">
+        <ol class="flex items-center gap-2">
+          <li><a href={localeHref(lang, '/')} class="hover:text-white">{t(lang, 'productDetail.home')}</a></li>
+          <li aria-hidden="true">/</li>
+          <li aria-current="page" class="text-white">{t(lang, 'nav.download')}</li>
+        </ol>
+      </nav>
+      <span aria-hidden="true" class="mb-4 block h-[3px] w-9 rounded-full bg-accent"></span>
+      <h1 class="text-h1 text-white">{t(lang, 'download.title')}</h1>
+      <p class="mt-3 max-w-2xl text-body-sm text-white/80 md:text-body">{t(lang, 'download.subtitle')}</p>
     </div>
   </section>
+
+  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
+    <DownloadCenterIsland
+      client:load
+      lang={lang}
+      initialFiles={files}
+      series={dicts.series}
+      labels={{
+        download: t(lang, 'download.download'),
+        searchPlaceholder: t(lang, 'download.searchPlaceholder'),
+        noResults: t(lang, 'download.noResults'),
+        loginRequired: t(lang, 'auth.errors.UNAUTHORIZED'),
+        loginCta: t(lang, 'nav.login'),
+        allTab: t(lang, 'products.allProducts'),
+        catalogTab: t(lang, 'download.type.catalog'),
+        videoTab: t(lang, 'download.type.video'),
+        filesTab: t(lang, 'download.productResources'),
+        catalogType: t(lang, 'download.type.catalog'),
+        videoType: t(lang, 'download.type.video'),
+        catalog1Name: t(lang, 'download.catalog1.name'),
+        catalog1Desc: t(lang, 'download.catalog1.desc'),
+        catalog2Name: t(lang, 'download.catalog2.name'),
+        catalog2Desc: t(lang, 'download.catalog2.desc'),
+        videoTitles: {
+          factoryOverview: t(lang, 'download.videos.factoryOverview'),
+          productionLine: t(lang, 'download.videos.productionLine'),
+          factoryShowcase: t(lang, 'download.videos.factoryShowcase'),
+        },
+        previewVideo: t(lang, 'home.factoryVideo.watchVideo'),
+        closePreview: t(lang, 'download.closePreview'),
+        productResources: t(lang, 'download.productResources'),
+        viewAllProducts: t(lang, 'home.viewAll'),
+        emailTitle: t(lang, 'download.catalog1.name'),
+        emailHint: t(lang, 'contact.replyNotice'),
+        companyOptional: t(lang, 'download.companyOptional'),
+        submitAndDownload: t(lang, 'download.submitAndDownload'),
+        skipAndDownload: t(lang, 'download.skipAndDownload'),
+        submitting: t(lang, 'download.submitting'),
+      }}
+    />
+  </section>
+
+  <CtaBand title={t(lang, 'download.contactForMore')} subtitle={t(lang, 'download.contactCTA')}>
+    <a href={customHref} class="btn-on-ink">{t(lang, 'download.requestCustom')} →</a>
+  </CtaBand>
 </BaseLayout>

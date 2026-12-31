@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,16 +87,102 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			}
 		}
 
+		now := time.Now().UTC()
+		monthKey := func(t time.Time) string { return t.Format("2006-01") }
+		curMonth := monthKey(now)
+		months := make([]string, 0, 6)
+		trendMap := make(map[string]map[string]any, 6)
+		for i := 5; i >= 0; i-- {
+			mk := monthKey(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -i, 0))
+			months = append(months, mk)
+			trendMap[mk] = map[string]any{"month": mk, "products": 0, "contacts": 0, "users": 0}
+		}
+		bump := func(col string, created string) {
+			if len(created) < 7 {
+				return
+			}
+			mk := created[:7]
+			if slot, ok := trendMap[mk]; ok {
+				slot[col] = slot[col].(int) + 1
+			}
+		}
+		prodThisMonth, contactThisMonth, userThisMonth := 0, 0, 0
+		if recs, err := app.FindRecordsByFilter("products", "deleted_at = ''", "-updated", 0, 0); err == nil {
+			for _, r := range recs {
+				c := r.GetString("created")
+				bump("products", c)
+				if strings.HasPrefix(c, curMonth) {
+					prodThisMonth++
+				}
+			}
+		}
+		if recs, err := app.FindRecordsByFilter("contacts", "1 = 1", "-created", 0, 0); err == nil {
+			for _, r := range recs {
+				c := r.GetString("created")
+				bump("contacts", c)
+				if strings.HasPrefix(c, curMonth) {
+					contactThisMonth++
+				}
+			}
+		}
+		if recs, err := app.FindRecordsByFilter("users", "1 = 1", "-created", 0, 0); err == nil {
+			for _, r := range recs {
+				c := r.GetString("created")
+				bump("users", c)
+				if strings.HasPrefix(c, curMonth) {
+					userThisMonth++
+				}
+			}
+		}
+		trends := make([]map[string]any, 0, 6)
+		for _, mk := range months {
+			trends = append(trends, trendMap[mk])
+		}
+
+		recentContacts := []map[string]any{}
+		if recs, err := app.FindRecordsByFilter("contacts", "status = 'NEW' || status = 'PROCESSING'", "-created", 5, 0); err == nil {
+			for _, r := range recs {
+				recentContacts = append(recentContacts, map[string]any{
+					"id":      r.Id,
+					"name":    r.GetString("name"),
+					"email":   r.GetString("email"),
+					"subject": r.GetString("subject"),
+					"status":  r.GetString("status"),
+					"created": r.GetString("created"),
+				})
+			}
+		}
+		recentProducts := []map[string]any{}
+		if recs, err := app.FindRecordsByFilter("products", "deleted_at = ''", "-updated", 5, 0); err == nil {
+			for _, r := range recs {
+				m, _ := i18n.ParseI18n(r.Get("i18n"))
+				recentProducts = append(recentProducts, map[string]any{
+					"id":           r.Id,
+					"company_code": r.GetString("company_code"),
+					"name_zh":      i18n.StringField(m["zh"], "name"),
+					"name_en":      i18n.StringField(m["en"], "name"),
+					"status":       r.GetString("status"),
+					"updated":      r.GetString("updated"),
+				})
+			}
+		}
+
 		return response.OK(e, map[string]any{
-			"products_active":  countRecords(app, "products", "deleted_at = '' && status = 'ACTIVE'"),
-			"products_draft":   countRecords(app, "products", "deleted_at = '' && status = 'DRAFT'"),
-			"products_deleted": countRecords(app, "products", "deleted_at != ''"),
-			"pending_users":    countRecords(app, "users", "enabled = false"),
-			"open_contacts":    countRecords(app, "contacts", "status = 'NEW' || status = 'PROCESSING'"),
-			"cases_published":  countRecords(app, "cases", "deleted_at = '' && status = 'PUBLISHED'"),
-			"news_published":   countRecords(app, "news", "deleted_at = '' && status = 'PUBLISHED'"),
-			"email_pending":    countRecords(app, "email_outbox", "status = 'PENDING'"),
-			"i18n_progress":    langStats,
+			"products_active":     countRecords(app, "products", "deleted_at = '' && status = 'ACTIVE'"),
+			"products_draft":      countRecords(app, "products", "deleted_at = '' && status = 'DRAFT'"),
+			"products_deleted":    countRecords(app, "products", "deleted_at != ''"),
+			"products_this_month": prodThisMonth,
+			"pending_users":       countRecords(app, "users", "enabled = false"),
+			"users_this_month":    userThisMonth,
+			"open_contacts":       countRecords(app, "contacts", "status = 'NEW' || status = 'PROCESSING'"),
+			"contacts_this_month": contactThisMonth,
+			"cases_published":     countRecords(app, "cases", "deleted_at = '' && status = 'PUBLISHED'"),
+			"news_published":      countRecords(app, "news", "deleted_at = '' && status = 'PUBLISHED'"),
+			"email_pending":       countRecords(app, "email_outbox", "status = 'PENDING'"),
+			"i18n_progress":       langStats,
+			"trends":              trends,
+			"recent_contacts":     recentContacts,
+			"recent_products":     recentProducts,
 		})
 	}).BindFunc(requireAdmin)
 
@@ -232,11 +319,56 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		buf.Write([]byte{0xEF, 0xBB, 0xBF})
 		w := csv.NewWriter(&buf)
 
+		qv := e.Request.URL.Query()
 		if kind == "products" {
+			q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+			status := strings.ToUpper(strings.TrimSpace(qv.Get("status")))
+			series := strings.TrimSpace(qv.Get("series"))
+			category := strings.TrimSpace(qv.Get("category"))
+			material := strings.TrimSpace(qv.Get("material"))
+			deletedMode := strings.ToLower(strings.TrimSpace(qv.Get("deleted")))
+			filter := "deleted_at = ''"
+			if deletedMode == "only" {
+				filter = "deleted_at != ''"
+			} else if deletedMode == "all" {
+				filter = "1 = 1"
+			}
 			_ = w.Write([]string{"id", "company_code", "sht_model", "status", "name_en", "name_zh", "subtype", "deleted_at"})
-			recs, _ := app.FindRecordsByFilter("products", "1 = 1", "company_code", 0, 0)
+			recs, _ := app.FindRecordsByFilter("products", filter, "company_code", 0, 0)
 			for _, r := range recs {
+				if status != "" && r.GetString("status") != status {
+					continue
+				}
+				if series != "" && r.GetString("series") != series {
+					continue
+				}
+				if category != "" && r.GetString("category") != category {
+					continue
+				}
+				if material != "" {
+					matched := false
+					for _, mid := range r.GetStringSlice("materials") {
+						if mid == material {
+							matched = true
+							break
+						}
+					}
+					if !matched {
+						continue
+					}
+				}
 				m, _ := i18n.ParseI18n(r.Get("i18n"))
+				if q != "" {
+					hay := strings.ToLower(strings.Join([]string{
+						r.GetString("company_code"),
+						r.GetString("sht_model"),
+						i18n.StringField(m["en"], "name"),
+						i18n.StringField(m["zh"], "name"),
+					}, " "))
+					if !strings.Contains(hay, q) {
+						continue
+					}
+				}
 				_ = w.Write([]string{
 					SafeCSVCell(r.Id),
 					SafeCSVCell(r.GetString("company_code")),
@@ -249,9 +381,20 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 				})
 			}
 		} else {
+			q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+			status := strings.ToUpper(strings.TrimSpace(qv.Get("status")))
 			_ = w.Write([]string{"id", "name", "email", "phone", "company", "subject", "message", "status", "admin_reply", "created"})
 			recs, _ := app.FindRecordsByFilter("contacts", "1 = 1", "-created", 0, 0)
 			for _, r := range recs {
+				if status != "" && r.GetString("status") != status {
+					continue
+				}
+				if q != "" {
+					hay := strings.ToLower(r.GetString("name") + " " + r.GetString("email") + " " + r.GetString("company") + " " + r.GetString("subject"))
+					if !strings.Contains(hay, q) {
+						continue
+					}
+				}
 				_ = w.Write([]string{
 					SafeCSVCell(r.Id),
 					SafeCSVCell(r.GetString("name")),
@@ -280,11 +423,13 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if !translate.AllowedEntityTypes[col] {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Unsupported translation type")
 		}
+		qv := e.Request.URL.Query()
+		q := strings.ToLower(strings.TrimSpace(qv.Get("q")))
 		filter := "1 = 1"
 		if col == "products" || col == "cases" || col == "news" {
 			filter = "deleted_at = ''"
 		}
-		recs, err := app.FindRecordsByFilter(col, filter, "-created", 100, 0)
+		recs, err := app.FindRecordsByFilter(col, filter, "-created", 0, 0)
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		}
@@ -298,6 +443,18 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 					break
 				}
 			}
+			if q != "" {
+				hay := strings.ToLower(strings.Join([]string{
+					label,
+					i18n.StringField(m["en"], "name"),
+					i18n.StringField(m["zh"], "name"),
+					i18n.StringField(m["en"], "title"),
+					i18n.StringField(m["zh"], "title"),
+				}, " "))
+				if !strings.Contains(hay, q) {
+					continue
+				}
+			}
 			items = append(items, map[string]any{
 				"id":    r.Id,
 				"label": label,
@@ -305,7 +462,36 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 				"i18n":  m,
 			})
 		}
-		return response.OK(e, map[string]any{"items": items, "langs": i18n.OrderedLangs})
+		aiEnabled, _, aiModel, _ := translate.LoadConfig(app)
+		total := len(items)
+		if strings.EqualFold(qv.Get("size"), "all") {
+			return response.OK(e, map[string]any{
+				"items":       items,
+				"total":       total,
+				"page":        1,
+				"size":        total,
+				"total_pages": 1,
+				"langs":       i18n.OrderedLangs,
+				"ai_enabled":  aiEnabled,
+				"ai_model":    aiModel,
+			})
+		}
+		page, _ := strconv.Atoi(qv.Get("page"))
+		if page < 1 {
+			page = 1
+		}
+		size, _ := strconv.Atoi(qv.Get("size"))
+		if size < 1 {
+			size = 50
+		}
+		if size > 500 {
+			size = 500
+		}
+		paged := paginateSlice(items, page, size)
+		paged["langs"] = i18n.OrderedLangs
+		paged["ai_enabled"] = aiEnabled
+		paged["ai_model"] = aiModel
+		return response.OK(e, paged)
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/translations/{type}/{id}/generate", func(e *core.RequestEvent) error {

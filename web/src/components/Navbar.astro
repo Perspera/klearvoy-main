@@ -71,7 +71,7 @@ function isActive(key: string): boolean {
       ))}
 
       {quietLinks.length > 0 && (
-        <details class="relative">
+        <details class="relative" data-kv-dropdown>
           <summary class="cursor-pointer list-none font-display text-[13px] font-medium tracking-wider text-white/65 hover:text-white">
             {t(lang, 'nav.more')}
           </summary>
@@ -93,11 +93,15 @@ function isActive(key: string): boolean {
     </nav>
 
     <div class="hidden items-center gap-4 lg:flex">
-      <a href={localeHref(lang, '/contact')} class="btn-on-ink rounded-full px-4 py-2 min-h-10 text-xs">
+      <a
+        href={localeHref(lang, '/contact')}
+        data-kv-guest-cta
+        class="btn-on-ink rounded-full px-4 py-2 min-h-10 text-xs"
+      >
         {t(lang, 'nav.getQuote')}
       </a>
 
-      <details class="relative">
+      <details class="relative" data-kv-dropdown>
         <summary class="flex cursor-pointer list-none items-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-white hover:border-white/60">
           <span>{LANG_LABELS[lang]}</span>
           <span aria-hidden="true" class="text-[10px]">▾</span>
@@ -107,13 +111,15 @@ function isActive(key: string): boolean {
             <a
               href={localeHref(code, subPath)}
               hreflang={code}
-              class={`block rounded-xl px-3 py-2 text-xs transition-colors ${
+              data-kv-lang-link
+              class={`flex items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors ${
                 code === lang
                   ? 'bg-accent text-white font-semibold'
                   : 'text-zinc-300 hover:bg-white/10 hover:text-white'
               }`}
             >
-              {LANG_LABELS[code]}
+              <span>{LANG_LABELS[code]}</span>
+              {code === lang && <span aria-hidden="true">✓</span>}
             </a>
           ))}
         </div>
@@ -122,13 +128,15 @@ function isActive(key: string): boolean {
       <NavAuthIsland
         client:idle
         lang={lang}
+        mode="desktop"
         welcomeLabel={t(lang, 'nav.welcome')}
         logoutLabel={t(lang, 'nav.logout')}
         adminLabel={t(lang, 'nav.admin')}
+        contactLabel={t(lang, 'nav.contact')}
       />
     </div>
 
-    <details class="relative lg:hidden">
+    <details class="relative lg:hidden" data-kv-dropdown>
       <summary
         aria-label={t(lang, 'nav.toggleMenu')}
         class="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-white/20 text-white"
@@ -158,7 +166,7 @@ function isActive(key: string): boolean {
               </a>
             </li>
           ))}
-          <li>
+          <li data-kv-guest-cta>
             <a href={localeHref(lang, '/contact')} class="block rounded-xl px-3 py-2.5 text-sm font-medium text-accent-soft hover:bg-white/10">
               {t(lang, 'nav.getQuote')}
             </a>
@@ -169,6 +177,7 @@ function isActive(key: string): boolean {
             {ORDERED_LANGS.map((code) => (
               <a
                 href={localeHref(code, subPath)}
+                data-kv-lang-link
                 class={`rounded-lg px-2 py-1.5 text-center text-xs ${
                   code === lang ? 'bg-accent text-white font-semibold' : 'bg-white/5 text-zinc-300'
                 }`}
@@ -178,24 +187,54 @@ function isActive(key: string): boolean {
             ))}
           </div>
         </div>
+        <NavAuthIsland
+          client:idle
+          lang={lang}
+          mode="mobile"
+          welcomeLabel={t(lang, 'nav.welcome')}
+          logoutLabel={t(lang, 'nav.logout')}
+          adminLabel={t(lang, 'nav.admin')}
+          contactLabel={t(lang, 'nav.contact')}
+        />
       </div>
     </details>
   </div>
 </header>
 
 <script is:inline>
-  (function () {
-    var nav = document.getElementById('site-navbar');
-    if (!nav || nav.dataset.darkHero !== 'true') return;
-    function sync() {
-      var solid = window.scrollY > 50;
-      nav.classList.toggle('bg-ink', solid);
-      nav.classList.toggle('py-3', solid);
-      nav.classList.toggle('shadow-sm', solid);
-      nav.classList.toggle('bg-transparent', !solid);
-      nav.classList.toggle('py-5', !solid);
+  (() => {
+    const nav = document.getElementById('site-navbar');
+    if (nav && nav.dataset.darkHero === 'true') {
+      const update = () => {
+        if (window.scrollY > 24) {
+          nav.classList.remove('bg-transparent', 'py-5');
+          nav.classList.add('bg-ink/95', 'backdrop-blur', 'py-3', 'shadow-sm');
+        } else {
+          nav.classList.add('bg-transparent', 'py-5');
+          nav.classList.remove('bg-ink/95', 'backdrop-blur', 'py-3', 'shadow-sm');
+        }
+      };
+      update();
+      window.addEventListener('scroll', update, { passive: true });
     }
-    sync();
-    window.addEventListener('scroll', sync, { passive: true });
+    const dropdowns = () => Array.from(document.querySelectorAll('details[data-kv-dropdown]'));
+    document.addEventListener('click', (e) => {
+      for (const d of dropdowns()) {
+        if (d.hasAttribute('open') && !d.contains(e.target)) {
+          d.removeAttribute('open');
+        }
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        for (const d of dropdowns()) d.removeAttribute('open');
+      }
+    });
+    if (window.location.search) {
+      document.querySelectorAll('a[data-kv-lang-link]').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        if (!href.includes('?')) a.setAttribute('href', href + window.location.search);
+      });
+    }
   })();
 </script>

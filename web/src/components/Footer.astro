@@ -1,5 +1,6 @@
 ---
 import { localeHref, t, type Lang } from '../i18n';
+import { fetchDictionaries } from '../lib/api';
 
 interface Props {
   lang: Lang;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 const { lang, casesPublished = true, newsPublished = true } = Astro.props;
+const dicts = await fetchDictionaries(lang);
 
 const quickLinks = [
   { label: t(lang, 'nav.about'), href: localeHref(lang, '/about'), quiet: false },
@@ -21,12 +23,19 @@ const quickLinks = [
 const prominentLinks = quickLinks.filter((l) => !l.quiet);
 const quietLinks = quickLinks.filter((l) => l.quiet);
 
-const categoryLinks = [
+const seriesLinks = (dicts.series || []).slice(0, 6).map((s) => ({
+  label: s.name || s.slug,
+  href: localeHref(lang, `/series/${s.slug}`),
+}));
+
+const fallbackCategoryLinks = [
   { label: t(lang, 'productCategories.handle.title'), href: `${localeHref(lang, '/products')}?category=HANDLE` },
   { label: t(lang, 'productCategories.hinge.title'), href: `${localeHref(lang, '/products')}?category=HINGE` },
   { label: t(lang, 'productCategories.slide.title'), href: `${localeHref(lang, '/products')}?category=SLIDE` },
   { label: t(lang, 'productCategories.wardrobe.title'), href: `${localeHref(lang, '/products')}?category=CLOSET_STORAGE` },
 ];
+
+const productLinks = seriesLinks.length > 0 ? seriesLinks : fallbackCategoryLinks;
 
 const addressLines = t(lang, 'contact.address')
   .split(/<br\s*\/?>/i)
@@ -52,25 +61,31 @@ const addressLines = t(lang, 'contact.address')
             aria-label="Email"
             class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
           >
-            @
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
+            </svg>
           </a>
           <a
             href="https://wa.me/8619878599413"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="WhatsApp"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-white transition-colors hover:bg-accent"
+            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
           >
-            WA
+            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a10 10 0 00-8.6 15.1L2 22l5.1-1.3A10 10 0 1012 2zm5.5 14.1c-.2.6-1.3 1.2-1.9 1.2-.5 0-1.1.1-3.3-.8-2.7-1.1-4.4-3.9-4.5-4.1-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4.2.5.7 1.7.8 1.8.1.1.1.3 0 .5-.1.2-.2.3-.3.5-.1.1-.3.3-.4.4-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1.9 2 1.2 2.3 1.3.3.1.4.1.6-.1.2-.2.7-.8.9-1.1.2-.3.4-.2.6-.1.2.1 1.6.7 1.9.9.3.1.4.2.5.3.1.2.1.7-.1 1.3z" />
+            </svg>
           </a>
           <a
             href="https://www.linkedin.com/company/klearvoy"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="LinkedIn"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-white transition-colors hover:bg-accent"
+            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
           >
-            in
+            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.9 8.5H3.6V20h3.3V8.5zM5.2 3.5a1.9 1.9 0 100 3.8 1.9 1.9 0 000-3.8zM20.4 13.4c0-3.1-1.7-5-4.3-5-1.9 0-2.8 1-3.3 1.8V8.5H9.6V20h3.3v-6.1c0-1.6.9-2.6 2.2-2.6 1.2 0 2 .9 2 2.6V20h3.3v-6.6z" />
+            </svg>
           </a>
         </div>
       </div>
@@ -106,7 +121,7 @@ const addressLines = t(lang, 'contact.address')
           {t(lang, 'nav.products')}
         </h2>
         <ul class="space-y-2.5">
-          {categoryLinks.map((link) => (
+          {productLinks.map((link) => (
             <li>
               <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
                 {link.label}
@@ -121,13 +136,27 @@ const addressLines = t(lang, 'contact.address')
           {t(lang, 'footer.contactInfo').toUpperCase()}
         </h2>
         <ul class="space-y-3 text-body-sm text-zinc-400">
-          <li>
-            {addressLines.map((line) => (
-              <span class="block">{line}</span>
-            ))}
+          <li class="flex items-start gap-2.5">
+            <svg class="mt-0.5 h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+            <span>
+              {addressLines.map((line) => (
+                <span class="block">{line}</span>
+              ))}
+            </span>
           </li>
-          <li class="text-white">+86 198 7859 9413</li>
-          <li>
+          <li class="flex items-center gap-2.5 text-white">
+            <svg class="h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h2.2a1 1 0 011 .75l.9 3.6a1 1 0 01-.3 1L7.2 9.9a15 15 0 006.9 6.9l1.55-1.6a1 1 0 011-.3l3.6.9a1 1 0 01.75 1V19a2 2 0 01-2 2h-1C9.8 21 3 14.2 3 6V5z" />
+            </svg>
+            <a href="tel:+8619878599413" class="hover:text-accent-soft">+86 198 7859 9413</a>
+          </li>
+          <li class="flex items-center gap-2.5">
+            <svg class="h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
+            </svg>
             <a href="mailto:info@klearvoy.com" class="hover:text-accent-soft">
               info@klearvoy.com
             </a>
@@ -136,19 +165,14 @@ const addressLines = t(lang, 'contact.address')
       </div>
     </div>
 
-    <div class="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row">
+    <div class="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row md:pe-16">
       <p class="text-caption text-zinc-500">{t(lang, 'footer.copyright')}</p>
-      <div class="flex items-center gap-6">
-        <a href={localeHref(lang, '/download')} class="text-caption text-zinc-400 hover:text-accent-soft">
-          {t(lang, 'footer.downloads')}
-        </a>
-        <a href={localeHref(lang, '/contact')} class="text-caption text-zinc-400 hover:text-accent-soft">
-          {t(lang, 'footer.contact')}
-        </a>
-        <a href={localeHref(lang, '/privacy')} class="text-caption text-zinc-400 hover:text-accent-soft">
-          {t(lang, 'footer.privacyPolicy')}
-        </a>
-      </div>
+      <a
+        href={localeHref(lang, '/privacy')}
+        class="text-caption text-zinc-500 underline-offset-4 hover:text-accent-soft hover:underline"
+      >
+        {t(lang, 'footer.privacyPolicy')}
+      </a>
     </div>
   </div>
 </footer>

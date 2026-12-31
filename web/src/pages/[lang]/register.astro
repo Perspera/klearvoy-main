@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import RegisterFormIsland from '../../components/islands/RegisterFormIsland';
-import { getLangStaticPaths, t, type Lang } from '../../i18n';
+import { getLangStaticPaths, LANG_LABELS, ORDERED_LANGS, localeHref, t, type Lang } from '../../i18n';
 
 export function getStaticPaths() {
   return getLangStaticPaths();
@@ -10,33 +10,103 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Lang;
 ---
 
-<BaseLayout lang={lang} title={`${t(lang, 'auth.registerTitle')} | Klearvoy`} subPath="/register">
-  <section class="mx-auto max-w-2xl px-6 py-16 lg:px-8">
-    <div class="mb-8 text-center">
-      <h1 class="text-h2 text-ink">{t(lang, 'auth.registerTitle')}</h1>
-      <p class="mt-2 text-body-sm text-slate">{t(lang, 'auth.registerDescription')}</p>
+<BaseLayout
+  lang={lang}
+  title={`${t(lang, 'auth.registerTitle')} | Klearvoy`}
+  description={t(lang, 'auth.registerDescription')}
+  subPath="/register"
+  noindex={true}
+  standaloneAuth={true}
+>
+  <div class="grid min-h-dvh lg:grid-cols-2">
+    <aside class="hidden flex-col justify-between bg-ink p-12 text-white lg:flex">
+      <a href={localeHref(lang, '/')} class="font-display text-lg font-bold uppercase tracking-[0.08em]">KLEARVOY</a>
+      <div class="max-w-md space-y-6">
+        <span aria-hidden="true" class="block h-[3px] w-9 rounded-full bg-accent"></span>
+        <h2 class="text-h2 text-white">{t(lang, 'auth.registerSubtitle')}</h2>
+        <ul class="space-y-3 text-sm text-zinc-300">
+          <li>✓ {t(lang, 'auth.benefit1')}</li>
+          <li>✓ {t(lang, 'auth.benefit2')}</li>
+          <li>✓ {t(lang, 'auth.benefit3')}</li>
+        </ul>
+      </div>
+      <div class="text-xs text-zinc-400">
+        {t(lang, 'auth.trustYears')} · {t(lang, 'auth.trustCountries')}
+      </div>
+    </aside>
+
+    <div class="flex flex-col bg-surface p-6 sm:p-10">
+      <div class="flex items-center justify-between">
+        <a href={localeHref(lang, '/')} class="text-sm font-medium text-slate hover:text-ink">← {t(lang, 'nav.home')}</a>
+        <details class="relative">
+          <summary class="cursor-pointer list-none rounded-full border border-border bg-white px-3 py-1.5 text-xs font-medium text-ink">
+            {LANG_LABELS[lang]} ▾
+          </summary>
+          <div class="absolute end-0 top-full z-20 mt-2 min-w-36 rounded-xl border border-border bg-white p-1.5 shadow-lg">
+            {ORDERED_LANGS.map((code) => (
+              <a href={localeHref(code, '/register')} class={`block rounded-lg px-3 py-1.5 text-xs ${code === lang ? 'bg-accent text-white' : 'text-ink hover:bg-surface'}`}>
+                {LANG_LABELS[code]}
+              </a>
+            ))}
+          </div>
+        </details>
+      </div>
+
+      <div class="mx-auto my-auto w-full max-w-xl rounded-2xl border border-border bg-white p-8 shadow-sm">
+        <h1 class="text-h2 text-ink">{t(lang, 'auth.registerTitle')}</h1>
+        <p class="mt-2 mb-6 text-body-sm text-slate">{t(lang, 'auth.registerDescription')}</p>
+        <RegisterFormIsland
+          client:load
+          lang={lang}
+          labels={{
+            email: t(lang, 'auth.email'),
+            password: t(lang, 'auth.password'),
+            confirmPassword: t(lang, 'auth.confirmPassword'),
+            showPassword: t(lang, 'auth.showPassword'),
+            hidePassword: t(lang, 'auth.hidePassword'),
+            name: t(lang, 'auth.name'),
+            phone: t(lang, 'auth.phone'),
+            company: t(lang, 'auth.company'),
+            country: t(lang, 'auth.country'),
+            position: t(lang, 'auth.position'),
+            source: t(lang, 'auth.sourceChannel'),
+            positions: [
+              t(lang, 'auth.positions.buyer'),
+              t(lang, 'auth.positions.procurement'),
+              t(lang, 'auth.positions.designer'),
+              t(lang, 'auth.positions.distributor'),
+              t(lang, 'auth.positions.other'),
+            ],
+            sources: [
+              { value: 'cantonfair', label: t(lang, 'auth.sources.cantonfair') },
+              { value: 'google', label: t(lang, 'auth.sources.google') },
+              { value: 'referral', label: t(lang, 'auth.sources.referral') },
+              { value: 'social', label: t(lang, 'auth.sources.social') },
+              { value: 'exhibition', label: t(lang, 'auth.sources.exhibition') },
+              { value: 'other', label: t(lang, 'auth.sources.other') },
+            ],
+            submit: t(lang, 'auth.registerButton'),
+            submitting: t(lang, 'auth.registering'),
+            privacyNotice: t(lang, 'auth.privacyNotice'),
+            privacyLink: t(lang, 'footer.privacyPolicy'),
+            successPending: t(lang, 'auth.approvalTitle'),
+            successReady: t(lang, 'auth.readyTitle'),
+            approvalNotice: t(lang, 'auth.approvalNotice'),
+            readyNotice: t(lang, 'auth.readyNotice'),
+            loginCta: t(lang, 'auth.loginButton'),
+            passwordHint: t(lang, 'auth.passwordHint'),
+            passwordMismatch: t(lang, 'auth.passwordMismatch'),
+            passwordTooLong: t(lang, 'auth.passwordTooLong'),
+            errorFallback: t(lang, 'auth.loginFailed'),
+          }}
+        />
+        <p class="mt-6 text-center text-sm text-slate">
+          {t(lang, 'auth.haveAccount')}{' '}
+          <a href={localeHref(lang, '/login')} class="font-semibold text-accent-deep hover:underline">
+            {t(lang, 'auth.loginNow')}
+          </a>
+        </p>
+      </div>
     </div>
-    <RegisterFormIsland
-      client:load
-      lang={lang}
-      labels={{
-        name: t(lang, 'auth.name'),
-        email: t(lang, 'auth.email'),
-        password: t(lang, 'auth.password'),
-        passwordHint: t(lang, 'auth.passwordHint'),
-        phone: t(lang, 'auth.phone'),
-        company: t(lang, 'auth.company'),
-        country: t(lang, 'auth.country'),
-        submit: t(lang, 'auth.registerButton'),
-        submitting: t(lang, 'auth.registering'),
-        failed: t(lang, 'auth.registerFailed'),
-        haveAccount: t(lang, 'auth.haveAccount'),
-        loginNow: t(lang, 'auth.loginNow'),
-        approvalTitle: t(lang, 'auth.approvalTitle'),
-        approvalMessage: t(lang, 'auth.approvalMessage'),
-        readyTitle: t(lang, 'auth.readyTitle'),
-        readyMessage: t(lang, 'auth.readyMessage'),
-      }}
-    />
-  </section>
+  </div>
 </BaseLayout>

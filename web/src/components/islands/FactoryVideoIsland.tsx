@@ -151,6 +151,7 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
             aria-valuemin={0}
             aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)}
             aria-valuenow={Math.round(currentTime)}
+            aria-valuetext={`${fmt(currentTime)} / ${fmt(duration)}`}
             class="h-1.5 flex-1 cursor-pointer rounded-full bg-white/10"
             onClick={(e) => {
               const el = videoRef.current;
@@ -159,8 +160,10 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
               seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') seekTo(currentTime + 5);
-              if (e.key === 'ArrowLeft') seekTo(currentTime - 5);
+              if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + 5); }
+              else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - 5); }
+              else if (e.key === 'Home') { e.preventDefault(); seekTo(0); }
+              else if (e.key === 'End') { e.preventDefault(); seekTo(duration); }
             }}
           >
             <div class="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />

@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import Navbar from '../components/Navbar.astro';
 import Footer from '../components/Footer.astro';
-import { isRtl, type Lang } from '../i18n';
+import BackToTopIsland from '../components/islands/BackToTopIsland';
+import CookieConsentIsland from '../components/islands/CookieConsentIsland';
+import { isRtl, localeHref, t, type Lang } from '../i18n';
 import { fetchPublishedSections } from '../lib/api';
 import { buildAlternates, buildCanonical, organizationJsonLd, SITE_URL } from '../lib/seo';
 
@@ -13,6 +15,8 @@ interface Props {
   subPath?: string;
   darkHero?: boolean;
   ogImage?: string;
+  noindex?: boolean;
+  standaloneAuth?: boolean;
   jsonLd?: Record<string, unknown>[];
 }
 
@@ -23,14 +27,31 @@ const {
   subPath = '/',
   darkHero = false,
   ogImage = '/assets/images/og/klearvoy-og.jpg',
+  noindex = false,
+  standaloneAuth = false,
   jsonLd = [],
 } = Astro.props;
 
-const { casesPublished, newsPublished } = await fetchPublishedSections();
+const { casesPublished, newsPublished } = standaloneAuth
+  ? { casesPublished: false, newsPublished: false }
+  : await fetchPublishedSections();
 const canonical = buildCanonical(lang, subPath);
 const alternates = buildAlternates(`/${lang}${subPath}`);
 const ogImageUrl = ogImage.startsWith('http') ? ogImage : `${SITE_URL.replace(/\/$/, '')}${ogImage}`;
-const allJsonLd = [organizationJsonLd(), ...jsonLd];
+const siteOrigin = SITE_URL.replace(/\/$/, '');
+const websiteJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'Klearvoy Hardware',
+  url: `${siteOrigin}/${lang}/`,
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: `${siteOrigin}/${lang}/products/?search={search_term_string}`,
+    'query-input': 'required name=search_term_string',
+  },
+};
+const allJsonLd = [organizationJsonLd(), websiteJsonLd, ...jsonLd];
+const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') : '';
 ---
 
 <!doctype html>
@@ -39,6 +60,7 @@ const allJsonLd = [organizationJsonLd(), ...jsonLd];
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#F3F6F8" />
+    {noindex && <meta name="robots" content="noindex,nofollow" />}
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/favicon.ico" />
@@ -66,17 +88,35 @@ const allJsonLd = [organizationJsonLd(), ...jsonLd];
     ))}
   </head>
   <body class="min-h-screen flex flex-col bg-surface text-ink">
-    <a href="#main-content" class="skip-link">Skip to content</a>
-    <Navbar
-      lang={lang}
-      subPath={subPath}
-      darkHero={darkHero}
-      casesPublished={casesPublished}
-      newsPublished={newsPublished}
-    />
-    <main id="main-content" class={`flex-1 ${darkHero ? '' : 'pt-20'}`}>
+    <a href="#main-content" class="skip-link">{t(lang, 'a11y.skipToContent')}</a>
+    {!standaloneAuth && (
+      <Navbar
+        lang={lang}
+        subPath={subPath}
+        darkHero={darkHero}
+        casesPublished={casesPublished}
+        newsPublished={newsPublished}
+      />
+    )}
+    <main id="main-content" class={`flex-1 ${darkHero || standaloneAuth ? '' : 'pt-20'}`}>
       <slot />
     </main>
-    <Footer lang={lang} casesPublished={casesPublished} newsPublished={newsPublished} />
+    {!standaloneAuth && (
+      <>
+        <Footer lang={lang} casesPublished={casesPublished} newsPublished={newsPublished} />
+        <BackToTopIsland client:idle label={t(lang, 'a11y.backToTop')} isRtl={isRtl(lang)} />
+        <CookieConsentIsland
+          client:idle
+          privacyHref={localeHref(lang, '/privacy')}
+          gaId={gaId}
+          labels={{
+            message: t(lang, 'cookieConsent.message'),
+            privacy: t(lang, 'cookieConsent.learnMore'),
+            accept: t(lang, 'cookieConsent.accept'),
+            decline: t(lang, 'cookieConsent.decline'),
+          }}
+        />
+      </>
+    )}
   </body>
 </html>

@@ -1,0 +1,37 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import ArticleDetailIsland from '../../../components/islands/ArticleDetailIsland';
+import { getLangStaticPaths, t, type Lang } from '../../../i18n';
+
+export function getStaticPaths() {
+  return getLangStaticPaths();
+}
+
+const lang = Astro.params.lang as Lang;
+---
+
+<BaseLayout lang={lang} title={`${t(lang, 'cases.title')} | Klearvoy`} description={t(lang, 'cases.subtitle')} subPath="/cases" noindex={true}>
+  <ArticleDetailIsland
+    client:load
+    kind="cases"
+    lang={lang}
+    initialItem={null}
+    liveFallback={true}
+    labels={{
+      back: t(lang, 'nav.cases'),
+      inquire: t(lang, 'cases.inquireSimilar'),
+      relatedTitle: t(lang, 'products.relatedProducts'),
+      notFound: t(lang, 'notFound.title'),
+      inquireSubject: t(lang, 'contact.subjects.inquiry'),
+      inquireMessage: t(lang, 'cases.inquireMessage'),
+      categoryMap: {
+        office: t(lang, 'cases.sectors.office'),
+        hotel: t(lang, 'cases.sectors.hotel'),
+        hospital: t(lang, 'cases.sectors.hospital'),
+        education: t(lang, 'cases.sectors.education'),
+        residential: t(lang, 'cases.sectors.residential'),
+        retail: t(lang, 'cases.sectors.retail'),
+      },
+    }}
+  />
+</BaseLayout>

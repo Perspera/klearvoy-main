@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -145,11 +146,11 @@ func buildProductImages(rec *core.Record) []map[string]any {
 }
 
 func buildSingleImage(rec *core.Record) string {
-	if legacy := strings.TrimSpace(rec.GetString("legacy_image")); legacy != "" {
-		return legacy
-	}
 	if filename := strings.TrimSpace(rec.GetString("image")); filename != "" {
 		return fmt.Sprintf("/api/files/%s/%s/%s", rec.Collection().Id, rec.Id, filename)
+	}
+	if legacy := strings.TrimSpace(rec.GetString("legacy_image")); legacy != "" {
+		return legacy
 	}
 	return ""
 }
@@ -197,6 +198,51 @@ func dictMatches(rec *core.Record, id string, param string) bool {
 		return false
 	}
 	return id == param || strings.EqualFold(rec.GetString("code"), param)
+}
+
+func parseMultiParam(qv url.Values, keys ...string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, k := range keys {
+		for _, raw := range qv[k] {
+			for _, part := range strings.Split(raw, ",") {
+				v := strings.TrimSpace(part)
+				if v == "" {
+					continue
+				}
+				lk := strings.ToLower(v)
+				if !seen[lk] {
+					seen[lk] = true
+					out = append(out, v)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func anyDictMatches(rec *core.Record, id string, targets []string) bool {
+	if len(targets) == 0 {
+		return true
+	}
+	for _, t := range targets {
+		if dictMatches(rec, id, t) {
+			return true
+		}
+	}
+	return false
+}
+
+func anySliceDictMatches(dictByID map[string]*core.Record, ids []string, targets []string) bool {
+	if len(targets) == 0 {
+		return true
+	}
+	for _, id := range ids {
+		if anyDictMatches(dictByID[id], id, targets) {
+			return true
+		}
+	}
+	return false
 }
 
 func seriesMatches(rec *core.Record, id string, param string) bool {
@@ -391,10 +437,14 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		seriesParam := strings.TrimSpace(qv.Get("series"))
 		categoryParam := strings.TrimSpace(qv.Get("category"))
 		styleParam := strings.TrimSpace(qv.Get("style"))
-		materialParam := strings.TrimSpace(qv.Get("material"))
-		finishParam := strings.TrimSpace(qv.Get("finish"))
-		installParam := strings.TrimSpace(qv.Get("install_method"))
-		keyword := strings.ToLower(strings.TrimSpace(qv.Get("q")))
+		materialParams := parseMultiParam(qv, "material")
+		finishParams := parseMultiParam(qv, "finish")
+		installParams := parseMultiParam(qv, "install_method", "install")
+		keyword := strings.TrimSpace(qv.Get("q"))
+		if keyword == "" {
+			keyword = strings.TrimSpace(qv.Get("search"))
+		}
+		keyword = strings.ToLower(keyword)
 		if utf8.RuneCountInString(keyword) > 200 {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Search query max length is 200")
 		}
@@ -471,32 +521,14 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			if !dictMatches(dictByID[rec.GetString("style")], rec.GetString("style"), styleParam) {
 				continue
 			}
-			if !dictMatches(dictByID[rec.GetString("install_method")], rec.GetString("install_method"), installParam) {
+			if !anyDictMatches(dictByID[rec.GetString("install_method")], rec.GetString("install_method"), installParams) {
 				continue
 			}
-			if materialParam != "" {
-				found := false
-				for _, mid := range rec.GetStringSlice("materials") {
-					if dictMatches(dictByID[mid], mid, materialParam) {
-						found = true
-						break
-					}
-				}
-				if !found {
-					continue
-				}
+			if !anySliceDictMatches(dictByID, rec.GetStringSlice("materials"), materialParams) {
+				continue
 			}
-			if finishParam != "" {
-				found := false
-				for _, fid := range rec.GetStringSlice("finishes") {
-					if dictMatches(dictByID[fid], fid, finishParam) {
-						found = true
-						break
-					}
-				}
-				if !found {
-					continue
-				}
+			if !anySliceDictMatches(dictByID, rec.GetStringSlice("finishes"), finishParams) {
+				continue
 			}
 
 			var variants []map[string]any

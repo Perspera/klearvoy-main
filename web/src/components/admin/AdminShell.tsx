@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import type { AdminUser } from './adminApi';
+import { adminFetch, CONTACT_STATUS_LABELS, type AdminUser } from './adminApi';
 
 export type AdminTab =
   | 'dashboard'
@@ -14,6 +14,16 @@ export type AdminTab =
   | 'dict'
   | 'logs'
   | 'settings';
+
+export interface NavFilter {
+  status?: string;
+  deleted?: string;
+  pending?: boolean;
+  editId?: string;
+  openCreate?: boolean;
+  openContactId?: string;
+  ts?: number;
+}
 
 export const MENU_GROUPS: { label: string; items: { id: AdminTab; label: string; badge?: boolean; icon: string }[] }[] = [
   {
@@ -44,9 +54,17 @@ export const MENU_GROUPS: { label: string; items: { id: AdminTab; label: string;
   },
 ];
 
+interface CmdItem {
+  key: string;
+  label: string;
+  sub: string;
+  icon: string;
+  run: () => void;
+}
+
 interface Props {
   active: AdminTab;
-  onSelect: (tab: AdminTab) => void;
+  onSelect: (tab: AdminTab, filter?: NavFilter) => void;
   user: AdminUser;
   pendingContacts: number;
   onLogout: () => void;
@@ -64,13 +82,29 @@ export default function AdminShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [cmdIndex, setCmdIndex] = useState(0);
+  const [remoteProducts, setRemoteProducts] = useState<any[]>([]);
+  const [remoteContacts, setRemoteContacts] = useState<any[]>([]);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const searchTimer = useRef<number | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdOpen((v) => !v);
+        setCmdIndex(0);
+        return;
+      }
+      if (e.key === '/' && !cmdOpen && !confirmLogout) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          const inp = document.querySelector<HTMLInputElement>('[data-admin-search]');
+          if (inp) {
+            e.preventDefault();
+            inp.focus();
+          }
+        }
       }
       if (e.key === 'Escape') {
         setCmdOpen(false);
@@ -80,12 +114,80 @@ export default function AdminShell({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [cmdOpen, confirmLogout]);
 
-  const allItems = MENU_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it, group: g.label })));
-  const filteredCmd = allItems.filter((it) =>
-    `${it.group} ${it.label} ${it.id}`.toLowerCase().includes(cmdQuery.trim().toLowerCase()),
-  );
+  useEffect(() => {
+    if (!cmdOpen) {
+      setRemoteProducts([]);
+      setRemoteContacts([]);
+      return;
+    }
+    const q = cmdQuery.trim();
+    if (!q) {
+      setRemoteProducts([]);
+      setRemoteContacts([]);
+      return;
+    }
+    if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(() => {
+      const qs = encodeURIComponent(q);
+      Promise.all([
+        adminFetch(`/api/klearvoy/admin/products?q=${qs}&size=5`).catch(() => ({ items: [] })),
+        adminFetch(`/api/klearvoy/admin/contacts?q=${qs}&size=5`).catch(() => ({ items: [] })),
+      ]).then(([pRes, cRes]) => {
+        setRemoteProducts(pRes.items || []);
+        setRemoteContacts(cRes.items || []);
+        setCmdIndex(0);
+      });
+    }, 220);
+    return () => {
+      if (searchTimer.current) window.clearTimeout(searchTimer.current);
+    };
+  }, [cmdOpen, cmdQuery]);
+
+  const qLower = cmdQuery.trim().toLowerCase();
+  const cmdItems: CmdItem[] = [
+    ...MENU_GROUPS.flatMap((g) =>
+      g.items
+        .filter((it) => !qLower || `${g.label} ${it.label} ${it.id}`.toLowerCase().includes(qLower))
+        .map((it) => ({
+          key: `tab-${it.id}`,
+          label: it.label,
+          sub: g.label,
+          icon: it.icon,
+          run: () => onSelect(it.id),
+        })),
+    ),
+    ...remoteProducts.map((p) => ({
+      key: `prod-${p.id}`,
+      label: `${p.company_code} · ${p.i18n?.zh?.name || p.i18n?.en?.name || ''}`,
+      sub: '产品',
+      icon: '◫',
+      run: () => onSelect('products', { editId: p.id }),
+    })),
+    ...remoteContacts.map((c) => ({
+      key: `cnt-${c.id}`,
+      label: `${c.name} · ${c.subject || c.email}`,
+      sub: `询盘 · ${CONTACT_STATUS_LABELS[c.status] || c.status}`,
+      icon: '✉',
+      run: () => onSelect('contacts', { openContactId: c.id }),
+    })),
+  ];
+
+  const handleCmdKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setCmdIndex((i) => (cmdItems.length ? (i + 1) % cmdItems.length : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setCmdIndex((i) => (cmdItems.length ? (i - 1 + cmdItems.length) % cmdItems.length : 0));
+    } else if (e.key === 'Enter' && cmdItems[cmdIndex]) {
+      e.preventDefault();
+      cmdItems[cmdIndex]!.run();
+      setCmdOpen(false);
+      setCmdQuery('');
+    }
+  };
 
   const sidebarContent = (
     <aside class="admin-sidebar">
@@ -99,7 +201,7 @@ export default function AdminShell({
 
       <button type="button" class="admin-side-search" onClick={() => setCmdOpen(true)}>
         <span>⌕</span>
-        <span class="label">快速查找</span>
+        <span class="label">搜索模块 / 产品 / 询盘</span>
         <span class="admin-kbd">⌘K</span>
       </button>
 
@@ -180,27 +282,36 @@ export default function AdminShell({
               <input
                 autoFocus
                 value={cmdQuery}
-                onInput={(e) => setCmdQuery((e.target as HTMLInputElement).value)}
-                placeholder="输入模块名称跳转（如 产品 / 翻译 / 设置）..."
+                onKeyDown={handleCmdKey as any}
+                onInput={(e) => {
+                  setCmdQuery((e.target as HTMLInputElement).value);
+                  setCmdIndex(0);
+                }}
+                placeholder="输入模块、产品编码/名称、询盘姓名或邮箱..."
               />
               <span class="admin-kbd">关闭</span>
             </div>
             <div class="admin-cmd-results">
-              {filteredCmd.map((item) => (
+              {cmdItems.map((item, idx) => (
                 <button
-                  key={item.id}
+                  key={item.key}
                   type="button"
                   class="admin-cmd-item"
+                  style={idx === cmdIndex ? 'background:var(--accent-soft);color:var(--accent-deep)' : undefined}
+                  onMouseEnter={() => setCmdIndex(idx)}
                   onClick={() => {
-                    onSelect(item.id);
+                    item.run();
                     setCmdOpen(false);
                     setCmdQuery('');
                   }}
                 >
                   <span>{item.icon} {item.label}</span>
-                  <span style="font-size:11px;color:var(--muted)">{item.group}</span>
+                  <span style="font-size:11px;color:var(--muted)">{item.sub}</span>
                 </button>
               ))}
+              {cmdItems.length === 0 && (
+                <div style="padding:20px;text-align:center;color:var(--muted);font-size:13px">未找到匹配结果</div>
+              )}
             </div>
           </div>
         </div>
