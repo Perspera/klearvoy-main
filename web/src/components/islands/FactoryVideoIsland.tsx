@@ -6,7 +6,9 @@ interface VideoLabels {
   pauseVideo: string;
   title: string;
   browserFallback: string;
+  badge?: string;
   titles: Record<string, string>;
+  descriptions?: Record<string, string>;
 }
 
 interface Props {
@@ -28,10 +30,11 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [progress, setProgress] = useState(0);
-  const [frame, setFrame] = useState({ w: 9, h: 16 });
 
   const item = FACTORY_VIDEOS[active] ?? FACTORY_VIDEOS[0]!;
   const captionLang = lang === 'zh' || lang === 'en' ? lang : null;
+  const currentTitle = labels.titles[item.key] || item.key;
+  const currentDesc = labels.descriptions?.[item.key] || '';
 
   useEffect(() => {
     videoRef.current?.load();
@@ -41,8 +44,8 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
     setActive(idx);
     setPlaying(false);
     setCurrentTime(0);
+    setDuration(0);
     setProgress(0);
-    setFrame({ w: 9, h: 16 });
   }
 
   function togglePlay() {
@@ -67,135 +70,115 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
   }
 
   return (
-    <div>
-      <div
-        class="mx-auto"
-        style={{ width: `min(100%, calc(min(70svh, 34rem) * ${frame.w} / ${frame.h}))` }}
-      >
-        <div
-          class="relative overflow-hidden rounded-2xl bg-zinc-950"
-          style={{ aspectRatio: `${frame.w} / ${frame.h}` }}
+    <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+      <div class="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#161617] lg:col-span-8">
+        <video
+          ref={videoRef}
+          src={resolveVideoUrl(item.src.split('/').pop() || `${item.captions}.mp4`)}
+          aria-label={currentTitle || labels.title}
+          class="block h-[320px] w-full bg-black object-contain md:h-[420px]"
+          poster="/assets/images/company/production-equipment-reference.png"
+          preload="metadata"
+          playsInline
+          onClick={togglePlay}
+          onTimeUpdate={() => {
+            const el = videoRef.current;
+            if (!el) return;
+            setCurrentTime(el.currentTime);
+            setProgress((el.currentTime / (el.duration || 1)) * 100);
+          }}
+          onLoadedMetadata={() => {
+            const el = videoRef.current;
+            if (!el) return;
+            setDuration(el.duration);
+          }}
+          onEnded={() => setPlaying(false)}
         >
-          <video
-            ref={videoRef}
-            src={resolveVideoUrl(item.src.split('/').pop() || `${item.captions}.mp4`)}
-            aria-label={labels.title}
-            class="h-full w-full object-contain"
-            poster="/assets/images/company/production-equipment-reference.png"
-            preload="metadata"
-            playsInline
-            onTimeUpdate={() => {
-              const el = videoRef.current;
-              if (!el) return;
-              setCurrentTime(el.currentTime);
-              setProgress((el.currentTime / (el.duration || 1)) * 100);
-            }}
-            onLoadedMetadata={() => {
-              const el = videoRef.current;
-              if (!el) return;
-              setDuration(el.duration);
-              if (el.videoWidth > 0 && el.videoHeight > 0) {
-                setFrame({ w: el.videoWidth, h: el.videoHeight });
-              }
-            }}
-            onEnded={() => setPlaying(false)}
-          >
-            {captionLang && (
-              <track
-                key={`${active}-${captionLang}`}
-                kind="captions"
-                src={`/assets/videos/captions/${item.captions}.${captionLang}.vtt`}
-                srclang={captionLang}
-                label={captionLang === 'zh' ? '中文' : 'English'}
-                default
-              />
-            )}
-            {labels.browserFallback}
-          </video>
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={playing ? labels.pauseVideo : labels.watchVideo}
-            class="absolute inset-0 flex cursor-pointer items-center justify-center bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
-          >
-            {!playing && (
-              <span class="flex h-16 w-16 items-center justify-center rounded-full bg-white/90 text-ink shadow-xl">
-                <svg class="h-6 w-6 ms-0.5" fill="currentColor" viewBox="0 0 20 20">
-                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
-                </svg>
-              </span>
-            )}
-          </button>
-        </div>
+          {captionLang && (
+            <track
+              key={`${active}-${captionLang}`}
+              kind="captions"
+              src={`/assets/videos/captions/${item.captions}.${captionLang}.vtt`}
+              srclang={captionLang}
+              label={captionLang === 'zh' ? '中文' : 'English'}
+              default
+            />
+          )}
+          {labels.browserFallback}
+        </video>
 
-        <div class="mt-4 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label={playing ? labels.pauseVideo : labels.watchVideo}
-            class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
-          >
-            <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-              {playing ? (
-                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
-              ) : (
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
-              )}
-            </svg>
-          </button>
-          <span class="w-10 shrink-0 text-end font-mono text-xs text-white/60">{fmt(currentTime)}</span>
-          <div
-            role="slider"
-            tabIndex={0}
-            aria-label={labels.title}
-            aria-valuemin={0}
-            aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)}
-            aria-valuenow={Math.round(currentTime)}
-            aria-valuetext={`${fmt(currentTime)} / ${fmt(duration)}`}
-            class="h-1.5 flex-1 cursor-pointer rounded-full bg-white/10"
-            onClick={(e) => {
-              const el = videoRef.current;
-              if (!el) return;
-              const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-              seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + 5); }
-              else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - 5); }
-              else if (e.key === 'Home') { e.preventDefault(); seekTo(0); }
-              else if (e.key === 'End') { e.preventDefault(); seekTo(duration); }
-            }}
-          >
-            <div class="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-6">
+          <div class="pointer-events-auto mb-3 flex items-center justify-between gap-4">
+            <div class="min-w-0">
+              <p class="truncate text-base font-semibold text-white">{currentTitle}</p>
+              {currentDesc && <p class="truncate text-[13px] text-white/70">{currentDesc}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={togglePlay}
+              class="shrink-0 cursor-pointer rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-white/90"
+            >
+              {playing ? labels.pauseVideo : labels.watchVideo}
+            </button>
           </div>
-          <span class="w-10 shrink-0 font-mono text-xs text-white/60">{fmt(duration)}</span>
+          <div class="pointer-events-auto flex items-center gap-3">
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label={labels.title}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(Number.isFinite(duration) ? duration : 0)}
+              aria-valuenow={Math.round(currentTime)}
+              aria-valuetext={`${fmt(currentTime)} / ${fmt(duration)}`}
+              class="h-1.5 flex-1 cursor-pointer overflow-hidden rounded-full bg-white/25"
+              onClick={(e) => {
+                const el = videoRef.current;
+                if (!el) return;
+                const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                seekTo(((e.clientX - rect.left) / rect.width) * el.duration);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + 5); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - 5); }
+                else if (e.key === 'Home') { e.preventDefault(); seekTo(0); }
+                else if (e.key === 'End') { e.preventDefault(); seekTo(duration); }
+              }}
+            >
+              <div class="h-full rounded-full bg-[#88BBAE] transition-all" style={{ width: `${progress}%` }} />
+            </div>
+            <span class="shrink-0 font-mono text-[11px] text-white/75">
+              {duration > 0 ? `${fmt(currentTime)} / ${fmt(duration)}` : fmt(currentTime)}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div class="mt-6 flex flex-wrap justify-center gap-3">
-        {FACTORY_VIDEOS.map((v, i) => (
-          <button
-            key={v.key}
-            type="button"
-            onClick={() => switchVideo(i)}
-            class={`flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-sm transition-colors ${
-              active === i
-                ? 'border border-white/25 bg-white/10 text-white'
-                : 'border border-transparent text-white/70 hover:bg-white/5'
-            }`}
-          >
-            <span
-              class={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                active === i ? 'bg-white text-zinc-900' : 'bg-white/10 text-white/70'
+      <div class="flex flex-col gap-3 lg:col-span-4">
+        {FACTORY_VIDEOS.map((v, idx) => {
+          const isCurrent = active === idx;
+          const vTitle = labels.titles[v.key] || v.key;
+          const vDesc = labels.descriptions?.[v.key] || '';
+          return (
+            <button
+              key={v.key}
+              type="button"
+              onClick={() => switchVideo(idx)}
+              class={`flex-1 cursor-pointer rounded-[18px] border p-5 text-start transition-colors ${
+                isCurrent
+                  ? 'border-white/30 bg-[#1D1D1F]'
+                  : 'border-white/10 bg-[#111113] hover:border-white/20'
               }`}
             >
-              <svg class="h-3 w-3 ms-0.5" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
-              </svg>
-            </span>
-            <span class="font-medium">{labels.titles[v.key] || v.key}</span>
-          </button>
-        ))}
+              <div class="mb-1 flex items-center justify-between text-xs text-muted">
+                <span>
+                  0{idx + 1} · {labels.badge || 'Video'}
+                </span>
+              </div>
+              <div class="text-[15px] font-semibold text-white">{vTitle}</div>
+              {vDesc && <div class="mt-1 text-[13px] leading-snug text-[#A1A1A6]">{vDesc}</div>}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

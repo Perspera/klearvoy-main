@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
 import { resolveImageUrl } from '../../lib/media';
+import {
+  emitToast,
+  formatMm,
+  getCompareItems,
+  getSpecBag,
+  getUnit,
+  productToWorkspaceItem,
+  setUnit,
+  subscribeWorkspace,
+  toggleCompareItem,
+  toggleSpecBag,
+  type LengthUnit,
+} from '../../lib/workspaceStore';
 import { localeHref, type Lang } from '../../i18n';
+import type { WorkspaceLabels } from '../../i18n/workspace';
 
 interface Labels {
   zoomIn: string;
@@ -37,17 +51,38 @@ interface Props {
   lang: Lang;
   product: ProductSummary | null;
   liveFallback?: boolean;
+  workspace: WorkspaceLabels;
   labels: Labels;
 }
 
-export default function ProductDetailIsland({ lang, product: initialProduct, liveFallback = false, labels }: Props) {
+export default function ProductDetailIsland({
+  lang,
+  product: initialProduct,
+  liveFallback = false,
+  workspace,
+  labels,
+}: Props) {
   const [product, setProduct] = useState<ProductSummary | null>(initialProduct);
   const [loading, setLoading] = useState(liveFallback && !initialProduct);
   const [notFound, setNotFound] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedVariant, setSelectedVariant] = useState(0);
+  const [selectedFinish, setSelectedFinish] = useState(0);
+  const [bagIds, setBagIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [unit, setUnitState] = useState<LengthUnit>('mm');
   const zoomBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const syncWs = () => {
+      setBagIds(getSpecBag().map((x) => x.id));
+      setCompareIds(getCompareItems().map((x) => x.id));
+      setUnitState(getUnit());
+    };
+    syncWs();
+    return subscribeWorkspace(syncWs);
+  }, []);
 
   useEffect(() => {
     let targetId = initialProduct?.id || '';
@@ -60,7 +95,6 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
       setLoading(false);
       return;
     }
-    // Always fetch latest product data so /admin/ edits reflect immediately without rebuild
     fetch(`/api/klearvoy/public/products/${encodeURIComponent(targetId)}?lang=${encodeURIComponent(lang)}`)
       .then(async (r) => {
         if (r.status === 404) {
@@ -128,17 +162,31 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
   }
 
   const variants = product.variants ?? [];
+  const finishes = product.finishes ?? [];
   const currentImg = images[activeImage] ?? images[0];
   const currentVariant = variants[selectedVariant] ?? null;
+  const currentFinish = finishes[selectedFinish] ?? null;
+  const inBag = bagIds.includes(product.id);
+  const inCmp = compareIds.includes(product.id);
 
   const variantLabel = (v: (typeof variants)[number]) =>
     (v.size_text || '').trim() || (v.install_method_code || '').trim() || labels.variantDefault;
 
+  const extraNote = [
+    currentFinish ? `${workspace.selectedFinish}: ${currentFinish.name}` : '',
+    currentVariant ? `${labels.variantsTitle}: ${variantLabel(currentVariant)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const baseCustomizeMsg = labels.customizeMessage
+    .replace('{{name}}', product.name)
+    .replace('{{code}}', product.company_code);
+  const fullCustomizeMsg = extraNote ? `${baseCustomizeMsg}\n${extraNote}` : baseCustomizeMsg;
+
   const customizeHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encodeURIComponent(
     labels.customSubject,
-  )}&message=${encodeURIComponent(
-    labels.customizeMessage.replace('{{name}}', product.name).replace('{{code}}', product.company_code),
-  )}`;
+  )}&message=${encodeURIComponent(fullCustomizeMsg)}`;
 
   const seriesInquiryHref = product.series?.slug
     ? `${localeHref(lang, '/contact')}?type=project&subject=${encodeURIComponent(
@@ -148,31 +196,59 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
       )}`
     : '';
 
-  const specRows: { label: string; value: string }[] = [];
+  const specRows: { label: string; value: string; mono?: boolean }[] = [];
   if (product.category?.name) specRows.push({ label: labels.category, value: product.category.name });
   if (product.series?.name) specRows.push({ label: labels.series, value: product.series.name });
   if (product.style?.name) specRows.push({ label: labels.style, value: product.style.name });
   if (product.materials?.length) specRows.push({ label: labels.material, value: product.materials.map((m) => m.name).join(', ') });
-  if (product.finishes?.length) specRows.push({ label: labels.finish, value: product.finishes.map((f) => f.name).join(', ') });
+  if (finishes.length) specRows.push({ label: labels.finish, value: finishes.map((f) => f.name).join(', ') });
   if (product.install_method?.name) specRows.push({ label: labels.install, value: product.install_method.name });
   if (product.subtype) specRows.push({ label: labels.subtype, value: product.subtype });
 
+  const dimText = currentVariant
+    ? [
+        currentVariant.length_mm ? `L ${formatMm(currentVariant.length_mm, unit)}` : '',
+        currentVariant.width_mm ? `W ${formatMm(currentVariant.width_mm, unit)}` : '',
+        currentVariant.height_mm ? `H ${formatMm(currentVariant.height_mm, unit)}` : '',
+        currentVariant.thickness_mm ? `T ${formatMm(currentVariant.thickness_mm, unit)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' × ')
+    : '';
+  if (dimText) specRows.push({ label: workspace.specDimensions, value: dimText, mono: true });
+
+  function onToggleBag() {
+    if (!product) return;
+    const item = productToWorkspaceItem(product);
+    if (currentFinish) item.finish = currentFinish.name;
+    const res = toggleSpecBag(item);
+    emitToast(res.added ? workspace.bagToastAdded : workspace.bagToastRemoved);
+  }
+
+  function onToggleCompare() {
+    if (!product) return;
+    const res = toggleCompareItem(productToWorkspaceItem(product));
+    if (res.status === 'limit') emitToast(workspace.compareLimitToast);
+    else if (res.status === 'added') emitToast(workspace.compareToastAdded);
+    else emitToast(workspace.compareToastRemoved);
+  }
+
   return (
     <>
-      <div class="grid grid-cols-1 items-start gap-10 pb-24 lg:pb-16 lg:grid-cols-[1.1fr_0.9fr]">
+      <div class="grid grid-cols-1 items-start gap-12 pb-28 lg:pb-16 lg:grid-cols-12">
         {/* Sticky gallery */}
-        <div class="lg:sticky lg:top-24 lg:self-start">
-          <div class="relative mb-4 aspect-[4/3] overflow-hidden rounded-2xl border border-[var(--border-soft)] bg-surface">
+        <div class="lg:col-span-7 lg:sticky lg:top-20 lg:self-start">
+          <div class="relative mb-4 aspect-[4/3] overflow-hidden rounded-[24px] border border-black/[0.06] bg-surface">
             {hasImages && currentImg ? (
               <>
-                <img src={currentImg.url} alt={currentImg.alt} class="h-full w-full object-contain p-4" />
+                <img src={currentImg.url} alt={currentImg.alt} class="h-full w-full object-contain p-5" />
                 <button
                   ref={zoomBtnRef}
                   type="button"
                   onClick={() => setLightboxOpen(true)}
                   aria-label={labels.zoomIn}
                   title={labels.zoomIn}
-                  class="absolute end-3 top-3 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-sm hover:bg-white hover:text-ink"
+                  class="absolute end-3 top-3 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-sm hover:bg-white hover:text-ink"
                 >
                   <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="11" cy="11" r="7" />
@@ -192,7 +268,7 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
                   type="button"
                   onClick={() => setActiveImage((i) => (i === 0 ? images.length - 1 : i - 1))}
                   aria-label={labels.prevImage}
-                  class="absolute start-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
+                  class="absolute start-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
                   ‹
                 </button>
@@ -200,7 +276,7 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
                   type="button"
                   onClick={() => setActiveImage((i) => (i + 1) % images.length)}
                   aria-label={labels.nextImage}
-                  class="absolute end-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
+                  class="absolute end-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
                   ›
                 </button>
@@ -219,7 +295,7 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
                   type="button"
                   onClick={() => setActiveImage(idx)}
                   aria-label={`${labels.prevImage} ${idx + 1}`}
-                  class={`h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 bg-surface p-1 transition-colors ${
+                  class={`h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 bg-surface p-1 transition-colors ${
                     idx === activeImage ? 'border-accent' : 'border-transparent opacity-70 hover:opacity-100'
                   }`}
                 >
@@ -230,29 +306,85 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
           )}
         </div>
 
-        {/* Details & Variants */}
-        <div class="min-w-0">
-          {product.series?.name && (
-            <a
-              href={localeHref(lang, `/series/${encodeURIComponent(product.series.slug)}`)}
-              class="mb-2 inline-block rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-deep hover:bg-accent hover:text-white"
-            >
-              {product.series.name}
-            </a>
-          )}
-          <h1 class="text-h2 font-bold text-ink md:text-h2-lg">{product.name}</h1>
-          <p class="mt-2 font-mono text-sm text-muted">
-            {labels.code}: {product.company_code}
-            {product.sht_model && product.sht_model !== product.company_code ? ` · ${product.sht_model}` : ''}
-          </p>
+        {/* Details, Interactive Finish Chips, Variants & Unit Toggle */}
+        <div class="min-w-0 lg:col-span-5">
+          <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate">
+            <span class="font-mono">{product.company_code}</span>
+            {product.sht_model && product.sht_model !== product.company_code && (
+              <>
+                <span>·</span>
+                <span class="font-mono">{product.sht_model}</span>
+              </>
+            )}
+            {product.series?.name && (
+              <>
+                <span>·</span>
+                <a
+                  href={localeHref(lang, `/series/${encodeURIComponent(product.series.slug)}`)}
+                  class="font-medium text-accent-deep hover:underline"
+                >
+                  {product.series.name}
+                </a>
+              </>
+            )}
+          </div>
+
+          <h1 class="text-[32px] font-semibold tracking-[-0.025em] text-ink">{product.name}</h1>
 
           {product.description && (
-            <p class="mt-5 text-body-sm leading-relaxed text-slate md:text-body">{product.description}</p>
+            <p class="mt-3 text-[15px] leading-relaxed text-slate">{product.description}</p>
           )}
 
+          {/* Interactive Finish Selector */}
+          {finishes.length > 0 && (
+            <div class="mt-7">
+              <div class="mb-2.5 text-[13px] font-medium text-ink">
+                {workspace.selectedFinish}: <span class="text-slate">{currentFinish?.name}</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                {finishes.map((f, idx) => (
+                  <button
+                    key={f.id || f.code || idx}
+                    type="button"
+                    aria-pressed={idx === selectedFinish}
+                    onClick={() => setSelectedFinish(idx)}
+                    class={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      idx === selectedFinish
+                        ? 'border-ink bg-ink text-white'
+                        : 'border-black/15 bg-white text-ink hover:border-black/40'
+                    }`}
+                  >
+                    {f.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Variants + mm/in toggle */}
           {variants.length > 0 && (
-            <div class="mt-6 rounded-2xl border border-[var(--border-soft)] bg-surface p-4">
-              <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-ink">{labels.variantsTitle}</h2>
+            <div class="mt-6">
+              <div class="mb-2.5 flex items-center justify-between gap-2">
+                <span class="text-[13px] font-medium text-ink">{labels.variantsTitle}</span>
+                <div class="kv-segment" role="group" aria-label={workspace.specDimensions}>
+                  <button
+                    type="button"
+                    aria-pressed={unit === 'mm'}
+                    class={`!px-2.5 !py-0.5 !text-[11px] ${unit === 'mm' ? 'active' : ''}`}
+                    onClick={() => setUnit('mm')}
+                  >
+                    {workspace.unitMm}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={unit === 'in'}
+                    class={`!px-2.5 !py-0.5 !text-[11px] ${unit === 'in' ? 'active' : ''}`}
+                    onClick={() => setUnit('in')}
+                  >
+                    {workspace.unitIn}
+                  </button>
+                </div>
+              </div>
               <div class="flex flex-wrap gap-2">
                 {variants.map((v, idx) => (
                   <button
@@ -260,60 +392,64 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
                     type="button"
                     onClick={() => setSelectedVariant(idx)}
                     aria-pressed={idx === selectedVariant}
-                    class={`min-h-9 cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    class={`cursor-pointer rounded-xl border px-3.5 py-2 text-[13px] transition-colors ${
                       idx === selectedVariant
-                        ? 'border-accent bg-accent text-white'
-                        : 'border-border bg-white text-ink hover:border-accent'
+                        ? 'border-ink bg-ink text-white'
+                        : 'border-black/15 text-ink hover:border-black/35'
                     }`}
                   >
                     {variantLabel(v)}
                   </button>
                 ))}
               </div>
-              {currentVariant && (currentVariant.length_mm || currentVariant.width_mm || currentVariant.height_mm || currentVariant.thickness_mm) && (
-                <p class="mt-3 font-mono text-xs text-muted">
-                  {[
-                    currentVariant.length_mm ? `L ${currentVariant.length_mm}mm` : '',
-                    currentVariant.width_mm ? `W ${currentVariant.width_mm}mm` : '',
-                    currentVariant.height_mm ? `H ${currentVariant.height_mm}mm` : '',
-                    currentVariant.thickness_mm ? `T ${currentVariant.thickness_mm}mm` : '',
-                  ].filter(Boolean).join(' × ')}
-                </p>
-              )}
             </div>
           )}
 
-          <div class="mt-6 flex flex-wrap gap-3">
-            <a href={localeHref(lang, '/contact')} class="btn-primary rounded-full px-6">
-              {labels.getQuote}
-            </a>
-            <a href={customizeHref} class="btn-secondary rounded-full px-6">
-              {labels.customize}
-            </a>
-            {seriesInquiryHref && (
-              <a href={seriesInquiryHref} class="btn-secondary rounded-full px-6">
-                {labels.inquireSeries}
-              </a>
-            )}
-          </div>
-
+          {/* Specs Card */}
           {specRows.length > 0 && (
-            <div class="mt-8 overflow-hidden rounded-2xl border border-[var(--border-soft)]">
-              <div class="border-b border-[var(--border-soft)] bg-surface px-5 py-3 text-xs font-semibold uppercase tracking-wider text-ink">
-                {labels.specsTitle}
-              </div>
-              <dl class="divide-y divide-[var(--border-soft)]">
+            <div class="mt-7 rounded-[18px] bg-surface p-5">
+              <h2 class="mb-3 text-xs font-semibold uppercase tracking-wider text-slate">{labels.specsTitle}</h2>
+              <dl class="space-y-2.5 text-[13px]">
                 {specRows.map((row) => (
-                  <div key={row.label} class="grid grid-cols-[130px_1fr] gap-4 px-5 py-3 text-sm">
-                    <dt class="font-medium text-muted">{row.label}</dt>
-                    <dd class="text-ink">{row.value}</dd>
+                  <div key={row.label} class="flex items-start justify-between gap-4">
+                    <dt class="shrink-0 text-slate">{row.label}</dt>
+                    <dd class={`text-end font-medium text-ink ${row.mono ? 'font-mono text-xs' : ''}`}>{row.value}</dd>
                   </div>
                 ))}
               </dl>
             </div>
           )}
 
-          <div class="mt-6 rounded-2xl border border-accent/25 bg-accent-soft/40 p-5">
+          {/* Primary Actions */}
+          <div class="mt-7 flex flex-wrap gap-2.5">
+            <a href={customizeHref} class="btn-primary flex-1">
+              {labels.getQuote} / {labels.customize}
+            </a>
+            <button
+              type="button"
+              onClick={onToggleBag}
+              class={inBag ? 'btn-accent' : 'btn-outline'}
+            >
+              {inBag ? workspace.inBag : workspace.addToBag}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleCompare}
+              class={`btn-outline ${inCmp ? '!border-accent !bg-accent-soft !text-accent-deep' : ''}`}
+            >
+              {inCmp ? workspace.compared : workspace.compare}
+            </button>
+          </div>
+
+          {seriesInquiryHref && (
+            <div class="mt-3">
+              <a href={seriesInquiryHref} class="btn-link text-xs">
+                {labels.inquireSeries} ›
+              </a>
+            </div>
+          )}
+
+          <div class="mt-6 rounded-[18px] border border-accent/25 bg-accent-soft/50 p-5">
             <h3 class="text-sm font-semibold text-accent-deep">{labels.customizationAvailable}</h3>
             <p class="mt-1.5 text-xs leading-relaxed text-slate">{labels.customizationDescription}</p>
             <a href={localeHref(lang, '/download')} class="mt-3 inline-block text-xs font-semibold text-accent-deep hover:underline">
@@ -324,13 +460,13 @@ export default function ProductDetailIsland({ lang, product: initialProduct, liv
       </div>
 
       {/* Sticky mobile bottom CTA bar */}
-      <div class="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-border bg-white/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
-        <a href={localeHref(lang, '/contact')} class="btn-primary flex-1 min-h-11 rounded-full text-xs">
+      <div class="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t border-black/10 bg-white/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
+        <a href={customizeHref} class="btn-primary flex-1 min-h-10 text-xs">
           {labels.getQuote}
         </a>
-        <a href={customizeHref} class="btn-secondary flex-1 min-h-11 rounded-full text-xs">
-          {labels.customize}
-        </a>
+        <button type="button" onClick={onToggleBag} class={inBag ? 'btn-accent min-h-10 text-xs' : 'btn-outline min-h-10 text-xs'}>
+          {inBag ? workspace.inBag : workspace.addToBag}
+        </button>
       </div>
 
       {/* Accessible Lightbox with Prev/Next & counter */}

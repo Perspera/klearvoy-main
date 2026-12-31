@@ -3,6 +3,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ProductCatalogIsland from '../../../components/islands/ProductCatalogIsland';
 import CtaBand from '../../../components/CtaBand.astro';
 import { getLangStaticPaths, localeHref, t, type Lang } from '../../../i18n';
+import { workspaceLabels } from '../../../i18n/workspace';
 import { fetchDictionaries, fetchProducts } from '../../../lib/api';
 
 export function getStaticPaths() {
@@ -10,9 +11,10 @@ export function getStaticPaths() {
 }
 
 const lang = Astro.params.lang as Lang;
+const ws = workspaceLabels(lang);
 const [dicts, productsRes] = await Promise.all([
   fetchDictionaries(lang),
-  fetchProducts({ lang, page: 1, size: 12, sort: 'newest' }),
+  fetchProducts({ lang, page: 1, size: 12, sort: 'newest', include_variants: 'true' }),
 ]);
 ---
 
@@ -24,19 +26,19 @@ const [dicts, productsRes] = await Promise.all([
   darkHero={true}
 >
   <div class="min-h-dvh bg-white">
-    <section class="relative flex min-h-[min(340px,62svh)] items-center overflow-hidden bg-ink pt-20">
+    <section class="relative flex min-h-[280px] items-center overflow-hidden bg-ink">
       <div class="absolute inset-0">
         <img
           src="/assets/images/products/engineering-solution-scene.png"
           alt=""
           class="h-full w-full object-cover opacity-50"
         />
-        <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/60 to-ink/25"></div>
+        <div class="absolute inset-0 bg-gradient-to-r from-ink via-ink/70 to-ink/30 rtl:bg-gradient-to-l"></div>
       </div>
-      <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8">
+      <div class="relative z-10 mx-auto w-full max-w-[1200px] px-6 py-14">
         <span aria-hidden="true" class="mb-5 block h-[3px] w-9 rounded-full bg-accent"></span>
         <h1 class="text-h1 text-white">{t(lang, 'products.title')}</h1>
-        <p class="mt-4 max-w-2xl text-body-sm text-white/80 md:text-body">
+        <p class="mt-3 max-w-2xl text-body-sm text-white/80 md:text-body">
           {t(lang, 'products.metaDescription')}
         </p>
       </div>
@@ -48,6 +50,7 @@ const [dicts, productsRes] = await Promise.all([
       initialProducts={productsRes.items}
       initialTotal={productsRes.total}
       initialDictionaries={dicts}
+      workspace={ws}
       labels={{
         allProducts: t(lang, 'products.allProducts'),
         moreFilters: t(lang, 'products.moreFilters'),
@@ -57,6 +60,7 @@ const [dicts, productsRes] = await Promise.all([
         material: t(lang, 'products.material'),
         finish: t(lang, 'products.finish'),
         installMethod: t(lang, 'productDetail.installation'),
+        code: t(lang, 'productDetail.code'),
         searchPlaceholder: t(lang, 'products.searchPlaceholder'),
         searchSubmit: t(lang, 'products.searchSubmit'),
         searchTooLong: t(lang, 'products.searchTooLong'),
@@ -87,8 +91,12 @@ const [dicts, productsRes] = await Promise.all([
       }}
     />
 
-    <CtaBand title={t(lang, 'home.contactCTA.title')} subtitle={t(lang, 'home.contactCTA.subtitle')}>
-      <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'home.contactCTA.button')} →</a>
+    <CtaBand
+      eyebrow={t(lang, 'nav.contact')}
+      title={t(lang, 'home.contactCTA.title')}
+      subtitle={t(lang, 'home.contactCTA.subtitle')}
+    >
+      <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'home.contactCTA.button')}</a>
       <a href={localeHref(lang, '/download')} class="btn-ghost-dark">{t(lang, 'home.downloadCatalog')}</a>
     </CtaBand>
   </div>

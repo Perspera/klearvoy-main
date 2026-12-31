@@ -1,5 +1,6 @@
 ---
 import { LANG_LABELS, ORDERED_LANGS, localeHref, t, type Lang } from '../i18n';
+import { workspaceLabels } from '../i18n/workspace';
 import NavAuthIsland from './islands/NavAuthIsland';
 
 interface Props {
@@ -13,10 +14,11 @@ interface Props {
 const {
   lang,
   subPath = '/',
-  darkHero = false,
   casesPublished = true,
   newsPublished = true,
 } = Astro.props;
+
+const ws = workspaceLabels(lang);
 
 const allLinks = [
   { href: localeHref(lang, '/'), label: t(lang, 'nav.home'), key: '/', quiet: false },
@@ -36,52 +38,40 @@ function isActive(key: string): boolean {
 }
 ---
 
-<header
-  id="site-navbar"
-  data-dark-hero={darkHero ? 'true' : 'false'}
-  class={`fixed inset-x-0 top-0 z-50 transition-[padding,background-color,box-shadow] duration-200 ${
-    darkHero ? 'bg-transparent py-5' : 'bg-ink py-3 shadow-sm'
-  }`}
->
-  <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-6 lg:px-8">
+<header id="site-navbar" class="kv-nav">
+  <div class="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-6">
     <a
       href={localeHref(lang, '/')}
-      class="font-display text-lg font-bold uppercase tracking-[0.08em] text-white transition-colors hover:text-accent-soft"
+      class="shrink-0 font-display text-[15px] font-semibold uppercase tracking-[0.08em] text-ink transition-opacity hover:opacity-75"
     >
       KLEARVOY
     </a>
 
-    <nav aria-label={t(lang, 'a11y.mainNav')} class="hidden items-center gap-6 lg:flex">
+    <nav aria-label={t(lang, 'a11y.mainNav')} class="hidden items-center gap-7 lg:flex">
       {primaryLinks.map((link) => (
         <a
           href={link.href}
           aria-current={isActive(link.key) ? 'page' : undefined}
-          class={`group relative font-display text-[13px] font-medium tracking-wider transition-colors ${
-            isActive(link.key) ? 'text-white' : 'text-white/80 hover:text-white'
+          class={`text-[13px] transition-colors ${
+            isActive(link.key) ? 'font-semibold text-ink' : 'text-slate hover:text-ink'
           }`}
         >
           {link.label}
-          <span
-            aria-hidden="true"
-            class={`absolute -bottom-1 start-0 h-0.5 bg-accent transition-all duration-300 ${
-              isActive(link.key) ? 'w-full' : 'w-0 group-hover:w-full'
-            }`}
-          ></span>
         </a>
       ))}
 
       {quietLinks.length > 0 && (
         <details class="relative" data-kv-dropdown>
-          <summary class="cursor-pointer list-none font-display text-[13px] font-medium tracking-wider text-white/65 hover:text-white">
+          <summary class="cursor-pointer list-none text-[13px] text-slate transition-colors hover:text-ink">
             {t(lang, 'nav.more')}
           </summary>
-          <div class="absolute end-0 top-full z-10 mt-3 min-w-40 rounded-2xl border border-white/10 bg-ink p-2 shadow-xl">
+          <div class="absolute end-0 top-full z-20 mt-2.5 min-w-40 rounded-2xl border border-black/10 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl">
             {quietLinks.map((link) => (
               <a
                 href={link.href}
                 aria-current={isActive(link.key) ? 'page' : undefined}
-                class={`block rounded-xl px-3 py-2 text-sm ${
-                  isActive(link.key) ? 'bg-white/10 text-white' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                class={`block rounded-xl px-3 py-2 text-[13px] ${
+                  isActive(link.key) ? 'bg-surface font-semibold text-ink' : 'text-slate hover:bg-surface hover:text-ink'
                 }`}
               >
                 {link.label}
@@ -92,38 +82,46 @@ function isActive(key: string): boolean {
       )}
     </nav>
 
-    <div class="hidden items-center gap-4 lg:flex">
-      <a
-        href={localeHref(lang, '/contact')}
-        data-kv-guest-cta
-        class="btn-on-ink rounded-full px-4 py-2 min-h-10 text-xs"
+    <div class="hidden items-center gap-2.5 lg:flex">
+      <button
+        type="button"
+        data-kv-open-search
+        title={`${ws.searchBtn} (⌘K)`}
+        class="flex cursor-pointer items-center gap-1.5 rounded-full border border-black/10 px-2.5 py-1 text-xs text-slate transition-colors hover:border-black/25 hover:text-ink"
       >
-        {t(lang, 'nav.getQuote')}
-      </a>
+        <span>{ws.searchBtn}</span>
+        <span class="font-mono text-[10px] opacity-60">⌘K</span>
+      </button>
 
       <details class="relative" data-kv-dropdown>
-        <summary class="flex cursor-pointer list-none items-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-medium text-white hover:border-white/60">
+        <summary class="flex cursor-pointer list-none items-center gap-1 rounded-full px-2.5 py-1 text-xs text-slate transition-colors hover:bg-black/[0.04] hover:text-ink">
           <span>{LANG_LABELS[lang]}</span>
           <span aria-hidden="true" class="text-[10px]">▾</span>
         </summary>
-        <div class="absolute end-0 top-full mt-2 min-w-40 rounded-2xl border border-white/10 bg-ink p-2 shadow-xl">
+        <div class="absolute end-0 top-full z-20 mt-2.5 w-40 rounded-2xl border border-black/10 bg-white/95 py-1.5 shadow-xl backdrop-blur-xl">
           {ORDERED_LANGS.map((code) => (
             <a
               href={localeHref(code, subPath)}
               hreflang={code}
               data-kv-lang-link
-              class={`flex items-center justify-between rounded-xl px-3 py-2 text-xs transition-colors ${
-                code === lang
-                  ? 'bg-accent text-white font-semibold'
-                  : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+              class={`flex items-center justify-between px-3.5 py-1.5 text-xs transition-colors hover:bg-surface ${
+                code === lang ? 'font-semibold text-accent-deep' : 'text-ink'
               }`}
             >
               <span>{LANG_LABELS[code]}</span>
-              {code === lang && <span aria-hidden="true">✓</span>}
+              <span class="font-mono text-[10px] uppercase text-muted">{code}</span>
             </a>
           ))}
         </div>
       </details>
+
+      <a
+        href={localeHref(lang, '/contact')}
+        data-kv-guest-cta
+        class="inline-flex items-center rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-ink-soft"
+      >
+        {t(lang, 'nav.getQuote')}
+      </a>
 
       <NavAuthIsland
         client:idle
@@ -136,93 +134,101 @@ function isActive(key: string): boolean {
       />
     </div>
 
-    <details class="relative lg:hidden" data-kv-dropdown>
-      <summary
-        aria-label={t(lang, 'nav.toggleMenu')}
-        class="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-white/20 text-white"
+    <div class="flex items-center gap-2 lg:hidden">
+      <button
+        type="button"
+        data-kv-open-search
+        aria-label={ws.searchBtn}
+        class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-black/10 text-ink"
       >
-        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
         </svg>
-      </summary>
-      <div class="absolute end-0 top-full mt-3 w-72 rounded-2xl border border-white/10 bg-ink p-4 shadow-2xl">
-        <ul class="space-y-1">
-          {primaryLinks.map((link) => (
-            <li>
-              <a
-                href={link.href}
-                class={`block rounded-xl px-3 py-2.5 text-sm font-medium ${
-                  isActive(link.key) ? 'bg-accent/25 text-white' : 'text-zinc-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {link.label}
-              </a>
-            </li>
-          ))}
-          {quietLinks.map((link) => (
-            <li>
-              <a href={link.href} class="block rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/10 hover:text-white">
-                {link.label}
-              </a>
-            </li>
-          ))}
-          <li data-kv-guest-cta>
-            <a href={localeHref(lang, '/contact')} class="block rounded-xl px-3 py-2.5 text-sm font-medium text-accent-soft hover:bg-white/10">
-              {t(lang, 'nav.getQuote')}
-            </a>
-          </li>
-        </ul>
-        <div class="mt-4 border-t border-white/10 pt-3">
-          <div class="grid grid-cols-2 gap-1.5">
-            {ORDERED_LANGS.map((code) => (
-              <a
-                href={localeHref(code, subPath)}
-                data-kv-lang-link
-                class={`rounded-lg px-2 py-1.5 text-center text-xs ${
-                  code === lang ? 'bg-accent text-white font-semibold' : 'bg-white/5 text-zinc-300'
-                }`}
-              >
-                {LANG_LABELS[code]}
-              </a>
+      </button>
+
+      <details class="relative" data-kv-dropdown>
+        <summary
+          aria-label={t(lang, 'nav.toggleMenu')}
+          class="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-full border border-black/15 text-ink"
+        >
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </summary>
+        <div class="absolute end-0 top-full z-30 mt-2.5 w-72 rounded-2xl border border-black/10 bg-white/95 p-4 shadow-2xl backdrop-blur-xl">
+          <ul class="space-y-1">
+            {primaryLinks.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  class={`block rounded-xl px-3 py-2 text-sm font-medium ${
+                    isActive(link.key) ? 'bg-surface text-ink font-semibold' : 'text-slate hover:bg-surface hover:text-ink'
+                  }`}
+                >
+                  {link.label}
+                </a>
+              </li>
             ))}
+            {quietLinks.map((link) => (
+              <li>
+                <a href={link.href} class="block rounded-xl px-3 py-2 text-xs text-muted hover:bg-surface hover:text-ink">
+                  {link.label}
+                </a>
+              </li>
+            ))}
+            <li data-kv-guest-cta class="pt-1">
+              <a
+                href={localeHref(lang, '/contact')}
+                class="block rounded-full bg-ink px-3 py-2 text-center text-xs font-medium text-white hover:bg-ink-soft"
+              >
+                {t(lang, 'nav.getQuote')}
+              </a>
+            </li>
+          </ul>
+          <div class="mt-4 border-t border-black/[0.08] pt-3">
+            <div class="grid grid-cols-2 gap-1.5">
+              {ORDERED_LANGS.map((code) => (
+                <a
+                  href={localeHref(code, subPath)}
+                  data-kv-lang-link
+                  class={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
+                    code === lang ? 'bg-accent-soft font-semibold text-accent-deep' : 'bg-surface text-ink'
+                  }`}
+                >
+                  <span class="truncate">{LANG_LABELS[code]}</span>
+                  <span class="font-mono text-[9px] uppercase text-muted">{code}</span>
+                </a>
+              ))}
+            </div>
           </div>
+          <NavAuthIsland
+            client:idle
+            lang={lang}
+            mode="mobile"
+            welcomeLabel={t(lang, 'nav.welcome')}
+            logoutLabel={t(lang, 'nav.logout')}
+            adminLabel={t(lang, 'nav.admin')}
+            contactLabel={t(lang, 'nav.contact')}
+          />
         </div>
-        <NavAuthIsland
-          client:idle
-          lang={lang}
-          mode="mobile"
-          welcomeLabel={t(lang, 'nav.welcome')}
-          logoutLabel={t(lang, 'nav.logout')}
-          adminLabel={t(lang, 'nav.admin')}
-          contactLabel={t(lang, 'nav.contact')}
-        />
-      </div>
-    </details>
+      </details>
+    </div>
   </div>
 </header>
 
 <script is:inline>
   (() => {
-    const nav = document.getElementById('site-navbar');
-    if (nav && nav.dataset.darkHero === 'true') {
-      const update = () => {
-        if (window.scrollY > 24) {
-          nav.classList.remove('bg-transparent', 'py-5');
-          nav.classList.add('bg-ink/95', 'backdrop-blur', 'py-3', 'shadow-sm');
-        } else {
-          nav.classList.add('bg-transparent', 'py-5');
-          nav.classList.remove('bg-ink/95', 'backdrop-blur', 'py-3', 'shadow-sm');
-        }
-      };
-      update();
-      window.addEventListener('scroll', update, { passive: true });
-    }
     const dropdowns = () => Array.from(document.querySelectorAll('details[data-kv-dropdown]'));
     document.addEventListener('click', (e) => {
       for (const d of dropdowns()) {
         if (d.hasAttribute('open') && !d.contains(e.target)) {
           d.removeAttribute('open');
         }
+      }
+      const searchBtn = e.target && e.target.closest ? e.target.closest('[data-kv-open-search]') : null;
+      if (searchBtn) {
+        window.dispatchEvent(new CustomEvent('kv:open-search'));
       }
     });
     document.addEventListener('keydown', (e) => {

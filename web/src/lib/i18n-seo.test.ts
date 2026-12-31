@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ORDERED_LANGS, RTL_LANGS, DEFAULT_LANG, isRtl, localeHref, stripLangPrefix, t } from '../i18n';
 import { buildAlternates, buildCanonical } from './seo';
 import { FALLBACK_PRODUCT_IMAGE, pickCoverImage, resolveImageUrl } from './media';
+import { workspaceLabels } from '../i18n/workspace';
+import { formatMm, formatProductDimensions } from './workspaceStore';
 
 describe('i18n helpers', () => {
   it('supports exactly 10 ordered languages with ar/he RTL', () => {
@@ -66,5 +68,30 @@ describe('media helpers', () => {
         { url: 'https://cdn.example.com/cover.jpg', is_cover: true },
       ]),
     ).toBe('https://cdn.example.com/cover.jpg');
+  });
+});
+
+describe('workspace labels and unit conversion', () => {
+  it('provides non-empty workspace labels for all 10 locales', () => {
+    for (const lang of ORDERED_LANGS) {
+      const labels = workspaceLabels(lang);
+      expect(labels.searchBtn.length).toBeGreaterThan(0);
+      expect(labels.specBag.length).toBeGreaterThan(0);
+      expect(labels.compare.length).toBeGreaterThan(0);
+      expect(labels.bagToContact.length).toBeGreaterThan(0);
+      expect(labels.metricBase).toBe('15,000 m²');
+    }
+  });
+
+  it('converts dimensions accurately between mm and inches', () => {
+    expect(formatMm(25.4, 'in')).toBe('1.00 in');
+    expect(formatMm(320, 'mm')).toBe('320 mm');
+    expect(
+      formatProductDimensions({ dimsMm: { l: 254, w: 25.4, h: null, t: null } }, 'in'),
+    ).toBe('L 10.00 in × W 1.00 in');
+    expect(
+      formatProductDimensions({ dimsMm: { l: 120, w: 20, h: 30 }, size_text: '120×20' }, 'mm'),
+    ).toBe('L 120 mm × W 20 mm × H 30 mm');
+    expect(formatProductDimensions({ size_text: '160 mm C-C' }, 'mm')).toBe('160 mm C-C');
   });
 });

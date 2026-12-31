@@ -1,33 +1,33 @@
 @import "./global.css";
 
 .admin-dark {
-  --ink: #24302C;
-  --ink-soft: #1F5F52;
-  --slate: #55635E;
-  --muted: #7A8A85;
-  --border: #E1EAE5;
-  --border-soft: #EDF3F0;
-  --surface: #F3F6F4;
+  --ink: #1D1D1F;
+  --ink-soft: #2F5249;
+  --slate: #6E6E73;
+  --muted: #86868B;
+  --border: rgba(0, 0, 0, 0.10);
+  --border-soft: rgba(0, 0, 0, 0.06);
+  --surface: #F5F5F7;
   --surface-raised: #FFFFFF;
-  --surface-hover: #F8FBFA;
-  --surface-tint: #E6F4F0;
-  --surface-muted: #F0F5F2;
-  --accent: #2F8A76;
-  --accent-hover: #267566;
-  --accent-soft: #E6F4F0;
-  --accent-deep: #1F5F52;
+  --surface-hover: #FAFAFC;
+  --surface-tint: #E8F0ED;
+  --surface-muted: #F2F4F3;
+  --accent: #4F7F72;
+  --accent-hover: #2F5249;
+  --accent-soft: #E8F0ED;
+  --accent-deep: #2F5249;
   --danger: #C63B32;
   --danger-soft: #FDECEC;
   --success: #1B7A4A;
   --success-soft: #E5F7EC;
   --warning: #B86A00;
   --warning-soft: #FFF4D6;
-  --focus: #2F8A76;
-  --shadow-sm: 0 1px 2px rgba(36, 48, 44, 0.04);
-  --shadow-md: 0 8px 24px rgba(36, 48, 44, 0.06);
-  --shadow-lg: 0 18px 48px rgba(36, 48, 44, 0.08);
-  --admin-sidebar: #F8FBFA;
-  --admin-sidebar-border: #E3EBE6;
+  --focus: #4F7F72;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.09);
+  --admin-sidebar: #FAFAFC;
+  --admin-sidebar-border: rgba(0, 0, 0, 0.07);
   --kv-radius-sm: 8px;
   --kv-radius-md: 12px;
   --font-display: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
@@ -141,7 +141,7 @@
 
 .admin-paper {
   margin: 0 20px 18px; background: var(--surface-raised);
-  border: 1px solid var(--border-soft); border-radius: 12px;
+  border: 0.5px solid var(--border-soft); border-radius: 18px;
   overflow: hidden; box-shadow: var(--shadow-sm);
 }
 .admin-paper-pad { padding: 16px 18px; }
@@ -152,8 +152,8 @@
 
 .admin-btn-ghost, .admin-btn-primary, .admin-btn-danger {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 34px; padding: 6px 13px; border-radius: 9px; font-size: 13px;
-  font-weight: 600; cursor: pointer; text-decoration: none; white-space: nowrap;
+  min-height: 34px; padding: 6px 15px; border-radius: 999px; font-size: 13px;
+  font-weight: 500; cursor: pointer; text-decoration: none; white-space: nowrap;
 }
 .admin-btn-ghost { border: 1px solid var(--border); background: #fff; color: var(--ink); }
 .admin-btn-ghost:hover { border-color: var(--accent); color: var(--accent-deep); background: var(--accent-soft); }

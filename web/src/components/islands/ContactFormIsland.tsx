@@ -53,6 +53,8 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
     if (type === 'custom') {
       setSubject(labels.subjects.custom);
       setIsCustomNotice(true);
+    } else if (type === 'order') {
+      setSubject(labels.subjects.order);
     } else if (type === 'project') {
       setSubject(labels.subjects.inquiry);
     }
@@ -148,7 +150,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
   const hasCustomSubject = subject && !subjectOptions.includes(subject);
 
   return (
-    <form noValidate onSubmit={handleSubmit} class="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm sm:p-8">
+    <form noValidate onSubmit={handleSubmit} class="space-y-4 rounded-[24px] bg-surface p-6 sm:p-8">
       {isCustomNotice && (
         <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
           {labels.customizeRequest}
@@ -184,7 +186,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
             aria-describedby={fieldErrors.name ? 'err-name' : undefined}
             onBlur={() => setFieldErrors((p) => ({ ...p, name: validate().name || '' }))}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
-            class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.name ? 'border-red-500' : 'border-border'}`}
+            class={`kv-input mt-1.5 ${fieldErrors.name ? '!border-red-500' : ''}`}
           />
           {fieldErrors.name && <span id="err-name" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
         </label>
@@ -199,7 +201,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
             aria-describedby={fieldErrors.email ? 'err-email' : undefined}
             onBlur={() => setFieldErrors((p) => ({ ...p, email: validate().email || '' }))}
             onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
-            class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.email ? 'border-red-500' : 'border-border'}`}
+            class={`kv-input mt-1.5 ${fieldErrors.email ? '!border-red-500' : ''}`}
           />
           {fieldErrors.email && <span id="err-email" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.email}</span>}
         </label>
@@ -212,7 +214,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
             maxLength={50}
             value={phone}
             onInput={(e) => setPhone((e.target as HTMLInputElement).value)}
-            class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+            class="kv-input mt-1.5"
           />
         </label>
         <label class="block text-sm">
@@ -221,7 +223,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
             maxLength={200}
             value={company}
             onInput={(e) => setCompany((e.target as HTMLInputElement).value)}
-            class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+            class="kv-input mt-1.5"
           />
         </label>
       </div>
@@ -232,7 +234,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
           required
           value={subject}
           onChange={(e) => setSubject((e.target as HTMLSelectElement).value)}
-          class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
+          class="kv-input mt-1.5"
         >
           {hasCustomSubject && <option value={subject}>{subject}</option>}
           {subjectOptions.map((opt) => (
@@ -251,7 +253,7 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
           aria-describedby={fieldErrors.message ? 'err-message' : undefined}
           onBlur={() => setFieldErrors((p) => ({ ...p, message: validate().message || '' }))}
           onInput={(e) => setMessage((e.target as HTMLTextAreaElement).value)}
-          class={`mt-1.5 w-full rounded-xl border bg-surface px-4 py-2.5 text-sm text-ink ${fieldErrors.message ? 'border-red-500' : 'border-border'}`}
+          class={`kv-input mt-1.5 ${fieldErrors.message ? '!border-red-500' : ''}`}
         />
         {fieldErrors.message && <span id="err-message" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.message}</span>}
       </label>

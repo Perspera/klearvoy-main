@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AllDictionaries, ProductSummary } from '../../lib/api';
 import { resolveImageUrl } from '../../lib/media';
+import {
+  emitToast,
+  formatProductDimensions,
+  getCompareItems,
+  getSpecBag,
+  getUnit,
+  productToWorkspaceItem,
+  setUnit,
+  subscribeWorkspace,
+  toggleCompareItem,
+  toggleSpecBag,
+  type LengthUnit,
+} from '../../lib/workspaceStore';
 import { localeHref, type Lang } from '../../i18n';
+import type { WorkspaceLabels } from '../../i18n/workspace';
 
 interface Labels {
   allProducts: string;
@@ -12,6 +26,7 @@ interface Labels {
   material: string;
   finish: string;
   installMethod: string;
+  code: string;
   searchPlaceholder: string;
   searchSubmit: string;
   searchTooLong: string;
@@ -46,6 +61,7 @@ interface Props {
   initialProducts: ProductSummary[];
   initialTotal: number;
   initialDictionaries: AllDictionaries;
+  workspace: WorkspaceLabels;
   labels: Labels;
 }
 
@@ -70,6 +86,7 @@ export default function ProductCatalogIsland({
   initialProducts,
   initialTotal,
   initialDictionaries,
+  workspace,
   labels,
 }: Props) {
   const [products, setProducts] = useState<ProductSummary[]>(initialProducts);
@@ -80,6 +97,11 @@ export default function ProductCatalogIsland({
   const [moreOpen, setMoreOpen] = useState(false);
   const [sizeError, setSizeError] = useState('');
   const [searchError, setSearchError] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+
+  const [bagIds, setBagIds] = useState<string[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [unit, setUnitState] = useState<LengthUnit>('mm');
 
   const [category, setCategory] = useState('');
   const [series, setSeries] = useState('');
@@ -107,6 +129,16 @@ export default function ProductCatalogIsland({
     (minSize || maxSize ? 1 : 0);
 
   const hasAnyFilter = Boolean(category || secondaryCount > 0 || q);
+
+  useEffect(() => {
+    const syncWs = () => {
+      setBagIds(getSpecBag().map((x) => x.id));
+      setCompareIds(getCompareItems().map((x) => x.id));
+      setUnitState(getUnit());
+    };
+    syncWs();
+    return subscribeWorkspace(syncWs);
+  }, []);
 
   function readFromUrl() {
     const sp = new URLSearchParams(window.location.search);
@@ -141,7 +173,6 @@ export default function ProductCatalogIsland({
   useEffect(() => {
     readFromUrl();
     setInitialized(true);
-    // Always fetch live dictionaries so admin edits appear immediately without rebuilding
     fetch(`/api/klearvoy/public/dictionaries?lang=${encodeURIComponent(lang)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
@@ -175,7 +206,12 @@ export default function ProductCatalogIsland({
     setLoading(true);
     setError('');
     try {
-      const qs = new URLSearchParams({ lang, page: String(nextPage), size: String(pageSize) });
+      const qs = new URLSearchParams({
+        lang,
+        page: String(nextPage),
+        size: String(pageSize),
+        include_variants: 'true',
+      });
       if (category) qs.set('category', category);
       if (series) qs.set('series', series);
       if (style) qs.set('style', style);
@@ -205,7 +241,6 @@ export default function ProductCatalogIsland({
     if (nextUrl !== window.location.pathname + window.location.search) {
       window.history.pushState({}, '', nextUrl);
     }
-    // Always fetch live products so admin edits reflect immediately without rebuilding
     loadProducts(page);
   }, [initialized, category, series, style, materials, finishes, installMethods, minSize, maxSize, q, sort, page]);
 
@@ -253,6 +288,18 @@ export default function ProductCatalogIsland({
     setPage(1);
   }
 
+  function onToggleBag(p: ProductSummary) {
+    const res = toggleSpecBag(productToWorkspaceItem(p));
+    emitToast(res.added ? workspace.bagToastAdded : workspace.bagToastRemoved);
+  }
+
+  function onToggleCompare(p: ProductSummary) {
+    const res = toggleCompareItem(productToWorkspaceItem(p));
+    if (res.status === 'limit') emitToast(workspace.compareLimitToast);
+    else if (res.status === 'added') emitToast(workspace.compareToastAdded);
+    else emitToast(workspace.compareToastRemoved);
+  }
+
   const dictName = (list: { code: string; name: string }[], code: string) =>
     list.find((d) => d.code === code)?.name || code;
 
@@ -270,34 +317,76 @@ export default function ProductCatalogIsland({
   const pages = pageRange(page, totalPages);
 
   return (
-    <div class="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-      {/* Primary Category Chips + Search + Sort + More Filters */}
-      <div class="mb-6 flex flex-col gap-4 border-b border-[var(--border-soft)] pb-5">
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => { setCategory(''); setPage(1); }}
-            class={`min-h-10 cursor-pointer rounded-full px-4 text-sm font-medium transition-colors ${
-              !category ? 'bg-accent text-white' : 'bg-surface text-slate hover:bg-accent-soft hover:text-accent-deep'
-            }`}
-          >
-            {labels.allProducts}
-          </button>
-          {dicts.categories.map((cat) => (
+    <div class="mx-auto max-w-[1200px] px-6 py-10">
+      {/* Header Controls: Category Pills + Unit & View Segmented Controls */}
+      <div class="mb-6 flex flex-col gap-4 pb-2">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto pb-1">
             <button
-              key={cat.code}
               type="button"
-              onClick={() => { setCategory(category === cat.code ? '' : cat.code); setPage(1); }}
-              class={`min-h-10 cursor-pointer rounded-full px-4 text-sm font-medium transition-colors ${
-                category === cat.code ? 'bg-accent text-white' : 'bg-surface text-slate hover:bg-accent-soft hover:text-accent-deep'
+              onClick={() => { setCategory(''); setPage(1); }}
+              class={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-[13px] font-medium transition-colors ${
+                !category ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-black/10'
               }`}
             >
-              {cat.name}
+              {labels.allProducts}
             </button>
-          ))}
+            {dicts.categories.map((cat) => (
+              <button
+                key={cat.code}
+                type="button"
+                onClick={() => { setCategory(category === cat.code ? '' : cat.code); setPage(1); }}
+                class={`shrink-0 cursor-pointer rounded-full px-4 py-2 text-[13px] font-medium transition-colors ${
+                  category === cat.code ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-black/10'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2.5">
+            <div class="kv-segment" role="group" aria-label={workspace.specDimensions}>
+              <button
+                type="button"
+                aria-pressed={unit === 'mm'}
+                class={unit === 'mm' ? 'active' : ''}
+                onClick={() => setUnit('mm')}
+              >
+                {workspace.unitMm}
+              </button>
+              <button
+                type="button"
+                aria-pressed={unit === 'in'}
+                class={unit === 'in' ? 'active' : ''}
+                onClick={() => setUnit('in')}
+              >
+                {workspace.unitIn}
+              </button>
+            </div>
+            <div class="kv-segment" role="group" aria-label={labels.sortLabel}>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'grid'}
+                class={viewMode === 'grid' ? 'active' : ''}
+                onClick={() => setViewMode('grid')}
+              >
+                {workspace.viewGrid}
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'table'}
+                class={viewMode === 'table' ? 'active' : ''}
+                onClick={() => setViewMode('table')}
+              >
+                {workspace.viewTable}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        {/* Search + More Filters + Sort Bar */}
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-surface p-3.5">
           <form onSubmit={applySearch} class="flex min-w-0 flex-1 max-w-md flex-col gap-1">
             <div class="flex items-center gap-2">
               <input
@@ -305,9 +394,9 @@ export default function ProductCatalogIsland({
                 value={qInput}
                 onInput={(e) => setQInput((e.target as HTMLInputElement).value)}
                 placeholder={labels.searchPlaceholder}
-                class="min-h-10 w-full rounded-full border border-border bg-white px-4 text-sm text-ink focus:border-accent focus:outline-none"
+                class="kv-input !py-2 !text-[13px]"
               />
-              <button type="submit" class="btn-primary min-h-10 rounded-full px-5 text-xs shrink-0">
+              <button type="submit" class="btn-primary min-h-9 shrink-0 px-4 py-1.5 text-xs">
                 {labels.searchSubmit}
               </button>
             </div>
@@ -319,11 +408,11 @@ export default function ProductCatalogIsland({
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               aria-expanded={moreOpen}
-              class="btn-secondary min-h-10 rounded-full px-4 text-xs cursor-pointer"
+              class="btn-outline min-h-9 bg-white px-4 py-1.5 text-xs"
             >
               {labels.moreFilters}
               {secondaryCount > 0 && (
-                <span class="ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] text-white">
+                <span class="ms-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] text-white">
                   {secondaryCount}
                 </span>
               )}
@@ -332,7 +421,7 @@ export default function ProductCatalogIsland({
               aria-label={labels.sortLabel}
               value={sort}
               onChange={(e) => { setSort((e.target as HTMLSelectElement).value); setPage(1); }}
-              class="min-h-10 rounded-full border border-border bg-white px-4 text-xs font-medium text-ink focus:border-accent focus:outline-none"
+              class="kv-input !w-auto !py-2 !text-xs font-medium"
             >
               <option value="newest">{labels.sortNewest}</option>
               <option value="code">{labels.sortCode}</option>
@@ -342,14 +431,14 @@ export default function ProductCatalogIsland({
 
         {/* Collapsible secondary filter drawer */}
         {moreOpen && (
-          <div class="grid grid-cols-1 gap-5 rounded-2xl border border-[var(--border-soft)] bg-surface p-5 md:grid-cols-2 lg:grid-cols-3">
+          <div class="grid grid-cols-1 gap-5 rounded-[18px] bg-surface p-5 md:grid-cols-2 lg:grid-cols-3">
             {dicts.series.length > 0 && (
               <div>
                 <p class="mb-2 text-xs font-semibold text-ink">{labels.filterSeriesLabel}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setSeries(''); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!series ? 'bg-ink text-white' : 'bg-white text-slate border border-border'}`}>{labels.allProducts}</button>
+                  <button type="button" onClick={() => { setSeries(''); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!series ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{labels.allProducts}</button>
                   {dicts.series.map((s) => (
-                    <button key={s.slug} type="button" onClick={() => { setSeries(series === s.slug ? '' : s.slug); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${series === s.slug ? 'bg-ink text-white' : 'bg-white text-slate border border-border hover:border-accent'}`}>
+                    <button key={s.slug} type="button" onClick={() => { setSeries(series === s.slug ? '' : s.slug); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${series === s.slug ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
                       {s.name}
                     </button>
                   ))}
@@ -360,9 +449,9 @@ export default function ProductCatalogIsland({
               <div>
                 <p class="mb-2 text-xs font-semibold text-ink">{labels.style}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setStyle(''); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!style ? 'bg-ink text-white' : 'bg-white text-slate border border-border'}`}>{labels.allProducts}</button>
+                  <button type="button" onClick={() => { setStyle(''); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!style ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{labels.allProducts}</button>
                   {dicts.styles.map((d) => (
-                    <button key={d.code} type="button" onClick={() => { setStyle(style === d.code ? '' : d.code); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${style === d.code ? 'bg-ink text-white' : 'bg-white text-slate border border-border hover:border-accent'}`}>
+                    <button key={d.code} type="button" onClick={() => { setStyle(style === d.code ? '' : d.code); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${style === d.code ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
                       {d.name}
                     </button>
                   ))}
@@ -373,9 +462,9 @@ export default function ProductCatalogIsland({
               <div>
                 <p class="mb-2 text-xs font-semibold text-ink">{labels.material}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setMaterials([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!materials.length ? 'bg-ink text-white' : 'bg-white text-slate border border-border'}`}>{labels.allProducts}</button>
+                  <button type="button" onClick={() => { setMaterials([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!materials.length ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{labels.allProducts}</button>
                   {dicts.materials.map((d) => (
-                    <button key={d.code} type="button" onClick={() => { setMaterials(toggleCode(materials, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${materials.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-border hover:border-accent'}`}>
+                    <button key={d.code} type="button" onClick={() => { setMaterials(toggleCode(materials, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${materials.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
                       {d.name}
                     </button>
                   ))}
@@ -386,9 +475,9 @@ export default function ProductCatalogIsland({
               <div>
                 <p class="mb-2 text-xs font-semibold text-ink">{labels.finish}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setFinishes([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!finishes.length ? 'bg-ink text-white' : 'bg-white text-slate border border-border'}`}>{labels.allProducts}</button>
+                  <button type="button" onClick={() => { setFinishes([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!finishes.length ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{labels.allProducts}</button>
                   {dicts.finishes.map((d) => (
-                    <button key={d.code} type="button" onClick={() => { setFinishes(toggleCode(finishes, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${finishes.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-border hover:border-accent'}`}>
+                    <button key={d.code} type="button" onClick={() => { setFinishes(toggleCode(finishes, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${finishes.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
                       {d.name}
                     </button>
                   ))}
@@ -399,9 +488,9 @@ export default function ProductCatalogIsland({
               <div>
                 <p class="mb-2 text-xs font-semibold text-ink">{labels.installMethod}</p>
                 <div class="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setInstallMethods([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!installMethods.length ? 'bg-ink text-white' : 'bg-white text-slate border border-border'}`}>{labels.allProducts}</button>
+                  <button type="button" onClick={() => { setInstallMethods([]); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!installMethods.length ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{labels.allProducts}</button>
                   {dicts.install_methods.map((d) => (
-                    <button key={d.code} type="button" onClick={() => { setInstallMethods(toggleCode(installMethods, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${installMethods.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-border hover:border-accent'}`}>
+                    <button key={d.code} type="button" onClick={() => { setInstallMethods(toggleCode(installMethods, d.code)); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${installMethods.includes(d.code) ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
                       {d.name}
                     </button>
                   ))}
@@ -411,10 +500,10 @@ export default function ProductCatalogIsland({
             <div>
               <p class="mb-2 text-xs font-semibold text-ink">{labels.sizeRangeLabel}</p>
               <div class="flex items-center gap-2">
-                <input type="number" min="0" value={minSizeInput} onInput={(e) => setMinSizeInput((e.target as HTMLInputElement).value)} placeholder={labels.sizeMinPlaceholder} class="min-h-9 w-24 rounded-lg border border-border bg-white px-2.5 text-xs" />
+                <input type="number" min="0" value={minSizeInput} onInput={(e) => setMinSizeInput((e.target as HTMLInputElement).value)} placeholder={labels.sizeMinPlaceholder} class="kv-input !w-24 !py-1.5 !text-xs" />
                 <span class="text-muted">–</span>
-                <input type="number" min="0" value={maxSizeInput} onInput={(e) => setMaxSizeInput((e.target as HTMLInputElement).value)} placeholder={labels.sizeMaxPlaceholder} class="min-h-9 w-24 rounded-lg border border-border bg-white px-2.5 text-xs" />
-                <button type="button" onClick={applySize} class="btn-primary min-h-9 rounded-lg px-3 text-xs cursor-pointer">{labels.sizeApply}</button>
+                <input type="number" min="0" value={maxSizeInput} onInput={(e) => setMaxSizeInput((e.target as HTMLInputElement).value)} placeholder={labels.sizeMaxPlaceholder} class="kv-input !w-24 !py-1.5 !text-xs" />
+                <button type="button" onClick={applySize} class="btn-primary min-h-8 px-3 py-1 text-xs">{labels.sizeApply}</button>
               </div>
               {sizeError && <p role="alert" class="mt-1.5 text-xs text-[var(--danger)]">{sizeError}</p>}
             </div>
@@ -422,7 +511,7 @@ export default function ProductCatalogIsland({
         )}
 
         {/* Active removable filter chips + count */}
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate">
           <div class="flex flex-wrap items-center gap-2">
             <span>{loading ? labels.loading : labels.showing.replace('{{count}}', String(total)).replace('{{shown}}', String(products.length)).replace('{{total}}', String(total))}</span>
             {activeChips.map((ch) => (
@@ -442,26 +531,26 @@ export default function ProductCatalogIsland({
 
       {/* Results / Errors / Empty States */}
       {error ? (
-        <div class="rounded-2xl border border-red-200 bg-red-50 p-10 text-center">
+        <div class="rounded-[24px] border border-red-200 bg-red-50 p-10 text-center">
           <p class="text-sm font-medium text-red-700">{error}</p>
           <div class="mt-4 flex justify-center gap-3">
-            <button type="button" onClick={() => loadProducts(page)} class="btn-secondary min-h-10 rounded-full px-5 text-xs cursor-pointer">{labels.retry}</button>
-            <a href={localeHref(lang, '/contact')} class="btn-primary min-h-10 rounded-full px-5 text-xs">{labels.contactUs}</a>
+            <button type="button" onClick={() => loadProducts(page)} class="btn-outline px-5 py-2 text-xs">{labels.retry}</button>
+            <a href={localeHref(lang, '/contact')} class="btn-primary px-5 py-2 text-xs">{labels.contactUs}</a>
           </div>
         </div>
       ) : products.length === 0 && !loading ? (
-        <div class="rounded-2xl border border-border bg-surface p-12 text-center">
+        <div class="rounded-[24px] bg-surface p-14 text-center">
           <h2 class="text-h3 text-ink">{hasAnyFilter ? labels.noResultsTitle : labels.emptyTitle}</h2>
           <p class="mt-2 text-sm text-slate">{hasAnyFilter ? labels.noResultsHint : labels.emptyHint}</p>
           <div class="mt-5 flex justify-center gap-3">
             {hasAnyFilter ? (
-              <button type="button" onClick={clearAll} class="btn-primary min-h-10 rounded-full px-5 text-xs cursor-pointer">{labels.clearFilters}</button>
+              <button type="button" onClick={clearAll} class="btn-primary px-5 py-2 text-xs">{labels.clearFilters}</button>
             ) : (
-              <a href={localeHref(lang, '/contact')} class="btn-primary min-h-10 rounded-full px-5 text-xs">{labels.contactUs}</a>
+              <a href={localeHref(lang, '/contact')} class="btn-primary px-5 py-2 text-xs">{labels.contactUs}</a>
             )}
           </div>
         </div>
-      ) : (
+      ) : viewMode === 'grid' ? (
         <div class={`grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {products.map((p) => {
             const hasImgs = Array.isArray(p.images) && p.images.length > 0;
@@ -474,11 +563,16 @@ export default function ProductCatalogIsland({
               labels.customizeMessage.replace('{{name}}', p.name).replace('{{code}}', p.company_code),
             )}`;
             const finishesText = p.finishes?.map((f) => f.name).join(', ') || '';
+            const wsItem = productToWorkspaceItem(p);
+            const dimText = formatProductDimensions(wsItem, unit);
+            const inBag = bagIds.includes(p.id);
+            const inCmp = compareIds.includes(p.id);
+
             return (
-              <div key={p.id} class="card group flex h-full flex-col overflow-hidden bg-white">
+              <div key={p.id} class="kv-card group flex h-full flex-col overflow-hidden bg-white">
                 <a href={href} class="relative block aspect-[4/3] overflow-hidden bg-surface">
                   {hasImgs ? (
-                    <img src={imgUrl} alt={p.name} loading="lazy" class="h-full w-full object-contain p-4 transition-transform duration-300 group-hover:scale-105" />
+                    <img src={imgUrl} alt={p.name} loading="lazy" class="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105" />
                   ) : (
                     <div class="flex h-full w-full flex-col items-center justify-center px-6 text-center">
                       <span class="font-mono text-sm font-semibold text-accent-deep">{p.company_code}</span>
@@ -486,7 +580,7 @@ export default function ProductCatalogIsland({
                     </div>
                   )}
                   {p.series?.name && (
-                    <span class="absolute start-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm">
+                    <span class="absolute start-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-accent-deep backdrop-blur-sm">
                       {p.series.name}
                     </span>
                   )}
@@ -496,35 +590,120 @@ export default function ProductCatalogIsland({
                     </span>
                   )}
                 </a>
-                <div class="flex flex-1 flex-col p-5">
-                  <p class="font-mono text-caption text-muted">{p.company_code}</p>
-                  <a href={href} class="mt-1 block">
-                    <h3 class="line-clamp-2 font-display text-base font-semibold text-ink group-hover:text-accent-deep">{p.name}</h3>
+
+                <div class="flex flex-1 flex-col p-6">
+                  <div class="mb-1 flex items-center justify-between gap-2 text-xs text-slate">
+                    <span class="font-mono">{p.company_code}</span>
+                    {p.category?.name && <span class="truncate">{p.category.name}</span>}
+                  </div>
+                  <a href={href} class="block">
+                    <h3 class="line-clamp-2 text-[17px] font-semibold text-ink group-hover:text-accent-deep">{p.name}</h3>
                   </a>
-                  {p.description && <p class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate">{p.description}</p>}
+                  {p.description && <p class="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-slate">{p.description}</p>}
                   <div class="mt-3 flex flex-wrap gap-1.5 text-[11px] text-slate">
                     {p.materials?.slice(0, 2).map((m) => (
-                      <button key={m.code} type="button" onClick={() => { setMaterials([m.code]); setMoreOpen(true); setPage(1); }} class="cursor-pointer rounded-full bg-surface px-2 py-0.5 hover:bg-accent-soft hover:text-accent-deep">
+                      <button key={m.code} type="button" onClick={() => { setMaterials([m.code]); setMoreOpen(true); setPage(1); }} class="cursor-pointer rounded-full bg-surface px-2.5 py-0.5 hover:bg-accent-soft hover:text-accent-deep">
                         {m.name}
                       </button>
                     ))}
-                    {p.subtype && <span class="rounded-full bg-surface px-2 py-0.5">{p.subtype}</span>}
+                    {p.subtype && <span class="rounded-full bg-surface px-2.5 py-0.5">{p.subtype}</span>}
                   </div>
-                  {finishesText && (
-                    <p class="mt-1.5 truncate text-[11px] text-muted" title={finishesText}>
-                      {labels.finish}: {finishesText}
+                  {(finishesText || dimText) && (
+                    <p class="mt-2 truncate text-[12px] text-muted" title={[finishesText, dimText].filter(Boolean).join(' · ')}>
+                      {[finishesText, dimText].filter(Boolean).join(' · ')}
                     </p>
                   )}
-                  <div class="mt-auto flex items-center justify-between gap-2 pt-4">
-                    <a href={href} class="text-xs font-semibold text-accent-deep hover:underline">{labels.viewDetails} →</a>
-                    <a href={customizeHref} class="rounded-full border border-border px-3 py-1 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-deep">
-                      {labels.customize}
-                    </a>
+
+                  <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-4">
+                    <div class="flex items-center gap-3">
+                      <a href={href} class="text-[13px] font-medium text-accent-deep hover:underline">{labels.viewDetails} ›</a>
+                      <a href={customizeHref} class="text-[12px] text-slate hover:text-ink">{labels.customize}</a>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleCompare(p)}
+                        class={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          inCmp ? 'border-accent bg-accent-soft text-accent-deep' : 'border-black/15 text-slate hover:text-ink'
+                        }`}
+                      >
+                        {inCmp ? workspace.compared : workspace.compare}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleBag(p)}
+                        class={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          inBag ? 'bg-accent text-white' : 'bg-ink text-white hover:bg-ink-soft'
+                        }`}
+                      >
+                        {inBag ? workspace.inBag : workspace.addToBag}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      ) : (
+        <div class={`overflow-x-auto rounded-[20px] border border-black/10 transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          <table class="w-full border-collapse text-start text-[13px]">
+            <thead class="bg-surface text-slate">
+              <tr>
+                <th class="px-4 py-3.5 text-start font-medium">{labels.code}</th>
+                <th class="px-4 py-3.5 text-start font-medium">{labels.allProducts}</th>
+                <th class="px-4 py-3.5 text-start font-medium">{labels.category}</th>
+                <th class="px-4 py-3.5 text-start font-medium">{labels.material} / {labels.finish}</th>
+                <th class="px-4 py-3.5 text-start font-medium">{workspace.specDimensions} ({unit})</th>
+                <th class="px-4 py-3.5 text-end font-medium">{workspace.specAction}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-black/[0.06] bg-white">
+              {products.map((p) => {
+                const wsItem = productToWorkspaceItem(p);
+                const dimText = formatProductDimensions(wsItem, unit) || '-';
+                const inBag = bagIds.includes(p.id);
+                const inCmp = compareIds.includes(p.id);
+                return (
+                  <tr key={p.id} class="hover:bg-surface/50">
+                    <td class="px-4 py-3.5 font-mono text-xs text-slate whitespace-nowrap">{p.company_code}</td>
+                    <td class="px-4 py-3.5 font-semibold text-ink">
+                      <a href={localeHref(lang, `/products/${encodeURIComponent(p.id)}`)} class="hover:text-accent-deep">
+                        {p.name}
+                      </a>
+                    </td>
+                    <td class="px-4 py-3.5 text-slate whitespace-nowrap">{p.category?.name || '-'}</td>
+                    <td class="px-4 py-3.5 text-slate">
+                      {[wsItem.material, wsItem.finish].filter(Boolean).join(' / ') || '-'}
+                    </td>
+                    <td class="px-4 py-3.5 font-mono text-xs text-ink whitespace-nowrap">{dimText}</td>
+                    <td class="px-4 py-3.5 text-end whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onToggleCompare(p)}
+                          class={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                            inCmp ? 'border-accent bg-accent-soft text-accent-deep' : 'border-black/15 text-slate hover:text-ink'
+                          }`}
+                        >
+                          {inCmp ? workspace.compared : workspace.compare}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleBag(p)}
+                          class={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-medium ${
+                            inBag ? 'bg-accent text-white' : 'bg-ink text-white hover:bg-ink-soft'
+                          }`}
+                        >
+                          {inBag ? workspace.inBag : workspace.addToBag}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -535,7 +714,7 @@ export default function ProductCatalogIsland({
             type="button"
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            class="btn-secondary min-h-10 rounded-full px-4 text-xs cursor-pointer disabled:opacity-40"
+            class="btn-outline min-h-9 px-4 py-1.5 text-xs"
           >
             {labels.prevPage}
           </button>
@@ -548,8 +727,8 @@ export default function ProductCatalogIsland({
                 type="button"
                 aria-current={it === page ? 'page' : undefined}
                 onClick={() => setPage(it)}
-                class={`min-h-10 min-w-10 cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
-                  it === page ? 'bg-accent text-white' : 'border border-border bg-white text-ink hover:border-accent'
+                class={`min-h-9 min-w-9 cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
+                  it === page ? 'bg-ink text-white' : 'border border-black/15 bg-white text-ink hover:border-ink'
                 }`}
               >
                 {it}
@@ -560,7 +739,7 @@ export default function ProductCatalogIsland({
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            class="btn-secondary min-h-10 rounded-full px-4 text-xs cursor-pointer disabled:opacity-40"
+            class="btn-outline min-h-9 px-4 py-1.5 text-xs"
           >
             {labels.nextPage}
           </button>

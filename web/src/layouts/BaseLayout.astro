@@ -4,7 +4,10 @@ import Navbar from '../components/Navbar.astro';
 import Footer from '../components/Footer.astro';
 import BackToTopIsland from '../components/islands/BackToTopIsland';
 import CookieConsentIsland from '../components/islands/CookieConsentIsland';
+import SpotlightSearchIsland from '../components/islands/SpotlightSearchIsland';
+import FloatingWorkspaceIsland from '../components/islands/FloatingWorkspaceIsland';
 import { isRtl, localeHref, t, type Lang } from '../i18n';
+import { workspaceLabels } from '../i18n/workspace';
 import { fetchPublishedSections } from '../lib/api';
 import { buildAlternates, buildCanonical, organizationJsonLd, SITE_URL } from '../lib/seo';
 
@@ -35,6 +38,7 @@ const {
 const { casesPublished, newsPublished } = standaloneAuth
   ? { casesPublished: false, newsPublished: false }
   : await fetchPublishedSections();
+const ws = workspaceLabels(lang);
 const canonical = buildCanonical(lang, subPath);
 const alternates = buildAlternates(`/${lang}${subPath}`);
 const ogImageUrl = ogImage.startsWith('http') ? ogImage : `${SITE_URL.replace(/\/$/, '')}${ogImage}`;
@@ -59,7 +63,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F3F6F8" />
+    <meta name="theme-color" content="#F5F5F7" />
     {noindex && <meta name="robots" content="noindex,nofollow" />}
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -87,7 +91,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
       <script type="application/ld+json" set:html={JSON.stringify(block)} />
     ))}
   </head>
-  <body class="min-h-screen flex flex-col bg-surface text-ink">
+  <body class="min-h-screen flex flex-col bg-white text-ink">
     <a href="#main-content" class="skip-link">{t(lang, 'a11y.skipToContent')}</a>
     {!standaloneAuth && (
       <Navbar
@@ -98,12 +102,38 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
         newsPublished={newsPublished}
       />
     )}
-    <main id="main-content" class={`flex-1 ${darkHero || standaloneAuth ? '' : 'pt-20'}`}>
+    <main id="main-content" class="flex-1">
       <slot />
     </main>
     {!standaloneAuth && (
       <>
         <Footer lang={lang} casesPublished={casesPublished} newsPublished={newsPublished} />
+        <SpotlightSearchIsland
+          client:idle
+          lang={lang}
+          labels={{
+            searchPlaceholder: ws.searchPlaceholder,
+            searchEmpty: ws.searchEmpty,
+            searchAllLink: ws.searchAllLink,
+            close: ws.close,
+          }}
+        />
+        <FloatingWorkspaceIsland
+          client:idle
+          lang={lang}
+          labels={ws}
+          fields={{
+            code: t(lang, 'productDetail.code'),
+            category: t(lang, 'products.category'),
+            series: t(lang, 'productDetail.series'),
+            style: t(lang, 'products.style'),
+            material: t(lang, 'products.material'),
+            finish: t(lang, 'products.finish'),
+            install: t(lang, 'productDetail.installation'),
+            subtype: t(lang, 'productDetail.subtype'),
+            orderSubject: t(lang, 'contact.subjects.order'),
+          }}
+        />
         <BackToTopIsland client:idle label={t(lang, 'a11y.backToTop')} isRtl={isRtl(lang)} />
         <CookieConsentIsland
           client:idle

@@ -20,12 +20,12 @@ const res = await fetchCases(lang, undefined, 100);
   subPath="/cases"
   darkHero={true}
 >
-  <section class="relative flex min-h-[min(320px,56svh)] items-center overflow-hidden bg-ink pt-20 text-white">
+  <section class="relative flex min-h-[min(280px,50svh)] items-center overflow-hidden bg-ink text-white">
     <div class="absolute inset-0">
       <img src="/assets/images/hero/home-banner-bg.png" alt="" class="h-full w-full object-cover opacity-45" />
       <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/40"></div>
     </div>
-    <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-14 lg:px-8">
+    <div class="relative z-10 mx-auto w-full max-w-[1200px] px-6 py-14">
       <nav aria-label={t(lang, 'a11y.breadcrumb')} class="mb-4 text-xs text-white/70">
         <ol class="flex items-center gap-2">
           <li><a href={localeHref(lang, '/')} class="hover:text-white">{t(lang, 'productDetail.home')}</a></li>
@@ -39,7 +39,7 @@ const res = await fetchCases(lang, undefined, 100);
     </div>
   </section>
 
-  <section class="mx-auto max-w-7xl px-6 py-14 lg:px-8">
+  <section class="mx-auto max-w-[1200px] px-6 py-14">
     <CasesListIsland
       client:load
       lang={lang}
@@ -65,7 +65,7 @@ const res = await fetchCases(lang, undefined, 100);
     />
   </section>
 
-  <CtaBand title={t(lang, 'home.contactCTA.title')} subtitle={t(lang, 'home.contactCTA.subtitle')}>
+  <CtaBand eyebrow={t(lang, 'nav.contact')} title={t(lang, 'home.contactCTA.title')} subtitle={t(lang, 'home.contactCTA.subtitle')}>
     <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'home.contactCTA.button')} →</a>
   </CtaBand>
 </BaseLayout>

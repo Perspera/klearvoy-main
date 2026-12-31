@@ -2,12 +2,14 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ProductDetailIsland from '../../../components/islands/ProductDetailIsland';
 import { getLangStaticPaths, localeHref, t, type Lang } from '../../../i18n';
+import { workspaceLabels } from '../../../i18n/workspace';
 
 export function getStaticPaths() {
   return getLangStaticPaths();
 }
 
 const lang = Astro.params.lang as Lang;
+const ws = workspaceLabels(lang);
 ---
 
 <BaseLayout
@@ -18,7 +20,7 @@ const lang = Astro.params.lang as Lang;
   noindex={true}
 >
   <div class="min-h-dvh bg-white">
-    <section class="mx-auto max-w-7xl px-6 lg:px-8">
+    <section class="mx-auto max-w-[1200px] px-6">
       <nav aria-label={t(lang, 'a11y.breadcrumb')} class="py-6 text-sm text-muted">
         <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <li><a href={localeHref(lang, '/')} class="hover:text-ink">{t(lang, 'productDetail.home')}</a></li>
@@ -32,6 +34,7 @@ const lang = Astro.params.lang as Lang;
         lang={lang}
         product={null}
         liveFallback={true}
+        workspace={ws}
         labels={{
           zoomIn: t(lang, 'productDetail.zoomIn'),
           prevImage: t(lang, 'productDetail.prevImage'),

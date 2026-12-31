@@ -3,6 +3,7 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ProductCard from '../../../components/ProductCard.astro';
 import ProductDetailIsland from '../../../components/islands/ProductDetailIsland';
 import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
+import { workspaceLabels } from '../../../i18n/workspace';
 import { fetchAllProducts, type ProductSummary } from '../../../lib/api';
 import { pickCoverImage } from '../../../lib/media';
 import { buildCanonical, productJsonLd, SITE_URL } from '../../../lib/seo';
@@ -33,6 +34,7 @@ export async function getStaticPaths() {
 }
 
 const lang = Astro.params.lang as Lang;
+const ws = workspaceLabels(lang);
 const { product, related } = Astro.props;
 const subPath = `/products/${encodeURIComponent(product.id)}`;
 const canonical = buildCanonical(lang, subPath);
@@ -64,7 +66,7 @@ const breadcrumbLd = {
   jsonLd={[ld, breadcrumbLd]}
 >
   <div class="min-h-dvh bg-white">
-    <section class="mx-auto max-w-7xl px-6 lg:px-8">
+    <section class="mx-auto max-w-[1200px] px-6">
       <nav aria-label={t(lang, 'a11y.breadcrumb')} class="py-6 text-sm text-muted">
         <ol class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <li><a href={localeHref(lang, '/')} class="hover:text-ink">{t(lang, 'productDetail.home')}</a></li>
@@ -79,6 +81,7 @@ const breadcrumbLd = {
         client:load
         lang={lang}
         product={product}
+        workspace={ws}
         labels={{
           zoomIn: t(lang, 'productDetail.zoomIn'),
           prevImage: t(lang, 'productDetail.prevImage'),

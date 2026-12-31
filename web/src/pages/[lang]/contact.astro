@@ -22,12 +22,12 @@ const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=Lishui+Town+Nan
   subPath="/contact"
   darkHero={true}
 >
-  <section class="relative flex min-h-[min(320px,56svh)] items-center overflow-hidden bg-ink pt-20 text-white">
+  <section class="relative flex min-h-[min(280px,50svh)] items-center overflow-hidden bg-ink text-white">
     <div class="absolute inset-0">
       <img src="/assets/images/hero/home-banner-bg.png" alt="" class="h-full w-full object-cover opacity-45" />
       <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/40"></div>
     </div>
-    <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-14 lg:px-8">
+    <div class="relative z-10 mx-auto w-full max-w-[1200px] px-6 py-14">
       <nav aria-label={t(lang, 'a11y.breadcrumb')} class="mb-4 text-xs text-white/70">
         <ol class="flex items-center gap-2">
           <li><a href={localeHref(lang, '/')} class="hover:text-white">{t(lang, 'productDetail.home')}</a></li>
@@ -41,9 +41,9 @@ const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=Lishui+Town+Nan
     </div>
   </section>
 
-  <section class="mx-auto max-w-7xl px-6 py-16 lg:px-8">
-    <div class="grid grid-cols-1 gap-10 lg:grid-cols-3">
-      <div class="lg:col-span-2">
+  <section class="mx-auto max-w-[1200px] px-6 py-16">
+    <div class="grid grid-cols-1 gap-10 lg:grid-cols-12">
+      <div class="lg:col-span-7">
         <ContactFormIsland
           client:load
           labels={{
@@ -80,7 +80,7 @@ const mapsUrl = 'https://www.google.com/maps/search/?api=1&query=Lishui+Town+Nan
         />
       </div>
 
-      <aside class="space-y-6 rounded-2xl border border-border bg-white p-6">
+      <aside class="space-y-6 rounded-[24px] bg-surface p-6 lg:col-span-5">
         <div class="flex items-start gap-3">
           <svg class="mt-0.5 h-5 w-5 shrink-0 text-accent-deep" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z" /><circle cx="12" cy="10" r="2.5" /></svg>
           <div>

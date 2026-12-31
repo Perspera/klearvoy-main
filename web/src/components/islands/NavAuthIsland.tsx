@@ -69,20 +69,20 @@ export default function NavAuthIsland({
 
   if (mode === 'mobile') {
     return (
-      <div class="mt-3 border-t border-white/10 pt-3 space-y-2">
-        <p class="text-xs text-zinc-400">
+      <div class="mt-3 border-t border-black/10 pt-3 space-y-2">
+        <p class="text-xs text-slate">
           {welcomeLabel.replace('{{name}}', user.name || user.email)}
         </p>
         <a
           href={localeHref(lang, '/contact')}
-          class="block rounded-xl px-3 py-2 text-sm text-zinc-200 hover:bg-white/10"
+          class="block rounded-xl px-3 py-2 text-sm text-ink hover:bg-surface"
         >
           {contactLabel}
         </a>
         {user.role === 'ADMIN' && (
           <a
             href="/admin/"
-            class="block rounded-xl bg-accent px-3 py-2 text-center text-xs font-semibold text-white"
+            class="block rounded-full bg-ink px-3 py-2 text-center text-xs font-medium text-white hover:bg-ink-soft"
           >
             {adminLabel}
           </a>
@@ -90,7 +90,7 @@ export default function NavAuthIsland({
         <button
           type="button"
           onClick={handleLogout}
-          class="w-full rounded-xl border border-white/15 px-3 py-2 text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
+          class="w-full cursor-pointer rounded-full border border-black/15 px-3 py-2 text-xs text-ink hover:bg-surface"
         >
           {logoutLabel}
         </button>
@@ -102,17 +102,17 @@ export default function NavAuthIsland({
     <div class="flex items-center gap-3">
       <a
         href={localeHref(lang, '/contact')}
-        class="text-xs font-medium text-white/85 hover:text-white"
+        class="text-xs font-medium text-slate hover:text-ink"
       >
         {contactLabel}
       </a>
-      <span class="text-xs text-zinc-300">
+      <span class="text-xs text-slate">
         {welcomeLabel.replace('{{name}}', user.name || user.email)}
       </span>
       {user.role === 'ADMIN' && (
         <a
           href="/admin/"
-          class="btn-on-ink rounded-full px-4 py-1.5 min-h-9 text-xs"
+          class="inline-flex items-center rounded-full bg-ink px-3 py-1 text-xs font-medium text-white hover:bg-ink-soft"
         >
           {adminLabel}
         </a>
@@ -120,7 +120,7 @@ export default function NavAuthIsland({
       <button
         type="button"
         onClick={handleLogout}
-        class="text-xs font-medium text-white/80 hover:text-white cursor-pointer"
+        class="cursor-pointer text-xs font-medium text-slate hover:text-ink"
       >
         {logoutLabel}
       </button>

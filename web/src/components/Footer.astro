@@ -43,136 +43,108 @@ const addressLines = t(lang, 'contact.address')
   .filter(Boolean);
 ---
 
-<footer class="bg-ink text-white">
-  <div class="mx-auto max-w-7xl px-6 lg:px-8">
-    <div class="h-0.5 bg-gradient-to-r from-accent to-transparent"></div>
-    <div class="grid grid-cols-1 gap-12 py-16 md:grid-cols-2 lg:grid-cols-4">
-      <div>
+<footer class="border-t border-black/[0.08] bg-surface text-ink">
+  <div class="mx-auto grid max-w-[1200px] grid-cols-1 gap-10 px-6 py-14 text-[13px] md:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <a
+        href={localeHref(lang, '/')}
+        class="mb-3 inline-block font-display text-[15px] font-semibold uppercase tracking-[0.08em] text-ink hover:text-accent-deep"
+      >
+        KLEARVOY
+      </a>
+      <p class="mb-5 leading-relaxed text-slate">{t(lang, 'footer.description')}</p>
+      <div class="flex gap-2.5">
         <a
-          href={localeHref(lang, '/')}
-          class="mb-5 inline-block font-display text-lg font-bold uppercase tracking-[0.08em] hover:text-accent-soft"
+          href="mailto:info@klearvoy.com"
+          aria-label="Email"
+          class="flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-ink transition-colors hover:bg-accent hover:text-white"
         >
-          KLEARVOY
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
+          </svg>
         </a>
-        <p class="mb-6 text-body-sm text-zinc-400">{t(lang, 'footer.description')}</p>
-        <div class="flex gap-3">
-          <a
-            href="mailto:info@klearvoy.com"
-            aria-label="Email"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
-          >
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
-            </svg>
-          </a>
-          <a
-            href="https://wa.me/8619878599413"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="WhatsApp"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
-          >
-            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2a10 10 0 00-8.6 15.1L2 22l5.1-1.3A10 10 0 1012 2zm5.5 14.1c-.2.6-1.3 1.2-1.9 1.2-.5 0-1.1.1-3.3-.8-2.7-1.1-4.4-3.9-4.5-4.1-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4.2.5.7 1.7.8 1.8.1.1.1.3 0 .5-.1.2-.2.3-.3.5-.1.1-.3.3-.4.4-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1.9 2 1.2 2.3 1.3.3.1.4.1.6-.1.2-.2.7-.8.9-1.1.2-.3.4-.2.6-.1.2.1 1.6.7 1.9.9.3.1.4.2.5.3.1.2.1.7-.1 1.3z" />
-            </svg>
-          </a>
-          <a
-            href="https://www.linkedin.com/company/klearvoy"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="LinkedIn"
-            class="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-800 text-white transition-colors hover:bg-accent"
-          >
-            <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6.9 8.5H3.6V20h3.3V8.5zM5.2 3.5a1.9 1.9 0 100 3.8 1.9 1.9 0 000-3.8zM20.4 13.4c0-3.1-1.7-5-4.3-5-1.9 0-2.8 1-3.3 1.8V8.5H9.6V20h3.3v-6.1c0-1.6.9-2.6 2.2-2.6 1.2 0 2 .9 2 2.6V20h3.3v-6.6z" />
-            </svg>
-          </a>
-        </div>
-      </div>
-
-      <div>
-        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
-          {t(lang, 'footer.quickLinks')}
-        </h2>
-        <ul class="space-y-2.5">
-          {prominentLinks.map((link) => (
-            <li>
-              <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
-                {link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-        {quietLinks.length > 0 && (
-          <ul class="mt-6 space-y-2">
-            {quietLinks.map((link) => (
-              <li>
-                <a href={link.href} class="text-caption text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
-                  {link.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div>
-        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
-          {t(lang, 'nav.products')}
-        </h2>
-        <ul class="space-y-2.5">
-          {productLinks.map((link) => (
-            <li>
-              <a href={link.href} class="text-body-sm text-zinc-400 underline-offset-4 hover:text-accent-soft hover:underline">
-                {link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div>
-        <h2 class="mb-5 font-display text-caption font-semibold uppercase tracking-[0.1em] text-white">
-          {t(lang, 'footer.contactInfo').toUpperCase()}
-        </h2>
-        <ul class="space-y-3 text-body-sm text-zinc-400">
-          <li class="flex items-start gap-2.5">
-            <svg class="mt-0.5 h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z" />
-              <circle cx="12" cy="10" r="2.5" />
-            </svg>
-            <span>
-              {addressLines.map((line) => (
-                <span class="block">{line}</span>
-              ))}
-            </span>
-          </li>
-          <li class="flex items-center gap-2.5 text-white">
-            <svg class="h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h2.2a1 1 0 011 .75l.9 3.6a1 1 0 01-.3 1L7.2 9.9a15 15 0 006.9 6.9l1.55-1.6a1 1 0 011-.3l3.6.9a1 1 0 01.75 1V19a2 2 0 01-2 2h-1C9.8 21 3 14.2 3 6V5z" />
-            </svg>
-            <a href="tel:+8619878599413" class="hover:text-accent-soft">+86 198 7859 9413</a>
-          </li>
-          <li class="flex items-center gap-2.5">
-            <svg class="h-4 w-4 shrink-0 text-accent-soft" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7l9 6 9-6M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z" />
-            </svg>
-            <a href="mailto:info@klearvoy.com" class="hover:text-accent-soft">
-              info@klearvoy.com
-            </a>
-          </li>
-        </ul>
+        <a
+          href="https://wa.me/8619878599413"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="WhatsApp"
+          class="flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-ink transition-colors hover:bg-accent hover:text-white"
+        >
+          <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2a10 10 0 00-8.6 15.1L2 22l5.1-1.3A10 10 0 1012 2zm5.5 14.1c-.2.6-1.3 1.2-1.9 1.2-.5 0-1.1.1-3.3-.8-2.7-1.1-4.4-3.9-4.5-4.1-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.2.5-.3.7-.3h.5c.2 0 .4 0 .6.4.2.5.7 1.7.8 1.8.1.1.1.3 0 .5-.1.2-.2.3-.3.5-.1.1-.3.3-.4.4-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 1.9 1.1.9 2 1.2 2.3 1.3.3.1.4.1.6-.1.2-.2.7-.8.9-1.1.2-.3.4-.2.6-.1.2.1 1.6.7 1.9.9.3.1.4.2.5.3.1.2.1.7-.1 1.3z" />
+          </svg>
+        </a>
+        <a
+          href="https://www.linkedin.com/company/klearvoy"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="LinkedIn"
+          class="flex h-9 w-9 items-center justify-center rounded-full bg-black/[0.06] text-ink transition-colors hover:bg-accent hover:text-white"
+        >
+          <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6.9 8.5H3.6V20h3.3V8.5zM5.2 3.5a1.9 1.9 0 100 3.8 1.9 1.9 0 000-3.8zM20.4 13.4c0-3.1-1.7-5-4.3-5-1.9 0-2.8 1-3.3 1.8V8.5H9.6V20h3.3v-6.1c0-1.6.9-2.6 2.2-2.6 1.2 0 2 .9 2 2.6V20h3.3v-6.6z" />
+          </svg>
+        </a>
       </div>
     </div>
 
-    <div class="flex flex-col items-center justify-between gap-4 border-t border-white/10 py-8 md:flex-row md:pe-16">
-      <p class="text-caption text-zinc-500">{t(lang, 'footer.copyright')}</p>
-      <a
-        href={localeHref(lang, '/privacy')}
-        class="text-caption text-zinc-500 underline-offset-4 hover:text-accent-soft hover:underline"
-      >
-        {t(lang, 'footer.privacyPolicy')}
-      </a>
+    <div>
+      <h2 class="mb-3 font-semibold text-ink">{t(lang, 'footer.quickLinks')}</h2>
+      <ul class="space-y-2 text-slate">
+        {prominentLinks.map((link) => (
+          <li>
+            <a href={link.href} class="hover:text-ink">{link.label}</a>
+          </li>
+        ))}
+      </ul>
+      {quietLinks.length > 0 && (
+        <ul class="mt-4 space-y-1.5 text-xs text-muted">
+          {quietLinks.map((link) => (
+            <li>
+              <a href={link.href} class="hover:text-ink">{link.label}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+
+    <div>
+      <h2 class="mb-3 font-semibold text-ink">{t(lang, 'nav.products')}</h2>
+      <ul class="space-y-2 text-slate">
+        {productLinks.map((link) => (
+          <li>
+            <a href={link.href} class="hover:text-ink">{link.label}</a>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <div>
+      <h2 class="mb-3 font-semibold text-ink">{t(lang, 'footer.contactInfo')}</h2>
+      <ul class="space-y-2 text-slate">
+        <li class="leading-relaxed">
+          {addressLines.map((line) => (
+            <span class="block">{line}</span>
+          ))}
+        </li>
+        <li class="font-mono text-ink">
+          <a href="tel:+8619878599413" class="hover:text-accent-deep">+86 198 7859 9413</a>
+        </li>
+        <li class="font-mono">
+          <a href="mailto:info@klearvoy.com" class="hover:text-ink">info@klearvoy.com</a>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="border-t border-black/[0.06] py-5">
+    <div class="mx-auto flex max-w-[1200px] flex-col items-center justify-between gap-4 px-6 text-xs text-slate md:flex-row md:pe-48">
+      <p>{t(lang, 'footer.copyright')}</p>
+      <div class="flex items-center gap-5">
+        <a href={localeHref(lang, '/download')} class="hover:text-ink">{t(lang, 'nav.download')}</a>
+        <a href={localeHref(lang, '/contact')} class="hover:text-ink">{t(lang, 'nav.contact')}</a>
+        <a href={localeHref(lang, '/privacy')} class="hover:text-ink">{t(lang, 'footer.privacyPolicy')}</a>
+      </div>
     </div>
   </div>
 </footer>

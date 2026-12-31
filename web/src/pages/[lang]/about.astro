@@ -24,12 +24,12 @@ const strengths = [
   darkHero={true}
 >
   <!-- Dark image hero matching v1 -->
-  <section class="relative flex min-h-[min(360px,62svh)] items-center overflow-hidden bg-ink pt-20 text-white">
+  <section class="relative flex min-h-[min(320px,56svh)] items-center overflow-hidden bg-ink text-white">
     <div class="absolute inset-0">
       <img src="/assets/images/hero/home-banner-bg.png" alt="" class="h-full w-full object-cover opacity-45" />
       <div class="absolute inset-0 bg-gradient-to-r rtl:bg-gradient-to-l from-ink via-ink/80 to-ink/40"></div>
     </div>
-    <div class="relative z-10 mx-auto w-full max-w-7xl px-6 py-16 lg:px-8">
+    <div class="relative z-10 mx-auto w-full max-w-[1200px] px-6 py-16">
       <nav aria-label={t(lang, 'a11y.breadcrumb')} class="mb-5 text-xs text-white/70">
         <ol class="flex items-center gap-2">
           <li><a href={localeHref(lang, '/')} class="hover:text-white">{t(lang, 'productDetail.home')}</a></li>
@@ -43,23 +43,23 @@ const strengths = [
     </div>
   </section>
 
-  <section class="bg-white px-6 py-20 lg:px-8">
-    <div class="mx-auto max-w-4xl">
-      <p class="font-display text-caption font-semibold uppercase tracking-[0.15em] text-accent-deep">
+  <section class="bg-white px-6 py-20">
+    <div class="mx-auto max-w-[1200px]">
+      <p class="text-xs font-semibold uppercase tracking-[0.12em] text-accent">
         {t(lang, 'about.ourStory')}
       </p>
       <h2 class="mt-2 text-h2 text-ink">{t(lang, 'about.title')}</h2>
-      <div class="mt-5 space-y-4 text-body leading-relaxed text-slate">
+      <div class="mt-5 max-w-3xl space-y-4 text-[15px] leading-relaxed text-slate">
         <p>{t(lang, 'about.storyDescription1')}</p>
         <p>{t(lang, 'about.storyDescription2')}</p>
         <p>{t(lang, 'about.storyDescription3')}</p>
       </div>
     </div>
 
-    <div class="mx-auto mt-14 max-w-7xl">
+    <div class="mx-auto mt-14 max-w-[1200px]">
       <h2 class="mb-6 text-h2 text-ink">{t(lang, 'about.factoryTitle')}</h2>
       <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface p-4">
+        <div class="aspect-[4/3] overflow-hidden rounded-[24px] border border-black/[0.06] bg-surface p-4">
           <img
             src="/assets/images/products/engineering-solution-scene.png"
             alt={t(lang, 'about.productionImageAlt')}
@@ -67,7 +67,7 @@ const strengths = [
             loading="lazy"
           />
         </div>
-        <div class="aspect-[4/3] overflow-hidden rounded-2xl border border-border bg-surface p-4">
+        <div class="aspect-[4/3] overflow-hidden rounded-[24px] border border-black/[0.06] bg-surface p-4">
           <img
             src="/assets/images/company/production-equipment-reference.png"
             alt={t(lang, 'about.facilityImageAlt')}
@@ -79,12 +79,12 @@ const strengths = [
     </div>
   </section>
 
-  <section class="bg-surface px-6 py-20 lg:px-8">
-    <div class="mx-auto max-w-7xl">
+  <section class="bg-white px-6 pb-20">
+    <div class="mx-auto max-w-[1200px]">
       <h2 class="text-h2 text-ink">{t(lang, 'about.ourStrengths')}</h2>
-      <div class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {strengths.map(({ key, icon }) => (
-          <div class="rounded-2xl border border-border bg-white p-6">
+          <div class="rounded-[20px] bg-surface p-6">
             <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent-deep">
               {icon === 'check' && (
                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -107,7 +107,7 @@ const strengths = [
     </div>
   </section>
 
-  <CtaBand title={t(lang, 'about.ctaTitle')} subtitle={t(lang, 'about.ctaSubtitle')}>
+  <CtaBand eyebrow={t(lang, 'nav.contact')} title={t(lang, 'about.ctaTitle')} subtitle={t(lang, 'about.ctaSubtitle')}>
     <a href={localeHref(lang, '/contact')} class="btn-on-ink">{t(lang, 'about.ctaButton')}</a>
     <a href={localeHref(lang, '/download')} class="btn-ghost-dark">{t(lang, 'home.downloadCatalog')}</a>
   </CtaBand>
