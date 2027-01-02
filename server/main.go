@@ -1,13 +1,10 @@
 package main
 
 import (
-	"embed"
-	"io/fs"
 	"log"
 	"net/http"
 
 	"github.com/pocketbase/pocketbase"
-	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/plugins/migratecmd"
 	"klearvoy-server/internal/adminapi"
@@ -19,9 +16,6 @@ import (
 	"klearvoy-server/internal/workflow"
 	_ "klearvoy-server/migrations"
 )
-
-//go:embed pb_public/*
-var workbenchFS embed.FS
 
 func main() {
 	app := pocketbase.New()
@@ -51,20 +45,18 @@ func main() {
 		audit.ArchiveOldLogsToOSS(app)
 	})
 
-	// 3. Register API routes and embedded workbench
+	// 3. Register API routes and legacy /workbench redirect
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		publicapi.RegisterRoutes(app, se)
 		auth.RegisterRoutes(app, se)
 		adminapi.RegisterRoutes(app, se)
 
-		subFS, err := fs.Sub(workbenchFS, "pb_public")
-		if err != nil {
-			return err
-		}
 		se.Router.GET("/workbench", func(e *core.RequestEvent) error {
-			return e.Redirect(http.StatusMovedPermanently, "/workbench/")
+			return e.Redirect(http.StatusMovedPermanently, "/admin/")
 		})
-		se.Router.GET("/workbench/{path...}", apis.Static(subFS, true))
+		se.Router.GET("/workbench/{path...}", func(e *core.RequestEvent) error {
+			return e.Redirect(http.StatusMovedPermanently, "/admin/")
+		})
 		return se.Next()
 	})
 
