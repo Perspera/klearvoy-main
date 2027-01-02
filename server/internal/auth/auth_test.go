@@ -349,6 +349,10 @@ func TestCookieCSRFProtection(t *testing.T) {
 	assertBlocked("admin probe cross-site", "/api/klearvoy/admin/csrf-probe", func(r *http.Request) {
 		r.Header.Set("Origin", "https://evil.com")
 	})
+	assertBlocked("https downgrade origin", "/api/klearvoy/admin/csrf-probe", func(r *http.Request) {
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("Origin", "http://www.klearvoy.com")
+	})
 	assertBlocked("missing origin headers fail-closed", "/api/klearvoy/admin/csrf-probe", func(r *http.Request) {
 		// intentionally omit Origin, Referer, and Sec-Fetch-Site
 	})

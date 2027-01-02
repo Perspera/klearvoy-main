@@ -63,18 +63,24 @@ if [[ ! -f "$DB_FILE" ]]; then
   exit 1
 fi
 
-if command -v sqlite3 >/dev/null 2>&1; then
-  integrity="$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;" | head -n 1)"
-  echo "SQLite integrity_check: ${integrity}"
-  if [[ "$integrity" != "ok" ]]; then
-    echo "Integrity check failed: ${integrity}" >&2
-    exit 1
-  fi
-  # Ensure isolated drill DB never connects to live S3/OSS or dispatches real emails.
-  sqlite3 "$DB_FILE" "UPDATE _params SET value = json_set(value, '$.s3.enabled', json('false'), '$.smtp.enabled', json('false'), '$.backups.s3.enabled', json('false')) WHERE id = 'settings';" >/dev/null 2>&1 || true
-  sqlite3 "$DB_FILE" "UPDATE system_settings SET value = 'false' WHERE key = 'MAIL_ENABLED';" >/dev/null 2>&1 || true
-else
-  echo "sqlite3 CLI not installed; skipping PRAGMA integrity_check"
+if ! command -v sqlite3 >/dev/null 2>&1; then
+  echo "sqlite3 CLI is required to verify integrity and isolate drill DB" >&2
+  exit 1
+fi
+integrity="$(sqlite3 "$DB_FILE" "PRAGMA integrity_check;" | head -n 1)"
+echo "SQLite integrity_check: ${integrity}"
+if [[ "$integrity" != "ok" ]]; then
+  echo "Integrity check failed: ${integrity}" >&2
+  exit 1
+fi
+# Ensure isolated drill DB never connects to live S3/OSS, schedules backups, or dispatches real emails.
+sqlite3 "$DB_FILE" "UPDATE _params SET value = json_set(value, '$.s3.enabled', json('false'), '$.smtp.enabled', json('false'), '$.backups.s3.enabled', json('false'), '$.backups.cron', '') WHERE id = 'settings';"
+sqlite3 "$DB_FILE" "UPDATE system_settings SET value = 'false' WHERE key = 'MAIL_ENABLED';"
+enabled_check="$(sqlite3 "$DB_FILE" "SELECT COALESCE(json_extract(value, '$.s3.enabled'),0), COALESCE(json_extract(value, '$.smtp.enabled'),0), COALESCE(json_extract(value, '$.backups.s3.enabled'),0) FROM _params WHERE id = 'settings';")"
+echo "Drill DB isolation flags (s3|smtp|backups.s3): ${enabled_check}"
+if [[ -n "$enabled_check" && "$enabled_check" != "0|0|0" ]]; then
+  echo "Failed to disable live integrations in drill DB: ${enabled_check}" >&2
+  exit 1
 fi
 
 LOG_FILE="${TMP_DIR}/server.log"

@@ -319,27 +319,33 @@ func ensureWebPThumbs(app core.App, rec *core.Record, fieldName string, multi bo
 		}
 		raw, readErr := io.ReadAll(io.LimitReader(br, maxImageBytes+1))
 		_ = br.Close()
-		if readErr != nil || len(raw) > maxImageBytes {
+		if readErr != nil {
 			app.Logger().Warn("ensureWebPThumbs read body failed", "key", origKey, "error", readErr)
 			continue
 		}
-		imageDecodeSem <- struct{}{}
-		img, _, decErr := image.Decode(bytes.NewReader(raw))
-		if decErr != nil {
-			<-imageDecodeSem
-			app.Logger().Warn("ensureWebPThumbs decode failed", "key", origKey, "error", decErr)
+		if len(raw) > maxImageBytes {
+			app.Logger().Warn("ensureWebPThumbs skipped oversize image", "key", origKey, "bytes", len(raw), "limit", maxImageBytes)
 			continue
 		}
-		thumbBytes, encErr := encodeWebP(resizeMaxDim(img, 600))
-		<-imageDecodeSem
-		if encErr != nil {
-			app.Logger().Warn("ensureWebPThumbs encode failed", "key", origKey, "error", encErr)
+		thumbBytes, procErr := encodeWebPThumbLimited(raw, 600)
+		if procErr != nil {
+			app.Logger().Warn("ensureWebPThumbs failed", "key", origKey, "error", procErr)
 			continue
 		}
 		if upErr := fsys.Upload(thumbBytes, thumbKey); upErr != nil {
 			app.Logger().Warn("ensureWebPThumbs upload failed", "key", thumbKey, "error", upErr)
 		}
 	}
+}
+
+func encodeWebPThumbLimited(raw []byte, maxDim int) ([]byte, error) {
+	imageDecodeSem <- struct{}{}
+	defer func() { <-imageDecodeSem }()
+	img, _, decErr := image.Decode(bytes.NewReader(raw))
+	if decErr != nil {
+		return nil, decErr
+	}
+	return encodeWebP(resizeMaxDim(img, maxDim))
 }
 
 func checkPocketBaseFile(f *filesystem.File, group string) error {

@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { acquireScrollLock, releaseScrollLock } from './workspaceStore';
 
 const FOCUSABLE_SELECTOR = [
@@ -23,6 +23,9 @@ export function useDialogA11y(
   onClose: () => void,
   initialFocusSelector?: string,
 ) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
     const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -46,14 +49,14 @@ export function useDialogA11y(
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== 'Tab') return;
       const root = containerRef.current;
       if (!root) return;
       const focusables = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
+        (el) => el.getClientRects().length > 0 || el === document.activeElement,
       );
       if (focusables.length === 0) {
         e.preventDefault();
@@ -80,5 +83,5 @@ export function useDialogA11y(
       releaseScrollLock();
       prevFocused?.focus?.();
     };
-  }, [open, containerRef, onClose, initialFocusSelector]);
+  }, [open, containerRef, initialFocusSelector]);
 }

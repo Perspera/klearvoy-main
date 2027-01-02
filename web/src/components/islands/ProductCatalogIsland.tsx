@@ -461,7 +461,7 @@ export default function ProductCatalogIsland({
                 {workspace.unitIn}
               </button>
             </div>
-            <div class="kv-segment" role="group" aria-label={labels.sortLabel}>
+            <div class="kv-segment" role="group" aria-label={`${workspace.viewGrid} / ${workspace.viewTable}`}>
               <button
                 type="button"
                 aria-pressed={viewMode === 'grid'}
@@ -492,7 +492,7 @@ export default function ProductCatalogIsland({
                   <button type="button" onClick={() => { setSeries(''); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${!series ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10'}`}>{workspace.allOption}</button>
                   {dicts.series.map((s) => (
                     <button key={s.slug} type="button" onClick={() => { setSeries(series === s.slug ? '' : s.slug); setPage(1); }} class={`cursor-pointer rounded-full px-3 py-1 text-xs ${series === s.slug ? 'bg-ink text-white' : 'bg-white text-slate border border-black/10 hover:border-accent'}`}>
-                      {cleanDictDisplayName(s.name)}
+                      <bdi>{cleanDictDisplayName(s.name)}</bdi>
                     </button>
                   ))}
                 </div>
@@ -551,7 +551,7 @@ export default function ProductCatalogIsland({
               </div>
             )}
             <div>
-              <p class="mb-2 text-xs font-semibold text-ink">{labels.sizeRangeLabel} (mm)</p>
+              <p class="mb-2 text-xs font-semibold text-ink">{labels.sizeRangeLabel}</p>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -686,7 +686,7 @@ export default function ProductCatalogIsland({
                     <div class="flex items-center gap-3">
                       <a href={href} class="inline-flex items-center gap-1 text-[13px] font-medium text-accent-deep hover:underline">
                         <span>{labels.viewDetails}</span>
-                        <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
+                        <svg class="h-3.5 w-3.5 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
                       </a>
                       <a href={customizeHref} class="text-[12px] text-slate hover:text-ink">{labels.customize}</a>
                     </div>

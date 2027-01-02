@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -68,6 +69,7 @@ func countTableRows(app core.App, table, whereSQL string, params dbx.Params) int
 		q = q.Bind(params)
 	}
 	if err := q.Row(&count); err != nil {
+		app.Logger().Warn("countTableRows query failed", "table", table, "error", err)
 		return 0
 	}
 	return count
@@ -120,14 +122,22 @@ func isSafeMediaURL(raw string) bool {
 	if s == "" {
 		return true
 	}
+	if strings.ContainsAny(s, "\\\r\n\t\x00") {
+		return false
+	}
 	lower := strings.ToLower(s)
 	if strings.HasPrefix(lower, "javascript:") || strings.HasPrefix(lower, "data:") || strings.HasPrefix(lower, "vbscript:") {
 		return false
 	}
-	if strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") {
-		return true
+	if strings.HasPrefix(s, "/") {
+		return !strings.HasPrefix(s, "//")
 	}
-	return strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return (scheme == "https" || scheme == "http") && u.Host != ""
 }
 
 func allowedTranslationFields(col string, rec *core.Record) map[string]bool {
@@ -699,7 +709,8 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		m[lang] = entry
 		rec.Set("i18n", m)
 		if err := app.Save(rec); err != nil {
-			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			app.Logger().Warn("translation review save failed", "collection", col, "id", id, "error", err)
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "译文保存失败，请检查字段内容")
 		}
 		opID, opName := actorInfo(e)
 		audit.LogAction(app, opID, opName, "UPDATE", col, id, id, fmt.Sprintf("lang=%s status=%s", lang, body.ReviewStatus), e.RealIP())

@@ -214,6 +214,9 @@ func (p *Provider) CallChat(ctx context.Context, systemPrompt, userPrompt string
 	const maxRetries = 2
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if attempt > 0 {
 			delay := time.Duration(attempt*attempt) * 200 * time.Millisecond
 			if p.Sleep != nil {
@@ -237,6 +240,9 @@ func (p *Provider) CallChat(ctx context.Context, systemPrompt, userPrompt string
 
 		resp, err := client.Do(req)
 		if err != nil {
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
 			if errors.Is(err, ErrSSRFBlocked) || strings.Contains(err.Error(), ErrSSRFBlocked.Error()) {
 				return "", err
 			}

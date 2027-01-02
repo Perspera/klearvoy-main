@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -33,9 +34,11 @@ type dictCache struct {
 var (
 	cache             = &dictCache{}
 	taxonomyBuildMu   sync.Mutex
+	taxonomyGen       atomic.Uint64
 	pubSettingsMu     sync.RWMutex
 	pubSettingsCache  map[string]string
 	pubSettingsExpiry time.Time
+	pubSettingsGen    atomic.Uint64
 )
 
 const (
@@ -44,6 +47,8 @@ const (
 )
 
 func InvalidateCache() {
+	taxonomyGen.Add(1)
+	pubSettingsGen.Add(1)
 	cache.mu.Lock()
 	cache.expiresAt = time.Time{}
 	cache.dicts = nil
@@ -82,10 +87,13 @@ func getCachedPublicSettings(app core.App) map[string]string {
 	}
 	pubSettingsMu.RUnlock()
 
+	gen := pubSettingsGen.Load()
 	val := settings.GetPublicSiteSettings(app)
 	pubSettingsMu.Lock()
-	pubSettingsCache = val
-	pubSettingsExpiry = time.Now().Add(pubSettingsCacheTTL)
+	if pubSettingsGen.Load() == gen {
+		pubSettingsCache = val
+		pubSettingsExpiry = time.Now().Add(pubSettingsCacheTTL)
+	}
 	pubSettingsMu.Unlock()
 	return val
 }
@@ -110,6 +118,7 @@ func loadTaxonomy(app core.App) ([]*core.Record, []*core.Record, error) {
 	}
 	cache.mu.RUnlock()
 
+	gen := taxonomyGen.Load()
 	dicts, err := app.FindRecordsByFilter("dictionaries", "1 = 1", "sort_order,code", 0, 0)
 	if err != nil {
 		return nil, nil, err
@@ -120,9 +129,11 @@ func loadTaxonomy(app core.App) ([]*core.Record, []*core.Record, error) {
 	}
 
 	cache.mu.Lock()
-	cache.dicts = dicts
-	cache.series = seriesList
-	cache.expiresAt = time.Now().Add(cacheTTL)
+	if taxonomyGen.Load() == gen {
+		cache.dicts = dicts
+		cache.series = seriesList
+		cache.expiresAt = time.Now().Add(cacheTTL)
+	}
 	cache.mu.Unlock()
 
 	return dicts, seriesList, nil
@@ -633,24 +644,25 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			}
 			// Load product_variants ONCE for both size filtering and optional DTO embedding.
 			vRows, err := app.FindRecordsByFilter("product_variants", "1 = 1", "sort_order,created", 0, 0)
-			if err == nil {
-				for _, v := range vRows {
-					pid := v.GetString("product")
-					if includeVariants && pid != "" {
-						variantsByProduct[pid] = append(variantsByProduct[pid], variantToMap(v))
-					}
-					l := v.GetFloat("length_mm")
-					if l <= 0 {
-						continue
-					}
-					if hasMin && l < minSize {
-						continue
-					}
-					if hasMax && l > maxSize {
-						continue
-					}
-					sizeMatched[pid] = true
+			if err != nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load product variants")
+			}
+			for _, v := range vRows {
+				pid := v.GetString("product")
+				if includeVariants && pid != "" {
+					variantsByProduct[pid] = append(variantsByProduct[pid], variantToMap(v))
 				}
+				l := v.GetFloat("length_mm")
+				if l <= 0 {
+					continue
+				}
+				if hasMin && l < minSize {
+					continue
+				}
+				if hasMax && l > maxSize {
+					continue
+				}
+				sizeMatched[pid] = true
 			}
 		} else if includeVariants {
 			variantsByProduct = loadAllVariantsGrouped(app)
@@ -973,7 +985,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if utf8.RuneCountInString(name) < 2 || utf8.RuneCountInString(name) > 100 {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Name must be between 2 and 100 characters")
 		}
-		if parsed, pErr := mail.ParseAddress(email); pErr != nil || parsed.Address != email || len(email) > 200 {
+		if parsed, pErr := mail.ParseAddress(email); pErr != nil || parsed.Address != email || len(email) > 200 || !strings.Contains(email[strings.LastIndex(email, "@")+1:], ".") {
 			return response.Fail(e, http.StatusBadRequest, "EMAIL_INVALID", "Valid email is required")
 		}
 		if utf8.RuneCountInString(message) < 10 || utf8.RuneCountInString(message) > 5000 {

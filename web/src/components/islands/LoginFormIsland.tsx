@@ -97,6 +97,7 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
               type="text"
               required
               autoComplete="current-password"
+              aria-invalid={!!error}
               value={password}
               onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
               class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"
@@ -108,6 +109,7 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
               type="password"
               required
               autoComplete="current-password"
+              aria-invalid={!!error}
               value={password}
               onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
               class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"

@@ -166,7 +166,7 @@ func DispatchPendingEmails(app core.App) int {
 	nowStr := now.Format("2006-01-02 15:04:05.000Z")
 	due, err := app.FindRecordsByFilter(
 		"email_outbox",
-		"status = 'PENDING' && (next_attempt_at = '' || next_attempt_at <= {:now})",
+		"status = 'PENDING' && attempts < 5 && (next_attempt_at = '' || next_attempt_at <= {:now})",
 		"created",
 		20,
 		0,
@@ -198,7 +198,16 @@ func DispatchPendingEmails(app core.App) int {
 			break
 		}
 		attemptNow := time.Now().UTC()
-		attempts := rec.GetInt("attempts") + 1
+		prevAttempts := rec.GetInt("attempts")
+		if prevAttempts >= 5 {
+			rec.Set("status", "FAILED")
+			rec.Set("next_attempt_at", "")
+			if saveErr := app.Save(rec); saveErr != nil {
+				app.Logger().Warn("email_outbox quarantine save failed", "id", rec.Id, "error", saveErr)
+			}
+			continue
+		}
+		attempts := prevAttempts + 1
 		// Advance attempts and lease window BEFORE sending so a post-send DB save error
 		// cannot trigger infinite minute-by-minute resending.
 		rec.Set("attempts", attempts)

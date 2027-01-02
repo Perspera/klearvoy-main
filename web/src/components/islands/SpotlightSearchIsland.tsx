@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
-import { cleanDictList, resolveImageUrl } from '../../lib/media';
+import { cleanDictDisplayName, cleanDictList, resolveImageUrl } from '../../lib/media';
 import { useDialogA11y } from '../../lib/useDialogA11y';
 import { EVENT_OPEN_SEARCH } from '../../lib/workspaceStore';
 import { localeHref, type Lang } from '../../i18n';
@@ -166,7 +166,9 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
           {loading && results.length === 0 ? (
             <p class="py-8 text-center text-xs text-muted">...</p>
           ) : searchError ? (
-            <p role="alert" class="py-8 text-center text-sm text-red-600">{lang === 'zh' ? '搜索服务暂不可用，请稍后重试。' : 'Search is temporarily unavailable.'}</p>
+            <p role="alert" class="py-8 text-center text-sm text-red-600">
+              {labels.searchEmpty}
+            </p>
           ) : results.length === 0 ? (
             <p class="py-8 text-center text-sm text-slate">{labels.searchEmpty}</p>
           ) : (
@@ -176,7 +178,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
               const imgUrl = cover ? resolveImageUrl(cover) : '';
               const showImg = imgUrl && !brokenImgs[p.id];
               const subtitle = [
-                p.category?.name,
+                cleanDictDisplayName(p.category?.name),
                 cleanDictList(p.materials),
               ]
                 .filter(Boolean)

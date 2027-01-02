@@ -81,7 +81,7 @@ export default function CookieConsentIsland({ privacyHref, gaId = '', labels }: 
   return (
     <div
       role="region"
-      aria-label={labels.privacy}
+      aria-label={`Cookie · ${labels.privacy}`}
       class="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-3xl rounded-2xl border border-border bg-white/95 p-4 shadow-xl backdrop-blur"
     >
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -108,7 +108,13 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           if (j?.success && j.data) {
-            replaceWorkspaceItem(productToWorkspaceItem(j.data));
+            const refreshed = productToWorkspaceItem(j.data);
+            replaceWorkspaceItem({
+              ...refreshed,
+              finish: item.finish || refreshed.finish,
+              size_text: item.size_text || refreshed.size_text,
+              dimsMm: item.dimsMm || refreshed.dimsMm,
+            });
           }
         })
         .catch(() => {});

@@ -35,6 +35,8 @@ interface Labels {
   skipAndDownload: string;
   submitting: string;
   downloadUnavailable?: string;
+  closeLabel?: string;
+  tablistLabel?: string;
 }
 
 interface Props {
@@ -205,7 +207,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
     <div class="space-y-12">
       {/* Category filter + search */}
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] pb-4">
-        <div role="tablist" aria-label={labels.allTab} class="flex flex-wrap gap-2">
+        <div role="tablist" aria-label={labels.tablistLabel || labels.filesTab} class="flex flex-wrap gap-2">
           {[
             ['all', labels.allTab],
             ['catalogs', labels.catalogTab],
@@ -370,7 +372,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
             <button
               type="button"
               onClick={closeEmailModal}
-              aria-label={labels.closePreview}
+              aria-label={labels.closeLabel || labels.closePreview}
               class="absolute end-4 top-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate hover:bg-surface hover:text-ink"
             >
               ×
@@ -435,25 +437,38 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
           role="dialog"
           aria-modal="true"
           aria-label={activeVideo.title}
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
           onClick={closeVideoModal}
         >
-          <div class="relative w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
-            <div class="mb-2 flex items-center justify-between text-white">
-              <span class="text-sm font-semibold">{activeVideo.title}</span>
-              <button data-close-video type="button" aria-label={labels.closePreview} onClick={closeVideoModal} class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/15 hover:bg-white/25">×</button>
+          <div
+            class="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#12161A] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div class="flex items-center justify-between gap-4 border-b border-white/10 bg-[#181E24] px-5 py-3.5 text-white">
+              <span class="truncate text-sm font-semibold">{activeVideo.title}</span>
+              <button
+                data-close-video
+                type="button"
+                aria-label={labels.closePreview}
+                onClick={closeVideoModal}
+                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-base text-white hover:bg-white/25"
+              >
+                ×
+              </button>
             </div>
-            <video src={activeVideo.src} controls autoPlay class="max-h-[78vh] w-full rounded-xl bg-black">
-              {captionLang && (
-                <track
-                  kind="captions"
-                  src={`/assets/videos/captions/${activeVideo.captions}.${captionLang}.vtt`}
-                  srclang={captionLang}
-                  label={captionLang === 'zh' ? '中文' : 'English'}
-                  default
-                />
-              )}
-            </video>
+            <div class="flex items-center justify-center bg-black p-2">
+              <video src={activeVideo.src} controls autoPlay class="mx-auto max-h-[76vh] w-auto max-w-full rounded-lg bg-black">
+                {captionLang && (
+                  <track
+                    kind="captions"
+                    src={`/assets/videos/captions/${activeVideo.captions}.${captionLang}.vtt`}
+                    srclang={captionLang}
+                    label={captionLang === 'zh' ? '中文' : 'English'}
+                    default
+                  />
+                )}
+              </video>
+            </div>
           </div>
         </div>
       )}

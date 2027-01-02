@@ -133,7 +133,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
             orderSubject: t(lang, 'contact.subjects.order'),
           }}
         />
-        <BackToTopIsland client:idle label={t(lang, 'a11y.backToTop')} isRtl={isRtl(lang)} />
+        <BackToTopIsland client:idle label={t(lang, 'a11y.backToTop')} />
         <CookieConsentIsland
           client:idle
           privacyHref={localeHref(lang, '/privacy')}

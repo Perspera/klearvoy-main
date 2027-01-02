@@ -66,8 +66,10 @@ describe('media OSS proxy rewrite and dictionary cleaning', () => {
     );
   });
 
-  it('condenses 3+ slash-delimited synonym dumps while keeping short labels intact', () => {
+  it('condenses 3+ slash-delimited synonym dumps while keeping short labels and grade specs intact', () => {
     expect(cleanDictDisplayName('灰色/哑灰/喷粉灰/太空灰')).toBe('灰色');
+    expect(cleanDictDisplayName('304/316/430')).toBe('304/316/430');
+    expect(cleanDictDisplayName('M4/M5/M6')).toBe('M4/M5/M6');
     expect(cleanDictDisplayName('Black / Matte')).toBe('Black / Matte');
     expect(cleanDictDisplayName('  Brushed Gold  ')).toBe('Brushed Gold');
     expect(cleanDictDisplayName('')).toBe('');

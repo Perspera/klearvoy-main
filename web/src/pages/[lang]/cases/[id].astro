@@ -49,7 +49,7 @@ const articleLd = {
 };
 ---
 
-<BaseLayout lang={lang} title={`${item.title} | Klearvoy`} description={item.description} subPath={subPath} jsonLd={[breadcrumbLd, articleLd]}>
+<BaseLayout lang={lang} title={`${item.title} | Klearvoy`} description={item.description} subPath={subPath} ogImage={fullImage} jsonLd={[breadcrumbLd, articleLd]}>
   <ArticleDetailIsland
     client:load
     kind="cases"

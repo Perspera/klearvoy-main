@@ -99,6 +99,51 @@ export function t(
   return str;
 }
 
+/**
+ * Formats product/model counts using CLDR plural rules per locale so Slavic
+ * (ru/pl/sr/uk) and Arabic (ar) display grammatically correct noun forms.
+ */
+export function formatModelCount(lang: Lang, count: number): string {
+  if (lang === 'zh') return `共 ${count} 款`;
+  if (lang === 'en') return `${count} ${count === 1 ? 'model' : 'models'}`;
+  let cat: Intl.LDMLPluralRule = 'other';
+  try {
+    cat = new Intl.PluralRules(LANG_HTML_MAP[lang] || lang).select(count);
+  } catch {
+    cat = count === 1 ? 'one' : 'other';
+  }
+  switch (lang) {
+    case 'ru':
+      if (cat === 'one') return `${count} модель`;
+      if (cat === 'few') return `${count} модели`;
+      return `${count} моделей`;
+    case 'uk':
+      if (cat === 'one') return `${count} модель`;
+      if (cat === 'few') return `${count} моделі`;
+      return `${count} моделей`;
+    case 'pl':
+      if (cat === 'one') return `${count} model`;
+      if (cat === 'few') return `${count} modele`;
+      return `${count} modeli`;
+    case 'sr':
+      if (cat === 'one') return `${count} model`;
+      if (cat === 'few') return `${count} modela`;
+      return `${count} modela`;
+    case 'ar':
+      if (cat === 'one') return 'موديل واحد';
+      if (cat === 'two') return 'موديلان';
+      if (cat === 'few') return `${count} موديلات`;
+      return `${count} موديل`;
+    case 'he':
+      return count === 1 ? 'דגם אחד' : `${count} דגמים`;
+    case 'es':
+    case 'pt':
+      return `${count} ${count === 1 ? 'modelo' : 'modelos'}`;
+    default:
+      return t(lang, 'home.seriesCount', { total: count });
+  }
+}
+
 /** Build a locale-prefixed internal path (always trailing slash for static HTML routes). */
 export function localeHref(lang: Lang, subPath = '/'): string {
   const clean = subPath.startsWith('/') ? subPath : `/${subPath}`;

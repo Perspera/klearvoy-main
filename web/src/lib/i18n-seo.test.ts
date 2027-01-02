@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ORDERED_LANGS, RTL_LANGS, DEFAULT_LANG, isRtl, localeHref, stripLangPrefix, t } from '../i18n';
+import { DEFAULT_LANG, formatModelCount, isRtl, localeHref, ORDERED_LANGS, RTL_LANGS, stripLangPrefix, t } from '../i18n';
 import { buildAlternates, buildCanonical } from './seo';
 import { FALLBACK_PRODUCT_IMAGE, pickCoverImage, resolveImageUrl } from './media';
 import { workspaceLabels } from '../i18n/workspace';
@@ -21,6 +21,20 @@ describe('i18n helpers', () => {
     expect(t('zh', 'nav.home')).not.toBe('Home');
     expect(t('en', 'products.showing', { shown: 5, total: 20 })).toBe('Showing 5 of 20 items');
     expect(t('ar', 'nav.products').length).toBeGreaterThan(0);
+  });
+
+  it('formats model counts with CLDR plural rules across locales', () => {
+    expect(formatModelCount('zh', 62)).toBe('共 62 款');
+    expect(formatModelCount('en', 1)).toBe('1 model');
+    expect(formatModelCount('en', 62)).toBe('62 models');
+    expect(formatModelCount('ru', 1)).toBe('1 модель');
+    expect(formatModelCount('ru', 4)).toBe('4 модели');
+    expect(formatModelCount('ru', 62)).toBe('62 модели');
+    expect(formatModelCount('ru', 5)).toBe('5 моделей');
+    expect(formatModelCount('ar', 1)).toBe('موديل واحد');
+    expect(formatModelCount('ar', 2)).toBe('موديلان');
+    expect(formatModelCount('ar', 6)).toBe('6 موديلات');
+    expect(formatModelCount('ar', 115)).toBe('115 موديل');
   });
 
   it('builds trailing-slash locale paths and strips prefixes', () => {

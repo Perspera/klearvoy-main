@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -31,6 +33,7 @@ type sitemapSnapshot struct {
 	raw       []byte
 	gz        []byte
 	etag      string
+	gzEtag    string
 	expiresAt time.Time
 }
 
@@ -38,11 +41,13 @@ var (
 	sitemapMu    sync.RWMutex
 	sitemapBuild sync.Mutex
 	sitemapSnap  *sitemapSnapshot
+	sitemapGen   atomic.Uint64
 )
 
 // InvalidateSitemapCache clears the cached dynamic sitemap snapshot so the next
 // request rebuilds it from SQLite.
 func InvalidateSitemapCache() {
+	sitemapGen.Add(1)
 	sitemapMu.Lock()
 	sitemapSnap = nil
 	sitemapMu.Unlock()
@@ -219,7 +224,9 @@ func buildSitemapSnapshot(app core.App) *sitemapSnapshot {
 	raw := rawBuf.Bytes()
 
 	sum := sha256.Sum256(raw)
-	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	baseHash := hex.EncodeToString(sum[:16])
+	etag := `"` + baseHash + `"`
+	gzEtag := `"` + baseHash + `-gz"`
 
 	var gzBuf bytes.Buffer
 	gzw, _ := gzip.NewWriterLevel(&gzBuf, gzip.BestSpeed)
@@ -230,6 +237,7 @@ func buildSitemapSnapshot(app core.App) *sitemapSnapshot {
 		raw:       raw,
 		gz:        gzBuf.Bytes(),
 		etag:      etag,
+		gzEtag:    gzEtag,
 		expiresAt: time.Now().Add(sitemapCacheTTL),
 	}
 }
@@ -252,25 +260,73 @@ func getSitemapSnapshot(app core.App) *sitemapSnapshot {
 		return snap
 	}
 
+	gen := sitemapGen.Load()
 	fresh := buildSitemapSnapshot(app)
 	sitemapMu.Lock()
-	sitemapSnap = fresh
+	if sitemapGen.Load() == gen {
+		sitemapSnap = fresh
+	}
 	sitemapMu.Unlock()
 	return fresh
+}
+
+func acceptsGzip(header string) bool {
+	if header == "" {
+		return false
+	}
+	for _, part := range strings.Split(strings.ToLower(header), ",") {
+		part = strings.TrimSpace(part)
+		if !strings.HasPrefix(part, "gzip") {
+			continue
+		}
+		if len(part) > 4 && part[4] != ';' && part[4] != ' ' {
+			continue
+		}
+		qVal := 1.0
+		if idx := strings.Index(part, ";q="); idx >= 0 {
+			if parsed, err := strconv.ParseFloat(strings.TrimSpace(part[idx+3:]), 64); err == nil {
+				qVal = parsed
+			}
+		}
+		return qVal > 0
+	}
+	return false
+}
+
+func ifNoneMatchMatches(header, etag string) bool {
+	trimmed := strings.TrimSpace(header)
+	if trimmed == "" {
+		return false
+	}
+	if trimmed == "*" {
+		return true
+	}
+	for _, part := range strings.Split(trimmed, ",") {
+		cand := strings.TrimSpace(part)
+		if cand == etag || cand == "W/"+etag {
+			return true
+		}
+	}
+	return false
 }
 
 func registerSitemapRoute(app core.App, se *core.ServeEvent) {
 	se.Router.GET("/api/klearvoy/public/sitemap.xml", func(e *core.RequestEvent) error {
 		snap := getSitemapSnapshot(app)
+		useGzip := acceptsGzip(e.Request.Header.Get("Accept-Encoding"))
+		activeEtag := snap.etag
+		if useGzip {
+			activeEtag = snap.gzEtag
+		}
 		hdr := e.Response.Header()
-		hdr.Set("ETag", snap.etag)
+		hdr.Set("ETag", activeEtag)
 		hdr.Set("Vary", "Accept-Encoding")
 		hdr.Set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
 
-		if inm := strings.TrimSpace(e.Request.Header.Get("If-None-Match")); inm != "" && (inm == snap.etag || strings.Contains(inm, snap.etag)) {
+		if ifNoneMatchMatches(e.Request.Header.Get("If-None-Match"), activeEtag) {
 			return e.NoContent(http.StatusNotModified)
 		}
-		if strings.Contains(strings.ToLower(e.Request.Header.Get("Accept-Encoding")), "gzip") {
+		if useGzip {
 			hdr.Set("Content-Encoding", "gzip")
 			return e.Blob(http.StatusOK, "application/xml; charset=utf-8", snap.gz)
 		}

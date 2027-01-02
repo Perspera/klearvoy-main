@@ -30,8 +30,8 @@ import '../../styles/admin.css';
           管理员邮箱
           <input id="email" type="email" required autocomplete="username" class="admin-input mt-1.5" placeholder="请输入管理员邮箱" />
         </label>
-        <label class="block text-xs font-medium text-[var(--slate)]">
-          密码
+        <div>
+          <label for="password" class="block text-xs font-medium text-[var(--slate)]">密码</label>
           <div class="relative mt-1.5">
             <input id="password" type="password" required autocomplete="current-password" class="admin-input !pe-16" placeholder="请输入密码" />
             <button
@@ -44,7 +44,7 @@ import '../../styles/admin.css';
               显示
             </button>
           </div>
-        </label>
+        </div>
         <p id="err" class="hidden rounded-lg bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]"></p>
         <button id="submit-btn" type="submit" class="admin-btn-primary w-full">登录工作台</button>
       </form>

@@ -18,10 +18,11 @@ export function cleanDictDisplayName(raw: string | undefined | null): string {
   if (!s) return '';
   if (!s.includes('/')) return s;
   const parts = s.split('/').map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 3) {
-    return parts[0];
-  }
-  return s;
+  if (parts.length < 3) return s;
+  // Preserve short numeric/grade specs like "304/316/430" or "M4/M5/M6".
+  const allShortCodes = parts.every((p) => /^[A-Za-z0-9._-]{1,6}$/.test(p));
+  if (allShortCodes && s.length < 24) return s;
+  return parts[0];
 }
 
 export function cleanDictList(items: { name?: string }[] | undefined | null): string {

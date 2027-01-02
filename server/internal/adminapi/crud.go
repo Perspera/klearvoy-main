@@ -530,8 +530,9 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		}
 		if body.LegacyImages != nil {
 			for _, it := range body.LegacyImages {
-				if u, ok := it["url"].(string); ok && !isSafeMediaURL(u) {
-					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接协议不受支持")
+				u, ok := it["url"].(string)
+				if !ok || !isSafeMediaURL(u) {
+					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接格式或协议不受支持")
 				}
 			}
 			rec.Set("legacy_images", body.LegacyImages)
@@ -720,8 +721,9 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		}
 		if body.LegacyImages != nil {
 			for _, it := range body.LegacyImages {
-				if u, ok := it["url"].(string); ok && !isSafeMediaURL(u) {
-					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接协议不受支持")
+				u, ok := it["url"].(string)
+				if !ok || !isSafeMediaURL(u) {
+					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接格式或协议不受支持")
 				}
 			}
 			rec.Set("legacy_images", body.LegacyImages)

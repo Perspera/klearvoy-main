@@ -78,7 +78,9 @@ export default function ProductDetailIsland({
   const lightboxRef = useRef<HTMLDivElement>(null);
   const userSelectedVariantRef = useRef(false);
   const closeLightbox = () => setLightboxOpen(false);
-  useDialogA11y(lightboxOpen, lightboxRef, closeLightbox, 'button[data-close-lightbox]');
+  const rawImagesLen = product?.images?.length ?? 0;
+  const lightboxVisible = Boolean(lightboxOpen && rawImagesLen > 0 && !failedImgs[activeImage]);
+  useDialogA11y(lightboxVisible, lightboxRef, closeLightbox, 'button[data-close-lightbox]');
 
   useEffect(() => {
     document.documentElement.dataset.kvMobileCta = '1';
@@ -326,7 +328,7 @@ export default function ProductDetailIsland({
                   aria-label={labels.prevImage}
                   class="absolute start-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
-                  <span aria-hidden="true" class="inline-block rtl:rotate-180">‹</span>
+                  <svg class="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
                 </button>
                 <button
                   type="button"
@@ -334,7 +336,7 @@ export default function ProductDetailIsland({
                   aria-label={labels.nextImage}
                   class="absolute end-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
-                  <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
+                  <svg class="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
                 </button>
                 <span dir="ltr" class="absolute bottom-4 end-4 rounded-full bg-black/60 px-2.5 py-1 text-xs tabular-nums text-white">
                   {activeImage + 1} / {images.length}
@@ -514,7 +516,7 @@ export default function ProductDetailIsland({
             <div class="mt-3">
               <a href={seriesInquiryHref} class="btn-link inline-flex items-center gap-1 text-xs">
                 <span>{labels.inquireSeries}</span>
-                <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
+                <svg class="h-3.5 w-3.5 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
               </a>
             </div>
           )}
@@ -573,7 +575,7 @@ export default function ProductDetailIsland({
                 onClick={() => setActiveImage((i) => (i === 0 ? images.length - 1 : i - 1))}
                 class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               >
-                <span aria-hidden="true" class="inline-block rtl:rotate-180">‹</span>
+                <svg class="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
               <span dir="ltr" class="text-sm tabular-nums text-white">{activeImage + 1} / {images.length}</span>
               <button
@@ -582,7 +584,7 @@ export default function ProductDetailIsland({
                 onClick={() => setActiveImage((i) => (i + 1) % images.length)}
                 class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               >
-                <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
+                <svg class="h-4 w-4 rtl:rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
               </button>
             </div>
           )}

@@ -25,6 +25,7 @@ function fmt(s: number): string {
 
 export default function FactoryVideoIsland({ lang, labels }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const didMountRef = useRef(false);
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [videoError, setVideoError] = useState(false);
@@ -38,6 +39,10 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
   const currentDesc = labels.descriptions?.[item.key] || '';
 
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
     videoRef.current?.load();
   }, [active]);
 
@@ -71,12 +76,12 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
 
   return (
     <div class="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-      <div class="relative overflow-hidden rounded-[22px] border border-white/10 bg-[#161617] lg:col-span-8">
+      <div class="flex flex-col overflow-hidden rounded-[22px] border border-white/10 bg-[#161617] lg:col-span-8">
         <video
           ref={videoRef}
           src={resolveVideoUrl(item.src.split('/').pop() || `${item.captions}.mp4`)}
           aria-label={currentTitle || labels.title}
-          class="block h-[320px] w-full bg-black object-contain md:h-[420px]"
+          class="block h-[300px] w-full bg-black object-contain md:h-[400px]"
           poster="/assets/images/company/production-equipment-reference.png"
           preload="metadata"
           playsInline
@@ -113,8 +118,8 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
           {labels.browserFallback}
         </video>
 
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-6">
-          <div class="pointer-events-auto mb-3 flex items-center justify-between gap-4">
+        <div class="border-t border-white/10 bg-[#14171A] px-5 py-4 sm:px-6">
+          <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div class="min-w-0">
               <p class="truncate text-base font-semibold text-white">{currentTitle}</p>
               {currentDesc && <p class="truncate text-[13px] text-white/70">{currentDesc}</p>}
@@ -123,17 +128,17 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
               type="button"
               disabled={videoError}
               onClick={togglePlay}
-              class="shrink-0 cursor-pointer rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="shrink-0 self-start cursor-pointer rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed sm:self-auto"
             >
               {playing ? labels.pauseVideo : labels.watchVideo}
             </button>
           </div>
           {videoError && (
             <p role="alert" class="mb-2 text-xs text-amber-300">
-              {labels.browserFallback}
+              {lang === 'zh' ? '视频暂时无法加载，请稍后重试。' : 'Video failed to load. Please try again later.'}
             </p>
           )}
-          <div class="pointer-events-auto flex items-center gap-3" dir="ltr">
+          <div class="flex items-center gap-3" dir="ltr">
             <div
               role="slider"
               tabIndex={0}
@@ -176,17 +181,19 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
             <button
               key={v.key}
               type="button"
+              aria-pressed={isCurrent}
               onClick={() => switchVideo(idx)}
               class={`flex-1 cursor-pointer rounded-[18px] border p-5 text-start transition-colors ${
                 isCurrent
-                  ? 'border-white/30 bg-[#1D1D1F]'
-                  : 'border-white/10 bg-[#111113] hover:border-white/20'
+                  ? 'border-[#88BBAE] bg-[#1D2825] ring-1 ring-[#88BBAE]/50'
+                  : 'border-white/10 bg-[#111113] hover:border-white/25'
               }`}
             >
-              <div class="mb-1 flex items-center justify-between text-xs text-muted">
-                <span>
+              <div class="mb-1 flex items-center justify-between text-xs">
+                <span class={isCurrent ? 'font-medium text-[#A8D5C8]' : 'text-white/50'}>
                   0{idx + 1} · {labels.badge || 'Video'}
                 </span>
+                {isCurrent && <span aria-hidden="true" class="h-2 w-2 rounded-full bg-[#88BBAE]" />}
               </div>
               <div class="text-[15px] font-semibold text-white">{vTitle}</div>
               {vDesc && <div class="mt-1 text-[13px] leading-snug text-[#A1A1A6]">{vDesc}</div>}

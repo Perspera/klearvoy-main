@@ -261,6 +261,7 @@ func ValidateCookieCSRF(e *core.RequestEvent) error {
 		addAllowed(entry)
 	}
 
+	isHTTPS := e.Request.TLS != nil || strings.EqualFold(strings.TrimSpace(e.Request.Header.Get("X-Forwarded-Proto")), "https")
 	if origin := strings.TrimSpace(e.Request.Header.Get("Origin")); origin != "" {
 		if strings.EqualFold(origin, "null") {
 			return errors.New("invalid request origin")
@@ -269,6 +270,9 @@ func ValidateCookieCSRF(e *core.RequestEvent) error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !allowedHosts[strings.ToLower(u.Host)] {
 			return errors.New("request origin not allowed")
 		}
+		if isHTTPS && u.Scheme != "https" {
+			return errors.New("insecure request origin")
+		}
 		return nil
 	}
 
@@ -276,6 +280,9 @@ func ValidateCookieCSRF(e *core.RequestEvent) error {
 		u, err := url.Parse(referer)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !allowedHosts[strings.ToLower(u.Host)] {
 			return errors.New("request referer not allowed")
+		}
+		if isHTTPS && u.Scheme != "https" {
+			return errors.New("insecure request referer")
 		}
 		return nil
 	}
@@ -399,40 +406,49 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Users collection missing")
 		}
-		if rec, uErr := app.FindAuthRecordByEmail(usersCol, email); uErr == nil && rec != nil && rec.ValidatePassword(body.Password) {
-			if !rec.GetBool("enabled") {
-				return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account pending review, please wait for admin approval")
-			}
-			token, err := rec.NewAuthToken()
-			if err != nil {
-				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
-			}
-			setAuthCookie(e, token)
-			audit.LogAction(app, rec.Id, rec.GetString("name"), "LOGIN", "users", rec.Id, rec.GetString("email"), "login", e.RealIP())
-
-			// Invariant: NEVER include accessToken in JSON response body
-			return response.OK(e, map[string]any{
-				"user": safeUserDTO(rec),
-			})
-		}
-
-		if superCol, sErr := app.FindCollectionByNameOrId(core.CollectionNameSuperusers); sErr == nil {
-			if su, sErr := app.FindAuthRecordByEmail(superCol, email); sErr == nil && su != nil && su.ValidatePassword(body.Password) {
-				token, err := su.NewAuthToken()
+		passwordChecked := false
+		if rec, uErr := app.FindAuthRecordByEmail(usersCol, email); uErr == nil && rec != nil {
+			passwordChecked = true
+			if rec.ValidatePassword(body.Password) {
+				if !rec.GetBool("enabled") {
+					return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account pending review, please wait for admin approval")
+				}
+				token, err := rec.NewAuthToken()
 				if err != nil {
 					return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
 				}
 				setAuthCookie(e, token)
-				audit.LogAction(app, su.Id, su.GetString("email"), "LOGIN", core.CollectionNameSuperusers, su.Id, su.GetString("email"), "superuser login", e.RealIP())
+				audit.LogAction(app, rec.Id, rec.GetString("name"), "LOGIN", "users", rec.Id, rec.GetString("email"), "login", e.RealIP())
 
 				// Invariant: NEVER include accessToken in JSON response body
 				return response.OK(e, map[string]any{
-					"user": superuserDTO(su),
+					"user": safeUserDTO(rec),
 				})
 			}
 		}
 
-		if len(dummyBcryptHash) > 0 {
+		if !passwordChecked {
+			if superCol, sErr := app.FindCollectionByNameOrId(core.CollectionNameSuperusers); sErr == nil {
+				if su, sErr := app.FindAuthRecordByEmail(superCol, email); sErr == nil && su != nil {
+					passwordChecked = true
+					if su.ValidatePassword(body.Password) {
+						token, err := su.NewAuthToken()
+						if err != nil {
+							return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to issue session token")
+						}
+						setAuthCookie(e, token)
+						audit.LogAction(app, su.Id, su.GetString("email"), "LOGIN", core.CollectionNameSuperusers, su.Id, su.GetString("email"), "superuser login", e.RealIP())
+
+						// Invariant: NEVER include accessToken in JSON response body
+						return response.OK(e, map[string]any{
+							"user": superuserDTO(su),
+						})
+					}
+				}
+			}
+		}
+
+		if !passwordChecked && len(dummyBcryptHash) > 0 {
 			_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(body.Password))
 		}
 		return response.Fail(e, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")

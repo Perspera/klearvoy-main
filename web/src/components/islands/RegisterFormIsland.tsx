@@ -35,6 +35,9 @@ interface Labels {
   passwordMismatch: string;
   passwordTooLong: string;
   errorFallback: string;
+  nameRequired?: string;
+  companyRequired?: string;
+  emailInvalid?: string;
   errorCodes?: Record<string, string>;
 }
 
@@ -56,6 +59,18 @@ export default function RegisterFormIsland({ lang, labels }: { lang: Lang; label
   async function handleSubmit(e: Event) {
     e.preventDefault();
     setError('');
+    if (name.trim().length < 2) {
+      setError(labels.nameRequired || labels.errorCodes?.VALIDATION_ERROR || labels.errorFallback);
+      return;
+    }
+    if (company.trim().length < 2) {
+      setError(labels.companyRequired || labels.errorCodes?.VALIDATION_ERROR || labels.errorFallback);
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setError(labels.emailInvalid || labels.errorCodes?.EMAIL_INVALID || labels.errorFallback);
+      return;
+    }
     const byteLen = new TextEncoder().encode(password).length;
     if (password.length < 12) {
       setError(labels.passwordHint);

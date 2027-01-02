@@ -113,19 +113,26 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
 
   if (loading) return <div class="py-20 text-center text-sm text-muted">...</div>;
   if (loadError && !item) {
+    const errText =
+      lang === 'zh'
+        ? '内容暂时无法加载，请稍后重试。'
+        : 'Unable to load this page right now. Please try again.';
+    const retryText = lang === 'zh' ? '重新加载' : 'Retry';
     return (
-      <div class="py-20 text-center">
-        <p class="text-sm text-slate">{labels.notFound}</p>
+      <div role="alert" class="py-20 text-center">
+        <p class="text-sm text-slate">{errText}</p>
         <div class="mt-6 flex justify-center gap-3">
           <button
             type="button"
+            aria-label={retryText}
             onClick={() => {
               setLoading(true);
               setReloadTick((n) => n + 1);
             }}
-            class="btn-outline cursor-pointer"
+            class="btn-outline inline-flex items-center gap-1.5 cursor-pointer"
           >
-            ↻
+            <span aria-hidden="true">↻</span>
+            <span>{retryText}</span>
           </button>
           <a href={localeHref(lang, `/${kind}`)} class="btn-primary inline-flex">{labels.back}</a>
         </div>

@@ -162,7 +162,7 @@ const ssrDictCache = new Map<string, Promise<AllDictionaries>>();
 const ssrAllProductsCache = new Map<string, Promise<ProductSummary[]>>();
 const ssrCasesCache = new Map<string, Promise<PaginatedResult<CaseItem>>>();
 const ssrNewsCache = new Map<string, Promise<PaginatedResult<NewsItem>>>();
-let ssrFilesCache: Promise<MediaFileItem[]> | null = null;
+const ssrFilesCache = new Map<string, Promise<MediaFileItem[]>>();
 
 export async function fetchDictionaries(lang: string, apiBase?: string): Promise<AllDictionaries> {
   const empty: AllDictionaries = {
@@ -220,42 +220,46 @@ export async function fetchAllProducts(
   const base = apiBase ?? getBuildApiBase();
   const seriesKey = options?.series || '';
   const varKey = options?.includeVariants ? '1' : '0';
-  const load = async (): Promise<ProductSummary[]> => {
+  const loadWithStatus = async (): Promise<{ items: ProductSummary[]; complete: boolean }> => {
     const all: ProductSummary[] = [];
     const size = 100;
     let page = 1;
+    let complete = true;
     while (page <= 50) {
-      const res = await fetchProducts(
-        {
-          lang,
-          page,
-          size,
-          series: options?.series,
-          include_variants: options?.includeVariants ? 'true' : undefined,
-        },
+      const qs = new URLSearchParams({ lang, page: String(page), size: String(size) });
+      if (options?.series) qs.set('series', options.series);
+      if (options?.includeVariants) qs.set('include_variants', 'true');
+      const res = await fetchPublic<PaginatedResult<ProductSummary>>(
+        `/api/klearvoy/public/products?${qs.toString()}`,
         apiBase,
       );
+      if (!res) {
+        complete = false;
+        break;
+      }
       all.push(...res.items);
       if (page >= res.total_pages || res.items.length < size) break;
       page += 1;
     }
-    return all;
+    return { items: all, complete };
   };
   if (typeof window === 'undefined') {
     const key = `${base}|${lang}|${seriesKey}|${varKey}`;
     const existing = ssrAllProductsCache.get(key);
     if (existing) return existing;
-    const promise = load().then((items) => {
-      if (items.length === 0) ssrAllProductsCache.delete(key);
-      return items;
-    }).catch(() => {
-      ssrAllProductsCache.delete(key);
-      return [];
-    });
+    const promise = loadWithStatus()
+      .then(({ items, complete }) => {
+        if (!complete || items.length === 0) ssrAllProductsCache.delete(key);
+        return items;
+      })
+      .catch(() => {
+        ssrAllProductsCache.delete(key);
+        return [];
+      });
     ssrAllProductsCache.set(key, promise);
     return promise;
   }
-  return load();
+  return (await loadWithStatus()).items;
 }
 
 export async function fetchProductById(
@@ -264,12 +268,6 @@ export async function fetchProductById(
   apiBase?: string,
 ): Promise<ProductSummary | null> {
   if (typeof window === 'undefined') {
-    const base = apiBase ?? getBuildApiBase();
-    const cachedList = ssrAllProductsCache.get(`${base}|${lang}||1`);
-    if (cachedList) {
-      const hit = (await cachedList).find((p) => p.id === id);
-      if (hit) return hit;
-    }
     const all = await fetchAllProducts(lang, { includeVariants: true }, apiBase);
     const hit = all.find((p) => p.id === id);
     if (hit) return hit;
@@ -339,15 +337,18 @@ export async function fetchNews(
 
 export async function fetchPublicFiles(apiBase?: string): Promise<MediaFileItem[]> {
   if (typeof window === 'undefined') {
-    if (ssrFilesCache) return ssrFilesCache;
-    ssrFilesCache = fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase).then((d) => {
+    const key = apiBase ?? getBuildApiBase();
+    const existing = ssrFilesCache.get(key);
+    if (existing) return existing;
+    const p = fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase).then((d) => {
       if (!d) {
-        ssrFilesCache = null;
+        ssrFilesCache.delete(key);
         return [];
       }
       return d.items ?? [];
     });
-    return ssrFilesCache;
+    ssrFilesCache.set(key, p);
+    return p;
   }
   const data = await fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase);
   return data?.items ?? [];

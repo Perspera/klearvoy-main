@@ -64,7 +64,7 @@ const customHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encode
         videoTab: t(lang, 'download.categories.video'),
         filesTab: t(lang, 'download.productResources'),
         catalogType: t(lang, 'download.type.catalog'),
-        videoType: t(lang, 'download.categories.video'),
+        videoType: ws.videoBadge,
         catalog1Name: t(lang, 'download.catalog1.name'),
         catalog1Desc: t(lang, 'download.catalog1.desc'),
         catalog2Name: t(lang, 'download.catalog2.name'),
@@ -88,6 +88,8 @@ const customHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encode
         skipAndDownload: t(lang, 'emailCapture.skipAndDownload'),
         submitting: t(lang, 'emailCapture.submitting'),
         downloadUnavailable: ws.downloadUnavailable,
+        closeLabel: ws.close,
+        tablistLabel: t(lang, 'download.title'),
       }}
     />
   </section>

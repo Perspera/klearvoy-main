@@ -455,7 +455,24 @@ func TestDynamicSitemapXML(t *testing.T) {
 	reqGz.Header.Set("Accept-Encoding", "gzip")
 	recGz := httptest.NewRecorder()
 	h.ServeHTTP(recGz, reqGz)
-	if recGz.Code != http.StatusOK || recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Body.Len() == 0 {
-		t.Fatalf("expected gzipped sitemap.xml, got code=%d ce=%q len=%d", recGz.Code, recGz.Header().Get("Content-Encoding"), recGz.Body.Len())
+	gzEtag := recGz.Header().Get("ETag")
+	if recGz.Code != http.StatusOK || recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Body.Len() == 0 || !strings.HasSuffix(gzEtag, `-gz"`) {
+		t.Fatalf("expected gzipped sitemap.xml with -gz ETag, got code=%d ce=%q etag=%q len=%d", recGz.Code, recGz.Header().Get("Content-Encoding"), gzEtag, recGz.Body.Len())
+	}
+
+	reqWild := httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/sitemap.xml", nil)
+	reqWild.Header.Set("If-None-Match", "*")
+	recWild := httptest.NewRecorder()
+	h.ServeHTTP(recWild, reqWild)
+	if recWild.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for If-None-Match: *, got %d", recWild.Code)
+	}
+
+	reqQ0 := httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/sitemap.xml", nil)
+	reqQ0.Header.Set("Accept-Encoding", "gzip;q=0")
+	recQ0 := httptest.NewRecorder()
+	h.ServeHTTP(recQ0, reqQ0)
+	if recQ0.Code != http.StatusOK || recQ0.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("expected uncompressed sitemap for gzip;q=0, got code=%d ce=%q", recQ0.Code, recQ0.Header().Get("Content-Encoding"))
 	}
 }

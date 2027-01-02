@@ -222,6 +222,10 @@ function isActive(key: string): boolean {
     const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
     if (!isMac) {
       document.querySelectorAll('[data-kv-kbd-hint]').forEach((el) => { el.textContent = 'Ctrl K'; });
+      document.querySelectorAll('[data-kv-open-search][title]').forEach((el) => {
+        const cur = el.getAttribute('title') || '';
+        el.setAttribute('title', cur.replace('⌘K', 'Ctrl K'));
+      });
     }
     const dropdowns = () => Array.from(document.querySelectorAll('details[data-kv-dropdown]'));
     document.addEventListener('click', (e) => {
