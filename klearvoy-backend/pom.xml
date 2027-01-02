@@ -9,7 +9,7 @@
         <artifactId>spring-boot-starter-parent</artifactId>
         <!-- Boot 4.1：Spring Framework 7、Jakarta EE 11。Java 21 不变。
              构建统一走 ./mvnw（wrapper 固定 Maven 3.10.0）。 -->
-        <version>4.1.2</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
