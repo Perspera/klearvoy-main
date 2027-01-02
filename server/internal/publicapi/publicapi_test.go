@@ -232,3 +232,128 @@ func TestPublicMultiSelectAndParamAliases(t *testing.T) {
 		t.Fatalf("expected only P-AL for install=SCREW, got %s", rec.Body.String())
 	}
 }
+
+func TestLegacyIDRedirectAndResolution(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	InvalidateCache()
+	i18n.RegisterHooks(app)
+	RegisterHooks(app)
+
+	prodCol, _ := app.FindCollectionByNameOrId("products")
+	prodID := DeterministicLegacyID("product", 42)
+	prod := core.NewRecord(prodCol)
+	prod.Id = prodID
+	prod.Set("company_code", "KV-LEGACY-42")
+	prod.Set("status", "ACTIVE")
+	prod.Set("i18n", map[string]map[string]any{
+		"en": {"name": "Legacy Handle 42", "review_status": "REVIEWED"},
+		"zh": {"name": "老站拉手 42", "review_status": "REVIEWED"},
+	})
+	if err := app.Save(prod); err != nil {
+		t.Fatalf("save legacy product: %v", err)
+	}
+
+	// Draft product and soft-deleted product must return 404 on legacy redirect
+	draftID := DeterministicLegacyID("product", 43)
+	draftProd := core.NewRecord(prodCol)
+	draftProd.Id = draftID
+	draftProd.Set("company_code", "KV-LEGACY-43")
+	draftProd.Set("status", "DRAFT")
+	draftProd.Set("i18n", map[string]map[string]any{
+		"en": {"name": "Draft 43", "review_status": "REVIEWED"},
+	})
+	if err := app.Save(draftProd); err != nil {
+		t.Fatalf("save draft legacy product: %v", err)
+	}
+
+	deletedID := DeterministicLegacyID("product", 44)
+	deletedProd := core.NewRecord(prodCol)
+	deletedProd.Id = deletedID
+	deletedProd.Set("company_code", "KV-LEGACY-44")
+	deletedProd.Set("status", "ACTIVE")
+	deletedProd.Set("deleted_at", "2026-12-31 00:00:00.000Z")
+	deletedProd.Set("i18n", map[string]map[string]any{
+		"en": {"name": "Deleted 44", "review_status": "REVIEWED"},
+	})
+	if err := app.Save(deletedProd); err != nil {
+		t.Fatalf("save deleted legacy product: %v", err)
+	}
+
+	casesCol, _ := app.FindCollectionByNameOrId("cases")
+	caseID := DeterministicLegacyID("case", 7)
+	caseRec := core.NewRecord(casesCol)
+	caseRec.Id = caseID
+	caseRec.Set("status", "PUBLISHED")
+	caseRec.Set("i18n", map[string]map[string]any{
+		"en": {"title": "Legacy Case 7", "review_status": "REVIEWED"},
+	})
+	if err := app.Save(caseRec); err != nil {
+		t.Fatalf("save legacy case: %v", err)
+	}
+
+	newsCol, _ := app.FindCollectionByNameOrId("news")
+	newsID := DeterministicLegacyID("news", 9)
+	newsRec := core.NewRecord(newsCol)
+	newsRec.Id = newsID
+	newsRec.Set("status", "PUBLISHED")
+	newsRec.Set("i18n", map[string]map[string]any{
+		"en": {"title": "Legacy News 9", "review_status": "REVIEWED"},
+	})
+	if err := app.Save(newsRec); err != nil {
+		t.Fatalf("save legacy news: %v", err)
+	}
+
+	h := buildTestServer(t, app)
+
+	// 1. Valid product redirect with zh
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/legacy-redirect/products/42?lang=zh", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/zh/products/"+prodID+"/" {
+		t.Fatalf("expected 301 to /zh/products/%s/, got %d loc=%q", prodID, rec.Code, rec.Header().Get("Location"))
+	}
+
+	// 2. Malicious lang param falls back safely to en
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/legacy-redirect/products/42?lang=../../evil", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/en/products/"+prodID+"/" {
+		t.Fatalf("expected sanitized 301 to /en/products/%s/, got %d loc=%q", prodID, rec.Code, rec.Header().Get("Location"))
+	}
+
+	// 3. Missing / draft / deleted / invalid kind return 404
+	for _, target := range []string{
+		"/api/klearvoy/public/legacy-redirect/products/999999?lang=en",
+		"/api/klearvoy/public/legacy-redirect/products/43?lang=en",
+		"/api/klearvoy/public/legacy-redirect/products/44?lang=en",
+		"/api/klearvoy/public/legacy-redirect/unknown/42?lang=en",
+		"/api/klearvoy/public/legacy-redirect/products/abc?lang=en",
+	} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s expected 404, got %d", target, rec.Code)
+		}
+	}
+
+	// 4. Direct numeric ID lookup on product detail API returns 200
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/products/42?lang=en", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "KV-LEGACY-42") {
+		t.Fatalf("expected 200 KV-LEGACY-42, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 5. Cases and news 301 redirects
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/legacy-redirect/cases/7?lang=en", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/en/cases/"+caseID+"/" {
+		t.Fatalf("expected 301 to /en/cases/%s/, got %d loc=%q", caseID, rec.Code, rec.Header().Get("Location"))
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/legacy-redirect/news/9?lang=en", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/en/news/"+newsID+"/" {
+		t.Fatalf("expected 301 to /en/news/%s/, got %d loc=%q", newsID, rec.Code, rec.Header().Get("Location"))
+	}
+}

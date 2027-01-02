@@ -1,0 +1,186 @@
+name: Deploy Web v2 (Manual & Decoupled)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target environment
+        required: true
+        type: choice
+        default: v2-grayscale
+        options:
+          - v2-grayscale
+          - production
+      action:
+        description: Operation to perform
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - rollback
+      release_id:
+        description: Optional 14-digit release timestamp for rollback (leave empty for previous release)
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-v2-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-or-rollback:
+    name: ${{ inputs.action }} (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve target configuration
+        id: cfg
+        run: |
+          if [ "${{ inputs.target }}" = "production" ]; then
+            echo "site_url=https://www.klearvoy.com" >> "$GITHUB_OUTPUT"
+            echo "api_url=https://www.klearvoy.com" >> "$GITHUB_OUTPUT"
+            echo "web_root=/var/www/klearvoy" >> "$GITHUB_OUTPUT"
+            echo "health_base=https://www.klearvoy.com" >> "$GITHUB_OUTPUT"
+          else
+            echo "site_url=https://v2.klearvoy.com" >> "$GITHUB_OUTPUT"
+            echo "api_url=https://v2.klearvoy.com" >> "$GITHUB_OUTPUT"
+            echo "web_root=/var/www/klearvoy-v2" >> "$GITHUB_OUTPUT"
+            echo "health_base=https://v2.klearvoy.com" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate rollback release_id
+        if: inputs.action == 'rollback' && inputs.release_id != ''
+        env:
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          if ! printf '%s' "$RELEASE_ID" | grep -Eq '^[0-9]{14}$'; then
+            echo "Invalid release_id (expected 14 digits UTC timestamp): $RELEASE_ID" >&2
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        if: inputs.action == 'deploy'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Test and build Astro static site
+        if: inputs.action == 'deploy'
+        working-directory: web
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
+          PUBLIC_SITE_URL: ${{ steps.cfg.outputs.site_url }}
+          POCKETBASE_PUBLIC_API: ${{ steps.cfg.outputs.api_url }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          tar -czf /tmp/klearvoy-web-dist.tar.gz -C dist .
+
+      - name: Configure SSH client
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] || [ -z "$VPS_HOST" ]; then
+            echo "Missing required secrets: VPS_HOST / VPS_SSH_KEY" >&2
+            exit 1
+          fi
+          PORT="${VPS_PORT:-22}"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload and switch release atomically
+        if: inputs.action == 'deploy'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          WEB_ROOT: ${{ steps.cfg.outputs.web_root }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          USER="${VPS_USER:-root}"
+          TS="$(date -u +%Y%m%d%H%M%S)"
+          REMOTE_TAR="/tmp/klearvoy-web-dist-${TS}.tar.gz"
+          scp -i ~/.ssh/id_deploy -P "$PORT" /tmp/klearvoy-web-dist.tar.gz "${USER}@${VPS_HOST}:${REMOTE_TAR}"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "${USER}@${VPS_HOST}" \
+            "set -euo pipefail; \
+             REL_DIR='${WEB_ROOT}/releases/${TS}'; \
+             mkdir -p \"\$REL_DIR\"; \
+             tar -xzf '${REMOTE_TAR}' -C \"\$REL_DIR\"; \
+             rm -f '${REMOTE_TAR}'; \
+             ln -sfn \"\$REL_DIR\" '${WEB_ROOT}/current'; \
+             ls -1dt '${WEB_ROOT}/releases'/* 2>/dev/null | tail -n +4 | xargs -r rm -rf; \
+             echo \"Switched ${WEB_ROOT}/current -> \$REL_DIR\""
+
+      - name: Roll back release symlink
+        if: inputs.action == 'rollback'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          WEB_ROOT: ${{ steps.cfg.outputs.web_root }}
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          PORT="${VPS_PORT:-22}"
+          USER="${VPS_USER:-root}"
+          ssh -i ~/.ssh/id_deploy -p "$PORT" "${USER}@${VPS_HOST}" \
+            "set -euo pipefail; \
+             RELEASES_DIR='${WEB_ROOT}/releases'; \
+             CURRENT_LINK='${WEB_ROOT}/current'; \
+             TARGET_ID='${RELEASE_ID}'; \
+             if [ -n \"\$TARGET_ID\" ]; then \
+               TARGET=\"\${RELEASES_DIR}/\${TARGET_ID}\"; \
+               test -d \"\$TARGET\"; \
+             else \
+               CUR=\"\$(readlink -f \"\$CURRENT_LINK\" || true)\"; \
+               TARGET=\"\"; \
+               for cand in \$(ls -1dt \"\${RELEASES_DIR}\"/* 2>/dev/null || true); do \
+                 test -d \"\$cand\" || continue; \
+                 if [ \"\$(readlink -f \"\$cand\")\" != \"\$CUR\" ]; then TARGET=\"\$cand\"; break; fi; \
+               done; \
+               test -n \"\$TARGET\"; \
+             fi; \
+             ln -sfn \"\$TARGET\" \"\$CURRENT_LINK\"; \
+             echo \"Rolled back \$CURRENT_LINK -> \$TARGET\""
+
+      - name: Verify live HTTP 200 on /en/ and /zh/
+        env:
+          HEALTH_BASE: ${{ steps.cfg.outputs.health_base }}
+        run: |
+          for path in /en/ /zh/; do
+            code="$(curl -sS -o /dev/null -w '%{http_code}' "${HEALTH_BASE}${path}")"
+            echo "${HEALTH_BASE}${path} -> HTTP ${code}"
+            if [ "$code" != "200" ]; then
+              echo "Verification failed for ${path}" >&2
+              exit 1
+            fi
+          done
+
+      - name: Purge Cloudflare cache (optional)
+        if: secrets.CF_ZONE_ID != '' && secrets.CF_API_TOKEN != ''
+        env:
+          CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          curl -sf -X POST "https://api.cloudflare.com/client/v4/zones/${CF_ZONE_ID}/purge_cache" \
+            -H "Authorization: Bearer ${CF_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data '{"purge_everything":true}' | grep -q '"success":true'
+          echo "Cloudflare cache purged"
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy /tmp/klearvoy-web-dist.tar.gz

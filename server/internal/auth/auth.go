@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -192,9 +194,71 @@ func IsAdminRecord(rec *core.Record) bool {
 	return rec.Collection().Name == "users" && rec.GetString("role") == "ADMIN" && rec.GetBool("enabled")
 }
 
+// ValidateCookieCSRF checks Sec-Fetch-Site, Origin, and Referer on unsafe requests
+// authenticated via browser cookies (explicit Authorization: Bearer calls bypass it).
+// Returns a non-nil error describing the rejection; callers must write the 403 response and stop.
+func ValidateCookieCSRF(e *core.RequestEvent) error {
+	method := strings.ToUpper(e.Request.Method)
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		return nil
+	}
+	authz := strings.TrimSpace(e.Request.Header.Get("Authorization"))
+	if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+		return nil
+	}
+
+	if sfs := strings.ToLower(strings.TrimSpace(e.Request.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
+		return errors.New("cross-site request blocked")
+	}
+
+	allowedHosts := map[string]bool{}
+	if reqHost := strings.ToLower(strings.TrimSpace(e.Request.Host)); reqHost != "" {
+		allowedHosts[reqHost] = true
+	}
+	addAllowed := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		if u, err := url.Parse(raw); err == nil && u.Host != "" {
+			allowedHosts[strings.ToLower(u.Host)] = true
+			return
+		}
+		if !strings.Contains(raw, "/") {
+			allowedHosts[strings.ToLower(raw)] = true
+		}
+	}
+	addAllowed(os.Getenv("PUBLIC_SITE_URL"))
+	for _, entry := range strings.Split(os.Getenv("KLEARVOY_ALLOWED_ORIGINS"), ",") {
+		addAllowed(entry)
+	}
+
+	if origin := strings.TrimSpace(e.Request.Header.Get("Origin")); origin != "" {
+		if strings.EqualFold(origin, "null") {
+			return errors.New("invalid request origin")
+		}
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !allowedHosts[strings.ToLower(u.Host)] {
+			return errors.New("request origin not allowed")
+		}
+		return nil
+	}
+
+	if referer := strings.TrimSpace(e.Request.Header.Get("Referer")); referer != "" {
+		u, err := url.Parse(referer)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !allowedHosts[strings.ToLower(u.Host)] {
+			return errors.New("request referer not allowed")
+		}
+	}
+	return nil
+}
+
 func RequireAdmin(app core.App) func(*core.RequestEvent) error {
 	return func(e *core.RequestEvent) error {
 		e.Response.Header().Set("Cache-Control", "no-store, private")
+		if err := ValidateCookieCSRF(e); err != nil {
+			return response.Fail(e, http.StatusForbidden, "CSRF_BLOCKED", err.Error())
+		}
 		rec := ResolveAuthRecord(app, e)
 		if rec == nil {
 			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
@@ -285,6 +349,9 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 
 	se.Router.POST("/api/klearvoy/auth/login", func(e *core.RequestEvent) error {
 		e.Response.Header().Set("Cache-Control", "no-store, private")
+		if err := ValidateCookieCSRF(e); err != nil {
+			return response.Fail(e, http.StatusForbidden, "CSRF_BLOCKED", err.Error())
+		}
 		var body loginPayload
 		if err := e.BindBody(&body); err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
@@ -336,6 +403,9 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 
 	se.Router.POST("/api/klearvoy/auth/logout", func(e *core.RequestEvent) error {
 		e.Response.Header().Set("Cache-Control", "no-store, private")
+		if err := ValidateCookieCSRF(e); err != nil {
+			return response.Fail(e, http.StatusForbidden, "CSRF_BLOCKED", err.Error())
+		}
 		// Idempotent: always clear cookie and return 200 even if unauthenticated/expired
 		if rec := ResolveAuthRecord(app, e); rec != nil && (rec.Collection().Name == "users" || rec.Collection().Name == core.CollectionNameSuperusers) {
 			rec.RefreshTokenKey()

@@ -1,6 +1,8 @@
 package publicapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -293,6 +295,39 @@ func anySliceDictMatches(dictByID map[string]*core.Record, ids []string, targets
 		}
 	}
 	return false
+}
+
+// DeterministicLegacyID computes the PocketBase 15-char hex record ID corresponding
+// to a legacy MySQL auto-increment ID, matching migration-tool/main.go byte-for-byte.
+func DeterministicLegacyID(prefix string, legacyID int64) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", prefix, legacyID)))
+	return hex.EncodeToString(sum[:])[:15]
+}
+
+func isAllASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveRecordID translates a positive numeric legacy ID into its deterministic
+// PocketBase record ID while leaving native 15-char PocketBase IDs untouched.
+func resolveRecordID(rawID, legacyPrefix string) (string, bool) {
+	rawID = strings.TrimSpace(rawID)
+	if !isAllASCIIDigits(rawID) {
+		return rawID, false
+	}
+	n, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || n <= 0 {
+		return rawID, false
+	}
+	return DeterministicLegacyID(legacyPrefix, n), true
 }
 
 func seriesMatches(rec *core.Record, id string, param string) bool {
@@ -638,8 +673,42 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		})
 	})
 
+	se.Router.GET("/api/klearvoy/public/legacy-redirect/{kind}/{legacyId}", func(e *core.RequestEvent) error {
+		kind := strings.ToLower(strings.TrimSpace(e.Request.PathValue("kind")))
+		legacyRaw := strings.TrimSpace(e.Request.PathValue("legacyId"))
+		var collection, prefix, requiredStatus string
+		switch kind {
+		case "products":
+			collection, prefix, requiredStatus = "products", "product", "ACTIVE"
+		case "cases":
+			collection, prefix, requiredStatus = "cases", "case", "PUBLISHED"
+		case "news":
+			collection, prefix, requiredStatus = "news", "news", "PUBLISHED"
+		default:
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "Not found")
+		}
+		if !isAllASCIIDigits(legacyRaw) {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "Not found")
+		}
+		n, err := strconv.ParseInt(legacyRaw, 10, 64)
+		if err != nil || n <= 0 {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "Not found")
+		}
+		lang := i18n.ResolveLang(e.Request.URL.Query().Get("lang"))
+		pbID := DeterministicLegacyID(prefix, n)
+		rec, err := app.FindRecordById(collection, pbID)
+		if err != nil || rec == nil || rec.GetString("deleted_at") != "" || rec.GetString("status") != requiredStatus {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "Resource not found")
+		}
+		if _, _, ok := i18n.ResolvePublic(rec.Get("i18n"), lang); !ok {
+			return response.Fail(e, http.StatusNotFound, "NOT_FOUND", "Resource not found")
+		}
+		e.Response.Header().Set("Cache-Control", "public, max-age=86400")
+		return e.Redirect(http.StatusMovedPermanently, fmt.Sprintf("/%s/%s/%s/", lang, kind, rec.Id))
+	})
+
 	se.Router.GET("/api/klearvoy/public/products/{id}", func(e *core.RequestEvent) error {
-		id := e.Request.PathValue("id")
+		id, _ := resolveRecordID(e.Request.PathValue("id"), "product")
 		lang := i18n.ResolveLang(e.Request.URL.Query().Get("lang"))
 		rec, err := app.FindRecordById("products", id)
 		if err != nil || rec == nil || rec.GetString("deleted_at") != "" || rec.GetString("status") != "ACTIVE" {
@@ -704,7 +773,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.GET("/api/klearvoy/public/cases/{id}", func(e *core.RequestEvent) error {
-		id := e.Request.PathValue("id")
+		id, _ := resolveRecordID(e.Request.PathValue("id"), "case")
 		lang := i18n.ResolveLang(e.Request.URL.Query().Get("lang"))
 		rec, err := app.FindRecordById("cases", id)
 		if err != nil || rec == nil || rec.GetString("deleted_at") != "" || rec.GetString("status") != "PUBLISHED" {
@@ -779,7 +848,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.GET("/api/klearvoy/public/news/{id}", func(e *core.RequestEvent) error {
-		id := e.Request.PathValue("id")
+		id, _ := resolveRecordID(e.Request.PathValue("id"), "news")
 		lang := i18n.ResolveLang(e.Request.URL.Query().Get("lang"))
 		rec, err := app.FindRecordById("news", id)
 		if err != nil || rec == nil || rec.GetString("deleted_at") != "" || rec.GetString("status") != "PUBLISHED" {
