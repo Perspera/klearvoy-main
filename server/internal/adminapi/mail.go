@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/mailer"
 	"klearvoy-server/internal/audit"
@@ -245,5 +246,86 @@ func registerMailRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		opID, opName := actorInfo(e)
 		audit.LogAction(app, opID, opName, "UPDATE", "mail_settings", "", parsed.Address, "test email sent", e.RealIP())
 		return response.OK(e, map[string]any{"sent": true, "to": parsed.Address})
+	}).BindFunc(requireAdmin)
+
+	se.Router.GET("/api/klearvoy/admin/mail/outbox", func(e *core.RequestEvent) error {
+		status := strings.ToUpper(strings.TrimSpace(e.Request.URL.Query().Get("status")))
+		if status != "" && status != "FAILED" && status != "PENDING" && status != "SENT" {
+			return response.Fail(e, 400, "VALIDATION_ERROR", "无效的队列状态筛选值")
+		}
+		page, size := parseAdminPage(e)
+		filter := "1 = 1"
+		params := dbx.Params{}
+		if status != "" {
+			filter = "status = {:status}"
+			params["status"] = status
+		}
+		records, err := app.FindRecordsByFilter("email_outbox", filter, "-created", 0, 0, params)
+		if err != nil {
+			return response.Fail(e, 500, "INTERNAL_ERROR", err.Error())
+		}
+		items := make([]map[string]any, 0, len(records))
+		for _, r := range records {
+			items = append(items, map[string]any{
+				"id":              r.Id,
+				"kind":            r.GetString("kind"),
+				"recipient":       r.GetString("recipient"),
+				"subject":         r.GetString("subject"),
+				"status":          r.GetString("status"),
+				"attempts":        r.GetInt("attempts"),
+				"last_error":      r.GetString("last_error"),
+				"next_attempt_at": r.GetString("next_attempt_at"),
+				"created":         r.GetString("created"),
+				"updated":         r.GetString("updated"),
+			})
+		}
+		res := paginateSlice(items, page, size)
+		res["counts"] = countOutboxByStatus(app)
+		return response.OK(e, res)
+	}).BindFunc(requireAdmin)
+
+	se.Router.POST("/api/klearvoy/admin/mail/outbox/{id}/retry", func(e *core.RequestEvent) error {
+		id := e.Request.PathValue("id")
+		rec, err := app.FindRecordById("email_outbox", id)
+		if err != nil || rec == nil {
+			return response.Fail(e, 404, "NOT_FOUND", "邮件队列记录不存在")
+		}
+		if rec.GetString("status") == "SENT" {
+			return response.Fail(e, 400, "VALIDATION_ERROR", "已发送邮件不支持重投")
+		}
+		rec.Set("status", "PENDING")
+		rec.Set("attempts", 0)
+		rec.Set("last_error", "")
+		rec.Set("next_attempt_at", time.Now().UTC())
+		if err := app.Save(rec); err != nil {
+			return mapAdminSaveErr(e, err)
+		}
+		opID, opName := actorInfo(e)
+		audit.LogAction(app, opID, opName, "UPDATE", "email_outbox", id, rec.GetString("recipient"), "manual retry", e.RealIP())
+		return response.OK(e, map[string]any{"id": id, "status": "PENDING"})
+	}).BindFunc(requireAdmin)
+
+	se.Router.POST("/api/klearvoy/admin/mail/outbox/retry-failed", func(e *core.RequestEvent) error {
+		recs, err := app.FindRecordsByFilter("email_outbox", "status = 'FAILED'", "", 0, 0)
+		if err != nil {
+			return response.Fail(e, 500, "INTERNAL_ERROR", err.Error())
+		}
+		now := time.Now().UTC()
+		retried := 0
+		failed := 0
+		for _, rec := range recs {
+			rec.Set("status", "PENDING")
+			rec.Set("attempts", 0)
+			rec.Set("last_error", "")
+			rec.Set("next_attempt_at", now)
+			if err := app.Save(rec); err != nil {
+				failed++
+				continue
+			}
+			retried++
+		}
+		opID, opName := actorInfo(e)
+		audit.LogAction(app, opID, opName, "UPDATE", "email_outbox", "", fmt.Sprintf("%d failed", retried), "retry all failed", e.RealIP())
+		return response.OK(e, map[string]any{"retried": retried, "failed": failed})
 	}).BindFunc(requireAdmin)
 }

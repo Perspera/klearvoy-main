@@ -26,6 +26,9 @@ interface Labels {
   viewAllProducts: string;
   emailTitle: string;
   emailHint: string;
+  emailLabel: string;
+  emailInvalid: string;
+  saveFailed: string;
   companyOptional: string;
   submitAndDownload: string;
   skipAndDownload: string;
@@ -56,6 +59,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
   const [pendingCatalog, setPendingCatalog] = useState<{ title: string; url: string } | null>(null);
   const [leadEmail, setLeadEmail] = useState('');
   const [leadCompany, setLeadCompany] = useState('');
+  const [leadError, setLeadError] = useState('');
   const [leadSubmitting, setLeadSubmitting] = useState(false);
   const [activeVideo, setActiveVideo] = useState<{ title: string; src: string } | null>(null);
 
@@ -127,19 +131,32 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
     }
   }
 
-  function submitLeadAndDownload(e: Event) {
+  async function submitLeadAndDownload(e: Event) {
     e.preventDefault();
     if (!pendingCatalog) return;
     const targetUrl = pendingCatalog.url;
     const title = pendingCatalog.title;
     const email = leadEmail.trim();
     const company = leadCompany.trim();
-    const leadName = company.length >= 2 ? company : 'Catalog Downloader';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      setLeadError(labels.emailInvalid);
+      return;
+    }
+    setLeadError('');
+    setNotice('');
+    setNeedLogin(false);
     setLeadSubmitting(true);
-    if (email) {
-      fetch('/api/klearvoy/public/contacts', {
+    // Open popup synchronously inside the user gesture so Safari allows navigation after await.
+    const popup = window.open('', '_blank', 'noopener,noreferrer');
+    const leadName = company.length >= 2 ? company : 'Catalog Downloader';
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), 4000);
+    let saved = false;
+    try {
+      const res = await fetch('/api/klearvoy/public/contacts', {
         method: 'POST',
         keepalive: true,
+        signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: leadName,
@@ -148,14 +165,23 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
           subject: 'Catalog Download',
           message: `Downloaded catalog: ${title}`,
         }),
-      }).catch(() => {});
+      });
+      saved = res.ok;
+    } catch {
+      saved = false;
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!saved) {
+      setNotice(labels.saveFailed);
     }
     setLeadSubmitting(false);
     setPendingCatalog(null);
     setLeadEmail('');
     setLeadCompany('');
-    const w = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    if (!w) window.location.href = targetUrl;
+    setLeadError('');
+    if (popup) popup.location.href = targetUrl;
+    else window.location.href = targetUrl;
   }
 
   const kw = q.trim().toLowerCase();
@@ -326,22 +352,23 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
 
       {/* Email Capture Modal */}
       {pendingCatalog && (
-        <div role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPendingCatalog(null)}>
+        <div role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => { setPendingCatalog(null); setLeadError(''); }}>
           <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 class="text-h4 text-ink">{pendingCatalog.title}</h3>
             <p class="mt-1.5 text-xs text-slate">{labels.emailTitle}</p>
-            <form onSubmit={submitLeadAndDownload} class="mt-4 space-y-3">
+            <form onSubmit={submitLeadAndDownload} noValidate class="mt-4 space-y-3">
               <label class="block text-xs font-medium text-ink">
-                Email
+                {labels.emailLabel}
                 <input
                   type="email"
                   required
                   value={leadEmail}
-                  onInput={(e) => setLeadEmail((e.target as HTMLInputElement).value)}
+                  onInput={(e) => { setLeadEmail((e.target as HTMLInputElement).value); if (leadError) setLeadError(''); }}
                   placeholder="buyer@company.com"
                   class="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm"
                 />
               </label>
+              {leadError && <p role="alert" class="text-xs text-red-600">{leadError}</p>}
               <label class="block text-xs font-medium text-ink">
                 {labels.companyOptional}
                 <input

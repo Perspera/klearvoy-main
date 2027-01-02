@@ -941,4 +941,6 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 		return response.Created(e, map[string]any{"id": rec.Id, "status": "NEW"})
 	})
+
+	registerSitemapRoute(app, se)
 }

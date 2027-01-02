@@ -333,9 +333,57 @@ export function SettingsView({ onToast }: Props) {
     admin_recipients: '',
   });
   const [outbox, setOutbox] = useState({ pending: 0, sent: 0, failed: 0 });
+  const [showOutbox, setShowOutbox] = useState(false);
+  const [outboxFilter, setOutboxFilter] = useState<'' | 'FAILED' | 'PENDING' | 'SENT'>('FAILED');
+  const [outboxItems, setOutboxItems] = useState<any[]>([]);
+  const [outboxLoading, setOutboxLoading] = useState(false);
+  const [retryingId, setRetryingId] = useState('');
+  const [retryingAll, setRetryingAll] = useState(false);
   const [savingMail, setSavingMail] = useState(false);
   const [testTo, setTestTo] = useState('');
   const [sendingTest, setSendingTest] = useState(false);
+
+  async function loadOutbox(status: '' | 'FAILED' | 'PENDING' | 'SENT' = outboxFilter) {
+    setOutboxLoading(true);
+    try {
+      const qs = new URLSearchParams({ page: '1', size: '30' });
+      if (status) qs.set('status', status);
+      const data = await adminFetch(`/api/klearvoy/admin/mail/outbox?${qs.toString()}`);
+      setOutboxItems(Array.isArray(data?.items) ? data.items : []);
+      if (data?.counts) setOutbox(data.counts);
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setOutboxLoading(false);
+    }
+  }
+
+  async function retryOutboxItem(id: string) {
+    setRetryingId(id);
+    try {
+      await adminFetch(`/api/klearvoy/admin/mail/outbox/${encodeURIComponent(id)}/retry`, { method: 'POST' });
+      onToast('已重置为待发状态，将在 1 分钟内重新投递');
+      await loadOutbox(outboxFilter);
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setRetryingId('');
+    }
+  }
+
+  async function retryAllFailed() {
+    if (!confirm('确认将全部失败邮件重置为待发并重新投递？')) return;
+    setRetryingAll(true);
+    try {
+      const r = await adminFetch('/api/klearvoy/admin/mail/outbox/retry-failed', { method: 'POST' });
+      onToast(`已重置 ${r?.retried ?? 0} 封失败邮件为待发${r?.failed ? `（${r.failed} 封重置失败）` : ''}`, Boolean(r?.failed));
+      await loadOutbox(outboxFilter);
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setRetryingAll(false);
+    }
+  }
 
   async function load() {
     try {
@@ -532,6 +580,17 @@ export function SettingsView({ onToast }: Props) {
             <button type="button" class="admin-btn-ghost" disabled={sendingTest} onClick={sendTestMail}>
               {sendingTest ? '发送中...' : '发送测试邮件'}
             </button>
+            <button
+              type="button"
+              class="admin-btn-ghost"
+              onClick={() => {
+                const next = !showOutbox;
+                setShowOutbox(next);
+                if (next) loadOutbox(outboxFilter);
+              }}
+            >
+              {showOutbox ? '收起发信队列' : '查看发信队列'}
+            </button>
             {mail.has_password && (
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:auto">
                 <input type="checkbox" checked={mail.clear_password} onChange={(e) => setMail({ ...mail, clear_password: (e.target as HTMLInputElement).checked })} />
@@ -539,6 +598,65 @@ export function SettingsView({ onToast }: Props) {
               </label>
             )}
           </div>
+          {showOutbox && (
+            <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface);display:grid;gap:10px">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                {([
+                  ['', '全部'],
+                  ['FAILED', '失败'],
+                  ['PENDING', '待发'],
+                  ['SENT', '已发'],
+                ] as const).map(([val, lbl]) => (
+                  <button
+                    key={val || 'ALL'}
+                    type="button"
+                    class={`admin-lang-tab ${outboxFilter === val ? 'active' : ''}`}
+                    onClick={() => { setOutboxFilter(val); loadOutbox(val); }}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+                <button type="button" class="admin-btn-ghost" style="margin-left:auto;min-height:28px;font-size:12px" disabled={outboxLoading} onClick={() => loadOutbox(outboxFilter)}>
+                  {outboxLoading ? '刷新中...' : '刷新队列'}
+                </button>
+                {outbox.failed > 0 && (
+                  <button type="button" class="admin-btn-primary" style="min-height:28px;font-size:12px" disabled={retryingAll} onClick={retryAllFailed}>
+                    {retryingAll ? '重投中...' : `重投全部失败 (${outbox.failed})`}
+                  </button>
+                )}
+              </div>
+              <div style="overflow-x:auto">
+                <table class="admin-table" style="font-size:12px">
+                  <thead><tr><th>收件人</th><th>主题</th><th>状态</th><th>尝试次数</th><th>错误原因</th><th>操作</th></tr></thead>
+                  <tbody>
+                    {outboxItems.map((row) => (
+                      <tr key={row.id}>
+                        <td>{row.recipient}</td>
+                        <td>{row.subject}</td>
+                        <td>
+                          <span class={`admin-pill ${row.status === 'SENT' ? 'ok' : row.status === 'FAILED' ? 'danger' : 'warn'}`}>
+                            {row.status === 'SENT' ? '已发' : row.status === 'FAILED' ? '失败' : '待发'}
+                          </span>
+                        </td>
+                        <td>{row.attempts ?? 0}</td>
+                        <td style="max-width:260px;word-break:break-word;color:var(--muted)">{row.last_error || '-'}</td>
+                        <td>
+                          {row.status !== 'SENT' ? (
+                            <button type="button" class="admin-btn-ghost" style="min-height:26px;font-size:11px" disabled={retryingId === row.id} onClick={() => retryOutboxItem(row.id)}>
+                              {retryingId === row.id ? '处理中...' : '重试'}
+                            </button>
+                          ) : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                    {outboxItems.length === 0 && (
+                      <tr><td colSpan={6} style="text-align:center;color:var(--muted);padding:16px">{outboxLoading ? '加载中...' : '当前筛选下暂无队列记录'}</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

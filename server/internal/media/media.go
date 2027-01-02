@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -370,20 +371,60 @@ func RegisterHooks(app core.App) {
 	app.OnRecordUpdate("media_files").BindFunc(docHandler)
 }
 
+// ErrOrphanCleanupBusy is returned when another orphan scan/cleanup is already running.
+var ErrOrphanCleanupBusy = errors.New("ORPHAN_CLEANUP_BUSY")
+
+const maxReportedOrphans = 200
+
+// OrphanItem describes one unreferenced storage object under a PocketBase collection prefix.
+type OrphanItem struct {
+	Collection string `json:"collection"`
+	Key        string `json:"key"`
+	Size       int64  `json:"size"`
+	ModTime    string `json:"mod_time"`
+}
+
+// OrphanCleanupReport summarizes a dry-run scan or real orphan cleanup execution.
+type OrphanCleanupReport struct {
+	Scanned     int          `json:"scanned"`
+	OrphanCount int          `json:"orphan_count"`
+	Deleted     int          `json:"deleted"`
+	DryRun      bool         `json:"dry_run"`
+	MinAgeHours int          `json:"min_age_hours"`
+	Orphans     []OrphanItem `json:"orphans"`
+	Truncated   bool         `json:"truncated"`
+}
+
 // CleanupOrphanFiles removes unreferenced objects strictly inside PocketBase's
 // collection-ID prefixes after a 24-hour grace period. Legacy OSS prefixes and
 // files referenced by soft-deleted records are never touched.
 func CleanupOrphanFiles(app core.App) {
-	cleanupOrphanFiles(app, 24*time.Hour)
+	_, _ = RunOrphanCleanup(app, 24*time.Hour, false)
 }
 
 var orphanCleanupRunning atomic.Bool
 
 func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, deleted int) {
-	if !orphanCleanupRunning.CompareAndSwap(false, true) {
+	rep, err := RunOrphanCleanup(app, minAge, false)
+	if err != nil || rep == nil {
 		return 0, 0
 	}
+	return rep.Scanned, rep.Deleted
+}
+
+// RunOrphanCleanup scans PocketBase collection-ID storage prefixes for unreferenced
+// objects older than minAge. When dryRun is true, objects are only reported and never deleted.
+func RunOrphanCleanup(app core.App, minAge time.Duration, dryRun bool) (*OrphanCleanupReport, error) {
+	if !orphanCleanupRunning.CompareAndSwap(false, true) {
+		return nil, ErrOrphanCleanupBusy
+	}
 	defer orphanCleanupRunning.Store(false)
+
+	rep := &OrphanCleanupReport{
+		DryRun:      dryRun,
+		MinAgeHours: int(minAge / time.Hour),
+		Orphans:     []OrphanItem{},
+	}
 
 	targets := []struct {
 		name  string
@@ -399,7 +440,7 @@ func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, delete
 	fsys, err := app.NewFilesystem()
 	if err != nil {
 		app.Logger().Error("oss_orphan_cleanup filesystem init failed", "error", err)
-		return 0, 0
+		return nil, err
 	}
 	defer fsys.Close()
 
@@ -443,7 +484,7 @@ func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, delete
 			if obj.IsDir {
 				continue
 			}
-			scanned++
+			rep.Scanned++
 			if obj.ModTime.IsZero() {
 				continue
 			}
@@ -471,14 +512,28 @@ func cleanupOrphanFiles(app core.App, minAge time.Duration) (scanned int, delete
 					}
 				}
 			}
+			rep.OrphanCount++
+			if len(rep.Orphans) < maxReportedOrphans {
+				rep.Orphans = append(rep.Orphans, OrphanItem{
+					Collection: t.name,
+					Key:        obj.Key,
+					Size:       obj.Size,
+					ModTime:    obj.ModTime.UTC().Format(time.RFC3339),
+				})
+			} else {
+				rep.Truncated = true
+			}
+			if dryRun {
+				continue
+			}
 			if delErr := fsys.Delete(obj.Key); delErr != nil {
 				app.Logger().Warn("oss_orphan_cleanup delete failed", "key", obj.Key, "error", delErr)
 				continue
 			}
-			deleted++
+			rep.Deleted++
 		}
 	}
 
-	app.Logger().Info("oss_orphan_cleanup completed", "scanned", scanned, "deleted", deleted)
-	return scanned, deleted
+	app.Logger().Info("oss_orphan_cleanup completed", "dry_run", dryRun, "scanned", rep.Scanned, "orphans", rep.OrphanCount, "deleted", rep.Deleted)
+	return rep, nil
 }

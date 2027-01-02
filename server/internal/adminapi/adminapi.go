@@ -651,5 +651,6 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	}).BindFunc(requireAdmin)
 
 	registerMailRoutes(app, se, requireAdmin)
+	registerMediaOpsRoutes(app, se, requireAdmin)
 	registerCRUDRoutes(app, se, requireAdmin)
 }

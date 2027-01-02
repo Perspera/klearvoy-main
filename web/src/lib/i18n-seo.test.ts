@@ -104,6 +104,8 @@ describe('workspace labels and unit conversion', () => {
       'contact.messageTooShort',
       'download.categories.video',
       'emailCapture.companyOptional',
+      'emailCapture.emailInvalid',
+      'emailCapture.saveFailed',
       'emailCapture.submitAndDownload',
       'emailCapture.skipAndDownload',
       'emailCapture.submitting',

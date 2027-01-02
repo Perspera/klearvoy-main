@@ -263,6 +263,18 @@ func TestCleanupOrphanFilesSafety(t *testing.T) {
 		t.Fatalf("fresh orphan should be preserved by 24h grace period")
 	}
 
+	// Dry-run scan with minAge=0 reports orphan WITHOUT deleting it
+	dryRep, dryErr := RunOrphanCleanup(app, 0, true)
+	if dryErr != nil {
+		t.Fatalf("dry-run failed: %v", dryErr)
+	}
+	if !dryRep.DryRun || dryRep.OrphanCount != 1 || dryRep.Deleted != 0 || len(dryRep.Orphans) != 1 || dryRep.Orphans[0].Key != orphanKey {
+		t.Fatalf("unexpected dry-run report: %+v", dryRep)
+	}
+	if ok, _ := fsys.Exists(orphanKey); !ok {
+		t.Fatalf("dry-run must NOT delete orphan key %q", orphanKey)
+	}
+
 	// With minAge=0, orphan is DELETED while active, thumb, soft-deleted, and legacy keys remain
 	_, deleted := cleanupOrphanFiles(app, 0)
 	if deleted != 1 {

@@ -357,3 +357,85 @@ func TestLegacyIDRedirectAndResolution(t *testing.T) {
 		t.Fatalf("expected 301 to /en/news/%s/, got %d loc=%q", newsID, rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+func TestDynamicSitemapXML(t *testing.T) {
+	app, err := tests.NewTestApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	InvalidateCache()
+	i18n.RegisterHooks(app)
+	RegisterHooks(app)
+
+	prodCol, _ := app.FindCollectionByNameOrId("products")
+	active := core.NewRecord(prodCol)
+	active.Set("company_code", "KV-SM-ACTIVE")
+	active.Set("status", "ACTIVE")
+	active.Set("i18n", map[string]any{"en": map[string]any{"name": "Active SM", "review_status": "REVIEWED"}})
+	if err := app.Save(active); err != nil {
+		t.Fatal(err)
+	}
+	draft := core.NewRecord(prodCol)
+	draft.Set("company_code", "KV-SM-DRAFT")
+	draft.Set("status", "DRAFT")
+	draft.Set("i18n", map[string]any{"en": map[string]any{"name": "Draft SM", "review_status": "REVIEWED"}})
+	if err := app.Save(draft); err != nil {
+		t.Fatal(err)
+	}
+	softDel := core.NewRecord(prodCol)
+	softDel.Set("company_code", "KV-SM-DEL")
+	softDel.Set("status", "ACTIVE")
+	softDel.Set("deleted_at", "2026-12-31 00:00:00.000Z")
+	softDel.Set("i18n", map[string]any{"en": map[string]any{"name": "Del SM", "review_status": "REVIEWED"}})
+	if err := app.Save(softDel); err != nil {
+		t.Fatal(err)
+	}
+
+	casesCol, _ := app.FindCollectionByNameOrId("cases")
+	caseRec := core.NewRecord(casesCol)
+	caseRec.Set("status", "PUBLISHED")
+	caseRec.Set("i18n", map[string]any{"en": map[string]any{"title": "Case SM", "review_status": "REVIEWED"}})
+	if err := app.Save(caseRec); err != nil {
+		t.Fatal(err)
+	}
+
+	newsCol, _ := app.FindCollectionByNameOrId("news")
+	newsRec := core.NewRecord(newsCol)
+	newsRec.Set("status", "PUBLISHED")
+	newsRec.Set("i18n", map[string]any{"en": map[string]any{"title": "News SM", "review_status": "REVIEWED"}})
+	if err := app.Save(newsRec); err != nil {
+		t.Fatal(err)
+	}
+
+	h := buildTestServer(t, app)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/sitemap.xml", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 sitemap.xml, got %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(rec.Header().Get("Content-Type"), "application/xml") {
+		t.Fatalf("unexpected Content-Type: %q", rec.Header().Get("Content-Type"))
+	}
+	for _, must := range []string{
+		`hreflang="zh-CN"`,
+		`hreflang="x-default"`,
+		"/en/products/" + active.Id + "/",
+		"/zh/products/" + active.Id + "/",
+		"/en/cases/" + caseRec.Id + "/",
+		"/en/news/" + newsRec.Id + "/",
+	} {
+		if !strings.Contains(body, must) {
+			t.Fatalf("sitemap.xml missing %q", must)
+		}
+	}
+	for _, mustNot := range []string{
+		"/products/" + draft.Id + "/",
+		"/products/" + softDel.Id + "/",
+	} {
+		if strings.Contains(body, mustNot) {
+			t.Fatalf("sitemap.xml leaked non-public URL %q", mustNot)
+		}
+	}
+}

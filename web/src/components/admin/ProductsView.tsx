@@ -330,7 +330,13 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
         method: 'POST',
         body: JSON.stringify({ ids: selected, status: nextStatus }),
       });
-      onToast(`已批量更新 ${r.updated} 款产品为「${PRODUCT_STATUS_LABELS[nextStatus]}」`);
+      const failed: Array<{ id?: string; error?: string }> = Array.isArray(r?.failed) ? r.failed : [];
+      if (failed.length > 0) {
+        const preview = failed.slice(0, 3).map((f) => `${f.id || '?'}: ${f.error || '失败'}`).join('；');
+        onToast(`已更新 ${r?.updated ?? 0} 款为「${PRODUCT_STATUS_LABELS[nextStatus]}」，失败 ${failed.length} 款（${preview}）`, true);
+      } else {
+        onToast(`已批量更新 ${r.updated} 款产品为「${PRODUCT_STATUS_LABELS[nextStatus]}」`);
+      }
       load();
     } catch (e: any) {
       onToast(e.message, true);
@@ -340,11 +346,17 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
   async function handleBatchDelete() {
     if (!selected.length || !confirm(`确认批量移入回收站选中的 ${selected.length} 款产品？`)) return;
     try {
-      await adminFetch('/api/klearvoy/admin/products/batch-delete', {
+      const r = await adminFetch('/api/klearvoy/admin/products/batch-delete', {
         method: 'POST',
         body: JSON.stringify({ ids: selected }),
       });
-      onToast('批量移入回收站完成');
+      const failed: Array<{ id?: string; error?: string }> = Array.isArray(r?.failed) ? r.failed : [];
+      if (failed.length > 0) {
+        const preview = failed.slice(0, 3).map((f) => `${f.id || '?'}: ${f.error || '失败'}`).join('；');
+        onToast(`已移入回收站 ${r?.deleted ?? 0} 款，失败 ${failed.length} 款（${preview}）`, true);
+      } else {
+        onToast(`已批量移入回收站 ${r?.deleted ?? selected.length} 款产品`);
+      }
       load();
     } catch (e: any) {
       onToast(e.message, true);

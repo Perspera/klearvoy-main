@@ -137,7 +137,13 @@ export function ContactsView({
         method: 'POST',
         body: JSON.stringify({ ids: selected, status }),
       });
-      onToast(`已批量更新 ${r.updated} 条询盘`);
+      const failed: Array<{ id?: string; error?: string }> = Array.isArray(r?.failed) ? r.failed : [];
+      if (failed.length > 0) {
+        const preview = failed.slice(0, 3).map((f) => `${f.id || '?'}: ${f.error || '失败'}`).join('；');
+        onToast(`已更新 ${r?.updated ?? 0} 条询盘，失败 ${failed.length} 条（${preview}）`, true);
+      } else {
+        onToast(`已批量更新 ${r.updated} 条询盘`);
+      }
       load();
     } catch (e: any) {
       onToast(e.message, true);
@@ -151,7 +157,13 @@ export function ContactsView({
         method: 'POST',
         body: JSON.stringify({ ids: selected }),
       });
-      onToast(`已批量删除 ${r.deleted} 条询盘`);
+      const failed: Array<{ id?: string; error?: string }> = Array.isArray(r?.failed) ? r.failed : [];
+      if (failed.length > 0) {
+        const preview = failed.slice(0, 3).map((f) => `${f.id || '?'}: ${f.error || '失败'}`).join('；');
+        onToast(`已删除 ${r?.deleted ?? 0} 条询盘，失败 ${failed.length} 条（${preview}）`, true);
+      } else {
+        onToast(`已批量删除 ${r.deleted} 条询盘`);
+      }
       load();
     } catch (e: any) {
       onToast(e.message, true);

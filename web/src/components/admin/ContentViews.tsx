@@ -34,6 +34,43 @@ export function FilesView({ onToast }: Props) {
   const [sensitive, setSensitive] = useState(false);
   const [businessType, setBusinessType] = useState('CATALOG');
   const [uploading, setUploading] = useState(false);
+  const [orphanReport, setOrphanReport] = useState<any | null>(null);
+  const [orphanScanning, setOrphanScanning] = useState(false);
+  const [orphanCleaning, setOrphanCleaning] = useState(false);
+
+  async function scanOrphans() {
+    setOrphanScanning(true);
+    try {
+      const rep = await adminFetch('/api/klearvoy/admin/media/orphans/scan', {
+        method: 'POST',
+        body: JSON.stringify({ min_age_hours: 24 }),
+      });
+      setOrphanReport(rep);
+      onToast(rep.orphan_count > 0 ? `扫描完成：发现 ${rep.orphan_count} 个孤儿文件` : '扫描完成：未发现超过 24 小时的孤儿文件');
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setOrphanScanning(false);
+    }
+  }
+
+  async function cleanupOrphans() {
+    if (!orphanReport || orphanReport.orphan_count <= 0) return;
+    if (!confirm(`确认永久清理 ${orphanReport.orphan_count} 个未引用孤儿文件？（已保护软删除记录与缩略图）`)) return;
+    setOrphanCleaning(true);
+    try {
+      const rep = await adminFetch('/api/klearvoy/admin/media/orphans/cleanup', {
+        method: 'POST',
+        body: JSON.stringify({ min_age_hours: 24 }),
+      });
+      setOrphanReport(rep);
+      onToast(`孤儿文件清理完成：已删除 ${rep.deleted} 个对象`);
+    } catch (e: any) {
+      onToast(e.message, true);
+    } finally {
+      setOrphanCleaning(false);
+    }
+  }
 
   async function load(p = page) {
     try {
@@ -134,8 +171,38 @@ export function FilesView({ onToast }: Props) {
               {uploading ? '上传中...' : '上传文件'}
               <input type="file" hidden disabled={uploading} onChange={handleUpload} />
             </label>
+            <button type="button" class="admin-btn-ghost" disabled={orphanScanning} onClick={scanOrphans}>
+              {orphanScanning ? '扫描中...' : '扫描孤儿文件'}
+            </button>
           </span>
         </div>
+
+        {orphanReport && (
+          <div style="margin:0 16px 12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:12px;display:grid;gap:8px">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <strong>{orphanReport.dry_run ? '孤儿文件预览（未删除）' : '孤儿文件清理结果'}</strong>
+              <span class="admin-pill">已扫描 {orphanReport.scanned} 个对象</span>
+              <span class={`admin-pill ${orphanReport.orphan_count > 0 ? 'warn' : 'ok'}`}>孤儿 {orphanReport.orphan_count} 个</span>
+              {!orphanReport.dry_run && <span class="admin-pill accent">已删除 {orphanReport.deleted} 个</span>}
+              <button type="button" class="admin-btn-ghost" style="margin-left:auto;min-height:26px;font-size:11px" onClick={() => setOrphanReport(null)}>关闭</button>
+              {orphanReport.dry_run && orphanReport.orphan_count > 0 && (
+                <button type="button" class="admin-btn-danger" style="min-height:26px;font-size:11px" disabled={orphanCleaning} onClick={cleanupOrphans}>
+                  {orphanCleaning ? '清理中...' : '确认清理孤儿文件'}
+                </button>
+              )}
+            </div>
+            {Array.isArray(orphanReport.orphans) && orphanReport.orphans.length > 0 && (
+              <div style="max-height:140px;overflow-y:auto;font-family:monospace;font-size:11px;color:var(--slate);display:grid;gap:2px">
+                {orphanReport.orphans.slice(0, 30).map((o: any) => (
+                  <div key={o.key}>[{o.collection}] {o.key} ({formatBytes(o.size)})</div>
+                ))}
+                {(orphanReport.truncated || orphanReport.orphans.length > 30) && (
+                  <div style="color:var(--muted)">…仅展示前 30 条（共 {orphanReport.orphan_count} 条）</div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         <table class="admin-table">
           <thead><tr><th style="width:52px">预览</th><th>文件名</th><th>类型</th><th>大小</th><th>权限</th><th>上传人</th><th>时间</th><th>操作</th></tr></thead>
