@@ -10,7 +10,7 @@
     "check:migration-idempotency": "node scripts/check-migration-idempotency.mjs"
   },
   "devDependencies": {
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "fast-xml-parser": "^5.12.0"
   }
 }
