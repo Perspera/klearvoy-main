@@ -90,7 +90,7 @@ function isActive(key: string): boolean {
         class="flex cursor-pointer items-center gap-1.5 rounded-full border border-black/10 px-2.5 py-1 text-xs text-slate transition-colors hover:border-black/25 hover:text-ink"
       >
         <span>{ws.searchBtn}</span>
-        <span class="font-mono text-[10px] opacity-60">⌘K</span>
+        <kbd dir="ltr" data-kv-kbd-hint class="inline-block font-mono text-[10px] opacity-60">⌘K</kbd>
       </button>
 
       <details class="relative" data-kv-dropdown>
@@ -219,6 +219,10 @@ function isActive(key: string): boolean {
 
 <script is:inline>
   (() => {
+    const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+    if (!isMac) {
+      document.querySelectorAll('[data-kv-kbd-hint]').forEach((el) => { el.textContent = 'Ctrl K'; });
+    }
     const dropdowns = () => Array.from(document.querySelectorAll('details[data-kv-dropdown]'));
     document.addEventListener('click', (e) => {
       for (const d of dropdowns()) {

@@ -184,7 +184,7 @@ export function FilesView({ onToast }: Props) {
               <span class="admin-pill">已扫描 {orphanReport.scanned} 个对象</span>
               <span class={`admin-pill ${orphanReport.orphan_count > 0 ? 'warn' : 'ok'}`}>孤儿 {orphanReport.orphan_count} 个</span>
               {!orphanReport.dry_run && <span class="admin-pill accent">已删除 {orphanReport.deleted} 个</span>}
-              <button type="button" class="admin-btn-ghost" style="margin-left:auto;min-height:26px;font-size:11px" onClick={() => setOrphanReport(null)}>关闭</button>
+              <button type="button" class="admin-btn-ghost" style="margin-inline-start:auto;min-height:26px;font-size:11px" onClick={() => setOrphanReport(null)}>关闭</button>
               {orphanReport.dry_run && orphanReport.orphan_count > 0 && (
                 <button type="button" class="admin-btn-danger" style="min-height:26px;font-size:11px" disabled={orphanCleaning} onClick={cleanupOrphans}>
                   {orphanCleaning ? '清理中...' : '确认清理孤儿文件'}
@@ -260,6 +260,7 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
   const [editing, setEditing] = useState<any | null>(null);
   const [langTab, setLangTab] = useState('en');
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function load(p = page) {
     try {
@@ -282,7 +283,8 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
   };
 
   async function save() {
-    if (!editing) return;
+    if (!editing || saving) return;
+    setSaving(true);
     try {
       const body: Record<string, any> = {
         status: editing.status,
@@ -309,6 +311,8 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
       load();
     } catch (e: any) {
       onToast(e.message, true);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -560,7 +564,7 @@ export function ArticleManagerView({ kind, onToast }: { kind: 'cases' | 'news'; 
             </div>
             <div class="admin-drawer-foot">
               <button type="button" class="admin-btn-ghost" onClick={() => setEditing(null)}>取消</button>
-              <button type="button" class="admin-btn-primary" onClick={save}>保存</button>
+              <button type="button" class="admin-btn-primary" disabled={saving} onClick={save}>{saving ? '保存中...' : '保存'}</button>
             </div>
           </div>
         </div>

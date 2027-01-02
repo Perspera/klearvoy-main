@@ -14,7 +14,7 @@ RELEASES_DIR="${WEB_ROOT}/releases"
 CURRENT_LINK="${WEB_ROOT}/current"
 KEEP_RELEASES="${KEEP_RELEASES:-3}"
 SERVICE_NAME="${SERVICE_NAME:-klearvoy-server}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8090/api/klearvoy/public/health}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8090/api/klearvoy/public/readiness}"
 
 mode="${1:-}"
 src="${2:-}"
@@ -101,9 +101,23 @@ case "$mode" in
     ln -sfn "$release_dir" "$CURRENT_LINK"
     echo "Switched ${CURRENT_LINK} -> ${release_dir}"
 
-    # Retain latest N releases
-    ls -1dt "${RELEASES_DIR}"/* 2>/dev/null | tail -n +"$((KEEP_RELEASES + 1))" | xargs -r rm -rf
-    echo "Retained latest ${KEEP_RELEASES} releases"
+    # Retain latest N releases, never deleting the currently active symlink target
+    cur_real="$(readlink -f "$CURRENT_LINK" || true)"
+    kept=0
+    while IFS= read -r rel_dir; do
+      [[ -z "$rel_dir" || ! -d "$rel_dir" ]] && continue
+      rel_real="$(readlink -f "$rel_dir" || echo "$rel_dir")"
+      if [[ "$rel_real" == "$cur_real" ]]; then
+        kept=$((kept + 1))
+        continue
+      fi
+      if [[ "$kept" -lt "$KEEP_RELEASES" ]]; then
+        kept=$((kept + 1))
+        continue
+      fi
+      rm -rf "$rel_dir"
+    done < <(ls -1dt "${RELEASES_DIR}"/* 2>/dev/null || true)
+    echo "Retained latest ${KEEP_RELEASES} releases (active preserved)"
     ;;
 
   rollback-web)

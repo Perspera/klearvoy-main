@@ -529,6 +529,11 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			rec.Set("remark", *body.Remark)
 		}
 		if body.LegacyImages != nil {
+			for _, it := range body.LegacyImages {
+				if u, ok := it["url"].(string); ok && !isSafeMediaURL(u) {
+					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接协议不受支持")
+				}
+			}
 			rec.Set("legacy_images", body.LegacyImages)
 		}
 		if body.I18n != nil {
@@ -549,7 +554,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if txErr != nil {
 			return mapAdminSaveErr(e, txErr)
 		}
-		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
+		vCount := countTableRows(app, "product_variants", "product = {:pid}", dbx.Params{"pid": rec.Id})
 		if isNew {
 			return response.Created(e, productAdminDTO(rec, vCount))
 		}
@@ -643,7 +648,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err := app.Save(rec); err != nil {
 			return mapAdminSaveErr(e, err)
 		}
-		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
+		vCount := countTableRows(app, "product_variants", "product = {:pid}", dbx.Params{"pid": rec.Id})
 		return response.OK(e, productAdminDTO(rec, vCount))
 	}).Bind(apis.BodyLimit(64 << 20)).BindFunc(requireAdmin)
 
@@ -678,7 +683,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err := app.Save(rec); err != nil {
 			return mapAdminSaveErr(e, err)
 		}
-		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
+		vCount := countTableRows(app, "product_variants", "product = {:pid}", dbx.Params{"pid": rec.Id})
 		return response.OK(e, productAdminDTO(rec, vCount))
 	}).BindFunc(requireAdmin)
 
@@ -714,6 +719,11 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 			rec.Set("images", body.PBOrder)
 		}
 		if body.LegacyImages != nil {
+			for _, it := range body.LegacyImages {
+				if u, ok := it["url"].(string); ok && !isSafeMediaURL(u) {
+					return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接协议不受支持")
+				}
+			}
 			rec.Set("legacy_images", body.LegacyImages)
 		}
 		if body.CoverKind == "pb" && body.CoverKey != "" {
@@ -748,7 +758,7 @@ func registerCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*co
 		if err := app.Save(rec); err != nil {
 			return mapAdminSaveErr(e, err)
 		}
-		vCount := countRecords(app, "product_variants", fmt.Sprintf("product = '%s'", rec.Id))
+		vCount := countTableRows(app, "product_variants", "product = {:pid}", dbx.Params{"pid": rec.Id})
 		return response.OK(e, productAdminDTO(rec, vCount))
 	}).BindFunc(requireAdmin)
 

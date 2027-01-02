@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
-import { resolveImageUrl } from '../../lib/media';
+import { cleanDictDisplayName, cleanDictList, resolveImageUrl } from '../../lib/media';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 import {
-  acquireScrollLock,
   emitToast,
   formatMm,
   getCompareItems,
   getSpecBag,
   getUnit,
   productToWorkspaceItem,
-  releaseScrollLock,
   setUnit,
   subscribeWorkspace,
   toggleCompareItem,
@@ -74,8 +73,12 @@ export default function ProductDetailIsland({
   const [bagIds, setBagIds] = useState<string[]>([]);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [unit, setUnitState] = useState<LengthUnit>('mm');
+  const [failedImgs, setFailedImgs] = useState<Record<number, boolean>>({});
   const zoomBtnRef = useRef<HTMLButtonElement>(null);
+  const lightboxRef = useRef<HTMLDivElement>(null);
   const userSelectedVariantRef = useRef(false);
+  const closeLightbox = () => setLightboxOpen(false);
+  useDialogA11y(lightboxOpen, lightboxRef, closeLightbox, 'button[data-close-lightbox]');
 
   useEffect(() => {
     document.documentElement.dataset.kvMobileCta = '1';
@@ -96,6 +99,7 @@ export default function ProductDetailIsland({
     let active = true;
     setSelectedFinish(0);
     setActiveImage(0);
+    setFailedImgs({});
     userSelectedVariantRef.current = false;
 
     let targetId = initialProduct?.id || '';
@@ -159,21 +163,18 @@ export default function ProductDetailIsland({
     : [];
 
   useEffect(() => {
-    if (!lightboxOpen) return;
+    if (!lightboxOpen || images.length <= 1) return;
+    const isRtlDir = document.documentElement.dir === 'rtl';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setLightboxOpen(false);
-        zoomBtnRef.current?.focus();
+      if (e.key === 'ArrowRight') {
+        setActiveImage((i) => (isRtlDir ? (i === 0 ? images.length - 1 : i - 1) : (i + 1) % images.length));
       }
-      if (e.key === 'ArrowRight' && images.length > 1) setActiveImage((i) => (i + 1) % images.length);
-      if (e.key === 'ArrowLeft' && images.length > 1) setActiveImage((i) => (i === 0 ? images.length - 1 : i - 1));
+      if (e.key === 'ArrowLeft') {
+        setActiveImage((i) => (isRtlDir ? (i + 1) % images.length : i === 0 ? images.length - 1 : i - 1));
+      }
     };
     document.addEventListener('keydown', onKey);
-    acquireScrollLock();
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      releaseScrollLock();
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [lightboxOpen, images.length]);
 
   if (loading) {
@@ -202,8 +203,18 @@ export default function ProductDetailIsland({
   const variantLabel = (v: (typeof variants)[number]) =>
     (v.size_text || '').trim() || (v.install_method_code || '').trim() || labels.variantDefault;
 
+  const variantInHint = (v: (typeof variants)[number]) => {
+    if (unit !== 'in') return '';
+    const parts = [
+      v.length_mm ? `${(v.length_mm / 25.4).toFixed(2)}` : '',
+      v.width_mm ? `${(v.width_mm / 25.4).toFixed(2)}` : '',
+      v.height_mm ? `${(v.height_mm / 25.4).toFixed(2)}` : '',
+    ].filter(Boolean);
+    return parts.length ? `${parts.join(' × ')} in` : '';
+  };
+
   const extraNote = [
-    currentFinish ? `${workspace.selectedFinish}: ${currentFinish.name}` : '',
+    currentFinish ? `${workspace.selectedFinish}: ${cleanDictDisplayName(currentFinish.name)}` : '',
     currentVariant ? `${labels.variantsTitle}: ${variantLabel(currentVariant)}` : '',
   ]
     .filter(Boolean)
@@ -227,12 +238,12 @@ export default function ProductDetailIsland({
     : '';
 
   const specRows: { label: string; value: string; mono?: boolean }[] = [];
-  if (product.category?.name) specRows.push({ label: labels.category, value: product.category.name });
-  if (product.series?.name) specRows.push({ label: labels.series, value: product.series.name });
-  if (product.style?.name) specRows.push({ label: labels.style, value: product.style.name });
-  if (product.materials?.length) specRows.push({ label: labels.material, value: product.materials.map((m) => m.name).join(', ') });
-  if (finishes.length) specRows.push({ label: labels.finish, value: finishes.map((f) => f.name).join(', ') });
-  if (product.install_method?.name) specRows.push({ label: labels.install, value: product.install_method.name });
+  if (product.category?.name) specRows.push({ label: labels.category, value: cleanDictDisplayName(product.category.name) });
+  if (product.series?.name) specRows.push({ label: labels.series, value: cleanDictDisplayName(product.series.name) });
+  if (product.style?.name) specRows.push({ label: labels.style, value: cleanDictDisplayName(product.style.name) });
+  if (product.materials?.length) specRows.push({ label: labels.material, value: cleanDictList(product.materials) });
+  if (finishes.length) specRows.push({ label: labels.finish, value: cleanDictList(finishes) });
+  if (product.install_method?.name) specRows.push({ label: labels.install, value: cleanDictDisplayName(product.install_method.name) });
   if (product.subtype) specRows.push({ label: labels.subtype, value: product.subtype });
 
   const dimText = currentVariant
@@ -250,9 +261,19 @@ export default function ProductDetailIsland({
   function onToggleBag() {
     if (!product) return;
     const item = productToWorkspaceItem(product);
-    if (currentFinish) item.finish = currentFinish.name;
+    if (currentFinish) item.finish = cleanDictDisplayName(currentFinish.name);
+    if (currentVariant) {
+      item.size_text = currentVariant.size_text || item.size_text;
+      item.dimsMm = {
+        l: currentVariant.length_mm ?? null,
+        w: currentVariant.width_mm ?? null,
+        h: currentVariant.height_mm ?? null,
+        t: currentVariant.thickness_mm ?? null,
+      };
+    }
     const res = toggleSpecBag(item);
-    emitToast(res.added ? workspace.bagToastAdded : workspace.bagToastRemoved);
+    if (res.limit) emitToast(workspace.bagLimitToast);
+    else emitToast(res.added ? workspace.bagToastAdded : workspace.bagToastRemoved);
   }
 
   function onToggleCompare() {
@@ -269,9 +290,14 @@ export default function ProductDetailIsland({
         {/* Sticky gallery */}
         <div class="lg:col-span-7 lg:sticky lg:top-20 lg:self-start">
           <div class="relative mb-4 aspect-[4/3] overflow-hidden rounded-[24px] border border-black/[0.06] bg-surface">
-            {hasImages && currentImg ? (
+            {hasImages && currentImg && !failedImgs[activeImage] ? (
               <>
-                <img src={currentImg.url} alt={currentImg.alt} class="h-full w-full object-contain p-5" />
+                <img
+                  src={currentImg.url}
+                  alt={currentImg.alt}
+                  onError={() => setFailedImgs((prev) => ({ ...prev, [activeImage]: true }))}
+                  class="h-full w-full object-contain p-5"
+                />
                 <button
                   ref={zoomBtnRef}
                   type="button"
@@ -288,7 +314,7 @@ export default function ProductDetailIsland({
               </>
             ) : (
               <div class="flex h-full w-full flex-col items-center justify-center px-8 text-center">
-                <span class="font-mono text-2xl font-bold text-accent-deep">{product.company_code}</span>
+                <span dir="ltr" class="font-mono text-2xl font-bold text-accent-deep">{product.company_code}</span>
                 <span class="mt-2 text-sm text-muted">{product.name}</span>
               </div>
             )}
@@ -300,7 +326,7 @@ export default function ProductDetailIsland({
                   aria-label={labels.prevImage}
                   class="absolute start-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
-                  ‹
+                  <span aria-hidden="true" class="inline-block rtl:rotate-180">‹</span>
                 </button>
                 <button
                   type="button"
@@ -308,9 +334,9 @@ export default function ProductDetailIsland({
                   aria-label={labels.nextImage}
                   class="absolute end-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-slate shadow-lg hover:bg-white hover:text-ink"
                 >
-                  ›
+                  <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
                 </button>
-                <span class="absolute bottom-4 end-4 rounded-full bg-black/60 px-2.5 py-1 text-xs tabular-nums text-white">
+                <span dir="ltr" class="absolute bottom-4 end-4 rounded-full bg-black/60 px-2.5 py-1 text-xs tabular-nums text-white">
                   {activeImage + 1} / {images.length}
                 </span>
               </>
@@ -324,12 +350,17 @@ export default function ProductDetailIsland({
                   key={`${img.url}-${idx}`}
                   type="button"
                   onClick={() => setActiveImage(idx)}
-                  aria-label={`${labels.prevImage} ${idx + 1}`}
+                  aria-label={`${product.name} ${idx + 1}`}
                   class={`h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-2xl border-2 bg-surface p-1 transition-colors ${
                     idx === activeImage ? 'border-accent' : 'border-transparent opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <img src={img.url} alt="" class="h-full w-full object-contain" />
+                  <img
+                    src={img.url}
+                    alt=""
+                    onError={() => setFailedImgs((prev) => ({ ...prev, [idx]: true }))}
+                    class="h-full w-full object-contain"
+                  />
                 </button>
               ))}
             </div>
@@ -369,7 +400,7 @@ export default function ProductDetailIsland({
           {finishes.length > 0 && (
             <div class="mt-7">
               <div class="mb-2.5 text-[13px] font-medium text-ink">
-                {workspace.selectedFinish}: <span class="text-slate">{currentFinish?.name}</span>
+                {workspace.selectedFinish}: <span class="text-slate">{cleanDictDisplayName(currentFinish?.name)}</span>
               </div>
               <div class="flex flex-wrap gap-2">
                 {finishes.map((f, idx) => (
@@ -384,7 +415,7 @@ export default function ProductDetailIsland({
                         : 'border-black/15 bg-white text-ink hover:border-black/40'
                     }`}
                   >
-                    {f.name}
+                    {cleanDictDisplayName(f.name)}
                   </button>
                 ))}
               </div>
@@ -416,21 +447,29 @@ export default function ProductDetailIsland({
                 </div>
               </div>
               <div class="flex flex-wrap gap-2">
-                {variants.map((v, idx) => (
-                  <button
-                    key={v.id || idx}
-                    type="button"
-                    onClick={() => { userSelectedVariantRef.current = true; setSelectedVariant(idx); }}
-                    aria-pressed={idx === selectedVariant}
-                    class={`cursor-pointer rounded-xl border px-3.5 py-2 text-[13px] transition-colors ${
-                      idx === selectedVariant
-                        ? 'border-ink bg-ink text-white'
-                        : 'border-black/15 text-ink hover:border-black/35'
-                    }`}
-                  >
-                    {variantLabel(v)}
-                  </button>
-                ))}
+                {variants.map((v, idx) => {
+                  const inHint = variantInHint(v);
+                  return (
+                    <button
+                      key={v.id || idx}
+                      type="button"
+                      onClick={() => { userSelectedVariantRef.current = true; setSelectedVariant(idx); }}
+                      aria-pressed={idx === selectedVariant}
+                      class={`cursor-pointer rounded-xl border px-3.5 py-2 text-start text-[13px] transition-colors ${
+                        idx === selectedVariant
+                          ? 'border-ink bg-ink text-white'
+                          : 'border-black/15 text-ink hover:border-black/35'
+                      }`}
+                    >
+                      <span class="block">{variantLabel(v)}</span>
+                      {inHint && (
+                        <span dir="ltr" class={`mt-0.5 block font-mono text-[10px] ${idx === selectedVariant ? 'text-white/75' : 'text-muted'}`}>
+                          {inHint}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -473,8 +512,9 @@ export default function ProductDetailIsland({
 
           {seriesInquiryHref && (
             <div class="mt-3">
-              <a href={seriesInquiryHref} class="btn-link text-xs">
-                {labels.inquireSeries} ›
+              <a href={seriesInquiryHref} class="btn-link inline-flex items-center gap-1 text-xs">
+                <span>{labels.inquireSeries}</span>
+                <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
               </a>
             </div>
           )}
@@ -482,8 +522,9 @@ export default function ProductDetailIsland({
           <div class="mt-6 rounded-[18px] border border-accent/25 bg-accent-soft/50 p-5">
             <h3 class="text-sm font-semibold text-accent-deep">{labels.customizationAvailable}</h3>
             <p class="mt-1.5 text-xs leading-relaxed text-slate">{labels.customizationDescription}</p>
-            <a href={localeHref(lang, '/download')} class="mt-3 inline-block text-xs font-semibold text-accent-deep hover:underline">
-              {labels.downloads} →
+            <a href={localeHref(lang, '/download')} class="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-accent-deep hover:underline">
+              <span>{labels.downloads}</span>
+              <span aria-hidden="true" class="inline-block rtl:rotate-180">→</span>
             </a>
           </div>
         </div>
@@ -500,16 +541,19 @@ export default function ProductDetailIsland({
       </div>
 
       {/* Accessible Lightbox with Prev/Next & counter */}
-      {lightboxOpen && hasImages && currentImg && (
+      {lightboxOpen && hasImages && currentImg && !failedImgs[activeImage] && (
         <div
+          ref={lightboxRef}
           role="dialog"
           aria-modal="true"
+          aria-label={product.name}
           class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4"
-          onClick={() => { setLightboxOpen(false); zoomBtnRef.current?.focus(); }}
+          onClick={closeLightbox}
         >
           <button
+            data-close-lightbox
             type="button"
-            onClick={() => { setLightboxOpen(false); zoomBtnRef.current?.focus(); }}
+            onClick={closeLightbox}
             aria-label={labels.close}
             class="absolute end-4 top-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white/15 text-lg text-white hover:bg-white/25"
           >
@@ -529,16 +573,16 @@ export default function ProductDetailIsland({
                 onClick={() => setActiveImage((i) => (i === 0 ? images.length - 1 : i - 1))}
                 class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               >
-                ‹
+                <span aria-hidden="true" class="inline-block rtl:rotate-180">‹</span>
               </button>
-              <span class="text-sm tabular-nums text-white">{activeImage + 1} / {images.length}</span>
+              <span dir="ltr" class="text-sm tabular-nums text-white">{activeImage + 1} / {images.length}</span>
               <button
                 type="button"
                 aria-label={labels.nextImage}
                 onClick={() => setActiveImage((i) => (i + 1) % images.length)}
                 class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
               >
-                ›
+                <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
               </button>
             </div>
           )}

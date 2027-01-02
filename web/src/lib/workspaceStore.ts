@@ -1,5 +1,5 @@
 import type { ProductSummary } from './api';
-import { resolveImageUrl } from './media';
+import { cleanDictList, resolveImageUrl } from './media';
 
 export type LengthUnit = 'mm' | 'in';
 
@@ -76,8 +76,8 @@ export function productToWorkspaceItem(p: ProductSummary): WorkspaceProduct {
     category: p.category?.name || '',
     series: p.series?.name || '',
     style: p.style?.name || '',
-    material: p.materials?.map((m) => m.name).filter(Boolean).join(', ') || '',
-    finish: p.finishes?.map((f) => f.name).filter(Boolean).join(', ') || '',
+    material: cleanDictList(p.materials),
+    finish: cleanDictList(p.finishes),
     install: p.install_method?.name || '',
     subtype: p.subtype || '',
     lang: p.lang || undefined,

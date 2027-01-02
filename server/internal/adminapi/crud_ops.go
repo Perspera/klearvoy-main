@@ -316,7 +316,10 @@ func registerOpsCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(
 		}
 		var rec *core.Record
 		if isNew {
-			col, _ := app.FindCollectionByNameOrId("dictionaries")
+			col, err := app.FindCollectionByNameOrId("dictionaries")
+			if err != nil || col == nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "字典集合不存在")
+			}
 			rec = core.NewRecord(col)
 			rec.Set("i18n", map[string]any{})
 		} else {
@@ -395,7 +398,10 @@ func registerOpsCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(
 		}
 		var rec *core.Record
 		if isNew {
-			col, _ := app.FindCollectionByNameOrId("series")
+			col, err := app.FindCollectionByNameOrId("series")
+			if err != nil || col == nil {
+				return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", "系列集合不存在")
+			}
 			rec = core.NewRecord(col)
 			rec.Set("i18n", map[string]any{})
 		} else {
@@ -448,20 +454,27 @@ func registerOpsCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(
 		targetType := strings.TrimSpace(e.Request.URL.Query().Get("target_type"))
 		page, size := parseAdminPage(e)
 		clauses := []string{}
+		sqlClauses := []string{}
 		params := dbx.Params{}
 		if action != "" {
 			clauses = append(clauses, "action = {:action}")
+			sqlClauses = append(sqlClauses, "action = {:action}")
 			params["action"] = action
 		}
 		if targetType != "" {
 			clauses = append(clauses, "target_type = {:target_type}")
+			sqlClauses = append(sqlClauses, "target_type = {:target_type}")
 			params["target_type"] = targetType
 		}
 		filter := "1 = 1"
+		whereSQL := ""
 		if len(clauses) > 0 {
 			filter = strings.Join(clauses, " && ")
+			whereSQL = strings.Join(sqlClauses, " AND ")
 		}
-		records, err := app.FindRecordsByFilter("operation_logs", filter, "-created", 0, 0, params)
+		total := countTableRows(app, "operation_logs", whereSQL, params)
+		offset := (page - 1) * size
+		records, err := app.FindRecordsByFilter("operation_logs", filter, "-created", size, offset, params)
 		if err != nil {
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		}
@@ -479,7 +492,13 @@ func registerOpsCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin func(
 				"created":       r.GetString("created"),
 			})
 		}
-		return response.OK(e, paginateSlice(items, page, size))
+		return response.OK(e, map[string]any{
+			"items":       items,
+			"page":        page,
+			"size":        size,
+			"total":       total,
+			"total_pages": (total + size - 1) / size,
+		})
 	}).BindFunc(requireAdmin)
 
 	// ==================== SETTINGS ====================

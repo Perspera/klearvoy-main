@@ -129,6 +129,14 @@ func ValidateMagicBytes(data []byte, filename string, allowedGroup string) (stri
 	return detected, nil
 }
 
+const (
+	maxImageDimension = 8000
+	maxImagePixels    = 25_000_000
+	maxImageBytes     = 25 << 20
+)
+
+var imageDecodeSem = make(chan struct{}, 2)
+
 // ProcessImage downscales main image to <= 1600px and builds a 600px WebP thumbnail in pure Go.
 func ProcessImage(data []byte, filename string) (mainBytes []byte, thumbBytes []byte, mimeType string, err error) {
 	detected, err := ValidateMagicBytes(data, filename, GroupImage)
@@ -139,9 +147,12 @@ func ProcessImage(data []byte, filename string) (mainBytes []byte, thumbBytes []
 	if cfgErr != nil {
 		return nil, nil, detected, fmt.Errorf("failed to inspect image dimensions: %w", cfgErr)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 12000 || cfg.Height > 12000 || int64(cfg.Width)*int64(cfg.Height) > 64_000_000 {
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxImageDimension || cfg.Height > maxImageDimension || int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
 		return nil, nil, detected, fmt.Errorf("image dimensions %dx%d exceed safe limits", cfg.Width, cfg.Height)
 	}
+	imageDecodeSem <- struct{}{}
+	defer func() { <-imageDecodeSem }()
+
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, detected, fmt.Errorf("failed to decode image: %w", err)
@@ -245,10 +256,13 @@ func compressUploadedImages(rec *core.Record, fieldName string) error {
 		if err != nil {
 			return fmt.Errorf("VALIDATION_ERROR: cannot read uploaded image %q: %w", f.OriginalName, err)
 		}
-		raw, readErr := io.ReadAll(r)
+		raw, readErr := io.ReadAll(io.LimitReader(r, maxImageBytes+1))
 		_ = r.Close()
 		if readErr != nil {
 			return fmt.Errorf("VALIDATION_ERROR: cannot read uploaded image %q: %w", f.OriginalName, readErr)
+		}
+		if len(raw) > maxImageBytes {
+			return fmt.Errorf("VALIDATION_ERROR: uploaded image %q exceeds %dMB limit", f.OriginalName, maxImageBytes>>20)
 		}
 		mainBytes, _, _, err := ProcessImage(raw, f.OriginalName)
 		if err != nil {
@@ -303,18 +317,21 @@ func ensureWebPThumbs(app core.App, rec *core.Record, fieldName string, multi bo
 			app.Logger().Warn("ensureWebPThumbs read failed", "key", origKey, "error", err)
 			continue
 		}
-		raw, readErr := io.ReadAll(br)
+		raw, readErr := io.ReadAll(io.LimitReader(br, maxImageBytes+1))
 		_ = br.Close()
-		if readErr != nil {
+		if readErr != nil || len(raw) > maxImageBytes {
 			app.Logger().Warn("ensureWebPThumbs read body failed", "key", origKey, "error", readErr)
 			continue
 		}
+		imageDecodeSem <- struct{}{}
 		img, _, decErr := image.Decode(bytes.NewReader(raw))
 		if decErr != nil {
+			<-imageDecodeSem
 			app.Logger().Warn("ensureWebPThumbs decode failed", "key", origKey, "error", decErr)
 			continue
 		}
 		thumbBytes, encErr := encodeWebP(resizeMaxDim(img, 600))
+		<-imageDecodeSem
 		if encErr != nil {
 			app.Logger().Warn("ensureWebPThumbs encode failed", "key", origKey, "error", encErr)
 			continue

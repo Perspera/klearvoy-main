@@ -126,25 +126,43 @@ async function fetchPublic<T>(path: string, apiBase?: string): Promise<T | null>
     return null;
   }
   const url = `${base}${path}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as ApiEnvelope<T>;
-    if (json && json.success) return json.data;
-    return null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  const maxAttempts = typeof window === 'undefined' ? 4 : 2;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if ((res.status === 429 || res.status === 503) && attempt < maxAttempts - 1) {
+        const retryAfter = Number(res.headers.get('retry-after') || '0');
+        const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 300 * Math.pow(2, attempt);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        continue;
+      }
+      if (!res.ok) return null;
+      const json = (await res.json()) as ApiEnvelope<T>;
+      if (json && json.success) return json.data;
+      return null;
+    } catch {
+      if (attempt < maxAttempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt)));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 const ssrDictCache = new Map<string, Promise<AllDictionaries>>();
+const ssrAllProductsCache = new Map<string, Promise<ProductSummary[]>>();
+const ssrCasesCache = new Map<string, Promise<PaginatedResult<CaseItem>>>();
+const ssrNewsCache = new Map<string, Promise<PaginatedResult<NewsItem>>>();
+let ssrFilesCache: Promise<MediaFileItem[]> | null = null;
 
 export async function fetchDictionaries(lang: string, apiBase?: string): Promise<AllDictionaries> {
   const empty: AllDictionaries = {
@@ -199,25 +217,45 @@ export async function fetchAllProducts(
   options?: { series?: string; includeVariants?: boolean },
   apiBase?: string,
 ): Promise<ProductSummary[]> {
-  const all: ProductSummary[] = [];
-  const size = 100;
-  let page = 1;
-  while (page <= 50) {
-    const res = await fetchProducts(
-      {
-        lang,
-        page,
-        size,
-        series: options?.series,
-        include_variants: options?.includeVariants ? 'true' : undefined,
-      },
-      apiBase,
-    );
-    all.push(...res.items);
-    if (page >= res.total_pages || res.items.length < size) break;
-    page += 1;
+  const base = apiBase ?? getBuildApiBase();
+  const seriesKey = options?.series || '';
+  const varKey = options?.includeVariants ? '1' : '0';
+  const load = async (): Promise<ProductSummary[]> => {
+    const all: ProductSummary[] = [];
+    const size = 100;
+    let page = 1;
+    while (page <= 50) {
+      const res = await fetchProducts(
+        {
+          lang,
+          page,
+          size,
+          series: options?.series,
+          include_variants: options?.includeVariants ? 'true' : undefined,
+        },
+        apiBase,
+      );
+      all.push(...res.items);
+      if (page >= res.total_pages || res.items.length < size) break;
+      page += 1;
+    }
+    return all;
+  };
+  if (typeof window === 'undefined') {
+    const key = `${base}|${lang}|${seriesKey}|${varKey}`;
+    const existing = ssrAllProductsCache.get(key);
+    if (existing) return existing;
+    const promise = load().then((items) => {
+      if (items.length === 0) ssrAllProductsCache.delete(key);
+      return items;
+    }).catch(() => {
+      ssrAllProductsCache.delete(key);
+      return [];
+    });
+    ssrAllProductsCache.set(key, promise);
+    return promise;
   }
-  return all;
+  return load();
 }
 
 export async function fetchProductById(
@@ -225,6 +263,17 @@ export async function fetchProductById(
   lang: string,
   apiBase?: string,
 ): Promise<ProductSummary | null> {
+  if (typeof window === 'undefined') {
+    const base = apiBase ?? getBuildApiBase();
+    const cachedList = ssrAllProductsCache.get(`${base}|${lang}||1`);
+    if (cachedList) {
+      const hit = (await cachedList).find((p) => p.id === id);
+      if (hit) return hit;
+    }
+    const all = await fetchAllProducts(lang, { includeVariants: true }, apiBase);
+    const hit = all.find((p) => p.id === id);
+    if (hit) return hit;
+  }
   return fetchPublic<ProductSummary>(
     `/api/klearvoy/public/products/${encodeURIComponent(id)}?lang=${encodeURIComponent(lang)}`,
     apiBase,
@@ -237,13 +286,26 @@ export async function fetchCases(
   size = 100,
   apiBase?: string,
 ): Promise<PaginatedResult<CaseItem>> {
+  const empty: PaginatedResult<CaseItem> = { items: [], page: 1, size, total: 0, total_pages: 0 };
   const qs = new URLSearchParams({ lang, size: String(size), page: '1' });
   if (sector) qs.set('sector', sector);
-  const data = await fetchPublic<PaginatedResult<CaseItem>>(
-    `/api/klearvoy/public/cases?${qs.toString()}`,
-    apiBase,
-  );
-  return data ?? { items: [], page: 1, size, total: 0, total_pages: 0 };
+  const path = `/api/klearvoy/public/cases?${qs.toString()}`;
+  if (typeof window === 'undefined') {
+    const key = `${apiBase ?? getBuildApiBase()}|${path}`;
+    const existing = ssrCasesCache.get(key);
+    if (existing) return existing;
+    const p = fetchPublic<PaginatedResult<CaseItem>>(path, apiBase).then((d) => {
+      if (!d) {
+        ssrCasesCache.delete(key);
+        return empty;
+      }
+      return d;
+    });
+    ssrCasesCache.set(key, p);
+    return p;
+  }
+  const data = await fetchPublic<PaginatedResult<CaseItem>>(path, apiBase);
+  return data ?? empty;
 }
 
 export async function fetchNews(
@@ -252,17 +314,41 @@ export async function fetchNews(
   apiBase?: string,
 ): Promise<PaginatedResult<NewsItem>> {
   const size = options?.size ?? 100;
+  const empty: PaginatedResult<NewsItem> = { items: [], page: 1, size, total: 0, total_pages: 0 };
   const qs = new URLSearchParams({ lang, size: String(size), page: '1' });
   if (options?.category) qs.set('category', options.category);
   if (options?.featured) qs.set('featured', 'true');
-  const data = await fetchPublic<PaginatedResult<NewsItem>>(
-    `/api/klearvoy/public/news?${qs.toString()}`,
-    apiBase,
-  );
-  return data ?? { items: [], page: 1, size, total: 0, total_pages: 0 };
+  const path = `/api/klearvoy/public/news?${qs.toString()}`;
+  if (typeof window === 'undefined') {
+    const key = `${apiBase ?? getBuildApiBase()}|${path}`;
+    const existing = ssrNewsCache.get(key);
+    if (existing) return existing;
+    const p = fetchPublic<PaginatedResult<NewsItem>>(path, apiBase).then((d) => {
+      if (!d) {
+        ssrNewsCache.delete(key);
+        return empty;
+      }
+      return d;
+    });
+    ssrNewsCache.set(key, p);
+    return p;
+  }
+  const data = await fetchPublic<PaginatedResult<NewsItem>>(path, apiBase);
+  return data ?? empty;
 }
 
 export async function fetchPublicFiles(apiBase?: string): Promise<MediaFileItem[]> {
+  if (typeof window === 'undefined') {
+    if (ssrFilesCache) return ssrFilesCache;
+    ssrFilesCache = fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase).then((d) => {
+      if (!d) {
+        ssrFilesCache = null;
+        return [];
+      }
+      return d.items ?? [];
+    });
+    return ssrFilesCache;
+  }
   const data = await fetchPublic<{ items: MediaFileItem[] }>('/api/klearvoy/public/files', apiBase);
   return data?.items ?? [];
 }

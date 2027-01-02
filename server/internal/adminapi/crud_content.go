@@ -26,6 +26,11 @@ func registerContentCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin f
 			return response.Fail(e, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
 		}
 		items := make([]map[string]any, 0, len(records))
+		type fileRow struct {
+			rec  *core.Record
+			item map[string]any
+		}
+		matched := make([]fileRow, 0, len(records))
 		for _, r := range records {
 			origName := r.GetString("original_name")
 			bt := r.GetString("business_type")
@@ -35,36 +40,71 @@ func registerContentCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin f
 			if q != "" && !strings.Contains(strings.ToLower(origName), q) {
 				continue
 			}
+			isSensitive := r.GetBool("sensitive")
+			matched = append(matched, fileRow{
+				rec: r,
+				item: map[string]any{
+					"id":            r.Id,
+					"original_name": origName,
+					"file_type":     r.GetString("file_type"),
+					"suffix":        r.GetString("suffix"),
+					"file_size":     r.GetFloat("file_size"),
+					"business_type": bt,
+					"business_id":   r.GetString("business_id"),
+					"sensitive":     isSensitive,
+					"legacy_url":    r.GetString("legacy_url"),
+					"preview_url":   "",
+					"uploader_name": r.GetString("uploader_name"),
+					"created":       r.GetString("created"),
+				},
+			})
+		}
+		total := len(matched)
+		totalPages := (total + size - 1) / size
+		start := (page - 1) * size
+		if start > total {
+			start = total
+		}
+		end := start + size
+		if end > total {
+			end = total
+		}
+		var adminRec *core.Record
+		var cachedFileToken string
+		tokenChecked := false
+		for _, row := range matched[start:end] {
+			r := row.rec
 			previewURL := strings.TrimSpace(r.GetString("legacy_url"))
 			isSensitive := r.GetBool("sensitive")
 			if previewURL == "" && r.GetString("file") != "" {
 				baseURL := fmt.Sprintf("/api/files/%s/%s/%s", r.Collection().Id, r.Id, r.GetString("file"))
 				if isSensitive {
-					if adminRec := auth.ResolveAuthRecord(app, e); adminRec != nil {
-						if ft, ftErr := adminRec.NewFileToken(); ftErr == nil && ft != "" {
-							previewURL = baseURL + "?token=" + ft
+					if !tokenChecked {
+						tokenChecked = true
+						adminRec = auth.ResolveAuthRecord(app, e)
+						if adminRec != nil {
+							if ft, ftErr := adminRec.NewFileToken(); ftErr == nil {
+								cachedFileToken = ft
+							}
 						}
+					}
+					if cachedFileToken != "" {
+						previewURL = baseURL + "?token=" + cachedFileToken
 					}
 				} else {
 					previewURL = baseURL
 				}
 			}
-			items = append(items, map[string]any{
-				"id":            r.Id,
-				"original_name": origName,
-				"file_type":     r.GetString("file_type"),
-				"suffix":        r.GetString("suffix"),
-				"file_size":     r.GetFloat("file_size"),
-				"business_type": bt,
-				"business_id":   r.GetString("business_id"),
-				"sensitive":     isSensitive,
-				"legacy_url":    r.GetString("legacy_url"),
-				"preview_url":   previewURL,
-				"uploader_name": r.GetString("uploader_name"),
-				"created":       r.GetString("created"),
-			})
+			row.item["preview_url"] = previewURL
+			items = append(items, row.item)
 		}
-		return response.OK(e, paginateSlice(items, page, size))
+		return response.OK(e, map[string]any{
+			"items":       items,
+			"page":        page,
+			"size":        size,
+			"total":       total,
+			"total_pages": totalPages,
+		})
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/files", func(e *core.RequestEvent) error {
@@ -218,7 +258,11 @@ func registerContentCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin f
 			}
 			for _, k := range []string{"sector", "category", "legacy_image", "status", "published_at"} {
 				if v, ok := body[k].(string); ok {
-					rec.Set(k, strings.TrimSpace(v))
+					trimmed := strings.TrimSpace(v)
+					if k == "legacy_image" && !isSafeMediaURL(trimmed) {
+						return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片链接协议不受支持")
+					}
+					rec.Set(k, trimmed)
 				}
 			}
 			if v, ok := body["sort_order"].(float64); ok {
@@ -246,6 +290,9 @@ func registerContentCRUDRoutes(app core.App, se *core.ServeEvent, requireAdmin f
 			}
 			if err := e.Request.ParseMultipartForm(32 << 20); err != nil {
 				return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "图片表单解析失败")
+			}
+			if e.Request.MultipartForm != nil {
+				defer e.Request.MultipartForm.RemoveAll()
 			}
 			fhs := e.Request.MultipartForm.File["image"]
 			if len(fhs) == 0 {

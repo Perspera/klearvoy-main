@@ -3,7 +3,8 @@ import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ArticleDetailIsland from '../../../components/islands/ArticleDetailIsland';
 import { ORDERED_LANGS, t, type Lang } from '../../../i18n';
 import { fetchCases, type CaseItem } from '../../../lib/api';
-import { buildCanonical, SITE_URL } from '../../../lib/seo';
+import { articleJsonLd, buildCanonical, SITE_URL } from '../../../lib/seo';
+import { resolveImageUrl } from '../../../lib/media';
 
 export async function getStaticPaths() {
   const paths: { params: { lang: string; id: string }; props: { item: CaseItem } }[] = [];
@@ -30,13 +31,21 @@ const breadcrumbLd = {
     { '@type': 'ListItem', position: 3, name: item.title, item: canonical },
   ],
 };
+const resolvedImg = item.image ? resolveImageUrl(item.image) : '';
+const fullImage = resolvedImg.startsWith('http')
+  ? resolvedImg
+  : resolvedImg.startsWith('/')
+    ? `${origin}${resolvedImg}`
+    : undefined;
 const articleLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Article',
-  headline: item.title,
-  description: item.description,
+  ...articleJsonLd({
+    headline: item.title,
+    description: item.description,
+    image: fullImage,
+    url: canonical,
+    siteUrl: origin,
+  }),
   inLanguage: lang,
-  mainEntityOfPage: canonical,
 };
 ---
 

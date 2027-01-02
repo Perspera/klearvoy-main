@@ -1,21 +1,51 @@
 package publicapi
 
 import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/xml"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/pocketbase/pocketbase/core"
 	"klearvoy-server/internal/i18n"
 )
 
-const sitemapDefaultSiteURL = "https://www.klearvoy.com"
+const (
+	sitemapDefaultSiteURL = "https://www.klearvoy.com"
+	sitemapCacheTTL       = 5 * time.Minute
+)
 
 type sitemapEntry struct {
 	subPath string
 	lastmod string
+}
+
+type sitemapSnapshot struct {
+	raw       []byte
+	gz        []byte
+	etag      string
+	expiresAt time.Time
+}
+
+var (
+	sitemapMu    sync.RWMutex
+	sitemapBuild sync.Mutex
+	sitemapSnap  *sitemapSnapshot
+)
+
+// InvalidateSitemapCache clears the cached dynamic sitemap snapshot so the next
+// request rebuilds it from SQLite.
+func InvalidateSitemapCache() {
+	sitemapMu.Lock()
+	sitemapSnap = nil
+	sitemapMu.Unlock()
 }
 
 func resolveSiteURL() string {
@@ -67,9 +97,18 @@ func xmlEscape(s string) string {
 	return b.String()
 }
 
+// hasPublicTranslation parses the record's i18n JSON once and returns true if any
+// language has a reviewed public translation.
 func hasPublicTranslation(rec *core.Record) bool {
-	for _, lang := range i18n.OrderedLangs {
-		if _, _, ok := i18n.ResolvePublic(rec.Get("i18n"), lang); ok {
+	m, err := i18n.ParseI18n(rec.Get("i18n"))
+	if err != nil || len(m) == 0 {
+		return false
+	}
+	for _, entry := range m {
+		if entry == nil {
+			continue
+		}
+		if st, _ := entry["review_status"].(string); st == i18n.StatusReviewed {
 			return true
 		}
 	}
@@ -144,45 +183,97 @@ func collectSitemapEntries(app core.App) []sitemapEntry {
 	return entries
 }
 
+func buildSitemapSnapshot(app core.App) *sitemapSnapshot {
+	siteBase := resolveSiteURL()
+	entries := collectSitemapEntries(app)
+
+	var rawBuf bytes.Buffer
+	rawBuf.Grow(len(entries) * len(i18n.OrderedLangs) * 320)
+	rawBuf.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	rawBuf.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">` + "\n")
+
+	for _, entry := range entries {
+		defaultHref := xmlEscape(buildLocaleURL(siteBase, i18n.DefaultLang, entry.subPath))
+		for _, lang := range i18n.OrderedLangs {
+			rawBuf.WriteString("  <url>\n    <loc>")
+			rawBuf.WriteString(xmlEscape(buildLocaleURL(siteBase, lang, entry.subPath)))
+			rawBuf.WriteString("</loc>\n")
+			if entry.lastmod != "" {
+				rawBuf.WriteString("    <lastmod>")
+				rawBuf.WriteString(entry.lastmod)
+				rawBuf.WriteString("</lastmod>\n")
+			}
+			for _, altLang := range i18n.OrderedLangs {
+				rawBuf.WriteString(`    <xhtml:link rel="alternate" hreflang="`)
+				rawBuf.WriteString(hreflangFor(altLang))
+				rawBuf.WriteString(`" href="`)
+				rawBuf.WriteString(xmlEscape(buildLocaleURL(siteBase, altLang, entry.subPath)))
+				rawBuf.WriteString(`"/>` + "\n")
+			}
+			rawBuf.WriteString(`    <xhtml:link rel="alternate" hreflang="x-default" href="`)
+			rawBuf.WriteString(defaultHref)
+			rawBuf.WriteString(`"/>` + "\n  </url>\n")
+		}
+	}
+	rawBuf.WriteString("</urlset>\n")
+	raw := rawBuf.Bytes()
+
+	sum := sha256.Sum256(raw)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+
+	var gzBuf bytes.Buffer
+	gzw, _ := gzip.NewWriterLevel(&gzBuf, gzip.BestSpeed)
+	_, _ = gzw.Write(raw)
+	_ = gzw.Close()
+
+	return &sitemapSnapshot{
+		raw:       raw,
+		gz:        gzBuf.Bytes(),
+		etag:      etag,
+		expiresAt: time.Now().Add(sitemapCacheTTL),
+	}
+}
+
+func getSitemapSnapshot(app core.App) *sitemapSnapshot {
+	sitemapMu.RLock()
+	snap := sitemapSnap
+	sitemapMu.RUnlock()
+	if snap != nil && time.Now().Before(snap.expiresAt) {
+		return snap
+	}
+
+	sitemapBuild.Lock()
+	defer sitemapBuild.Unlock()
+
+	sitemapMu.RLock()
+	snap = sitemapSnap
+	sitemapMu.RUnlock()
+	if snap != nil && time.Now().Before(snap.expiresAt) {
+		return snap
+	}
+
+	fresh := buildSitemapSnapshot(app)
+	sitemapMu.Lock()
+	sitemapSnap = fresh
+	sitemapMu.Unlock()
+	return fresh
+}
+
 func registerSitemapRoute(app core.App, se *core.ServeEvent) {
 	se.Router.GET("/api/klearvoy/public/sitemap.xml", func(e *core.RequestEvent) error {
-		siteBase := resolveSiteURL()
-		entries := collectSitemapEntries(app)
+		snap := getSitemapSnapshot(app)
+		hdr := e.Response.Header()
+		hdr.Set("ETag", snap.etag)
+		hdr.Set("Vary", "Accept-Encoding")
+		hdr.Set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
 
-		var b strings.Builder
-		b.Grow(len(entries) * len(i18n.OrderedLangs) * 420)
-		b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
-		b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">` + "\n")
-
-		for _, entry := range entries {
-			defaultHref := xmlEscape(buildLocaleURL(siteBase, i18n.DefaultLang, entry.subPath))
-			for _, lang := range i18n.OrderedLangs {
-				b.WriteString("  <url>\n")
-				b.WriteString("    <loc>")
-				b.WriteString(xmlEscape(buildLocaleURL(siteBase, lang, entry.subPath)))
-				b.WriteString("</loc>\n")
-				if entry.lastmod != "" {
-					b.WriteString("    <lastmod>")
-					b.WriteString(entry.lastmod)
-					b.WriteString("</lastmod>\n")
-				}
-				for _, altLang := range i18n.OrderedLangs {
-					b.WriteString(`    <xhtml:link rel="alternate" hreflang="`)
-					b.WriteString(hreflangFor(altLang))
-					b.WriteString(`" href="`)
-					b.WriteString(xmlEscape(buildLocaleURL(siteBase, altLang, entry.subPath)))
-					b.WriteString(`"/>` + "\n")
-				}
-				b.WriteString(`    <xhtml:link rel="alternate" hreflang="x-default" href="`)
-				b.WriteString(defaultHref)
-				b.WriteString(`"/>` + "\n")
-				b.WriteString("  </url>\n")
-			}
+		if inm := strings.TrimSpace(e.Request.Header.Get("If-None-Match")); inm != "" && (inm == snap.etag || strings.Contains(inm, snap.etag)) {
+			return e.NoContent(http.StatusNotModified)
 		}
-
-		b.WriteString("</urlset>\n")
-		e.Response.Header().Set("Content-Type", "application/xml; charset=utf-8")
-		e.Response.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
-		return e.Blob(http.StatusOK, "application/xml; charset=utf-8", []byte(b.String()))
+		if strings.Contains(strings.ToLower(e.Request.Header.Get("Accept-Encoding")), "gzip") {
+			hdr.Set("Content-Encoding", "gzip")
+			return e.Blob(http.StatusOK, "application/xml; charset=utf-8", snap.gz)
+		}
+		return e.Blob(http.StatusOK, "application/xml; charset=utf-8", snap.raw)
 	})
 }

@@ -98,6 +98,8 @@ func TestLoginCookieNoBodyTokenAndSpringBcrypt(t *testing.T) {
 
 	// Logout refreshes tokenKey so old cookie immediately becomes invalid
 	loReq := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/logout", nil)
+	loReq.Host = "www.klearvoy.com"
+	loReq.Header.Set("Origin", "https://www.klearvoy.com")
 	loReq.AddCookie(authCookie)
 	loRec := httptest.NewRecorder()
 	mux.ServeHTTP(loRec, loReq)
@@ -259,6 +261,8 @@ func TestSuperuserLoginMeAndLogout(t *testing.T) {
 
 	// Logout refreshes superuser tokenKey so old cookie immediately becomes invalid
 	loReq := httptest.NewRequest(http.MethodPost, "/api/klearvoy/auth/logout", nil)
+	loReq.Host = "www.klearvoy.com"
+	loReq.Header.Set("Origin", "https://www.klearvoy.com")
 	loReq.AddCookie(authCookie)
 	loRec := httptest.NewRecorder()
 	mux.ServeHTTP(loRec, loReq)
@@ -345,6 +349,28 @@ func TestCookieCSRFProtection(t *testing.T) {
 	assertBlocked("admin probe cross-site", "/api/klearvoy/admin/csrf-probe", func(r *http.Request) {
 		r.Header.Set("Origin", "https://evil.com")
 	})
+	assertBlocked("missing origin headers fail-closed", "/api/klearvoy/admin/csrf-probe", func(r *http.Request) {
+		// intentionally omit Origin, Referer, and Sec-Fetch-Site
+	})
+
+	// Dummy Bearer header MUST win precedence over cookie (so cannot bypass CSRF and fall back to cookie)
+	dummyReq := httptest.NewRequest(http.MethodPost, "/api/klearvoy/admin/csrf-probe", nil)
+	dummyReq.Host = "www.klearvoy.com"
+	dummyReq.AddCookie(authCookie)
+	dummyReq.Header.Set("Authorization", "Bearer invalid-dummy-token")
+	dummyRec := httptest.NewRecorder()
+	mux.ServeHTTP(dummyRec, dummyReq)
+	if dummyRec.Code != http.StatusUnauthorized {
+		t.Fatalf("dummy Bearer + valid cookie must be rejected 401, got %d: %s", dummyRec.Code, dummyRec.Body.String())
+	}
+
+	// Optional /auth/me returns 200 {authenticated: false} for anonymous callers
+	optReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me?optional=1", nil)
+	optRec := httptest.NewRecorder()
+	mux.ServeHTTP(optRec, optReq)
+	if optRec.Code != http.StatusOK || !strings.Contains(optRec.Body.String(), `"authenticated":false`) {
+		t.Fatalf("expected 200 authenticated:false on /auth/me?optional=1, got %d: %s", optRec.Code, optRec.Body.String())
+	}
 
 	// Safe GET /auth/me allowed even with cross-site Sec-Fetch-Site
 	getReq := httptest.NewRequest(http.MethodGet, "/api/klearvoy/auth/me", nil)

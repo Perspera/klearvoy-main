@@ -32,11 +32,17 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
   const [related, setRelated] = useState<any[]>([]);
   const [loading, setLoading] = useState(liveFallback && !initialItem);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const isCase = kind === 'cases';
 
   useEffect(() => {
+    const ctrl = new AbortController();
     let active = true;
+    setLoadError(false);
+    setImgFailed(false);
     let targetId = initialItem?.id || '';
     if (!targetId) {
       const re = isCase ? /\/cases\/([^/]+)/ : /\/news\/([^/]+)/;
@@ -54,11 +60,17 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
       setLoading(false);
       return;
     }
-    fetch(`/api/klearvoy/public/${kind}/${encodeURIComponent(targetId)}?lang=${encodeURIComponent(lang)}`)
+    fetch(`/api/klearvoy/public/${kind}/${encodeURIComponent(targetId)}?lang=${encodeURIComponent(lang)}`, {
+      signal: ctrl.signal,
+    })
       .then(async (r) => {
         if (!active) return null;
         if (r.status === 404) {
           setNotFound(true);
+          return null;
+        }
+        if (!r.ok) {
+          if (!initialItem) setLoadError(true);
           return null;
         }
         const j = await r.json().catch(() => null);
@@ -68,6 +80,7 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
           document.title = `${j.data.title} | Klearvoy`;
           return j.data;
         }
+        if (!initialItem) setLoadError(true);
         return null;
       })
       .then((cur) => {
@@ -76,7 +89,7 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
         const filterVal = isCase ? cur.sector : cur.category;
         const qs = new URLSearchParams({ lang, size: '4' });
         if (filterVal) qs.set(filterKey, filterVal);
-        return fetch(`/api/klearvoy/public/${kind}?${qs.toString()}`)
+        return fetch(`/api/klearvoy/public/${kind}?${qs.toString()}`, { signal: ctrl.signal })
           .then((r) => (r.ok ? r.json() : null))
           .then((j) => {
             if (!active) return;
@@ -85,18 +98,40 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
             }
           });
       })
-      .catch(() => {
-        if (active && !initialItem) setNotFound(true);
+      .catch((err: any) => {
+        if (!active || err?.name === 'AbortError') return;
+        if (!initialItem) setLoadError(true);
       })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
+      ctrl.abort();
     };
-  }, [kind, lang, initialItem?.id]);
+  }, [kind, lang, initialItem?.id, reloadTick]);
 
   if (loading) return <div class="py-20 text-center text-sm text-muted">...</div>;
+  if (loadError && !item) {
+    return (
+      <div class="py-20 text-center">
+        <p class="text-sm text-slate">{labels.notFound}</p>
+        <div class="mt-6 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setReloadTick((n) => n + 1);
+            }}
+            class="btn-outline cursor-pointer"
+          >
+            ↻
+          </button>
+          <a href={localeHref(lang, `/${kind}`)} class="btn-primary inline-flex">{labels.back}</a>
+        </div>
+      </div>
+    );
+  }
   if (notFound || !item) {
     return (
       <div class="py-20 text-center">
@@ -122,8 +157,9 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
 
   return (
     <article class="mx-auto max-w-4xl px-6 py-12 lg:px-8">
-      <a href={localeHref(lang, `/${kind}`)} class="text-sm font-medium text-accent-deep hover:underline">
-        ← {labels.back}
+      <a href={localeHref(lang, `/${kind}`)} class="inline-flex items-center gap-1 text-sm font-medium text-accent-deep hover:underline">
+        <span aria-hidden="true" class="inline-block rtl:rotate-180">←</span>
+        <span>{labels.back}</span>
       </a>
       <div class="mt-4 flex flex-wrap items-center gap-3 text-caption">
         {tagLabel && <span class="rounded-full bg-accent-soft px-3 py-1 font-semibold text-accent-deep">{tagLabel}</span>}
@@ -131,11 +167,12 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
       </div>
       <h1 class="mt-3 text-h1 text-ink">{item.title}</h1>
       {showSummary && <p class="mt-4 text-lg leading-relaxed text-slate">{item.summary}</p>}
-      {item.image && (
+      {item.image && !imgFailed && (
         <div class={`mt-8 overflow-hidden rounded-2xl border border-border bg-surface ${isCase ? 'aspect-[4/3]' : 'aspect-[16/9]'}`}>
           <img
             src={resolveImageUrl(item.image)}
             alt={item.title}
+            onError={() => setImgFailed(true)}
             class={`h-full w-full ${isCase ? 'object-contain p-4' : 'object-cover'}`}
           />
         </div>
@@ -146,8 +183,9 @@ export default function ArticleDetailIsland({ kind, lang, initialItem, liveFallb
         </div>
       )}
       <div class="mt-10 border-t border-[var(--border-soft)] pt-8">
-        <a href={inquireHref} class="btn-primary rounded-full px-7">
-          {labels.inquire} →
+        <a href={inquireHref} class="btn-primary inline-flex items-center gap-1.5 rounded-full px-7">
+          <span>{labels.inquire}</span>
+          <span aria-hidden="true" class="inline-block rtl:rotate-180">→</span>
         </a>
       </div>
 

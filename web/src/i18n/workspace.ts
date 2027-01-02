@@ -41,6 +41,10 @@ export interface WorkspaceLabels {
   close: string;
   loading: string;
   noDifferences: string;
+  allOption: string;
+  productName: string;
+  bagLimitToast: string;
+  downloadUnavailable: string;
 }
 
 const LABELS: Record<Lang, WorkspaceLabels> = {
@@ -85,6 +89,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: '关闭',
     loading: '加载中…',
     noDifferences: '当前对比项的所有参数一致',
+    allOption: '全部',
+    productName: '产品名称',
+    bagLimitToast: '选品清单最多 30 款产品',
+    downloadUnavailable: '暂无法下载，请稍后再试。',
   },
   en: {
     searchBtn: 'Search',
@@ -127,6 +135,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Close',
     loading: 'Loading…',
     noDifferences: 'All compared specifications are identical.',
+    allOption: 'All',
+    productName: 'Product Name',
+    bagLimitToast: 'Spec bag limit reached (30 items)',
+    downloadUnavailable: 'Download unavailable. Please try again later.',
   },
   ru: {
     searchBtn: 'Поиск',
@@ -169,6 +181,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Закрыть',
     loading: 'Загрузка…',
     noDifferences: 'Все сравниваемые параметры совпадают.',
+    allOption: 'Все',
+    productName: 'Название',
+    bagLimitToast: 'Максимум 30 товаров в списке',
+    downloadUnavailable: 'Загрузка недоступна. Попробуйте позже.',
   },
   es: {
     searchBtn: 'Buscar',
@@ -211,6 +227,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Cerrar',
     loading: 'Cargando…',
     noDifferences: 'Todas las especificaciones comparadas son iguales.',
+    allOption: 'Todas',
+    productName: 'Producto',
+    bagLimitToast: 'Límite de 30 artículos alcanzado',
+    downloadUnavailable: 'Descarga no disponible. Inténtelo más tarde.',
   },
   pt: {
     searchBtn: 'Buscar',
@@ -253,6 +273,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Fechar',
     loading: 'Carregando…',
     noDifferences: 'Todas as especificações comparadas são iguais.',
+    allOption: 'Todas',
+    productName: 'Produto',
+    bagLimitToast: 'Limite de 30 itens atingido',
+    downloadUnavailable: 'Download indisponível. Tente novamente.',
   },
   ar: {
     searchBtn: 'بحث',
@@ -295,6 +319,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'إغلاق',
     loading: 'جاري التحميل…',
     noDifferences: 'جميع المواصفات المقارنة متطابقة.',
+    allOption: 'الكل',
+    productName: 'اسم المنتج',
+    bagLimitToast: 'الحد الأقصى 30 منتجاً',
+    downloadUnavailable: 'التنزيل غير متاح حالياً. حاول لاحقاً.',
   },
   he: {
     searchBtn: 'חיפוש',
@@ -337,6 +365,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'סגור',
     loading: 'טוען…',
     noDifferences: 'כל המפרטים המושווים זהים.',
+    allOption: 'הכל',
+    productName: 'שם המוצר',
+    bagLimitToast: 'הגבלת 30 פריטים הושגה',
+    downloadUnavailable: 'ההורדה אינה זמינה כעת. נסו שוב מאוחר יותר.',
   },
   pl: {
     searchBtn: 'Szukaj',
@@ -379,6 +411,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Zamknij',
     loading: 'Ładowanie…',
     noDifferences: 'Wszystkie porównywane parametry są identyczne.',
+    allOption: 'Wszystkie',
+    productName: 'Produkt',
+    bagLimitToast: 'Osiągnięto limit 30 produktów',
+    downloadUnavailable: 'Pobieranie niedostępne. Spróbuj później.',
   },
   sr: {
     searchBtn: 'Претрага',
@@ -421,6 +457,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Затвори',
     loading: 'Учитавање…',
     noDifferences: 'Све упоређене спецификације су идентичне.',
+    allOption: 'Све',
+    productName: 'Производ',
+    bagLimitToast: 'Достигнут лимит од 30 производа',
+    downloadUnavailable: 'Преузимање није доступно. Покушајте поново.',
   },
   uk: {
     searchBtn: 'Пошук',
@@ -463,6 +503,10 @@ const LABELS: Record<Lang, WorkspaceLabels> = {
     close: 'Закрити',
     loading: 'Завантаження…',
     noDifferences: 'Усі порівнювані параметри однакові.',
+    allOption: 'Всі',
+    productName: 'Назва товару',
+    bagLimitToast: 'Досягнуто ліміт 30 товарів',
+    downloadUnavailable: 'Завантаження недоступне. Спробуйте пізніше.',
   },
 };
 

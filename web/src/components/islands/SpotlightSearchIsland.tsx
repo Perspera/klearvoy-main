@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { ProductSummary } from '../../lib/api';
-import { resolveImageUrl } from '../../lib/media';
-import { acquireScrollLock, EVENT_OPEN_SEARCH, releaseScrollLock } from '../../lib/workspaceStore';
+import { cleanDictList, resolveImageUrl } from '../../lib/media';
+import { useDialogA11y } from '../../lib/useDialogA11y';
+import { EVENT_OPEN_SEARCH } from '../../lib/workspaceStore';
 import { localeHref, type Lang } from '../../i18n';
 import type { WorkspaceLabels } from '../../i18n/workspace';
 
@@ -15,10 +16,16 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ProductSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [brokenImgs, setBrokenImgs] = useState<Record<string, boolean>>({});
   const [activeIdx, setActiveIdx] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const defaultResultsRef = useRef<ProductSummary[] | null>(null);
   const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const closeDialog = useCallback(() => setOpen(false), []);
+
+  useDialogA11y(open, dialogRef, closeDialog, '#kv-spotlight-input');
 
   useEffect(() => {
     const onOpen = () => {
@@ -29,8 +36,6 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setOpen((v) => !v);
-      } else if (e.key === 'Escape') {
-        setOpen(false);
       }
     };
     window.addEventListener(EVENT_OPEN_SEARCH, onOpen);
@@ -47,15 +52,6 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setTimeout(() => inputRef.current?.focus(), 0);
-    acquireScrollLock();
-    return () => {
-      releaseScrollLock();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const kw = query.trim();
     if (!kw && defaultResultsRef.current) {
       setResults(defaultResultsRef.current);
@@ -68,20 +64,26 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
     let active = true;
     const timer = setTimeout(() => {
       setLoading(true);
+      setSearchError(false);
       const size = kw ? 8 : 6;
       const qs = new URLSearchParams({ lang, page: '1', size: String(size) });
       if (kw) qs.set('q', kw);
       fetch(`/api/klearvoy/public/products?${qs.toString()}`, { signal: controller.signal })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
         .then((json) => {
           if (!active) return;
           if (json?.success && Array.isArray(json.data?.items)) {
             setResults(json.data.items);
             setActiveIdx(0);
             if (!kw) defaultResultsRef.current = json.data.items;
+          } else {
+            setSearchError(true);
           }
         })
-        .catch(() => {})
+        .catch((err) => {
+          if (!active || err?.name === 'AbortError') return;
+          setSearchError(true);
+        })
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -124,6 +126,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={labels.searchPlaceholder}
@@ -132,7 +135,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
         if (e.target === e.currentTarget) setOpen(false);
       }}
     >
-      <div class="w-full max-w-xl overflow-hidden rounded-[22px] border border-black/10 bg-white/95 p-4 shadow-2xl backdrop-blur-xl">
+      <div class="w-full max-w-xl overflow-hidden rounded-[22px] border border-black/10 bg-white/[0.97] p-4 shadow-2xl backdrop-blur-xl">
         <div class="flex items-center gap-2 rounded-xl bg-surface px-3 py-1">
           <svg class="h-4 w-4 shrink-0 text-muted" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
@@ -140,7 +143,10 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
           </svg>
           <input
             ref={inputRef}
-            type="search"
+            id="kv-spotlight-input"
+            name="search"
+            type="text"
+            autoComplete="off"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
             onKeyDown={onInputKeyDown}
@@ -159,6 +165,8 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
         <div class="mt-3 max-h-80 overflow-y-auto divide-y divide-black/[0.06]">
           {loading && results.length === 0 ? (
             <p class="py-8 text-center text-xs text-muted">...</p>
+          ) : searchError ? (
+            <p role="alert" class="py-8 text-center text-sm text-red-600">{lang === 'zh' ? '搜索服务暂不可用，请稍后重试。' : 'Search is temporarily unavailable.'}</p>
           ) : results.length === 0 ? (
             <p class="py-8 text-center text-sm text-slate">{labels.searchEmpty}</p>
           ) : (
@@ -166,9 +174,10 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
               const rawImgs = Array.isArray(p.images) ? p.images : [];
               const cover = rawImgs.find((im) => im?.is_cover && im?.url) ?? rawImgs.find((im) => im?.url);
               const imgUrl = cover ? resolveImageUrl(cover) : '';
+              const showImg = imgUrl && !brokenImgs[p.id];
               const subtitle = [
                 p.category?.name,
-                p.materials?.map((m) => m.name).join(', '),
+                cleanDictList(p.materials),
               ]
                 .filter(Boolean)
                 .join(' · ');
@@ -183,8 +192,13 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
                   }`}
                 >
                   <div class="flex min-w-0 items-center gap-3">
-                    {imgUrl ? (
-                      <img src={imgUrl} alt="" class="h-10 w-10 shrink-0 rounded-lg bg-surface object-contain p-1" />
+                    {showImg ? (
+                      <img
+                        src={imgUrl}
+                        alt=""
+                        onError={() => setBrokenImgs((prev) => ({ ...prev, [p.id]: true }))}
+                        class="h-10 w-10 shrink-0 rounded-lg bg-surface object-contain p-1"
+                      />
                     ) : (
                       <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-mono text-[10px] font-semibold text-accent-deep">
                         SKU
@@ -195,7 +209,7 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
                       {subtitle && <div class="truncate text-xs text-slate">{subtitle}</div>}
                     </div>
                   </div>
-                  <span class="shrink-0 font-mono text-xs text-muted">{p.company_code}</span>
+                  <span dir="ltr" class="shrink-0 font-mono text-xs text-muted">{p.company_code}</span>
                 </a>
               );
             })
@@ -203,9 +217,9 @@ export default function SpotlightSearchIsland({ lang, labels }: Props) {
         </div>
 
         <div class="mt-3 flex items-center justify-between border-t border-black/[0.06] pt-3 text-xs">
-          <span class="font-mono text-[10px] text-muted">↑↓ · Enter · Esc</span>
+          <span dir="ltr" class="font-mono text-[10px] text-muted">↑↓ · Enter · Esc</span>
           <a href={catalogSearchHref} class="font-medium text-accent-deep hover:underline">
-            {labels.searchAllLink} →
+            {labels.searchAllLink} <span aria-hidden="true" class="inline-block rtl:rotate-180">→</span>
           </a>
         </div>
       </div>

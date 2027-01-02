@@ -1,7 +1,7 @@
 ---
 import { localeHref, t, type Lang } from '../i18n';
 import type { ProductSummary } from '../lib/api';
-import { resolveImageUrl } from '../lib/media';
+import { cleanDictList, resolveImageUrl } from '../lib/media';
 
 interface Props {
   lang: Lang;
@@ -20,18 +20,25 @@ const customizeHref = `${localeHref(lang, '/contact')}?type=custom&subject=${enc
 )}&message=${encodeURIComponent(
   t(lang, 'productDetail.customizeMessage', { name: product.name, code: product.company_code }),
 )}`;
-const finishesText = product.finishes?.map((f) => f.name).join(', ') || '';
+const finishesText = cleanDictList(product.finishes);
 ---
 
 <div class="kv-card group flex h-full flex-col overflow-hidden bg-white">
   <a href={href} class="relative block aspect-[4/3] overflow-hidden bg-surface">
     {hasImages ? (
-      <img
-        src={imageUrl}
-        alt={product.name}
-        loading="lazy"
-        class="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105"
-      />
+      <>
+        <img
+          src={imageUrl}
+          alt={product.name}
+          loading="lazy"
+          onerror="this.style.display='none';var f=this.nextElementSibling;if(f){f.classList.remove('hidden');f.classList.add('flex');}"
+          class="h-full w-full object-contain p-4 transition-transform duration-500 group-hover:scale-105"
+        />
+        <div class="hidden h-full w-full flex-col items-center justify-center px-6 text-center">
+          <span class="font-mono text-sm font-semibold text-accent-deep">{product.company_code}</span>
+          <span class="mt-1 line-clamp-2 text-xs text-muted">{product.name}</span>
+        </div>
+      </>
     ) : (
       <div class="flex h-full w-full flex-col items-center justify-center px-6 text-center">
         <span class="font-mono text-sm font-semibold text-accent-deep">{product.company_code}</span>
@@ -85,7 +92,7 @@ const finishesText = product.finishes?.map((f) => f.name).join(', ') || '';
 
     <div class="mt-auto flex items-center justify-between gap-2 border-t border-black/[0.06] pt-4">
       <a href={href} class="text-[13px] font-medium text-accent-deep hover:underline">
-        {t(lang, 'products.viewDetails')} ›
+        {t(lang, 'products.viewDetails')} <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
       </a>
       <a
         href={customizeHref}

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MediaFileItem, SeriesItem } from '../../lib/api';
 import { FACTORY_VIDEOS, resolveCatalogUrl, resolveVideoUrl } from '../../lib/media';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 import { localeHref, type Lang } from '../../i18n';
 
 interface Labels {
@@ -33,6 +34,7 @@ interface Labels {
   submitAndDownload: string;
   skipAndDownload: string;
   submitting: string;
+  downloadUnavailable?: string;
 }
 
 interface Props {
@@ -61,7 +63,18 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
   const [leadCompany, setLeadCompany] = useState('');
   const [leadError, setLeadError] = useState('');
   const [leadSubmitting, setLeadSubmitting] = useState(false);
-  const [activeVideo, setActiveVideo] = useState<{ title: string; src: string } | null>(null);
+  const [activeVideo, setActiveVideo] = useState<{ title: string; src: string; captions: string } | null>(null);
+  const emailModalRef = useRef<HTMLDivElement>(null);
+  const videoModalRef = useRef<HTMLDivElement>(null);
+  const closeEmailModal = () => {
+    setPendingCatalog(null);
+    setLeadError('');
+  };
+  const closeVideoModal = () => setActiveVideo(null);
+  useDialogA11y(Boolean(pendingCatalog), emailModalRef, closeEmailModal, '#download-lead-email');
+  useDialogA11y(Boolean(activeVideo), videoModalRef, closeVideoModal, 'button[data-close-video]');
+  const captionLang = lang === 'zh' || lang === 'en' ? lang : null;
+  const fallbackUnavailable = labels.downloadUnavailable || labels.saveFailed;
 
   useEffect(() => {
     // Always fetch live file list so admin uploads/deletes appear immediately
@@ -72,18 +85,6 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
       })
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    if (!pendingCatalog && !activeVideo) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPendingCatalog(null);
-        setActiveVideo(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pendingCatalog, activeVideo]);
 
   const catalogs = [
     {
@@ -123,11 +124,11 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
         else window.location.href = json.data.url;
       } else {
         popup?.close();
-        setNotice(json?.error?.message || 'Download unavailable.');
+        setNotice(json?.error?.message || fallbackUnavailable);
       }
     } catch {
       popup?.close();
-      setNotice('Download unavailable.');
+      setNotice(fallbackUnavailable);
     }
   }
 
@@ -191,6 +192,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
   const visibleVideos = (tab === 'all' || tab === 'videos')
     ? FACTORY_VIDEOS.map((v) => ({
         key: v.key,
+        captions: v.captions,
         title: labels.videoTitles[v.key] || v.key,
         src: resolveVideoUrl(v.src.split('/').pop() || `${v.captions}.mp4`),
       })).filter((v) => !kw || v.title.toLowerCase().includes(kw))
@@ -203,7 +205,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
     <div class="space-y-12">
       {/* Category filter + search */}
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-soft)] pb-4">
-        <div class="flex flex-wrap gap-2">
+        <div role="tablist" aria-label={labels.allTab} class="flex flex-wrap gap-2">
           {[
             ['all', labels.allTab],
             ['catalogs', labels.catalogTab],
@@ -213,6 +215,8 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
             <button
               key={k}
               type="button"
+              role="tab"
+              aria-selected={tab === k}
               onClick={() => setTab(k as any)}
               class={`min-h-9 cursor-pointer rounded-full px-4 text-xs font-medium transition-colors ${
                 tab === k ? 'bg-accent text-white' : 'bg-surface text-slate hover:bg-accent-soft hover:text-accent-deep'
@@ -223,6 +227,9 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
           ))}
         </div>
         <input
+          id="download-search"
+          name="downloadSearch"
+          aria-label={labels.searchPlaceholder}
           type="search"
           value={q}
           onInput={(e) => setQ((e.target as HTMLInputElement).value)}
@@ -260,8 +267,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
                 <button
                   type="button"
                   onClick={() => setPendingCatalog({ title: c.title, url: c.url })}
-                  class="btn-primary mt-auto pt-3 self-start min-h-10 rounded-full px-5 text-xs cursor-pointer"
-                  style="margin-top:16px;padding-top:8px;padding-bottom:8px"
+                  class="btn-primary mt-4 self-start min-h-10 rounded-full px-5 py-2 text-xs cursor-pointer"
                 >
                   {labels.download} PDF
                 </button>
@@ -283,7 +289,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
                   <button
                     type="button"
                     aria-label={`${labels.previewVideo}: ${v.title}`}
-                    onClick={() => setActiveVideo({ title: v.title, src: v.src })}
+                    onClick={() => setActiveVideo({ title: v.title, src: v.src, captions: v.captions })}
                     class="absolute inset-0 flex cursor-pointer items-center justify-center"
                   >
                     <span class="flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-ink shadow-xl">
@@ -352,27 +358,51 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
 
       {/* Email Capture Modal */}
       {pendingCatalog && (
-        <div role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => { setPendingCatalog(null); setLeadError(''); }}>
-          <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 class="text-h4 text-ink">{pendingCatalog.title}</h3>
+        <div
+          ref={emailModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={pendingCatalog.title}
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={closeEmailModal}
+        >
+          <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={closeEmailModal}
+              aria-label={labels.closePreview}
+              class="absolute end-4 top-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate hover:bg-surface hover:text-ink"
+            >
+              ×
+            </button>
+            <h3 class="pe-8 text-h4 text-ink">{pendingCatalog.title}</h3>
             <p class="mt-1.5 text-xs text-slate">{labels.emailTitle}</p>
             <form onSubmit={submitLeadAndDownload} noValidate class="mt-4 space-y-3">
-              <label class="block text-xs font-medium text-ink">
+              <label for="download-lead-email" class="block text-xs font-medium text-ink">
                 {labels.emailLabel}
                 <input
+                  id="download-lead-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   required
+                  aria-invalid={leadError ? 'true' : undefined}
                   value={leadEmail}
                   onInput={(e) => { setLeadEmail((e.target as HTMLInputElement).value); if (leadError) setLeadError(''); }}
                   placeholder="buyer@company.com"
-                  class="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm"
+                  class={`mt-1 w-full rounded-xl border bg-surface px-3 py-2 text-sm ${
+                    leadError ? 'border-red-500 ring-1 ring-red-500/30' : 'border-border'
+                  }`}
                 />
               </label>
               {leadError && <p role="alert" class="text-xs text-red-600">{leadError}</p>}
-              <label class="block text-xs font-medium text-ink">
+              <label for="download-lead-company" class="block text-xs font-medium text-ink">
                 {labels.companyOptional}
                 <input
+                  id="download-lead-company"
+                  name="company"
                   type="text"
+                  autoComplete="organization"
                   value={leadCompany}
                   onInput={(e) => setLeadCompany((e.target as HTMLInputElement).value)}
                   class="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm"
@@ -387,7 +417,7 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
                   href={pendingCatalog.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => setPendingCatalog(null)}
+                  onClick={closeEmailModal}
                   class="py-1.5 text-center text-xs font-medium text-muted hover:text-accent-deep"
                 >
                   {labels.skipAndDownload}
@@ -400,13 +430,30 @@ export default function DownloadCenterIsland({ lang, initialFiles, series, label
 
       {/* Video Preview Modal */}
       {activeVideo && (
-        <div role="dialog" aria-modal="true" class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4" onClick={() => setActiveVideo(null)}>
+        <div
+          ref={videoModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeVideo.title}
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={closeVideoModal}
+        >
           <div class="relative w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <div class="mb-2 flex items-center justify-between text-white">
               <span class="text-sm font-semibold">{activeVideo.title}</span>
-              <button type="button" aria-label={labels.closePreview} onClick={() => setActiveVideo(null)} class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/15 hover:bg-white/25">×</button>
+              <button data-close-video type="button" aria-label={labels.closePreview} onClick={closeVideoModal} class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/15 hover:bg-white/25">×</button>
             </div>
-            <video src={activeVideo.src} controls autoPlay class="max-h-[78vh] w-full rounded-xl bg-black" />
+            <video src={activeVideo.src} controls autoPlay class="max-h-[78vh] w-full rounded-xl bg-black">
+              {captionLang && (
+                <track
+                  kind="captions"
+                  src={`/assets/videos/captions/${activeVideo.captions}.${captionLang}.vtt`}
+                  srclang={captionLang}
+                  label={captionLang === 'zh' ? '中文' : 'English'}
+                  default
+                />
+              )}
+            </video>
           </div>
         </div>
       )}

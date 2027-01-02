@@ -117,7 +117,7 @@ export default function RegisterFormIsland({ lang, labels }: { lang: Lang; label
   }
 
   return (
-    <form onSubmit={handleSubmit} class="space-y-4">
+    <form noValidate onSubmit={handleSubmit} class="space-y-4">
       {error && (
         <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
@@ -126,22 +126,26 @@ export default function RegisterFormIsland({ lang, labels }: { lang: Lang; label
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.name} *</span>
-          <input required maxLength={100} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          <input id="reg-name" name="name" autoComplete="name" required maxLength={100} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
         </label>
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.company} *</span>
-          <input required maxLength={200} value={company} onInput={(e) => setCompany((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          <input id="reg-company" name="company" autoComplete="organization" required maxLength={200} value={company} onInput={(e) => setCompany((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
         </label>
       </div>
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.email} *</span>
-        <input type="email" required maxLength={255} value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+        <input id="reg-email" name="email" autoComplete="email" type="email" required maxLength={255} value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
       </label>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.password} *</span>
           <div class="relative mt-1.5">
-            <input type={showPw ? 'text' : 'password'} required minLength={12} value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-14 text-sm" />
+            {showPw ? (
+              <input id="reg-password" name="password" autoComplete="new-password" type="text" required minLength={12} value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-14 text-sm" />
+            ) : (
+              <input id="reg-password" name="password" autoComplete="new-password" type="password" required minLength={12} value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-14 text-sm" />
+            )}
             <button type="button" aria-pressed={showPw} onClick={() => setShowPw((v) => !v)} class="absolute inset-y-0 end-3 cursor-pointer text-xs text-muted">
               {showPw ? labels.hidePassword : labels.showPassword}
             </button>
@@ -150,17 +154,21 @@ export default function RegisterFormIsland({ lang, labels }: { lang: Lang; label
         </label>
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.confirmPassword} *</span>
-          <input type={showPw ? 'text' : 'password'} required minLength={12} value={confirmPassword} onInput={(e) => setConfirmPassword((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          {showPw ? (
+            <input id="reg-confirm-password" name="confirmPassword" autoComplete="new-password" type="text" required minLength={12} value={confirmPassword} onInput={(e) => setConfirmPassword((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          ) : (
+            <input id="reg-confirm-password" name="confirmPassword" autoComplete="new-password" type="password" required minLength={12} value={confirmPassword} onInput={(e) => setConfirmPassword((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          )}
         </label>
       </div>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.phone}</span>
-          <input maxLength={50} value={phone} onInput={(e) => setPhone((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          <input id="reg-phone" name="phone" type="tel" autoComplete="tel" maxLength={50} value={phone} onInput={(e) => setPhone((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
         </label>
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.country}</span>
-          <input list="kv-countries" maxLength={100} value={country} onInput={(e) => setCountry((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
+          <input id="reg-country" name="country" autoComplete="country-name" list="kv-countries" maxLength={100} value={country} onInput={(e) => setCountry((e.target as HTMLInputElement).value)} class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm" />
           <datalist id="kv-countries">
             {COUNTRIES.map((c) => <option key={c} value={c} />)}
           </datalist>

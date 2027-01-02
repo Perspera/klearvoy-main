@@ -75,12 +75,14 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.email}</span>
         <input
+          id="login-email"
+          name="email"
           type="email"
           required
           maxLength={255}
           autoComplete="username"
           value={email}
-          aria-invalid={!!error}
+          aria-invalid={!!error && !email.includes('@')}
           onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
           class="mt-1.5 w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink"
         />
@@ -88,15 +90,29 @@ export default function LoginFormIsland({ lang, labels }: { lang: Lang; labels: 
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.password}</span>
         <div class="relative mt-1.5">
-          <input
-            type={showPw ? 'text' : 'password'}
-            required
-            autoComplete="current-password"
-            value={password}
-            aria-invalid={!!error}
-            onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
-            class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"
-          />
+          {showPw ? (
+            <input
+              id="login-password"
+              name="password"
+              type="text"
+              required
+              autoComplete="current-password"
+              value={password}
+              onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
+              class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"
+            />
+          ) : (
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
+              class="w-full rounded-xl border border-border bg-surface px-4 py-2.5 pe-16 text-sm text-ink"
+            />
+          )}
           <button
             type="button"
             aria-pressed={showPw}

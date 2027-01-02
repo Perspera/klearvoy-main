@@ -13,7 +13,7 @@ import (
 	"klearvoy-server/internal/response"
 )
 
-func parseMinAgeHours(e *core.RequestEvent) (time.Duration, error) {
+func parseMinAgeHours(e *core.RequestEvent, minAllowed int) (time.Duration, error) {
 	var body struct {
 		MinAgeHours *int `json:"min_age_hours"`
 	}
@@ -24,15 +24,15 @@ func parseMinAgeHours(e *core.RequestEvent) (time.Duration, error) {
 	if body.MinAgeHours != nil {
 		hours = *body.MinAgeHours
 	}
-	if hours < 0 || hours > 720 {
-		return 0, fmt.Errorf("min_age_hours 必须在 0 到 720 之间")
+	if hours < minAllowed || hours > 720 {
+		return 0, fmt.Errorf("min_age_hours 必须在 %d 到 720 之间", minAllowed)
 	}
 	return time.Duration(hours) * time.Hour, nil
 }
 
 func registerMediaOpsRoutes(app core.App, se *core.ServeEvent, requireAdmin func(*core.RequestEvent) error) {
 	se.Router.POST("/api/klearvoy/admin/media/orphans/scan", func(e *core.RequestEvent) error {
-		minAge, err := parseMinAgeHours(e)
+		minAge, err := parseMinAgeHours(e, 0)
 		if err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		}
@@ -47,7 +47,7 @@ func registerMediaOpsRoutes(app core.App, se *core.ServeEvent, requireAdmin func
 	}).BindFunc(requireAdmin)
 
 	se.Router.POST("/api/klearvoy/admin/media/orphans/cleanup", func(e *core.RequestEvent) error {
-		minAge, err := parseMinAgeHours(e)
+		minAge, err := parseMinAgeHours(e, 1)
 		if err != nil {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 		}

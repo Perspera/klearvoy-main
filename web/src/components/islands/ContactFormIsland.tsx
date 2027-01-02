@@ -192,7 +192,12 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
             aria-invalid={!!fieldErrors.name}
             aria-describedby={fieldErrors.name ? 'err-name' : undefined}
             onBlur={() => setFieldErrors((p) => ({ ...p, name: validate().name || '' }))}
-            onInput={(e) => setName((e.target as HTMLInputElement).value)}
+            onInput={(e) => {
+              setName((e.target as HTMLInputElement).value);
+              if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: '' }));
+            }}
+            name="name"
+            autoComplete="name"
             class={`kv-input mt-1.5 ${fieldErrors.name ? '!border-red-500' : ''}`}
           />
           {fieldErrors.name && <span id="err-name" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
@@ -201,13 +206,18 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
           <span class="font-medium text-ink">{labels.email} *</span>
           <input
             id="contact-email"
+            name="email"
+            autoComplete="email"
             type="email"
             maxLength={200}
             value={email}
             aria-invalid={!!fieldErrors.email}
             aria-describedby={fieldErrors.email ? 'err-email' : undefined}
             onBlur={() => setFieldErrors((p) => ({ ...p, email: validate().email || '' }))}
-            onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
+            onInput={(e) => {
+              setEmail((e.target as HTMLInputElement).value);
+              if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+            }}
             class={`kv-input mt-1.5 ${fieldErrors.email ? '!border-red-500' : ''}`}
           />
           {fieldErrors.email && <span id="err-email" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.email}</span>}
@@ -218,6 +228,10 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.phone}</span>
           <input
+            id="contact-phone"
+            name="phone"
+            type="tel"
+            autoComplete="tel"
             maxLength={50}
             value={phone}
             onInput={(e) => setPhone((e.target as HTMLInputElement).value)}
@@ -227,6 +241,9 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
         <label class="block text-sm">
           <span class="font-medium text-ink">{labels.company}</span>
           <input
+            id="contact-company"
+            name="company"
+            autoComplete="organization"
             maxLength={200}
             value={company}
             onInput={(e) => setCompany((e.target as HTMLInputElement).value)}
@@ -238,6 +255,8 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.subject} *</span>
         <select
+          id="contact-subject"
+          name="subject"
           required
           value={subject}
           onChange={(e) => setSubject((e.target as HTMLSelectElement).value)}
@@ -253,13 +272,18 @@ export default function ContactFormIsland({ labels }: { labels: Labels }) {
       <label class="block text-sm">
         <span class="font-medium text-ink">{labels.message} *</span>
         <textarea
+          id="contact-message"
+          name="message"
           rows={5}
           maxLength={5000}
           value={message}
           aria-invalid={!!fieldErrors.message}
           aria-describedby={fieldErrors.message ? 'err-message' : undefined}
           onBlur={() => setFieldErrors((p) => ({ ...p, message: validate().message || '' }))}
-          onInput={(e) => setMessage((e.target as HTMLTextAreaElement).value)}
+          onInput={(e) => {
+            setMessage((e.target as HTMLTextAreaElement).value);
+            if (fieldErrors.message) setFieldErrors((p) => ({ ...p, message: '' }));
+          }}
           class={`kv-input mt-1.5 ${fieldErrors.message ? '!border-red-500' : ''}`}
         />
         {fieldErrors.message && <span id="err-message" role="alert" class="mt-1 block text-xs text-red-600">{fieldErrors.message}</span>}

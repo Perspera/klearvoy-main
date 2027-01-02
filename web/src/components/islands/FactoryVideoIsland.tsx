@@ -27,6 +27,7 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [videoError, setVideoError] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -43,6 +44,7 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
   function switchVideo(idx: number) {
     setActive(idx);
     setPlaying(false);
+    setVideoError(false);
     setCurrentTime(0);
     setDuration(0);
     setProgress(0);
@@ -50,13 +52,11 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
 
   function togglePlay() {
     const el = videoRef.current;
-    if (!el) return;
+    if (!el || videoError) return;
     if (el.paused) {
-      el.play().catch(() => {});
-      setPlaying(true);
+      el.play().catch(() => setPlaying(false));
     } else {
       el.pause();
-      setPlaying(false);
     }
   }
 
@@ -81,6 +81,12 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
           preload="metadata"
           playsInline
           onClick={togglePlay}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onError={() => {
+            setVideoError(true);
+            setPlaying(false);
+          }}
           onTimeUpdate={() => {
             const el = videoRef.current;
             if (!el) return;
@@ -115,13 +121,19 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
             </div>
             <button
               type="button"
+              disabled={videoError}
               onClick={togglePlay}
-              class="shrink-0 cursor-pointer rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-white/90"
+              class="shrink-0 cursor-pointer rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-white/90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {playing ? labels.pauseVideo : labels.watchVideo}
             </button>
           </div>
-          <div class="pointer-events-auto flex items-center gap-3">
+          {videoError && (
+            <p role="alert" class="mb-2 text-xs text-amber-300">
+              {labels.browserFallback}
+            </p>
+          )}
+          <div class="pointer-events-auto flex items-center gap-3" dir="ltr">
             <div
               role="slider"
               tabIndex={0}
@@ -136,15 +148,12 @@ export default function FactoryVideoIsland({ lang, labels }: Props) {
                 if (!el) return;
                 const target = e.currentTarget as HTMLDivElement;
                 const rect = target.getBoundingClientRect();
-                const isRtl = getComputedStyle(target).direction === 'rtl';
-                const ratio = isRtl ? (rect.right - e.clientX) / rect.width : (e.clientX - rect.left) / rect.width;
+                const ratio = (e.clientX - rect.left) / rect.width;
                 seekTo(ratio * el.duration);
               }}
               onKeyDown={(e) => {
-                const isRtl = getComputedStyle(e.currentTarget as HTMLDivElement).direction === 'rtl';
-                const step = isRtl ? -5 : 5;
-                if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + step); }
-                else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - step); }
+                if (e.key === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + 5); }
+                else if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - 5); }
                 else if (e.key === 'Home') { e.preventDefault(); seekTo(0); }
                 else if (e.key === 'End') { e.preventDefault(); seekTo(duration); }
               }}

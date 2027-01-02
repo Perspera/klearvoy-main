@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/core"
@@ -34,16 +35,18 @@ func main() {
 	publicapi.RegisterHooks(app)
 	adminapi.RegisterHooks(app)
 
-	// 2. Register scheduled cron jobs
-	app.Cron().MustAdd("email_outbox_dispatch", "*/1 * * * *", func() {
-		workflow.DispatchPendingEmails(app)
-	})
-	app.Cron().MustAdd("oss_orphan_cleanup", "0 3 * * 0", func() {
-		media.CleanupOrphanFiles(app)
-	})
-	app.Cron().MustAdd("audit_log_archive", "0 4 1 * *", func() {
-		audit.ArchiveOldLogsToOSS(app)
-	})
+	// 2. Register scheduled cron jobs (disabled during isolated restore drills)
+	if os.Getenv("KLEARVOY_DISABLE_CRON") != "1" {
+		app.Cron().MustAdd("email_outbox_dispatch", "*/1 * * * *", func() {
+			workflow.DispatchPendingEmails(app)
+		})
+		app.Cron().MustAdd("oss_orphan_cleanup", "0 3 * * 0", func() {
+			media.CleanupOrphanFiles(app)
+		})
+		app.Cron().MustAdd("audit_log_archive", "0 4 1 * *", func() {
+			audit.ArchiveOldLogsToOSS(app)
+		})
+	}
 
 	// 3. Register API routes and legacy /workbench redirect
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {

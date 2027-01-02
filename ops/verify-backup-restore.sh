@@ -70,12 +70,15 @@ if command -v sqlite3 >/dev/null 2>&1; then
     echo "Integrity check failed: ${integrity}" >&2
     exit 1
   fi
+  # Ensure isolated drill DB never connects to live S3/OSS or dispatches real emails.
+  sqlite3 "$DB_FILE" "UPDATE _params SET value = json_set(value, '$.s3.enabled', json('false'), '$.smtp.enabled', json('false'), '$.backups.s3.enabled', json('false')) WHERE id = 'settings';" >/dev/null 2>&1 || true
+  sqlite3 "$DB_FILE" "UPDATE system_settings SET value = 'false' WHERE key = 'MAIL_ENABLED';" >/dev/null 2>&1 || true
 else
   echo "sqlite3 CLI not installed; skipping PRAGMA integrity_check"
 fi
 
 LOG_FILE="${TMP_DIR}/server.log"
-"$SERVER_BIN" serve --http="127.0.0.1:${DRILL_PORT}" --dir="$TMP_DIR" >"$LOG_FILE" 2>&1 &
+KLEARVOY_DISABLE_CRON=1 "$SERVER_BIN" serve --http="127.0.0.1:${DRILL_PORT}" --dir="$TMP_DIR" >"$LOG_FILE" 2>&1 &
 PB_PID=$!
 
 BASE_URL="http://127.0.0.1:${DRILL_PORT}"

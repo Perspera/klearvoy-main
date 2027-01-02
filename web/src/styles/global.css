@@ -441,17 +441,26 @@
 :root {
   --kv-bottom-offset: 0px;
 }
+header.kv-nav {
+  background: rgba(255, 255, 255, 0.94);
+}
+html[data-kv-auth="1"] [data-kv-guest-cta] {
+  display: none !important;
+}
+html[data-kv-cookie-open="1"] [data-kv-floating-dock] {
+  display: none !important;
+}
 html[data-kv-cookie-open="1"] {
   --kv-bottom-offset: 92px;
 }
 @media (max-width: 1023px) {
   html[data-kv-mobile-cta="1"] {
-    --kv-bottom-offset: 68px;
+    --kv-bottom-offset: 72px;
   }
   html[data-kv-cookie-open="1"] {
     --kv-bottom-offset: 132px;
   }
   html[data-kv-mobile-cta="1"][data-kv-cookie-open="1"] {
-    --kv-bottom-offset: 188px;
+    --kv-bottom-offset: 196px;
   }
 }

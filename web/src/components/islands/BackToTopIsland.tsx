@@ -5,7 +5,7 @@ interface Props {
   isRtl?: boolean;
 }
 
-export default function BackToTopIsland({ label, isRtl = false }: Props) {
+export default function BackToTopIsland({ label }: Props) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -22,9 +22,7 @@ export default function BackToTopIsland({ label, isRtl = false }: Props) {
       type="button"
       aria-label={label}
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      class={`fixed z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-ink text-white shadow-lg ring-1 ring-white/15 transition-colors hover:bg-accent ${
-        isRtl ? 'left-4 sm:left-5' : 'right-4 sm:right-5'
-      }`}
+      class="fixed end-4 sm:end-5 z-40 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-ink text-white shadow-lg ring-1 ring-white/15 transition-colors hover:bg-accent"
       style="bottom: calc(4.75rem + var(--kv-bottom-offset, 0px))"
     >
       <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">

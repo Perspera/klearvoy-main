@@ -192,7 +192,22 @@ func DispatchPendingEmails(app core.App) int {
 
 	client := app.NewMailClient()
 	sentCount := 0
+	batchDeadline := time.Now().UTC().Add(45 * time.Second)
 	for _, rec := range due {
+		if time.Now().UTC().After(batchDeadline) {
+			break
+		}
+		attemptNow := time.Now().UTC()
+		attempts := rec.GetInt("attempts") + 1
+		// Advance attempts and lease window BEFORE sending so a post-send DB save error
+		// cannot trigger infinite minute-by-minute resending.
+		rec.Set("attempts", attempts)
+		rec.Set("next_attempt_at", attemptNow.Add(5*time.Minute).Format("2006-01-02 15:04:05.000Z"))
+		if err := app.Save(rec); err != nil {
+			app.Logger().Warn("email_outbox lease save failed", "id", rec.Id, "error", err)
+			continue
+		}
+
 		msg := &mailer.Message{
 			From:    fromAddr,
 			To:      []mail.Address{{Address: rec.GetString("recipient")}},
@@ -200,8 +215,6 @@ func DispatchPendingEmails(app core.App) int {
 			Text:    rec.GetString("body"),
 		}
 		if err := client.Send(msg); err != nil {
-			attempts := rec.GetInt("attempts") + 1
-			rec.Set("attempts", attempts)
 			errMsg := err.Error()
 			if len(errMsg) > 900 {
 				errMsg = errMsg[:900]
@@ -209,19 +222,30 @@ func DispatchPendingEmails(app core.App) int {
 			rec.Set("last_error", errMsg)
 			if attempts >= 5 {
 				rec.Set("status", "FAILED")
+				rec.Set("next_attempt_at", "")
 			} else {
 				backoffMin := int(math.Pow(2, float64(attempts)))
-				rec.Set("next_attempt_at", now.Add(time.Duration(backoffMin)*time.Minute).Format("2006-01-02 15:04:05.000Z"))
+				jitterSec := int(attemptNow.UnixNano() % 30)
+				if jitterSec < 0 {
+					jitterSec = -jitterSec
+				}
+				rec.Set("next_attempt_at", attemptNow.Add(time.Duration(backoffMin)*time.Minute+time.Duration(jitterSec)*time.Second).Format("2006-01-02 15:04:05.000Z"))
 			}
-			_ = app.Save(rec)
+			if saveErr := app.Save(rec); saveErr != nil {
+				app.Logger().Warn("email_outbox failure update failed", "id", rec.Id, "error", saveErr)
+			}
 			continue
 		}
+		sentNowStr := time.Now().UTC().Format("2006-01-02 15:04:05.000Z")
 		rec.Set("status", "SENT")
-		rec.Set("sent_at", nowStr)
+		rec.Set("sent_at", sentNowStr)
+		rec.Set("next_attempt_at", "")
 		rec.Set("last_error", "")
-		if err := app.Save(rec); err == nil {
-			sentCount++
+		if err := app.Save(rec); err != nil {
+			app.Logger().Warn("email_outbox sent status save failed", "id", rec.Id, "error", err)
+			continue
 		}
+		sentCount++
 	}
 	return sentCount
 }

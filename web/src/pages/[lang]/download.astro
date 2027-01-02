@@ -4,12 +4,14 @@ import DownloadCenterIsland from '../../components/islands/DownloadCenterIsland'
 import CtaBand from '../../components/CtaBand.astro';
 import { getLangStaticPaths, localeHref, t, type Lang } from '../../i18n';
 import { fetchDictionaries, fetchPublicFiles } from '../../lib/api';
+import { workspaceLabels } from '../../i18n/workspace';
 
 export function getStaticPaths() {
   return getLangStaticPaths();
 }
 
 const lang = Astro.params.lang as Lang;
+const ws = workspaceLabels(lang);
 const [files, dicts] = await Promise.all([
   fetchPublicFiles(),
   fetchDictionaries(lang),
@@ -57,7 +59,7 @@ const customHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encode
         noResults: t(lang, 'download.noResults'),
         loginRequired: t(lang, 'auth.errors.UNAUTHORIZED'),
         loginCta: t(lang, 'nav.login'),
-        allTab: t(lang, 'products.allProducts'),
+        allTab: t(lang, 'download.categories.all'),
         catalogTab: t(lang, 'download.type.catalog'),
         videoTab: t(lang, 'download.categories.video'),
         filesTab: t(lang, 'download.productResources'),
@@ -85,6 +87,7 @@ const customHref = `${localeHref(lang, '/contact')}?type=custom&subject=${encode
         submitAndDownload: t(lang, 'emailCapture.submitAndDownload'),
         skipAndDownload: t(lang, 'emailCapture.skipAndDownload'),
         submitting: t(lang, 'emailCapture.submitting'),
+        downloadUnavailable: ws.downloadUnavailable,
       }}
     />
   </section>

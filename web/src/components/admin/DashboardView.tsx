@@ -10,8 +10,12 @@ interface Props {
 export default function DashboardView({ onNavigate, onToast }: Props) {
   const [summary, setSummary] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  function load() {
+    setLoading(true);
+    setError('');
     Promise.all([
       adminFetch('/api/klearvoy/admin/dashboard/summary'),
       adminFetch('/api/klearvoy/admin/health/readiness'),
@@ -20,10 +24,33 @@ export default function DashboardView({ onNavigate, onToast }: Props) {
         setSummary(s);
         setHealth(h);
       })
-      .catch((e) => onToast(e.message, true));
+      .catch((e: any) => {
+        const msg = e?.message || '总览数据加载失败';
+        setError(msg);
+        onToast(msg, true);
+      })
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
   }, []);
 
-  if (!summary) {
+  if (error && !summary) {
+    return (
+      <div class="admin-top">
+        <div>
+          <h1 class="admin-page-title">工作台总览</h1>
+          <p class="admin-top-meta" style="color:var(--danger)">{error}</p>
+        </div>
+        <div class="admin-top-actions">
+          <button type="button" class="admin-btn-primary" onClick={load}>重新加载</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || !summary) {
     return <div class="admin-top"><p class="admin-top-meta">正在加载总览数据...</p></div>;
   }
 

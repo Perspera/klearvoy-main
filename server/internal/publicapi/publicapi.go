@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"sort"
 	"strconv"
@@ -29,9 +30,18 @@ type dictCache struct {
 	series    []*core.Record
 }
 
-var cache = &dictCache{}
+var (
+	cache             = &dictCache{}
+	taxonomyBuildMu   sync.Mutex
+	pubSettingsMu     sync.RWMutex
+	pubSettingsCache  map[string]string
+	pubSettingsExpiry time.Time
+)
 
-const cacheTTL = 5 * time.Minute
+const (
+	cacheTTL            = 5 * time.Minute
+	pubSettingsCacheTTL = 60 * time.Second
+)
 
 func InvalidateCache() {
 	cache.mu.Lock()
@@ -39,19 +49,59 @@ func InvalidateCache() {
 	cache.dicts = nil
 	cache.series = nil
 	cache.mu.Unlock()
+	pubSettingsMu.Lock()
+	pubSettingsCache = nil
+	pubSettingsExpiry = time.Time{}
+	pubSettingsMu.Unlock()
+	InvalidateSitemapCache()
 }
 
 func RegisterHooks(app core.App) {
-	invalidate := func(e *core.RecordEvent) error {
+	invalidateTax := func(e *core.RecordEvent) error {
 		InvalidateCache()
 		return e.Next()
 	}
-	app.OnRecordAfterCreateSuccess("dictionaries", "series").BindFunc(invalidate)
-	app.OnRecordAfterUpdateSuccess("dictionaries", "series").BindFunc(invalidate)
-	app.OnRecordAfterDeleteSuccess("dictionaries", "series").BindFunc(invalidate)
+	invalidateSitemap := func(e *core.RecordEvent) error {
+		InvalidateSitemapCache()
+		return e.Next()
+	}
+	app.OnRecordAfterCreateSuccess("dictionaries", "series", "system_settings").BindFunc(invalidateTax)
+	app.OnRecordAfterUpdateSuccess("dictionaries", "series", "system_settings").BindFunc(invalidateTax)
+	app.OnRecordAfterDeleteSuccess("dictionaries", "series", "system_settings").BindFunc(invalidateTax)
+	app.OnRecordAfterCreateSuccess("products", "cases", "news").BindFunc(invalidateSitemap)
+	app.OnRecordAfterUpdateSuccess("products", "cases", "news").BindFunc(invalidateSitemap)
+	app.OnRecordAfterDeleteSuccess("products", "cases", "news").BindFunc(invalidateSitemap)
+}
+
+func getCachedPublicSettings(app core.App) map[string]string {
+	pubSettingsMu.RLock()
+	if pubSettingsCache != nil && time.Now().Before(pubSettingsExpiry) {
+		val := pubSettingsCache
+		pubSettingsMu.RUnlock()
+		return val
+	}
+	pubSettingsMu.RUnlock()
+
+	val := settings.GetPublicSiteSettings(app)
+	pubSettingsMu.Lock()
+	pubSettingsCache = val
+	pubSettingsExpiry = time.Now().Add(pubSettingsCacheTTL)
+	pubSettingsMu.Unlock()
+	return val
 }
 
 func loadTaxonomy(app core.App) ([]*core.Record, []*core.Record, error) {
+	cache.mu.RLock()
+	if time.Now().Before(cache.expiresAt) && cache.dicts != nil && cache.series != nil {
+		d, s := cache.dicts, cache.series
+		cache.mu.RUnlock()
+		return d, s, nil
+	}
+	cache.mu.RUnlock()
+
+	taxonomyBuildMu.Lock()
+	defer taxonomyBuildMu.Unlock()
+
 	cache.mu.RLock()
 	if time.Now().Before(cache.expiresAt) && cache.dicts != nil && cache.series != nil {
 		d, s := cache.dicts, cache.series
@@ -472,7 +522,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 	})
 
 	se.Router.GET("/api/klearvoy/public/settings", func(e *core.RequestEvent) error {
-		return response.OK(e, settings.GetPublicSiteSettings(app))
+		return response.OK(e, getCachedPublicSettings(app))
 	})
 
 	se.Router.GET("/api/klearvoy/public/dictionaries", func(e *core.RequestEvent) error {
@@ -574,11 +624,21 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 
 		var sizeMatched map[string]bool
+		var variantsByProduct map[string][]map[string]any
+		includeVariants := strings.EqualFold(qv.Get("include_variants"), "true")
 		if hasMin || hasMax {
 			sizeMatched = map[string]bool{}
-			vRows, err := app.FindRecordsByFilter("product_variants", "1 = 1", "", 0, 0)
+			if includeVariants {
+				variantsByProduct = map[string][]map[string]any{}
+			}
+			// Load product_variants ONCE for both size filtering and optional DTO embedding.
+			vRows, err := app.FindRecordsByFilter("product_variants", "1 = 1", "sort_order,created", 0, 0)
 			if err == nil {
 				for _, v := range vRows {
+					pid := v.GetString("product")
+					if includeVariants && pid != "" {
+						variantsByProduct[pid] = append(variantsByProduct[pid], variantToMap(v))
+					}
 					l := v.GetFloat("length_mm")
 					if l <= 0 {
 						continue
@@ -589,14 +649,10 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 					if hasMax && l > maxSize {
 						continue
 					}
-					sizeMatched[v.GetString("product")] = true
+					sizeMatched[pid] = true
 				}
 			}
-		}
-
-		includeVariants := strings.EqualFold(qv.Get("include_variants"), "true")
-		var variantsByProduct map[string][]map[string]any
-		if includeVariants {
+		} else if includeVariants {
 			variantsByProduct = loadAllVariantsGrouped(app)
 		}
 
@@ -917,7 +973,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if utf8.RuneCountInString(name) < 2 || utf8.RuneCountInString(name) > 100 {
 			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Name must be between 2 and 100 characters")
 		}
-		if email == "" || !strings.Contains(email, "@") || len(email) > 200 {
+		if parsed, pErr := mail.ParseAddress(email); pErr != nil || parsed.Address != email || len(email) > 200 {
 			return response.Fail(e, http.StatusBadRequest, "EMAIL_INVALID", "Valid email is required")
 		}
 		if utf8.RuneCountInString(message) < 10 || utf8.RuneCountInString(message) > 5000 {
@@ -937,7 +993,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		rec.Set("message", message)
 		rec.Set("status", "NEW")
 		if err := app.Save(rec); err != nil {
-			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Unable to submit inquiry with provided details")
 		}
 		return response.Created(e, map[string]any{"id": rec.Id, "status": "NEW"})
 	})

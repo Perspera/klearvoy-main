@@ -26,9 +26,9 @@ let sharedAuthMePromise: Promise<UserInfo | null> | null = null;
 
 function fetchAuthMeOnce(): Promise<UserInfo | null> {
   if (!sharedAuthMePromise) {
-    sharedAuthMePromise = fetch('/api/klearvoy/auth/me', { credentials: 'include' })
+    sharedAuthMePromise = fetch('/api/klearvoy/auth/me?optional=1', { credentials: 'include' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json) => (json?.success && json.data?.user ? (json.data.user as UserInfo) : null))
+      .then((json) => (json?.success && json.data?.authenticated && json.data?.user ? (json.data.user as UserInfo) : null))
       .catch(() => null);
   }
   return sharedAuthMePromise;
@@ -50,9 +50,6 @@ export default function NavAuthIsland({
       if (!active || !u) return;
       setUser(u);
       document.documentElement.dataset.kvAuth = '1';
-      document.querySelectorAll('[data-kv-guest-cta]').forEach((el) => {
-        (el as HTMLElement).style.display = 'none';
-      });
     });
     return () => {
       active = false;

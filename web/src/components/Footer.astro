@@ -96,16 +96,12 @@ const addressLines = t(lang, 'contact.address')
             <a href={link.href} class="hover:text-ink">{link.label}</a>
           </li>
         ))}
+        {quietLinks.map((link) => (
+          <li>
+            <a href={link.href} class="text-xs text-muted hover:text-ink">{link.label}</a>
+          </li>
+        ))}
       </ul>
-      {quietLinks.length > 0 && (
-        <ul class="mt-4 space-y-1.5 text-xs text-muted">
-          {quietLinks.map((link) => (
-            <li>
-              <a href={link.href} class="hover:text-ink">{link.label}</a>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
 
     <div>
@@ -128,10 +124,10 @@ const addressLines = t(lang, 'contact.address')
           ))}
         </li>
         <li class="font-mono text-ink">
-          <a href="tel:+8619878599413" class="hover:text-accent-deep">+86 198 7859 9413</a>
+          <a href="tel:+8619878599413" dir="ltr" class="inline-block hover:text-accent-deep">+86 198 7859 9413</a>
         </li>
         <li class="font-mono">
-          <a href="mailto:info@klearvoy.com" class="hover:text-ink">info@klearvoy.com</a>
+          <a href="mailto:info@klearvoy.com" dir="ltr" class="inline-block hover:text-ink">info@klearvoy.com</a>
         </li>
       </ul>
     </div>

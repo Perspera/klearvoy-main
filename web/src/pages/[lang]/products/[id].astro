@@ -5,7 +5,7 @@ import ProductDetailIsland from '../../../components/islands/ProductDetailIsland
 import { ORDERED_LANGS, localeHref, t, type Lang } from '../../../i18n';
 import { workspaceLabels } from '../../../i18n/workspace';
 import { fetchAllProducts, type ProductSummary } from '../../../lib/api';
-import { pickCoverImage } from '../../../lib/media';
+import { cleanDictDisplayName, cleanDictList, pickCoverImage } from '../../../lib/media';
 import { buildCanonical, productJsonLd, SITE_URL } from '../../../lib/seo';
 
 export async function getStaticPaths() {
@@ -42,13 +42,15 @@ const coverUrl = pickCoverImage(product.images);
 const origin = SITE_URL.replace(/\/$/, '');
 const fullCoverUrl = coverUrl.startsWith('http')
   ? coverUrl
-  : coverUrl.startsWith('/api/')
+  : coverUrl.startsWith('/')
     ? `${origin}${coverUrl}`
     : undefined;
 const ld = productJsonLd({
   name: product.name,
   description: product.description || product.name,
   sku: product.company_code,
+  category: cleanDictDisplayName(product.category?.name) || undefined,
+  material: cleanDictList(product.materials) || undefined,
   image: fullCoverUrl,
   url: canonical,
 });

@@ -12,6 +12,7 @@ export default defineConfig({
   integrations: [
     preact(),
     sitemap({
+      filter: (page) => !/\/(admin|login|register|item)(\/|$)/.test(page),
       i18n: {
         defaultLocale: 'en',
         locales: {

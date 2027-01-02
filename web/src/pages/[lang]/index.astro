@@ -106,11 +106,12 @@ const latestNews = newsRes.items.slice(0, 3);
       src="/assets/images/hero/home-banner-bg.png"
       alt=""
       aria-hidden="true"
+      fetchpriority="high"
       class="absolute inset-0 h-full w-full object-cover object-center"
     />
     <div
       aria-hidden="true"
-      class="absolute inset-0 bg-gradient-to-r from-[#12161A] via-[#12161A]/85 to-[#12161A]/35 rtl:bg-gradient-to-l"
+      class="absolute inset-0 bg-gradient-to-r from-[#12161A]/95 via-[#12161A]/85 to-[#12161A]/55 md:from-[#12161A] md:via-[#12161A]/85 md:to-[#12161A]/35 rtl:bg-gradient-to-l"
     ></div>
     <div class="relative z-10 mx-auto w-full max-w-[1200px] px-6 py-20 lg:py-24">
       <div class="max-w-xl text-start">
@@ -155,8 +156,9 @@ const latestNews = newsRes.items.slice(0, 3);
         </h2>
         <p class="mb-4 text-[15px] leading-[1.7] text-slate">{t(lang, 'home.aboutDescription1')}</p>
         <p class="mb-7 text-[15px] leading-[1.7] text-slate">{t(lang, 'home.aboutDescription2')}</p>
-        <a href={localeHref(lang, '/about')} class="btn-link">
-          {t(lang, 'home.learnMore')} ›
+        <a href={localeHref(lang, '/about')} class="btn-link inline-flex items-center gap-1">
+          <span>{t(lang, 'home.learnMore')}</span>
+          <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
         </a>
       </div>
     </div>
@@ -175,8 +177,9 @@ const latestNews = newsRes.items.slice(0, 3);
           </h2>
           <p class="mt-2 text-[15px] text-slate">{t(lang, 'home.featuredProductsDesc')}</p>
         </div>
-        <a href={localeHref(lang, '/products')} class="btn-link shrink-0">
-          {t(lang, 'home.viewAll')} ›
+        <a href={localeHref(lang, '/products')} class="btn-link inline-flex shrink-0 items-center gap-1">
+          <span>{t(lang, 'home.viewAll')}</span>
+          <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
         </a>
       </div>
 
@@ -199,6 +202,7 @@ const latestNews = newsRes.items.slice(0, 3);
                       src={tile.image}
                       alt={tile.title}
                       loading="lazy"
+                      onerror="this.onerror=null;this.src='/assets/images/products/wardrobe-handle-butterfly.png';"
                       class="h-[320px] w-full object-contain"
                     />
                   </div>
@@ -207,8 +211,9 @@ const latestNews = newsRes.items.slice(0, 3);
                       <h3 class="line-clamp-2 text-[22px] font-semibold tracking-[-0.02em]">{tile.title}</h3>
                       <p class="mt-1.5 line-clamp-2 text-sm text-white/70">{tile.meta}</p>
                     </div>
-                    <span class="shrink-0 text-[13px] font-medium text-[#A8D5C8]">
-                      {tile.cta} ›
+                    <span class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-[#A8D5C8]">
+                      <span>{tile.cta}</span>
+                      <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
                     </span>
                   </div>
                 </>
@@ -219,14 +224,16 @@ const latestNews = newsRes.items.slice(0, 3);
                       src={tile.image}
                       alt={tile.title}
                       loading="lazy"
+                      onerror="this.onerror=null;this.src='/assets/images/products/wardrobe-handle-butterfly.png';"
                       class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                   </div>
                   <div class="flex flex-1 flex-col p-5">
                     <h3 class="line-clamp-2 text-[17px] font-semibold text-ink">{tile.title}</h3>
                     <p class="mt-1 line-clamp-2 text-[13px] text-slate">{tile.meta}</p>
-                    <span class="mt-auto pt-4 text-[13px] font-medium text-accent-deep">
-                      {tile.cta} ›
+                    <span class="mt-auto inline-flex items-center gap-1 pt-4 text-[13px] font-medium text-accent-deep">
+                      <span>{tile.cta}</span>
+                      <span aria-hidden="true" class="inline-block rtl:rotate-180">›</span>
                     </span>
                   </div>
                 </>

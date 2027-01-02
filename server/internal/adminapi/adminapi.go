@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 	"klearvoy-server/internal/audit"
@@ -56,12 +57,98 @@ func actorInfo(e *core.RequestEvent) (string, string) {
 	return "", "admin"
 }
 
+func countTableRows(app core.App, table, whereSQL string, params dbx.Params) int {
+	query := "SELECT COUNT(*) FROM " + table
+	if strings.TrimSpace(whereSQL) != "" {
+		query += " WHERE " + whereSQL
+	}
+	var count int
+	q := app.DB().NewQuery(query)
+	if len(params) > 0 {
+		q = q.Bind(params)
+	}
+	if err := q.Row(&count); err != nil {
+		return 0
+	}
+	return count
+}
+
 func countRecords(app core.App, collection, filter string) int {
+	switch collection {
+	case "products":
+		switch filter {
+		case "deleted_at = '' && status = 'ACTIVE'":
+			return countTableRows(app, "products", "deleted_at = '' AND status = 'ACTIVE'", nil)
+		case "deleted_at = '' && status = 'DRAFT'":
+			return countTableRows(app, "products", "deleted_at = '' AND status = 'DRAFT'", nil)
+		case "deleted_at != ''":
+			return countTableRows(app, "products", "deleted_at != ''", nil)
+		}
+	case "users":
+		if filter == "enabled = false" {
+			return countTableRows(app, "users", "enabled = 0", nil)
+		}
+	case "contacts":
+		if filter == "status = 'NEW' || status = 'PROCESSING'" {
+			return countTableRows(app, "contacts", "status IN ('NEW', 'PROCESSING')", nil)
+		}
+	case "cases":
+		if filter == "deleted_at = '' && status = 'PUBLISHED'" {
+			return countTableRows(app, "cases", "deleted_at = '' AND status = 'PUBLISHED'", nil)
+		}
+	case "news":
+		if filter == "deleted_at = '' && status = 'PUBLISHED'" {
+			return countTableRows(app, "news", "deleted_at = '' AND status = 'PUBLISHED'", nil)
+		}
+	case "email_outbox":
+		if filter == "status = 'PENDING'" {
+			return countTableRows(app, "email_outbox", "status = 'PENDING'", nil)
+		}
+		if filter == "status = 'FAILED'" {
+			return countTableRows(app, "email_outbox", "status = 'FAILED'", nil)
+		}
+	}
 	recs, err := app.FindRecordsByFilter(collection, filter, "", 0, 0)
 	if err != nil {
 		return 0
 	}
 	return len(recs)
+}
+
+func isSafeMediaURL(raw string) bool {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return true
+	}
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "javascript:") || strings.HasPrefix(lower, "data:") || strings.HasPrefix(lower, "vbscript:") {
+		return false
+	}
+	if strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "//") {
+		return true
+	}
+	return strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://")
+}
+
+func allowedTranslationFields(col string, rec *core.Record) map[string]bool {
+	switch col {
+	case "products", "series":
+		return map[string]bool{"name": true, "description": true}
+	case "cases":
+		return map[string]bool{"title": true, "description": true}
+	case "news":
+		return map[string]bool{"title": true, "summary": true, "content": true}
+	case "dictionaries":
+		if rec != nil && rec.GetString("type") == "style" {
+			return map[string]bool{
+				"name": true, "description": true, "style_keywords": true,
+				"target_customers": true, "price_positioning": true, "design_features": true,
+			}
+		}
+		return map[string]bool{"name": true, "description": true}
+	default:
+		return map[string]bool{"name": true, "description": true}
+	}
 }
 
 func RegisterRoutes(app core.App, se *core.ServeEvent) {
@@ -599,11 +686,14 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		if entry == nil {
 			entry = map[string]any{}
 		}
+		allowed := allowedTranslationFields(col, rec)
 		for k, v := range body.Fields {
-			if k == "review_status" {
+			if k == "review_status" || !allowed[k] {
 				continue
 			}
-			entry[k] = v
+			if str, ok := v.(string); ok {
+				entry[k] = str
+			}
 		}
 		entry["review_status"] = body.ReviewStatus
 		m[lang] = entry

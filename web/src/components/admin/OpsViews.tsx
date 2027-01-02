@@ -338,6 +338,7 @@ export function TranslationsView({
   const [aiEnabled, setAiEnabled] = useState(false);
   const [aiModel, setAiModel] = useState('');
   const [active, setActive] = useState<any | null>(null);
+  const [focusLang, setFocusLang] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [sourceLang, setSourceLang] = useState('en');
   const [targetLangs, setTargetLangs] = useState<string[]>([]);
@@ -389,11 +390,26 @@ export function TranslationsView({
 
   useEffect(() => {
     setActive(null);
+    setFocusLang(null);
     setGenResult(null);
     setPage(1);
     load(1);
   }, [type]);
   useEffect(() => { load(); }, [page]);
+
+  useEffect(() => {
+    if (!active || !focusLang) return;
+    const timer = window.setTimeout(() => {
+      const card = document.getElementById(`trans-lang-${focusLang}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const input = card.querySelector<HTMLElement>('input, textarea');
+        input?.focus({ preventScroll: true });
+      }
+      setFocusLang(null);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [active, focusLang]);
 
   async function testAI() {
     setBusy(true);
@@ -523,7 +539,24 @@ export function TranslationsView({
                     {LANGS.map((l) => {
                       const e = it.i18n?.[l];
                       const cls = !e ? 'neutral' : e.review_status === 'REVIEWED' ? 'ok' : 'warn';
-                      return <span key={l} class={`admin-pill ${cls}`} title={`${LANG_NAMES[l] || l}: ${REVIEW_STATUS_LABELS[e?.review_status || 'EMPTY']}`} style="font-size:10px;padding:1px 6px">{LANG_SHORT[l] || l}</span>;
+                      return (
+                        <button
+                          key={l}
+                          type="button"
+                          class={`admin-pill ${cls}`}
+                          title={`${LANG_NAMES[l] || l}: ${REVIEW_STATUS_LABELS[e?.review_status || 'EMPTY']}（点击直接定位校对）`}
+                          style="font-size:10px;padding:1px 6px;border:0;cursor:pointer"
+                          onClick={() => {
+                            setActive(it);
+                            setGenResult(null);
+                            setTargetLangs([]);
+                            syncDrafts(it);
+                            setFocusLang(l);
+                          }}
+                        >
+                          {LANG_SHORT[l] || l}
+                        </button>
+                      );
                     })}
                   </div>
                 </td>
@@ -610,7 +643,7 @@ export function TranslationsView({
                 const fields = fieldsFor(type, active);
                 const isRtl = RTL_LANGS.has(l);
                 return (
-                  <div key={`${active.id}-${l}`} style="border:1px solid var(--border);border-radius:10px;padding:12px;background:#F8FBFA">
+                  <div key={`${active.id}-${l}`} id={`trans-lang-${l}`} style="border:1px solid var(--border);border-radius:10px;padding:12px;background:#F8FBFA">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                       <strong style="font-size:13px">{LANG_NAMES[l] || l}</strong>
                       <span class={`admin-pill ${entry.review_status === 'REVIEWED' ? 'ok' : entry.review_status === 'DRAFT' ? 'warn' : 'neutral'}`}>

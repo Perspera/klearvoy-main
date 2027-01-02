@@ -592,7 +592,7 @@ export function SettingsView({ onToast }: Props) {
               {showOutbox ? '收起发信队列' : '查看发信队列'}
             </button>
             {mail.has_password && (
-              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:auto">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-inline-start:auto">
                 <input type="checkbox" checked={mail.clear_password} onChange={(e) => setMail({ ...mail, clear_password: (e.target as HTMLInputElement).checked })} />
                 保存时清空已存密码
               </label>
@@ -616,7 +616,7 @@ export function SettingsView({ onToast }: Props) {
                     {lbl}
                   </button>
                 ))}
-                <button type="button" class="admin-btn-ghost" style="margin-left:auto;min-height:28px;font-size:12px" disabled={outboxLoading} onClick={() => loadOutbox(outboxFilter)}>
+                <button type="button" class="admin-btn-ghost" style="margin-inline-start:auto;min-height:28px;font-size:12px" disabled={outboxLoading} onClick={() => loadOutbox(outboxFilter)}>
                   {outboxLoading ? '刷新中...' : '刷新队列'}
                 </button>
                 {outbox.failed > 0 && (
@@ -634,7 +634,7 @@ export function SettingsView({ onToast }: Props) {
                         <td>{row.recipient}</td>
                         <td>{row.subject}</td>
                         <td>
-                          <span class={`admin-pill ${row.status === 'SENT' ? 'ok' : row.status === 'FAILED' ? 'danger' : 'warn'}`}>
+                          <span class={`admin-pill ${row.status === 'SENT' ? 'ok' : row.status === 'FAILED' ? 'err' : 'warn'}`}>
                             {row.status === 'SENT' ? '已发' : row.status === 'FAILED' ? '失败' : '待发'}
                           </span>
                         </td>
@@ -705,13 +705,24 @@ export function SettingsView({ onToast }: Props) {
                     </label>
                   ) : (
                     <div style="display:flex;gap:8px;align-items:center">
-                      <input
-                        class="admin-input"
-                        disabled={isLegacy}
-                        type={item.is_secret ? 'password' : 'text'}
-                        value={draft[item.key] ?? ''}
-                        onInput={(e) => setDraft({ ...draft, [item.key]: (e.target as HTMLInputElement).value })}
-                      />
+                      {item.is_secret ? (
+                        <input
+                          class="admin-input"
+                          disabled={isLegacy}
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft[item.key] ?? ''}
+                          onInput={(e) => setDraft({ ...draft, [item.key]: (e.target as HTMLInputElement).value })}
+                        />
+                      ) : (
+                        <input
+                          class="admin-input"
+                          disabled={isLegacy}
+                          type="text"
+                          value={draft[item.key] ?? ''}
+                          onInput={(e) => setDraft({ ...draft, [item.key]: (e.target as HTMLInputElement).value })}
+                        />
+                      )}
                       {item.is_secret && draft[item.key] === '***' && (
                         <button type="button" class="admin-btn-ghost" style="min-height:34px;font-size:12px" onClick={() => setDraft({ ...draft, [item.key]: '' })}>清空密钥</button>
                       )}

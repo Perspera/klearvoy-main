@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { cleanDictDisplayName } from '../../lib/media';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 import {
-  acquireScrollLock,
   clearCompareItems,
   clearSpecBag,
   emitToast,
@@ -10,7 +11,6 @@ import {
   getSpecBag,
   getUnit,
   productToWorkspaceItem,
-  releaseScrollLock,
   replaceWorkspaceItem,
   setPendingQuoteDraft,
   setUnit,
@@ -48,7 +48,15 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
   const [bagOpen, setBagOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [diffOnly, setDiffOnly] = useState(false);
+  const [brokenImgs, setBrokenImgs] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const bagRef = useRef<HTMLDivElement>(null);
+  const compareRef = useRef<HTMLDivElement>(null);
+  const closeBag = useCallback(() => setBagOpen(false), []);
+  const closeCompare = useCallback(() => setCompareOpen(false), []);
+
+  useDialogA11y(bagOpen, bagRef, closeBag);
+  useDialogA11y(compareOpen, compareRef, closeCompare);
 
   useEffect(() => {
     const sync = () => {
@@ -81,18 +89,15 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
       timer = setTimeout(() => setToast(null), 2600);
     }
     window.addEventListener(EVENT_TOAST, onToast);
-    document.addEventListener('keydown', onKey);
     return () => {
       unsub();
       window.removeEventListener(EVENT_TOAST, onToast);
-      document.removeEventListener('keydown', onKey);
       if (timer) clearTimeout(timer);
     };
   }, []);
 
   useEffect(() => {
     if (!bagOpen && !compareOpen) return;
-    acquireScrollLock();
     // Refresh stale-language items saved under another locale
     const pool = [...bag, ...compare];
     const seen = new Set<string>();
@@ -108,16 +113,13 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
         })
         .catch(() => {});
     }
-    return () => {
-      releaseScrollLock();
-    };
   }, [bagOpen, compareOpen, lang]);
 
   function sendBagToQuote() {
     if (bag.length === 0) return;
     const lines = bag
       .map((p) => {
-        const meta = [p.company_code, p.material, p.finish].filter(Boolean).join(' · ');
+        const meta = [p.company_code, cleanDictDisplayName(p.material), cleanDictDisplayName(p.finish)].filter(Boolean).join(' · ');
         return `- ${p.name} (${meta})`;
       })
       .join('\n');
@@ -141,34 +143,40 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
     { label: fields.subtype, fn: (p: WorkspaceProduct) => p.subtype || '-' },
   ].filter((row) => !(diffOnly && compare.length >= 2) || new Set(compare.map(row.fn)).size > 1);
 
+  const showDock = bag.length > 0 || compare.length > 0;
+
   return (
     <>
-      {/* Liquid Glass Floating Dock */}
-      <div
-        class="fixed end-4 sm:end-5 z-40 kv-liquid-glass flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-full p-1 sm:gap-1.5 sm:p-1.5"
-        style="bottom: calc(1.25rem + var(--kv-bottom-offset, 0px))"
-      >
-        <button
-          type="button"
-          onClick={() => setCompareOpen(true)}
-          class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-2 text-[11px] font-medium text-ink transition-colors hover:bg-black/5 sm:px-3.5 sm:text-xs"
+      {/* Liquid Glass Floating Dock (only visible once buyer picks items) */}
+      {showDock && (
+        <div
+          data-kv-floating-dock
+          class="fixed end-4 sm:end-5 z-40 kv-liquid-glass flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-full bg-white/[0.94] p-1 sm:gap-1.5 sm:p-1.5"
+          style="bottom: calc(1.25rem + var(--kv-bottom-offset, 0px))"
         >
-          <span class="max-w-[110px] truncate sm:max-w-none">{labels.compareTitle}</span>
-          <span class="shrink-0 rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[10px] leading-none">{compare.length}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setBagOpen(true)}
-          class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink px-2.5 py-2 text-[11px] font-medium text-white transition-colors hover:bg-ink-soft sm:px-3.5 sm:text-xs"
-        >
-          <span class="max-w-[110px] truncate sm:max-w-none">{labels.specBag}</span>
-          <span class="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">{bag.length}</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => setCompareOpen(true)}
+            class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-2 text-[11px] font-medium text-ink transition-colors hover:bg-black/5 sm:px-3.5 sm:text-xs"
+          >
+            <span class="max-w-[96px] truncate sm:max-w-none">{labels.compareTitle}</span>
+            <span class="shrink-0 rounded-full bg-black/10 px-1.5 py-0.5 font-mono text-[10px] leading-none">{compare.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBagOpen(true)}
+            class="flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-ink px-2.5 py-2 text-[11px] font-medium text-white transition-colors hover:bg-ink-soft sm:px-3.5 sm:text-xs"
+          >
+            <span class="max-w-[96px] truncate sm:max-w-none">{labels.specBag}</span>
+            <span class="shrink-0 rounded-full bg-white/20 px-1.5 py-0.5 font-mono text-[10px] leading-none">{bag.length}</span>
+          </button>
+        </div>
+      )}
 
       {/* Spec Bag Drawer */}
       {bagOpen && (
         <div
+          ref={bagRef}
           role="dialog"
           aria-modal="true"
           aria-label={labels.specBag}
@@ -201,8 +209,8 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
                       href={localeHref(lang, `/products/${encodeURIComponent(item.id)}`)}
                       class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white"
                     >
-                      {item.image ? (
-                        <img src={item.image} alt={item.name} class="h-full w-full object-contain p-1" />
+                      {item.image && !brokenImgs[item.id] ? (
+                        <img src={item.image} alt={item.name} onError={() => setBrokenImgs((prev) => ({ ...prev, [item.id]: true }))} class="h-full w-full object-contain p-1" />
                       ) : (
                         <span class="font-mono text-[10px] font-semibold text-accent-deep">SKU</span>
                       )}
@@ -260,6 +268,7 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
       {/* Compare Modal */}
       {compareOpen && (
         <div
+          ref={compareRef}
           role="dialog"
           aria-modal="true"
           aria-label={labels.compareTitle}
@@ -337,8 +346,8 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
                                 href={localeHref(lang, `/products/${encodeURIComponent(p.id)}`)}
                                 class="flex h-20 w-full items-center justify-center overflow-hidden rounded-xl bg-surface"
                               >
-                                {p.image ? (
-                                  <img src={p.image} alt={p.name} class="h-full w-full object-contain p-2" />
+                                {p.image && !brokenImgs[p.id] ? (
+                                  <img src={p.image} alt={p.name} onError={() => setBrokenImgs((prev) => ({ ...prev, [p.id]: true }))} class="h-full w-full object-contain p-2" />
                                 ) : (
                                   <span class="font-mono text-xs text-accent-deep">{p.company_code}</span>
                                 )}
@@ -354,7 +363,8 @@ export default function FloatingWorkspaceIsland({ lang, labels, fields }: Props)
                                   type="button"
                                   onClick={() => {
                                     const res = toggleSpecBag(p);
-                                    emitToast(res.added ? labels.bagToastAdded : labels.bagToastRemoved);
+                                    if (res.limit) emitToast(labels.bagLimitToast);
+                                    else emitToast(res.added ? labels.bagToastAdded : labels.bagToastRemoved);
                                   }}
                                   class={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium ${
                                     inBag ? 'bg-accent text-white' : 'bg-ink text-white hover:bg-ink-soft'

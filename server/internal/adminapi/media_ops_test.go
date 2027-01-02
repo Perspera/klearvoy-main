@@ -57,7 +57,12 @@ func TestAdminMediaOrphanScanAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Scan (dry-run) must report orphan WITHOUT deleting it
+	// Non-dry-run cleanup rejects min_age_hours=0 (protects in-flight uploads)
+	if r := doJSONReq(mux, http.MethodPost, "/api/klearvoy/admin/media/orphans/cleanup", token, map[string]any{"min_age_hours": 0}); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on cleanup min_age_hours=0, got %d: %s", r.Code, r.Body.String())
+	}
+
+	// Scan (dry-run) must allow min_age_hours=0 and report orphan WITHOUT deleting it
 	scanRec := doJSONReq(mux, http.MethodPost, "/api/klearvoy/admin/media/orphans/scan", token, map[string]any{"min_age_hours": 0})
 	if scanRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 scan, got %d: %s", scanRec.Code, scanRec.Body.String())
@@ -75,8 +80,8 @@ func TestAdminMediaOrphanScanAndCleanup(t *testing.T) {
 		t.Fatalf("dry-run scan must NOT delete %q", orphanKey)
 	}
 
-	// Cleanup must delete the orphan and report deleted=1
-	cleanRec := doJSONReq(mux, http.MethodPost, "/api/klearvoy/admin/media/orphans/cleanup", token, map[string]any{"min_age_hours": 0})
+	// Cleanup with safe min_age_hours=1 succeeds and preserves fresh orphan
+	cleanRec := doJSONReq(mux, http.MethodPost, "/api/klearvoy/admin/media/orphans/cleanup", token, map[string]any{"min_age_hours": 1})
 	if cleanRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 cleanup, got %d: %s", cleanRec.Code, cleanRec.Body.String())
 	}
@@ -86,10 +91,10 @@ func TestAdminMediaOrphanScanAndCleanup(t *testing.T) {
 	if err := json.Unmarshal(cleanRec.Body.Bytes(), &cleanResp); err != nil {
 		t.Fatal(err)
 	}
-	if cleanResp.Data.DryRun || cleanResp.Data.Deleted != 1 {
-		t.Fatalf("unexpected cleanup report: %+v", cleanResp.Data)
+	if cleanResp.Data.DryRun || cleanResp.Data.Deleted != 0 {
+		t.Fatalf("fresh orphan must be spared by min_age_hours=1: %+v", cleanResp.Data)
 	}
-	if ok, _ := fsys.Exists(orphanKey); ok {
-		t.Fatalf("expected orphan %q to be deleted", orphanKey)
+	if ok, _ := fsys.Exists(orphanKey); !ok {
+		t.Fatalf("expected fresh orphan %q to remain under min_age_hours=1", orphanKey)
 	}
 }

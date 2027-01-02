@@ -28,6 +28,7 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
   const [editing, setEditing] = useState<any | null>(null);
   const [langTab, setLangTab] = useState('en');
   const [uploadingImgs, setUploadingImgs] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [lightbox, setLightbox] = useState<{ imgs: { url: string; alt: string }[]; idx: number } | null>(null);
 
   function buildFilterParams(includePage = true) {
@@ -166,11 +167,12 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
   }
 
   async function saveEditing() {
-    if (!editing) return;
+    if (!editing || saving) return;
     if (!editing.company_code?.trim()) {
       onToast('请填写我司编码', true);
       return;
     }
+    setSaving(true);
     try {
       const payload = {
         company_code: editing.company_code.trim(),
@@ -208,6 +210,8 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
       load();
     } catch (e: any) {
       onToast(e.message, true);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -785,7 +789,7 @@ export default function ProductsView({ onToast, initialFilter }: Props) {
             </div>
             <div class="admin-drawer-foot">
               <button type="button" class="admin-btn-ghost" onClick={() => setEditing(null)}>取消</button>
-              <button type="button" class="admin-btn-primary" onClick={saveEditing}>保存产品</button>
+              <button type="button" class="admin-btn-primary" disabled={saving} onClick={saveEditing}>{saving ? '保存中...' : '保存产品'}</button>
             </div>
           </div>
         </div>

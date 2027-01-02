@@ -6,10 +6,10 @@ import BackToTopIsland from '../components/islands/BackToTopIsland';
 import CookieConsentIsland from '../components/islands/CookieConsentIsland';
 import SpotlightSearchIsland from '../components/islands/SpotlightSearchIsland';
 import FloatingWorkspaceIsland from '../components/islands/FloatingWorkspaceIsland';
-import { isRtl, localeHref, t, type Lang } from '../i18n';
+import { isRtl, LANG_HTML_MAP, localeHref, t, type Lang } from '../i18n';
 import { workspaceLabels } from '../i18n/workspace';
 import { fetchPublishedSections } from '../lib/api';
-import { buildAlternates, buildCanonical, organizationJsonLd, SITE_URL } from '../lib/seo';
+import { buildAlternates, buildCanonical, organizationJsonLd, safeJsonLd, SITE_URL } from '../lib/seo';
 
 interface Props {
   lang: Lang;
@@ -26,9 +26,8 @@ interface Props {
 const {
   lang,
   title,
-  description = 'Premium hardware furniture manufacturer integrating R&D, design, production and global sales.',
+  description = 'Premium furniture hardware manufacturer integrating R&D, design, production and global sales.',
   subPath = '/',
-  darkHero = false,
   ogImage = '/assets/images/og/klearvoy-og.jpg',
   noindex = false,
   standaloneAuth = false,
@@ -76,6 +75,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
     ))}
 
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content={LANG_HTML_MAP[lang].replace('-', '_')} />
     <meta property="og:site_name" content="Klearvoy Hardware" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -88,7 +88,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
     <meta name="twitter:image" content={ogImageUrl} />
 
     {allJsonLd.map((block) => (
-      <script type="application/ld+json" set:html={JSON.stringify(block)} />
+      <script type="application/ld+json" set:html={safeJsonLd(block)} />
     ))}
   </head>
   <body class="min-h-screen flex flex-col bg-white text-ink">
@@ -97,7 +97,6 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
       <Navbar
         lang={lang}
         subPath={subPath}
-        darkHero={darkHero}
         casesPublished={casesPublished}
         newsPublished={newsPublished}
       />
@@ -109,7 +108,7 @@ const gaId = typeof process !== 'undefined' ? (process.env?.PUBLIC_GA_ID || '') 
       <>
         <Footer lang={lang} casesPublished={casesPublished} newsPublished={newsPublished} />
         <SpotlightSearchIsland
-          client:load
+          client:idle
           lang={lang}
           labels={{
             searchPlaceholder: ws.searchPlaceholder,

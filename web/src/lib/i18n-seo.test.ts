@@ -56,7 +56,7 @@ describe('SEO helpers', () => {
 describe('media helpers', () => {
   it('resolves legacy absolute OSS URLs and PocketBase relative API URLs', () => {
     expect(resolveImageUrl('https://klearvoy.oss-cn-guangzhou.aliyuncs.com/a.jpg')).toBe(
-      'https://klearvoy.oss-cn-guangzhou.aliyuncs.com/a.jpg',
+      '/oss-media/a.jpg',
     );
     expect(resolveImageUrl('/api/files/products/1/img.jpg', 'https://www.klearvoy.com')).toBe(
       'https://www.klearvoy.com/api/files/products/1/img.jpg',

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"os"
 	"strings"
@@ -11,11 +12,33 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+	"golang.org/x/crypto/bcrypt"
 	"klearvoy-server/internal/audit"
 	"klearvoy-server/internal/response"
 	"klearvoy-server/internal/settings"
 	"klearvoy-server/internal/workflow"
 )
+
+var dummyBcryptHash []byte
+
+func init() {
+	h, err := bcrypt.GenerateFromPassword([]byte("klearvoy-dummy-timing-guard"), bcrypt.DefaultCost)
+	if err == nil {
+		dummyBcryptHash = h
+	}
+}
+
+func isValidEmail(raw string) bool {
+	if raw == "" || len(raw) > 255 {
+		return false
+	}
+	addr, err := mail.ParseAddress(raw)
+	if err != nil || addr.Address != raw {
+		return false
+	}
+	at := strings.LastIndex(raw, "@")
+	return at > 0 && strings.Contains(raw[at+1:], ".")
+}
 
 const AuthCookieName = "kv_auth"
 
@@ -157,23 +180,27 @@ func RegisterHooks(app core.App) {
 	})
 }
 
-func extractToken(e *core.RequestEvent) string {
-	if c, err := e.Request.Cookie(AuthCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
-		return strings.TrimSpace(c.Value)
-	}
+func extractToken(e *core.RequestEvent) (token string, source string) {
+	// Prefer explicit Authorization: Bearer over browser cookies so a dummy Bearer
+	// header can never bypass cookie CSRF checks while still authenticating via cookie.
 	authz := strings.TrimSpace(e.Request.Header.Get("Authorization"))
 	if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
-		return strings.TrimSpace(authz[7:])
+		if tok := strings.TrimSpace(authz[7:]); tok != "" {
+			return tok, "bearer"
+		}
 	}
-	return ""
+	if c, err := e.Request.Cookie(AuthCookieName); err == nil && strings.TrimSpace(c.Value) != "" {
+		return strings.TrimSpace(c.Value), "cookie"
+	}
+	return "", ""
 }
 
-// ResolveAuthRecord returns the authenticated user or superuser from HttpOnly cookie, Bearer header, or PocketBase event.Auth.
+// ResolveAuthRecord returns the authenticated user or superuser from Bearer header, HttpOnly cookie, or PocketBase event.Auth.
 func ResolveAuthRecord(app core.App, e *core.RequestEvent) *core.Record {
 	if e.Auth != nil {
 		return e.Auth
 	}
-	token := extractToken(e)
+	token, _ := extractToken(e)
 	if token == "" {
 		return nil
 	}
@@ -194,7 +221,7 @@ func IsAdminRecord(rec *core.Record) bool {
 	return rec.Collection().Name == "users" && rec.GetString("role") == "ADMIN" && rec.GetBool("enabled")
 }
 
-// ValidateCookieCSRF checks Sec-Fetch-Site, Origin, and Referer on unsafe requests
+// ValidateCookieCSRF enforces fail-closed CSRF protection on unsafe requests
 // authenticated via browser cookies (explicit Authorization: Bearer calls bypass it).
 // Returns a non-nil error describing the rejection; callers must write the 403 response and stop.
 func ValidateCookieCSRF(e *core.RequestEvent) error {
@@ -202,12 +229,13 @@ func ValidateCookieCSRF(e *core.RequestEvent) error {
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
 		return nil
 	}
-	authz := strings.TrimSpace(e.Request.Header.Get("Authorization"))
-	if strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+	_, tokenSource := extractToken(e)
+	if tokenSource == "bearer" {
 		return nil
 	}
 
-	if sfs := strings.ToLower(strings.TrimSpace(e.Request.Header.Get("Sec-Fetch-Site"))); sfs != "" && sfs != "same-origin" && sfs != "none" {
+	sfs := strings.ToLower(strings.TrimSpace(e.Request.Header.Get("Sec-Fetch-Site")))
+	if sfs != "" && sfs != "same-origin" && sfs != "none" {
 		return errors.New("cross-site request blocked")
 	}
 
@@ -249,6 +277,12 @@ func ValidateCookieCSRF(e *core.RequestEvent) error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || !allowedHosts[strings.ToLower(u.Host)] {
 			return errors.New("request referer not allowed")
 		}
+		return nil
+	}
+
+	// Fail closed: cookie-authenticated unsafe requests must carry same-origin browser metadata.
+	if tokenSource == "cookie" && sfs != "same-origin" {
+		return errors.New("missing origin header for cookie request")
 	}
 	return nil
 }
@@ -295,7 +329,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 		}
 		email := strings.ToLower(strings.TrimSpace(body.Email))
 		name := strings.TrimSpace(body.Name)
-		if email == "" || !strings.Contains(email, "@") || len(email) > 255 {
+		if !isValidEmail(email) {
 			return response.Fail(e, http.StatusBadRequest, "EMAIL_INVALID", "Valid email is required")
 		}
 		if name == "" || utf8.RuneCountInString(name) > 100 {
@@ -333,7 +367,7 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			if strings.Contains(strings.ToLower(err.Error()), "unique") {
 				return response.Fail(e, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "This email is already registered")
 			}
-			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return response.Fail(e, http.StatusBadRequest, "VALIDATION_ERROR", "Unable to create account with provided details")
 		}
 
 		// Post-commit non-fatal notification
@@ -398,6 +432,9 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 			}
 		}
 
+		if len(dummyBcryptHash) > 0 {
+			_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(body.Password))
+		}
 		return response.Fail(e, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
 	})
 
@@ -417,20 +454,29 @@ func RegisterRoutes(app core.App, se *core.ServeEvent) {
 
 	se.Router.GET("/api/klearvoy/auth/me", func(e *core.RequestEvent) error {
 		e.Response.Header().Set("Cache-Control", "no-store, private")
+		optional := e.Request.URL.Query().Get("optional") == "1"
 		rec := ResolveAuthRecord(app, e)
 		if rec == nil {
+			if optional {
+				return response.OK(e, map[string]any{"authenticated": false, "user": nil})
+			}
 			return response.Fail(e, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 		}
 		if rec.Collection().Name == "users" && !rec.GetBool("enabled") {
+			if optional {
+				return response.OK(e, map[string]any{"authenticated": false, "user": nil})
+			}
 			return response.Fail(e, http.StatusForbidden, "ACCOUNT_DISABLED", "Account disabled")
 		}
 		if rec.Collection().Name == core.CollectionNameSuperusers {
 			return response.OK(e, map[string]any{
-				"user": superuserDTO(rec),
+				"authenticated": true,
+				"user":          superuserDTO(rec),
 			})
 		}
 		return response.OK(e, map[string]any{
-			"user": safeUserDTO(rec),
+			"authenticated": true,
+			"user":          safeUserDTO(rec),
 		})
 	})
 

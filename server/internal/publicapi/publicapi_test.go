@@ -438,4 +438,24 @@ func TestDynamicSitemapXML(t *testing.T) {
 			t.Fatalf("sitemap.xml leaked non-public URL %q", mustNot)
 		}
 	}
+
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatalf("expected non-empty ETag header on sitemap.xml")
+	}
+	req304 := httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/sitemap.xml", nil)
+	req304.Header.Set("If-None-Match", etag)
+	rec304 := httptest.NewRecorder()
+	h.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified for matching ETag, got %d", rec304.Code)
+	}
+
+	reqGz := httptest.NewRequest(http.MethodGet, "/api/klearvoy/public/sitemap.xml", nil)
+	reqGz.Header.Set("Accept-Encoding", "gzip")
+	recGz := httptest.NewRecorder()
+	h.ServeHTTP(recGz, reqGz)
+	if recGz.Code != http.StatusOK || recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Body.Len() == 0 {
+		t.Fatalf("expected gzipped sitemap.xml, got code=%d ce=%q len=%d", recGz.Code, recGz.Header().Get("Content-Encoding"), recGz.Body.Len())
+	}
 }

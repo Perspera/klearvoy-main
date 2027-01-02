@@ -98,12 +98,27 @@ func ValidateBaseURL(ctx context.Context, rawURL string, resolver ResolverFunc) 
 	return u, nil
 }
 
+var (
+	defaultSafeClientOnce sync.Once
+	defaultSafeClient     *http.Client
+)
+
+func getDefaultSafeHTTPClient() *http.Client {
+	defaultSafeClientOnce.Do(func() {
+		defaultSafeClient = NewSafeHTTPClient(DefaultResolver)
+	})
+	return defaultSafeClient
+}
+
 func NewSafeHTTPClient(resolver ResolverFunc) *http.Client {
 	if resolver == nil {
 		resolver = DefaultResolver
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
+		MaxIdleConns:        16,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     60 * time.Second,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
@@ -200,7 +215,18 @@ func (p *Provider) CallChat(ctx context.Context, systemPrompt, userPrompt string
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		if attempt > 0 {
-			sleepFn(time.Duration(attempt*attempt) * 200 * time.Millisecond)
+			delay := time.Duration(attempt*attempt) * 200 * time.Millisecond
+			if p.Sleep != nil {
+				sleepFn(delay)
+			} else {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return "", ctx.Err()
+				case <-timer.C:
+				}
+			}
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.endpoint(), bytes.NewReader(rawReq))
 		if err != nil {
@@ -390,7 +416,7 @@ func GenerateWithProvider(
 			"review_status": i18n.StatusDraft,
 		}
 		for _, f := range fields {
-			if v, ok := translated[f]; ok {
+			if v, ok := translated[f]; ok && strings.TrimSpace(v) != "" {
 				entry[f] = v
 			} else if fallback, exists := srcContent[f]; exists {
 				entry[f] = fallback
@@ -413,7 +439,16 @@ func GenerateWithProvider(
 			for target, entry := range generated {
 				if existing, exists := freshMap[target]; exists {
 					if st, _ := existing["review_status"].(string); st == i18n.StatusReviewed {
-						skippedReviewed = append(skippedReviewed, target)
+						alreadySkipped := false
+						for _, s := range skippedReviewed {
+							if s == target {
+								alreadySkipped = true
+								break
+							}
+						}
+						if !alreadySkipped {
+							skippedReviewed = append(skippedReviewed, target)
+						}
 						continue
 					}
 				}
@@ -449,7 +484,7 @@ func BuildConfiguredProvider(ctx context.Context, app core.App) (*Provider, erro
 		BaseURL:    baseURL,
 		APIKey:     apiKey,
 		Model:      model,
-		HTTPClient: NewSafeHTTPClient(DefaultResolver),
+		HTTPClient: getDefaultSafeHTTPClient(),
 	}, nil
 }
 

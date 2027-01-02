@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -162,11 +161,20 @@ func ArchiveOldLogsToOSS(app core.App) {
 			return
 		}
 
-		_ = context.Background()
-		for _, r := range records {
-			if err := app.Delete(r); err != nil {
-				app.Logger().Warn("audit archive row delete failed", "id", r.Id, "error", err)
+		if err := app.RunInTransaction(func(txApp core.App) error {
+			placeholders := make([]string, len(records))
+			params := dbx.Params{}
+			for i, r := range records {
+				k := fmt.Sprintf("id%d", i)
+				placeholders[i] = "{:" + k + "}"
+				params[k] = r.Id
 			}
+			q := "DELETE FROM operation_logs WHERE id IN (" + strings.Join(placeholders, ",") + ")"
+			_, err := txApp.DB().NewQuery(q).Bind(params).Execute()
+			return err
+		}); err != nil {
+			app.Logger().Error("audit archive bulk delete failed", "key", key, "error", err)
+			return
 		}
 		if len(records) < 500 {
 			return
