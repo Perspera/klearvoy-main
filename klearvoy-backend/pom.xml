@@ -83,7 +83,7 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>3.2.0</version>
+            <version>3.3.1</version>
         </dependency>
         <!-- Boot 4 的 HTTP 消息转换默认走 Jackson 3（tools.jackson）。
              业务代码和测试仍直接 new com.fasterxml.jackson 的 ObjectMapper。
